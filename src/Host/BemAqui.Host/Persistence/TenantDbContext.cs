@@ -409,6 +409,12 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
 
     public DbSet<BemAqui.Pricing.Domain.PricingCategoryRule> PricingCategoryRules => Set<BemAqui.Pricing.Domain.PricingCategoryRule>();
 
+    public DbSet<BemAqui.Pricing.Domain.CostSheet> CostSheets => Set<BemAqui.Pricing.Domain.CostSheet>();
+
+    public DbSet<BemAqui.Pricing.Domain.CostSheetLine> CostSheetLines => Set<BemAqui.Pricing.Domain.CostSheetLine>();
+
+    public DbSet<BemAqui.Pricing.Domain.ItemPrice> ItemPrices => Set<BemAqui.Pricing.Domain.ItemPrice>();
+
     public DbSet<BemAqui.Pos.Domain.Store> Stores => Set<BemAqui.Pos.Domain.Store>();
 
     public DbSet<BemAqui.Pos.Domain.Register> Registers => Set<BemAqui.Pos.Domain.Register>();

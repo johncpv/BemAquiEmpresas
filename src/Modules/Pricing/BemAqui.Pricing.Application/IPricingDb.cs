@@ -11,6 +11,12 @@ public interface IPricingDb
 
     DbSet<PricingCategoryRule> PricingCategoryRules { get; }
 
+    DbSet<CostSheet> CostSheets { get; }
+
+    DbSet<CostSheetLine> CostSheetLines { get; }
+
+    DbSet<ItemPrice> ItemPrices { get; }
+
     EntityEntry<TEntity> Entry<TEntity>(TEntity entity)
         where TEntity : class;
 
