@@ -81,7 +81,8 @@ public sealed class CommercialParametersService(
         var policy = await pricingPolicy.CurrentAsync(cancellationToken);
         var mode = policy is { } p ? (p.Mode == PriceFormationMode.Margin ? PricingMode.Margin : PricingMode.Markup) : await tenantParameters.PricingModeAsync(cancellationToken);
         return new(policy is null ? await StoredDefaultPctAsync(cancellationToken) : policy.DefaultPct, mode.ToString(), await ValidityDaysAsync(cancellationToken),
-            await AcceptanceSegregationAsync(cancellationToken), await StageSelfApprovalAsync(cancellationToken), policy is not null, await StageRiskDaysAsync(cancellationToken));
+            await AcceptanceSegregationAsync(cancellationToken), await StageSelfApprovalAsync(cancellationToken), policy is not null, await StageRiskDaysAsync(cancellationToken),
+            ProjectTimeRules.RetroactiveDays(await db.CommercialParameters.AsNoTracking().Where(p => p.Key == ProjectTimeService.RetroactiveDaysKey).Select(p => p.Value).FirstOrDefaultAsync(cancellationToken)));
     }
 
     public async Task<Result<CommercialParametersView>> UpdateAsync(CommercialParametersInput input, CancellationToken cancellationToken = default)
@@ -114,6 +115,11 @@ public sealed class CommercialParametersService(
             return QuoteService.Invalid("stageRiskDays", "Informe de 0 a 30 dias.");
         }
 
+        if (input.TimeRetroactiveDays is < 0 or > ProjectTimeRules.MaxRetroactiveDays)
+        {
+            return QuoteService.Invalid("timeRetroactiveDays", "Informe de 0 a 31 dias.");
+        }
+
         if (input.StageSelfApprovalMode is { } asked && !Enum.IsDefined(asked))
         {
             return QuoteService.Invalid("stageSelfApprovalMode", "Escolha uma das opções.");
@@ -143,6 +149,11 @@ public sealed class CommercialParametersService(
         if (input.StageRiskDays is { } riskDays)
         {
             await SetAsync(StageRiskDays, riskDays, cancellationToken);
+        }
+
+        if (input.TimeRetroactiveDays is { } retroactiveDays)
+        {
+            await SetAsync(ProjectTimeService.RetroactiveDaysKey, retroactiveDays, cancellationToken);
         }
 
         if (input.AcceptanceSegregation is { } segregation)

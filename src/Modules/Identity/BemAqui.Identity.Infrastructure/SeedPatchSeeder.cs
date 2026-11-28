@@ -11,13 +11,6 @@ namespace BemAqui.Identity.Infrastructure;
 public sealed record GroupGrantPatch(string Key, IReadOnlyList<(string SeedKey, string Module, string[] Actions)> Grants);
 
 /// <summary>
-/// Seed patch por ação já concedida (EXE-04a): todo grupo não do sistema que tem <c>Module.FromAction</c> ganha <c>Module.NewAction</c>. Só para ação
-/// nova contida na que o grupo já tem (ex.: lançar as próprias horas, que <c>projects.edit</c> já permite para qualquer funcionário): não amplia o
-/// que o grupo faz, então vale também para os grupos criados pelo tenant (ADR 0008 respeitada: ninguém ganha o que não tinha).
-/// </summary>
-public sealed record ImpliedActionPatch(string Key, string Module, string FromAction, string NewAction);
-
-/// <summary>
 /// Seed patches (ADR 0016, CAD-01a CA 22): roda depois do <see cref="GroupSeeder"/>, em todo provisionamento e todo
 /// <c>migrate</c>. Cada patch roda uma vez por tenant: só <b>acrescenta</b> módulo e ações a grupos com <c>seed_key</c>
 /// (nunca remove, nunca toca grupo criado pelo tenant) e invalida o cache de permissão dos membros.
@@ -120,13 +113,12 @@ public sealed class SeedPatchSeeder : ITenantSeeder
             ("store_manager", "pos", IdentityRetailSeedPackage.ManagerPos),
             ("cashier", "pos", ["view", "create"]),
         ]),
-    ];
-
-    /// <summary>Patches por ação já concedida, depois dos de cima. Mesma regra: entra no fim, com chave nova.</summary>
-    public static readonly IReadOnlyList<ImpliedActionPatch> ImpliedPatches =
-    [
-        // EXE-04a CA 12: quem edita projetos já lança horas para qualquer funcionário; ganha a ação própria para a tela e o menu.
-        new("projects-log-time", "projects", "edit", "log_time"),
+        // EXE-04a CA 12 (ADR 0016): a Engenharia, que edita projetos, ganha a ação própria de lançar horas para a tela e o menu. Grupo criado
+        // pelo tenant não recebe: quem tem projects.edit já lança horas (decisão 4 da story).
+        new("projects-log-time",
+        [
+            ("engineering", "projects", ["log_time"]),
+        ]),
     ];
 
     public int Order => 25;
@@ -164,17 +156,5 @@ public sealed class SeedPatchSeeder : ITenantSeeder
             await tenantScope.GetRequiredService<IPermissionService>().BumpAsync(members, cancellationToken);
         }
 
-        foreach (var patch in ImpliedPatches.Where(p => !applied.Contains(p.Key)))
-        {
-            var groups = await db.GroupPermissions.Where(p => p.ModuleCode == patch.Module && p.Action == patch.FromAction)
-                .Join(db.Groups.Where(g => !g.IsSystem), p => p.GroupId, g => g.Id, (p, g) => g.Id).Distinct().ToListAsync(cancellationToken);
-            var already = await db.GroupPermissions.Where(p => groups.Contains(p.GroupId) && p.ModuleCode == patch.Module && p.Action == patch.NewAction)
-                .Select(p => p.GroupId).ToListAsync(cancellationToken);
-            db.GroupPermissions.AddRange(groups.Except(already).Select(g => new GroupGrant { GroupId = g, ModuleCode = patch.Module, Action = patch.NewAction }));
-            db.SeedPatches.Add(new SeedPatch { Key = patch.Key, AppliedAt = clock.GetUtcNow() });
-            await db.SaveChangesAsync(cancellationToken);
-            var members = await db.UserGroups.Where(ug => groups.Contains(ug.GroupId)).Select(ug => ug.UserId).Distinct().ToListAsync(cancellationToken);
-            await tenantScope.GetRequiredService<IPermissionService>().BumpAsync(members, cancellationToken);
-        }
     }
 }

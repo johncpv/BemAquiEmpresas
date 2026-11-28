@@ -15,7 +15,7 @@ Lançar as horas trabalhadas em cada etapa do projeto de serviço e ver quanto j
 - Depois de lançar, o sistema oferece **Lançar outra** e, se o checklist da etapa já estiver completo, **Concluir etapa**.
 - Aceitam horas as etapas **Pronta para começar**, **Em andamento** e **Aguardando aprovação**. Etapa que ainda não começou não aceita. Etapa concluída só aceita para quem edita projetos, com motivo.
 - O projeto precisa estar **Em execução** ou **Entregue**.
-- O dia vai de hoje até o prazo retroativo (7 dias, se a empresa não mudou). A soma das suas horas num dia, neste módulo, não passa de 24 h.
+- O dia vai de hoje até o prazo retroativo (7 dias, se a empresa não mudou em Configurações → Parâmetros). A soma das suas horas num dia, neste módulo, não passa de 24 h.
 - Quem edita projetos também lança horas para outro funcionário: escolha o funcionário no diálogo. O lançamento mostra "Lançado por" com o nome de quem lançou.
 
 ## O que cada um vê

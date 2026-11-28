@@ -238,28 +238,30 @@ public partial class ProjectStageTests
     }
 
     [Fact]
-    public async Task Seed_patch_concede_log_time_a_quem_edita_e_a_lgpd_esvazia_a_descricao()
+    public async Task Seed_patch_concede_log_time_a_engenharia_do_seed_e_a_lgpd_esvazia_a_descricao()
     {
         var (_, owner) = await ActorAsync(Group.OwnerSeedKey);
         var (consultantId, consultant) = await GroupActorAsync("view", "log_time");
         await ServicesAsync(true);
         try
         {
-            // CA 12: grupo do tenant com projects.edit ganha projects.log_time pelo patch (uma vez); grupo sem edit, não.
-            Guid editors, viewers;
+            // CA 12 (ADR 0016): o patch concede projects.log_time à Engenharia do seed, uma vez; grupo criado pelo tenant, mesmo com
+            // projects.edit, não recebe (quem edita já lança pela decisão 4).
+            Guid editors;
             await using (var scope = await TenantScopeAsync())
             {
                 var db = scope.ServiceProvider.GetRequiredService<IIdentityDb>();
+                var engineering = await db.Groups.SingleAsync(g => g.SeedKey == "engineering");
                 var a = new Group { Name = "Editores " + Guid.NewGuid().ToString("N")[..6], Description = "Teste" };
-                var b = new Group { Name = "Leitores " + Guid.NewGuid().ToString("N")[..6], Description = "Teste" };
-                db.Groups.AddRange(a, b);
-                db.GroupPermissions.AddRange(new GroupGrant { GroupId = a.Id, ModuleCode = "projects", Action = "edit" }, new GroupGrant { GroupId = b.Id, ModuleCode = "projects", Action = "view" });
+                db.Groups.Add(a);
+                db.GroupPermissions.Add(new GroupGrant { GroupId = a.Id, ModuleCode = "projects", Action = "edit" });
+                await db.GroupPermissions.Where(p => p.GroupId == engineering.Id && p.ModuleCode == "projects" && p.Action == "log_time").ExecuteDeleteAsync();
                 await db.SeedPatches.Where(p => p.Key == "projects-log-time").ExecuteDeleteAsync();
                 await db.SaveChangesAsync();
-                (editors, viewers) = (a.Id, b.Id);
+                editors = a.Id;
                 await new SeedPatchSeeder().SeedAsync(scope.ServiceProvider, CancellationToken.None);
-                (await db.GroupPermissions.AnyAsync(p => p.GroupId == editors && p.ModuleCode == "projects" && p.Action == "log_time")).Should().BeTrue();
-                (await db.GroupPermissions.AnyAsync(p => p.GroupId == viewers && p.Action == "log_time")).Should().BeFalse();
+                (await db.GroupPermissions.AnyAsync(p => p.GroupId == engineering.Id && p.ModuleCode == "projects" && p.Action == "log_time")).Should().BeTrue();
+                (await db.GroupPermissions.AnyAsync(p => p.GroupId == editors && p.Action == "log_time")).Should().BeFalse();
                 (await db.SeedPatches.CountAsync(p => p.Key == "projects-log-time")).Should().Be(1);
             }
 

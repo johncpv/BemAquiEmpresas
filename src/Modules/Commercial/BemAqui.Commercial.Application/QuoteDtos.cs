@@ -77,10 +77,11 @@ public sealed record LaborPositionOption(Guid Id, string Name, Guid? DefaultWork
 public sealed record LaborWorkCenterOption(Guid Id, string Name);
 
 /// <summary>EXE-01a CA 14: <c>AcceptanceSegregation</c> = quem registrou a entrega não registra o aceite (desligada por padrão).</summary>
-/// <summary>EXE-03b CA 5: <c>StageSelfApprovalMode</c> = quem concluiu a etapa pode aprová-la (padrão Só o Proprietário). EXE-03c CA 6: <c>StageRiskDays</c> = "Em risco" a até N dias do fim previsto (padrão 2; nulo na entrada mantém).</summary>
+/// <summary>EXE-03b CA 5: <c>StageSelfApprovalMode</c> = quem concluiu a etapa pode aprová-la (padrão Só o Proprietário). EXE-03c CA 6: <c>StageRiskDays</c> = "Em risco" a até N dias do fim previsto (padrão 2; nulo na entrada mantém). EXE-04a CA 1: <c>TimeRetroactiveDays</c> = horas lançadas até N dias atrás (padrão 7, de 0 a 31; nulo na entrada mantém).</summary>
 public sealed record CommercialParametersView(
     decimal? DefaultPct, string PricingMode, int ValidityDays = 15, bool AcceptanceSegregation = false,
-    BemAqui.Finance.Contracts.SelfApprovalMode StageSelfApprovalMode = BemAqui.Finance.Contracts.SelfApprovalMode.OwnerOnly, bool PricingManaged = false, int StageRiskDays = 2);
+    BemAqui.Finance.Contracts.SelfApprovalMode StageSelfApprovalMode = BemAqui.Finance.Contracts.SelfApprovalMode.OwnerOnly, bool PricingManaged = false, int StageRiskDays = 2,
+    int TimeRetroactiveDays = 7);
 
 /// <summary>
 /// EXE-01a CA 14: <c>AcceptanceSegregation</c> nulo mantém o valor atual. EXE-03b CA 5: <c>StageSelfApprovalMode</c> nulo mantém; trocar exige o
@@ -88,7 +89,8 @@ public sealed record CommercialParametersView(
 /// </summary>
 public sealed record CommercialParametersInput(
     decimal? DefaultPct, int ValidityDays = 15, bool? AcceptanceSegregation = null, BemAqui.Finance.Contracts.SelfApprovalMode? StageSelfApprovalMode = null,
-    BemAqui.Finance.Contracts.SelfApprovalMode? StageSelfApprovalModeSeen = null, string? Code = null, int? StageRiskDays = null);
+    BemAqui.Finance.Contracts.SelfApprovalMode? StageSelfApprovalModeSeen = null, string? Code = null, int? StageRiskDays = null,
+    int? TimeRetroactiveDays = null);
 
 public sealed record QuoteTermOption(Guid Id, string Name);
 
