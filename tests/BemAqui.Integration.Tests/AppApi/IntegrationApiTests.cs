@@ -246,7 +246,8 @@ public sealed class IntegrationApiTests(BillingSlipFixture fixture) : IClassFixt
             ("POST", "/orders", "sales.create"), ("GET", "/orders/{id:guid}", "sales.view"), ("GET", "/customers/{id:guid}/orders", "sales.view"),
             ("POST", "/orders/{id:guid}/confirm", "sales.create"), ("POST", "/orders/{id:guid}/charge", "sales.edit"), ("POST", "/orders/{id:guid}/cancel", "sales.edit"),
             ("GET", "/customers/{id:guid}/charges", "finance.view"), ("GET", "/charges/{id:guid}", "finance.view"), ("GET", "/charges/{id:guid}/pdf", "finance.view"),
-            ("GET", "/orders/{id:guid}/invoice", "fiscal.view"), ("GET", "/invoices/{id:guid}/danfe", "fiscal.view"),
+            ("GET", "/orders/{id:guid}/invoice", "fiscal.view"), ("GET", "/invoices/{id:guid}/danfe", "fiscal.view"), ("GET", "/invoices/{id:guid}", "fiscal.view"),
+            ("POST", "/customers/{id:guid}/identity-challenges", "parties.view"), ("POST", "/customers/{id:guid}/identity-challenges/{challengeId:guid}/verify", "parties.view"),
             ("GET", "/customers/{id:guid}/projects", "projects.view"),
         };
         var endpoints = fixture.Factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
@@ -481,5 +482,319 @@ public sealed class IntegrationApiTests(BillingSlipFixture fixture) : IClassFixt
             new BemAqui.Commercial.Contracts.ProjectSummary(Guid.NewGuid(), "PRJ-2026-0001", "Elevador", s.Customer, Guid.NewGuid(), "Fabricated", null, PromisedDate: new DateOnly(2020, 1, 1)),
             new DateOnly(2026, 11, 27));
         view.Should().Be(new IntegrationProjectStatus("PRJ-2026-0001", "Elevador", "F", "Fabricado", "Atrasado", new DateOnly(2020, 1, 1)));
+    }
+
+    // ---------- INT-04 ----------
+
+    /// <summary>INT-04 CA 6: o pedido é do aplicativo; reconectar não deixa órfão nem perde a idempotência, e a conexão que criou fica na trilha.</summary>
+    [Fact]
+    public async Task Pedido_e_do_aplicativo_e_reconectar_nao_deixa_orfao_nem_perde_a_idempotencia()
+    {
+        var s = await SetupAsync();
+        var product = await ProductAsync(s.Location, 20m);
+        var first = await AppAsync(s.OwnerId, AllScopes, "conecta");
+        var firstConnection = await fixture.QueryAsync(db => db.AppConnections.Where(c => c.Status == AppConnectionStatus.Active).OrderByDescending(c => c.ConnectedAt).Select(c => c.Id).FirstAsync());
+        var body = new { customerId = s.Customer, externalId = "r-" + Guid.NewGuid().ToString("N")[..8], lines = new[] { new { productId = product, quantity = 1m } } };
+        var key = Guid.NewGuid();
+        var id = (await Json(await first.SendAsync(Post(Api + "/orders", body, key)), HttpStatusCode.Created)).GetProperty("id").GetGuid();
+
+        var second = await AppAsync(s.OwnerId, AllScopes, "conecta");
+        (await Json(await second.SendAsync(Post(Api + "/orders", body, key)), HttpStatusCode.Created)).GetProperty("id").GetGuid()
+            .Should().Be(id, "a mesma chave depois de reconectar devolve o mesmo pedido");
+        (await Json(await second.SendAsync(Post(Api + "/orders", body)), HttpStatusCode.OK)).GetProperty("id").GetGuid().Should().Be(id, "o mesmo externalId é do aplicativo");
+        (await Json(await second.PostAsJsonAsync($"{Api}/orders/{id}/confirm", new { }), HttpStatusCode.OK)).GetProperty("status").GetString().Should().Be("Open");
+        (await Json(await second.SendAsync(Post($"{Api}/orders/{id}/charge", new { sendEmail = false })), HttpStatusCode.Accepted)).GetProperty("status").GetString()
+            .Should().Be("AwaitingPayment", "pedido criado antes de reconectar é cobrado depois");
+
+        var appId = await fixture.QueryAsync(db => db.ConnectedApps.Where(a => a.ClientId == "conecta").Select(a => a.Id).SingleAsync());
+        var order = await fixture.QueryAsync(db => db.SalesOrders.AsNoTracking().SingleAsync(o => o.Id == id));
+        order.SourceAppId.Should().Be(appId);
+        order.SourceConnectionId.Should().Be(firstConnection);
+    }
+
+    /// <summary>
+    /// INT-04 (revisão de segurança), migration ConnectedAppsInt04: pedido legado (source_app_id = id da conexão) vai para o aplicativo sem perder
+    /// dado. Colisão do índice único (mesmo externalId em duas conexões do aplicativo): o mais novo fica com ele, o outro fica com externalId nulo e o
+    /// original na auditoria; conexão apagada: source_app_id nulo e o id antigo em source_connection_id (também com a colisão entre órfãos).
+    /// Tudo numa transação desfeita no fim, para não mexer nos outros testes.
+    /// </summary>
+    [Fact]
+    public async Task Migration_dos_pedidos_mapeia_para_o_aplicativo_sem_perder_dado()
+    {
+        var s = await SetupAsync();
+        var product = await ProductAsync(s.Location, 20m);
+        var clientId = "teste-" + Guid.NewGuid().ToString("N")[..8];
+        var tag = Guid.NewGuid().ToString("N")[..8];
+        async Task<Guid> OrderAsync(HttpClient client, string externalId) =>
+            (await Json(await client.SendAsync(Post(Api + "/orders", new { customerId = s.Customer, externalId, lines = new[] { new { productId = product, quantity = 1m } } })),
+                HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        var first = await AppAsync(s.OwnerId, AllScopes, clientId);
+        var appId = await fixture.QueryAsync(db => db.ConnectedApps.Where(a => a.ClientId == clientId).Select(a => a.Id).SingleAsync());
+        Task<Guid> ActiveConnectionAsync() =>
+            fixture.QueryAsync(db => db.AppConnections.Where(c => c.AppId == appId && c.Status == AppConnectionStatus.Active).Select(c => c.Id).SingleAsync());
+        var conn1 = await ActiveConnectionAsync();
+        var older = await OrderAsync(first, "e-" + tag);
+        var single = await OrderAsync(first, "s-" + tag);
+        var orphanOld = await OrderAsync(first, "o1-" + tag);
+        var orphanNew = await OrderAsync(first, "o2-" + tag);
+        var second = await AppAsync(s.OwnerId, AllScopes, clientId);
+        var conn2 = await ActiveConnectionAsync();
+        var newer = await OrderAsync(second, "n-" + tag);
+        var (ghost1, ghost2) = (Guid.NewGuid(), Guid.NewGuid());
+
+        await using var scope = await fixture.ScopeAsync();
+        var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        // Estado de antes da INT-04: source_app_id = conexão, sem source_connection_id. O mais novo usa o mesmo externalId do mais velho.
+        async Task LegacyAsync(Guid order, Guid connection, string? externalId = null) =>
+            await db.SalesOrders.Where(o => o.Id == order).ExecuteUpdateAsync(u => u.SetProperty(o => o.SourceAppId, connection).SetProperty(o => o.SourceConnectionId, (Guid?)null)
+                .SetProperty(o => o.ExternalId, o => externalId ?? o.ExternalId));
+        await LegacyAsync(older, conn1);
+        await LegacyAsync(single, conn1);
+        await LegacyAsync(newer, conn2, "e-" + tag);
+        await LegacyAsync(orphanOld, ghost1, "o-" + tag);
+        await LegacyAsync(orphanNew, ghost2, "o-" + tag);
+
+        await db.Database.ExecuteSqlRawAsync(BemAqui.Host.Persistence.Migrations.ConnectedAppsInt04.OrdersToAppSql);
+
+        var ids = new[] { older, single, newer, orphanOld, orphanNew };
+        var orders = await db.SalesOrders.AsNoTracking().Where(o => ids.Contains(o.Id)).ToDictionaryAsync(o => o.Id);
+        (Guid? App, Guid? Connection, string? ExternalId) Row(Guid id) => (orders[id].SourceAppId, orders[id].SourceConnectionId, orders[id].ExternalId);
+        static (Guid? App, Guid? Connection, string? ExternalId) Expected(Guid? app, Guid? connection, string? externalId) => (app, connection, externalId);
+        Row(older).Should().Be(Expected(appId, conn1, null), "perdeu a colisão para o mais novo");
+        Row(single).Should().Be(Expected(appId, conn1, "s-" + tag));
+        Row(newer).Should().Be(Expected(appId, conn2, "e-" + tag));
+        Row(orphanOld).Should().Be(Expected(null, ghost1, null), "conexão apagada, perdeu a colisão entre órfãos");
+        Row(orphanNew).Should().Be(Expected(null, ghost2, "o-" + tag), "conexão apagada");
+        var audit = await db.AuditEntries.AsNoTracking().Where(a => a.Entity == "SalesOrder" && a.Origin!.StartsWith("Sistema · migration INT-04")).ToListAsync();
+        audit.Where(a => a.EntityId == older.ToString()).Should().ContainSingle().Which.Changes.Should().Contain("e-" + tag);
+        audit.Where(a => a.EntityId == orphanOld.ToString()).Should().ContainSingle().Which.Changes.Should().Contain("o-" + tag);
+        audit.Where(a => a.EntityId == newer.ToString() || a.EntityId == single.ToString() || a.EntityId == orphanNew.ToString()).Should().BeEmpty();
+
+        (await db.Database.ExecuteSqlRawAsync(BemAqui.Host.Persistence.Migrations.ConnectedAppsInt04.OrdersToAppSql)).Should().BeGreaterThanOrEqualTo(0);
+        (await db.SalesOrders.AsNoTracking().Where(o => ids.Contains(o.Id)).Select(o => o.SourceAppId).ToListAsync()).Should().BeEquivalentTo(
+            new Guid?[] { appId, appId, appId, null, null }, "rodar de novo não muda nada");
+        await transaction.RollbackAsync();
+    }
+
+    /// <summary>INT-04 CA 2: GET /invoices/{id} só de nota de produção, não descartada e com destinatário (a guarda do /danfe), com o destinatário e o link do DANFE; o resto, 404 igual.</summary>
+    [Fact]
+    public async Task Nota_pela_api_so_de_producao_e_nao_descartada()
+    {
+        var s = await SetupAsync();
+        var app = await AppAsync(s.OwnerId, AllScopes);
+        Guid production, homolog, discarded, noParty;
+        await using (var scope = await fixture.ScopeAsync())
+        {
+            var fiscal = scope.ServiceProvider.GetRequiredService<BemAqui.Fiscal.Application.IFiscalDb>();
+            BemAqui.Fiscal.Domain.OutgoingInvoice Note(BemAqui.Fiscal.Domain.FiscalEnvironment environment, bool discard, bool party = true)
+            {
+                var invoice = new BemAqui.Fiscal.Domain.OutgoingInvoice
+                {
+                    PartyId = party ? s.Customer : null, TotalAmount = 10m, CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow, Environment = environment,
+                };
+                fiscal.OutgoingInvoices.Add(invoice);
+                var entry = fiscal.Entry(invoice);
+                entry.Property(i => i.Status).CurrentValue = discard ? BemAqui.Fiscal.Domain.OutgoingInvoiceStatus.Draft : BemAqui.Fiscal.Domain.OutgoingInvoiceStatus.Authorized;
+                entry.Property(i => i.Number).CurrentValue = discard ? null : 7;
+                entry.Property(i => i.Series).CurrentValue = discard ? null : 1;
+                entry.Property(i => i.IssuedOn).CurrentValue = new DateOnly(2026, 11, 28);
+                entry.Property(i => i.DiscardedAt).CurrentValue = discard ? DateTimeOffset.UtcNow : null;
+                return invoice;
+            }
+
+            production = Note(BemAqui.Fiscal.Domain.FiscalEnvironment.Production, false).Id;
+            homolog = Note(BemAqui.Fiscal.Domain.FiscalEnvironment.Homologation, false).Id;
+            discarded = Note(BemAqui.Fiscal.Domain.FiscalEnvironment.Production, true).Id;
+            noParty = Note(BemAqui.Fiscal.Domain.FiscalEnvironment.Production, false, party: false).Id;
+            await fiscal.SaveChangesAsync();
+        }
+
+        var view = await Json(await app.GetAsync(new Uri($"{Api}/invoices/{production}", UriKind.Relative)), HttpStatusCode.OK);
+        view.GetProperty("partyId").GetGuid().Should().Be(s.Customer);
+        view.GetProperty("number").GetInt64().Should().Be(7);
+        view.GetProperty("salesOrderId").ValueKind.Should().Be(JsonValueKind.Null);
+        view.GetProperty("danfeUrl").GetString().Should().Be($"/api/v1/integration/invoices/{production}/danfe");
+        foreach (var other in new[] { homolog, discarded, noParty, Guid.NewGuid() })
+        {
+            Code(await Json(await app.GetAsync(new Uri($"{Api}/invoices/{other}", UriKind.Relative)), HttpStatusCode.NotFound)).Should().Be("not_found");
+        }
+
+        (await fixture.QueryAsync(db => db.AuditEntries.AnyAsync(a => a.Entity == "OutgoingInvoice" && a.EntityId == production.ToString() && a.Origin!.StartsWith("Integração"))))
+            .Should().BeTrue("a leitura fica na auditoria com a origem do aplicativo");
+    }
+
+    /// <summary>INT-04 CA 11: telefone gravado pelo aplicativo volta com phoneSetByApp até uma pessoa confirmar no ERP.</summary>
+    [Fact]
+    public async Task Telefone_gravado_pelo_aplicativo_fica_marcado_ate_uma_pessoa_confirmar()
+    {
+        var s = await SetupAsync();
+        var app = await AppAsync(s.OwnerId, AllScopes);
+        var phone = NewPhone();
+        var id = await Created(await app.SendAsync(Post(Api + "/customers", new { kind = "PF", name = "Cliente do App", document = NewCpf(), phone })));
+        async Task<bool> SetByAppAsync() => (await Json(await app.GetAsync(new Uri($"{Api}/customers?phone={Uri.EscapeDataString(phone)}", UriKind.Relative)), HttpStatusCode.OK))
+            .EnumerateArray().Single(c => c.GetProperty("id").GetGuid() == id).GetProperty("phoneSetByApp").GetBoolean();
+
+        (await SetByAppAsync()).Should().BeTrue("o Conecta não aceita esse telefone como prova");
+        var confirmed = await Json(await s.Owner.PostAsync(new Uri($"/api/v1/parties/{id}/contact-confirmation", UriKind.Relative), null), HttpStatusCode.OK);
+        confirmed.GetProperty("phoneSetByApp").GetBoolean().Should().BeFalse();
+        (await SetByAppAsync()).Should().BeFalse("uma pessoa confirmou no ERP");
+    }
+
+    /// <summary>
+    /// INT-04 CA 12 e 13: o código vai ao e-mail do cadastro que não veio de aplicativo, a resposta só traz o destino mascarado, 5 tentativas em tempo
+    /// constante, vencido ou usado responde 410, 3 desafios por cliente por hora, e tudo fica na auditoria do cliente sem o código.
+    /// </summary>
+    [Fact]
+    public async Task Codigo_de_identidade_vai_ao_contato_confirmado_com_tentativas_vencimento_e_limite()
+    {
+        var s = await SetupAsync();
+        var app = await AppAsync(s.OwnerId, AllScopes);
+        string ChallengeUrl(Guid customer) => $"{Api}/customers/{customer}/identity-challenges";
+
+        var fromApp = await Created(await app.SendAsync(Post(Api + "/customers", new { kind = "PF", name = "Cliente App", document = NewCpf(), email = "app@exemplo.com.br" })));
+        Code(await Json(await app.SendAsync(Post(ChallengeUrl(fromApp), new { channel = "email" })), HttpStatusCode.UnprocessableEntity)).Should().Be("no_verified_contact",
+            "o e-mail veio do aplicativo");
+
+        var person = await Created(await s.Owner.PostAsJsonAsync("/api/v1/parties", new
+        {
+            kind = "PF", document = NewCpf(), legalName = "Maria da Silva", tradeName = (string?)null, roles = new[] { "Customer" }, email = "maria.silva@gmail.com", phone = "11987654321",
+        }));
+        Code(await Json(await app.SendAsync(Post(ChallengeUrl(person), new { channel = "phone" })), HttpStatusCode.UnprocessableEntity)).Should().Be("channel_unavailable");
+        Code(await Json(await app.SendAsync(Post(ChallengeUrl(person), new { channel = "email" }, withKey: false)), HttpStatusCode.BadRequest)).Should().Be("idempotency_key_required");
+
+        var created = await app.SendAsync(Post(ChallengeUrl(person), new { channel = "email" }));
+        var text = await created.Content.ReadAsStringAsync();
+        created.StatusCode.Should().Be(HttpStatusCode.Created, text);
+        text.Should().NotContain("maria.silva").And.NotContain("silva@");
+        var challenge = JsonDocument.Parse(text).RootElement;
+        challenge.GetProperty("maskedDestination").GetString().Should().Be("m***@g***.com");
+        var first = challenge.GetProperty("challengeId").GetGuid();
+        (await fixture.QueryAsync(db => db.EmailLogs.CountAsync(e => e.Template == "identity-code" && e.RelatedId == person && e.To == "maria.silva@gmail.com"))).Should().Be(1);
+
+        // O código é sorteado e só sai por e-mail: o teste troca o HMAC por um de código conhecido.
+        async Task KnownCodeAsync(Guid id)
+        {
+            var salt = RandomNumberGenerator.GetBytes(16);
+            byte[] hash;
+            await using (var scope = await fixture.ScopeAsync())
+            {
+                hash = BemAqui.Parties.Domain.IdentityChallenge.Hash(scope.ServiceProvider.GetRequiredService<BemAqui.Parties.Application.IdentityCodePepper>().Key, salt, "123456");
+            }
+
+            HMACSHA256.HashData(salt, System.Text.Encoding.UTF8.GetBytes("123456")).Should().NotEqual(hash, "o HMAC leva o pepper do servidor");
+            await fixture.QueryAsync(db => db.IdentityChallenges.Where(c => c.Id == id).ExecuteUpdateAsync(u => u.SetProperty(c => c.Salt, salt).SetProperty(c => c.CodeHash, hash)));
+        }
+
+        Task<HttpResponseMessage> VerifyAsync(Guid customer, Guid id, string code) => app.PostAsJsonAsync($"{ChallengeUrl(customer)}/{id}/verify", new { code });
+        await KnownCodeAsync(first);
+        var wrong = await Json(await VerifyAsync(person, first, "000000"), HttpStatusCode.OK);
+        wrong.GetProperty("verified").GetBoolean().Should().BeFalse();
+        wrong.GetProperty("attemptsLeft").GetInt32().Should().Be(4);
+        Code(await Json(await VerifyAsync(fromApp, first, "123456"), HttpStatusCode.NotFound)).Should().Be("not_found", "desafio de outro cliente");
+        (await Json(await VerifyAsync(person, first, "123-456"), HttpStatusCode.OK)).GetProperty("verified").GetBoolean().Should().BeTrue();
+        Code(await Json(await VerifyAsync(person, first, "123456"), HttpStatusCode.Gone)).Should().Be("identity_challenge_expired", "usado");
+
+        var second = (await Json(await app.SendAsync(Post(ChallengeUrl(person), new { channel = "email" })), HttpStatusCode.Created)).GetProperty("challengeId").GetGuid();
+        await KnownCodeAsync(second);
+        for (var i = 4; i >= 0; i--)
+        {
+            (await Json(await VerifyAsync(person, second, "999999"), HttpStatusCode.OK)).GetProperty("attemptsLeft").GetInt32().Should().Be(i);
+        }
+
+        Code(await Json(await VerifyAsync(person, second, "123456"), HttpStatusCode.Gone)).Should().Be("identity_challenge_expired", "depois de 5 tentativas o desafio morre");
+
+        var third = (await Json(await app.SendAsync(Post(ChallengeUrl(person), new { channel = "email" })), HttpStatusCode.Created)).GetProperty("challengeId").GetGuid();
+        var limited = await app.SendAsync(Post(ChallengeUrl(person), new { channel = "email" }));
+        Code(await Json(limited, HttpStatusCode.TooManyRequests)).Should().Be("rate_limited", "3 desafios por cliente por hora");
+        limited.Headers.RetryAfter.Should().NotBeNull();
+        await KnownCodeAsync(third);
+        await fixture.QueryAsync(db => db.IdentityChallenges.Where(c => c.Id == third).ExecuteUpdateAsync(u => u.SetProperty(c => c.ExpiresAt, DateTimeOffset.UtcNow.AddMinutes(-1))));
+        Code(await Json(await VerifyAsync(person, third, "123456"), HttpStatusCode.Gone)).Should().Be("identity_challenge_expired", "vencido");
+
+        var audit = await fixture.QueryAsync(db => db.AuditEntries.AsNoTracking().Where(a => a.Entity == "Party" && a.EntityId == person.ToString()).ToListAsync());
+        audit.Count(a => a.Action == "IdentityChallenge").Should().Be(3);
+        audit.Count(a => a.Action == "IdentityVerification").Should().BeGreaterThanOrEqualTo(9);
+        audit.Where(a => a.Action.StartsWith("Identity", StringComparison.Ordinal)).Should().OnlyContain(a => a.Origin!.StartsWith("Integração") && !a.Changes.Contains("123456"));
+    }
+
+    /// <summary>
+    /// INT-04 (revisão de segurança): pedidos paralelos não furam o limite de 3 por cliente (contagem e gravação sob trava, no máximo 3 desafios e 3
+    /// e-mails); o limite de 20 por hora é do aplicativo, então reconectar não zera a conta; e o expurgo apaga o vencido ou encerrado há mais de 24 h.
+    /// </summary>
+    [Fact]
+    public async Task Codigo_de_identidade_limites_sob_concorrencia_por_aplicativo_e_expurgo()
+    {
+        var s = await SetupAsync();
+        var clientId = "teste-" + Guid.NewGuid().ToString("N")[..8];
+        var app = await AppAsync(s.OwnerId, AllScopes, clientId);
+        async Task<Guid> PersonAsync() => await Created(await s.Owner.PostAsJsonAsync("/api/v1/parties", new
+        {
+            kind = "PF", document = NewCpf(), legalName = "Maria da Silva", tradeName = (string?)null, roles = new[] { "Customer" },
+            email = "maria" + Guid.NewGuid().ToString("N")[..6] + "@gmail.com", phone = (string?)null,
+        }));
+        string ChallengeUrl(Guid customer) => $"{Api}/customers/{customer}/identity-challenges";
+
+        var person = await PersonAsync();
+        var responses = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => app.SendAsync(Post(ChallengeUrl(person), new { channel = "email" }))));
+        responses.Count(r => r.StatusCode == HttpStatusCode.Created).Should().Be(3);
+        responses.Count(r => r.StatusCode == HttpStatusCode.TooManyRequests).Should().Be(5);
+        (await fixture.QueryAsync(db => db.IdentityChallenges.CountAsync(c => c.PartyId == person))).Should().Be(3, "no máximo 3 desafios por cliente");
+        (await fixture.QueryAsync(db => db.EmailLogs.CountAsync(e => e.Template == "identity-code" && e.RelatedId == person))).Should().Be(3, "no máximo 3 e-mails");
+
+        // 20 por hora por aplicativo: os desafios de uma conexão anterior contam depois de reconectar.
+        var appId = await fixture.QueryAsync(db => db.ConnectedApps.Where(a => a.ClientId == clientId).Select(a => a.Id).SingleAsync());
+        var oldConnection = Guid.NewGuid();
+        await using (var scope = await fixture.ScopeAsync())
+        {
+            var parties = scope.ServiceProvider.GetRequiredService<BemAqui.Parties.Application.IPartiesDb>();
+            var pepper = scope.ServiceProvider.GetRequiredService<BemAqui.Parties.Application.IdentityCodePepper>();
+            for (var i = 0; i < BemAqui.Parties.Application.IdentityChallengeService.PerAppPerHour - 3; i++)
+            {
+                parties.IdentityChallenges.Add(BemAqui.Parties.Domain.IdentityChallenge.Create(person, BemAqui.Parties.Domain.IdentityChallengeChannel.Email, appId, oldConnection,
+                    "000000", pepper.Key, DateTimeOffset.UtcNow));
+            }
+
+            await parties.SaveChangesAsync();
+        }
+
+        var reconnected = await AppAsync(s.OwnerId, AllScopes, clientId);
+        var other = await PersonAsync();
+        var limited = await reconnected.SendAsync(Post(ChallengeUrl(other), new { channel = "email" }));
+        Code(await Json(limited, HttpStatusCode.TooManyRequests)).Should().Be("rate_limited", "o limite de 20 por hora é do aplicativo, não da conexão");
+
+        // Expurgo: vencido há mais de 24 h e conferido há mais de 24 h saem; o recente fica.
+        var ids = await fixture.QueryAsync(db => db.IdentityChallenges.Where(c => c.PartyId == person).OrderBy(c => c.CreatedAt).Select(c => c.Id).Take(3).ToListAsync());
+        var old = DateTimeOffset.UtcNow.AddHours(-25);
+        await fixture.QueryAsync(db => db.IdentityChallenges.Where(c => c.Id == ids[0]).ExecuteUpdateAsync(u => u.SetProperty(c => c.ExpiresAt, old)));
+        await fixture.QueryAsync(db => db.IdentityChallenges.Where(c => c.Id == ids[1])
+            .ExecuteUpdateAsync(u => u.SetProperty(c => c.Status, BemAqui.Parties.Domain.IdentityChallengeStatus.Verified).SetProperty(c => c.VerifiedAt, old)));
+        int deleted;
+        await using (var scope = await fixture.ScopeAsync())
+        {
+            deleted = await BemAqui.Parties.Application.IdentityChallengeService.PurgeAsync(scope.ServiceProvider.GetRequiredService<BemAqui.Parties.Application.IPartiesDb>(),
+                DateTimeOffset.UtcNow);
+        }
+
+        deleted.Should().BeGreaterThanOrEqualTo(2);
+        (await fixture.QueryAsync(db => db.IdentityChallenges.Where(c => ids.Contains(c.Id)).Select(c => c.Id).ToListAsync())).Should().Equal(ids[2]);
+    }
+
+    /// <summary>INT-04 CA 14: BemAqui-On-Behalf-Of entra na trilha como "· atendente {nome}", sanitizado, e não muda permissão.</summary>
+    [Fact]
+    public async Task Atendente_do_aplicativo_aparece_na_trilha_sem_mudar_permissao()
+    {
+        var s = await SetupAsync();
+        var app = await AppAsync(s.OwnerId, ["parties.view"]);
+        using var read = new HttpRequestMessage(HttpMethod.Get, $"{Api}/customers/{s.Customer}");
+        read.Headers.Add(OnBehalfOf.Header, "att-8f2c;Ana<script>");
+        await Json(await app.SendAsync(read), HttpStatusCode.OK);
+        var origin = await fixture.QueryAsync(db => db.AuditEntries.AsNoTracking().Where(a => a.Entity == "Party" && a.EntityId == s.Customer.ToString() && a.Action == "SensitiveRead")
+            .OrderByDescending(a => a.At).Select(a => a.Origin).FirstAsync());
+        origin.Should().StartWith("Integração ").And.Contain("(autorizada por ").And.EndWith(" · atendente Anascript");
+
+        using var write = Post(Api + "/customers", new { kind = "PF", name = "Sem permissão", document = NewCpf() });
+        write.Headers.Add(OnBehalfOf.Header, "att-1;Proprietário");
+        Code(await Json(await app.SendAsync(write), HttpStatusCode.Forbidden)).Should().Be("insufficient_scope", "o cabeçalho não muda permissão");
     }
 }

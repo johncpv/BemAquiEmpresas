@@ -15,6 +15,9 @@ internal sealed class RecurringJobsRegistrar(IRecurringJobManager recurring, ICo
             MigrationStagingRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
         recurring.AddOrUpdate<BemAqui.Parties.Application.CnpjLookupPurgeRecurringJob>(BemAqui.Parties.Application.CnpjLookupPurgeRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
             BemAqui.Parties.Application.CnpjLookupPurgeRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
+        // INT-04 (revisão de segurança): códigos de identidade vencidos ou encerrados há mais de 24 h, de hora em hora.
+        recurring.AddOrUpdate<BemAqui.Parties.Application.IdentityChallengePurgeRecurringJob>(BemAqui.Parties.Application.IdentityChallengePurgeRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
+            BemAqui.Parties.Application.IdentityChallengePurgeRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
         // Código IBGE dos endereços que ficaram sem ele (importação, API): dispara na subida (depois do deploy) e repete de madrugada;
         // só toca o que continua vazio, então depois da primeira execução quase não faz nada.
         recurring.AddOrUpdate<BemAqui.Parties.Application.PartyIbgeBackfillRecurringJob>(BemAqui.Parties.Application.PartyIbgeBackfillRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
