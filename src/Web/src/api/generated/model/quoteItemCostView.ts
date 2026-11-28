@@ -4,7 +4,10 @@
  * BemAqui.Host | v1
  * OpenAPI spec version: 1.0.0
  */
+import type { PriceRounding } from './priceRounding';
 import type { QuoteCostLineView } from './quoteCostLineView';
+import type { QuoteCostOrigin } from './quoteCostOrigin';
+import type { QuotePriceSource } from './quotePriceSource';
 
 export interface QuoteItemCostView {
   itemId: string;
@@ -15,4 +18,15 @@ export interface QuoteItemCostView {
   /** @nullable */
   suggestedPrice: number | null;
   lines: QuoteCostLineView[];
+  /** @nullable */
+  taxPct?: number | null;
+  /** @nullable */
+  commissionPct?: number | null;
+  /** @nullable */
+  expensesPct?: number | null;
+  priceSource?: null | QuotePriceSource;
+  costOrigin?: null | QuoteCostOrigin;
+  /** @nullable */
+  costSheetRevision?: number | null;
+  rounding?: null | PriceRounding;
 }

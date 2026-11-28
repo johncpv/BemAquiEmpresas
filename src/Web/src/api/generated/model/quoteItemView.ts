@@ -5,6 +5,7 @@
  * OpenAPI spec version: 1.0.0
  */
 import type { QuoteItemKind } from './quoteItemKind';
+import type { QuotePriceSource } from './quotePriceSource';
 
 export interface QuoteItemView {
   id: string;
@@ -21,4 +22,5 @@ export interface QuoteItemView {
   total: number;
   /** @nullable */
   unitCode?: string | null;
+  priceSource?: null | QuotePriceSource;
 }
