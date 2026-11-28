@@ -37,7 +37,17 @@ public class BusinessProfileCatalogTests
     [Fact]
     public void Fabrica_lista_exatamente_os_modulos_que_a_Konebras_tem_hoje() =>
         BusinessProfileCatalog.Find(BusinessProfileCatalog.Factory)!.Modules.Should().BeEquivalentTo(
-            ["dashboard", "quotes", "projects", "parties", "engineering", "production", "inventory", "purchasing", "assets", "finance", "fiscal", "hr", "kiosk", "shopfloor", "identity", "settings"]);
+            ["dashboard", "quotes", "projects", "parties", "engineering", "production", "inventory", "purchasing", "assets", "finance", "fiscal", "hr", "kiosk", "shopfloor", "identity", "settings",
+                "pricing"], "os 16 da Konebras e a Precificação, que fica aguardando configuração (PRC-01, decisão do PO de 27/11/2026)");
+
+    /// <summary>PRC-01 (ADR 0055): a Precificação está em todos os perfis; nenhum tenant com perfil a tem oculta.</summary>
+    [Fact]
+    public void Precificacao_em_todos_os_perfis_inclusive_a_Fabrica()
+    {
+        BusinessProfileCatalog.All.Where(p => p.Modules.Contains("pricing")).Select(p => p.Code).Should().Equal("factory", "retail", "services", "ecommerce");
+        BusinessProfileCatalog.Hidden([BusinessProfileCatalog.Factory], new HashSet<string>()).Should().NotContain("pricing");
+        ModuleCatalog.Find("pricing")!.Actions.Should().Equal("view", "edit");
+    }
 
     [Fact]
     public void Perfis_e_segmentos_declarados()

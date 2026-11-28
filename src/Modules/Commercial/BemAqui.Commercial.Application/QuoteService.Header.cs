@@ -25,7 +25,10 @@ public sealed partial class QuoteService
             return linkError;
         }
 
-        var mode = await tenantParameters.PricingModeAsync(cancellationToken) == PricingMode.Margin ? QuotePricingMode.Margin : QuotePricingMode.Markup;
+        // PRC-01 (ADR 0055 §4): com a política de preço gravada, o modo sai dela; sem, do parâmetro de antes (nada muda na Fábrica).
+        var mode = await pricingPolicy.CurrentAsync(cancellationToken) is { } policy
+            ? (policy.Mode == PriceFormationMode.Margin ? QuotePricingMode.Margin : QuotePricingMode.Markup)
+            : await tenantParameters.PricingModeAsync(cancellationToken) == PricingMode.Margin ? QuotePricingMode.Margin : QuotePricingMode.Markup;
         var quote = new Quote
         {
             PartyId = input.PartyId, ContactId = contact, SiteAddressId = site, PricingMode = mode, CreatedAt = clock.GetUtcNow(), CreatedBy = currentUser.UserId,

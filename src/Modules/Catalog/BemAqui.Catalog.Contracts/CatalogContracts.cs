@@ -188,3 +188,12 @@ public interface IPosCatalogFeed
 
 /// <summary>Produto vendável e o item de estoque dele (PDV-05).</summary>
 public sealed record ProductItemLink(Guid ProductId, Guid ItemId);
+
+/// <summary>Margem ou markup padrão de uma categoria do Catálogo (CAT-01 CA 11), para a cópia na Precificação (PRC-01 CA 13).</summary>
+public sealed record CatalogCategoryMargin(string Name, decimal? MarginPercent, decimal? MarkupPercent);
+
+/// <summary>Categorias do Catálogo com margem ou markup padrão (só leitura; nunca cria a categoria "Geral").</summary>
+public interface ICatalogCategoryMargins
+{
+    Task<IReadOnlyList<CatalogCategoryMargin>> ListAsync(CancellationToken cancellationToken = default);
+}

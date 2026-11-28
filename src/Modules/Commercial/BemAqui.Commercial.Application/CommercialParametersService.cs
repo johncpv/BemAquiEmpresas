@@ -14,7 +14,7 @@ namespace BemAqui.Commercial.Application;
 /// <summary>% padrão de markup ou margem (COM-01a CA 12, <c>pricing.default_pct</c>): vazio no seed; editado com <c>settings.edit</c>.</summary>
 public sealed class CommercialParametersService(
     ICommercialDb db, ITenantParameters tenantParameters, IPermissionChecker permissions, IUserDirectory users, ICurrentUser currentUser, IStepUpTwoFactor stepUp,
-    INotificationService notifications, TimeProvider clock) : ICommercialParameters
+    INotificationService notifications, TimeProvider clock, BemAqui.Pricing.Contracts.IPricingPolicy pricingPolicy) : ICommercialParameters
 {
     public const string DefaultPct = "pricing.default_pct";
     public const string ValidityDays = "quotes.validity_days";
@@ -59,12 +59,21 @@ public sealed class CommercialParametersService(
     public async Task<int> ValidityDaysAsync(CancellationToken cancellationToken = default) =>
         (int)(await db.CommercialParameters.AsNoTracking().Where(p => p.Key == ValidityDays).Select(p => p.Value).FirstOrDefaultAsync(cancellationToken) ?? 15m);
 
+    /// <summary>% padrão do orçamento: o da política de preço quando ela foi gravada (PRC-01, fonte única); senão o <c>pricing.default_pct</c>.</summary>
     public async Task<decimal?> DefaultPricingPctAsync(CancellationToken cancellationToken = default) =>
+        await pricingPolicy.CurrentAsync(cancellationToken) is { } policy ? policy.DefaultPct : await StoredDefaultPctAsync(cancellationToken);
+
+    private async Task<decimal?> StoredDefaultPctAsync(CancellationToken cancellationToken) =>
         await db.CommercialParameters.AsNoTracking().Where(p => p.Key == DefaultPct).Select(p => p.Value).FirstOrDefaultAsync(cancellationToken);
 
-    public async Task<CommercialParametersView> GetAsync(CancellationToken cancellationToken = default) =>
-        new(await DefaultPricingPctAsync(cancellationToken), (await tenantParameters.PricingModeAsync(cancellationToken)).ToString(), await ValidityDaysAsync(cancellationToken),
-            await AcceptanceSegregationAsync(cancellationToken), await StageSelfApprovalAsync(cancellationToken));
+    /// <summary>PRC-01 CA 10: com a política gravada, modo e % vêm dela e <c>PricingManaged</c> deixa os dois só leitura em Parâmetros.</summary>
+    public async Task<CommercialParametersView> GetAsync(CancellationToken cancellationToken = default)
+    {
+        var policy = await pricingPolicy.CurrentAsync(cancellationToken);
+        var mode = policy is { } p ? (p.Mode == PriceFormationMode.Margin ? PricingMode.Margin : PricingMode.Markup) : await tenantParameters.PricingModeAsync(cancellationToken);
+        return new(policy is null ? await StoredDefaultPctAsync(cancellationToken) : policy.DefaultPct, mode.ToString(), await ValidityDaysAsync(cancellationToken),
+            await AcceptanceSegregationAsync(cancellationToken), await StageSelfApprovalAsync(cancellationToken), policy is not null);
+    }
 
     public async Task<Result<CommercialParametersView>> UpdateAsync(CommercialParametersInput input, CancellationToken cancellationToken = default)
     {
@@ -74,12 +83,14 @@ public sealed class CommercialParametersService(
             return Error.Forbidden(Error.Codes.Forbidden, "Você não tem acesso a esta funcionalidade. Fale com o administrador.");
         }
 
-        if (input.DefaultPct is < 0 or > 1000)
+        // PRC-01 CA 10: com a política de preço gravada, o % padrão é dela; o daqui fica guardado, sem uso, e não é validado nem gravado.
+        var managed = await pricingPolicy.CurrentAsync(cancellationToken) is not null;
+        if (!managed && input.DefaultPct is < 0 or > 1000)
         {
             return QuoteService.Invalid("defaultPct", "Informe um percentual de 0% a 1.000%.");
         }
 
-        if (input.DefaultPct is >= 100 && await tenantParameters.PricingModeAsync(cancellationToken) == PricingMode.Margin)
+        if (!managed && input.DefaultPct is >= 100 && await tenantParameters.PricingModeAsync(cancellationToken) == PricingMode.Margin)
         {
             return QuoteService.Invalid("defaultPct", "A margem precisa ser menor que 100%.");
         }
@@ -120,15 +131,18 @@ public sealed class CommercialParametersService(
             await SetAsync(AcceptanceSegregation, segregation ? 1m : 0m, cancellationToken);
         }
 
-        var parameter = await db.CommercialParameters.FirstOrDefaultAsync(p => p.Key == DefaultPct, cancellationToken);
-        if (parameter is null)
+        if (!managed)
         {
-            db.CommercialParameters.Add(new CommercialParameter { Key = DefaultPct, Value = input.DefaultPct, UpdatedAt = clock.GetUtcNow() });
-        }
-        else
-        {
-            parameter.Value = input.DefaultPct is { } v ? Math.Round(v, 4, MidpointRounding.AwayFromZero) : null;
-            parameter.UpdatedAt = clock.GetUtcNow();
+            var parameter = await db.CommercialParameters.FirstOrDefaultAsync(p => p.Key == DefaultPct, cancellationToken);
+            if (parameter is null)
+            {
+                db.CommercialParameters.Add(new CommercialParameter { Key = DefaultPct, Value = input.DefaultPct, UpdatedAt = clock.GetUtcNow() });
+            }
+            else
+            {
+                parameter.Value = input.DefaultPct is { } v ? Math.Round(v, 4, MidpointRounding.AwayFromZero) : null;
+                parameter.UpdatedAt = clock.GetUtcNow();
+            }
         }
 
         try

@@ -16,6 +16,7 @@ using BemAqui.Portal.Endpoints;
 using BemAqui.Production.Endpoints;
 using BemAqui.Purchasing.Endpoints;
 using BemAqui.Pos.Endpoints;
+using BemAqui.Pricing.Endpoints;
 using BemAqui.Sales.Endpoints;
 
 namespace BemAqui.Host;
@@ -38,6 +39,8 @@ public static class ModuleRegistry
         new SalesModule(),
         // PDV-01: lojas, caixas e o aperto de mão do aparelho de caixa (oculto fora do perfil Comércio, ADR 0046).
         new PosModule(),
+        // PRC-01: Precificação em todos os perfis, aguardando configuração até a política ser gravada (ADR 0055).
+        new PricingModule(),
         new FiscalModule(),
         new AssetsModule(),
         // CAT-01: catálogo de produtos do PDV (oculto fora dos perfis de comércio, ADR 0046).

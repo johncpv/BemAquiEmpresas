@@ -35,6 +35,7 @@ public static class TenantPersistence
         services.AddScoped<BemAqui.Assets.Application.IAssetsDb>(sp => sp.GetRequiredService<TenantDbContext>());
         services.AddScoped<BemAqui.Sales.Application.ISalesDb>(sp => sp.GetRequiredService<TenantDbContext>());
         services.AddScoped<BemAqui.Pos.Application.IPosDb>(sp => sp.GetRequiredService<TenantDbContext>());
+        services.AddScoped<BemAqui.Pricing.Application.IPricingDb>(sp => sp.GetRequiredService<TenantDbContext>());
         services.AddScoped<BemAqui.Catalog.Application.ICatalogDb>(sp => sp.GetRequiredService<TenantDbContext>());
         services.AddScoped<BemAqui.Migrations.Application.IMigrationDb>(sp => sp.GetRequiredService<TenantDbContext>());
         return services;

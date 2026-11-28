@@ -24,6 +24,7 @@ public static class InventoryInfrastructure
         services.TryAddScoped<CategoryService>();
         services.TryAddScoped<WarrantyDefaultService>();
         services.TryAddScoped<IItems, ItemsContract>();
+        services.TryAddScoped<IItemCategories, ItemCategoriesContract>(); // PRC-01: exceção de preço por categoria
         // Mercadoria criada no formulário do produto do Catálogo (CAT-01 CA 3), pelas regras da tela de itens.
         services.TryAddScoped<IItemRegistration, ItemRegistrationContract>();
         // Escrita da importação do Dolibarr (MIG-01c): só o módulo Migrations usa.

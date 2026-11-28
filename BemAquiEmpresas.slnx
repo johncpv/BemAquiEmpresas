@@ -117,6 +117,13 @@
     <Project Path="src/Modules/Purchasing/BemAqui.Purchasing.Endpoints/BemAqui.Purchasing.Endpoints.csproj" />
     <Project Path="src/Modules/Purchasing/BemAqui.Purchasing.Infrastructure/BemAqui.Purchasing.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Pricing/">
+    <Project Path="src/Modules/Pricing/BemAqui.Pricing.Application/BemAqui.Pricing.Application.csproj" />
+    <Project Path="src/Modules/Pricing/BemAqui.Pricing.Contracts/BemAqui.Pricing.Contracts.csproj" />
+    <Project Path="src/Modules/Pricing/BemAqui.Pricing.Domain/BemAqui.Pricing.Domain.csproj" />
+    <Project Path="src/Modules/Pricing/BemAqui.Pricing.Endpoints/BemAqui.Pricing.Endpoints.csproj" />
+    <Project Path="src/Modules/Pricing/BemAqui.Pricing.Infrastructure/BemAqui.Pricing.Infrastructure.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Pos/">
     <Project Path="src/Modules/Pos/BemAqui.Pos.Application/BemAqui.Pos.Application.csproj" />
     <Project Path="src/Modules/Pos/BemAqui.Pos.Contracts/BemAqui.Pos.Contracts.csproj" />

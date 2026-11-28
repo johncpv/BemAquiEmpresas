@@ -6,11 +6,14 @@ namespace BemAqui.Catalog.Application;
 
 /// <summary>
 /// Categorias de produto (CA 14): nome, pai opcional, ordem e margem ou markup padrão (um dos dois). A "Geral" é a padrão e não sai; categoria
-/// com produto não é excluída, só desativada. Sem ciclo na árvore.
+/// com produto não é excluída, só desativada. Sem ciclo na árvore. Com a política de preço gravada (PRC-01 CA 14), a margem e o markup ficam só
+/// leitura: mudar dá 422 (o sugerido do produto continua por eles até a CAT-08).
 /// </summary>
-public sealed class CategoryService(ICatalogDb db, CatalogDefaults defaults, TimeProvider clock)
+public sealed class CategoryService(ICatalogDb db, CatalogDefaults defaults, TimeProvider clock, BemAqui.Pricing.Contracts.IPricingPolicy pricingPolicy)
 {
     public const int NameMax = 80;
+
+    public const string MarginMovedMessage = "A margem por categoria agora fica em Precificação → Política de preço.";
 
     public async Task<IReadOnlyList<ProductCategoryDetail>> ListAsync(bool includeInactive, CancellationToken cancellationToken = default)
     {
@@ -142,6 +145,12 @@ public sealed class CategoryService(ICatalogDb db, CatalogDefaults defaults, Tim
         if (input.DefaultMarkupPercent is { } markup && (markup <= 0m || markup > ProductRules.MaxPercent || decimal.Round(markup, 4) != markup))
         {
             return Invalid("defaultMarkupPercent", "O markup padrão é maior que zero.");
+        }
+
+        if ((input.DefaultMarginPercent != current?.DefaultMarginPercent || input.DefaultMarkupPercent != current?.DefaultMarkupPercent)
+            && await pricingPolicy.CurrentAsync(ct) is not null)
+        {
+            return Invalid("defaultMarginPercent", MarginMovedMessage);
         }
 
         if (input.SortOrder is < 0 or > 9999)
