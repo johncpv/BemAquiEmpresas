@@ -11,12 +11,13 @@ public sealed record QuoteSummary(Guid Id, string Number, int Revision, QuoteSta
 public sealed record QuotePage(IReadOnlyList<QuoteSummary> Items, int Page, int PageSize, int Total);
 
 public sealed record QuoteItemView(Guid Id, int Sequence, QuoteItemKind Kind, Guid? ItemId, string? ItemName, string Description, decimal Quantity, decimal UnitPrice, bool PriceOverridden, decimal Total, string? UnitCode = null,
-    QuotePriceSource? PriceSource = null);
+    QuotePriceSource? PriceSource = null, bool IsSubscription = false);
 
 public sealed record QuoteDetail(
     Guid Id, string Number, int Revision, QuoteStatus Status, Guid PartyId, string PartyName, Guid? ContactId, Guid? SiteAddressId, int? DeliveryDays, string? Notes,
     QuotePricingMode PricingMode, IReadOnlyList<QuoteItemView> Items, decimal TotalPrice, DateTimeOffset? SentAt, DateTimeOffset CreatedAt, DateOnly? ValidUntil, QuoteLostReason? LostReason, string? LostDetail,
-    bool IsCurrent, Guid? ParentQuoteId, string? CopiedFromNumber, uint Version, ExecutionKind ExecutionKind = ExecutionKind.Fabrication);
+    bool IsCurrent, Guid? ParentQuoteId, string? CopiedFromNumber, uint Version, ExecutionKind ExecutionKind = ExecutionKind.Fabrication,
+    decimal MonthlyTotal = 0m);
 
 // DTOs com custo: só com quotes.view_cost, em rotas próprias.
 

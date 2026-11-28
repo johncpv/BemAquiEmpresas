@@ -82,7 +82,7 @@ public sealed partial class QuoteApprovalService
             return AlreadyApproved();
         }
 
-        var (contract, project) = await CreateAsync(quote, input, onboarding.Value, projectName, now, cancellationToken);
+        var (contract, project, subscriptions) = await CreateAsync(quote, input, onboarding.Value, projectName, now, cancellationToken);
         await NotifyOnboardingAsync(contract, cancellationToken);
         try
         {
@@ -94,7 +94,7 @@ public sealed partial class QuoteApprovalService
         }
 
         await transaction.CommitAsync(cancellationToken);
-        return new ApprovalResult(contract.Id, contract.Number, project.Id, project.Number);
+        return new ApprovalResult(contract.Id, contract.Number, project?.Id, project?.Number, subscriptions);
     }
 
     /// <summary>Recurso por perfil do projeto de serviço no tenant do request (adendo de 27/11/2026 da ADR 0046).</summary>

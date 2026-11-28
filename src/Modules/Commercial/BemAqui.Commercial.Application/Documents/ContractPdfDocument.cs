@@ -68,8 +68,18 @@ public sealed class ContractPdfDocument : PdfDocumentFrame
             }
         });
 
-        col.Item().Element(c => Section(c, "Marcos de pagamento"));
-        col.Item().Element(c => ContractPdfTables.Milestones(c, m.Milestones, withParcel: true));
+        // REC-01a CA 11: contrato só de assinatura não tem marcos; com plano, o bloco "Assinatura" vem depois dos marcos. Sem plano, nada muda.
+        if (m.Subscriptions is not { Count: > 0 } || m.Milestones.Count > 0)
+        {
+            col.Item().Element(c => Section(c, "Marcos de pagamento"));
+            col.Item().Element(c => ContractPdfTables.Milestones(c, m.Milestones, withParcel: true));
+        }
+
+        if (m.Subscriptions is { Count: > 0 } plans)
+        {
+            col.Item().Element(c => Section(c, "Assinatura"));
+            col.Item().Element(c => SubscriptionPdf.Compose(c, plans));
+        }
 
         if (m.Amendments.Count > 0)
         {

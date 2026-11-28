@@ -110,6 +110,13 @@ public sealed class ContractCompletionConsumer(ICommercialDb db, IReceivables re
             return;
         }
 
+        // REC-01a CA 10: contrato com projeto e assinatura só conclui quando as assinaturas também acabaram (encerradas ou canceladas).
+        var subscriptions = await db.ContractSubscriptions.Where(s => s.ContractId == contract.Id).Select(s => s.Status).ToListAsync(ct);
+        if (!SubscriptionCompletion.AllFinished(subscriptions))
+        {
+            return;
+        }
+
         var now = clock.GetUtcNow();
         contract.Status = ContractStatus.Completed;
         contract.CompletedAt = now;

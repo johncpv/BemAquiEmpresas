@@ -1,5 +1,7 @@
 using BemAqui.BuildingBlocks.Pdf;
 using BemAqui.Commercial.Domain;
+using QuestPDF.Fluent;
+using QuestPDF.Infrastructure;
 
 namespace BemAqui.Commercial.Application.Documents;
 
@@ -9,7 +11,8 @@ namespace BemAqui.Commercial.Application.Documents;
 /// </summary>
 public sealed record QuotePdfModel(
     string Number, int Revision, DateOnly IssueDate, QuotePdfCustomer Customer, IReadOnlyList<QuotePdfItem> Items, decimal Total,
-    IReadOnlyList<QuotePdfMilestone> Milestones, DateOnly? ValidUntil, int? DeliveryDays, string? Notes, PdfMark Mark = PdfMark.None, string? Notice = null);
+    IReadOnlyList<QuotePdfMilestone> Milestones, DateOnly? ValidUntil, int? DeliveryDays, string? Notes, PdfMark Mark = PdfMark.None, string? Notice = null,
+    IReadOnlyList<SubscriptionPdfBlock>? Subscriptions = null);
 
 /// <summary>Marca e faixa do PDF do orçamento pela situação da revisão (EXP-03 CA 8), sem banco.</summary>
 public static class QuotePdf
@@ -31,3 +34,36 @@ public sealed record QuotePdfCustomer(string Name, string? Document, string? Sit
 public sealed record QuotePdfItem(int Sequence, string Description, decimal Quantity, string? Unit, decimal UnitPrice, decimal Total);
 
 public sealed record QuotePdfMilestone(string Description, decimal Percent, decimal Amount, string When);
+
+/// <summary>Bloco "Assinatura" do PDF do orçamento e do contrato (REC-01a CA 11): o plano e as cláusulas em linguagem clara; ausente sem plano.</summary>
+public sealed record SubscriptionPdfBlock(string PlanName, IReadOnlyList<SubscriptionPdfClause> Clauses, string? Status = null);
+
+public sealed record SubscriptionPdfClause(string Label, string Text);
+
+/// <summary>Montagem do bloco a partir das condições (sem banco).</summary>
+public static class SubscriptionPdf
+{
+    public static SubscriptionPdfBlock Block(string planName, SubscriptionTerms terms, ExecutionKind kind, string? stageName, string? status = null) =>
+        new(planName, SubscriptionTexts.Clauses(terms, kind, stageName).Select(c => new SubscriptionPdfClause(c.Label, c.Text)).ToList(), status);
+
+    /// <summary>O bloco no corpo do PDF: um quadro por plano, com o rótulo de cada cláusula em destaque.</summary>
+    public static void Compose(IContainer container, IReadOnlyList<SubscriptionPdfBlock> blocks) => container.Column(col =>
+    {
+        col.Spacing(6);
+        foreach (var block in blocks)
+        {
+            col.Item().Background(PdfTheme.Surface).Padding(8).Column(inner =>
+            {
+                inner.Item().Text("Plano: " + block.PlanName + (block.Status is { } s ? " · " + s : string.Empty)).SemiBold();
+                foreach (var clause in block.Clauses)
+                {
+                    inner.Item().Text(t =>
+                    {
+                        t.Span(clause.Label + ": ").SemiBold();
+                        t.Span(clause.Text);
+                    });
+                }
+            });
+        }
+    });
+}

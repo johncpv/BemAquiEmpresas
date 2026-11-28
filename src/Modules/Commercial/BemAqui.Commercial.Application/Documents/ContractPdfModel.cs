@@ -13,7 +13,7 @@ public sealed record ContractPdfModel(
     string Number, ContractStatus Status, string StatusLabel, string PartyLegalName, string? PartyDocument, string? PartyAddress, string? ProjectNumber, string? ProjectName,
     string QuoteNumber, int QuoteRevision, DateOnly SignedAt, decimal TotalValue, decimal CurrentValue, DateOnly? PromisedDate, int? DeliveryDays, string? SiteAddress,
     bool IsOnboarding, string? CancelReason, IReadOnlyList<ContractPdfItem> Items, IReadOnlyList<ContractPdfMilestone> Milestones, IReadOnlyList<ContractPdfAmendment> Amendments,
-    DateOnly IssueDate);
+    DateOnly IssueDate, IReadOnlyList<SubscriptionPdfBlock>? Subscriptions = null);
 
 public sealed record ContractPdfItem(int Sequence, string Description, decimal Quantity, decimal UnitPrice, decimal Total);
 
@@ -138,7 +138,9 @@ public static class ContractPdf
             contract.Number, contract.Status, StatusLabel(contract.Status), legalName, contract.PartyDocument is { Length: > 0 } doc ? BrazilianDocuments.Format(doc) : null, partyAddress,
             contract.ProjectNumber, contract.ProjectName, contract.QuoteNumber, contract.QuoteRevision, contract.SignedAt, contract.TotalValue, contract.CurrentValue ?? contract.TotalValue,
             project?.PromisedDate, contract.Snapshot.DeliveryDays, project?.SiteAddress, contract.IsOnboarding || contract.Snapshot.IsOnboarding, contract.CancelReason, items, milestones,
-            approved, today);
+            approved, today, contract.Snapshot.Subscriptions is { Count: > 0 } plans
+                ? plans.OrderBy(p => p.Sequence).Select(p => SubscriptionPdf.Block(p.PlanName, p.Terms, project?.ExecutionKind ?? ExecutionKind.Service, null)).ToList()
+                : null);
     }
 
     public static AmendmentPdfModel Build(

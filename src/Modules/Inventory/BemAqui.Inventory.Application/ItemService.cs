@@ -105,6 +105,12 @@ public sealed partial class ItemService(IInventoryDb db, IEnumerable<IItemUsageP
             return badRef;
         }
 
+        // REC-01a CA 1: o plano de assinatura é sempre Serviço.
+        if (item.IsRecurring && valid.Type != ItemType.Service)
+        {
+            return ItemRules.Invalid("type", RecurringNotService);
+        }
+
         if (await LockedAsync(item, valid, cancellationToken) is { } locked)
         {
             return locked;

@@ -15,10 +15,15 @@ public sealed record ApprovalAlert(int Sequence, string Description, bool BelowC
 /// <summary>Diálogo "Aprovar e gerar contrato" (CA 1 a 3): pré-condições, o que vai ser criado, data e conta sugeridas.</summary>
 public sealed record ApprovalPreview(
     IReadOnlyList<ApprovalPrecondition> Preconditions, decimal TotalValue, int Items, int? DeliveryDays, IReadOnlyList<ApprovalMilestone> Milestones,
-    IReadOnlyList<ApprovalAccount> RevenueAccounts, Guid? SuggestedRevenueAccountId, string ProjectName, ApprovalOnboarding? Onboarding = null);
+    IReadOnlyList<ApprovalAccount> RevenueAccounts, Guid? SuggestedRevenueAccountId, string ProjectName, ApprovalOnboarding? Onboarding = null,
+    IReadOnlyList<ApprovalSubscription>? Subscriptions = null, bool CreatesProject = true);
+
+/// <summary>Plano que vira assinatura na aprovação (REC-01a CA 5 a 7): nome, mensalidade e o resumo das condições.</summary>
+public sealed record ApprovalSubscription(string PlanName, decimal MonthlyAmount, string Summary);
 
 public sealed record ApprovalCostView(decimal? MarginPct, IReadOnlyList<ApprovalAlert> Alerts);
 
 public sealed record ApproveInput(DateOnly SignedAt, Guid RevenueAccountId, uint Version, bool IsOnboarding = false, IReadOnlyList<OnboardingMilestoneInput>? Milestones = null);
 
-public sealed record ApprovalResult(Guid ContractId, string ContractNumber, Guid ProjectId, string ProjectNumber);
+/// <summary>REC-01a CA 6: orçamento só com planos de assinatura gera contrato sem projeto (projeto nulo) e as assinaturas.</summary>
+public sealed record ApprovalResult(Guid ContractId, string ContractNumber, Guid? ProjectId, string? ProjectNumber, int Subscriptions = 0);

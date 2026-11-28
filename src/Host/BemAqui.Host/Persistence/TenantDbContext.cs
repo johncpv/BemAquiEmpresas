@@ -335,6 +335,9 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
     public DbSet<BemAqui.Commercial.Domain.ProjectServiceStageCheck> ProjectServiceStageChecks => Set<BemAqui.Commercial.Domain.ProjectServiceStageCheck>();
 
     public DbSet<BemAqui.Commercial.Domain.ProjectTimeEntry> ProjectTimeEntries => Set<BemAqui.Commercial.Domain.ProjectTimeEntry>();
+    public DbSet<BemAqui.Commercial.Domain.QuoteSubscription> QuoteSubscriptions => Set<BemAqui.Commercial.Domain.QuoteSubscription>();
+
+    public DbSet<BemAqui.Commercial.Domain.ContractSubscription> ContractSubscriptions => Set<BemAqui.Commercial.Domain.ContractSubscription>();
 
     public DbSet<BemAqui.Engineering.Domain.RoutingTemplate> RoutingTemplates => Set<BemAqui.Engineering.Domain.RoutingTemplate>();
 

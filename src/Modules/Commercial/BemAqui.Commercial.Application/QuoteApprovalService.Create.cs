@@ -7,11 +7,15 @@ namespace BemAqui.Commercial.Application;
 
 public sealed partial class QuoteApprovalService
 {
-    /// <summary>Contrato, marcos, projeto, itens, orçado e eventos (CA 5 a 8), no contexto da transação aberta.</summary>
-    private async Task<(Contract Contract, Project Project)> CreateAsync(
+    /// <summary>
+    /// Contrato, marcos, projeto, itens, orçado e eventos (CA 5 a 8), no contexto da transação aberta. REC-01a: os planos de assinatura viram assinaturas e
+    /// ficam fora do projeto, do orçado e do snapshot dos itens; só com planos, o contrato nasce sem projeto (CA 6).
+    /// </summary>
+    private async Task<(Contract Contract, Project? Project, int Subscriptions)> CreateAsync(
         Quote quote, ApproveInput input, Dictionary<Guid, OnboardingMilestoneInput> onboarding, string projectName, DateTimeOffset now, CancellationToken ct)
     {
-        var items = await db.QuoteItems.AsNoTracking().Where(i => i.QuoteId == quote.Id).OrderBy(i => i.Sequence).ToListAsync(ct);
+        var plans = (await db.QuoteSubscriptions.AsNoTracking().Where(s => s.QuoteId == quote.Id).ToListAsync(ct)).ToDictionary(s => s.QuoteItemId);
+        var items = (await db.QuoteItems.AsNoTracking().Where(i => i.QuoteId == quote.Id).OrderBy(i => i.Sequence).ToListAsync(ct)).Where(i => !plans.ContainsKey(i.Id)).ToList();
         var itemIds = items.Select(i => i.Id).ToList();
         var costs = await db.QuoteItemCosts.AsNoTracking().Where(c => itemIds.Contains(c.QuoteItemId)).ToListAsync(ct);
         var milestones = await db.QuoteMilestones.AsNoTracking().Where(m => m.QuoteId == quote.Id).OrderBy(m => m.Sequence).ToListAsync(ct);
@@ -26,7 +30,7 @@ public sealed partial class QuoteApprovalService
         {
             Number = await numbers.NextAsync(ContractDocType, ct), QuoteId = quote.Id, PartyId = quote.PartyId, SignedAt = input.SignedAt, TotalValue = quote.TotalPrice,
             RevenueAccountId = input.RevenueAccountId, Snapshot = ContractSnapshots.Serialize(quote, partyName, items, costs, milestones, input.IsOnboarding, onboarding, kind,
-                stagePlan is { } frozen ? ProjectStageService.Snapshot(frozen.Stages) : null), CreatedAt = now, CreatedBy = currentUser.UserId,
+                stagePlan is { } frozen ? ProjectStageService.Snapshot(frozen.Stages) : null, await SnapshotPlansAsync(quote.Id, ct)), CreatedAt = now, CreatedBy = currentUser.UserId,
             IsOnboarding = input.IsOnboarding,
         };
         db.Contracts.Add(contract);
@@ -37,6 +41,13 @@ public sealed partial class QuoteApprovalService
             TriggerStageCode = m.TriggerStageCode,
         }).ToList();
         db.ContractMilestones.AddRange(contractMilestones);
+        var subscriptions = await CreateSubscriptionsAsync(contract, now, ct);
+        events.Publish(new QuoteApproved(quote.Id, contract.Id));
+        if (items.Count == 0)
+        {
+            // REC-01a CA 6: só planos de assinatura, sem projeto, orçado, marco nem título de marco.
+            return (contract, null, subscriptions.Count);
+        }
 
         var project = new Project
         {
@@ -58,7 +69,6 @@ public sealed partial class QuoteApprovalService
         db.ProjectItems.AddRange(projectItems);
         db.ProjectBudgets.AddRange(Budget(quote.TotalCost, items, costs).Select(b => new ProjectBudget { ProjectId = project.Id, CostType = b.Type, BudgetedAmount = b.Amount }));
 
-        events.Publish(new QuoteApproved(quote.Id, contract.Id));
         events.Publish(new ContractSigned(contract.Id, project.Id, contract.PartyId, contract.SignedAt, contract.TotalValue, contract.RevenueAccountId,
             contractMilestones.Select(m => new ContractMilestoneInfo(m.Id, m.Sequence, m.Description, m.Amount, m.Trigger, m.TriggerEvent, m.DueDate, m.DaysAfterEvent, m.Percent, m.ReceivedBeforeOnboarding,
                 m.TriggerStageCode)).ToList(),
@@ -70,7 +80,14 @@ public sealed partial class QuoteApprovalService
             events.Publish(new ProjectItemCreated(project.Id, item.Id, item.QuoteItemId, item.ItemId, item.Quantity, kinds[item.QuoteItemId], contract.IsOnboarding, item.RoutingTemplateId));
         }
 
-        return (contract, project);
+        return (contract, project, subscriptions.Count);
+    }
+
+    /// <summary>Planos congelados no snapshot (REC-01a): nome, item e condições; ausente sem plano (o snapshot antigo não muda).</summary>
+    private async Task<IReadOnlyList<SnapshotSubscription>?> SnapshotPlansAsync(Guid quoteId, CancellationToken ct)
+    {
+        var plans = await PlansAsync(quoteId, ct);
+        return plans.Count == 0 ? null : plans.Select(p => SnapshotSubscription.From(p.Sequence, p.ItemId, p.Plan, p.Subscription.Terms)).ToList();
     }
 
     /// <summary>Contrato de implantação (COM-04c CA 6): o Proprietário é avisado com os marcos recebidos antes.</summary>

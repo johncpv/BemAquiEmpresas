@@ -61,6 +61,12 @@ public sealed class Item : Entity, IAuditable, ISoftDeletable
 
     public bool IsActive { get; set; } = true;
 
+    /// <summary>
+    /// Cobrança recorrente (REC-01a CA 1): o item de Serviço é um plano de assinatura; no orçamento, a linha vira "Assinatura". Desmarcar não muda as
+    /// assinaturas já criadas (o contrato guarda o snapshot).
+    /// </summary>
+    public bool IsRecurring { get; set; }
+
     /// <summary>Origem da importação (ex.: <c>dolibarr:llx_product:42</c>), gravada só pela MIG-01c.</summary>
     public string? ImportSource { get; set; }
 

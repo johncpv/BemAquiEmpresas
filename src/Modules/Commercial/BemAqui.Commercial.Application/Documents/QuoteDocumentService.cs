@@ -95,12 +95,16 @@ public sealed partial class QuoteDocumentService(
             quote.Number, quote.Revision, BusinessTime.Today(clock),
             new QuotePdfCustomer(detail.PartyName, party?.Document, site is null ? null : $"{site.Street}, {site.Number} — {site.District} — {site.City}/{site.State}",
                 contact is null ? null : string.Join(" · ", new[] { contact.Name, contact.Email, contact.Phone }.Where(x => !string.IsNullOrWhiteSpace(x)))),
-            detail.Items.Select(i => new QuotePdfItem(i.Sequence, i.Description, i.Quantity, i.ItemId is { } it ? units.GetValueOrDefault(it) : null, i.UnitPrice, i.Total)).ToList(),
+            detail.Items.Where(i => !i.IsSubscription).Select(i => new QuotePdfItem(i.Sequence, i.Description, i.Quantity, i.ItemId is { } it ? units.GetValueOrDefault(it) : null, i.UnitPrice, i.Total)).ToList(),
             detail.TotalPrice,
             conditions.Milestones.Select(m => new QuotePdfMilestone(m.Description, m.Percent, m.Amount, When(m, detail.ExecutionKind))).ToList(),
             detail.ValidUntil, detail.DeliveryDays, detail.Notes);
         var (mark, notice) = QuotePdf.Mark(quote.Status, quote.ValidUntil, quote.ExpiredAt);
-        return (quote, model with { Mark = mark, Notice = notice });
+        // REC-01a CA 11: o bloco "Assinatura" só existe com plano (sem plano, o PDF não muda).
+        var plans = await db.QuoteSubscriptions.AsNoTracking().Where(s => s.QuoteId == id).ToListAsync(ct);
+        var blocks = plans.Count == 0 ? null : detail.Items.Where(i => i.IsSubscription).Join(plans, i => i.Id, p => p.QuoteItemId, (i, p) =>
+            SubscriptionPdf.Block(i.Description, p.Terms, detail.ExecutionKind, MilestoneStages.NameOf(conditions.Stages ?? [], p.TriggerStageCode))).ToList();
+        return (quote, model with { Mark = mark, Notice = notice, Subscriptions = blocks });
     }
 
     // EXE-01b CA 15: no serviço, "aceite do cliente" e "conclusão da execução (antes: fabricação concluída)".
