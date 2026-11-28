@@ -836,7 +836,7 @@ Ordem dentro do bloco: PRC-00 → REC-01a → REC-01b → REC-01c → REC-01d �
     - aditivo de troca, suspensão (por atraso só sugerida), cancelamento com aviso prévio e multa de fidelidade calculada (`subscriptions.cancel` + 2FA recente), título da multa, encerramento e conclusão do contrato.
   - **REC-01f [ ] Painel de receita recorrente (M)** — depende de REC-01b, REC-01d e REC-01e ([story](stories/REC-01f-painel-receita-recorrente.md))
     - MRR, ARR, novas, canceladas (churn), em atraso, próximas renovações e reajustes, por plano e cliente, com série de 12 meses.
-- **PRC-01 [ ] Precificação: módulo, política de preço e motor único (M)** — depende de PRC-00; ADR 0054
+- **PRC-01 [ ] Precificação: módulo, política de preço e motor único (M)** — depende de PRC-00; ADR 0055
   - módulo `pricing` nas cinco camadas, no `ModuleCatalog` (`pricing.view`, que inclui ver custo, e `pricing.edit`) e em **todos os perfis**, `factory` inclusive; oculto no menu até a política ser configurada por quem tem `pricing.edit` (entrada em Configurações), sem nada visível na Konebras enquanto isso; teste de regressão do perfil `factory`;
   - `PriceFormation` (código puro no `SharedKernel`) no lugar do `QuotePricing` e do `MarginRules`: markup divisor com impostos, comissão, despesas e tarifa do canal "por dentro"; com 0% dá o mesmo preço de hoje (regressão com orçamentos reais);
   - tela "Política de preço": base de custo (padrão: custo médio; opções: última compra, manual), modo e % (nascem de `pricing.mode` e `pricing.default_pct`), impostos %, comissão %, despesas %, arredondamento, margem mínima (vazia = sem mínimo), limite do aviso de custo; exceções por categoria do Estoque; a margem por categoria do Catálogo é copiada para elas (campos antigos só leitura).

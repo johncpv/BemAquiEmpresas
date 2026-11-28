@@ -100,7 +100,7 @@ Alternativas avaliadas:
 
 - **Perfis:** **todos, `factory` inclusive, desde o início** (decisão do PO, §14). Na Fábrica é a decisão explícita que a ADR 0046 exige; o módulo fica **oculto até alguém configurar a política** (entrada em Configurações para quem tem `pricing.edit`) e, enquanto não configurado, não muda nada visível na Konebras (teste de regressão do perfil `factory`).
 - **Área:** Comercial (no Comércio e no E-commerce, que não têm área Comercial visível, aparece na área "Loja").
-- Vira ADR (proposta: **ADR 0054 — Precificação: ficha de custo padrão, política e preço sugerido**) na primeira story.
+- Virou a **ADR 0055 — Precificação: módulo `pricing`, política de preço e motor único** na PRC-01 (a 0054 é a autoaprovação).
 
 ---
 
@@ -319,7 +319,7 @@ Tamanhos: P (≤ 2 dias), M (3 a 5), G (> 5). Cada story passa pela revisão (ar
 | Ordem | Story | Tam. | Depende de | O que entrega |
 |---|---|---|---|---|
 | 1 | **PRC-00 Orçamento busca item cadastrado** (correção da COM-01a CA 7) | P | — | Busca única no "Adicionar item" (código, nome, GTIN; tipo, unidade e, com `quotes.view_cost`, custo médio); escolhido o item: vínculo, descrição, unidade e tipo (Serviço→Serviço, Acabado→Equipamento, demais→Produto); **"Digitar à mão"** mantido; cadastro rápido de item fica para a UX-02. Vale para todos os perfis (decisão do PO) |
-| 2 | **PRC-01 Precificação: módulo, política e motor único** | M | PRC-00 | Módulo `pricing` (5 camadas, `ModuleCatalog`, perfis `services`/`retail`/`ecommerce`, plano), ADR 0054, `PriceFormation` no `SharedKernel` (orçamento e Catálogo passam a usá-lo, regressão com despesas 0%), tela "Política de preço" (base de custo, modo, %, impostos, comissão, despesas, arredondamento, margem mínima), regra por categoria do Estoque e migração da margem da categoria do Catálogo |
+| 2 | **PRC-01 Precificação: módulo, política e motor único** | M | PRC-00 | Módulo `pricing` (5 camadas, `ModuleCatalog`, todos os perfis, `factory` inclusive, plano), ADR 0055, `PriceFormation` no `SharedKernel` (orçamento e Catálogo passam a usá-lo, regressão com despesas 0%), tela "Política de preço" (base de custo, modo, %, impostos, comissão, despesas, arredondamento, margem mínima), regra por categoria do Estoque e migração da margem da categoria do Catálogo |
 | 3 | **PRC-02 Ficha de custo padrão do item** | M | PRC-01 | Aba "Custo e preço" no item (e no produto): linhas por natureza (editor do orçamento), base de custo, custo de referência, sugerido, mínimo, margem; versão e histórico; `item_prices` |
 | 4 | **PRC-03 Orçamento traz ficha e preço** | M | PRC-02 | Cópia da ficha no item do orçamento, origem do preço ("Sugerido", "Digitado à mão"), despesas % na fórmula do orçamento e conversão por natureza na aprovação; item sem ficha (revenda) nasce com "o próprio item" no custo de referência; "Atualizar custos" passa a olhar material e ficha |
 | 5 | **CAT-08 Catálogo usa a formação** | P | PRC-02 | Produto mostra a ficha; "Aplicar sugerido" na tabela com prévia de margem; fim da fórmula por categoria do Catálogo |
