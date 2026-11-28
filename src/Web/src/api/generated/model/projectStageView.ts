@@ -6,6 +6,7 @@
  */
 import type { ProjectStageCheckView } from './projectStageCheckView';
 import type { ProjectStageStatus } from './projectStageStatus';
+import type { StageDelay } from './stageDelay';
 import type { StageRole } from './stageRole';
 
 export interface ProjectStageView {
@@ -43,4 +44,5 @@ export interface ProjectStageView {
   /** @nullable */
   approvedByName?: string | null;
   completionVersion?: number;
+  delay?: StageDelay;
 }

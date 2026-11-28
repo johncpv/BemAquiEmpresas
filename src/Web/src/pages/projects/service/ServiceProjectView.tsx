@@ -120,7 +120,7 @@ export function ServiceProjectView({ project: p, refresh }: { project: ProjectDe
       {p.acceptance && p.acceptance.kind === 'Inherited' ? <p className="mb-3 text-sm text-muted-foreground">Aceite herdado da entrega em {formatDate(p.acceptance.occurredOn)} (ajuste automático).</p> : null}
       <UrlTabs label="Seções do projeto" fallback="resumo" helpTabs={SERVICE_HELP_TABS} tabs={[
         { id: 'resumo', label: 'Resumo', content: <ProjectSummaryTab project={p} onSaved={refresh} onCosts={() => void navigate({ to: '/app/projetos/$id', params: { id: p.id }, search: { aba: 'custos' } } as never)} /> },
-        ...(p.serviceExecution !== false ? [{ id: 'etapas', label: 'Etapas', content: <ProjectStagesTab projectId={p.id} projectStatus={p.status} onChanged={refresh} /> }] : []),
+        ...(p.serviceExecution !== false ? [{ id: 'etapas', label: 'Etapas', content: <ProjectStagesTab projectId={p.id} projectStatus={p.status} contractId={p.contractId} onChanged={refresh} /> }] : []),
         { id: 'itens', label: 'Itens', content: <ProjectItemsTab project={p} /> },
         ...(canFinance ? [{ id: 'financeiro', label: 'Financeiro', content: <ProjectFinancialTab projectId={p.id} /> }] : []),
         ...(canCost ? [{ id: 'custos', label: 'Custos', content: <ProjectCostsTab projectId={p.id} contractId={p.contractId} project={p} /> }] : []),

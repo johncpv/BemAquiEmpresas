@@ -13,6 +13,7 @@ import { formatDate } from '@/lib/format'
 import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
 import { ProjectStageIndicator } from './ProjectStageIndicator'
+import { projectDelayLabel, stageDelayOf } from './service/stages'
 import { awaitingAcceptance, forecastReasonText, riskStripe, slackText } from './projects'
 
 /**
@@ -58,7 +59,8 @@ export function ProjectsPage() {
     { id: 'number', header: 'Projeto', cell: ({ row: { original: p } }) => <span><Link to={'/app/projetos/$id' as never} params={{ id: p.id } as never} className="font-semibold text-primary hover:underline">{p.number}</Link><span className="block text-xs text-muted-foreground">{p.name}</span></span> },
     { id: 'party', header: 'Cliente', cell: ({ row: { original: p } }) => p.partyName },
     ...(services ? [{ id: 'kind', header: 'Tipo', meta: { secondary: true }, cell: ({ row: { original: p } }: { row: { original: ProjectListRow } }) => <Tag>{p.executionKind === 'Service' ? 'Serviço' : 'Fabricação'}</Tag> }] as ColumnDef<ProjectListRow>[] : []),
-    { id: 'stage', header: 'Etapa', cell: ({ row: { original: p } }) => <ProjectStageIndicator project={p} /> },
+    // EXE-03c CA 6: projeto de serviço com etapa atrasada (ou em risco) ganha o chip e a faixa lateral.
+    { id: 'stage', header: 'Etapa', cell: ({ row: { original: p } }) => <span className="inline-flex flex-wrap items-center gap-1"><ProjectStageIndicator project={p} /><ProjectDelayChip delay={p.stageDelay} /></span> },
     { id: 'due', header: 'Entrega', cell: ({ row: { original: p } }) => <DueCell row={p} /> },
     { id: 'value', header: 'Contratado', meta: { numeric: true, secondary: true }, cell: ({ row: { original: p } }) => <Money value={p.contractValue} /> },
     ...(canCost ? [{ id: 'margin', header: 'Margem', meta: { numeric: true, secondary: true }, cell: ({ row: { original: p } }: { row: { original: ProjectListRow } }) => <span className="tabular-nums">{pct(margins.data?.find((m) => m.id === p.id)?.marginPct)}</span> }] as ColumnDef<ProjectListRow>[] : []),
@@ -77,7 +79,7 @@ export function ProjectsPage() {
           </span>
         )} />
       <DataTable label="Projetos" columns={columns} query={query} getRowId={(p) => p.id} searchPlaceholder="Buscar pelo número ou nome"
-        rowClassName={(p) => riskStripe(p.risk) ?? (p.delayDays ? 'border-l-4 border-l-crit' : awaitingAcceptance(p) ? 'border-l-4 border-l-warn' : undefined)}
+        rowClassName={(p) => riskStripe(p.risk) ?? (p.delayDays ? 'border-l-4 border-l-crit' : stageDelayOf(p.stageDelay)?.stripe ?? (awaitingAcceptance(p) ? 'border-l-4 border-l-warn' : undefined))}
         filters={[{ key: 'situacao', label: 'Situação', options: SITUATIONS }, ...(services ? [{ key: 'tipo', label: 'Tipo', options: KINDS }] : [])]}
         toolbar={<ExportMenu formats={['xlsx']} fileBase="projetos" empty={query.data?.total === 0} url={(format) => getExportProjectsUrl({ ...filters, format })} />}
         empty={tipo === 'servico' && services
@@ -85,4 +87,11 @@ export function ProjectsPage() {
           : { title: 'Os projetos nascem quando um orçamento é aprovado.', action: goQuotes }} />
     </>
   )
+}
+
+/** "Atrasado" ou "Em risco" pela pior etapa do projeto de serviço (EXE-03c CA 6). */
+function ProjectDelayChip({ delay }: { delay: string | null | undefined }) {
+  const label = projectDelayLabel(delay)
+  const style = stageDelayOf(delay)
+  return label && style ? <StatusChip tone={style.tone}>{label}</StatusChip> : null
 }

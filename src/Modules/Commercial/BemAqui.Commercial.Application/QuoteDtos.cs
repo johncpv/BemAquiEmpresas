@@ -63,10 +63,10 @@ public sealed record LaborPositionOption(Guid Id, string Name, Guid? DefaultWork
 public sealed record LaborWorkCenterOption(Guid Id, string Name);
 
 /// <summary>EXE-01a CA 14: <c>AcceptanceSegregation</c> = quem registrou a entrega não registra o aceite (desligada por padrão).</summary>
-/// <summary>EXE-03b CA 5: <c>StageSelfApprovalMode</c> = quem concluiu a etapa pode aprová-la (padrão Só o Proprietário).</summary>
+/// <summary>EXE-03b CA 5: <c>StageSelfApprovalMode</c> = quem concluiu a etapa pode aprová-la (padrão Só o Proprietário). EXE-03c CA 6: <c>StageRiskDays</c> = "Em risco" a até N dias do fim previsto (padrão 2; nulo na entrada mantém).</summary>
 public sealed record CommercialParametersView(
     decimal? DefaultPct, string PricingMode, int ValidityDays = 15, bool AcceptanceSegregation = false,
-    BemAqui.Finance.Contracts.SelfApprovalMode StageSelfApprovalMode = BemAqui.Finance.Contracts.SelfApprovalMode.OwnerOnly, bool PricingManaged = false);
+    BemAqui.Finance.Contracts.SelfApprovalMode StageSelfApprovalMode = BemAqui.Finance.Contracts.SelfApprovalMode.OwnerOnly, bool PricingManaged = false, int StageRiskDays = 2);
 
 /// <summary>
 /// EXE-01a CA 14: <c>AcceptanceSegregation</c> nulo mantém o valor atual. EXE-03b CA 5: <c>StageSelfApprovalMode</c> nulo mantém; trocar exige o
@@ -74,7 +74,7 @@ public sealed record CommercialParametersView(
 /// </summary>
 public sealed record CommercialParametersInput(
     decimal? DefaultPct, int ValidityDays = 15, bool? AcceptanceSegregation = null, BemAqui.Finance.Contracts.SelfApprovalMode? StageSelfApprovalMode = null,
-    BemAqui.Finance.Contracts.SelfApprovalMode? StageSelfApprovalModeSeen = null, string? Code = null);
+    BemAqui.Finance.Contracts.SelfApprovalMode? StageSelfApprovalModeSeen = null, string? Code = null, int? StageRiskDays = null);
 
 public sealed record QuoteTermOption(Guid Id, string Name);
 

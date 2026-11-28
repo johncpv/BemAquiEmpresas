@@ -12,7 +12,11 @@ import { Tag } from '@/components/ui/tag'
 import { Dica } from '@/help/Dica'
 import { useCan } from '@/pages/use-can'
 import { StageActionDialog } from './StageActionDialog'
-import { currentStageOf, doneText, hoursText, plannedText, ROLE_LABELS, STAGE_DICAS, STAGE_EXTRA_DICAS, STAGE_VERBS, type StageAction, stageAction, STATUS_LABELS, whoCompletes } from './stages'
+import { StageReopenDialog } from './StageReopenDialog'
+import {
+  canReopen, currentStageOf, doneText, hoursText, plannedText, REOPEN_DICAS, REOPEN_VERB, ROLE_LABELS, STAGE_DICAS, STAGE_EXTRA_DICAS, STAGE_VERBS, type StageAction, stageAction,
+  stageDelayOf, STATUS_LABELS, whoCompletes,
+} from './stages'
 
 const secondaryClass = 'rounded-md border border-border px-3 py-2 text-sm font-semibold'
 const primaryClass = 'rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground'
@@ -31,14 +35,22 @@ function Checklist({ stage }: { stage: ProjectStageView }) {
  * progresso do checklist. Vazio: "Usar um modelo de etapas" (projects.edit). Celular: cartões. EXE-03b: o painel da etapa atual com o checklist e
  * "Iniciar etapa", "Concluir etapa" e "Aprovar etapa"; no celular, o botão da etapa atual fica fixo no rodapé.
  */
-export function ProjectStagesTab({ projectId, projectStatus = 'InProgress', onChanged }: { projectId: string; projectStatus?: ProjectStatus; onChanged?: () => Promise<unknown> | void }) {
+export function ProjectStagesTab({ projectId, projectStatus = 'InProgress', contractId, onChanged }: {
+  projectId: string
+  projectStatus?: ProjectStatus
+  contractId?: string | null
+  onChanged?: () => Promise<unknown> | void
+}) {
   const query = useGetProjectStages(projectId)
   const canEdit = useCan('projects.edit')
+  const canApprove = useCan('projects.approve')
+  const [reopening, setReopening] = useState<ProjectStageView | null>(null)
   if (query.isPending) return <Skeleton className="h-48" />
   if (query.isError) return <ErrorState title="Não foi possível carregar as etapas." message="Verifique a conexão e tente de novo." onRetry={() => query.refetch()} />
   const view = query.data
   const stages = view.stages ?? []
   const canApply = canEdit && view.canApplyTemplate && (view.templates ?? []).length > 0
+  const reopenable = (s: ProjectStageView) => canReopen(s, projectStatus, (p) => p === 'projects.approve' && canApprove)
   if (stages.length === 0) {
     return (
       <EmptyState title="Este projeto ainda não tem etapas."
@@ -72,13 +84,16 @@ export function ProjectStagesTab({ projectId, projectStatus = 'InProgress', onCh
           </thead>
           <tbody>
             {stages.map((s) => (
-              <tr key={s.id} className="border-t border-border">
+              <tr key={s.id} className={`border-t border-border ${stageDelayOf(s.delay)?.stripe ?? ''}`}>
                 <td className="px-3 py-2"><span className="inline-flex items-center gap-2"><StageLetter code={s.code} /><span><b>{s.name}</b><span className="block text-xs text-muted-foreground tabular-nums">{hoursText(s.plannedHours)}</span></span></span></td>
                 <td className="px-3 py-2">{ROLE_LABELS[s.role]}</td>
-                <td className="px-3 py-2"><StatusChip tone={STATUS_LABELS[s.status].tone}>{STATUS_LABELS[s.status].label}</StatusChip><StageTags stage={s} /></td>
+                <td className="px-3 py-2"><StatusChip tone={STATUS_LABELS[s.status].tone}>{STATUS_LABELS[s.status].label}</StatusChip><DelayChip stage={s} /><StageTags stage={s} /></td>
                 <td className="px-3 py-2">{s.responsibleName ?? <span className="text-muted-foreground">Sem responsável</span>}</td>
                 <td className="px-3 py-2 tabular-nums">{plannedText(s.plannedStart, s.plannedEnd)}</td>
-                <td className="px-3 py-2 tabular-nums">{doneText(s.completedOn, s.startedAt)}</td>
+                <td className="px-3 py-2 tabular-nums">
+                  {doneText(s.completedOn, s.startedAt)}
+                  {reopenable(s) ? <button type="button" onClick={() => setReopening(s)} className="mt-1 block text-xs font-semibold text-primary hover:underline">{REOPEN_VERB.verb}</button> : null}
+                </td>
                 <td className="px-3 py-2 text-right"><Checklist stage={s} /></td>
               </tr>
             ))}
@@ -87,11 +102,12 @@ export function ProjectStagesTab({ projectId, projectStatus = 'InProgress', onCh
       </div>
       <ol className="space-y-2 sm:hidden" aria-label="Etapas">
         {stages.map((s) => (
-          <li key={s.id} className="rounded-md border border-border bg-card p-3 text-sm">
+          <li key={s.id} className={`rounded-md border border-border bg-card p-3 text-sm ${stageDelayOf(s.delay)?.stripe ?? ''}`}>
             <div className="flex items-start justify-between gap-2">
               <span className="inline-flex min-w-0 items-center gap-2"><StageLetter code={s.code} /><b className="truncate">{s.name}</b></span>
               <StatusChip tone={STATUS_LABELS[s.status].tone}>{STATUS_LABELS[s.status].label}</StatusChip>
             </div>
+            <DelayChip stage={s} />
             <StageTags stage={s} />
             <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
               <dt className="text-muted-foreground">Papel</dt><dd>{ROLE_LABELS[s.role]}</dd>
@@ -100,10 +116,27 @@ export function ProjectStagesTab({ projectId, projectStatus = 'InProgress', onCh
               <dt className="text-muted-foreground">Realizado</dt><dd className="tabular-nums">{doneText(s.completedOn, s.startedAt)}</dd>
               <dt className="text-muted-foreground">Checklist</dt><dd><Checklist stage={s} /></dd>
             </dl>
+            {reopenable(s) ? <button type="button" onClick={() => setReopening(s)} className={`mt-2 min-h-11 w-full ${secondaryClass}`}>{REOPEN_VERB.verb}</button> : null}
           </li>
         ))}
       </ol>
+      {reopening ? (
+        <StageReopenDialog view={view} stage={reopening} contractId={contractId} projectStatus={projectStatus} open
+          onOpenChange={(o) => { if (!o) setReopening(null) }} onDone={onChanged} />
+      ) : null}
     </section>
+  )
+}
+
+/** Chip "Atrasada" ou "Em risco" (EXE-03c CA 6), com a dica no "Em risco". */
+function DelayChip({ stage }: { stage: ProjectStageView }) {
+  const delay = stageDelayOf(stage.delay)
+  if (!delay) return null
+  return (
+    <span className="mt-1 flex items-center gap-1">
+      <StatusChip tone={delay.tone}>{delay.label}</StatusChip>
+      {stage.delay === 'AtRisk' ? <Dica nome="Em risco" texto={REOPEN_DICAS.emRisco} /> : null}
+    </span>
   )
 }
 

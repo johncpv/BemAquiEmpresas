@@ -16439,6 +16439,96 @@
         }
       }
     },
+    "/api/v1/projects/{id}/stages/{stageId}/reopen-preview": {
+      "get": {
+        "tags": [
+          "Contratos e projetos"
+        ],
+        "operationId": "GetProjectStageReopenPreview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "stageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectStageReopenPreview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/stages/{stageId}/reopen": {
+      "post": {
+        "tags": [
+          "Contratos e projetos"
+        ],
+        "operationId": "ReopenProjectStage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "stageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectStageReopenInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectStagesView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/stage-templates": {
       "get": {
         "tags": [
@@ -60161,6 +60251,13 @@
               "null",
               "string"
             ]
+          },
+          "stageRiskDays": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -60196,6 +60293,11 @@
           "pricingManaged": {
             "type": "boolean",
             "default": false
+          },
+          "stageRiskDays": {
+            "type": "integer",
+            "format": "int32",
+            "default": 2
           }
         }
       },
@@ -100118,6 +100220,9 @@
                 "$ref": "#/components/schemas/ProjectStage"
               }
             ]
+          },
+          "stageDelay": {
+            "$ref": "#/components/schemas/StageDelay"
           }
         }
       },
@@ -101232,6 +101337,92 @@
         },
         "additionalProperties": false
       },
+      "ProjectStageReopenInput": {
+        "required": [
+          "version",
+          "expectedStatus",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "expectedStatus": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProjectStatus"
+              }
+            ]
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "ProjectStageReopenPreview": {
+        "required": [
+          "stages",
+          "revertsAcceptance",
+          "revertsDelivery",
+          "lines",
+          "total",
+          "amountsVisible",
+          "blockedCode",
+          "blocked"
+        ],
+        "type": "object",
+        "properties": {
+          "stages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "revertsAcceptance": {
+            "type": "boolean"
+          },
+          "revertsDelivery": {
+            "type": "boolean"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MilestonePreviewLine"
+            }
+          },
+          "total": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "amountsVisible": {
+            "type": "boolean"
+          },
+          "blockedCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "blocked": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "ProjectStagesInput": {
         "required": [
           "stages",
@@ -101539,6 +101730,9 @@
             "type": "integer",
             "format": "int32",
             "default": 0
+          },
+          "delay": {
+            "$ref": "#/components/schemas/StageDelay"
           }
         }
       },
@@ -117275,6 +117469,14 @@
           "NotApplicable",
           null
         ]
+      },
+      "StageDelay": {
+        "enum": [
+          "None",
+          "AtRisk",
+          "Late"
+        ],
+        "default": "None"
       },
       "StageItemOption": {
         "required": [

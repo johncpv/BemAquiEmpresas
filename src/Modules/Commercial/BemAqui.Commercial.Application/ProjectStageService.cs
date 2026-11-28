@@ -3,7 +3,9 @@ using BemAqui.BuildingBlocks.Identity;
 using BemAqui.BuildingBlocks.Messaging;
 using BemAqui.BuildingBlocks.Modules;
 using BemAqui.BuildingBlocks.Persistence;
+using BemAqui.BuildingBlocks.Persistence.Auditing;
 using BemAqui.BuildingBlocks.Tenancy;
+using BemAqui.BuildingBlocks.Time;
 using BemAqui.Commercial.Contracts;
 using BemAqui.Commercial.Domain;
 using BemAqui.HR.Contracts;
@@ -20,7 +22,7 @@ namespace BemAqui.Commercial.Application;
 public sealed partial class ProjectStageService(
     ICommercialDb db, IStageTemplates templates, IStageMilestoneGuard milestoneGuard, IPositions positions, IUserDirectory users, ICurrentUser currentUser,
     TenantContextHolder tenant, ProjectExecutionService execution, CommercialParametersService parameters, IPermissionChecker permissions, IEventPublisher events,
-    TimeProvider clock)
+    AuditOrigin origin, TimeProvider clock)
 {
     /// <summary>Horas previstas de uma etapa do projeto: de 0 a 9.999.999 (as do modelo vão até 99.999 por unidade).</summary>
     public const decimal MaxPlannedHours = 9_999_999m;
@@ -132,6 +134,9 @@ public sealed partial class ProjectStageService(
             }
         }
 
+        // EXE-03c CA 6: em risco a até N dias do fim previsto; atrasada com o fim previsto vencido.
+        var today = BusinessTime.Today(clock);
+        var riskDays = await parameters.StageRiskDaysAsync(ct);
         var views = stages.Select(s =>
         {
             var list = checks[s.Id].Select(c => new ProjectStageCheckView(c.Id, c.Sequence, c.Text, c.Result, c.MarkedAt, Name(c.MarkedBy))).ToList();
@@ -139,7 +144,7 @@ public sealed partial class ProjectStageService(
                 s.PositionId is { } p ? positionNames.GetValueOrDefault(p) : null, s.RequiresApproval, s.ResponsibleUserId,
                 Name(s.ResponsibleUserId), s.PlannedStart, s.PlannedEnd, s.StartedAt, s.CompletedOn,
                 list.Count(c => c.Result is not null), list.Count, list, milestones.Contains(s.Code), s.SelfApproved, Name(s.CompletedBy), Name(s.ApprovedBy),
-                s.CompletionVersion);
+                s.CompletionVersion, ServiceStageFlow.Delay(s.Status, s.PlannedEnd, today, riskDays));
         }).ToList();
         var started = stages.Any(s => s.IsStarted);
         var canApply = ServiceStagePlan.AcceptsStages(project.Status) && !started;

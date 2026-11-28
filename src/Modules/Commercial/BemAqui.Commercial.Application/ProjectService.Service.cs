@@ -41,4 +41,30 @@ public sealed partial class ProjectService
                 amounts.TryGetValue(r.ContractId, out var amount) ? amount : null))
             .ToList();
     }
+
+    /// <summary>
+    /// Pauta das etapas (EXE-03c CA 7): dos projetos de serviço abertos, as etapas aguardando aprovação (vence as demais), atrasadas (fim previsto antes
+    /// de hoje, não concluídas) e prontas para começar. Lê só tabelas do Commercial; sem o recurso, nada.
+    /// </summary>
+    async Task<IReadOnlyList<ProjectStageAgenda>> IProjects.StageAgendaAsync(DateOnly today, CancellationToken cancellationToken)
+    {
+        if (!ServiceExecutionReleased)
+        {
+            return [];
+        }
+
+        var rows = await (from s in db.ProjectServiceStages.AsNoTracking()
+                          join p in db.Projects.AsNoTracking() on s.ProjectId equals p.Id
+                          where p.ExecutionKind == ExecutionKind.Service && p.Status != ProjectStatus.Closed && p.Status != ProjectStatus.Cancelled
+                              && (s.Status == ProjectStageStatus.Ready || s.Status == ProjectStageStatus.AwaitingApproval
+                                  || (s.Status != ProjectStageStatus.Done && s.PlannedEnd != null && s.PlannedEnd < today))
+                          orderby p.Number, s.Sequence
+                          select new { ProjectId = p.Id, p.Number, ProjectName = p.Name, StageId = s.Id, s.Code, s.Name, s.Status, s.ResponsibleUserId, s.PlannedEnd })
+            .ToListAsync(cancellationToken);
+        return rows.Select(r => new ProjectStageAgenda(r.ProjectId, r.Number, r.ProjectName, r.StageId, r.Code, r.Name,
+                r.Status == ProjectStageStatus.AwaitingApproval ? StageAgendaKind.AwaitingApproval
+                    : r.PlannedEnd is { } end && end < today ? StageAgendaKind.Late : StageAgendaKind.Ready,
+                r.ResponsibleUserId, r.PlannedEnd))
+            .ToList();
+    }
 }

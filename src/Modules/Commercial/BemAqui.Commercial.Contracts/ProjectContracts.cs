@@ -112,7 +112,27 @@ public interface IProjects
     /// </summary>
     Task<IReadOnlyList<ProjectAwaitingAcceptance>> AwaitingAcceptanceAsync(DateOnly today, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<ProjectAwaitingAcceptance>>([]);
+
+    /// <summary>
+    /// Etapas para a Minha pauta (EXE-03c CA 7), dos projetos de serviço abertos: prontas para começar, aguardando aprovação e atrasadas (fim previsto
+    /// antes de <paramref name="today"/>, não concluídas). Vazio no tenant sem o recurso <c>projects.service_execution</c>.
+    /// </summary>
+    Task<IReadOnlyList<ProjectStageAgenda>> StageAgendaAsync(DateOnly today, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<ProjectStageAgenda>>([]);
 }
+
+/// <summary>Situação da etapa na pauta (EXE-03c CA 7).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<StageAgendaKind>))]
+public enum StageAgendaKind
+{
+    Ready,
+    AwaitingApproval,
+    Late,
+}
+
+/// <summary>Etapa na Minha pauta (EXE-03c CA 7): projeto, letra, nome, responsável e o fim previsto. Atrasada vence pronta (não sai duas vezes).</summary>
+public sealed record ProjectStageAgenda(
+    Guid ProjectId, string ProjectNumber, string ProjectName, Guid StageId, string Code, string Name, StageAgendaKind Kind, Guid? ResponsibleUserId, DateOnly? PlannedEnd);
 
 /// <summary>Projeto de serviço aguardando o aceite do cliente (EXE-01b CA 16): responsável, entrega e o valor que o aceite libera (null sem parcela).</summary>
 public sealed record ProjectAwaitingAcceptance(Guid Id, string Number, string Name, Guid? ManagerUserId, DateOnly DeliveredOn, int DaysSinceDelivery, decimal? AcceptanceAmount);
@@ -247,6 +267,13 @@ public sealed record ProjectStageCompleted(Guid ProjectId, Guid ContractId, stri
 
 /// <summary>Etapa do modelo reaberta (publicado na EXE-03c), com a mesma versão da conclusão desfeita. Sem nome nem texto.</summary>
 public sealed record ProjectStageReopened(Guid ProjectId, Guid ContractId, string StageCode, int Version, DateOnly OccurredOn) : IIntegrationEvent;
+
+/// <summary>
+/// Entrega desfeita ao reabrir a etapa de Entrega (EXE-03c CA 5): o projeto volta a <c>InProgress</c>. Só sai quando o contrato não tem parcela de
+/// entrega, aceite nem fabricação concluída; o Finance tira o gatilho <c>Delivered</c> do registro (não há título para mexer). <c>Version</c> é a
+/// <c>completion_version</c> da etapa de Entrega reaberta e <c>OccurredOn</c> a data da entrega desfeita. Sem o motivo (texto livre).
+/// </summary>
+public sealed record ProjectDeliveryReverted(Guid ProjectId, Guid ContractId, int Version, DateOnly OccurredOn) : IIntegrationEvent;
 
 /// <summary>
 /// Aceite do cliente desfeito (EXE-01a CA 15 e 18), com a mesma versão do aceite: o Finance volta a <c>Planned</c> o título de aceite ainda sem

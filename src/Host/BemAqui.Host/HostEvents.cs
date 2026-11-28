@@ -63,10 +63,12 @@ public static class HostEvents
             .AddHandler<BemAqui.Commercial.Contracts.TechnicalAcceptanceReverted, BemAqui.Finance.Application.MilestoneRevertedConsumer>()
             .AddHandler<BemAqui.Commercial.Contracts.TechnicalAcceptanceReverted, BemAqui.Commercial.Application.ContractCompletionConsumer>()
             .AddEvent<BemAqui.Commercial.Contracts.ProjectStarted>()
-            // EXE-03b e EXE-05a: etapa do modelo concluída libera as parcelas "ao concluir a etapa"; reaberta (publicada na EXE-03c) as devolve
+            // EXE-03b e EXE-05a: etapa do modelo concluída libera as parcelas "ao concluir a etapa"; reaberta (EXE-03c) as devolve
             // pelo mesmo consumidor do desfazer aceite (tudo ou nada).
             .AddHandler<BemAqui.Commercial.Contracts.ProjectStageCompleted, BemAqui.Finance.Application.MilestoneReachedConsumer>()
             .AddHandler<BemAqui.Commercial.Contracts.ProjectStageReopened, BemAqui.Finance.Application.MilestoneRevertedConsumer>()
+            // EXE-03c CA 5: entrega desfeita pela etapa (sem parcela ligada): o Finance tira o gatilho Delivered do registro.
+            .AddHandler<BemAqui.Commercial.Contracts.ProjectDeliveryReverted, BemAqui.Finance.Application.MilestoneRevertedConsumer>()
             .AddHandler<BemAqui.Commercial.Contracts.ContractCancelled, BemAqui.Finance.Application.ContractCancelledConsumer>()
             .AddHandler<BemAqui.Commercial.Contracts.ContractAmended, BemAqui.Finance.Application.ContractAmendedConsumer>()
             .AddHandler<BemAqui.Commercial.Contracts.ContractCancelled, BemAqui.Production.Application.InstallationContractCancelledConsumer>()

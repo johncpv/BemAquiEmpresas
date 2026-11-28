@@ -30,6 +30,15 @@ public sealed class CommercialParametersService(
 
     public const string StageSelfApprovalQuestion = "Quem concluiu a etapa pode aprová-la?";
 
+    /// <summary>EXE-03c CA 6: etapa "Em risco" a até N dias do fim previsto (de 0 a 30; ausente, 2).</summary>
+    public const string StageRiskDays = "projects.stage_risk_days";
+
+    public Task<int> StageRiskDaysAsync(CancellationToken cancellationToken = default) => StageRiskDaysAsync(db, cancellationToken);
+
+    internal static async Task<int> StageRiskDaysAsync(ICommercialDb db, CancellationToken cancellationToken) =>
+        (int)Math.Clamp(await db.CommercialParameters.AsNoTracking().Where(p => p.Key == StageRiskDays).Select(p => p.Value).FirstOrDefaultAsync(cancellationToken)
+            ?? ServiceStageFlow.DefaultRiskDays, 0, ServiceStageFlow.MaxRiskDays);
+
     /// <summary>EXE-01a CA 5: marca por tenant do ajuste automático do tipo do projeto; presente, o job termina sem ler nada.</summary>
     public const string ExecutionKindBackfillDone = "backfill.execution_kind_done";
 
@@ -72,7 +81,7 @@ public sealed class CommercialParametersService(
         var policy = await pricingPolicy.CurrentAsync(cancellationToken);
         var mode = policy is { } p ? (p.Mode == PriceFormationMode.Margin ? PricingMode.Margin : PricingMode.Markup) : await tenantParameters.PricingModeAsync(cancellationToken);
         return new(policy is null ? await StoredDefaultPctAsync(cancellationToken) : policy.DefaultPct, mode.ToString(), await ValidityDaysAsync(cancellationToken),
-            await AcceptanceSegregationAsync(cancellationToken), await StageSelfApprovalAsync(cancellationToken), policy is not null);
+            await AcceptanceSegregationAsync(cancellationToken), await StageSelfApprovalAsync(cancellationToken), policy is not null, await StageRiskDaysAsync(cancellationToken));
     }
 
     public async Task<Result<CommercialParametersView>> UpdateAsync(CommercialParametersInput input, CancellationToken cancellationToken = default)
@@ -100,6 +109,11 @@ public sealed class CommercialParametersService(
             return QuoteService.Invalid("validityDays", "Informe de 1 a 365 dias.");
         }
 
+        if (input.StageRiskDays is < 0 or > ServiceStageFlow.MaxRiskDays)
+        {
+            return QuoteService.Invalid("stageRiskDays", "Informe de 0 a 30 dias.");
+        }
+
         if (input.StageSelfApprovalMode is { } asked && !Enum.IsDefined(asked))
         {
             return QuoteService.Invalid("stageSelfApprovalMode", "Escolha uma das opções.");
@@ -124,6 +138,11 @@ public sealed class CommercialParametersService(
             {
                 notifications.Notify(owner, "commercial.parameters", title, "/app/configuracoes/parametros");
             }
+        }
+
+        if (input.StageRiskDays is { } riskDays)
+        {
+            await SetAsync(StageRiskDays, riskDays, cancellationToken);
         }
 
         if (input.AcceptanceSegregation is { } segregation)

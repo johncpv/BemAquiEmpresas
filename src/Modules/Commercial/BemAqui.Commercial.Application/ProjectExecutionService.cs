@@ -384,6 +384,44 @@ public sealed class ProjectExecutionService(
             _ => null,
         };
 
+    /// <summary>Trava do aceite vigente (EXE-03c CA 1, mesma regra do desfazer aceite): motivo do 409 ou null (sem aceite vigente, null).</summary>
+    internal async Task<string?> AcceptanceLockAsync(Project project, CancellationToken ct) =>
+        await db.ProjectAcceptances.AsNoTracking().FirstOrDefaultAsync(a => a.ProjectId == project.Id && a.RevertedAt == null, ct) is { } active
+            ? await LockedReasonAsync(project, active, ct)
+            : null;
+
+    /// <summary>
+    /// Parcelas que voltam a aguardar ao reabrir (EXE-03c, bloco de efeito da EXE-01b): as "ao concluir a etapa" das letras informadas e, com
+    /// <paramref name="acceptance"/>, as de aceite, já liberadas (nem previstas nem canceladas). Valor só com <c>finance.view</c>.
+    /// </summary>
+    internal async Task<(IReadOnlyList<MilestonePreviewLine> Lines, bool WithFinance)> ReturningAsync(Project project, IReadOnlyCollection<string> stageCodes, bool acceptance,
+        CancellationToken ct)
+    {
+        var own = await db.ContractMilestones.AsNoTracking().Where(m => m.ContractId == project.ContractId && m.Trigger == MilestoneTrigger.Event)
+            .Select(m => new { m.Id, m.Sequence, m.Description, m.Amount, m.TriggerEvent, m.TriggerStageCode }).ToListAsync(ct);
+        var amended = await (from m in db.ContractAmendmentMilestones.AsNoTracking()
+                             join a in db.ContractAmendments.AsNoTracking() on m.AmendmentId equals a.Id
+                             where a.ContractId == project.ContractId && a.Status == AmendmentStatus.Approved && m.Trigger == MilestoneTrigger.Event
+                             select new { m.Id, m.Sequence, m.Description, m.Amount, m.TriggerEvent, m.TriggerStageCode }).ToListAsync(ct);
+        var milestones = own.Concat(amended)
+            .Where(m => (m.TriggerEvent == TriggerEvent.StageCompleted && m.TriggerStageCode is { } code && stageCodes.Contains(code))
+                || (acceptance && m.TriggerEvent == TriggerEvent.TechnicalAcceptance))
+            .ToList();
+        var withFinance = await permissions.HasPermissionAsync("finance", "view", ct);
+        if (milestones.Count == 0)
+        {
+            return ([], withFinance);
+        }
+
+        var released = (await receivables.ForContractAsync(project.ContractId, ct))
+            .Where(r => r.Status is not (ReceivableStatus.Cancelled or ReceivableStatus.Planned)).Select(r => r.MilestoneId).ToHashSet();
+        var lines = milestones.Where(m => released.Contains(m.Id)).OrderBy(m => m.Sequence)
+            .Select(m => new MilestonePreviewLine(m.Sequence, m.Description, m.TriggerEvent!.Value, MilestoneEventLabels.Label(m.TriggerEvent, ExecutionKind.Service, m.TriggerStageCode),
+                false, withFinance ? m.Amount : null, null))
+            .ToList();
+        return (lines, withFinance);
+    }
+
     public const string StageLockedCode = "stage_locked";
     public const string StageLockedMessage = "A parcela desta etapa já foi recebida ou cobrada. Para corrigir, use um aditivo.";
 
