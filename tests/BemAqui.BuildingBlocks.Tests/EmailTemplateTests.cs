@@ -39,6 +39,18 @@ public class EmailTemplateTests
         email.Html.Should().NotContain("<script>").And.Contain("&lt;script&gt;");
     }
 
+    /// <summary>INT-04 (revisão de segurança): o primeiro nome do cadastro, que pode ter vindo de aplicativo, sai escapado no código de identidade.</summary>
+    [Fact]
+    public void Primeiro_nome_do_codigo_de_identidade_sai_escapado()
+    {
+        var email = Renderer.Render("identity-code", new Dictionary<string, object?>
+        {
+            ["tenant_name"] = "Konebras Elevadores", ["first_name"] = "<img src=x onerror=alert(1)>", ["code"] = "123456", ["minutes"] = 10,
+        });
+
+        email.Html.Should().NotContain("<img src=x").And.Contain("&lt;img").And.Contain("123456");
+    }
+
     [Fact]
     public void Template_nao_carrega_arquivo_por_include() =>
         FluentActions.Invoking(() => EmailTemplateRenderer.RenderUntrusted("{% include 'appsettings' %}", Model(), html: true))
