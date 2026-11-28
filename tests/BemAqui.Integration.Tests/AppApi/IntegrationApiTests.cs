@@ -512,21 +512,21 @@ public sealed class IntegrationApiTests(BillingSlipFixture fixture) : IClassFixt
         order.SourceConnectionId.Should().Be(firstConnection);
     }
 
-    /// <summary>INT-04 CA 2: GET /invoices/{id} só de nota de produção e não descartada, com o destinatário e o link do DANFE; o resto, 404 igual.</summary>
+    /// <summary>INT-04 CA 2: GET /invoices/{id} só de nota de produção, não descartada e com destinatário (a guarda do /danfe), com o destinatário e o link do DANFE; o resto, 404 igual.</summary>
     [Fact]
     public async Task Nota_pela_api_so_de_producao_e_nao_descartada()
     {
         var s = await SetupAsync();
         var app = await AppAsync(s.OwnerId, AllScopes);
-        Guid production, homolog, discarded;
+        Guid production, homolog, discarded, noParty;
         await using (var scope = await fixture.ScopeAsync())
         {
             var fiscal = scope.ServiceProvider.GetRequiredService<BemAqui.Fiscal.Application.IFiscalDb>();
-            BemAqui.Fiscal.Domain.OutgoingInvoice Note(BemAqui.Fiscal.Domain.FiscalEnvironment environment, bool discard)
+            BemAqui.Fiscal.Domain.OutgoingInvoice Note(BemAqui.Fiscal.Domain.FiscalEnvironment environment, bool discard, bool party = true)
             {
                 var invoice = new BemAqui.Fiscal.Domain.OutgoingInvoice
                 {
-                    PartyId = s.Customer, TotalAmount = 10m, CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow, Environment = environment,
+                    PartyId = party ? s.Customer : null, TotalAmount = 10m, CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow, Environment = environment,
                 };
                 fiscal.OutgoingInvoices.Add(invoice);
                 var entry = fiscal.Entry(invoice);
@@ -541,6 +541,7 @@ public sealed class IntegrationApiTests(BillingSlipFixture fixture) : IClassFixt
             production = Note(BemAqui.Fiscal.Domain.FiscalEnvironment.Production, false).Id;
             homolog = Note(BemAqui.Fiscal.Domain.FiscalEnvironment.Homologation, false).Id;
             discarded = Note(BemAqui.Fiscal.Domain.FiscalEnvironment.Production, true).Id;
+            noParty = Note(BemAqui.Fiscal.Domain.FiscalEnvironment.Production, false, party: false).Id;
             await fiscal.SaveChangesAsync();
         }
 
@@ -549,7 +550,7 @@ public sealed class IntegrationApiTests(BillingSlipFixture fixture) : IClassFixt
         view.GetProperty("number").GetInt64().Should().Be(7);
         view.GetProperty("salesOrderId").ValueKind.Should().Be(JsonValueKind.Null);
         view.GetProperty("danfeUrl").GetString().Should().Be($"/api/v1/integration/invoices/{production}/danfe");
-        foreach (var other in new[] { homolog, discarded, Guid.NewGuid() })
+        foreach (var other in new[] { homolog, discarded, noParty, Guid.NewGuid() })
         {
             Code(await Json(await app.GetAsync(new Uri($"{Api}/invoices/{other}", UriKind.Relative)), HttpStatusCode.NotFound)).Should().Be("not_found");
         }

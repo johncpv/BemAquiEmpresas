@@ -26,10 +26,11 @@ internal static class IntegrationInvoiceEndpoints
     public static void MapIntegrationInvoices(this IEndpointRouteBuilder api)
     {
         var invoices = api.MapIntegrationGroup().MapGroup("/invoices");
-        // INT-04 CA 2: o resource dos avisos invoice.*; só nota de produção e não descartada (outra empresa, inexistente ou descartada: 404 igual).
+        // INT-04 CA 2: o resource dos avisos invoice.*; só nota de produção, não descartada e com destinatário, a mesma guarda do /danfe (outra empresa,
+        // inexistente, descartada ou sem destinatário: 404 igual, INT-03 CA 20).
         invoices.MapGet("/{id:guid}", async (Guid id, IOutgoingInvoices lookup, IAuditWriter audit, CancellationToken ct) =>
             {
-                if (await lookup.FindProductionAsync(id, ct) is not { } invoice)
+                if (await lookup.FindProductionAsync(id, ct) is not { PartyId: not null } invoice)
                 {
                     return IntegrationApi.NotFound();
                 }
