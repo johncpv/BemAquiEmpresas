@@ -135,6 +135,7 @@ internal static partial class CommercialEndpoints
         service.MapPost("/{id:guid}/stages/{stageId:guid}/reopen", async (Guid id, Guid stageId, ProjectStageReopenInput input, ProjectStageService stages, CancellationToken ct) =>
                 (await stages.ReopenStageAsync(id, stageId, input, ct)).ToHttpResult())
             .RequirePermission("projects.approve").RequireIdempotencyKey().WithName("ReopenProjectStage").Produces<ProjectStagesView>();
+        MapTimeEntries(service);
     }
 }
 

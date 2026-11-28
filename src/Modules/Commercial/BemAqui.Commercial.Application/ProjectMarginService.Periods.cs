@@ -110,6 +110,8 @@ public sealed partial class ProjectMarginService
                     entries.AddRange(await LaborEntriesAsync(labor, links, cancellationToken));
                 }
 
+                entries.AddRange(TimeEntries(mine));
+
                 var payables = (await payableCosts.CostEntriesAsync(projectId, type, cancellationToken))
                     .Where(p => p.Bucket == PayableCostBucket.Confirmed && p.IssueDate >= from && p.IssueDate <= to).ToList();
                 entries.AddRange(await PayableEntriesAsync(payables, links, cancellationToken));
