@@ -814,23 +814,28 @@ Decisões do PO (27/11/2026):
 - Cadastro rápido: painel lateral sobre a tela, componente único.
 - Produto, custo e preço ([proposta](produto/produto-custo-preco.md) §14): Precificação (`pricing`) para **todos os perfis desde o início, inclusive a Fábrica**, oculta até alguém configurar e sem efeito visível na Konebras enquanto não configurada (teste de regressão do perfil `factory`); a PRC-00 vale para todos. Impostos, comissão, despesas e tarifa do canal são % "por dentro" na política (markup divisor), com exceção por categoria e por item; com 0% o preço fica igual ao de hoje. Preço mínimo bloqueia sem aprovação (as aprovações que já existem; supervisor no PDV; Conecta e IA nunca confirmam abaixo do mínimo); sem margem mínima, não há mínimo. Base de custo padrão = custo médio; a tabela vence a ficha; tabela por cliente (grupo só com caso real); a tabela não muda sozinha quando o custo muda (vai para "Preços a revisar").
 
-Ordem dentro do bloco: PRC-00 → REC-01 → PRC-01 → PRC-02 → PRC-03 → EXE-06 → EXE-07 → COM-10 → UX-02 → UX-01 → CAD-07 → CAT-08 → CAT-03a → PRC-04 → PRC-05 → ENG-03 → CAT-09, tudo antes do MKT-00 (EXE-08 e EXE-09 opcionais, por decisão).
+Ordem dentro do bloco: PRC-00 → REC-01a → REC-01b → REC-01c → REC-01d → REC-01e → REC-01f → PRC-01 → PRC-02 → PRC-03 → EXE-06 → EXE-07 → COM-10 → UX-02 → UX-01 → CAD-07 → CAT-08 → CAT-03a → PRC-04 → PRC-05 → ENG-03 → CAT-09, tudo antes do MKT-00 (EXE-08 e EXE-09 opcionais, por decisão).
 
 - **PRC-00 [x] Orçamento busca item cadastrado (P)** — correção da COM-01a CA 7; todos os perfis, Konebras inclusive ([story](stories/PRC-00-orcamento-busca-item.md))
   - "Adicionar item" com busca única por código, nome e GTIN (`IItems` e, onde houver Catálogo, o produto), mostrando tipo, unidade e, com `quotes.view_cost`, o custo médio;
   - escolhido o item: vínculo (`item_id`), descrição, unidade e tipo (Serviço → Serviço, Produto acabado → Equipamento, demais → Produto); **"Digitar à mão"** continua (item sem vínculo);
   - a composição **não** muda nesta story (o custo do material segue a COM-01a CA 11); cadastro rápido de item fica para a UX-02.
 
-- **REC-01 [ ] Contrato de assinatura de serviços (receita recorrente) (G)**
-  - item **recorrente** no orçamento (tipo "Assinatura"): plano, valor mensal, dia de vencimento fixo no mês, início (data ou evento do projeto, com os gatilhos da EXE-05: entrega, aceite do cliente ou "ao concluir a etapa X"), fidelidade em meses, 1º mês cheio ou proporcional, índice de reajuste; convive com itens de marco (setup/implantação) no mesmo orçamento;
-  - **contrato só de mensalidade não cria projeto** (decisão do PO de 27/11/2026): a aprovação de orçamento só com itens recorrentes gera contrato + assinatura; a conclusão do contrato passa a olhar a assinatura (encerrada ou cancelada) em vez do projeto;
-  - na aprovação, o contrato guarda a assinatura; o PDF do orçamento e do contrato mostra o plano e a mensalidade junto com os marcos;
-  - rotina diária por tenant gera o título de cada competência com antecedência configurável, emite o boleto com Pix (BNK) e envia por e-mail; idempotente por contrato + competência (paralelo e dois tenants); entra na régua de cobrança (FIN-09), no fluxo de caixa projetado e no DRE em conta própria de assinatura;
-  - reajuste anual: índice buscado no Banco Central (séries públicas) com valor editável, proposta 30 dias antes, confirmação com permissão e aviso ao cliente; troca de plano e reajuste registrados como aditivo (COM-07);
-  - suspensão por inadimplência (opcional por contrato), cancelamento com aviso prévio e multa de fidelidade calculada, encerramento;
-  - painel de receita recorrente: MRR, contratos ativos, novos, cancelados, em atraso, próximas renovações e reajustes;
-  - migração: transformar os títulos parcelados à mão (ex.: CR-2026-00004…) em assinatura sem duplicar cobrança;
-  - plano = item de **Serviço** marcado recorrente, escolhido pela busca da PRC-00; a mensalidade vem da tabela de preço do cliente ou da padrão quando o plano tem produto no Catálogo, senão é digitada (com a PRC-03, sugerida pela ficha: horas de suporte por cargo e infraestrutura em "Outros"); congela no contrato.
+- **REC-01 Contrato de assinatura de serviços (receita recorrente)** — dividida em seis stories (revisão de 28/11/2026), em sequência: **REC-01a → REC-01b → REC-01c → REC-01d → REC-01e → REC-01f**. Módulo novo `subscriptions` (Assinaturas) dentro do Commercial; Finance cobra pelo contrato público; um plano = um título por mês. **Inter:** a cobrança real (boleto com Pix) só funciona depois da aprovação do Inter (pedida em 27/11, até 30 dias úteis); o código e os testes com Inter falso ficam prontos antes, e sem a aprovação o título é gerado e o boleto fica pendente. Fora de todas: NFS-e mensal automática (etapa seguinte), cartão e Pix recorrente.
+  - **REC-01a [ ] Item recorrente no orçamento, contrato com assinatura, PDF e aprovação sem projeto (M)** — depende de PRC-00 e EXE-05a ([story](stories/REC-01a-contrato-assinatura-orcamento.md))
+    - plano = item de Serviço marcado recorrente (busca da PRC-00); condições no orçamento (mensalidade, dia de vencimento, início por data ou evento da EXE-05a, fidelidade, carência, 1º mês cheio ou proporcional, índice de reajuste, multa e aviso prévio) convivendo com marcos de setup;
+    - aprovação só de recorrentes não cria projeto (contrato + assinatura); mista gera os dois; início por evento ativa a assinatura uma vez; PDF com plano e mensalidade; a conclusão do contrato passa a olhar a assinatura.
+  - **REC-01b [ ] Cobrança mensal automática: título, boleto com Pix e e-mail (M)** — depende de REC-01a, BNK-01b, BNK-02, FIN-09; **a emissão real depende da aprovação do Inter** ([story](stories/REC-01b-cobranca-mensal-automatica.md))
+    - rotina diária por tenant (Hangfire com `tenantId`) gera o título da competência com antecedência configurável, idempotente por (assinatura, competência) com testes em paralelo e com dois tenants; emite o bolepix e envia por e-mail (falha nunca perde o título);
+    - entra na régua (FIN-09), no fluxo de caixa projetado e no DRE em conta própria "Receita de assinaturas".
+  - **REC-01c [ ] Migração dos títulos lançados à mão, sem cobrar em dobro (M)** — depende de REC-01b ([story](stories/REC-01c-migracao-titulos-manuais.md))
+    - assistente que vincula os títulos existentes (ex.: CR-2026-00004 em diante) às competências, com prévia do que não será gerado; nunca cancela nem altera título; trava de dupla cobrança.
+  - **REC-01d [ ] Reajuste anual por índice (M)** — depende de REC-01b e COM-07 ([story](stories/REC-01d-reajuste-anual.md))
+    - IPCA e IGP-M das séries do Banco Central com valor editável, proposta 30 dias antes, confirmação com `subscriptions.approve` e 2FA recente, aviso ao cliente, registro como aditivo.
+  - **REC-01e [ ] Troca de plano, suspensão, cancelamento com multa e encerramento (M)** — depende de REC-01b e COM-07 ([story](stories/REC-01e-aditivo-suspensao-cancelamento.md))
+    - aditivo de troca, suspensão (por atraso só sugerida), cancelamento com aviso prévio e multa de fidelidade calculada (`subscriptions.cancel` + 2FA recente), título da multa, encerramento e conclusão do contrato.
+  - **REC-01f [ ] Painel de receita recorrente (M)** — depende de REC-01b, REC-01d e REC-01e ([story](stories/REC-01f-painel-receita-recorrente.md))
+    - MRR, ARR, novas, canceladas (churn), em atraso, próximas renovações e reajustes, por plano e cliente, com série de 12 meses.
 - **PRC-01 [ ] Precificação: módulo, política de preço e motor único (M)** — depende de PRC-00; ADR 0054
   - módulo `pricing` nas cinco camadas, no `ModuleCatalog` (`pricing.view`, que inclui ver custo, e `pricing.edit`) e em **todos os perfis**, `factory` inclusive; oculto no menu até a política ser configurada por quem tem `pricing.edit` (entrada em Configurações), sem nada visível na Konebras enquanto isso; teste de regressão do perfil `factory`;
   - `PriceFormation` (código puro no `SharedKernel`) no lugar do `QuotePricing` e do `MarginRules`: markup divisor com impostos, comissão, despesas e tarifa do canal "por dentro"; com 0% dá o mesmo preço de hoje (regressão com orçamentos reais);
@@ -866,7 +871,7 @@ Ordem dentro do bloco: PRC-00 → REC-01 → PRC-01 → PRC-02 → PRC-03 → EX
 - **EXE-06 [ ] Termo de aceite e recusa do cliente (M)** — depende de EXE-03c
   - termo de aceite em PDF gerado pelo sistema (etapas, checklist, entregáveis, observações), enviado por e-mail; "Registrar recusa" com motivo volta o projeto à etapa escolhida (padrão da reprovação de qualidade, PRD-05);
   - aceite por link com código por e-mail (reaproveita a POR-02) **só depois**, quando o Portal estiver no plano do tenant (decisão do PO de 27/11/2026).
-- **EXE-07 [ ] Resultado do contrato (M)** — depende de EXE-04a; a parte da assinatura, de REC-01
+- **EXE-07 [ ] Resultado do contrato (M)** — depende de EXE-04a; a parte da assinatura, de REC-01a e REC-01f
   - aba "Resultado" no contrato: receita contratada (marcos + mensalidades emitidas), faturada, recebida, custo (projeto + custos lançados no contrato), margem prevista × atual e MRR do contrato; filtro por tipo (Fabricação/Serviço) no Resultado por projeto do Painel do proprietário.
 - **EXE-08 [ ] Projeto de serviço na fábrica (P)** — opcional; depende de EXE-03b e de um caso real da Konebras (decisão do PO de 27/11/2026: não usa agora)
   - liberar o recurso `projects.service_execution` para `factory` (ex.: modernização ou conserto sob contrato), com teste de regressão da Konebras.
