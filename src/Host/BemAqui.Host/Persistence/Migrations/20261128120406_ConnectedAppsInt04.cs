@@ -8,6 +8,47 @@ namespace BemAqui.Host.Persistence.Migrations
     /// <inheritdoc />
     public partial class ConnectedAppsInt04 : Migration
     {
+        // Pedido legado: source_app_id ainda é o id da conexão (depois do primeiro passo, igual a source_connection_id). Aplicativo de destino é o
+        // da conexão (nulo se a conexão foi apagada). Perdedor: tem externalId e outro pedido fica com a mesma chave do índice único
+        // (origin, source_app_id, external_id; nulos iguais): um pedido que já estava no lugar ganha; entre os legados, o mais novo.
+        private const string LegacyOrders = """
+            WITH legacy AS (
+                SELECT o.id, o.origin, o.external_id, o.source_connection_id, c.app_id AS target_app,
+                       row_number() OVER (PARTITION BY o.origin, c.app_id, o.external_id ORDER BY o.created_at DESC, o.id DESC) AS rn
+                FROM sales.orders o LEFT JOIN identity.app_connections c ON c.id = o.source_connection_id
+                WHERE o.source_connection_id IS NOT NULL AND o.source_app_id = o.source_connection_id),
+            losers AS (
+                SELECT l.id, l.external_id, l.source_connection_id, l.target_app FROM legacy l
+                WHERE l.external_id IS NOT NULL AND (l.rn > 1 OR EXISTS (
+                    SELECT 1 FROM sales.orders x
+                    WHERE x.origin = l.origin AND x.external_id = l.external_id AND x.source_app_id IS NOT DISTINCT FROM l.target_app
+                      AND NOT (x.source_connection_id IS NOT NULL AND x.source_app_id IS NOT DISTINCT FROM x.source_connection_id))))
+            """;
+
+        /// <summary>
+        /// INT-04 CA 6 e revisão de segurança: <c>source_app_id</c> passa a ser o aplicativo e a conexão que criou fica em <c>source_connection_id</c>,
+        /// sem perder dado. Todo pedido de conexão existente vai para o aplicativo dela; pedido de conexão apagada fica com <c>source_app_id</c> nulo
+        /// (o id antigo continua em <c>source_connection_id</c>); o perdedor da colisão do índice único guarda o <c>external_id</c> original na
+        /// auditoria (Updated, origem "Sistema · migration INT-04") e fica com ele nulo. Idempotente: só toca pedido ainda no formato antigo.
+        /// Pública para o teste com dados semeados.
+        /// </summary>
+        public static readonly string OrdersToAppSql =
+            "UPDATE sales.orders SET source_connection_id = source_app_id WHERE source_app_id IS NOT NULL AND source_connection_id IS NULL;\n"
+            + BemAqui.BuildingBlocks.Persistence.Auditing.AuditLogSql.InsertFrom(LegacyOrders + "\n" + """
+                SELECT gen_random_uuid(), 'SalesOrder', l.id::text, 'Updated', NULL, now(), 'Sistema · migration INT-04 (ADR 0053)',
+                       jsonb_build_object('externalId', jsonb_build_object('old', l.external_id, 'new', NULL::text),
+                                          'sourceAppId', jsonb_build_object('old', l.source_connection_id, 'new', l.target_app))
+                FROM losers l;
+                """)
+            + "\n" + LegacyOrders + "\n" + """
+                UPDATE sales.orders o SET external_id = NULL FROM losers l WHERE o.id = l.id;
+                """
+            + "\n" + """
+                UPDATE sales.orders o SET source_app_id = c.app_id
+                FROM sales.orders s LEFT JOIN identity.app_connections c ON c.id = s.source_connection_id
+                WHERE s.id = o.id AND o.source_connection_id IS NOT NULL AND o.source_app_id = o.source_connection_id;
+                """;
+
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
@@ -87,10 +128,10 @@ namespace BemAqui.Host.Persistence.Migrations
                 filter: "source_connection_id IS NOT NULL");
 
             migrationBuilder.CreateIndex(
-                name: "ix_identity_challenges_connection_id_created_at",
+                name: "ix_identity_challenges_app_id_created_at",
                 schema: "parties",
                 table: "identity_challenges",
-                columns: new[] { "connection_id", "created_at" });
+                columns: new[] { "app_id", "created_at" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_identity_challenges_party_id_created_at",
@@ -98,21 +139,8 @@ namespace BemAqui.Host.Persistence.Migrations
                 table: "identity_challenges",
                 columns: new[] { "party_id", "created_at" });
 
-            // INT-04 CA 6: o pedido passa a ser do aplicativo. A conexão que criou fica na trilha (source_connection_id) e source_app_id vira o
-            // connected_apps.id. Se duas conexões do mesmo aplicativo usaram o mesmo externalId, só o mais novo muda (o índice único é por aplicativo);
-            // os outros ficam na conexão, como estavam (nada se perde).
-            migrationBuilder.Sql("""
-                UPDATE sales.orders SET source_connection_id = source_app_id WHERE source_app_id IS NOT NULL AND source_connection_id IS NULL;
-                WITH mapped AS (
-                    SELECT o.id, c.app_id,
-                           row_number() OVER (PARTITION BY o.origin, c.app_id, o.external_id ORDER BY o.created_at DESC) AS rn
-                    FROM sales.orders o JOIN identity.app_connections c ON c.id = o.source_app_id)
-                UPDATE sales.orders o SET source_app_id = m.app_id
-                FROM mapped m
-                WHERE o.id = m.id AND (m.rn = 1 OR o.external_id IS NULL)
-                  AND NOT EXISTS (SELECT 1 FROM sales.orders x
-                                  WHERE x.origin = o.origin AND x.source_app_id = m.app_id AND x.external_id = o.external_id AND x.id <> o.id);
-                """);
+            // INT-04 CA 6: o pedido passa a ser do aplicativo (ver OrdersToAppSql). O Down não reverte esse mapeamento (ADR 0053, adendo).
+            migrationBuilder.Sql(OrdersToAppSql);
         }
 
         /// <inheritdoc />

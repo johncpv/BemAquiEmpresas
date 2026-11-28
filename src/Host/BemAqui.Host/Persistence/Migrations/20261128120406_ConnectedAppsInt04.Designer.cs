@@ -16399,8 +16399,8 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_identity_challenges");
 
-                    b.HasIndex("ConnectionId", "CreatedAt")
-                        .HasDatabaseName("ix_identity_challenges_connection_id_created_at");
+                    b.HasIndex("AppId", "CreatedAt")
+                        .HasDatabaseName("ix_identity_challenges_app_id_created_at");
 
                     b.HasIndex("PartyId", "CreatedAt")
                         .HasDatabaseName("ix_identity_challenges_party_id_created_at");

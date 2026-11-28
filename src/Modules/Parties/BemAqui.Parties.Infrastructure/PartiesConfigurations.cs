@@ -112,7 +112,7 @@ internal sealed class IdentityChallengeConfiguration : IEntityTypeConfiguration<
         b.Property(e => e.Salt).HasMaxLength(16);
         b.Property(e => e.CodeHash).HasMaxLength(32);
         b.HasIndex(e => new { e.PartyId, e.CreatedAt });
-        b.HasIndex(e => new { e.ConnectionId, e.CreatedAt });
+        b.HasIndex(e => new { e.AppId, e.CreatedAt });
         b.HasOne<Party>().WithMany().HasForeignKey(e => e.PartyId).OnDelete(DeleteBehavior.Cascade);
     }
 }

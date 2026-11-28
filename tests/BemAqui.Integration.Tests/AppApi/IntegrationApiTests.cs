@@ -512,6 +512,69 @@ public sealed class IntegrationApiTests(BillingSlipFixture fixture) : IClassFixt
         order.SourceConnectionId.Should().Be(firstConnection);
     }
 
+    /// <summary>
+    /// INT-04 (revisão de segurança), migration ConnectedAppsInt04: pedido legado (source_app_id = id da conexão) vai para o aplicativo sem perder
+    /// dado. Colisão do índice único (mesmo externalId em duas conexões do aplicativo): o mais novo fica com ele, o outro fica com externalId nulo e o
+    /// original na auditoria; conexão apagada: source_app_id nulo e o id antigo em source_connection_id (também com a colisão entre órfãos).
+    /// Tudo numa transação desfeita no fim, para não mexer nos outros testes.
+    /// </summary>
+    [Fact]
+    public async Task Migration_dos_pedidos_mapeia_para_o_aplicativo_sem_perder_dado()
+    {
+        var s = await SetupAsync();
+        var product = await ProductAsync(s.Location, 20m);
+        var clientId = "teste-" + Guid.NewGuid().ToString("N")[..8];
+        var tag = Guid.NewGuid().ToString("N")[..8];
+        async Task<Guid> OrderAsync(HttpClient client, string externalId) =>
+            (await Json(await client.SendAsync(Post(Api + "/orders", new { customerId = s.Customer, externalId, lines = new[] { new { productId = product, quantity = 1m } } })),
+                HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        var first = await AppAsync(s.OwnerId, AllScopes, clientId);
+        var appId = await fixture.QueryAsync(db => db.ConnectedApps.Where(a => a.ClientId == clientId).Select(a => a.Id).SingleAsync());
+        Task<Guid> ActiveConnectionAsync() =>
+            fixture.QueryAsync(db => db.AppConnections.Where(c => c.AppId == appId && c.Status == AppConnectionStatus.Active).Select(c => c.Id).SingleAsync());
+        var conn1 = await ActiveConnectionAsync();
+        var older = await OrderAsync(first, "e-" + tag);
+        var single = await OrderAsync(first, "s-" + tag);
+        var orphanOld = await OrderAsync(first, "o1-" + tag);
+        var orphanNew = await OrderAsync(first, "o2-" + tag);
+        var second = await AppAsync(s.OwnerId, AllScopes, clientId);
+        var conn2 = await ActiveConnectionAsync();
+        var newer = await OrderAsync(second, "n-" + tag);
+        var (ghost1, ghost2) = (Guid.NewGuid(), Guid.NewGuid());
+
+        await using var scope = await fixture.ScopeAsync();
+        var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        // Estado de antes da INT-04: source_app_id = conexão, sem source_connection_id. O mais novo usa o mesmo externalId do mais velho.
+        async Task LegacyAsync(Guid order, Guid connection, string? externalId = null) =>
+            await db.SalesOrders.Where(o => o.Id == order).ExecuteUpdateAsync(u => u.SetProperty(o => o.SourceAppId, connection).SetProperty(o => o.SourceConnectionId, (Guid?)null)
+                .SetProperty(o => o.ExternalId, o => externalId ?? o.ExternalId));
+        await LegacyAsync(older, conn1);
+        await LegacyAsync(single, conn1);
+        await LegacyAsync(newer, conn2, "e-" + tag);
+        await LegacyAsync(orphanOld, ghost1, "o-" + tag);
+        await LegacyAsync(orphanNew, ghost2, "o-" + tag);
+
+        await db.Database.ExecuteSqlRawAsync(BemAqui.Host.Persistence.Migrations.ConnectedAppsInt04.OrdersToAppSql);
+
+        var ids = new[] { older, single, newer, orphanOld, orphanNew };
+        var orders = await db.SalesOrders.AsNoTracking().Where(o => ids.Contains(o.Id)).ToDictionaryAsync(o => o.Id);
+        (orders[older].SourceAppId, orders[older].SourceConnectionId, orders[older].ExternalId).Should().Be((appId, conn1, null), "perdeu a colisão para o mais novo");
+        (orders[single].SourceAppId, orders[single].SourceConnectionId, orders[single].ExternalId).Should().Be((appId, conn1, "s-" + tag));
+        (orders[newer].SourceAppId, orders[newer].SourceConnectionId, orders[newer].ExternalId).Should().Be((appId, conn2, "e-" + tag));
+        (orders[orphanOld].SourceAppId, orders[orphanOld].SourceConnectionId, orders[orphanOld].ExternalId).Should().Be(((Guid?)null, ghost1, null));
+        (orders[orphanNew].SourceAppId, orders[orphanNew].SourceConnectionId, orders[orphanNew].ExternalId).Should().Be(((Guid?)null, ghost2, "o-" + tag));
+        var audit = await db.AuditEntries.AsNoTracking().Where(a => a.Entity == "SalesOrder" && a.Origin!.StartsWith("Sistema · migration INT-04")).ToListAsync();
+        audit.Where(a => a.EntityId == older.ToString()).Should().ContainSingle().Which.Changes.Should().Contain("e-" + tag);
+        audit.Where(a => a.EntityId == orphanOld.ToString()).Should().ContainSingle().Which.Changes.Should().Contain("o-" + tag);
+        audit.Where(a => a.EntityId == newer.ToString() || a.EntityId == single.ToString() || a.EntityId == orphanNew.ToString()).Should().BeEmpty();
+
+        (await db.Database.ExecuteSqlRawAsync(BemAqui.Host.Persistence.Migrations.ConnectedAppsInt04.OrdersToAppSql)).Should().BeGreaterThanOrEqualTo(0);
+        (await db.SalesOrders.AsNoTracking().Where(o => ids.Contains(o.Id)).Select(o => o.SourceAppId).ToListAsync()).Should().BeEquivalentTo(
+            new Guid?[] { appId, appId, appId, null, null }, "rodar de novo não muda nada");
+        await transaction.RollbackAsync();
+    }
+
     /// <summary>INT-04 CA 2: GET /invoices/{id} só de nota de produção, não descartada e com destinatário (a guarda do /danfe), com o destinatário e o link do DANFE; o resto, 404 igual.</summary>
     [Fact]
     public async Task Nota_pela_api_so_de_producao_e_nao_descartada()
