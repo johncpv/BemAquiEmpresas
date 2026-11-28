@@ -3444,11 +3444,30 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<decimal?>("CommissionPct")
+                        .HasPrecision(7, 4)
+                        .HasColumnType("numeric(7,4)")
+                        .HasColumnName("commission_pct");
+
+                    b.Property<string>("CostOrigin")
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("cost_origin");
+
+                    b.Property<int?>("CostSheetRevision")
+                        .HasColumnType("integer")
+                        .HasColumnName("cost_sheet_revision");
+
                     b.Property<string>("Description")
                         .IsRequired()
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)")
                         .HasColumnName("description");
+
+                    b.Property<decimal?>("ExpensesPct")
+                        .HasPrecision(7, 4)
+                        .HasColumnType("numeric(7,4)")
+                        .HasColumnName("expenses_pct");
 
                     b.Property<Guid?>("ItemId")
                         .HasColumnType("uuid")
@@ -3469,6 +3488,11 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("price_overridden");
 
+                    b.Property<string>("PriceSource")
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("price_source");
+
                     b.Property<decimal>("Quantity")
                         .HasPrecision(18, 4)
                         .HasColumnType("numeric(18,4)")
@@ -3485,6 +3509,11 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.Property<int>("Sequence")
                         .HasColumnType("integer")
                         .HasColumnName("sequence");
+
+                    b.Property<decimal?>("TaxPct")
+                        .HasPrecision(7, 4)
+                        .HasColumnType("numeric(7,4)")
+                        .HasColumnName("tax_pct");
 
                     b.Property<decimal>("UnitCost")
                         .HasPrecision(18, 6)
@@ -3517,6 +3546,11 @@ namespace BemAqui.Host.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<string>("CostSource")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("cost_source");
 
                     b.Property<string>("CostType")
                         .IsRequired()
