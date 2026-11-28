@@ -15,4 +15,5 @@ export interface CommercialParametersView {
   stageSelfApprovalMode?: SelfApprovalMode;
   pricingManaged?: boolean;
   stageRiskDays?: number;
+  timeRetroactiveDays?: number;
 }

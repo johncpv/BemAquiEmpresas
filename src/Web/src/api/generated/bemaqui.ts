@@ -1021,6 +1021,10 @@ import type {
   ProjectStagesInput,
   ProjectStagesView,
   ProjectStartInput,
+  ProjectTimeEntryDeleteInput,
+  ProjectTimeEntryInput,
+  ProjectTimeEntryUpdateInput,
+  ProjectTimeView,
   ProjectTimelineEntry,
   ProjectUpdateInput,
   ProvisionAccepted,
@@ -44229,6 +44233,354 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getReopenProjectStageMutationOptions(options), queryClient);
+    }
+
+export const getGetProjectTimeEntriesUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/projects/${id}/time-entries`
+}
+
+export const getProjectTimeEntries = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<ProjectTimeView> => {
+
+  return apiFetch<ProjectTimeView>(getGetProjectTimeEntriesUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetProjectTimeEntriesQueryKey = (id: string,) => {
+    return [
+    `/api/v1/projects/${id}/time-entries`
+    ] as const;
+    }
+
+
+export const getGetProjectTimeEntriesQueryOptions = <TData = Awaited<ReturnType<typeof getProjectTimeEntries>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectTimeEntries>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetProjectTimeEntriesQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getProjectTimeEntries>>> = ({ signal }) => getProjectTimeEntries(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getProjectTimeEntries>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetProjectTimeEntriesQueryResult = NonNullable<Awaited<ReturnType<typeof getProjectTimeEntries>>>
+export type GetProjectTimeEntriesQueryError = unknown
+
+
+export function useGetProjectTimeEntries<TData = Awaited<ReturnType<typeof getProjectTimeEntries>>, TError = unknown>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectTimeEntries>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProjectTimeEntries>>,
+          TError,
+          Awaited<ReturnType<typeof getProjectTimeEntries>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetProjectTimeEntries<TData = Awaited<ReturnType<typeof getProjectTimeEntries>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectTimeEntries>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProjectTimeEntries>>,
+          TError,
+          Awaited<ReturnType<typeof getProjectTimeEntries>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetProjectTimeEntries<TData = Awaited<ReturnType<typeof getProjectTimeEntries>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectTimeEntries>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetProjectTimeEntries<TData = Awaited<ReturnType<typeof getProjectTimeEntries>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectTimeEntries>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetProjectTimeEntriesQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getLogProjectTimeUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/projects/${id}/time-entries`
+}
+
+export const logProjectTime = async (id: string,
+    projectTimeEntryInput: ProjectTimeEntryInput, options?: Parameters<typeof apiFetch>[1]): Promise<ProjectTimeView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<ProjectTimeView>(getLogProjectTimeUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(projectTimeEntryInput)
+  }
+);}
+
+
+
+
+
+export const getLogProjectTimeMutationKey = () => ['logProjectTime'] as const;
+
+export const getLogProjectTimeMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof logProjectTime>>, TError,LogProjectTimeMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof logProjectTime>>, TError,LogProjectTimeMutationVariables, TContext> => {
+
+const mutationKey = getLogProjectTimeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof logProjectTime>>, LogProjectTimeMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  logProjectTime(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type LogProjectTimeMutationResult = NonNullable<Awaited<ReturnType<typeof logProjectTime>>>
+    export type LogProjectTimeMutationBody = ProjectTimeEntryInput
+    export type LogProjectTimeMutationError = unknown
+    export type LogProjectTimeMutationVariables = {id: string;data: ProjectTimeEntryInput}
+
+    export const useLogProjectTime = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof logProjectTime>>, TError,LogProjectTimeMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof logProjectTime>>,
+        TError,
+        LogProjectTimeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getLogProjectTimeMutationOptions(options), queryClient);
+    }
+
+export const getCorrectProjectTimeUrl = (id: string,
+    entryId: string,) => {
+
+
+
+
+  return `/api/v1/projects/${id}/time-entries/${entryId}`
+}
+
+export const correctProjectTime = async (id: string,
+    entryId: string,
+    projectTimeEntryUpdateInput: ProjectTimeEntryUpdateInput, options?: Parameters<typeof apiFetch>[1]): Promise<ProjectTimeView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<ProjectTimeView>(getCorrectProjectTimeUrl(id,entryId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(projectTimeEntryUpdateInput)
+  }
+);}
+
+
+
+
+
+export const getCorrectProjectTimeMutationKey = () => ['correctProjectTime'] as const;
+
+export const getCorrectProjectTimeMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof correctProjectTime>>, TError,CorrectProjectTimeMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof correctProjectTime>>, TError,CorrectProjectTimeMutationVariables, TContext> => {
+
+const mutationKey = getCorrectProjectTimeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof correctProjectTime>>, CorrectProjectTimeMutationVariables> = (props) => {
+          const {id,entryId,data} = props ?? {};
+
+          return  correctProjectTime(id,entryId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CorrectProjectTimeMutationResult = NonNullable<Awaited<ReturnType<typeof correctProjectTime>>>
+    export type CorrectProjectTimeMutationBody = ProjectTimeEntryUpdateInput
+    export type CorrectProjectTimeMutationError = unknown
+    export type CorrectProjectTimeMutationVariables = {id: string;entryId: string;data: ProjectTimeEntryUpdateInput}
+
+    export const useCorrectProjectTime = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof correctProjectTime>>, TError,CorrectProjectTimeMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof correctProjectTime>>,
+        TError,
+        CorrectProjectTimeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCorrectProjectTimeMutationOptions(options), queryClient);
+    }
+
+export const getDeleteProjectTimeUrl = (id: string,
+    entryId: string,) => {
+
+
+
+
+  return `/api/v1/projects/${id}/time-entries/${entryId}`
+}
+
+export const deleteProjectTime = async (id: string,
+    entryId: string,
+    projectTimeEntryDeleteInput: ProjectTimeEntryDeleteInput, options?: Parameters<typeof apiFetch>[1]): Promise<ProjectTimeView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<ProjectTimeView>(getDeleteProjectTimeUrl(id,entryId),
+  {
+    ...options,
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(projectTimeEntryDeleteInput)
+  }
+);}
+
+
+
+
+
+export const getDeleteProjectTimeMutationKey = () => ['deleteProjectTime'] as const;
+
+export const getDeleteProjectTimeMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteProjectTime>>, TError,DeleteProjectTimeMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteProjectTime>>, TError,DeleteProjectTimeMutationVariables, TContext> => {
+
+const mutationKey = getDeleteProjectTimeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteProjectTime>>, DeleteProjectTimeMutationVariables> = (props) => {
+          const {id,entryId,data} = props ?? {};
+
+          return  deleteProjectTime(id,entryId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteProjectTimeMutationResult = NonNullable<Awaited<ReturnType<typeof deleteProjectTime>>>
+    export type DeleteProjectTimeMutationBody = ProjectTimeEntryDeleteInput
+    export type DeleteProjectTimeMutationError = unknown
+    export type DeleteProjectTimeMutationVariables = {id: string;entryId: string;data: ProjectTimeEntryDeleteInput}
+
+    export const useDeleteProjectTime = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteProjectTime>>, TError,DeleteProjectTimeMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteProjectTime>>,
+        TError,
+        DeleteProjectTimeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteProjectTimeMutationOptions(options), queryClient);
     }
 
 export const getListStageTemplatesUrl = (params?: ListStageTemplatesParams,) => {
