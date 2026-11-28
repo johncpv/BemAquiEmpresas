@@ -81,19 +81,16 @@ public sealed record ProjectStageInput(
 public sealed record ProjectStagesInput(IReadOnlyList<ProjectStageInput> Stages, uint Version);
 
 /// <summary>
-/// Ponto de extensão da checagem de marcos do contrato na edição das etapas (CA 5): devolve a descrição dos marcos <c>StageCompleted</c> que
-/// apontam para as letras informadas. Até a EXE-05a não há marco por etapa e a implementação padrão passa sempre; a EXE-05a a preenche.
+/// Checagem de marcos do contrato por etapa (EXE-03a CA 5; EXE-05a CA 11): devolve a descrição dos marcos <c>StageCompleted</c> que apontam para as
+/// letras informadas. Implementação: <see cref="ContractStageMilestoneGuard"/> (contrato e aditivos aprovados ou aguardando aprovação).
 /// </summary>
 public interface IStageMilestoneGuard
 {
     Task<IReadOnlyList<string>> MilestonesForAsync(Guid projectId, IReadOnlyCollection<string> stageCodes, CancellationToken cancellationToken = default);
-}
 
-/// <summary>Sem marco por etapa até a EXE-05a: nenhuma etapa é apontada por marco.</summary>
-public sealed class NoStageMilestoneGuard : IStageMilestoneGuard
-{
-    public Task<IReadOnlyList<string>> MilestonesForAsync(Guid projectId, IReadOnlyCollection<string> stageCodes, CancellationToken cancellationToken = default) =>
-        Task.FromResult<IReadOnlyList<string>>([]);
+    /// <summary>A etapa é gatilho de algum marco do contrato.</summary>
+    async Task<bool> HasMilestoneAsync(Guid projectId, string stageCode, CancellationToken cancellationToken = default) =>
+        (await MilestonesForAsync(projectId, [stageCode], cancellationToken)).Count > 0;
 }
 
 /// <summary>Iniciar a etapa (EXE-03b CA 1): com o projeto <c>Planned</c>, a data, a situação vista e o motivo vão ao "Iniciar execução" da EXE-01a.</summary>

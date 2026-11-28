@@ -56,7 +56,11 @@ public sealed partial class ContractService(
         var quote = await db.Quotes.IgnoreQueryFilters().AsNoTracking().Where(q => q.Id == contract.QuoteId).Select(q => new { q.Number, q.Revision }).FirstAsync(cancellationToken);
         var project = await db.Projects.AsNoTracking().Where(p => p.ContractId == id).Select(p => new { p.Id, p.Number, p.Name, p.Status, p.ExecutionKind }).FirstOrDefaultAsync(cancellationToken);
         var milestones = await db.ContractMilestones.AsNoTracking().Where(m => m.ContractId == id).OrderBy(m => m.Sequence)
-            .Select(m => new ContractMilestoneView(m.Id, m.Sequence, m.Description, m.Percent, m.Amount, m.Trigger, m.TriggerEvent, m.DueDate, m.DaysAfterEvent, false, null, m.ReceivedBeforeOnboarding)).ToListAsync(cancellationToken);
+            .Select(m => new ContractMilestoneView(m.Id, m.Sequence, m.Description, m.Percent, m.Amount, m.Trigger, m.TriggerEvent, m.DueDate, m.DaysAfterEvent, false, null, m.ReceivedBeforeOnboarding,
+                m.TriggerStageCode, null)).ToListAsync(cancellationToken);
+        // EXE-05a: o nome da etapa do marco "ao concluir a etapa" vem das etapas congeladas no snapshot.
+        var frozen = ContractSnapshots.Read(contract.Snapshot, false).Stages ?? [];
+        milestones = milestones.Select(m => m.TriggerStageCode is { } code ? m with { TriggerStageName = frozen.FirstOrDefault(s => s.Code == code)?.Name } : m).ToList();
         var party = await parties.FindAsync(contract.PartyId, cancellationToken);
         var account = await chart.FindAsync([contract.RevenueAccountId], cancellationToken) is [var found, ..] ? found : null;
         var withCost = await permissions.HasPermissionAsync("projects", "view_cost", cancellationToken);

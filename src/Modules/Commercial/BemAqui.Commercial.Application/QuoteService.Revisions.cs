@@ -74,7 +74,7 @@ public sealed partial class QuoteService
         db.QuoteMilestones.AddRange(milestones.Select(m => new QuoteMilestone
         {
             QuoteId = quote.Id, Sequence = m.Sequence, Description = m.Description, Percent = m.Percent, Amount = m.Amount, Trigger = m.Trigger, TriggerEvent = m.TriggerEvent,
-            DueDate = m.DueDate, DaysAfterEvent = m.DaysAfterEvent,
+            DueDate = m.DueDate, DaysAfterEvent = m.DaysAfterEvent, TriggerStageCode = m.TriggerStageCode,
         }));
         await RecalculateAsync(quote, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);

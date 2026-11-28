@@ -62,7 +62,8 @@ public static class CommercialInfrastructure
         services.AddAuditableEntity<StageTemplateItem>("projects");
         // EXE-03a: etapas do projeto de serviço; a checagem de marcos por etapa passa sempre até a EXE-05a trocar a implementação.
         services.TryAddScoped<ProjectStageService>();
-        services.TryAddScoped<IStageMilestoneGuard, NoStageMilestoneGuard>();
+        services.TryAddScoped<IStageMilestoneGuard, ContractStageMilestoneGuard>();
+        services.TryAddScoped<MilestoneStages>();
         services.AddAuditableEntity<ProjectServiceStage>("projects");
         services.AddAuditableEntity<ProjectServiceStageCheck>("projects");
         services.TryAddScoped<AmendmentService>();

@@ -18,6 +18,9 @@ public enum TriggerEvent
     FabricationDone,
     Delivered,
     TechnicalAcceptance,
+
+    /// <summary>Conclusão de uma etapa de Execução do projeto de serviço (EXE-05a); a letra vai em <c>trigger_stage_code</c>. Sempre no fim (texto no banco).</summary>
+    StageCompleted,
 }
 
 /// <summary>

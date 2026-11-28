@@ -55,6 +55,9 @@ public sealed class Receivable : Entity, IAuditable, IConcurrencyVersioned
     /// <summary>Evento que libera a parcela <see cref="ReceivableStatus.Planned"/> (COM-04b CA 1).</summary>
     public TriggerEvent? TriggerEvent { get; set; }
 
+    /// <summary>Letra da etapa de Execução do gatilho <c>StageCompleted</c> (EXE-05a CA 1); nula nos outros gatilhos.</summary>
+    public string? TriggerStageCode { get; set; }
+
     /// <summary>Dias corridos depois do evento para o vencimento liberado.</summary>
     public int? DaysAfterEvent { get; set; }
 

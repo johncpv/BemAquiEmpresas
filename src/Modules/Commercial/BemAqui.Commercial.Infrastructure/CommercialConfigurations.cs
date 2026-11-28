@@ -72,7 +72,8 @@ internal sealed class QuoteMilestoneConfiguration : IEntityTypeConfiguration<Quo
 {
     public void Configure(EntityTypeBuilder<QuoteMilestone> b)
     {
-        b.ToTable("quote_milestones", CommercialSchema.Name);
+        b.ToTable("quote_milestones", CommercialSchema.Name, t => t.HasCheckConstraint("ck_quote_milestones_trigger_stage_code", MilestoneStageCheck.Sql));
+        b.Property(e => e.TriggerStageCode).HasMaxLength(1).IsFixedLength();
         b.Property(e => e.Description).HasMaxLength(120);
         b.Property(e => e.Percent).HasPrecision(7, 4);
         b.Property(e => e.Amount).HasPrecision(18, 2);

@@ -34,6 +34,7 @@ public sealed partial class QuoteApprovalService
         {
             ContractId = contract.Id, Sequence = m.Sequence, Description = m.Description, Percent = m.Percent, Amount = m.Amount, Trigger = m.Trigger, TriggerEvent = m.TriggerEvent,
             DueDate = onboarding.GetValueOrDefault(m.Id)?.DueDate ?? m.DueDate, DaysAfterEvent = m.DaysAfterEvent, ReceivedBeforeOnboarding = onboarding.GetValueOrDefault(m.Id)?.ReceivedBefore ?? false,
+            TriggerStageCode = m.TriggerStageCode,
         }).ToList();
         db.ContractMilestones.AddRange(contractMilestones);
 
@@ -59,7 +60,8 @@ public sealed partial class QuoteApprovalService
 
         events.Publish(new QuoteApproved(quote.Id, contract.Id));
         events.Publish(new ContractSigned(contract.Id, project.Id, contract.PartyId, contract.SignedAt, contract.TotalValue, contract.RevenueAccountId,
-            contractMilestones.Select(m => new ContractMilestoneInfo(m.Id, m.Sequence, m.Description, m.Amount, m.Trigger, m.TriggerEvent, m.DueDate, m.DaysAfterEvent, m.Percent, m.ReceivedBeforeOnboarding)).ToList(),
+            contractMilestones.Select(m => new ContractMilestoneInfo(m.Id, m.Sequence, m.Description, m.Amount, m.Trigger, m.TriggerEvent, m.DueDate, m.DaysAfterEvent, m.Percent, m.ReceivedBeforeOnboarding,
+                m.TriggerStageCode)).ToList(),
             contract.IsOnboarding));
         // PRD-01 CA 1 a 3: o tipo e a implantação vão no evento; a Produção gera a OS de fabricação do equipamento.
         var kinds = items.ToDictionary(i => i.Id, i => Enum.Parse<ProjectItemKind>(i.Kind.ToString()));

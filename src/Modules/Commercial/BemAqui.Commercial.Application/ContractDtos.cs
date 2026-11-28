@@ -10,7 +10,7 @@ public sealed record ContractPage(IReadOnlyList<ContractSummary> Items, int Page
 
 public sealed record ContractMilestoneView(
     Guid Id, int Sequence, string Description, decimal Percent, decimal Amount, MilestoneTrigger Trigger, TriggerEvent? TriggerEvent, DateOnly? DueDate, int? DaysAfterEvent,
-    bool HasReceivable = false, MilestoneReceivable? Receivable = null, bool ReceivedBeforeOnboarding = false);
+    bool HasReceivable = false, MilestoneReceivable? Receivable = null, bool ReceivedBeforeOnboarding = false, string? TriggerStageCode = null, string? TriggerStageName = null);
 
 /// <summary>Parcela do marco (COM-04b CA 16), só para quem tem <c>finance.view</c>; sem ela, o marco diz só "Parcela gerada".</summary>
 public sealed record MilestoneReceivable(Guid Id, string Number, string Status, DateOnly? DueDate, decimal Amount, decimal Balance);

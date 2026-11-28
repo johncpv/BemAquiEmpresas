@@ -2452,13 +2452,22 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("character varying(24)")
                         .HasColumnName("trigger_event");
 
+                    b.Property<string>("TriggerStageCode")
+                        .HasMaxLength(1)
+                        .HasColumnType("character(1)")
+                        .HasColumnName("trigger_stage_code")
+                        .IsFixedLength();
+
                     b.HasKey("Id")
                         .HasName("pk_contract_amendment_milestones");
 
                     b.HasIndex("AmendmentId")
                         .HasDatabaseName("ix_contract_amendment_milestones_amendment_id");
 
-                    b.ToTable("contract_amendment_milestones", "commercial");
+                    b.ToTable("contract_amendment_milestones", "commercial", t =>
+                        {
+                            t.HasCheckConstraint("ck_contract_amendment_milestones_trigger_stage_code", "(trigger_stage_code IS NOT NULL) = (trigger_event IS NOT DISTINCT FROM 'StageCompleted')");
+                        });
                 });
 
             modelBuilder.Entity("BemAqui.Commercial.Domain.ContractAmendmentReduction", b =>
@@ -2545,13 +2554,22 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("character varying(24)")
                         .HasColumnName("trigger_event");
 
+                    b.Property<string>("TriggerStageCode")
+                        .HasMaxLength(1)
+                        .HasColumnType("character(1)")
+                        .HasColumnName("trigger_stage_code")
+                        .IsFixedLength();
+
                     b.HasKey("Id")
                         .HasName("pk_contract_milestones");
 
                     b.HasIndex("ContractId")
                         .HasDatabaseName("ix_contract_milestones_contract_id");
 
-                    b.ToTable("contract_milestones", "commercial");
+                    b.ToTable("contract_milestones", "commercial", t =>
+                        {
+                            t.HasCheckConstraint("ck_contract_milestones_trigger_stage_code", "(trigger_stage_code IS NOT NULL) = (trigger_event IS NOT DISTINCT FROM 'StageCompleted')");
+                        });
                 });
 
             modelBuilder.Entity("BemAqui.Commercial.Domain.Project", b =>
@@ -3614,13 +3632,22 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("character varying(24)")
                         .HasColumnName("trigger_event");
 
+                    b.Property<string>("TriggerStageCode")
+                        .HasMaxLength(1)
+                        .HasColumnType("character(1)")
+                        .HasColumnName("trigger_stage_code")
+                        .IsFixedLength();
+
                     b.HasKey("Id")
                         .HasName("pk_quote_milestones");
 
                     b.HasIndex("QuoteId")
                         .HasDatabaseName("ix_quote_milestones_quote_id");
 
-                    b.ToTable("quote_milestones", "commercial");
+                    b.ToTable("quote_milestones", "commercial", t =>
+                        {
+                            t.HasCheckConstraint("ck_quote_milestones_trigger_stage_code", "(trigger_stage_code IS NOT NULL) = (trigger_event IS NOT DISTINCT FROM 'StageCompleted')");
+                        });
                 });
 
             modelBuilder.Entity("BemAqui.Commercial.Domain.StageTemplate", b =>
@@ -6781,6 +6808,12 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("reverted");
 
+                    b.Property<string>("StageCode")
+                        .HasMaxLength(1)
+                        .HasColumnType("character(1)")
+                        .HasColumnName("stage_code")
+                        .IsFixedLength();
+
                     b.Property<int>("Version")
                         .HasColumnType("integer")
                         .HasColumnName("version");
@@ -6788,9 +6821,11 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_project_trigger_events");
 
-                    b.HasIndex("ProjectId", "Event")
+                    b.HasIndex("ProjectId", "Event", "StageCode")
                         .IsUnique()
-                        .HasDatabaseName("ux_project_trigger_events_project_event");
+                        .HasDatabaseName("ux_project_trigger_events_project_event_stage");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("ProjectId", "Event", "StageCode"), false);
 
                     b.ToTable("project_trigger_events", "finance");
                 });
@@ -6967,6 +7002,12 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("character varying(24)")
                         .HasColumnName("trigger_event");
 
+                    b.Property<string>("TriggerStageCode")
+                        .HasMaxLength(1)
+                        .HasColumnType("character(1)")
+                        .HasColumnName("trigger_stage_code")
+                        .IsFixedLength();
+
                     b.Property<uint>("Version")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAddOrUpdate()
@@ -7026,7 +7067,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasDatabaseName("ix_receivables_open_due")
                         .HasFilter("status NOT IN ('Paid','Cancelled')");
 
-                    b.ToTable("receivables", "finance");
+                    b.ToTable("receivables", "finance", t =>
+                        {
+                            t.HasCheckConstraint("ck_receivables_trigger_stage_code", "(trigger_stage_code IS NOT NULL) = (trigger_event IS NOT DISTINCT FROM 'StageCompleted')");
+                        });
                 });
 
             modelBuilder.Entity("BemAqui.Finance.Domain.ReceivableSettlement", b =>

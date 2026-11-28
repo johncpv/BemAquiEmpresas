@@ -106,8 +106,17 @@ public sealed partial class QuoteApprovalService
         var kinds = await db.QuoteItems.AsNoTracking().Where(i => i.QuoteId == quoteId).Select(i => i.Kind).ToListAsync(ct);
         var kind = ExecutionKindRule.For(ServiceExecutionReleased, kinds);
         var milestones = await db.QuoteMilestones.AsNoTracking().Where(m => m.QuoteId == quoteId).OrderBy(m => m.Sequence)
-            .Select(m => new { m.TriggerEvent, m.Description }).ToListAsync(ct);
-        return MilestoneTriggerPolicy.Validate(kind, milestones.Select(m => (m.TriggerEvent, m.Description)).ToList(), mode) is { } violation
+            .Select(m => new { m.TriggerEvent, m.TriggerStageCode, m.Description }).ToListAsync(ct);
+        // EXE-05a CA 2 a 4: a letra tem de ser etapa de Execução do modelo que a aprovação vai copiar agora (o modelo pode ter mudado desde o orçamento).
+        IReadOnlyCollection<string> execution = [];
+        if (kind == ExecutionKind.Service && milestones.Any(m => m.TriggerEvent == TriggerEvent.StageCompleted))
+        {
+            var items = await db.QuoteItems.AsNoTracking().Where(i => i.QuoteId == quoteId).OrderBy(i => i.Sequence).Select(i => new { i.ItemId, i.Quantity }).ToListAsync(ct);
+            var plan = await stages.ForApprovalAsync(items.Select(i => (i.ItemId, i.Quantity)).ToList(), ct);
+            execution = plan is { } copied ? copied.Stages.Where(s => s.Role == StageRole.Execution).Select(s => s.Code).ToHashSet(StringComparer.Ordinal) : [];
+        }
+
+        return MilestoneTriggerPolicy.Validate(kind, milestones.Select(m => (m.TriggerEvent, m.TriggerStageCode, m.Description)).ToList(), mode, execution) is { } violation
             ? MilestonePolicyError(violation, mode == MilestoneValidationMode.Approval)
             : null;
     }

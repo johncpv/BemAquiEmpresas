@@ -238,8 +238,8 @@ public partial class QuoteTests
             await RevertedConsumerAsync(new BemAqui.Commercial.Contracts.TechnicalAcceptanceReverted(projectId, contractId, Today, 1));
             (await ParcelsAsync(contractId)).Single(p => p.Id == aceite.Id).Status.Should().Be(ReceivableStatus.Paid, "título com baixa não volta a previsto");
             (await WithDbAsync(db => db.ProjectTriggerEvents.AsNoTracking().SingleAsync(t => t.ProjectId == projectId && t.Event == TriggerEvent.TechnicalAcceptance)))
-                .Should().BeEquivalentTo(new { Reverted = false, RevertNote = BemAqui.Finance.Application.AcceptanceRevertedConsumer.BlockedNote });
-            (await WithDbAsync(db => db.Notifications.CountAsync(n => n.UserId == ownerId && n.Type == BemAqui.Finance.Application.AcceptanceRevertedConsumer.NotificationType))).Should().BeGreaterThan(0);
+                .Should().BeEquivalentTo(new { Reverted = false, RevertNote = BemAqui.Finance.Application.MilestoneRevertedConsumer.BlockedNote });
+            (await WithDbAsync(db => db.Notifications.CountAsync(n => n.UserId == ownerId && n.Type == BemAqui.Finance.Application.MilestoneRevertedConsumer.NotificationType))).Should().BeGreaterThan(0);
         }
         finally
         {
@@ -356,7 +356,7 @@ public partial class QuoteTests
         await using var scope = await tenancy.Factory.Services.GetRequiredService<ITenantScopeFactory>().CreateScopeAsync(info);
         var db = scope.ServiceProvider.GetRequiredService<BemAqui.Host.Persistence.TenantDbContext>();
         await using var transaction = await db.Database.BeginTransactionAsync();
-        await ActivatorUtilities.CreateInstance<BemAqui.Finance.Application.AcceptanceRevertedConsumer>(scope.ServiceProvider).HandleAsync(reverted, CancellationToken.None);
+        await ActivatorUtilities.CreateInstance<BemAqui.Finance.Application.MilestoneRevertedConsumer>(scope.ServiceProvider).HandleAsync(reverted, CancellationToken.None);
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
     }

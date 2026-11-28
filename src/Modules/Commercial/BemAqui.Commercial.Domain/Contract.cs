@@ -73,6 +73,9 @@ public sealed class ContractMilestone : Entity, IAuditable
 
     public TriggerEvent? TriggerEvent { get; init; }
 
+    /// <summary>Letra da etapa de Execução do gatilho <c>StageCompleted</c> (EXE-05a CA 1); nula nos outros gatilhos.</summary>
+    public string? TriggerStageCode { get; init; }
+
     public DateOnly? DueDate { get; init; }
 
     public int? DaysAfterEvent { get; init; }

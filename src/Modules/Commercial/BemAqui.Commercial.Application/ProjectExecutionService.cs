@@ -376,13 +376,48 @@ public sealed class ProjectExecutionService(
     }
 
     /// <summary>Motivo do 409 <c>acceptance_locked</c> ou null: parcelas de gatilho "aceite" (contrato e aditivos aprovados) e as NF do projeto.</summary>
-    private async Task<string?> LockedReasonAsync(Project project, ProjectAcceptance acceptance, CancellationToken ct)
+    private async Task<string?> LockedReasonAsync(Project project, ProjectAcceptance acceptance, CancellationToken ct) =>
+        await MilestoneLockAsync(project, TriggerEvent.TechnicalAcceptance, null, acceptance.OccurredOn, invoiceAlways: true, ct) switch
+        {
+            MilestoneLock.Receivable => AcceptanceLockedReceivable,
+            MilestoneLock.Invoice => AcceptanceLockedInvoice,
+            _ => null,
+        };
+
+    public const string StageLockedCode = "stage_locked";
+    public const string StageLockedMessage = "A parcela desta etapa já foi recebida ou cobrada. Para corrigir, use um aditivo.";
+
+    /// <summary>
+    /// Checagem antes de reabrir a etapa (EXE-05a CA 10, usada pela EXE-03c): o mesmo bloqueio do desfazer aceite, pelo marco "ao concluir a etapa"
+    /// da letra: parcela com baixa, pagamento ou boleto, ou NF de saída do projeto emitida a partir da conclusão da etapa. Etapa sem marco não trava
+    /// (não há parcela a proteger). Bloqueado: 409 <c>stage_locked</c>.
+    /// </summary>
+    public async Task<Error?> StageLockedAsync(Project project, string stageCode, DateOnly completedOn, CancellationToken cancellationToken = default)
     {
-        var own = await db.ContractMilestones.AsNoTracking().Where(m => m.ContractId == project.ContractId && m.TriggerEvent == TriggerEvent.TechnicalAcceptance)
+        ArgumentNullException.ThrowIfNull(project);
+        return await MilestoneLockAsync(project, TriggerEvent.StageCompleted, stageCode, completedOn, invoiceAlways: false, cancellationToken) == MilestoneLock.None
+            ? null
+            : Error.Conflict(StageLockedCode, StageLockedMessage);
+    }
+
+    private enum MilestoneLock
+    {
+        None,
+        Receivable,
+        Invoice,
+    }
+
+    /// <summary>
+    /// Trava do desfazer, generalizada por marco (EXE-01a; EXE-05a CA 10): parcelas do gatilho e da letra (contrato e aditivos aprovados) com baixa,
+    /// pagamento ou boleto; depois, NF autorizada do projeto emitida a partir de <paramref name="since"/> (no aceite, sempre; na etapa, só com marco).
+    /// </summary>
+    private async Task<MilestoneLock> MilestoneLockAsync(Project project, TriggerEvent trigger, string? stageCode, DateOnly since, bool invoiceAlways, CancellationToken ct)
+    {
+        var own = await db.ContractMilestones.AsNoTracking().Where(m => m.ContractId == project.ContractId && m.TriggerEvent == trigger && m.TriggerStageCode == stageCode)
             .Select(m => m.Id).ToListAsync(ct);
         var amended = await (from m in db.ContractAmendmentMilestones.AsNoTracking()
                              join a in db.ContractAmendments.AsNoTracking() on m.AmendmentId equals a.Id
-                             where a.ContractId == project.ContractId && a.Status == AmendmentStatus.Approved && m.TriggerEvent == TriggerEvent.TechnicalAcceptance
+                             where a.ContractId == project.ContractId && a.Status == AmendmentStatus.Approved && m.TriggerEvent == trigger && m.TriggerStageCode == stageCode
                              select m.Id).ToListAsync(ct);
         var milestones = own.Concat(amended).ToHashSet();
         if (milestones.Count > 0)
@@ -390,12 +425,16 @@ public sealed class ProjectExecutionService(
             var parcels = (await receivables.ForContractAsync(project.ContractId, ct)).Where(r => milestones.Contains(r.MilestoneId) && r.Status != ReceivableStatus.Cancelled);
             if (parcels.Any(r => r.HasSettlement || r.HasBillingSlip || r.Status is ReceivableStatus.PartiallyPaid or ReceivableStatus.Paid))
             {
-                return AcceptanceLockedReceivable;
+                return MilestoneLock.Receivable;
             }
+        }
+        else if (!invoiceAlways)
+        {
+            return MilestoneLock.None;
         }
 
         var notes = await invoices.ByProjectAsync(project.Id, ct);
-        return notes.Any(n => n.Status == "Authorized" && n.IssuedOn is { } issued && issued >= acceptance.OccurredOn) ? AcceptanceLockedInvoice : null;
+        return notes.Any(n => n.Status == "Authorized" && n.IssuedOn is { } issued && issued >= since) ? MilestoneLock.Invoice : MilestoneLock.None;
     }
 
     /// <summary>Projeto do tenant (404 se não existe), só de serviço (409) e com o recurso por perfil (403 <c>module_not_released</c>, CA 4 e 22).</summary>
