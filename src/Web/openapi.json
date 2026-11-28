@@ -41488,6 +41488,227 @@
         }
       }
     },
+    "/api/v1/pricing/items/{itemId}/cost-sheet": {
+      "get": {
+        "tags": [
+          "Precifica\u00E7\u00E3o"
+        ],
+        "operationId": "GetItemCostSheet",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostSheetView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Precifica\u00E7\u00E3o"
+        ],
+        "operationId": "SaveItemCostSheet",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CostSheetInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostSheetView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pricing/items/{itemId}/cost-sheet/preview": {
+      "post": {
+        "tags": [
+          "Precifica\u00E7\u00E3o"
+        ],
+        "operationId": "PreviewItemCostSheet",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CostSheetInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostSheetView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pricing/options/items": {
+      "get": {
+        "tags": [
+          "Precifica\u00E7\u00E3o"
+        ],
+        "operationId": "ListPricingItems",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PricingItemOption"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pricing/options/positions": {
+      "get": {
+        "tags": [
+          "Precifica\u00E7\u00E3o"
+        ],
+        "operationId": "ListPricingPositions",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PricingPositionOption"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pricing/options/work-centers": {
+      "get": {
+        "tags": [
+          "Precifica\u00E7\u00E3o"
+        ],
+        "operationId": "ListPricingWorkCenters",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PricingWorkCenterOption"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pricing/options/installers": {
+      "get": {
+        "tags": [
+          "Precifica\u00E7\u00E3o"
+        ],
+        "operationId": "ListPricingInstallers",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PricingPartyOption"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/fiscal/integration": {
       "get": {
         "tags": [
@@ -61800,6 +62021,539 @@
             "format": "double"
           }
         }
+      },
+      "CostSheetInherited": {
+        "required": [
+          "costBasis",
+          "pct",
+          "taxPct",
+          "commissionPct",
+          "expensesPct",
+          "minMarginPct",
+          "categoryRuleName"
+        ],
+        "type": "object",
+        "properties": {
+          "costBasis": {
+            "$ref": "#/components/schemas/CostBasis"
+          },
+          "pct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "taxPct": {
+            "type": "number",
+            "format": "double"
+          },
+          "commissionPct": {
+            "type": "number",
+            "format": "double"
+          },
+          "expensesPct": {
+            "type": "number",
+            "format": "double"
+          },
+          "minMarginPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "categoryRuleName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "CostSheetInput": {
+        "required": [
+          "lines"
+        ],
+        "type": "object",
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CostSheetLineInput"
+            }
+          },
+          "costBasis": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CostBasis"
+              }
+            ]
+          },
+          "pct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "taxPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "commissionPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "expensesPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "minMarginPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "minPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "version": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "uint32"
+          }
+        }
+      },
+      "CostSheetLineInput": {
+        "required": [
+          "costType",
+          "description",
+          "itemId",
+          "workCenterId",
+          "positionId",
+          "partyId",
+          "quantity",
+          "unitCost"
+        ],
+        "type": "object",
+        "properties": {
+          "costType": {
+            "$ref": "#/components/schemas/CostType"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "itemId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "workCenterId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "positionId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "partyId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "number",
+            "format": "double"
+          },
+          "unitCost": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "CostSheetLineView": {
+        "required": [
+          "costType",
+          "description",
+          "itemId",
+          "itemCode",
+          "itemName",
+          "unitCode",
+          "self",
+          "workCenterId",
+          "workCenterName",
+          "positionId",
+          "positionName",
+          "partyId",
+          "partyName",
+          "quantity",
+          "fixedUnitCost",
+          "fixedAt",
+          "unitCost",
+          "total",
+          "source",
+          "sourceRevision"
+        ],
+        "type": "object",
+        "properties": {
+          "costType": {
+            "$ref": "#/components/schemas/CostType"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "itemId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "itemCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "itemName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "unitCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "self": {
+            "type": "boolean"
+          },
+          "workCenterId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "workCenterName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "positionId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "positionName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "partyId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "partyName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "quantity": {
+            "type": "number",
+            "format": "double"
+          },
+          "fixedUnitCost": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "fixedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "unitCost": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "total": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "source": {
+            "$ref": "#/components/schemas/CostSource"
+          },
+          "sourceRevision": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "CostSheetResult": {
+        "required": [
+          "referenceCost",
+          "suggestedPrice",
+          "minimumPrice",
+          "marginPct",
+          "variablePct"
+        ],
+        "type": "object",
+        "properties": {
+          "referenceCost": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "suggestedPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "minimumPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "marginPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "variablePct": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "CostSheetView": {
+        "required": [
+          "itemId",
+          "itemCode",
+          "itemName",
+          "unitCode",
+          "itemType",
+          "saved",
+          "id",
+          "revision",
+          "updatedAt",
+          "version",
+          "costBasis",
+          "pct",
+          "taxPct",
+          "commissionPct",
+          "expensesPct",
+          "minMarginPct",
+          "minPrice",
+          "inherited",
+          "effective",
+          "lines",
+          "missingCostLines",
+          "result"
+        ],
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemCode": {
+            "type": "string"
+          },
+          "itemName": {
+            "type": "string"
+          },
+          "unitCode": {
+            "type": "string"
+          },
+          "itemType": {
+            "$ref": "#/components/schemas/ItemType"
+          },
+          "saved": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "revision": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "updatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "version": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "uint32"
+          },
+          "costBasis": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CostBasis"
+              }
+            ]
+          },
+          "pct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "taxPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "commissionPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "expensesPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "minMarginPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "minPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "inherited": {
+            "$ref": "#/components/schemas/CostSheetInherited"
+          },
+          "effective": {
+            "$ref": "#/components/schemas/PricingPolicySnapshot"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CostSheetLineView"
+            }
+          },
+          "missingCostLines": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "result": {
+            "$ref": "#/components/schemas/CostSheetResult"
+          }
+        }
+      },
+      "CostSource": {
+        "enum": [
+          "AverageCost",
+          "LastPurchase",
+          "Manual",
+          "Sheet",
+          "HourlyCost",
+          "Fixed",
+          "Value",
+          "None"
+        ]
       },
       "CostType": {
         "enum": [
@@ -96938,6 +97692,34 @@
           }
         }
       },
+      "PricingItemOption": {
+        "required": [
+          "id",
+          "code",
+          "name",
+          "unitCode",
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "unitCode": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ItemType"
+          }
+        }
+      },
       "PricingMode": {
         "enum": [
           "Markup",
@@ -96952,6 +97734,29 @@
         "properties": {
           "mode": {
             "$ref": "#/components/schemas/PricingMode"
+          }
+        }
+      },
+      "PricingPartyOption": {
+        "required": [
+          "id",
+          "name",
+          "document"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "document": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -97044,6 +97849,60 @@
           }
         }
       },
+      "PricingPolicySnapshot": {
+        "required": [
+          "mode",
+          "defaultPct",
+          "taxPct",
+          "commissionPct",
+          "expensesPct",
+          "rounding",
+          "minMarginPct",
+          "costBasis"
+        ],
+        "type": "object",
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/PriceFormationMode"
+          },
+          "defaultPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "taxPct": {
+            "type": "number",
+            "format": "double"
+          },
+          "commissionPct": {
+            "type": "number",
+            "format": "double"
+          },
+          "expensesPct": {
+            "type": "number",
+            "format": "double"
+          },
+          "rounding": {
+            "$ref": "#/components/schemas/PriceRounding"
+          },
+          "minMarginPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "costBasis": {
+            "$ref": "#/components/schemas/CostBasis"
+          },
+          "variablePct": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
       "PricingPolicyView": {
         "required": [
           "configured",
@@ -97128,6 +97987,54 @@
           },
           "example": {
             "$ref": "#/components/schemas/PricingExample"
+          }
+        }
+      },
+      "PricingPositionOption": {
+        "required": [
+          "id",
+          "name",
+          "defaultWorkCenterId",
+          "hourlyCost"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "defaultWorkCenterId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "hourlyCost": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "PricingWorkCenterOption": {
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
           }
         }
       },

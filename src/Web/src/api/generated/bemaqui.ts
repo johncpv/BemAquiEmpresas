@@ -220,6 +220,8 @@ import type {
   CostCenterInput,
   CostCenterSuggestion,
   CostRefreshPreview,
+  CostSheetInput,
+  CostSheetView,
   CountLineInput,
   CreateNfseRequest,
   CreateOperationUserRequest,
@@ -616,6 +618,8 @@ import type {
   ListPlanningQueueChangesParams,
   ListPosDevicesParams,
   ListPositionsParams,
+  ListPricingInstallersParams,
+  ListPricingItemsParams,
   ListPrintersParams,
   ListPrivacyRequestsParams,
   ListProductCategoriesParams,
@@ -953,10 +957,14 @@ import type {
   PricingCategoryRuleInput,
   PricingCategoryRuleView,
   PricingExample,
+  PricingItemOption,
   PricingModeInput,
+  PricingPartyOption,
   PricingPolicyInput,
   PricingPolicySaved,
   PricingPolicyView,
+  PricingPositionOption,
+  PricingWorkCenterOption,
   PrinterRequest,
   PrinterView,
   PrivacyAnonymizationPreview,
@@ -104478,6 +104486,661 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getRemovePricingCategoryRuleMutationOptions(options), queryClient);
     }
+
+export const getGetItemCostSheetUrl = (itemId: string,) => {
+
+
+
+
+  return `/api/v1/pricing/items/${itemId}/cost-sheet`
+}
+
+export const getItemCostSheet = async (itemId: string, options?: Parameters<typeof apiFetch>[1]): Promise<CostSheetView> => {
+
+  return apiFetch<CostSheetView>(getGetItemCostSheetUrl(itemId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetItemCostSheetQueryKey = (itemId: string,) => {
+    return [
+    `/api/v1/pricing/items/${itemId}/cost-sheet`
+    ] as const;
+    }
+
+
+export const getGetItemCostSheetQueryOptions = <TData = Awaited<ReturnType<typeof getItemCostSheet>>, TError = unknown>(itemId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getItemCostSheet>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetItemCostSheetQueryKey(itemId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getItemCostSheet>>> = ({ signal }) => getItemCostSheet(itemId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: itemId !== null && itemId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getItemCostSheet>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetItemCostSheetQueryResult = NonNullable<Awaited<ReturnType<typeof getItemCostSheet>>>
+export type GetItemCostSheetQueryError = unknown
+
+
+export function useGetItemCostSheet<TData = Awaited<ReturnType<typeof getItemCostSheet>>, TError = unknown>(
+ itemId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getItemCostSheet>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getItemCostSheet>>,
+          TError,
+          Awaited<ReturnType<typeof getItemCostSheet>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetItemCostSheet<TData = Awaited<ReturnType<typeof getItemCostSheet>>, TError = unknown>(
+ itemId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getItemCostSheet>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getItemCostSheet>>,
+          TError,
+          Awaited<ReturnType<typeof getItemCostSheet>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetItemCostSheet<TData = Awaited<ReturnType<typeof getItemCostSheet>>, TError = unknown>(
+ itemId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getItemCostSheet>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetItemCostSheet<TData = Awaited<ReturnType<typeof getItemCostSheet>>, TError = unknown>(
+ itemId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getItemCostSheet>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetItemCostSheetQueryOptions(itemId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSaveItemCostSheetUrl = (itemId: string,) => {
+
+
+
+
+  return `/api/v1/pricing/items/${itemId}/cost-sheet`
+}
+
+export const saveItemCostSheet = async (itemId: string,
+    costSheetInput: CostSheetInput, options?: Parameters<typeof apiFetch>[1]): Promise<CostSheetView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<CostSheetView>(getSaveItemCostSheetUrl(itemId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(costSheetInput)
+  }
+);}
+
+
+
+
+
+export const getSaveItemCostSheetMutationKey = () => ['saveItemCostSheet'] as const;
+
+export const getSaveItemCostSheetMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveItemCostSheet>>, TError,SaveItemCostSheetMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof saveItemCostSheet>>, TError,SaveItemCostSheetMutationVariables, TContext> => {
+
+const mutationKey = getSaveItemCostSheetMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof saveItemCostSheet>>, SaveItemCostSheetMutationVariables> = (props) => {
+          const {itemId,data} = props ?? {};
+
+          return  saveItemCostSheet(itemId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SaveItemCostSheetMutationResult = NonNullable<Awaited<ReturnType<typeof saveItemCostSheet>>>
+    export type SaveItemCostSheetMutationBody = CostSheetInput
+    export type SaveItemCostSheetMutationError = unknown
+    export type SaveItemCostSheetMutationVariables = {itemId: string;data: CostSheetInput}
+
+    export const useSaveItemCostSheet = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveItemCostSheet>>, TError,SaveItemCostSheetMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof saveItemCostSheet>>,
+        TError,
+        SaveItemCostSheetMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSaveItemCostSheetMutationOptions(options), queryClient);
+    }
+
+export const getPreviewItemCostSheetUrl = (itemId: string,) => {
+
+
+
+
+  return `/api/v1/pricing/items/${itemId}/cost-sheet/preview`
+}
+
+export const previewItemCostSheet = async (itemId: string,
+    costSheetInput: CostSheetInput, options?: Parameters<typeof apiFetch>[1]): Promise<CostSheetView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<CostSheetView>(getPreviewItemCostSheetUrl(itemId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(costSheetInput)
+  }
+);}
+
+
+
+
+
+export const getPreviewItemCostSheetMutationKey = () => ['previewItemCostSheet'] as const;
+
+export const getPreviewItemCostSheetMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewItemCostSheet>>, TError,PreviewItemCostSheetMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof previewItemCostSheet>>, TError,PreviewItemCostSheetMutationVariables, TContext> => {
+
+const mutationKey = getPreviewItemCostSheetMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof previewItemCostSheet>>, PreviewItemCostSheetMutationVariables> = (props) => {
+          const {itemId,data} = props ?? {};
+
+          return  previewItemCostSheet(itemId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PreviewItemCostSheetMutationResult = NonNullable<Awaited<ReturnType<typeof previewItemCostSheet>>>
+    export type PreviewItemCostSheetMutationBody = CostSheetInput
+    export type PreviewItemCostSheetMutationError = unknown
+    export type PreviewItemCostSheetMutationVariables = {itemId: string;data: CostSheetInput}
+
+    export const usePreviewItemCostSheet = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewItemCostSheet>>, TError,PreviewItemCostSheetMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof previewItemCostSheet>>,
+        TError,
+        PreviewItemCostSheetMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPreviewItemCostSheetMutationOptions(options), queryClient);
+    }
+
+export const getListPricingItemsUrl = (params?: ListPricingItemsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/pricing/options/items?${stringifiedParams}` : `/api/v1/pricing/options/items`
+}
+
+export const listPricingItems = async (params?: ListPricingItemsParams, options?: Parameters<typeof apiFetch>[1]): Promise<PricingItemOption[]> => {
+
+  return apiFetch<PricingItemOption[]>(getListPricingItemsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListPricingItemsQueryKey = (params?: ListPricingItemsParams,) => {
+    return [
+    `/api/v1/pricing/options/items`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListPricingItemsQueryOptions = <TData = Awaited<ReturnType<typeof listPricingItems>>, TError = unknown>(params?: ListPricingItemsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPricingItems>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListPricingItemsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPricingItems>>> = ({ signal }) => listPricingItems(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPricingItems>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListPricingItemsQueryResult = NonNullable<Awaited<ReturnType<typeof listPricingItems>>>
+export type ListPricingItemsQueryError = unknown
+
+
+export function useListPricingItems<TData = Awaited<ReturnType<typeof listPricingItems>>, TError = unknown>(
+ params: undefined |  ListPricingItemsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPricingItems>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPricingItems>>,
+          TError,
+          Awaited<ReturnType<typeof listPricingItems>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListPricingItems<TData = Awaited<ReturnType<typeof listPricingItems>>, TError = unknown>(
+ params?: ListPricingItemsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPricingItems>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPricingItems>>,
+          TError,
+          Awaited<ReturnType<typeof listPricingItems>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListPricingItems<TData = Awaited<ReturnType<typeof listPricingItems>>, TError = unknown>(
+ params?: ListPricingItemsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPricingItems>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListPricingItems<TData = Awaited<ReturnType<typeof listPricingItems>>, TError = unknown>(
+ params?: ListPricingItemsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPricingItems>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListPricingItemsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListPricingPositionsUrl = () => {
+
+
+
+
+  return `/api/v1/pricing/options/positions`
+}
+
+export const listPricingPositions = async ( options?: Parameters<typeof apiFetch>[1]): Promise<PricingPositionOption[]> => {
+
+  return apiFetch<PricingPositionOption[]>(getListPricingPositionsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListPricingPositionsQueryKey = () => {
+    return [
+    `/api/v1/pricing/options/positions`
+    ] as const;
+    }
+
+
+export const getListPricingPositionsQueryOptions = <TData = Awaited<ReturnType<typeof listPricingPositions>>, TError = unknown>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPricingPositions>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListPricingPositionsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPricingPositions>>> = ({ signal }) => listPricingPositions({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPricingPositions>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListPricingPositionsQueryResult = NonNullable<Awaited<ReturnType<typeof listPricingPositions>>>
+export type ListPricingPositionsQueryError = unknown
+
+
+export function useListPricingPositions<TData = Awaited<ReturnType<typeof listPricingPositions>>, TError = unknown>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPricingPositions>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPricingPositions>>,
+          TError,
+          Awaited<ReturnType<typeof listPricingPositions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListPricingPositions<TData = Awaited<ReturnType<typeof listPricingPositions>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPricingPositions>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPricingPositions>>,
+          TError,
+          Awaited<ReturnType<typeof listPricingPositions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListPricingPositions<TData = Awaited<ReturnType<typeof listPricingPositions>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPricingPositions>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListPricingPositions<TData = Awaited<ReturnType<typeof listPricingPositions>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPricingPositions>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListPricingPositionsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListPricingWorkCentersUrl = () => {
+
+
+
+
+  return `/api/v1/pricing/options/work-centers`
+}
+
+export const listPricingWorkCenters = async ( options?: Parameters<typeof apiFetch>[1]): Promise<PricingWorkCenterOption[]> => {
+
+  return apiFetch<PricingWorkCenterOption[]>(getListPricingWorkCentersUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListPricingWorkCentersQueryKey = () => {
+    return [
+    `/api/v1/pricing/options/work-centers`
+    ] as const;
+    }
+
+
+export const getListPricingWorkCentersQueryOptions = <TData = Awaited<ReturnType<typeof listPricingWorkCenters>>, TError = unknown>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPricingWorkCenters>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListPricingWorkCentersQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPricingWorkCenters>>> = ({ signal }) => listPricingWorkCenters({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPricingWorkCenters>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListPricingWorkCentersQueryResult = NonNullable<Awaited<ReturnType<typeof listPricingWorkCenters>>>
+export type ListPricingWorkCentersQueryError = unknown
+
+
+export function useListPricingWorkCenters<TData = Awaited<ReturnType<typeof listPricingWorkCenters>>, TError = unknown>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPricingWorkCenters>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPricingWorkCenters>>,
+          TError,
+          Awaited<ReturnType<typeof listPricingWorkCenters>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListPricingWorkCenters<TData = Awaited<ReturnType<typeof listPricingWorkCenters>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPricingWorkCenters>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPricingWorkCenters>>,
+          TError,
+          Awaited<ReturnType<typeof listPricingWorkCenters>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListPricingWorkCenters<TData = Awaited<ReturnType<typeof listPricingWorkCenters>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPricingWorkCenters>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListPricingWorkCenters<TData = Awaited<ReturnType<typeof listPricingWorkCenters>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPricingWorkCenters>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListPricingWorkCentersQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListPricingInstallersUrl = (params?: ListPricingInstallersParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/pricing/options/installers?${stringifiedParams}` : `/api/v1/pricing/options/installers`
+}
+
+export const listPricingInstallers = async (params?: ListPricingInstallersParams, options?: Parameters<typeof apiFetch>[1]): Promise<PricingPartyOption[]> => {
+
+  return apiFetch<PricingPartyOption[]>(getListPricingInstallersUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListPricingInstallersQueryKey = (params?: ListPricingInstallersParams,) => {
+    return [
+    `/api/v1/pricing/options/installers`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListPricingInstallersQueryOptions = <TData = Awaited<ReturnType<typeof listPricingInstallers>>, TError = unknown>(params?: ListPricingInstallersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPricingInstallers>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListPricingInstallersQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPricingInstallers>>> = ({ signal }) => listPricingInstallers(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPricingInstallers>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListPricingInstallersQueryResult = NonNullable<Awaited<ReturnType<typeof listPricingInstallers>>>
+export type ListPricingInstallersQueryError = unknown
+
+
+export function useListPricingInstallers<TData = Awaited<ReturnType<typeof listPricingInstallers>>, TError = unknown>(
+ params: undefined |  ListPricingInstallersParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPricingInstallers>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPricingInstallers>>,
+          TError,
+          Awaited<ReturnType<typeof listPricingInstallers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListPricingInstallers<TData = Awaited<ReturnType<typeof listPricingInstallers>>, TError = unknown>(
+ params?: ListPricingInstallersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPricingInstallers>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPricingInstallers>>,
+          TError,
+          Awaited<ReturnType<typeof listPricingInstallers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListPricingInstallers<TData = Awaited<ReturnType<typeof listPricingInstallers>>, TError = unknown>(
+ params?: ListPricingInstallersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPricingInstallers>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListPricingInstallers<TData = Awaited<ReturnType<typeof listPricingInstallers>>, TError = unknown>(
+ params?: ListPricingInstallersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPricingInstallers>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListPricingInstallersQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetFiscalIntegrationUrl = () => {
 
