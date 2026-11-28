@@ -67,6 +67,9 @@ describe('tela de pagamento (PDV-03)', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('Não digite o número do cartão.')
     fireEvent.change(screen.getByLabelText('NSU (opcional)'), { target: { value: '123456' } })
     fireEvent.click(screen.getByRole('button', { name: 'Cartão aprovado' }))
+    // Espera o fim do registro do cartão: a mensagem sai depois do setMethodId(null). Só o "Falta" aparece antes disso e, com a máquina
+    // carregada, o clique em Dinheiro caía antes do setMethodId(null) do cartão e a forma escolhida sumia.
+    expect(await screen.findByText(/Recebido R\$.10,00 em/)).toBeTruthy()
     expect(await screen.findByLabelText('Falta: R$ 8,99')).toBeTruthy()
     // CA 7: com pagamento capturado, não volta aos itens.
     expect((screen.getByRole('button', { name: 'Voltar aos itens' }) as HTMLButtonElement).disabled).toBe(true)
