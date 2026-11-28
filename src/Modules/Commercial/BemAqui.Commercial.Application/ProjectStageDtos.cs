@@ -10,7 +10,7 @@ public sealed record ProjectStageCheckView(Guid Id, int Sequence, string Text, S
 /// <summary>
 /// Etapa do projeto de serviço na aba Etapas (CA 7): letra, nome, papel, situação, responsável, previsto, realizado e o progresso do checklist.
 /// O nome do responsável só sai aqui (nunca na API v1 nem no PDF, CA 9). EXE-03b: <c>HasMilestone</c> (etapa ligada a marco financeiro), o selo
-/// "Autoaprovada", quem concluiu e quem aprovou.
+/// "Autoaprovada", quem concluiu e quem aprovou. EXE-03c: <c>Delay</c> (em risco ou atrasada, pelo fim previsto e o parâmetro <c>projects.stage_risk_days</c>).
 /// </summary>
 public sealed record ProjectStageView(
     Guid Id,
@@ -36,7 +36,8 @@ public sealed record ProjectStageView(
     bool SelfApproved = false,
     string? CompletedByName = null,
     string? ApprovedByName = null,
-    int CompletionVersion = 0);
+    int CompletionVersion = 0,
+    StageDelay Delay = StageDelay.None);
 
 /// <summary>
 /// Etapas do projeto (CA 7): a lista, o modelo copiado (nome e revisão), se já começou (só responsável e datas mudam, CA 5), a etapa atual e, para
@@ -117,3 +118,19 @@ public sealed record ProjectStageCompleteInput(
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ProjectStageApproveInput(
     uint Version, ProjectStatus? ExpectedStatus = null, string? BackdateReason = null, string? AcceptedByName = null, string? AcceptedByRole = null, Guid? AttachmentId = null);
+
+/// <summary>
+/// Reabrir a etapa (EXE-03c CA 1 a 3): versão do projeto (xmin), a situação que o cliente viu (<c>expectedStatus</c>, obrigatória) e o motivo
+/// (obrigatório, até 200).
+/// </summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record ProjectStageReopenInput(uint Version, ProjectStatus? ExpectedStatus, string? Reason);
+
+/// <summary>
+/// Prévia do "Reabrir etapa" (EXE-03c, bloco de efeito da EXE-01b): as letras que voltam (a reaberta e as seguintes), se desfaz o aceite e a entrega,
+/// as parcelas que voltam a aguardar (valor só com <c>finance.view</c>) e, bloqueado, o código e os motivos (o botão fica desabilitado com o motivo e
+/// o link "Fazer aditivo").
+/// </summary>
+public sealed record ProjectStageReopenPreview(
+    IReadOnlyList<string> Stages, bool RevertsAcceptance, bool RevertsDelivery, IReadOnlyList<MilestonePreviewLine> Lines, decimal? Total, bool AmountsVisible,
+    string? BlockedCode, IReadOnlyList<string> Blocked);

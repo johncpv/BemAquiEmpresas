@@ -160,19 +160,29 @@ public static class ServiceStagePlan
     public static bool AcceptsStages(ProjectStatus status) => status is not (ProjectStatus.Closed or ProjectStatus.Cancelled);
 }
 
-/// <summary>Comando sobre a etapa (EXE-03b): iniciar, marcar o checklist, concluir e aprovar.</summary>
+/// <summary>Comando sobre a etapa (EXE-03b): iniciar, marcar o checklist, concluir e aprovar; reabrir (EXE-03c).</summary>
 public enum StageCommand
 {
     Start,
     Mark,
     Complete,
     Approve,
+    Reopen,
+}
+
+/// <summary>Prazo da etapa não concluída (EXE-03c CA 6): no prazo, em risco (a até N dias do fim previsto) ou atrasada (fim previsto vencido).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<StageDelay>))]
+public enum StageDelay
+{
+    None,
+    AtRisk,
+    Late,
 }
 
 /// <summary>
 /// Máquina da etapa do projeto de serviço (EXE-03b): <c>Waiting → Ready</c> (a anterior concluída), <c>Ready → InProgress</c> (iniciar),
-/// checklist só em <c>InProgress</c>, <c>InProgress → AwaitingApproval | Done</c> (concluir) e <c>AwaitingApproval → Done</c> (aprovar). Reabrir é
-/// da EXE-03c.
+/// checklist só em <c>InProgress</c>, <c>InProgress → AwaitingApproval | Done</c> (concluir) e <c>AwaitingApproval → Done</c> (aprovar). Reabrir
+/// (EXE-03c): <c>Done → InProgress</c>, e as seguintes voltam a <c>Waiting</c>.
 /// </summary>
 public static class ServiceStageFlow
 {
@@ -187,6 +197,7 @@ public static class ServiceStageFlow
     {
         StageCommand.Start => status == ProjectStageStatus.Ready,
         StageCommand.Mark or StageCommand.Complete => status == ProjectStageStatus.InProgress,
+        StageCommand.Reopen => status == ProjectStageStatus.Done,
         _ => status == ProjectStageStatus.AwaitingApproval,
     };
 
@@ -195,8 +206,38 @@ public static class ServiceStageFlow
         StageCommand.Start => "Só a etapa pronta para começar pode ser iniciada.",
         StageCommand.Mark => "O checklist é marcado com a etapa em andamento.",
         StageCommand.Complete => "Só a etapa em andamento pode ser concluída.",
+        StageCommand.Reopen => "Só a etapa concluída pode ser reaberta.",
         _ => "Só a etapa aguardando aprovação pode ser aprovada.",
     };
+
+    /// <summary>Motivo do reabrir (EXE-03c CA 1): obrigatório, até 200 caracteres.</summary>
+    public const int ReopenReasonMaxLength = 200;
+
+    /// <summary>Parâmetro "Em risco" (EXE-03c CA 6, <c>projects.stage_risk_days</c>): padrão 2 dias, de 0 a 30.</summary>
+    public const int DefaultRiskDays = 2;
+
+    public const int MaxRiskDays = 30;
+
+    /// <summary>
+    /// Prazo da etapa (EXE-03c CA 6): concluída ou sem fim previsto, no prazo; fim previsto antes de hoje, atrasada; de hoje até hoje + N dias, em risco.
+    /// </summary>
+    public static StageDelay Delay(ProjectStageStatus status, DateOnly? plannedEnd, DateOnly today, int riskDays)
+    {
+        if (status == ProjectStageStatus.Done || plannedEnd is not { } end)
+        {
+            return StageDelay.None;
+        }
+
+        if (end < today)
+        {
+            return StageDelay.Late;
+        }
+
+        return end.DayNumber - today.DayNumber <= Math.Clamp(riskDays, 0, MaxRiskDays) ? StageDelay.AtRisk : StageDelay.None;
+    }
+
+    /// <summary>Pior prazo entre as etapas do projeto (lista de projetos, CA 6): atrasada vence em risco.</summary>
+    public static StageDelay Worst(IEnumerable<StageDelay> delays) => delays.DefaultIfEmpty(StageDelay.None).Max();
 
     /// <summary>Checklist completo: todo item marcado (Feito ou Não se aplica). Sem itens, completo.</summary>
     public static bool ChecklistDone(IEnumerable<StageChecklistResult?> results) => results.All(r => r is not null);

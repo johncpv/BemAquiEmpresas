@@ -127,6 +127,14 @@ internal static partial class CommercialEndpoints
         service.MapPost("/{id:guid}/stages/{stageId:guid}/approve", async (Guid id, Guid stageId, ProjectStageApproveInput input, ProjectStageService stages, CancellationToken ct) =>
                 (await stages.ApproveStageAsync(id, stageId, input, ct)).ToHttpResult())
             .RequirePermission("projects.approve").RequireIdempotencyKey().WithName("ApproveProjectStage").Produces<ProjectStagesView>();
+        // EXE-03c: reabrir a etapa (e as seguintes) com projects.approve, Idempotency-Key, versão, situação vista e motivo; com o aceite vigente, o serviço
+        // exige também projects.register_acceptance. A prévia mostra o que volta e o bloqueio (valores só com finance.view).
+        service.MapGet("/{id:guid}/stages/{stageId:guid}/reopen-preview", async (Guid id, Guid stageId, ProjectStageService stages, CancellationToken ct) =>
+                (await stages.ReopenPreviewAsync(id, stageId, ct)).ToHttpResult())
+            .RequirePermission("projects.approve").WithName("GetProjectStageReopenPreview").Produces<ProjectStageReopenPreview>();
+        service.MapPost("/{id:guid}/stages/{stageId:guid}/reopen", async (Guid id, Guid stageId, ProjectStageReopenInput input, ProjectStageService stages, CancellationToken ct) =>
+                (await stages.ReopenStageAsync(id, stageId, input, ct)).ToHttpResult())
+            .RequirePermission("projects.approve").RequireIdempotencyKey().WithName("ReopenProjectStage").Produces<ProjectStagesView>();
     }
 }
 

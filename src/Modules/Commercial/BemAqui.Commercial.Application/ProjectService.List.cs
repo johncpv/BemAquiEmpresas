@@ -74,6 +74,7 @@ public sealed partial class ProjectService
                            join a in db.ContractAmendments.AsNoTracking() on m.AmendmentId equals a.Id
                            where serviceContracts.Contains(a.ContractId) && a.Status == AmendmentStatus.Approved && m.TriggerEvent == TriggerEvent.TechnicalAcceptance
                            select a.ContractId).Distinct().ToListAsync(cancellationToken)).ToHashSet();
+        var delays = await StageDelaysAsync([.. rows.Where(r => r.Project.ExecutionKind == ExecutionKind.Service).Select(r => r.Project.Id)], cancellationToken);
         return new ProjectListPage(rows.Select(r =>
         {
             var f = forecasts[r.Project.Id];
@@ -81,8 +82,28 @@ public sealed partial class ProjectService
             return new ProjectListRow(
                 r.Project.Id, r.Project.Number, r.Project.Name, r.Project.PartyId, names.GetValueOrDefault(r.Project.PartyId, string.Empty), r.Project.Status, r.Project.PromisedDate,
                 f.DelayDays, r.TotalValue, r.Project.ManagerUserId, r.Project.ManagerUserId is { } m ? managers.GetValueOrDefault(m) : null, r.Project.ContractId,
-                f.ForecastDate, f.SlackDays, f.Risk, f.Reason, r.Project.ExecutionKind, stage);
+                f.ForecastDate, f.SlackDays, f.Risk, f.Reason, r.Project.ExecutionKind, stage, delays.GetValueOrDefault(r.Project.Id));
         }).ToList(), page.Page, page.PageSize, total);
+    }
+
+    /// <summary>
+    /// Pior prazo das etapas dos projetos de serviço da página (EXE-03c CA 6), com o recurso por perfil; encerrado ou cancelado fica no prazo.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<Guid, StageDelay>> StageDelaysAsync(IReadOnlyCollection<Guid> projectIds, CancellationToken ct)
+    {
+        if (projectIds.Count == 0 || !ServiceExecutionReleased)
+        {
+            return new Dictionary<Guid, StageDelay>();
+        }
+
+        var today = BusinessTime.Today(clock);
+        var riskDays = await CommercialParametersService.StageRiskDaysAsync(db, ct);
+        var rows = await (from s in db.ProjectServiceStages.AsNoTracking()
+                          join p in db.Projects.AsNoTracking() on s.ProjectId equals p.Id
+                          where projectIds.Contains(s.ProjectId) && s.Status != ProjectStageStatus.Done && s.PlannedEnd != null
+                              && p.Status != ProjectStatus.Closed && p.Status != ProjectStatus.Cancelled
+                          select new { s.ProjectId, s.Status, s.PlannedEnd }).ToListAsync(ct);
+        return rows.GroupBy(r => r.ProjectId).ToDictionary(g => g.Key, g => ServiceStageFlow.Worst(g.Select(r => ServiceStageFlow.Delay(r.Status, r.PlannedEnd, today, riskDays))));
     }
 
     /// <summary>Margem orçada dos projetos da página (CA 1), com <c>projects.view_cost</c>; sem orçamento de custo, null (não é 100%).</summary>

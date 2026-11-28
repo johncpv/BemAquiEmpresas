@@ -18,7 +18,7 @@ namespace BemAqui.Finance.Application;
 /// </summary>
 public sealed class MilestoneRevertedConsumer(
     IFinanceDb db, IEnumerable<IContracts> contracts, IEnumerable<IProjects> projects, IUserDirectory users, INotificationService notifications, TimeProvider clock)
-    : IIntegrationEventConsumer<TechnicalAcceptanceReverted>, IIntegrationEventConsumer<ProjectStageReopened>
+    : IIntegrationEventConsumer<TechnicalAcceptanceReverted>, IIntegrationEventConsumer<ProjectStageReopened>, IIntegrationEventConsumer<ProjectDeliveryReverted>
 {
     public const string NotificationType = "finance.acceptance_reverted";
     public const string StageNotificationType = "finance.stage_reopened";
@@ -41,6 +41,37 @@ public sealed class MilestoneRevertedConsumer(
             ? Task.CompletedTask
             : RevertAsync(new Reverted(integrationEvent.ProjectId, integrationEvent.ContractId, integrationEvent.OccurredOn, integrationEvent.Version, TriggerEvent.StageCompleted,
                 integrationEvent.StageCode), cancellationToken);
+    }
+
+    /// <summary>
+    /// Entrega desfeita (EXE-03c CA 5): o Commercial só a publica sem parcela de entrega, aceite ou fabricação, então não há título para mexer; o
+    /// gatilho <c>Delivered</c> sai do registro (a próxima entrega grava de novo). Gatilho de outra data (entrega nova) ou título já liberado: nada muda.
+    /// </summary>
+    public async Task HandleAsync(ProjectDeliveryReverted integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        var contract = await ContractEvents.FindAsync(contracts, integrationEvent.ContractId, cancellationToken);
+        if (contract is null || contract.ProjectId != integrationEvent.ProjectId)
+        {
+            return;
+        }
+
+        var trigger = await db.ProjectTriggerEvents.FirstOrDefaultAsync(
+            t => t.ProjectId == integrationEvent.ProjectId && t.Event == TriggerEvent.Delivered && t.StageCode == null, cancellationToken);
+        if (trigger is null || trigger.OccurredOn != integrationEvent.OccurredOn)
+        {
+            return;
+        }
+
+        var released = await db.Receivables.AnyAsync(r => r.Origin == DocumentOrigin.Contract && r.ContractId == integrationEvent.ContractId && r.ProjectId == integrationEvent.ProjectId
+            && r.TriggerEvent == TriggerEvent.Delivered && r.Status != ReceivableStatus.Planned && r.Status != ReceivableStatus.Cancelled, cancellationToken);
+        if (released)
+        {
+            return;
+        }
+
+        db.ProjectTriggerEvents.Remove(trigger);
+        await db.SaveChangesAsync(cancellationToken);
     }
 
     private async Task RevertAsync(Reverted reverted, CancellationToken cancellationToken)

@@ -21,10 +21,18 @@ public sealed class ProjectsAgendaSource(ICommercialDb db, IUserDirectory users,
     /// <summary>Sem parcela ligada ao aceite, o lembrete aparece a partir de 7 dias corridos depois da entrega.</summary>
     public const int AcceptanceReminderDays = 7;
 
+    /// <summary>EXE-03c CA 7: etapa pronta para começar e etapa atrasada (para o responsável da etapa); etapa aguardando aprovação.</summary>
+    public const string StagesReady = "projects.stages_ready";
+    public const string StagesLate = "projects.stages_late";
+    public const string StagesAwaitingApproval = "projects.stages_awaiting_approval";
+
     private static readonly AgendaCategory[] Declared =
     [
         new(AmendmentsPending, "projects", "projects.approve", AgendaTier.Unblocks, "os aditivos aguardando aprovação"),
         new(AcceptancePending, "projects", "projects.view", AgendaTier.Unblocks, "os aceites do cliente pendentes"),
+        new(StagesAwaitingApproval, "projects", "projects.approve", AgendaTier.Unblocks, "as etapas aguardando aprovação"),
+        new(StagesLate, "projects", "projects.view", AgendaTier.Overdue, "as etapas atrasadas"),
+        new(StagesReady, "projects", "projects.view", AgendaTier.DueSoon, "as etapas prontas para começar"),
     ];
 
     public string Module => "projects";
@@ -45,8 +53,64 @@ public sealed class ProjectsAgendaSource(ICommercialDb db, IUserDirectory users,
             items.Add(acceptances);
         }
 
+        items.AddRange(await StagesAsync(request, cancellationToken));
         return items;
     }
+
+    /// <summary>
+    /// Etapas do projeto de serviço na pauta (EXE-03c CA 7): prontas e atrasadas vão ao responsável da etapa; aguardando aprovação, a quem tem
+    /// <c>projects.approve</c>. Pelo <c>IProjects.StageAgendaAsync</c>.
+    /// </summary>
+    private async Task<IReadOnlyList<AgendaItem>> StagesAsync(AgendaRequest request, CancellationToken ct)
+    {
+        var wantsReady = request.Wants(StagesReady);
+        var wantsLate = request.Wants(StagesLate);
+        var wantsApproval = request.Wants(StagesAwaitingApproval);
+        if (!wantsReady && !wantsLate && !wantsApproval)
+        {
+            return [];
+        }
+
+        var stages = await projects.StageAgendaAsync(request.Today, ct);
+        var me = request.UserId;
+        var items = new List<AgendaItem>();
+        var awaiting = stages.Where(s => s.Kind == BemAqui.Commercial.Contracts.StageAgendaKind.AwaitingApproval).ToList();
+        if (wantsApproval && awaiting.Count > 0)
+        {
+            items.Add(new AgendaItem(
+                StagesAwaitingApproval, AgendaText.Count(awaiting.Count, "etapa aguarda aprovação", "etapas aguardam aprovação"), "Quem concluiu espera a aprovação para seguir.",
+                null, null, null, AgendaTier.Unblocks, awaiting.Count, "Aprovar etapa",
+                [.. awaiting.Take(AgendaLimits.EntriesPerCategory).Select(s => new AgendaEntry(
+                    $"Etapa {s.Code} {s.Name} de {s.ProjectNumber} aguarda aprovação", Short(s.ProjectName), StageLink(s.ProjectId), null, null))]));
+        }
+
+        var late = stages.Where(s => s.Kind == BemAqui.Commercial.Contracts.StageAgendaKind.Late && s.ResponsibleUserId == me && s.PlannedEnd is not null).OrderBy(s => s.PlannedEnd).ToList();
+        if (wantsLate && late.Count > 0)
+        {
+            var oldest = late[0].PlannedEnd!.Value;
+            items.Add(new AgendaItem(
+                StagesLate, AgendaText.Count(late.Count, "etapa sua atrasada", "etapas suas atrasadas"),
+                AgendaText.Sentence("a mais antiga devia terminar em " + AgendaText.DayMonth(oldest, request.Today)), null, oldest, null, AgendaTier.Overdue, late.Count,
+                "Ver etapa",
+                [.. late.Take(AgendaLimits.EntriesPerCategory).Select(s => new AgendaEntry(
+                    $"Etapa {s.Code} de {s.ProjectNumber} atrasada desde {AgendaText.DayMonth(s.PlannedEnd!.Value, request.Today)}", Short(s.ProjectName), StageLink(s.ProjectId),
+                    s.PlannedEnd, null))]));
+        }
+
+        var ready = stages.Where(s => s.Kind == BemAqui.Commercial.Contracts.StageAgendaKind.Ready && s.ResponsibleUserId == me).ToList();
+        if (wantsReady && ready.Count > 0)
+        {
+            items.Add(new AgendaItem(
+                StagesReady, AgendaText.Count(ready.Count, "etapa sua pronta para começar", "etapas suas prontas para começar"), "A etapa anterior foi concluída.",
+                null, null, null, AgendaTier.DueSoon, ready.Count, "Iniciar etapa",
+                [.. ready.Take(AgendaLimits.EntriesPerCategory).Select(s => new AgendaEntry(
+                    $"Etapa {s.Code} {s.Name} de {s.ProjectNumber} pronta para começar", Short(s.ProjectName), StageLink(s.ProjectId), s.PlannedEnd, null))]));
+        }
+
+        return items;
+    }
+
+    private static string StageLink(Guid projectId) => $"/app/projetos/{projectId}?aba=etapas";
 
     /// <summary>
     /// Aceite do cliente pendente (EXE-01b CA 16): para o responsável do projeto (sem responsável, quem tem <c>projects.register_acceptance</c>).

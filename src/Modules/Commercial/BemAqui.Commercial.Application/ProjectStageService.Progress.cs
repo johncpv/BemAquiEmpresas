@@ -311,7 +311,8 @@ public sealed partial class ProjectStageService
 
         if (!ServiceStagePlan.AcceptsStages(project.Status))
         {
-            return Error.Conflict("project_stages_locked", ServiceStagePlan.ClosedRefusal);
+            // EXE-03c CA 3: reabrir em projeto encerrado ou cancelado é o mesmo 409 do desfazer aceite.
+            return command == StageCommand.Reopen ? ProjectClosed() : Error.Conflict("project_stages_locked", ServiceStagePlan.ClosedRefusal);
         }
 
         if (!ServiceStageFlow.Allows(stage.Status, command))
