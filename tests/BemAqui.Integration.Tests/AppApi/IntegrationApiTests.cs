@@ -559,11 +559,13 @@ public sealed class IntegrationApiTests(BillingSlipFixture fixture) : IClassFixt
 
         var ids = new[] { older, single, newer, orphanOld, orphanNew };
         var orders = await db.SalesOrders.AsNoTracking().Where(o => ids.Contains(o.Id)).ToDictionaryAsync(o => o.Id);
-        (orders[older].SourceAppId, orders[older].SourceConnectionId, orders[older].ExternalId).Should().Be((appId, conn1, null), "perdeu a colisão para o mais novo");
-        (orders[single].SourceAppId, orders[single].SourceConnectionId, orders[single].ExternalId).Should().Be((appId, conn1, "s-" + tag));
-        (orders[newer].SourceAppId, orders[newer].SourceConnectionId, orders[newer].ExternalId).Should().Be((appId, conn2, "e-" + tag));
-        (orders[orphanOld].SourceAppId, orders[orphanOld].SourceConnectionId, orders[orphanOld].ExternalId).Should().Be(((Guid?)null, ghost1, null));
-        (orders[orphanNew].SourceAppId, orders[orphanNew].SourceConnectionId, orders[orphanNew].ExternalId).Should().Be(((Guid?)null, ghost2, "o-" + tag));
+        (Guid? App, Guid? Connection, string? ExternalId) Row(Guid id) => (orders[id].SourceAppId, orders[id].SourceConnectionId, orders[id].ExternalId);
+        static (Guid? App, Guid? Connection, string? ExternalId) Expected(Guid? app, Guid? connection, string? externalId) => (app, connection, externalId);
+        Row(older).Should().Be(Expected(appId, conn1, null), "perdeu a colisão para o mais novo");
+        Row(single).Should().Be(Expected(appId, conn1, "s-" + tag));
+        Row(newer).Should().Be(Expected(appId, conn2, "e-" + tag));
+        Row(orphanOld).Should().Be(Expected(null, ghost1, null), "conexão apagada, perdeu a colisão entre órfãos");
+        Row(orphanNew).Should().Be(Expected(null, ghost2, "o-" + tag), "conexão apagada");
         var audit = await db.AuditEntries.AsNoTracking().Where(a => a.Entity == "SalesOrder" && a.Origin!.StartsWith("Sistema · migration INT-04")).ToListAsync();
         audit.Where(a => a.EntityId == older.ToString()).Should().ContainSingle().Which.Changes.Should().Contain("e-" + tag);
         audit.Where(a => a.EntityId == orphanOld.ToString()).Should().ContainSingle().Which.Changes.Should().Contain("o-" + tag);

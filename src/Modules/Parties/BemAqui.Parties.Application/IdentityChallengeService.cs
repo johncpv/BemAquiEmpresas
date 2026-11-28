@@ -166,6 +166,6 @@ public sealed class IdentityChallengeService(IPartiesDb db, IEmailSender email, 
         return db.IdentityChallenges.Where(c => c.ExpiresAt < limit || c.VerifiedAt < limit).ExecuteDeleteAsync(cancellationToken);
     }
 
-    private Task LockAsync(string key, CancellationToken cancellationToken) =>
+    private Task<List<int>> LockAsync(string key, CancellationToken cancellationToken) =>
         db.Database.SqlQuery<int>($"SELECT 1 AS \"Value\" FROM (SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))) AS l").ToListAsync(cancellationToken);
 }
