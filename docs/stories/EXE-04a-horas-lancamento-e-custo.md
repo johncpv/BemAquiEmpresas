@@ -5,7 +5,7 @@
 | ID | EXE-04a |
 | Título | Ação `projects.log_time` (com seed patch); lançamento manual de horas por etapa do projeto de serviço com o funcionário do RH; custo = minutos × custo-hora do cargo (snapshot no lançamento) na razão `project_costs`, com correção e exclusão por diferença; aba Horas (previsto × lançado por etapa e por pessoa, com visibilidade por permissão); LGPD da descrição |
 | Tamanho | M |
-| Status | Draft (revisão combinada de 28/11/2026) |
+| Status | Done |
 | Requisitos | [Proposta](../produto/execucao-pos-contrato.md) §7.3 e §13 (decisão 3) · PRD PRD-4, PRJ-5 · PRD-04 e ADR 0025 (razão de diferenças, snapshot) · USR-01 · ADR 0003 · R-SEC-5 · LGPD |
 | Dependências | EXE-RH, EXE-03b (etapas em andamento), USR-01 |
 | Bloqueia | EXE-04b, EXE-05b (mão de obra), EXE-07 |
@@ -62,9 +62,9 @@ Como **consultor**, quero **lançar as horas que trabalhei em cada etapa**, e co
 - **Regressão:** Konebras sem mudança.
 
 ## Tarefas
-- [ ] `ModuleCatalog` + seed patch; `ProjectTimeEntry`, `ProjectTimeService` (lançar, corrigir, excluir), razão; parâmetro.
-- [ ] Endpoints `/api/v1/projects/{id}/time-entries` (GET, POST), `/time-entries/{id}` (PUT, DELETE) com `RequireIdempotencyKey`; OpenAPI e Orval.
-- [ ] Aba Horas e diálogo; ajuda; inventário LGPD; `CommercialPersonalDataProvider`.
+- [x] `ModuleCatalog` + seed patch; `ProjectTimeEntry`, `ProjectTimeService` (lançar, corrigir, excluir), razão; parâmetro.
+- [x] Endpoints `/api/v1/projects/{id}/time-entries` (GET, POST), `/time-entries/{id}` (PUT, DELETE) com `RequireIdempotencyKey`; OpenAPI e Orval.
+- [x] Aba Horas e diálogo; ajuda; inventário LGPD; `CommercialPersonalDataProvider`.
 
 ## Dev Notes
 - `src/Modules/HR/BemAqui.HR.Contracts/HrContracts.cs`; `src/Modules/Commercial/BemAqui.Commercial.Application/LaborCostConsumer.cs`, `MaterialCostConsumer.cs`, `Domain/ProjectCost.cs`, `CommercialPersonalDataProvider.cs`; `src/Modules/Production/BemAqui.Production.Application/LaborCosting.cs` (snapshot da PRD-04).
@@ -77,3 +77,4 @@ Como **consultor**, quero **lançar as horas que trabalhei em cada etapa**, e co
 |---|---|---|---|
 | 27/11/2026 | 0.1 | Story EXE-04 escrita a partir da proposta aprovada pelo PO | Claude |
 | 28/11/2026 | 0.2 | **Revisão combinada de 28/11/2026:** EXE-04 dividida em 04a (lançamento, custo, aba) e 04b (cronômetro, Minhas horas, recomposição); o RH saiu para a EXE-RH. `Idempotency-Key` e versão em lançar/corrigir/excluir; razão com `seq` n+1 e exclusão negativa, lançamento travado; cargo do lançamento em snapshot; visibilidade por pessoa só com `projects.edit`/`view_cost` (o autor vê o seu); descrição como dado pessoal com inventário LGPD; projeto encerrado sem recomposição; USR-01 e desligado; soma de 24 h só deste módulo (não há contrato de apontamentos). **Decisão do mantenedor:** custo do lançamento retroativo = custo-hora de hoje. | Claude |
+| 28/11/2026 | 1.0 | **Implementada.** Tabela `commercial.project_time_entries` (migration `ProjectTimeEntriesExe04a`, só `CREATE TABLE`), fontes `TimeEntry`/`TimeEntryCorrection` na razão, `ProjectTimeService` (lançar, corrigir, excluir; projeto em `FOR SHARE`, lançamento em `FOR UPDATE`, trava por funcionário e dia para as 24 h), rotas `/api/v1/projects/{id}/time-entries` (GET com `projects.view`; POST/PUT/DELETE com `projects.log_time` ou `projects.edit`, `Idempotency-Key`), ação `projects.log_time` e seed patch `projects-log-time`, aba Horas com o diálogo e o próximo passo, ajuda `projetos-projeto-horas.md`, inventário LGPD no `CommercialPersonalDataProvider`, drill-down do custo realizado com "Horas lançadas nas etapas". **Decisões sem o PO (opção mais segura):** (1) o RH só informa a situação de hoje: afastado ou desligado **hoje** recusa, mesmo para dia anterior; (2) `time.retroactive_days` é lido (padrão 7, preso de 0 a 31), mas a edição na tela Parâmetros fica para depois do merge da EXE-03c, que mexe nos mesmos arquivos; (3) o seed patch é um tipo novo (`ImpliedActionPatch`): vale para todo grupo não do sistema que já tem `projects.edit`, inclusive os criados pelo tenant, porque lançar as próprias horas já está contido em editar (quem edita lança para qualquer funcionário); (4) `projects.edit` também lança e corrige (para si e para outros); só `projects.log_time` lança apenas para o próprio funcionário; (5) a correção usa o mesmo custo-hora do snapshot (como a PRD-04) e não troca etapa nem funcionário (excluir e lançar de novo); (6) a razão grava a linha n+1 mesmo com diferença 0 (correção só de texto, exclusão de lançamento sem custo); (7) além do custo-hora, o valor (`amount`) também fica fora do diff da auditoria, porque com os minutos ele revela o custo-hora; (8) autor = quem lançou (`recorded_by`); projeto `Planned` recusa com 409 `project_not_started`; (9) a descrição entra na exportação LGPD do próprio titular (direito de acesso) e a retenção usa o grupo `labor` do funcionário (o inventário pedia "a dos documentos do contrato": ajustar se o PO preferir); (10) no drill-down do custo as horas lançadas usam os tipos `Labor`/`LaborCorrection` já existentes, sem tipo novo no contrato. | Claude |
