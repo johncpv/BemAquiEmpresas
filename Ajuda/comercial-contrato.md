@@ -30,6 +30,12 @@ Ver os dados do contrato: cliente, valor, data de assinatura, conta de receita d
 - Contrato cancelado sai com a marca **Cancelado** e o motivo. Contrato de implantação sai com a faixa "Contrato em andamento antes do BemAqui" e as parcelas "Recebido antes da implantação". Ativo e concluído saem sem marca.
 - O arquivo se chama `{número do contrato}.pdf`, e todo download fica registrado na auditoria.
 
+## Marco por etapa
+- Um marco **Ao concluir a etapa K — Nome** libera a parcela quando aquela etapa é concluída no projeto, em qualquer ordem: cada etapa libera só as suas parcelas. O título mostra "Aguarda: conclusão da etapa K" até lá.
+- Concluir uma etapa com marco exige a permissão de aprovar projetos, e as etapas com marco não são removidas nem trocadas de letra: ajuste os marcos por um aditivo antes.
+- Se a etapa for reaberta, as parcelas voltam a previstas **só se todas** ainda estiverem em aberto, sem pagamento e sem boleto. Se alguma já estiver em cobrança, nenhuma volta e quem cuida do financeiro é avisado para decidir: cancelar, manter ou fazer um aditivo.
+- Num aditivo, um marco numa etapa **já concluída** nasce valendo para cobrança na aprovação (vencimento = conclusão + prazo). A tela do aditivo avisa antes.
+
 ## Perguntas frequentes
 **Por que vejo o CPF ou CNPJ do cliente aqui e não no histórico?** O dado do cliente vem do cadastro na hora de mostrar. O contrato guarda só o id e o nome.
 

@@ -13,4 +13,5 @@ export const TriggerEvent = {
   FabricationDone: 'FabricationDone',
   Delivered: 'Delivered',
   TechnicalAcceptance: 'TechnicalAcceptance',
+  StageCompleted: 'StageCompleted',
 } as const;

@@ -31,7 +31,7 @@ export function AmendmentForm({ contractId, amendment }: { contractId: string; a
   const [amount, setAmount] = useState<string | null>(amendment && amendment.valueDelta !== 0 ? String(Math.abs(amendment.valueDelta)) : null)
   const [days, setDays] = useState(String(amendment?.daysDelta ?? 0))
   const [rows, setRows] = useState<MilestoneDraft[]>(() => amendment?.milestones.length
-    ? amendment.milestones.map((m) => ({ description: m.description, percent: String(m.percent), trigger: m.trigger, triggerEvent: m.triggerEvent ?? 'Signature', dueDate: m.dueDate ?? '', days: String(m.daysAfterEvent ?? 0) }))
+    ? amendment.milestones.map((m) => ({ description: m.description, percent: String(m.percent), trigger: m.trigger, triggerEvent: m.triggerEvent ?? 'Signature', dueDate: m.dueDate ?? '', days: String(m.daysAfterEvent ?? 0), stageCode: m.triggerStageCode ?? '' }))
     : [emptyMilestone()])
   const [overrides, setOverrides] = useState<Record<string, string | null>>(() => Object.fromEntries((amendment?.reductions ?? []).map((r) => [r.receivableId, String(r.newAmount)])))
   const [error, setError] = useState<{ message: string; fields: Record<string, string[]> } | null>(null)
@@ -78,7 +78,7 @@ export function AmendmentForm({ contractId, amendment }: { contractId: string; a
         {kind !== 'days' ? <Field label={kind === 'more' ? 'Valor do acréscimo' : 'Valor da redução'} required size="sm" error={field('valueDelta')}>{(p) => <MoneyInput {...p} value={amount} onChange={setAmount} />}</Field> : null}
         <Field label="Variação de prazo (dias)" size="sm" error={field('daysDelta')}>{(p) => <input {...p} inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value.replace(/[^\d-]/g, ''))} className={inputClass} />}</Field>
       </FormSection>
-      {kind === 'more' ? <FormSection title="Marcos do acréscimo" description="Os marcos precisam somar 100% do acréscimo." grid="none"><AmendmentMilestones value={value} rows={rows} onChange={setRows} kind={contract.data?.executionKind} /></FormSection> : null}
+      {kind === 'more' ? <FormSection title="Marcos do acréscimo" description="Os marcos precisam somar 100% do acréscimo." grid="none"><AmendmentMilestones value={value} rows={rows} onChange={setRows} kind={contract.data?.executionKind} stages={c.stages} /></FormSection> : null}
       {kind === 'less' ? (
         <FormSection title="Redução dos títulos futuros" description={AMENDMENT_DICAS.reducao} grid="none">
           {proposal === null ? <p className="text-sm text-crit-ink">A redução é maior que o saldo a receber sem baixa.</p> : (

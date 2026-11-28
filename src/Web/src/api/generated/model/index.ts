@@ -1032,6 +1032,7 @@ export * from './meterReadingView';
 export * from './milestonePreview';
 export * from './milestonePreviewLine';
 export * from './milestoneReceivable';
+export * from './milestoneStageOption';
 export * from './milestoneTrigger';
 export * from './minimumWageContent';
 export * from './missingCostPosition';

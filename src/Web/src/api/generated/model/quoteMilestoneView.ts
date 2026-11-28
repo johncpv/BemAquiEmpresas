@@ -19,4 +19,8 @@ export interface QuoteMilestoneView {
   dueDate: string | null;
   /** @nullable */
   daysAfterEvent: number | null;
+  /** @nullable */
+  triggerStageCode?: string | null;
+  /** @nullable */
+  triggerStageName?: string | null;
 }

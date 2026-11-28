@@ -4,6 +4,7 @@
  * BemAqui.Host | v1
  * OpenAPI spec version: 1.0.0
  */
+import type { MilestoneStageOption } from './milestoneStageOption';
 import type { QuoteMilestoneView } from './quoteMilestoneView';
 
 export interface QuoteConditions {
@@ -16,4 +17,6 @@ export interface QuoteConditions {
   /** @nullable */
   defaultPaymentTermId: string | null;
   version: number;
+  /** @nullable */
+  stages?: MilestoneStageOption[] | null;
 }

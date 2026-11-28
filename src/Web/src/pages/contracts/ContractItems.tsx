@@ -6,7 +6,7 @@ import { Dica } from '@/help/Dica'
 import { formatDate } from '@/lib/format'
 import { COST_SECTIONS } from '../quotes/quotes'
 import { situation } from '../finance/receivables/receivables'
-import { eventLabel } from '../quotes/milestones'
+import { eventLabel, stageText } from '../quotes/milestones'
 import { CONTRACT_DICAS } from './contracts'
 
 const EVENTS: Record<string, string> = { Signature: 'assinatura do contrato', FabricationDone: 'fabricação concluída', Delivered: 'entrega', TechnicalAcceptance: 'aceite técnico' }
@@ -16,6 +16,8 @@ const qty = (v: number) => v.toLocaleString('pt-BR', { maximumFractionDigits: 4 
 function when(m: ContractMilestoneView, kind?: string | null) {
   if (m.trigger === 'Date') return m.dueDate ? `em ${formatDate(m.dueDate)}` : '—'
   const prefix = m.daysAfterEvent ? `${m.daysAfterEvent} dias após ` : 'na '
+  // EXE-05a: "na conclusão da etapa K — Kickoff".
+  if (m.triggerEvent === 'StageCompleted') return `${prefix}conclusão da ${stageText(m.triggerStageCode, m.triggerStageName)}`
   if (kind === 'Service') return prefix + eventLabel(m.triggerEvent, kind).replace(/^./, (c) => c.toLowerCase()).replace('(antes: Fabricação', '(antes: fabricação')
   return prefix + (EVENTS[m.triggerEvent ?? ''] ?? m.triggerEvent ?? '')
 }
