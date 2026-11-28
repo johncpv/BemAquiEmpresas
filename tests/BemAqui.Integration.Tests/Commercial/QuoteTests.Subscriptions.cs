@@ -34,6 +34,10 @@ public partial class QuoteTests
         return id;
     }
 
+    /// <summary>Payloads do <c>SubscriptionActivated</c> no outbox (jsonb: filtra em memória).</summary>
+    private Task<List<string>> ActivatedPayloadsAsync() =>
+        WithDbAsync(db => db.OutboxMessages.Where(m => m.Type.Contains(nameof(SubscriptionActivated))).Select(m => m.Payload).ToListAsync());
+
     private static async Task<JsonElement> AddPlanAsync(HttpClient owner, Guid quoteId, Guid planItem, JsonElement quote, decimal price = 450m)
     {
         var added = await owner.PostAsJsonAsync($"{Base}/{quoteId}/items",
@@ -128,7 +132,7 @@ public partial class QuoteTests
         row.MonthlyAmount.Should().Be(500m);
         row.DueDay.Should().Be(5);
         row.ItemId.Should().Be(plan);
-        var activated = await WithDbAsync(db => db.OutboxMessages.Where(m => m.Type.Contains(nameof(SubscriptionActivated)) && m.Payload.Contains(row.Id.ToString())).Select(m => m.Payload).ToListAsync());
+        var activated = (await ActivatedPayloadsAsync()).Where(p => p.Contains(row.Id.ToString(), StringComparison.OrdinalIgnoreCase)).ToList();
         activated.Should().ContainSingle().Which.Should().NotContain("Cliente ", "o evento não leva nome");
 
         // CA 10: contrato "Sem projeto", com a assinatura; o snapshot leva o plano.
@@ -207,7 +211,7 @@ public partial class QuoteTests
         row = await WithDbAsync(db => db.ContractSubscriptions.AsNoTracking().SingleAsync(s => s.Id == row.Id));
         row.Status.Should().Be(SubscriptionStatus.Active);
         row.StartedOn.Should().Be(first);
-        (await WithDbAsync(db => db.OutboxMessages.CountAsync(m => m.Type.Contains(nameof(SubscriptionActivated)) && m.Payload.Contains(row.Id.ToString())))).Should().Be(1);
+        (await ActivatedPayloadsAsync()).Count(p => p.Contains(row.Id.ToString(), StringComparison.OrdinalIgnoreCase)).Should().Be(1);
         await DrainAsync();
     }
 
@@ -229,7 +233,7 @@ public partial class QuoteTests
         string Text(byte[] bytes)
         {
             using var document = PdfDocument.Open(bytes);
-            return string.Join("|", document.GetPages().SelectMany(p => p.Letters).Select(l => $"{l.Value}@{l.GlyphRectangle.Left:0.##},{l.GlyphRectangle.Bottom:0.##}"));
+            return string.Join("|", document.GetPages().SelectMany(p => p.Letters).Select(l => $"{l.Value}@{l.BoundingBox.Left:0.##},{l.BoundingBox.Bottom:0.##}"));
         }
 
         var text = Text(first);
