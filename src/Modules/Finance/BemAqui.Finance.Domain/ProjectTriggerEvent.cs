@@ -14,6 +14,9 @@ public sealed class ProjectTriggerEvent : Entity
 
     public TriggerEvent Event { get; init; }
 
+    /// <summary>Letra da etapa no gatilho <c>StageCompleted</c> (EXE-05a CA 5 e 6); nula nos outros. Entra na chave única do registro.</summary>
+    public string? StageCode { get; init; }
+
     public DateOnly OccurredOn { get; set; }
 
     public DateTimeOffset ReceivedAt { get; set; }

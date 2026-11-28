@@ -50135,6 +50135,15 @@
               "type": "number",
               "format": "double"
             }
+          },
+          "stages": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/MilestoneStageOption"
+            }
           }
         }
       },
@@ -50361,6 +50370,12 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "triggerStageCode": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -50418,6 +50433,18 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "triggerStageCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "triggerStageName": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -61227,6 +61254,18 @@
           "receivedBeforeOnboarding": {
             "type": "boolean",
             "default": false
+          },
+          "triggerStageCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "triggerStageName": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -80270,6 +80309,32 @@
           "balance": {
             "type": "number",
             "format": "double"
+          }
+        }
+      },
+      "MilestoneStageOption": {
+        "required": [
+          "code",
+          "name",
+          "role"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/StageRole"
+          },
+          "completedOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
           }
         }
       },
@@ -104628,6 +104693,15 @@
           "version": {
             "type": "integer",
             "format": "uint32"
+          },
+          "stages": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/MilestoneStageOption"
+            }
           }
         }
       },
@@ -105698,6 +105772,12 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "triggerStageCode": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -105760,6 +105840,18 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "triggerStageCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "triggerStageName": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -106830,6 +106922,12 @@
             "format": "double"
           },
           "projectExecutionKind": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "triggerStageCode": {
             "type": [
               "null",
               "string"
@@ -117080,6 +117178,12 @@
           "receivedBeforeOnboarding": {
             "type": "boolean",
             "default": false
+          },
+          "stageCode": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -125082,6 +125186,7 @@
           "FabricationDone",
           "Delivered",
           "TechnicalAcceptance",
+          "StageCompleted",
           null
         ]
       },

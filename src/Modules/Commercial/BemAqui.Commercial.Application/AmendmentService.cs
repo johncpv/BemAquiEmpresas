@@ -16,7 +16,7 @@ namespace BemAqui.Commercial.Application;
 /// </summary>
 public sealed partial class AmendmentService(
     ICommercialDb db, IReceivables receivables, IFinanceParameters financeParameters, IPermissionChecker permissions, ICurrentUser currentUser, IUserDirectory users,
-    INotificationService notifications, IEventPublisher events, TimeProvider clock)
+    INotificationService notifications, IEventPublisher events, TimeProvider clock, MilestoneStages milestoneStages)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } };
 
@@ -39,7 +39,8 @@ public sealed partial class AmendmentService(
 
         var project = await db.Projects.AsNoTracking().FirstOrDefaultAsync(p => p.ContractId == contractId, cancellationToken);
         var budget = await CanCostAsync(cancellationToken) && project is not null ? await BudgetAsync(project.Id, cancellationToken) : null;
-        return new AmendmentContext(await CurrentValueAsync(contract, cancellationToken), project?.PromisedDate, await ReducibleAsync(contractId, cancellationToken), budget);
+        return new AmendmentContext(await CurrentValueAsync(contract, cancellationToken), project?.PromisedDate, await ReducibleAsync(contractId, cancellationToken), budget,
+            project is null ? [] : await milestoneStages.ForProjectAsync(project.Id, cancellationToken));
     }
 
     public async Task<Result<AmendmentDetail>> GetAsync(Guid contractId, Guid id, CancellationToken cancellationToken = default)
@@ -53,7 +54,14 @@ public sealed partial class AmendmentService(
         var contract = await db.Contracts.AsNoTracking().FirstAsync(c => c.Id == contractId, cancellationToken);
         var project = await db.Projects.AsNoTracking().FirstOrDefaultAsync(p => p.ContractId == contractId, cancellationToken);
         var milestones = await db.ContractAmendmentMilestones.AsNoTracking().Where(m => m.AmendmentId == id).OrderBy(m => m.Sequence)
-            .Select(m => new AmendmentMilestoneView(m.Sequence, m.Description, m.Percent, m.Amount, m.Trigger, m.TriggerEvent, m.DueDate, m.DaysAfterEvent)).ToListAsync(cancellationToken);
+            .Select(m => new AmendmentMilestoneView(m.Sequence, m.Description, m.Percent, m.Amount, m.Trigger, m.TriggerEvent, m.DueDate, m.DaysAfterEvent, m.TriggerStageCode, null))
+            .ToListAsync(cancellationToken);
+        if (project is not null && milestones.Any(m => m.TriggerStageCode is not null))
+        {
+            var stages = await milestoneStages.ForProjectAsync(project.Id, cancellationToken);
+            milestones = milestones.Select(m => m with { TriggerStageName = MilestoneStages.NameOf(stages, m.TriggerStageCode) }).ToList();
+        }
+
         var parcels = (await receivables.ForContractAsync(contractId, cancellationToken)).ToDictionary(p => p.Id);
         var reductions = await db.ContractAmendmentReductions.AsNoTracking().Where(r => r.AmendmentId == id).ToListAsync(cancellationToken);
         var current = await CurrentValueAsync(contract, cancellationToken);

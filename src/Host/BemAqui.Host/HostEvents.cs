@@ -60,12 +60,13 @@ public static class HostEvents
             .AddHandler<BemAqui.Commercial.Contracts.TechnicalAcceptance, BemAqui.Finance.Application.MilestoneReachedConsumer>()
             // EXE-01a: aceite do cliente conclui o contrato (CA 20); o desfazer volta o título de aceite (CA 18) e reabre o contrato da corrida (CA 21).
             .AddHandler<BemAqui.Commercial.Contracts.TechnicalAcceptance, BemAqui.Commercial.Application.ContractCompletionConsumer>()
-            .AddHandler<BemAqui.Commercial.Contracts.TechnicalAcceptanceReverted, BemAqui.Finance.Application.AcceptanceRevertedConsumer>()
+            .AddHandler<BemAqui.Commercial.Contracts.TechnicalAcceptanceReverted, BemAqui.Finance.Application.MilestoneRevertedConsumer>()
             .AddHandler<BemAqui.Commercial.Contracts.TechnicalAcceptanceReverted, BemAqui.Commercial.Application.ContractCompletionConsumer>()
             .AddEvent<BemAqui.Commercial.Contracts.ProjectStarted>()
-            // EXE-03b: etapa do modelo concluída (consumidor no Finance na EXE-05a); reaberta na EXE-03c.
-            .AddEvent<BemAqui.Commercial.Contracts.ProjectStageCompleted>()
-            .AddEvent<BemAqui.Commercial.Contracts.ProjectStageReopened>()
+            // EXE-03b e EXE-05a: etapa do modelo concluída libera as parcelas "ao concluir a etapa"; reaberta (publicada na EXE-03c) as devolve
+            // pelo mesmo consumidor do desfazer aceite (tudo ou nada).
+            .AddHandler<BemAqui.Commercial.Contracts.ProjectStageCompleted, BemAqui.Finance.Application.MilestoneReachedConsumer>()
+            .AddHandler<BemAqui.Commercial.Contracts.ProjectStageReopened, BemAqui.Finance.Application.MilestoneRevertedConsumer>()
             .AddHandler<BemAqui.Commercial.Contracts.ContractCancelled, BemAqui.Finance.Application.ContractCancelledConsumer>()
             .AddHandler<BemAqui.Commercial.Contracts.ContractAmended, BemAqui.Finance.Application.ContractAmendedConsumer>()
             .AddHandler<BemAqui.Commercial.Contracts.ContractCancelled, BemAqui.Production.Application.InstallationContractCancelledConsumer>()

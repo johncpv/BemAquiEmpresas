@@ -186,30 +186,79 @@ public enum MilestoneValidationMode
     Legacy,
 }
 
-/// <summary>Marco recusado pelo tipo: índice (base 0) e descrição.</summary>
-public sealed record MilestoneViolation(int Index, string Description)
+/// <summary>Por que o marco foi recusado (EXE-01a CA 27; EXE-05a CA 2).</summary>
+public enum MilestoneViolationKind
 {
-    public string Field => $"milestones[{Index}].triggerEvent";
+    /// <summary>"Fabricação concluída" em projeto de serviço.</summary>
+    FabricationInService,
 
-    public string Message => $"Marco {Index + 1} ({Description}): projeto de serviço não tem fabricação. Troque o gatilho para entrega, aceite do cliente ou data.";
+    /// <summary>"Ao concluir a etapa" em projeto de fabricação.</summary>
+    StageInFabrication,
+
+    /// <summary>"Ao concluir a etapa" sem letra ou com letra que não é etapa de Execução das etapas de referência.</summary>
+    UnknownStage,
 }
 
-/// <summary>Validador único de marco por tipo (EXE-01a CA 27 e 28): orçamento, aprovação e aditivo; o legado passa.</summary>
+/// <summary>Marco recusado pelo tipo: índice (base 0), descrição e o motivo; o 422 vai no campo da linha.</summary>
+public sealed record MilestoneViolation(int Index, string Description, MilestoneViolationKind Kind = MilestoneViolationKind.FabricationInService)
+{
+    public string Field => Kind == MilestoneViolationKind.UnknownStage ? $"milestones[{Index}].triggerStageCode" : $"milestones[{Index}].triggerEvent";
+
+    public string Message => Kind switch
+    {
+        MilestoneViolationKind.StageInFabrication =>
+            $"Marco {Index + 1} ({Description}): \"ao concluir a etapa\" é só do projeto de serviço. Troque o gatilho para assinatura, fabricação, entrega, aceite ou data.",
+        MilestoneViolationKind.UnknownStage =>
+            $"Marco {Index + 1} ({Description}): escolha uma etapa de Execução do projeto. Entrega e aceite do cliente têm gatilhos próprios.",
+        _ => $"Marco {Index + 1} ({Description}): projeto de serviço não tem fabricação. Troque o gatilho para entrega, aceite do cliente ou data.",
+    };
+}
+
+/// <summary>
+/// Validador único de marco por tipo (EXE-01a CA 27 e 28; EXE-05a CA 2): orçamento, aprovação e aditivo; o legado passa. <c>StageCompleted</c> é recusado
+/// na fabricação e, no serviço, exige a letra de uma etapa de Execução das etapas de referência (<paramref name="executionStages"/>: no orçamento, as do
+/// modelo sugerido; no contrato e no aditivo, as do projeto).
+/// </summary>
 public static class MilestoneTriggerPolicy
 {
     public static MilestoneViolation? Validate(ExecutionKind kind, IReadOnlyList<(TriggerEvent? Event, string Description)> milestones, MilestoneValidationMode mode)
     {
         ArgumentNullException.ThrowIfNull(milestones);
-        if (kind != ExecutionKind.Service || mode == MilestoneValidationMode.Legacy)
+        return Validate(kind, milestones.Select(m => (m.Event, (string?)null, m.Description)).ToList(), mode, []);
+    }
+
+    public static MilestoneViolation? Validate(
+        ExecutionKind kind, IReadOnlyList<(TriggerEvent? Event, string? StageCode, string Description)> milestones, MilestoneValidationMode mode,
+        IReadOnlyCollection<string> executionStages)
+    {
+        ArgumentNullException.ThrowIfNull(milestones);
+        ArgumentNullException.ThrowIfNull(executionStages);
+        if (mode == MilestoneValidationMode.Legacy)
         {
             return null;
         }
 
         for (var i = 0; i < milestones.Count; i++)
         {
-            if (milestones[i].Event == TriggerEvent.FabricationDone)
+            var (trigger, code, description) = milestones[i];
+            if (kind != ExecutionKind.Service)
             {
-                return new MilestoneViolation(i, milestones[i].Description);
+                if (trigger == TriggerEvent.StageCompleted)
+                {
+                    return new MilestoneViolation(i, description, MilestoneViolationKind.StageInFabrication);
+                }
+
+                continue;
+            }
+
+            if (trigger == TriggerEvent.FabricationDone)
+            {
+                return new MilestoneViolation(i, description);
+            }
+
+            if (trigger == TriggerEvent.StageCompleted && (string.IsNullOrEmpty(code) || !executionStages.Contains(code, StringComparer.Ordinal)))
+            {
+                return new MilestoneViolation(i, description, MilestoneViolationKind.UnknownStage);
             }
         }
 
@@ -225,22 +274,32 @@ public static class MilestoneEventLabels
 {
     public const string ServiceCompat = "Conclusão da execução (antes: Fabricação concluída)";
 
-    /// <summary>Rótulo com inicial maiúscula ("Aceite do cliente").</summary>
-    public static string Label(TriggerEvent? trigger, ExecutionKind kind) => trigger switch
+    /// <summary>Rótulo com inicial maiúscula ("Aceite do cliente"; EXE-05a: "Ao concluir a etapa X — Nome").</summary>
+    public static string Label(TriggerEvent? trigger, ExecutionKind kind, string? stageCode = null, string? stageName = null) => trigger switch
     {
         TriggerEvent.Signature => "Assinatura do contrato",
         TriggerEvent.FabricationDone => kind == ExecutionKind.Service ? ServiceCompat : "Fabricação concluída",
         TriggerEvent.Delivered => "Entrega",
         TriggerEvent.TechnicalAcceptance => kind == ExecutionKind.Service ? "Aceite do cliente" : "Aceite técnico",
+        TriggerEvent.StageCompleted => "Ao concluir a " + Stage(stageCode, stageName),
         _ => "Evento",
     };
 
-    /// <summary>Rótulo em minúsculas, para o meio da frase ("10 dias após aceite do cliente").</summary>
-    public static string Lower(TriggerEvent? trigger, ExecutionKind kind)
+    /// <summary>Rótulo em minúsculas, para o meio da frase ("10 dias após aceite do cliente"; "10 dias após conclusão da etapa X — Nome").</summary>
+    public static string Lower(TriggerEvent? trigger, ExecutionKind kind, string? stageCode = null, string? stageName = null)
     {
+        if (trigger == TriggerEvent.StageCompleted)
+        {
+            return "conclusão da " + Stage(stageCode, stageName);
+        }
+
         var label = Label(trigger, kind);
         return (char.ToLowerInvariant(label[0]) + label[1..]).Replace("(antes: Fabricação", "(antes: fabricação", StringComparison.Ordinal);
     }
+
+    /// <summary>"etapa X — Nome" (sem o nome, "etapa X").</summary>
+    public static string Stage(string? stageCode, string? stageName) =>
+        string.IsNullOrEmpty(stageName) ? $"etapa {stageCode}".TrimEnd() : $"etapa {stageCode} — {stageName}";
 }
 
 /// <summary>Conclusão do contrato (EXE-01a CA 20): o mesmo método serve à conclusão, ao desfazer e à EXE-01b.</summary>

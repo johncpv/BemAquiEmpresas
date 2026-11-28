@@ -65,4 +65,6 @@ export interface ReceivableDetail {
   netAmount?: number | null;
   /** @nullable */
   projectExecutionKind?: string | null;
+  /** @nullable */
+  triggerStageCode?: string | null;
 }

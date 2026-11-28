@@ -23,6 +23,9 @@ public sealed class QuoteMilestone : Entity, IAuditable
 
     public TriggerEvent? TriggerEvent { get; set; }
 
+    /// <summary>Letra da etapa de Execução do gatilho <c>StageCompleted</c> (EXE-05a CA 1); nula nos outros gatilhos.</summary>
+    public string? TriggerStageCode { get; set; }
+
     public DateOnly? DueDate { get; set; }
 
     public int? DaysAfterEvent { get; set; }

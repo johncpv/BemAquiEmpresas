@@ -90,7 +90,7 @@ public sealed partial class QuoteApprovalService(
     // EXE-01b CA 15: no serviço, "aceite do cliente" e "conclusão da execução (antes: fabricação concluída)".
     private static string When(QuoteMilestoneView m, ExecutionKind kind) => m.Trigger == MilestoneTrigger.Date
         ? $"em {m.DueDate:dd/MM/yyyy}"
-        : $"{(m.DaysAfterEvent is > 0 ? $"{m.DaysAfterEvent} dias após " : "na ")}{(kind == ExecutionKind.Service ? MilestoneEventLabels.Lower(m.TriggerEvent, kind) : m.TriggerEvent switch
+        : $"{(m.DaysAfterEvent is > 0 ? $"{m.DaysAfterEvent} dias após " : "na ")}{(kind == ExecutionKind.Service ? MilestoneEventLabels.Lower(m.TriggerEvent, kind, m.TriggerStageCode, m.TriggerStageName) : m.TriggerEvent switch
         {
             TriggerEvent.Signature => "assinatura do contrato",
             TriggerEvent.FabricationDone => "fabricação concluída",

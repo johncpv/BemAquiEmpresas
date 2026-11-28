@@ -353,6 +353,7 @@ public static class FinanceExports
             "Delivered" => "entrega",
             "TechnicalAcceptance" => "aceite técnico",
             "Signature" => "assinatura",
+            "StageCompleted" => "conclusão da etapa " + r.TriggerStageCode,
             var other => other,
         };
         return "Aguarda: " + label;

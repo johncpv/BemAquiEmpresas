@@ -91,6 +91,36 @@ public class ServiceExecutionRulesTests
     }
 
     [Fact]
+    public void Marco_por_etapa_so_no_servico_e_numa_etapa_de_execucao_de_referencia()
+    {
+        (TriggerEvent?, string?, string)[] milestones = [(TriggerEvent.Signature, null, "Sinal"), (TriggerEvent.StageCompleted, "K", "Kickoff")];
+        foreach (var mode in new[] { MilestoneValidationMode.Quote, MilestoneValidationMode.Approval, MilestoneValidationMode.Amendment })
+        {
+            // EXE-05a CA 2: na fabricação, recusado em todo lugar; no serviço, só com a letra de uma etapa de Execução.
+            var fabrication = MilestoneTriggerPolicy.Validate(ExecutionKind.Fabrication, milestones, mode, ["K"]);
+            (fabrication!.Field, fabrication.Kind).Should().Be(("milestones[1].triggerEvent", MilestoneViolationKind.StageInFabrication));
+            MilestoneTriggerPolicy.Validate(ExecutionKind.Service, milestones, mode, ["K", "T"]).Should().BeNull();
+            var unknown = MilestoneTriggerPolicy.Validate(ExecutionKind.Service, milestones, mode, ["T"]);
+            (unknown!.Field, unknown.Kind).Should().Be(("milestones[1].triggerStageCode", MilestoneViolationKind.UnknownStage));
+            MilestoneTriggerPolicy.Validate(ExecutionKind.Service, [(TriggerEvent.StageCompleted, null, "Sem letra")], mode, ["K"])!.Kind.Should().Be(MilestoneViolationKind.UnknownStage);
+        }
+
+        MilestoneTriggerPolicy.Validate(ExecutionKind.Fabrication, milestones, MilestoneValidationMode.Legacy, []).Should().BeNull();
+    }
+
+    [Fact]
+    public void Rotulo_do_marco_por_etapa_tem_a_letra_e_o_nome()
+    {
+        MilestoneEventLabels.Label(TriggerEvent.StageCompleted, ExecutionKind.Service, "K", "Kickoff").Should().Be("Ao concluir a etapa K — Kickoff");
+        MilestoneEventLabels.Lower(TriggerEvent.StageCompleted, ExecutionKind.Service, "K", null).Should().Be("conclusão da etapa K");
+        BemAqui.Commercial.Application.Documents.ContractPdf.Due(MilestoneTrigger.Event, TriggerEvent.StageCompleted, null, 10, ExecutionKind.Service, "K", "Kickoff")
+            .Should().Be("10 dias após a conclusão da etapa K — Kickoff");
+        // Os rótulos de hoje não mudam (Konebras).
+        MilestoneEventLabels.Label(TriggerEvent.Delivered, ExecutionKind.Fabrication).Should().Be("Entrega");
+        BemAqui.Commercial.Application.Documents.ContractPdf.Due(MilestoneTrigger.Event, TriggerEvent.FabricationDone, null, 0).Should().Be("Após a fabricação concluída");
+    }
+
+    [Fact]
     public void Aceite_e_exigido_so_no_servico_com_marco_de_aceite()
     {
         CompletionRules.RequiresAcceptance(ExecutionKind.Service, [TriggerEvent.Signature, TriggerEvent.TechnicalAcceptance]).Should().BeTrue();
@@ -118,9 +148,9 @@ public class ServiceExecutionRulesTests
     [Fact]
     public void So_o_titulo_aberto_sem_baixa_e_sem_boleto_volta_a_previsto()
     {
-        AcceptanceRevertedConsumer.CanReturn(new Receivable { Status = ReceivableStatus.Open }).Should().BeTrue();
-        AcceptanceRevertedConsumer.CanReturn(new Receivable { Status = ReceivableStatus.Open, BillingSlipId = Guid.NewGuid() }).Should().BeFalse();
-        AcceptanceRevertedConsumer.CanReturn(new Receivable { Status = ReceivableStatus.PartiallyPaid }).Should().BeFalse();
-        AcceptanceRevertedConsumer.CanReturn(new Receivable { Status = ReceivableStatus.Cancelled }).Should().BeFalse();
+        MilestoneRevertedConsumer.CanReturn(new Receivable { Status = ReceivableStatus.Open }).Should().BeTrue();
+        MilestoneRevertedConsumer.CanReturn(new Receivable { Status = ReceivableStatus.Open, BillingSlipId = Guid.NewGuid() }).Should().BeFalse();
+        MilestoneRevertedConsumer.CanReturn(new Receivable { Status = ReceivableStatus.PartiallyPaid }).Should().BeFalse();
+        MilestoneRevertedConsumer.CanReturn(new Receivable { Status = ReceivableStatus.Cancelled }).Should().BeFalse();
     }
 }

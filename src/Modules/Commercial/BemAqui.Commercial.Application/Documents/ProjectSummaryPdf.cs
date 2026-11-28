@@ -98,7 +98,7 @@ public static class ProjectSummaryPdf
         ArgumentNullException.ThrowIfNull(m);
         if (kind == ExecutionKind.Service && m.Trigger != MilestoneTrigger.Date)
         {
-            return $"{(m.DaysAfterEvent is > 0 ? $"{m.DaysAfterEvent} dias após " : "na ")}{MilestoneEventLabels.Lower(m.TriggerEvent, kind)}";
+            return $"{(m.DaysAfterEvent is > 0 ? $"{m.DaysAfterEvent} dias após " : "na ")}{MilestoneEventLabels.Lower(m.TriggerEvent, kind, m.TriggerStageCode, m.TriggerStageName)}";
         }
 
         return m.Trigger == MilestoneTrigger.Date

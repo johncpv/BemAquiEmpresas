@@ -20,7 +20,7 @@ public sealed partial class QuoteService
 
         var milestones = await db.QuoteMilestones.AsNoTracking().Where(m => m.QuoteId == id).OrderBy(m => m.Sequence).ToListAsync(cancellationToken);
         var party = await parties.FindAsync(quote.PartyId, cancellationToken);
-        return Conditions(quote, milestones, party?.DefaultPaymentTermId);
+        return Conditions(quote, milestones, party?.DefaultPaymentTermId, await milestoneStages.ForQuoteAsync(id, cancellationToken));
     }
 
     /// <summary>
@@ -56,11 +56,14 @@ public sealed partial class QuoteService
             }
         }
 
-        // EXE-01a CA 27: tipo calculado pelos itens do orçamento neste momento; marco de fabricação em serviço é recusado.
+        // EXE-01a CA 27 e EXE-05a CA 2 e 3: tipo sempre calculado pelos itens do orçamento neste momento (não é gravado); marco de fabricação em
+        // serviço é recusado, "ao concluir a etapa" só no serviço e numa etapa de Execução do modelo que a aprovação copiaria.
         var kinds = await db.QuoteItems.AsNoTracking().Where(i => i.QuoteId == id).Select(i => i.Kind).ToListAsync(cancellationToken);
         var kind = ExecutionKindRule.For(tenant.Resolved?.HasFeature(BemAqui.BuildingBlocks.Modules.BusinessProfileCatalog.ServiceExecutionFeature) == true, kinds);
-        var milestoneTriggers = input.Milestones.Select(m => (m.Trigger == MilestoneTrigger.Event ? m.TriggerEvent : null, m.Description.Trim())).ToList();
-        if (MilestoneTriggerPolicy.Validate(kind, milestoneTriggers, MilestoneValidationMode.Quote) is { } violation)
+        var stages = await milestoneStages.ForQuoteAsync(id, cancellationToken);
+        var milestoneTriggers = input.Milestones.Select(m => (m.Trigger == MilestoneTrigger.Event ? m.TriggerEvent : null, MilestoneStages.Normalize(m.Trigger, m.TriggerEvent, m.TriggerStageCode),
+            m.Description.Trim())).ToList();
+        if (MilestoneTriggerPolicy.Validate(kind, milestoneTriggers, MilestoneValidationMode.Quote, MilestoneStages.Execution(stages)) is { } violation)
         {
             return QuoteApprovalService.MilestonePolicyError(violation, withTab: false);
         }
@@ -71,13 +74,13 @@ public sealed partial class QuoteService
         {
             QuoteId = id, Sequence = i + 1, Description = m.Description.Trim(), Percent = Math.Round(m.Percent, 4, MidpointRounding.AwayFromZero), Amount = amounts[i], Trigger = m.Trigger,
             TriggerEvent = m.Trigger == MilestoneTrigger.Event ? m.TriggerEvent : null, DueDate = m.Trigger == MilestoneTrigger.Date ? m.DueDate : null,
-            DaysAfterEvent = m.Trigger == MilestoneTrigger.Event ? m.DaysAfterEvent ?? 0 : null,
+            DaysAfterEvent = m.Trigger == MilestoneTrigger.Event ? m.DaysAfterEvent ?? 0 : null, TriggerStageCode = MilestoneStages.Normalize(m.Trigger, m.TriggerEvent, m.TriggerStageCode),
         }).ToList();
         db.QuoteMilestones.AddRange(created);
         quote.ValidUntil = input.ValidUntil ?? quote.ValidUntil;
         await db.SaveChangesAsync(cancellationToken);
         var party = await parties.FindAsync(quote.PartyId, cancellationToken);
-        return Conditions(quote, created, party?.DefaultPaymentTermId);
+        return Conditions(quote, created, party?.DefaultPaymentTermId, stages);
     }
 
     /// <summary>"Preencher pela condição de pagamento" (CA 5): cada parcela vira um marco no evento Assinatura, sem gravar.</summary>
@@ -121,18 +124,24 @@ public sealed partial class QuoteService
             return Invalid(field + ".triggerEvent", "Escolha o evento.");
         }
 
+        if (m.TriggerEvent == TriggerEvent.StageCompleted && string.IsNullOrWhiteSpace(m.TriggerStageCode))
+        {
+            return Invalid(field + ".triggerStageCode", "Escolha a etapa.");
+        }
+
         return m.DaysAfterEvent is < 0 or > 3650 ? Invalid(field + ".daysAfterEvent", "O prazo após o evento vai de 0 a 3.650 dias.") : null;
     }
 
-    private static QuoteConditions Conditions(Quote quote, List<QuoteMilestone> milestones, Guid? defaultTerm)
+    private static QuoteConditions Conditions(Quote quote, List<QuoteMilestone> milestones, Guid? defaultTerm, IReadOnlyList<MilestoneStageOption> stages)
     {
         var sum = milestones.Sum(m => m.Percent);
         var warning = milestones.Count > 0 && sum != 100m
             ? $"A soma dos marcos está em {sum.ToString("0.####", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))}%. Para aprovar, precisa ser 100%."
             : null;
         return new QuoteConditions(
-            milestones.OrderBy(m => m.Sequence).Select(m => new QuoteMilestoneView(m.Id, m.Sequence, m.Description, m.Percent, m.Amount, m.Trigger, m.TriggerEvent, m.DueDate, m.DaysAfterEvent)).ToList(),
-            sum, warning, quote.ValidUntil, defaultTerm, quote.Version);
+            milestones.OrderBy(m => m.Sequence).Select(m => new QuoteMilestoneView(m.Id, m.Sequence, m.Description, m.Percent, m.Amount, m.Trigger, m.TriggerEvent, m.DueDate, m.DaysAfterEvent,
+                m.TriggerStageCode, MilestoneStages.NameOf(stages, m.TriggerStageCode))).ToList(),
+            sum, warning, quote.ValidUntil, defaultTerm, quote.Version, stages);
     }
 
     /// <summary>Preço mudou: os valores dos marcos seguem os percentuais (CA 6).</summary>

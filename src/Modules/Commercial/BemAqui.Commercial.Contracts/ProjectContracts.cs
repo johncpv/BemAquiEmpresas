@@ -161,9 +161,9 @@ public sealed record ProjectItemInfo(
     Guid Id, Guid ProjectId, int Sequence, string Description, decimal Quantity, Guid? ItemId, ProjectItemKind Kind, bool IsOnboarding, Guid? RoutingTemplateId,
     decimal UnitPrice = 0m);
 
-/// <summary>Marco do contrato no evento (sem dado pessoal).</summary>
+/// <summary>Marco do contrato no evento (sem dado pessoal). <c>StageCode</c>: letra da etapa no gatilho <c>StageCompleted</c> (EXE-05a; nulo nos outros e nas mensagens antigas).</summary>
 public sealed record ContractMilestoneInfo(Guid MilestoneId, int Sequence, string Description, decimal Amount, MilestoneTrigger Trigger, TriggerEvent? TriggerEvent, DateOnly? DueDate, int? DaysAfterEvent, decimal Percent = 0,
-    bool ReceivedBeforeOnboarding = false);
+    bool ReceivedBeforeOnboarding = false, string? StageCode = null);
 
 /// <summary>Orçamento aprovado (COM-04a CA 5).</summary>
 public sealed record QuoteApproved(Guid QuoteId, Guid ContractId) : IIntegrationEvent;
@@ -199,6 +199,12 @@ public interface IProjectMilestoneReached : IIntegrationEvent
     DateOnly OccurredOn { get; }
 
     TriggerEvent Event { get; }
+
+    /// <summary>Letra da etapa (EXE-05a CA 5): só no <see cref="ProjectStageCompleted"/>; nula nos eventos antigos.</summary>
+    string? StageCode => null;
+
+    /// <summary>Versão do fato (aceite do cliente, EXE-01a CA 18; conclusão da etapa, EXE-03b): 0 nos gatilhos "o primeiro vale".</summary>
+    int Version => 0;
 }
 
 /// <summary>Fabricação concluída (COM-04b CA 9: registro manual; PRD-06: automático).</summary>
@@ -230,9 +236,14 @@ public sealed record ProjectStarted(Guid ProjectId, Guid ContractId, DateOnly Oc
 
 /// <summary>
 /// Etapa do modelo concluída no projeto de serviço (EXE-03b CA 3, 6 e 7): <c>StageCode</c> é a letra da etapa e <c>Version</c> a
-/// <c>completion_version</c> dela (sobe a cada conclusão), para o consumidor descartar o evento velho. Sem nome nem texto. Consumidor no Finance só na EXE-05a.
+/// <c>completion_version</c> dela (sobe a cada conclusão), para o consumidor descartar o evento velho. Sem nome nem texto. EXE-05a: é um marco do projeto
+/// (<see cref="TriggerEvent.StageCompleted"/>) e o Finance libera as parcelas da mesma letra.
 /// </summary>
-public sealed record ProjectStageCompleted(Guid ProjectId, Guid ContractId, string StageCode, int Version, DateOnly OccurredOn) : IIntegrationEvent;
+public sealed record ProjectStageCompleted(Guid ProjectId, Guid ContractId, string StageCode, int Version, DateOnly OccurredOn) : IProjectMilestoneReached
+{
+    [JsonIgnore]
+    public TriggerEvent Event => TriggerEvent.StageCompleted;
+}
 
 /// <summary>Etapa do modelo reaberta (publicado na EXE-03c), com a mesma versão da conclusão desfeita. Sem nome nem texto.</summary>
 public sealed record ProjectStageReopened(Guid ProjectId, Guid ContractId, string StageCode, int Version, DateOnly OccurredOn) : IIntegrationEvent;

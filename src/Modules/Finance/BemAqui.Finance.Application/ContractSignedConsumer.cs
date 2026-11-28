@@ -12,7 +12,8 @@ namespace BemAqui.Finance.Application;
 
 /// <summary>
 /// Parcelas do contrato (COM-04b CA 1 a 4, 7): um título por marco, com a conta de receita do evento. Data e assinatura
-/// nascem abertos; os outros eventos nascem previstos, ou já abertos quando o evento chegou antes (registro de gatilhos).
+/// nascem abertos; os outros eventos nascem previstos, ou já abertos quando o evento chegou antes (registro de gatilhos, pela letra da etapa no
+/// <c>StageCompleted</c>, EXE-05a CA 7 e 12).
 /// </summary>
 public sealed class ContractSignedConsumer(
     IFinanceDb db, INumberSequence numbers, IEnumerable<IContracts> contracts, IUserDirectory users, INotificationService notifications, TimeProvider clock)
@@ -39,7 +40,7 @@ public sealed class ContractSignedConsumer(
         var existing = await db.Receivables.Where(r => r.Origin == DocumentOrigin.Contract && r.OriginId != null && milestoneIds.Contains(r.OriginId.Value))
             .Select(r => r.OriginId!.Value).ToListAsync(cancellationToken);
         var triggers = await db.ProjectTriggerEvents.AsNoTracking().Where(t => t.ProjectId == projectId && t.ContractId == contractId && !t.Reverted)
-            .ToDictionaryAsync(t => t.Event, t => t.OccurredOn, cancellationToken);
+            .ToDictionaryAsync(t => (t.Event, t.StageCode), t => t.OccurredOn, cancellationToken);
         var number = contract?.Number ?? "Contrato";
         var created = new List<Receivable>();
         // Recebido antes da implantação (COM-04c CA 2): o dinheiro já está no saldo de corte, sem título.
@@ -49,14 +50,15 @@ public sealed class ContractSignedConsumer(
                 ? m.DueDate
                 : m.TriggerEvent == TriggerEvent.Signature
                     ? ProjectTriggerEvent.DueDate(issueDate, m.DaysAfterEvent)
-                    : m.TriggerEvent is { } trigger && triggers.TryGetValue(trigger, out var on) ? ProjectTriggerEvent.DueDate(on, m.DaysAfterEvent) : null;
+                    : m.TriggerEvent is { } trigger && triggers.TryGetValue((trigger, StageOf(m)), out var on) ? ProjectTriggerEvent.DueDate(on, m.DaysAfterEvent) : null;
             var description = $"{number} — {m.Description} ({m.Percent.ToString("0.####", ContractEvents.PtBr)}%)";
             var receivable = new Receivable
             {
                 Number = await numbers.NextAsync(ReceivableService.DocType, cancellationToken), PartyId = partyId, Description = description.Length <= 200 ? description : description[..200],
                 AccountId = revenueAccountId, ProjectId = projectId, ContractId = contractId, Amount = m.Amount,
                 IssueDate = issueDate, DueDate = due, Status = due is null ? ReceivableStatus.Planned : ReceivableStatus.Open, Origin = DocumentOrigin.Contract,
-                OriginId = m.MilestoneId, TriggerEvent = m.Trigger == MilestoneTrigger.Event ? m.TriggerEvent : null, DaysAfterEvent = m.DaysAfterEvent, CreatedAt = clock.GetUtcNow(),
+                OriginId = m.MilestoneId, TriggerEvent = m.Trigger == MilestoneTrigger.Event ? m.TriggerEvent : null, TriggerStageCode = m.Trigger == MilestoneTrigger.Event ? StageOf(m) : null,
+                DaysAfterEvent = m.DaysAfterEvent, CreatedAt = clock.GetUtcNow(),
             };
             db.Receivables.Add(receivable);
             created.Add(receivable);
@@ -77,6 +79,9 @@ public sealed class ContractSignedConsumer(
         await db.SaveChangesAsync(cancellationToken);
         return created.Count;
     }
+
+    /// <summary>Letra da etapa do marco (EXE-05a CA 7): só no gatilho <c>StageCompleted</c>; marco sem letra nunca acha gatilho de etapa.</summary>
+    private static string? StageOf(ContractMilestoneInfo m) => m.TriggerEvent == TriggerEvent.StageCompleted ? m.StageCode : null;
 }
 
 internal static class ContractEvents

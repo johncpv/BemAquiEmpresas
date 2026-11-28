@@ -28,7 +28,11 @@ public sealed partial class ProjectStageService(
     private bool Released => tenant.Resolved?.HasFeature(BusinessProfileCatalog.ServiceExecutionFeature) == true;
 
     /// <summary>Segmento do perfil Serviços do tenant (o primeiro deles), para o modelo padrão do segmento na sugestão.</summary>
-    private string? Segment => tenant.Resolved?.Segments.FirstOrDefault(s => StageTemplateRules.Segments.Any(x => string.Equals(x.Code, s, StringComparison.Ordinal)));
+    private string? Segment => SegmentOf(tenant);
+
+    /// <summary>Mesma regra para a aprovação e as etapas de referência do orçamento (EXE-05a CA 2).</summary>
+    internal static string? SegmentOf(TenantContextHolder tenant) =>
+        tenant.Resolved?.Segments.FirstOrDefault(s => StageTemplateRules.Segments.Any(x => string.Equals(x.Code, s, StringComparison.Ordinal)));
 
     // ----- Aprovação (CA 2) -----
 

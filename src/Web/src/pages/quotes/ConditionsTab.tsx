@@ -14,7 +14,7 @@ import { Money } from '@/components/ui/money'
 import { ErrorState, Skeleton } from '@/components/ui/states'
 import { Dica } from '@/help/Dica'
 import { milestoneColumns } from './milestone-columns'
-import { amounts, emptyMilestone, equalPercents, fromView, type MilestoneDraft, remaining, toInput } from './milestones'
+import { amounts, emptyMilestone, equalPercents, fromView, type MilestoneDraft, remaining, STAGE_DICA, toInput } from './milestones'
 
 /** Aba Condições (COM-01b CA 1 a 8): marcos com % e R$ lado a lado, o que falta para 100% e a validade. */
 export function ConditionsTab({ quote, editable, refresh }: { quote: QuoteDetail; editable: boolean; refresh: () => Promise<void> }) {
@@ -54,14 +54,14 @@ function ConditionsForm({ quote, conditions, editable, refresh }: { quote: Quote
     <FormLayout>
     <fieldset disabled={!editable} className="space-y-4">
       <FormError message={error} />
-      {marco ? <p role="alert" className="rounded-md border border-l-4 border-warn-soft border-l-warn bg-warn-soft px-3 py-2 text-sm text-warn-ink">Marco {marco}: projeto de serviço não tem fabricação. Troque o gatilho para entrega, aceite do cliente ou data.</p> : null}
+      {marco ? <p role="alert" className="rounded-md border border-l-4 border-warn-soft border-l-warn bg-warn-soft px-3 py-2 text-sm text-warn-ink">Marco {marco}: este gatilho não vale para o projeto de serviço (fabricação ou etapa que não é de Execução no modelo). Troque para entrega, aceite do cliente, data ou uma etapa de Execução.</p> : null}
       <FormGrid>
         <Field label="Validade" size="sm" dica="Até quando o preço vale. Depois disso, o orçamento não é enviado sem ajustar a data.">
           {(p) => <DateInput {...p} value={valid} onChange={setValid} />}
         </Field>
       </FormGrid>
       {rows.length === 0 ? <p className="text-sm text-muted-foreground">Defina como o cliente vai pagar.</p> : null}
-      <RowsEditor noun="marco" rows={rows} onChange={setRows} newRow={emptyMilestone} duplicate disabled={!editable} columns={milestoneColumns(values, quote.executionKind)}
+      <RowsEditor noun="marco" rows={rows} onChange={setRows} newRow={emptyMilestone} duplicate disabled={!editable} columns={milestoneColumns(values, quote.executionKind, conditions.stages)}
         summary={<span>Soma {sum.toLocaleString('pt-BR', { maximumFractionDigits: 4 })}% · <Money value={values.reduce((a, b) => a + b, 0)} />{missing ? <b className="ml-2 text-warn-ink">{missing}</b> : null}</span>} />
       {editable ? (
         <div className="flex flex-wrap items-end gap-2">
@@ -80,6 +80,7 @@ function ConditionsForm({ quote, conditions, editable, refresh }: { quote: Quote
       <p className="flex flex-wrap items-center text-xs text-muted-foreground">
         Gatilho<Dica nome="Gatilho" texto="O que libera a cobrança do marco: uma data fixa ou um evento do projeto." />
         · Prazo após o evento<Dica nome="Prazo após o evento" texto="Dias corridos depois do evento para o vencimento da parcela." />
+        {quote.executionKind === 'Service' ? <>· Ao concluir a etapa<Dica nome="Ao concluir a etapa" texto={STAGE_DICA} /></> : null}
       </p>
     </fieldset>
     </FormLayout>

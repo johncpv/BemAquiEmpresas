@@ -41,11 +41,11 @@ public sealed partial class AmendmentService
             }
 
             milestones = built.Value;
-            // EXE-01a CA 28: marco novo de fabricação em contrato de serviço é recusado; os antigos do contrato continuam (modo Legacy).
-            var kind = await db.Projects.AsNoTracking().Where(p => p.ContractId == contract.Id).Select(p => p.ExecutionKind).FirstOrDefaultAsync(ct);
-            if (MilestoneTriggerPolicy.Validate(kind, milestones.Select(m => (m.TriggerEvent, m.Description)).ToList(), MilestoneValidationMode.Amendment) is { } violation)
+            // EXE-01a CA 28 e EXE-05a CA 2: marco novo de fabricação em contrato de serviço é recusado (os antigos continuam, modo Legacy); "ao concluir a
+            // etapa" só no serviço e numa etapa de Execução do projeto.
+            if (await StagePolicyErrorAsync(contract.Id, milestones, ct) is { } violation)
             {
-                return QuoteApprovalService.MilestonePolicyError(violation, withTab: false);
+                return violation;
             }
         }
         else if (input.ValueDelta < 0)
@@ -77,6 +77,18 @@ public sealed partial class AmendmentService
         return budget.IsFailure ? budget.Error! : new Validated(description, milestones, reductions, budget.Value);
     }
 
+    /// <summary>Validador único (EXE-01a CA 28; EXE-05a CA 2) com as etapas de Execução do projeto; também na aprovação, porque as etapas podem ter mudado.</summary>
+    private async Task<Error?> StagePolicyErrorAsync(Guid contractId, IReadOnlyList<ContractAmendmentMilestone> milestones, CancellationToken ct)
+    {
+        var project = await db.Projects.AsNoTracking().Where(p => p.ContractId == contractId).Select(p => new { p.Id, p.ExecutionKind }).FirstOrDefaultAsync(ct);
+        var kind = project?.ExecutionKind ?? ExecutionKind.Fabrication;
+        var stages = project is not null && milestones.Any(m => m.TriggerEvent == TriggerEvent.StageCompleted) ? await milestoneStages.ForProjectAsync(project.Id, ct) : [];
+        return MilestoneTriggerPolicy.Validate(kind, milestones.Select(m => (m.TriggerEvent, m.TriggerStageCode, m.Description)).ToList(), MilestoneValidationMode.Amendment,
+            MilestoneStages.Execution(stages)) is { } violation
+            ? QuoteApprovalService.MilestonePolicyError(violation, withTab: false)
+            : null;
+    }
+
     private static Result<List<ContractAmendmentMilestone>> BuildMilestones(decimal value, IReadOnlyList<AmendmentMilestoneInput> inputs)
     {
         if (inputs.Count == 0)
@@ -101,6 +113,11 @@ public sealed partial class AmendmentService
             {
                 return QuoteService.Invalid($"milestones[{i}].trigger", "Informe a data ou o evento do marco.");
             }
+
+            if (m.Trigger == MilestoneTrigger.Event && m.TriggerEvent == TriggerEvent.StageCompleted && string.IsNullOrWhiteSpace(m.TriggerStageCode))
+            {
+                return QuoteService.Invalid($"milestones[{i}].triggerStageCode", "Escolha a etapa.");
+            }
         }
 
         if (inputs.Sum(m => m.Percent) != 100m)
@@ -113,7 +130,7 @@ public sealed partial class AmendmentService
         {
             Sequence = i + 1, Description = m.Description.Trim(), Percent = m.Percent, Amount = amounts[i], Trigger = m.Trigger,
             TriggerEvent = m.Trigger == MilestoneTrigger.Event ? m.TriggerEvent : null, DueDate = m.Trigger == MilestoneTrigger.Date ? m.DueDate : null,
-            DaysAfterEvent = m.Trigger == MilestoneTrigger.Event ? m.DaysAfterEvent ?? 0 : null,
+            DaysAfterEvent = m.Trigger == MilestoneTrigger.Event ? m.DaysAfterEvent ?? 0 : null, TriggerStageCode = MilestoneStages.Normalize(m.Trigger, m.TriggerEvent, m.TriggerStageCode),
         }).ToList();
     }
 

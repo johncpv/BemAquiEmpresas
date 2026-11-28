@@ -79,7 +79,7 @@ public sealed partial class AmendmentService
         db.ContractAmendmentMilestones.AddRange(v.Milestones.Select(m => new ContractAmendmentMilestone
         {
             AmendmentId = amendment.Id, Sequence = m.Sequence, Description = m.Description, Percent = m.Percent, Amount = m.Amount, Trigger = m.Trigger, TriggerEvent = m.TriggerEvent,
-            DueDate = m.DueDate, DaysAfterEvent = m.DaysAfterEvent,
+            DueDate = m.DueDate, DaysAfterEvent = m.DaysAfterEvent, TriggerStageCode = m.TriggerStageCode,
         }));
         db.ContractAmendmentReductions.AddRange(v.Reductions.Select(r => new ContractAmendmentReduction { AmendmentId = amendment.Id, ReceivableId = r.ReceivableId, NewAmount = r.NewAmount }));
     }

@@ -9,7 +9,9 @@ internal sealed class ReceivableConfiguration : IEntityTypeConfiguration<Receiva
 {
     public void Configure(EntityTypeBuilder<Receivable> b)
     {
-        b.ToTable("receivables", FinanceSchema.Name);
+        // EXE-05a CA 1: a letra da etapa existe se e só se o gatilho é StageCompleted.
+        b.ToTable("receivables", FinanceSchema.Name, t => t.HasCheckConstraint("ck_receivables_trigger_stage_code", "(trigger_stage_code IS NOT NULL) = (trigger_event IS NOT DISTINCT FROM 'StageCompleted')"));
+        b.Property(e => e.TriggerStageCode).HasMaxLength(1).IsFixedLength();
         b.Property(e => e.Number).HasMaxLength(20);
         b.Property(e => e.Description).HasMaxLength(200);
         foreach (var money in new[] { nameof(Receivable.Amount), nameof(Receivable.PaidAmount), nameof(Receivable.Interest), nameof(Receivable.Fine), nameof(Receivable.Discount) })
@@ -60,7 +62,10 @@ internal sealed class ProjectTriggerEventConfiguration : IEntityTypeConfiguratio
     {
         b.ToTable("project_trigger_events", FinanceSchema.Name);
         b.Property(e => e.Event).HasConversion<string>().HasMaxLength(24);
-        b.HasIndex(e => new { e.ProjectId, e.Event }).IsUnique().HasDatabaseName(ReceivableService.TriggerEventIndex);
+        b.Property(e => e.StageCode).HasMaxLength(1).IsFixedLength();
+        // EXE-05a CA 6: um gatilho por (projeto, evento, etapa); NULLS NOT DISTINCT faz o nulo dos eventos antigos contar como um valor só
+        // (o mesmo efeito do coalesce(stage_code, '') da story, mas visível ao modelo do EF).
+        b.HasIndex(e => new { e.ProjectId, e.Event, e.StageCode }).IsUnique().AreNullsDistinct(false).HasDatabaseName(ReceivableService.TriggerEventIndex);
         b.Property(e => e.RevertNote).HasMaxLength(300);
     }
 }

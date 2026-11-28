@@ -27,7 +27,8 @@ internal sealed class ContractMilestoneConfiguration : IEntityTypeConfiguration<
 {
     public void Configure(EntityTypeBuilder<ContractMilestone> b)
     {
-        b.ToTable("contract_milestones", CommercialSchema.Name);
+        b.ToTable("contract_milestones", CommercialSchema.Name, t => t.HasCheckConstraint("ck_contract_milestones_trigger_stage_code", MilestoneStageCheck.Sql));
+        b.Property(e => e.TriggerStageCode).HasMaxLength(1).IsFixedLength();
         b.Property(e => e.Description).HasMaxLength(120);
         b.Property(e => e.Percent).HasPrecision(7, 4);
         b.Property(e => e.Amount).HasPrecision(18, 2);
@@ -179,7 +180,8 @@ internal sealed class ContractAmendmentMilestoneConfiguration : IEntityTypeConfi
 {
     public void Configure(EntityTypeBuilder<ContractAmendmentMilestone> b)
     {
-        b.ToTable("contract_amendment_milestones", CommercialSchema.Name);
+        b.ToTable("contract_amendment_milestones", CommercialSchema.Name, t => t.HasCheckConstraint("ck_contract_amendment_milestones_trigger_stage_code", MilestoneStageCheck.Sql));
+        b.Property(e => e.TriggerStageCode).HasMaxLength(1).IsFixedLength();
         b.Property(e => e.Description).HasMaxLength(120);
         b.Property(e => e.Percent).HasPrecision(7, 4);
         b.Property(e => e.Amount).HasPrecision(18, 2);

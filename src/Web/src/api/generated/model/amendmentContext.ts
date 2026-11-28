@@ -5,6 +5,7 @@
  * OpenAPI spec version: 1.0.0
  */
 import type { AmendmentContextBudget } from './amendmentContextBudget';
+import type { MilestoneStageOption } from './milestoneStageOption';
 import type { ReducibleReceivable } from './reducibleReceivable';
 
 export interface AmendmentContext {
@@ -14,4 +15,6 @@ export interface AmendmentContext {
   reducible: ReducibleReceivable[];
   /** @nullable */
   budget: AmendmentContextBudget;
+  /** @nullable */
+  stages?: MilestoneStageOption[] | null;
 }

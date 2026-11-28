@@ -37,8 +37,8 @@ const SERVICE_AWAITS: Record<string, string> = { TechnicalAcceptance: 'aceite do
 const AWAITS: Record<string, string> = { FabricationDone: 'fabricação concluída', Delivered: 'entrega', TechnicalAcceptance: 'aceite técnico', Signature: 'assinatura' }
 
 /** "Aguarda: fabricação concluída" na parcela prevista do contrato (COM-04b); no projeto de serviço, "aceite do cliente" (EXE-01b CA 15). */
-export const awaits = (r: Pick<ReceivableDetail, 'status' | 'triggerEvent'> & { projectExecutionKind?: string | null }) => (r.status === 'Planned' && r.triggerEvent
-  ? `Aguarda: ${(r.projectExecutionKind === 'Service' ? SERVICE_AWAITS[r.triggerEvent] : undefined) ?? AWAITS[r.triggerEvent] ?? r.triggerEvent}`
+export const awaits = (r: Pick<ReceivableDetail, 'status' | 'triggerEvent'> & { projectExecutionKind?: string | null; triggerStageCode?: string | null }) => (r.status === 'Planned' && r.triggerEvent
+  ? r.triggerEvent === 'StageCompleted' ? `Aguarda: conclusão da etapa ${r.triggerStageCode ?? ''}`.trim() : `Aguarda: ${(r.projectExecutionKind === 'Service' ? SERVICE_AWAITS[r.triggerEvent] : undefined) ?? AWAITS[r.triggerEvent] ?? r.triggerEvent}`
   : null)
 
 export const toNumber = (s: string | null | undefined) => (s === null || s === undefined || s === '' ? 0 : Number(s))

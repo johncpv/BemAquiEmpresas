@@ -38,7 +38,7 @@ public sealed partial class ReceivableService(
 {
     public const string NumberIndex = "ix_receivables_number";
     public const string ContractMilestoneIndex = "ux_receivables_contract_milestone";
-    public const string TriggerEventIndex = "ux_project_trigger_events_project_event";
+    public const string TriggerEventIndex = "ux_project_trigger_events_project_event_stage";
     public const string DocType = "CR";
     public const string NotificationType = "finance.receivable";
 
@@ -199,7 +199,9 @@ public sealed partial class ReceivableService(
             r.BillingSlipId, r.BillingSlipId is { } slip && slipStatus.TryGetValue(slip, out var st) ? (BillingSlipStatus?)st : null,
             r.SaleChannel, r.GrossAmount, r.ExpectedFee, r.CashSessionId, r.NetAmount,
             // EXE-01b CA 15: o chip "Aguarda: aceite do cliente" segue o tipo do projeto (só "Service" muda o rótulo).
-            r.ProjectId is { } kindOf && projectRows.TryGetValue(kindOf, out var head) ? head.ExecutionKind : null)).ToList();
+            r.ProjectId is { } kindOf && projectRows.TryGetValue(kindOf, out var head) ? head.ExecutionKind : null,
+            // EXE-05a: "Aguarda: conclusão da etapa X".
+            r.TriggerStageCode)).ToList();
     }
 
     private async Task NotifyOwnersAsync(string title, Guid receivableId, CancellationToken ct)

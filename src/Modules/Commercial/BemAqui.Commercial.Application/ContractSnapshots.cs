@@ -14,7 +14,10 @@ public sealed record SnapshotCost(string CostType, string? Description, Guid? It
 
 public sealed record SnapshotItem(int Sequence, string Kind, Guid? ItemId, string Description, decimal Quantity, decimal UnitPrice, decimal Total, decimal? UnitCost, IReadOnlyList<SnapshotCost>? Costs);
 
-public sealed record SnapshotMilestone(int Sequence, string Description, decimal Percent, decimal Amount, string Trigger, string? TriggerEvent, DateOnly? DueDate, int? DaysAfterEvent, bool ReceivedBeforeOnboarding = false);
+/// <summary>Marco congelado; EXE-05a CA 1 e 4: <c>StageCode</c> (aditivo ao v1, ausente quando nulo) é a letra do gatilho "ao concluir a etapa".</summary>
+public sealed record SnapshotMilestone(
+    int Sequence, string Description, decimal Percent, decimal Amount, string Trigger, string? TriggerEvent, DateOnly? DueDate, int? DaysAfterEvent, bool ReceivedBeforeOnboarding = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? StageCode = null);
 
 /// <summary>Etapa congelada no snapshot (EXE-03a CA 2): só letra, nome e papel; horas, responsável e checklist ficam no projeto.</summary>
 public sealed record SnapshotStage(string Code, string Name, string Role);
@@ -39,7 +42,7 @@ public static class ContractSnapshots
             items.Select(i => new SnapshotItem(i.Sequence, i.Kind.ToString(), i.ItemId, i.Description, i.Quantity, i.UnitPrice, QuotePricing.Money(i.Quantity * i.UnitPrice), i.UnitCost,
                 costs.Where(c => c.QuoteItemId == i.Id).Select(c => new SnapshotCost(c.CostType.ToString(), c.Description, c.ItemId, c.Quantity, c.UnitCost, c.Total)).ToList())).ToList(),
             milestones.Select(m => new SnapshotMilestone(m.Sequence, m.Description, m.Percent, m.Amount, m.Trigger.ToString(), m.TriggerEvent?.ToString(),
-                onboarding?.GetValueOrDefault(m.Id)?.DueDate ?? m.DueDate, m.DaysAfterEvent, onboarding?.GetValueOrDefault(m.Id)?.ReceivedBefore ?? false)).ToList(),
+                onboarding?.GetValueOrDefault(m.Id)?.DueDate ?? m.DueDate, m.DaysAfterEvent, onboarding?.GetValueOrDefault(m.Id)?.ReceivedBefore ?? false, m.TriggerStageCode)).ToList(),
             quote.TotalPrice, quote.TotalCost, quote.MarginPct, isOnboarding, executionKind.ToString(), stages is { Count: > 0 } ? stages : null), Json);
     }
 
