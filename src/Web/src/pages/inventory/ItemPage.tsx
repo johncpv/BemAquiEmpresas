@@ -24,6 +24,7 @@ import { PageHeading } from '@/shell/PageHeading'
 import { TYPE_LABELS } from './item-labels'
 import { ItemConversions } from './ItemConversions'
 import { ItemDataForm } from './ItemDataForm'
+import { ItemRecurringToggle } from './ItemRecurringToggle'
 import { ItemSupplierCodes } from './ItemSupplierCodes'
 import { ItemKardex } from './stock/ItemKardex'
 import { ItemLots } from './stock/ItemLots'
@@ -68,6 +69,7 @@ export function ItemPage() {
             <ImportedTag source={item.importSource} />
             <span className="text-sm text-muted-foreground">Custo médio: <Money value={item.averageCost} /></span>
             <ItemStageTemplate itemId={item.id} type={item.type} />
+            <ItemRecurringToggle item={item} onSaved={setItem} />
             <Link to="/app/estoque/itens" className="ml-2 text-sm font-semibold text-primary">Voltar à lista</Link>
           </>
         }
