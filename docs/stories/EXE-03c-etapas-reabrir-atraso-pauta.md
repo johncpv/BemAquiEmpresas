@@ -5,7 +5,7 @@
 | ID | EXE-03c |
 | Título | Reabrir etapa (e as seguintes) numa transação só, tudo ou nada, com as checagens financeiras da EXE-01a/05a; reabrir a Entrega só sem parcela ligada à entrega; atraso e "Em risco" parametrizável; etapa na Minha pauta; linha do tempo |
 | Tamanho | M |
-| Status | Draft (revisão combinada de 28/11/2026) |
+| Status | Done (28/11/2026) |
 | Requisitos | [Proposta](../produto/execucao-pos-contrato.md) §4.2 · EXE-01a (desfazer aceite: `acceptance_locked`, `project_closed`, `HasBillingSlip`, NF) · EXE-05a (reversão por etapa) · DSH-04 (Minha pauta) · COM-05 (linha do tempo) · R-SEC-5 |
 | Dependências | EXE-03b, EXE-05a |
 | Bloqueia | — |
@@ -44,9 +44,9 @@ Como **responsável pelo projeto**, quero **voltar uma etapa quando o trabalho p
 - **Front (Vitest):** faixa e chip de atraso; botão bloqueado com motivo.
 
 ## Tarefas
-- [ ] `ProjectStageService.ReopenAsync` (validação prévia, transação, eventos em ordem inversa); `ProjectDeliveryReverted` e consumidor no Finance.
-- [ ] `IProjects.StageAgendaAsync` e fonte de pauta; linha do tempo; parâmetro.
-- [ ] Endpoint `POST /api/v1/projects/{id}/stages/{stageId}/reopen`; OpenAPI e Orval; front e ajuda.
+- [x] `ProjectStageService.ReopenAsync` (validação prévia, transação, eventos em ordem inversa); `ProjectDeliveryReverted` e consumidor no Finance.
+- [x] `IProjects.StageAgendaAsync` e fonte de pauta; linha do tempo; parâmetro.
+- [x] Endpoint `POST /api/v1/projects/{id}/stages/{stageId}/reopen`; OpenAPI e Orval; front e ajuda.
 
 ## Dev Notes
 - `src/Modules/Commercial/BemAqui.Commercial.Application/ProjectExecutionService.cs` (`RevertAcceptanceAsync`, `LockedReasonAsync`), `CommercialAgendaSources.cs`, `ProjectService.Timeline.cs`; Finance `MilestoneRevertedConsumer` (EXE-05a).
@@ -58,3 +58,4 @@ Como **responsável pelo projeto**, quero **voltar uma etapa quando o trabalho p
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
 | 28/11/2026 | 0.1 | **Revisão combinada de 28/11/2026:** reabrir, atraso e pauta saem da antiga EXE-03. Cascata tudo ou nada com validação antes e eventos em ordem inversa, com as checagens da EXE-01a. **Decisão do mantenedor** (o PO pode rever): reabrir a Entrega é proibido quando o contrato tem parcela ligada à entrega, ao aceite ou à fabricação (compatibilidade); sem parcela, permitido com o evento `ProjectDeliveryReverted`. "Em risco" parametrizável. | Claude |
+| 28/11/2026 | 1.0 | **Implementada.** `ProjectStageService.ReopenStageAsync` (`POST /api/v1/projects/{id}/stages/{stageId}/reopen`, `projects.approve`, `Idempotency-Key`, versão, `expectedStatus` e motivo até 200) com a prévia `GET …/reopen-preview` (letras que voltam, aceite e entrega desfeitos, parcelas que voltam a aguardar, bloqueio); `ProjectDeliveryReverted` no `MilestoneRevertedConsumer` (tira o gatilho `Delivered`); parâmetro `projects.stage_risk_days` (Configurações > Parâmetros > Prazo das etapas); `StageDelay` na etapa e na lista de projetos; `IProjects.StageAgendaAsync` e três categorias da pauta (`projects.stages_ready`, `projects.stages_late`, `projects.stages_awaiting_approval`); linha do tempo das etapas pela auditoria. Sem migration (nenhuma coluna nova). **Decisões sem o PO (a opção mais segura):** (1) qualquer etapa concluída pode ser reaberta, não só a de Execução (a de Aceite desfaz o aceite; a de Entrega segue o CA 4/5), com as mesmas checagens; (2) a trava da Entrega conta também o aditivo aguardando aprovação, além do aprovado; (3) a entrega desfeita desfaz também o aceite vigente, mesmo sem etapa de Aceite na cascata (não fica aceite sem entrega), e pede `projects.register_acceptance`; (4) `ProjectDeliveryReverted` leva também `occurredOn` (a data da entrega desfeita): o Finance só tira o gatilho da mesma data e sem título de entrega liberado; (5) a etapa reaberta perde a conclusão (data, quem concluiu, quem aprovou, selo) e as seguintes também o início; checklists e `completion_version` ficam; (6) o bloqueio aparece no diálogo (botão "Reabrir etapa" desabilitado com o motivo de cada etapa e "Fazer aditivo"), pela prévia do servidor; (7) a pauta vai ao responsável da etapa (sem responsável, a ninguém) e "aguardando aprovação" a todos com `projects.approve`; (8) o 409 da lista usa o código `stage_locked` com `blocked` (o aceite travado entra na lista como "A etapa A: …"); (9) a linha do tempo lê a auditoria da etapa (sem tabela nova); o motivo vai na origem da auditoria. | Claude |
