@@ -61995,6 +61995,22 @@
           "newTotal": {
             "type": "number",
             "format": "double"
+          },
+          "costType": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CostType"
+              }
+            ]
+          },
+          "itemName": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -106016,6 +106032,11 @@
           "staleLaborCosts": {
             "type": "boolean",
             "default": false
+          },
+          "totalExpenses": {
+            "type": "number",
+            "format": "double",
+            "default": 0
           }
         }
       },
@@ -106170,8 +106191,20 @@
           "total": {
             "type": "number",
             "format": "double"
+          },
+          "costSource": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
+      },
+      "QuoteCostOrigin": {
+        "enum": [
+          "CostSheet",
+          "OwnItem"
+        ]
       },
       "QuoteCostsInput": {
         "required": [
@@ -106197,6 +106230,27 @@
           "version": {
             "type": "integer",
             "format": "uint32"
+          },
+          "taxPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "commissionPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "expensesPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       },
@@ -106632,6 +106686,64 @@
             "items": {
               "$ref": "#/components/schemas/QuoteCostLineView"
             }
+          },
+          "taxPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "commissionPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "expensesPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "priceSource": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/QuotePriceSource"
+              }
+            ]
+          },
+          "costOrigin": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/QuoteCostOrigin"
+              }
+            ]
+          },
+          "costSheetRevision": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "rounding": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PriceRounding"
+              }
+            ]
           }
         }
       },
@@ -106784,6 +106896,16 @@
             "type": [
               "null",
               "string"
+            ]
+          },
+          "priceSource": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/QuotePriceSource"
+              }
             ]
           }
         }
@@ -107007,6 +107129,13 @@
             ]
           }
         }
+      },
+      "QuotePriceSource": {
+        "enum": [
+          "PriceList",
+          "Suggested",
+          "Manual"
+        ]
       },
       "QuotePricingMode": {
         "enum": [

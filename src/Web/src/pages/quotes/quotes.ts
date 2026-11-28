@@ -112,6 +112,11 @@ const COST_SOURCE_LABELS: Record<string, string> = {
 /** Origem do custo de uma linha copiada da ficha; nulo = digitada no orçamento. */
 export const costSourceLabel = (source: string | null | undefined) => (source ? COST_SOURCE_LABELS[source] ?? null : null)
 
+/** Linha da prévia de "Atualizar custos": mão de obra em horas; material (PRC-03) pelo item e a quantidade. */
+export function refreshLineLabel(l: { itemDescription: string; positionName?: string | null; hours: number; costType?: CostType | null; itemName?: string | null }) {
+  return l.costType === 'Material' ? `${l.itemDescription} · ${l.itemName ?? 'Material'} · ${l.hours.toLocaleString('pt-BR')} un.` : `${l.itemDescription} · ${l.positionName ?? ''} · ${l.hours} h`
+}
+
 /** Origem da composição (PRC-03 CA 2 e 3). */
 export function costOriginLabel(origin: QuoteCostOrigin | null | undefined, revision: number | null | undefined) {
   if (origin === 'CostSheet') return `Ficha do item, versão ${revision ?? 1}`

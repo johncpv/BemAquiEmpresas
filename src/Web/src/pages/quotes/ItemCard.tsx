@@ -8,11 +8,14 @@ import { Money } from '@/components/ui/money'
 import { Tag } from '@/components/ui/tag'
 import { Dica } from '@/help/Dica'
 import { CostEditor } from './CostEditor'
-import { ITEM_KINDS, pctLabel, QUOTE_DICAS } from './quotes'
+import { ITEM_KINDS, pctLabel, priceSourceLabel, QUOTE_DICAS } from './quotes'
 
 interface Props { quote: QuoteDetail; item: QuoteItemView; costs?: QuoteCostDetail; editable: boolean; refresh: () => Promise<void> }
 
-/** Um item (CA 7, 14): descrição, quantidade e preço; preço digitado à mão com "Voltar ao sugerido"; composição expansível. */
+/**
+ * Um item (CA 7, 14): descrição, quantidade e preço; preço digitado à mão com "Voltar ao sugerido"; composição expansível. PRC-03: chip de origem do
+ * preço ("Da tabela", "Sugerido", "Digitado à mão") e, no preço da tabela, o sugerido ao lado com "Usar sugerido" (só para quem vê custo).
+ */
 export function ItemCard({ quote, item, costs, editable, refresh }: Props) {
   const [description, setDescription] = useState(item.description)
   const [quantity, setQuantity] = useState<string | null>(String(item.quantity))
@@ -20,6 +23,7 @@ export function ItemCard({ quote, item, costs, editable, refresh }: Props) {
   const [open, setOpen] = useState(false)
   const [error, setError] = useState<string | undefined>()
   const cost = costs?.items.find((c) => c.itemId === item.id)
+  const source = priceSourceLabel(item.priceSource, item.priceOverridden)
   const run = async (action: () => Promise<unknown>) => {
     setError(undefined)
     try { await action(); await refresh() } catch (e) { setError(e instanceof ApiError ? e.message : 'Não foi possível salvar o item.') }
@@ -46,12 +50,9 @@ export function ItemCard({ quote, item, costs, editable, refresh }: Props) {
       </div>
       <div className="flex flex-wrap items-center gap-2 text-xs">
         {item.itemId && item.itemName ? <span className="text-muted-foreground">Item cadastrado: {item.itemName}</span> : null}
-        {item.priceOverridden ? (
-          <>
-            <span className="inline-flex items-center"><Tag>Digitado à mão</Tag><Dica nome="Digitado à mão" texto={QUOTE_DICAS.digitado} /></span>
-            {editable ? <button type="button" onClick={() => void run(() => updateQuoteItem(quote.id, item.id, body(null, true)))} className="font-semibold text-primary hover:underline">Voltar ao sugerido</button> : null}
-          </>
-        ) : null}
+        {source ? <span className="inline-flex items-center"><Tag>{source}</Tag><Dica nome={source} texto={source === 'Da tabela' ? QUOTE_DICAS.tabela : source === 'Sugerido' ? QUOTE_DICAS.sugerido : QUOTE_DICAS.digitado} /></span> : null}
+        {item.priceOverridden && item.priceSource === 'PriceList' && cost?.suggestedPrice != null ? <span className="text-muted-foreground">Sugerido <Money value={cost.suggestedPrice} /></span> : null}
+        {item.priceOverridden && editable && (item.priceSource !== 'PriceList' || cost) ? <button type="button" onClick={() => void run(() => updateQuoteItem(quote.id, item.id, body(null, true)))} className="font-semibold text-primary hover:underline">{item.priceSource === 'PriceList' ? 'Usar sugerido' : 'Voltar ao sugerido'}</button> : null}
         {cost && costs ? <span className="text-muted-foreground">Custo unitário <Money value={cost.unitCost} /> · {pctLabel(costs.pricingMode, cost.effectivePct)}</span> : null}
         {cost ? <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="font-semibold text-primary hover:underline">{open ? 'Fechar composição' : 'Composição de custo'}</button> : null}
       </div>

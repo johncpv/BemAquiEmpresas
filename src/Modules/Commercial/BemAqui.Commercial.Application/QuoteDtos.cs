@@ -33,7 +33,7 @@ public sealed record QuoteCostLineView(
 public sealed record QuoteItemCostView(
     Guid ItemId, decimal UnitCost, decimal? Pct, decimal EffectivePct, decimal? SuggestedPrice, IReadOnlyList<QuoteCostLineView> Lines, decimal? TaxPct = null,
     decimal? CommissionPct = null, decimal? ExpensesPct = null, QuotePriceSource? PriceSource = null, QuoteCostOrigin? CostOrigin = null, int? CostSheetRevision = null,
-    PriceRounding Rounding = PriceRounding.Cent);
+    PriceRounding? Rounding = null);
 
 public sealed record QuoteCostDetail(Guid QuoteId, QuotePricingMode PricingMode, decimal? DefaultPct, decimal TotalCost, decimal TotalPrice, decimal? MarginPct, IReadOnlyList<QuoteItemCostView> Items, bool StaleLaborCosts = false,
     decimal TotalExpenses = 0m);
@@ -60,7 +60,7 @@ public sealed record VersionInput(uint Version);
 
 /// <summary>Linha com custo diferente do atual (CA 13): mão de obra pelo custo-hora do cargo; PRC-03, material com custo vivo (<c>ItemName</c>).</summary>
 public sealed record CostRefreshLine(Guid ItemId, string ItemDescription, Guid LineId, string? PositionName, decimal Hours, decimal OldUnitCost, decimal NewUnitCost, decimal OldTotal, decimal NewTotal,
-    CostType CostType = CostType.Labor, string? ItemName = null);
+    CostType? CostType = null, string? ItemName = null);
 
 public sealed record CostRefreshPreview(IReadOnlyList<CostRefreshLine> Lines, decimal OldTotalCost, decimal NewTotalCost);
 
