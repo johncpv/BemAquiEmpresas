@@ -16439,6 +16439,96 @@
         }
       }
     },
+    "/api/v1/projects/{id}/stages/{stageId}/reopen-preview": {
+      "get": {
+        "tags": [
+          "Contratos e projetos"
+        ],
+        "operationId": "GetProjectStageReopenPreview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "stageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectStageReopenPreview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/stages/{stageId}/reopen": {
+      "post": {
+        "tags": [
+          "Contratos e projetos"
+        ],
+        "operationId": "ReopenProjectStage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "stageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectStageReopenInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectStagesView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/stage-templates": {
       "get": {
         "tags": [
@@ -41211,193 +41301,6 @@
         }
       }
     },
-    "/api/v1/pricing/policy": {
-      "get": {
-        "tags": [
-          "Precifica\u00E7\u00E3o"
-        ],
-        "operationId": "GetPricingPolicy",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PricingPolicyView"
-                }
-              }
-            }
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "Precifica\u00E7\u00E3o"
-        ],
-        "operationId": "SavePricingPolicy",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PricingPolicyInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PricingPolicySaved"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/pricing/policy/preview": {
-      "post": {
-        "tags": [
-          "Precifica\u00E7\u00E3o"
-        ],
-        "operationId": "PreviewPricingPolicy",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PricingPolicyInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PricingExample"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/pricing/category-rules": {
-      "get": {
-        "tags": [
-          "Precifica\u00E7\u00E3o"
-        ],
-        "operationId": "ListPricingCategoryRules",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/PricingCategoryRuleView"
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/pricing/category-rules/categories": {
-      "get": {
-        "tags": [
-          "Precifica\u00E7\u00E3o"
-        ],
-        "operationId": "ListPricingCategories",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/PricingCategoryOption"
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/pricing/category-rules/{categoryId}": {
-      "put": {
-        "tags": [
-          "Precifica\u00E7\u00E3o"
-        ],
-        "operationId": "SavePricingCategoryRule",
-        "parameters": [
-          {
-            "name": "categoryId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PricingCategoryRuleInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PricingCategoryRuleView"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "Precifica\u00E7\u00E3o"
-        ],
-        "operationId": "RemovePricingCategoryRule",
-        "parameters": [
-          {
-            "name": "categoryId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
     "/api/v1/fiscal/integration": {
       "get": {
         "tags": [
@@ -60161,6 +60064,13 @@
               "null",
               "string"
             ]
+          },
+          "stageRiskDays": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -60193,9 +60103,10 @@
           "stageSelfApprovalMode": {
             "$ref": "#/components/schemas/SelfApprovalMode"
           },
-          "pricingManaged": {
-            "type": "boolean",
-            "default": false
+          "stageRiskDays": {
+            "type": "integer",
+            "format": "int32",
+            "default": 2
           }
         }
       },
@@ -61538,13 +61449,6 @@
             "format": "uint32"
           }
         }
-      },
-      "CostBasis": {
-        "enum": [
-          "AverageCost",
-          "LastPurchase",
-          "Manual"
-        ]
       },
       "CostCenterDetail": {
         "required": [
@@ -80807,10 +80711,6 @@
           "partial": {
             "type": "boolean",
             "default": false
-          },
-          "setupPending": {
-            "type": "boolean",
-            "default": false
           }
         }
       },
@@ -96489,12 +96389,6 @@
           }
         }
       },
-      "PriceFormationMode": {
-        "enum": [
-          "Markup",
-          "Margin"
-        ]
-      },
       "PriceInput": {
         "required": [
           "price",
@@ -96561,281 +96455,6 @@
           }
         }
       },
-      "PriceRounding": {
-        "enum": [
-          "Cent",
-          "Up010",
-          "Up050",
-          "Up100",
-          "End90",
-          "End99"
-        ]
-      },
-      "PricingCategoryOption": {
-        "required": [
-          "id",
-          "name",
-          "isActive",
-          "hasRule"
-        ],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          },
-          "isActive": {
-            "type": "boolean"
-          },
-          "hasRule": {
-            "type": "boolean"
-          }
-        }
-      },
-      "PricingCategoryRuleInput": {
-        "required": [
-          "costBasis",
-          "pct",
-          "taxPct",
-          "commissionPct",
-          "expensesPct",
-          "minMarginPct"
-        ],
-        "type": "object",
-        "properties": {
-          "costBasis": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/CostBasis"
-              }
-            ]
-          },
-          "pct": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "taxPct": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "commissionPct": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "expensesPct": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "minMarginPct": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "version": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "uint32"
-          }
-        }
-      },
-      "PricingCategoryRuleView": {
-        "required": [
-          "id",
-          "categoryId",
-          "categoryName",
-          "categoryActive",
-          "costBasis",
-          "pct",
-          "taxPct",
-          "commissionPct",
-          "expensesPct",
-          "minMarginPct",
-          "copiedFromCatalog",
-          "version",
-          "effective"
-        ],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "categoryId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "categoryName": {
-            "type": "string"
-          },
-          "categoryActive": {
-            "type": "boolean"
-          },
-          "costBasis": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/CostBasis"
-              }
-            ]
-          },
-          "pct": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "taxPct": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "commissionPct": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "expensesPct": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "minMarginPct": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "copiedFromCatalog": {
-            "type": "boolean"
-          },
-          "version": {
-            "type": "integer",
-            "format": "uint32"
-          },
-          "effective": {
-            "$ref": "#/components/schemas/PricingEffective"
-          }
-        }
-      },
-      "PricingEffective": {
-        "required": [
-          "costBasis",
-          "pct",
-          "taxPct",
-          "commissionPct",
-          "expensesPct",
-          "minMarginPct",
-          "example"
-        ],
-        "type": "object",
-        "properties": {
-          "costBasis": {
-            "$ref": "#/components/schemas/CostBasis"
-          },
-          "pct": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "taxPct": {
-            "type": "number",
-            "format": "double"
-          },
-          "commissionPct": {
-            "type": "number",
-            "format": "double"
-          },
-          "expensesPct": {
-            "type": "number",
-            "format": "double"
-          },
-          "minMarginPct": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "example": {
-            "$ref": "#/components/schemas/PricingExample"
-          }
-        }
-      },
-      "PricingExample": {
-        "required": [
-          "cost",
-          "variablePct",
-          "suggestedPrice",
-          "contributionMarginPct",
-          "minimumPrice"
-        ],
-        "type": "object",
-        "properties": {
-          "cost": {
-            "type": "number",
-            "format": "double"
-          },
-          "variablePct": {
-            "type": "number",
-            "format": "double"
-          },
-          "suggestedPrice": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "contributionMarginPct": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "minimumPrice": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          }
-        }
-      },
       "PricingMode": {
         "enum": [
           "Markup",
@@ -96850,182 +96469,6 @@
         "properties": {
           "mode": {
             "$ref": "#/components/schemas/PricingMode"
-          }
-        }
-      },
-      "PricingPolicyInput": {
-        "required": [
-          "costBasis",
-          "mode",
-          "defaultPct",
-          "taxPct",
-          "commissionPct",
-          "expensesPct",
-          "rounding",
-          "minMarginPct",
-          "costAlertPct"
-        ],
-        "type": "object",
-        "properties": {
-          "costBasis": {
-            "$ref": "#/components/schemas/CostBasis"
-          },
-          "mode": {
-            "$ref": "#/components/schemas/PriceFormationMode"
-          },
-          "defaultPct": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "taxPct": {
-            "type": "number",
-            "format": "double"
-          },
-          "commissionPct": {
-            "type": "number",
-            "format": "double"
-          },
-          "expensesPct": {
-            "type": "number",
-            "format": "double"
-          },
-          "rounding": {
-            "$ref": "#/components/schemas/PriceRounding"
-          },
-          "minMarginPct": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "costAlertPct": {
-            "type": "number",
-            "format": "double"
-          },
-          "version": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "uint32"
-          }
-        }
-      },
-      "PricingPolicySaved": {
-        "required": [
-          "policy",
-          "firstConfiguration",
-          "copiedRules",
-          "unmatchedCatalogCategories"
-        ],
-        "type": "object",
-        "properties": {
-          "policy": {
-            "$ref": "#/components/schemas/PricingPolicyView"
-          },
-          "firstConfiguration": {
-            "type": "boolean"
-          },
-          "copiedRules": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "unmatchedCatalogCategories": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        }
-      },
-      "PricingPolicyView": {
-        "required": [
-          "configured",
-          "costBasis",
-          "mode",
-          "defaultPct",
-          "taxPct",
-          "commissionPct",
-          "expensesPct",
-          "rounding",
-          "minMarginPct",
-          "costAlertPct",
-          "version",
-          "id",
-          "configuredAt",
-          "example"
-        ],
-        "type": "object",
-        "properties": {
-          "configured": {
-            "type": "boolean"
-          },
-          "costBasis": {
-            "$ref": "#/components/schemas/CostBasis"
-          },
-          "mode": {
-            "$ref": "#/components/schemas/PriceFormationMode"
-          },
-          "defaultPct": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "taxPct": {
-            "type": "number",
-            "format": "double"
-          },
-          "commissionPct": {
-            "type": "number",
-            "format": "double"
-          },
-          "expensesPct": {
-            "type": "number",
-            "format": "double"
-          },
-          "rounding": {
-            "$ref": "#/components/schemas/PriceRounding"
-          },
-          "minMarginPct": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "costAlertPct": {
-            "type": "number",
-            "format": "double"
-          },
-          "version": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "uint32"
-          },
-          "id": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "uuid"
-          },
-          "configuredAt": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          },
-          "example": {
-            "$ref": "#/components/schemas/PricingExample"
           }
         }
       },
@@ -100118,6 +99561,9 @@
                 "$ref": "#/components/schemas/ProjectStage"
               }
             ]
+          },
+          "stageDelay": {
+            "$ref": "#/components/schemas/StageDelay"
           }
         }
       },
@@ -101232,6 +100678,92 @@
         },
         "additionalProperties": false
       },
+      "ProjectStageReopenInput": {
+        "required": [
+          "version",
+          "expectedStatus",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "expectedStatus": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProjectStatus"
+              }
+            ]
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "ProjectStageReopenPreview": {
+        "required": [
+          "stages",
+          "revertsAcceptance",
+          "revertsDelivery",
+          "lines",
+          "total",
+          "amountsVisible",
+          "blockedCode",
+          "blocked"
+        ],
+        "type": "object",
+        "properties": {
+          "stages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "revertsAcceptance": {
+            "type": "boolean"
+          },
+          "revertsDelivery": {
+            "type": "boolean"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MilestonePreviewLine"
+            }
+          },
+          "total": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "amountsVisible": {
+            "type": "boolean"
+          },
+          "blockedCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "blocked": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "ProjectStagesInput": {
         "required": [
           "stages",
@@ -101539,6 +101071,9 @@
             "type": "integer",
             "format": "int32",
             "default": 0
+          },
+          "delay": {
+            "$ref": "#/components/schemas/StageDelay"
           }
         }
       },
@@ -117276,6 +116811,14 @@
           null
         ]
       },
+      "StageDelay": {
+        "enum": [
+          "None",
+          "AtRisk",
+          "Late"
+        ],
+        "default": "None"
+      },
       "StageItemOption": {
         "required": [
           "id",
@@ -127025,9 +126568,6 @@
     },
     {
       "name": "Loja: caixas"
-    },
-    {
-      "name": "Precifica\u00E7\u00E3o"
     },
     {
       "name": "Fiscal"

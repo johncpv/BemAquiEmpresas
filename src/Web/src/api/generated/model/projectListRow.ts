@@ -8,6 +8,7 @@ import type { DeliveryRisk } from './deliveryRisk';
 import type { ExecutionKind } from './executionKind';
 import type { ProjectStage } from './projectStage';
 import type { ProjectStatus } from './projectStatus';
+import type { StageDelay } from './stageDelay';
 
 export interface ProjectListRow {
   id: string;
@@ -35,4 +36,5 @@ export interface ProjectListRow {
   forecastReason?: string | null;
   executionKind?: ExecutionKind;
   stage?: null | ProjectStage;
+  stageDelay?: StageDelay;
 }

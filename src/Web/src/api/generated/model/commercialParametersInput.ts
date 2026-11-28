@@ -16,4 +16,6 @@ export interface CommercialParametersInput {
   stageSelfApprovalModeSeen?: null | SelfApprovalMode;
   /** @nullable */
   code?: string | null;
+  /** @nullable */
+  stageRiskDays?: number | null;
 }

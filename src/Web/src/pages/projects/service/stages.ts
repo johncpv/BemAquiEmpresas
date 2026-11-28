@@ -104,3 +104,39 @@ export const STAGE_EXTRA_DICAS = {
   exigeAprovacao: 'Quem conclui deixa a etapa aguardando aprovação; quem tem permissão de aprovar projetos aprova. Quem concluiu só aprova a própria etapa se a regra em Configurações > Parâmetros deixar.',
   autoaprovada: 'Quem concluiu a etapa também a aprovou, como a regra de autoaprovação permite. Fica registrado.',
 }
+
+/** Prazo da etapa não concluída (EXE-03c CA 6): atrasada em vermelho, em risco em âmbar; no prazo, nada. */
+export const DELAY_LABELS: Record<'AtRisk' | 'Late', { label: string; tone: StatusTone; stripe: string }> = {
+  Late: { label: 'Atrasada', tone: 'crit', stripe: 'border-l-4 border-l-crit' },
+  AtRisk: { label: 'Em risco', tone: 'warn', stripe: 'border-l-4 border-l-warn' },
+}
+
+/** Faixa lateral e chip do prazo; null quando a etapa está no prazo (ou concluída). */
+export function stageDelayOf(delay: string | null | undefined): (typeof DELAY_LABELS)[keyof typeof DELAY_LABELS] | null {
+  return delay === 'Late' || delay === 'AtRisk' ? DELAY_LABELS[delay] : null
+}
+
+/** Rótulo do projeto na lista (CA 6): "Atrasado" ou "Em risco" pela pior etapa. */
+export function projectDelayLabel(delay: string | null | undefined): string | null {
+  return delay === 'Late' ? 'Atrasado' : delay === 'AtRisk' ? 'Em risco' : null
+}
+
+/** Reabrir (EXE-03c CA 1): etapa concluída e projects.approve; o servidor confere o resto (aceite, marco, entrega). */
+export function canReopen(stage: Pick<ProjectStageView, 'status'>, projectStatus: string | null | undefined, can: (permission: string) => boolean): boolean {
+  return stage.status === 'Done' && projectStatus !== 'Closed' && projectStatus !== 'Cancelled' && can('projects.approve')
+}
+
+export const REOPEN_VERB = { verb: 'Reabrir etapa', done: 'Etapa reaberta', title: 'Reabrir a etapa?' }
+
+/** "K volta a Em andamento; T, G e A voltam a Aguardando." (CA 2) */
+export function reopenText(stages: readonly string[]): string {
+  const [first, ...rest] = stages
+  if (!first) return ''
+  if (rest.length === 0) return `${first} volta a Em andamento.`
+  const others = rest.length === 1 ? rest[0] : `${rest.slice(0, -1).join(', ')} e ${rest[rest.length - 1]}`
+  return `${first} volta a Em andamento; ${others} ${rest.length === 1 ? 'volta' : 'voltam'} a Aguardando.`
+}
+
+export const REOPEN_DICAS = {
+  emRisco: 'A etapa termina em poucos dias (o prazo de aviso está em Configurações > Parâmetros). Atrasada: o fim previsto já passou.',
+}

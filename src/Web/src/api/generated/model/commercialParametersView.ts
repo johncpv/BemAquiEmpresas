@@ -13,5 +13,5 @@ export interface CommercialParametersView {
   validityDays?: number;
   acceptanceSegregation?: boolean;
   stageSelfApprovalMode?: SelfApprovalMode;
-  pricingManaged?: boolean;
+  stageRiskDays?: number;
 }
