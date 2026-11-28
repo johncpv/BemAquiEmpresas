@@ -113,11 +113,11 @@ public class ServiceExecutionRulesTests
     {
         MilestoneEventLabels.Label(TriggerEvent.StageCompleted, ExecutionKind.Service, "K", "Kickoff").Should().Be("Ao concluir a etapa K — Kickoff");
         MilestoneEventLabels.Lower(TriggerEvent.StageCompleted, ExecutionKind.Service, "K", null).Should().Be("conclusão da etapa K");
-        BemAqui.Commercial.Application.Documents.ContractPdfModel.Due(MilestoneTrigger.Event, TriggerEvent.StageCompleted, null, 10, ExecutionKind.Service, "K", "Kickoff")
+        BemAqui.Commercial.Application.Documents.ContractPdf.Due(MilestoneTrigger.Event, TriggerEvent.StageCompleted, null, 10, ExecutionKind.Service, "K", "Kickoff")
             .Should().Be("10 dias após a conclusão da etapa K — Kickoff");
         // Os rótulos de hoje não mudam (Konebras).
         MilestoneEventLabels.Label(TriggerEvent.Delivered, ExecutionKind.Fabrication).Should().Be("Entrega");
-        BemAqui.Commercial.Application.Documents.ContractPdfModel.Due(MilestoneTrigger.Event, TriggerEvent.FabricationDone, null, 0).Should().Be("Após a fabricação concluída");
+        BemAqui.Commercial.Application.Documents.ContractPdf.Due(MilestoneTrigger.Event, TriggerEvent.FabricationDone, null, 0).Should().Be("Após a fabricação concluída");
     }
 
     [Fact]
