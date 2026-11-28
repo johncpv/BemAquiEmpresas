@@ -100,7 +100,7 @@ export function sectionOffsets(rows: Record<CostType, SheetLineDraft[]>): Record
 }
 
 /** Origem do custo da linha (CA 5 e 6), em texto curto. */
-export function sourceLabel(line: Pick<CostSheetLineView, 'source' | 'unitCost' | 'fixedAt' | 'sourceRevision'>): string {
+export function sourceLabel(line: Pick<CostSheetLineView, 'source' | 'unitCost'> & Partial<Pick<CostSheetLineView, 'fixedAt' | 'sourceRevision'>>): string {
   const missing = line.unitCost === null || line.unitCost === undefined
   const labels: Record<CostSource, string> = {
     AverageCost: missing ? 'Sem custo médio' : 'Custo médio',
