@@ -40,7 +40,7 @@ public partial class ProjectStageTests
         {
             var item = await ServiceItemAsync();
             await TemplateAsync(item);
-            var (quoteId, quote) = await QuoteAsync(owner, "Service", item, 1m);
+            var (quoteId, quote) = await QuoteAsync(owner, "Service", item, 1m, send: false);
 
             // CA 2: só etapa de Execução do modelo; G é Entrega (gatilho próprio), Z não existe, sem letra pede a etapa. 422 no campo da linha.
             foreach (var (code, field) in new[] { ("G", "milestones[1].triggerStageCode"), ("Z", "milestones[1].triggerStageCode"), ((string?)null, "milestones[1].triggerStageCode") })
@@ -55,7 +55,7 @@ public partial class ProjectStageTests
             var conditions = await JsonAsync(saved);
             conditions.GetProperty("milestones")[1].GetProperty("triggerStageName").GetString().Should().Be("Kickoff");
             conditions.GetProperty("stages").EnumerateArray().Select(s => s.GetProperty("code").GetString()).Should().Equal("K", "T", "G", "A");
-            quote = await JsonAsync(await owner.GetAsync($"{Quotes}/{quoteId}"));
+            quote = await SendQuoteAsync(owner, quoteId);
             var (contractId, projectId) = await ApproveAsync(owner, quoteId, quote);
 
             // CA 1 e 4: letra no contrato, no snapshot e nos títulos previstos; o projeto tem as mesmas letras.
@@ -143,10 +143,7 @@ public partial class ProjectStageTests
         {
             var item = await ServiceItemAsync();
             await TemplateAsync(item);
-            var (quoteId, quote) = await QuoteAsync(author, "Service", item, 1m);
-            var saved = await author.PutAsJsonAsync($"{Quotes}/{quoteId}/conditions", new { milestones = StageMilestones, version = Version(quote) });
-            saved.StatusCode.Should().Be(HttpStatusCode.OK, await saved.Content.ReadAsStringAsync());
-            quote = await JsonAsync(await author.GetAsync($"{Quotes}/{quoteId}"));
+            var (quoteId, quote) = await QuoteAsync(author, "Service", item, 1m, StageMilestones);
             var (contractId, projectId) = await ApproveAsync(author, quoteId, quote);
 
             // CA 7: a etapa K chega antes do ContractSigned (simulado: os títulos ainda não existem); o título nasce Open pelo registro.
@@ -215,7 +212,7 @@ public partial class ProjectStageTests
     public async Task Fabricacao_recusa_marco_por_etapa_e_os_gatilhos_de_hoje_nao_mudam()
     {
         var (_, owner) = await ActorAsync(Group.OwnerSeedKey);
-        var (quoteId, quote) = await QuoteAsync(owner, "Product", null, 1m);
+        var (quoteId, quote) = await QuoteAsync(owner, "Service", null, 1m, send: false);
 
         // CA 2: na fabricação (Konebras), "ao concluir a etapa" é recusado também na API direta.
         var refused = await owner.PutAsJsonAsync($"{Quotes}/{quoteId}/conditions", new { milestones = new[] { Milestone("Sinal", 50m), StageMilestone("Etapa", 50m, "K") }, version = Version(quote) });
@@ -223,6 +220,7 @@ public partial class ProjectStageTests
         Code(await JsonAsync(refused)).Should().Be("milestone_trigger_not_allowed");
 
         // Regressão: os marcos de hoje (assinatura, entrega, aceite) seguem iguais: sem letra no snapshot, títulos e gatilho como antes.
+        quote = await SendQuoteAsync(owner, quoteId);
         var (contractId, projectId) = await ApproveAsync(owner, quoteId, quote);
         var contract = await JsonAsync(await owner.GetAsync($"/api/v1/contracts/{contractId}"));
         contract.GetProperty("snapshot").GetProperty("milestones").EnumerateArray().All(m => !m.TryGetProperty("stageCode", out _)).Should().BeTrue();
@@ -257,6 +255,7 @@ public partial class ProjectStageTests
         var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
         await using var transaction = await db.Database.BeginTransactionAsync();
         await ((IIntegrationEventConsumer<T>)(object)ActivatorUtilities.CreateInstance<MilestoneReachedConsumer>(scope.ServiceProvider)).HandleAsync(reached, CancellationToken.None);
+        await db.SaveChangesAsync(); // as notificações ficam no contexto, como no OutboxProcessor
         await transaction.CommitAsync();
     }
 
@@ -266,6 +265,7 @@ public partial class ProjectStageTests
         var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
         await using var transaction = await db.Database.BeginTransactionAsync();
         await ActivatorUtilities.CreateInstance<MilestoneRevertedConsumer>(scope.ServiceProvider).HandleAsync(reopened, CancellationToken.None);
+        await db.SaveChangesAsync(); // as notificações ficam no contexto, como no OutboxProcessor
         await transaction.CommitAsync();
     }
 }

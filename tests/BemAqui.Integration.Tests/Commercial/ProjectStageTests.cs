@@ -307,8 +307,8 @@ public partial class ProjectStageTests(TenancyFixture tenancy) : IClassFixture<T
         return item.Id;
     });
 
-    /// <summary>Orçamento enviado com um item (do cadastro, se informado) e os marcos de serviço.</summary>
-    private static async Task<(Guid Id, JsonElement Quote)> QuoteAsync(HttpClient owner, string kind, Guid? itemId, decimal quantity)
+    /// <summary>Orçamento enviado (ou rascunho, com <paramref name="send"/> falso) com um item (do cadastro, se informado) e os marcos (de serviço, por padrão).</summary>
+    private static async Task<(Guid Id, JsonElement Quote)> QuoteAsync(HttpClient owner, string kind, Guid? itemId, decimal quantity, object[]? milestones = null, bool send = true)
     {
         var customer = await owner.PostAsJsonAsync("/api/v1/parties", new { kind = "PJ", document = (string?)null, legalName = "Cliente " + Guid.NewGuid().ToString("N")[..6], roles = new[] { "Customer" } });
         customer.StatusCode.Should().Be(HttpStatusCode.Created, await customer.Content.ReadAsStringAsync());
@@ -319,11 +319,18 @@ public partial class ProjectStageTests(TenancyFixture tenancy) : IClassFixture<T
             new { kind, itemId, description = "Implantação do sistema", quantity, unitPrice = (decimal?)10_000m, resetPrice = false, version = Version(quote) });
         added.StatusCode.Should().Be(HttpStatusCode.OK, await added.Content.ReadAsStringAsync());
         quote = await JsonAsync(await owner.GetAsync($"{Quotes}/{id}"));
-        var conditions = await owner.PutAsJsonAsync($"{Quotes}/{id}/conditions", new { milestones = ServiceMilestones, validUntil = Iso(Today.AddDays(15)), version = Version(quote) });
+        var conditions = await owner.PutAsJsonAsync($"{Quotes}/{id}/conditions", new { milestones = milestones ?? ServiceMilestones, validUntil = Iso(Today.AddDays(15)), version = Version(quote) });
         conditions.StatusCode.Should().Be(HttpStatusCode.OK, await conditions.Content.ReadAsStringAsync());
         quote = await JsonAsync(await owner.GetAsync($"{Quotes}/{id}"));
-        quote = await JsonAsync(await owner.PostAsJsonAsync($"{Quotes}/{id}/send", new { version = Version(quote) }));
-        return (id, quote);
+        return send ? (id, await SendQuoteAsync(owner, id)) : (id, quote);
+    }
+
+    private static async Task<JsonElement> SendQuoteAsync(HttpClient owner, Guid id)
+    {
+        var quote = await JsonAsync(await owner.GetAsync($"{Quotes}/{id}"));
+        var sent = await owner.PostAsJsonAsync($"{Quotes}/{id}/send", new { version = Version(quote) });
+        sent.StatusCode.Should().Be(HttpStatusCode.OK, await sent.Content.ReadAsStringAsync());
+        return await JsonAsync(sent);
     }
 
     private async Task<Guid> ServiceProjectAsync(HttpClient owner)
