@@ -86,7 +86,7 @@ internal static class IntegrationCustomerEndpoints
 
     /// <summary>
     /// Código de identidade (INT-04 CA 12): 6 dígitos ao e-mail ou telefone do cadastro que não veio de aplicativo; responde só o destino mascarado.
-    /// Sem destino confirmado, 422 <c>no_verified_contact</c>; 3 por cliente e 20 por conexão por hora (429 com <c>Retry-After</c>).
+    /// Sem destino confirmado, 422 <c>no_verified_contact</c>; 3 por cliente e 20 por aplicativo por hora (429 com <c>Retry-After</c>).
     /// </summary>
     private static async Task<IResult> ChallengeAsync(Guid id, IntegrationIdentityChallengeInput input, IParties parties, IdentityChallengeService service, CancellationToken ct)
     {

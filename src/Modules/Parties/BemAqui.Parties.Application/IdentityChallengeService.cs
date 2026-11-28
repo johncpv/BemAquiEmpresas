@@ -16,15 +16,16 @@ public sealed record IdentityVerification(bool Verified, int AttemptsLeft, bool 
 
 /// <summary>
 /// Código de identidade (INT-04 CA 12 e 13, decisão do PO 1): o aplicativo pede um código de 6 dígitos que vai ao e-mail ou ao telefone que já está no
-/// cadastro e <b>não</b> veio de aplicativo; o cliente diz o código ao atendente e o aplicativo confere. Até 3 desafios por cliente e 20 por conexão por
-/// hora; cada desafio vale 10 min e aceita 5 tentativas, comparadas em tempo constante. Desafio e conferência vão para a auditoria do cliente; o código
+/// cadastro e <b>não</b> veio de aplicativo; o cliente diz o código ao atendente e o aplicativo confere. Até 3 desafios por cliente e 20 por aplicativo por
+/// hora (por aplicativo, não por conexão: reconectar não zera a conta; a contagem e a gravação andam juntas sob trava, então pedidos paralelos não
+/// furam o limite); cada desafio vale 10 min e aceita 5 tentativas, comparadas em tempo constante. Desafio e conferência vão para a auditoria do cliente; o código
 /// nunca vai para log, auditoria nem resposta (no <c>email_logs</c>, só até o envio).
 /// </summary>
-public sealed class IdentityChallengeService(IPartiesDb db, IEmailSender email, IAuditWriter audit, ConnectedAppContext app, TimeProvider clock)
+public sealed class IdentityChallengeService(IPartiesDb db, IEmailSender email, IAuditWriter audit, ConnectedAppContext app, IdentityCodePepper pepper, TimeProvider clock)
 {
     public const string Template = "identity-code";
     public const int PerCustomerPerHour = 3;
-    public const int PerConnectionPerHour = 20;
+    public const int PerAppPerHour = 20;
     public const string NoVerifiedContactCode = "no_verified_contact";
     public const string ChannelUnavailableCode = "channel_unavailable";
     public const string ExpiredCode = "identity_challenge_expired";
@@ -69,19 +70,24 @@ public sealed class IdentityChallengeService(IPartiesDb db, IEmailSender email, 
             return (Error.Validation(ChannelUnavailableCode, "O envio do código por telefone ainda não está disponível. Use o e-mail."), null);
         }
 
+        // Contagem e gravação na mesma transação, sob trava por cliente e por aplicativo (sempre nessa ordem, sem ciclo): dois pedidos simultâneos no
+        // último lugar não passam os dois. A trava vale até o commit, que acontece depois da auditoria.
+        await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
+        await LockAsync("parties.identity_challenge.party:" + partyId.ToString("N"), cancellationToken);
+        await LockAsync("parties.identity_challenge.app:" + grant.AppId.ToString("N"), cancellationToken);
         var now = clock.GetUtcNow();
         var since = now - TimeSpan.FromHours(1);
         var recentForParty = await db.IdentityChallenges.AsNoTracking().Where(c => c.PartyId == partyId && c.CreatedAt > since).Select(c => c.CreatedAt).ToListAsync(cancellationToken);
-        var recentForConnection = await db.IdentityChallenges.AsNoTracking().Where(c => c.ConnectionId == grant.ConnectionId && c.CreatedAt > since).Select(c => c.CreatedAt)
+        var recentForApp = await db.IdentityChallenges.AsNoTracking().Where(c => c.AppId == grant.AppId && c.CreatedAt > since).Select(c => c.CreatedAt)
             .ToListAsync(cancellationToken);
-        if (recentForParty.Count >= PerCustomerPerHour || recentForConnection.Count >= PerConnectionPerHour)
+        if (recentForParty.Count >= PerCustomerPerHour || recentForApp.Count >= PerAppPerHour)
         {
-            var oldest = (recentForParty.Count >= PerCustomerPerHour ? recentForParty : recentForConnection).Min();
+            var oldest = (recentForParty.Count >= PerCustomerPerHour ? recentForParty : recentForApp).Min();
             return (Error.TooManyRequests("rate_limited", "Muitos códigos pedidos. Tente de novo mais tarde."), new Limited(oldest + TimeSpan.FromHours(1) - now));
         }
 
         var code = IdentityChallenge.NewCode();
-        var challenge = IdentityChallenge.Create(partyId, kind.Value, grant.AppId, grant.ConnectionId, code, now);
+        var challenge = IdentityChallenge.Create(partyId, kind.Value, grant.AppId, grant.ConnectionId, code, pepper.Key, now);
         db.IdentityChallenges.Add(challenge);
         email.Enqueue(Template, destination, new Dictionary<string, object?>
         {
@@ -91,6 +97,11 @@ public sealed class IdentityChallengeService(IPartiesDb db, IEmailSender email, 
         var masked = IntegrationData.MaskEmail(destination);
         await audit.RecordEventAsync(nameof(Party), partyId.ToString(), AuditActions.IdentityChallenge,
             new Dictionary<string, object?> { ["challengeId"] = challenge.Id, ["channel"] = "email", ["destination"] = masked }, cancellationToken);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+
         return (new IdentityChallengeStarted(challenge.Id, "email", masked), null);
     }
 
@@ -118,7 +129,7 @@ public sealed class IdentityChallengeService(IPartiesDb db, IEmailSender email, 
         {
             outcome = new IdentityVerification(false, 0, true);
         }
-        else if (challenge.Matches(code))
+        else if (challenge.Matches(code, pepper.Key))
         {
             var verified = await db.IdentityChallenges.Where(c => c.Id == challengeId && c.Status == IdentityChallengeStatus.Pending)
                 .ExecuteUpdateAsync(s => s.SetProperty(c => c.Status, IdentityChallengeStatus.Verified).SetProperty(c => c.VerifiedAt, now), cancellationToken);
@@ -143,4 +154,18 @@ public sealed class IdentityChallengeService(IPartiesDb db, IEmailSender email, 
         }, cancellationToken);
         return outcome;
     }
+
+    /// <summary>Retenção (revisão de segurança do INT-04): desafio vencido ou encerrado (conferido ou morto) há mais de 24 h é apagado; a trilha fica na auditoria.</summary>
+    public static readonly TimeSpan PurgeAfter = TimeSpan.FromHours(24);
+
+    /// <summary>Conferido ou morto encerra antes de vencer; o encerrado sai 24 h depois de conferido ou, sem essa data (morto), 24 h depois de vencer.</summary>
+    public static Task<int> PurgeAsync(IPartiesDb db, DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        var limit = now - PurgeAfter;
+        return db.IdentityChallenges.Where(c => c.ExpiresAt < limit || c.VerifiedAt < limit).ExecuteDeleteAsync(cancellationToken);
+    }
+
+    private Task LockAsync(string key, CancellationToken cancellationToken) =>
+        db.Database.SqlQuery<int>($"SELECT 1 AS \"Value\" FROM (SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))) AS l").ToListAsync(cancellationToken);
 }

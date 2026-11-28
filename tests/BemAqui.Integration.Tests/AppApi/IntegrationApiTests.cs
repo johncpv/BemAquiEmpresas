@@ -611,7 +611,13 @@ public sealed class IntegrationApiTests(BillingSlipFixture fixture) : IClassFixt
         async Task KnownCodeAsync(Guid id)
         {
             var salt = RandomNumberGenerator.GetBytes(16);
-            var hash = HMACSHA256.HashData(salt, System.Text.Encoding.UTF8.GetBytes("123456"));
+            byte[] hash;
+            await using (var scope = await fixture.ScopeAsync())
+            {
+                hash = BemAqui.Parties.Domain.IdentityChallenge.Hash(scope.ServiceProvider.GetRequiredService<BemAqui.Parties.Application.IdentityCodePepper>().Key, salt, "123456");
+            }
+
+            HMACSHA256.HashData(salt, System.Text.Encoding.UTF8.GetBytes("123456")).Should().NotEqual(hash, "o HMAC leva o pepper do servidor");
             await fixture.QueryAsync(db => db.IdentityChallenges.Where(c => c.Id == id).ExecuteUpdateAsync(u => u.SetProperty(c => c.Salt, salt).SetProperty(c => c.CodeHash, hash)));
         }
 
@@ -645,6 +651,68 @@ public sealed class IntegrationApiTests(BillingSlipFixture fixture) : IClassFixt
         audit.Count(a => a.Action == "IdentityChallenge").Should().Be(3);
         audit.Count(a => a.Action == "IdentityVerification").Should().BeGreaterThanOrEqualTo(9);
         audit.Where(a => a.Action.StartsWith("Identity", StringComparison.Ordinal)).Should().OnlyContain(a => a.Origin!.StartsWith("Integração") && !a.Changes.Contains("123456"));
+    }
+
+    /// <summary>
+    /// INT-04 (revisão de segurança): pedidos paralelos não furam o limite de 3 por cliente (contagem e gravação sob trava, no máximo 3 desafios e 3
+    /// e-mails); o limite de 20 por hora é do aplicativo, então reconectar não zera a conta; e o expurgo apaga o vencido ou encerrado há mais de 24 h.
+    /// </summary>
+    [Fact]
+    public async Task Codigo_de_identidade_limites_sob_concorrencia_por_aplicativo_e_expurgo()
+    {
+        var s = await SetupAsync();
+        var clientId = "teste-" + Guid.NewGuid().ToString("N")[..8];
+        var app = await AppAsync(s.OwnerId, AllScopes, clientId);
+        async Task<Guid> PersonAsync() => await Created(await s.Owner.PostAsJsonAsync("/api/v1/parties", new
+        {
+            kind = "PF", document = NewCpf(), legalName = "Maria da Silva", tradeName = (string?)null, roles = new[] { "Customer" },
+            email = "maria" + Guid.NewGuid().ToString("N")[..6] + "@gmail.com", phone = (string?)null,
+        }));
+        string ChallengeUrl(Guid customer) => $"{Api}/customers/{customer}/identity-challenges";
+
+        var person = await PersonAsync();
+        var responses = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => app.SendAsync(Post(ChallengeUrl(person), new { channel = "email" }))));
+        responses.Count(r => r.StatusCode == HttpStatusCode.Created).Should().Be(3);
+        responses.Count(r => r.StatusCode == HttpStatusCode.TooManyRequests).Should().Be(5);
+        (await fixture.QueryAsync(db => db.IdentityChallenges.CountAsync(c => c.PartyId == person))).Should().Be(3, "no máximo 3 desafios por cliente");
+        (await fixture.QueryAsync(db => db.EmailLogs.CountAsync(e => e.Template == "identity-code" && e.RelatedId == person))).Should().Be(3, "no máximo 3 e-mails");
+
+        // 20 por hora por aplicativo: os desafios de uma conexão anterior contam depois de reconectar.
+        var appId = await fixture.QueryAsync(db => db.ConnectedApps.Where(a => a.ClientId == clientId).Select(a => a.Id).SingleAsync());
+        var oldConnection = Guid.NewGuid();
+        await using (var scope = await fixture.ScopeAsync())
+        {
+            var parties = scope.ServiceProvider.GetRequiredService<BemAqui.Parties.Application.IPartiesDb>();
+            var pepper = scope.ServiceProvider.GetRequiredService<BemAqui.Parties.Application.IdentityCodePepper>();
+            for (var i = 0; i < BemAqui.Parties.Application.IdentityChallengeService.PerAppPerHour - 3; i++)
+            {
+                parties.IdentityChallenges.Add(BemAqui.Parties.Domain.IdentityChallenge.Create(person, BemAqui.Parties.Domain.IdentityChallengeChannel.Email, appId, oldConnection,
+                    "000000", pepper.Key, DateTimeOffset.UtcNow));
+            }
+
+            await parties.SaveChangesAsync();
+        }
+
+        var reconnected = await AppAsync(s.OwnerId, AllScopes, clientId);
+        var other = await PersonAsync();
+        var limited = await reconnected.SendAsync(Post(ChallengeUrl(other), new { channel = "email" }));
+        Code(await Json(limited, HttpStatusCode.TooManyRequests)).Should().Be("rate_limited", "o limite de 20 por hora é do aplicativo, não da conexão");
+
+        // Expurgo: vencido há mais de 24 h e conferido há mais de 24 h saem; o recente fica.
+        var ids = await fixture.QueryAsync(db => db.IdentityChallenges.Where(c => c.PartyId == person).OrderBy(c => c.CreatedAt).Select(c => c.Id).Take(3).ToListAsync());
+        var old = DateTimeOffset.UtcNow.AddHours(-25);
+        await fixture.QueryAsync(db => db.IdentityChallenges.Where(c => c.Id == ids[0]).ExecuteUpdateAsync(u => u.SetProperty(c => c.ExpiresAt, old)));
+        await fixture.QueryAsync(db => db.IdentityChallenges.Where(c => c.Id == ids[1])
+            .ExecuteUpdateAsync(u => u.SetProperty(c => c.Status, BemAqui.Parties.Domain.IdentityChallengeStatus.Verified).SetProperty(c => c.VerifiedAt, old)));
+        int deleted;
+        await using (var scope = await fixture.ScopeAsync())
+        {
+            deleted = await BemAqui.Parties.Application.IdentityChallengeService.PurgeAsync(scope.ServiceProvider.GetRequiredService<BemAqui.Parties.Application.IPartiesDb>(),
+                DateTimeOffset.UtcNow);
+        }
+
+        deleted.Should().BeGreaterThanOrEqualTo(2);
+        (await fixture.QueryAsync(db => db.IdentityChallenges.Where(c => ids.Contains(c.Id)).Select(c => c.Id).ToListAsync())).Should().Equal(ids[2]);
     }
 
     /// <summary>INT-04 CA 14: BemAqui-On-Behalf-Of entra na trilha como "· atendente {nome}", sanitizado, e não muda permissão.</summary>

@@ -88,7 +88,7 @@ Fases 4 a 8 (decisões do PO de 21/10/2026, revisão pré-Fases 4 a 8 e ADRs 002
 - **party_roles** (CAD-01a): party_id, role (Customer/Supplier/Installer/Carrier); único por terceiro e papel
 - **party_addresses** (CAD-01a): party_id, type (Billing/Delivery/Site), zip, street, number, complement, district, city, city_ibge, state, is_default (CAD-01a; único por terceiro e tipo)
 - **party_contacts** (CAD-01a): party_id, name, role, email, phone, receives_billing
-- **identity_challenges** (INT-04 CA 12 e 13): party_id, channel (Email/Phone), app_id, connection_id, salt e code_hash (HMAC-SHA256 do código de 6 dígitos; nunca o código nem o destino), status (Pending/Verified/Dead), attempts (até 5), created_at, expires_at (10 min), verified_at. Limites: 3 por cliente e 20 por conexão por hora
+- **identity_challenges** (INT-04 CA 12 e 13): party_id, channel (Email/Phone), app_id, connection_id, salt e code_hash (HMAC-SHA256 com o pepper do servidor sobre sal e código de 6 dígitos; nunca o código nem o destino), status (Pending/Verified/Dead), attempts (até 5), created_at, expires_at (10 min), verified_at. Limites: 3 por cliente e 20 por aplicativo por hora; apagado 24 h depois de vencer ou encerrar (job identity-challenges-purge)
 - **cnpj_lookups** (CAD-01b): document (único), payload (jsonb, sem o quadro societário), looked_up_at. Cache da consulta de CNPJ por tenant, apagado aos 30 dias por um job diário
 - **cnpj_lookups** (CAD-01b): document, payload (jsonb, sem QSA), looked_up_at; cache por tenant, expurgado aos 30 dias
 - As condições de pagamento pertencem ao Finance (`finance.payment_terms`, ADR 0016)
