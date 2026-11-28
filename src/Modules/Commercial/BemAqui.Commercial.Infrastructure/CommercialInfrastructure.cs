@@ -18,6 +18,7 @@ public static class CommercialInfrastructure
     public static IServiceCollection AddCommercialInfrastructure(this IServiceCollection services)
     {
         services.TryAddSingleton(TimeProvider.System);
+        services.TryAddScoped<QuotePricingSource>();
         services.TryAddScoped<QuoteService>();
         // PLN-05: simulação de prazo do orçamento pelo motor do Production (IProductionSchedule), sem gravar.
         services.TryAddScoped<QuoteScheduleSimulationService>();

@@ -112,12 +112,15 @@ public sealed partial class QuoteService
             {
                 QuoteId = target.Id, Sequence = next++, Kind = s.Kind, ItemId = s.ItemId, Description = s.Description, Quantity = s.Quantity, UnitCost = s.UnitCost, Pct = s.Pct,
                 UnitPrice = s.UnitPrice, PriceOverridden = s.PriceOverridden, RoutingTemplateId = s.RoutingTemplateId,
+                // PRC-03 CA 10: a cópia e a revisão levam as origens e as despesas.
+                PriceSource = s.PriceSource, CostOrigin = s.CostOrigin, CostSheetRevision = s.CostSheetRevision, TaxPct = s.TaxPct, CommissionPct = s.CommissionPct,
+                ExpensesPct = s.ExpensesPct,
             };
             db.QuoteItems.Add(item);
             db.QuoteItemCosts.AddRange(costs.Where(c => c.QuoteItemId == s.Id).Select(c => new QuoteItemCost
             {
                 QuoteItemId = item.Id, CostType = c.CostType, Description = c.Description, ItemId = c.ItemId, WorkCenterId = c.WorkCenterId, PositionId = c.PositionId, PartyId = c.PartyId,
-                Quantity = c.Quantity, UnitCost = c.UnitCost, Total = c.Total,
+                Quantity = c.Quantity, UnitCost = c.UnitCost, Total = c.Total, CostSource = c.CostSource,
             }));
             if (!keepPrices && !item.PriceOverridden && await SuggestAsync(target, item, item.Pct, ct) is { } error)
             {

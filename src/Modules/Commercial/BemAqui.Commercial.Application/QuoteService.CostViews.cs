@@ -40,15 +40,20 @@ public sealed partial class QuoteService
         var defaultPct = await commercialParameters.DefaultPricingPctAsync(ct);
         // CA 16 da COM-01b: cópia com custo-hora antigo pede "Atualizar custos".
         var stale = quote.CopiedFromQuoteId is not null && quote.Status == QuoteStatus.Draft && (await RefreshChangesAsync(quote, ct)).Changes.Count > 0;
+        // PRC-03: o sugerido com as despesas do item e, nas linhas com Precificação, o arredondamento da política.
+        var policyRounding = quoteItems.Any(i => i.PriceSource is not null) ? await pricingSource.RoundingAsync(ct) : PriceRounding.Cent;
         return new QuoteCostDetail(quote.Id, quote.PricingMode, defaultPct, quote.TotalCost, quote.TotalPrice, quote.MarginPct, quoteItems.Select(i =>
         {
             var effective = i.Pct ?? defaultPct;
             var shown = i.PriceOverridden ? QuotePricing.PctOf(i.UnitCost, i.UnitPrice, quote.PricingMode) ?? 0 : effective ?? 0;
-            return new QuoteItemCostView(i.Id, i.UnitCost, i.Pct, shown, effective is { } p ? QuotePricing.SuggestedPrice(i.UnitCost, quote.PricingMode, p) : null,
+            var rounding = i.PriceSource is null ? PriceRounding.Cent : policyRounding;
+            var variable = QuotePricing.Variable(i.TaxPct, i.CommissionPct, i.ExpensesPct);
+            return new QuoteItemCostView(i.Id, i.UnitCost, i.Pct, shown, effective is { } p ? QuotePricing.SuggestedPrice(i.UnitCost, quote.PricingMode, p, variable, rounding) : null,
                 lines.Where(l => l.QuoteItemId == i.Id).Select(l => new QuoteCostLineView(
                     l.Id, l.CostType, l.Description, l.ItemId, l.ItemId is { } s && stock.TryGetValue(s, out var si) ? si.Name : null, l.ItemId is { } u && stock.TryGetValue(u, out var ui) ? ui.UnitCode : null,
-                    l.WorkCenterId, l.PositionId, l.PositionId is { } r ? roles.GetValueOrDefault(r) : null, l.PartyId, l.Quantity, l.UnitCost, l.Total)).ToList());
-        }).ToList(), stale);
+                    l.WorkCenterId, l.PositionId, l.PositionId is { } r ? roles.GetValueOrDefault(r) : null, l.PartyId, l.Quantity, l.UnitCost, l.Total, l.CostSource)).ToList(),
+                i.TaxPct, i.CommissionPct, i.ExpensesPct, i.PriceSource, i.CostOrigin, i.CostSheetRevision, rounding);
+        }).ToList(), stale, ExpensesOf(quoteItems));
     }
 
     /// <summary>Linhas de mão de obra com custo-hora diferente do atual do cargo (CA 13), sem gravar.</summary>
@@ -114,7 +119,9 @@ public sealed partial class QuoteService
     {
         var quoteItems = await db.QuoteItems.AsNoTracking().Where(i => i.QuoteId == quote.Id).ToListAsync(ct);
         var ids = quoteItems.Select(i => i.Id).ToList();
-        var labor = await db.QuoteItemCosts.AsNoTracking().Where(c => ids.Contains(c.QuoteItemId) && c.CostType == CostType.Labor && c.PositionId != null).ToListAsync(ct);
+        // PRC-03 CA 7: o custo-hora fixado na ficha não muda.
+        var labor = await db.QuoteItemCosts.AsNoTracking()
+            .Where(c => ids.Contains(c.QuoteItemId) && c.CostType == CostType.Labor && c.PositionId != null && (c.CostSource == null || c.CostSource != FixedSource)).ToListAsync(ct);
         var names = (await positions.FindAsync(labor.Select(l => l.PositionId!.Value).Distinct().ToList(), ct)).ToDictionary(p => p.Id, p => p.Name);
         var changes = new List<CostRefreshLine>();
         foreach (var line in labor)
@@ -128,6 +135,7 @@ public sealed partial class QuoteService
             }
         }
 
+        changes.AddRange(await MaterialChangesAsync(quoteItems, ct));
         var delta = changes.GroupBy(c => c.ItemId).Sum(g => QuotePricing.Money(quoteItems.Single(i => i.Id == g.Key).Quantity * g.Sum(c => c.NewTotal - c.OldTotal)));
         return (changes, quote.TotalCost + delta);
     }

@@ -10,7 +10,8 @@ public sealed record QuoteSummary(Guid Id, string Number, int Revision, QuoteSta
 
 public sealed record QuotePage(IReadOnlyList<QuoteSummary> Items, int Page, int PageSize, int Total);
 
-public sealed record QuoteItemView(Guid Id, int Sequence, QuoteItemKind Kind, Guid? ItemId, string? ItemName, string Description, decimal Quantity, decimal UnitPrice, bool PriceOverridden, decimal Total, string? UnitCode = null);
+public sealed record QuoteItemView(Guid Id, int Sequence, QuoteItemKind Kind, Guid? ItemId, string? ItemName, string Description, decimal Quantity, decimal UnitPrice, bool PriceOverridden, decimal Total, string? UnitCode = null,
+    QuotePriceSource? PriceSource = null);
 
 public sealed record QuoteDetail(
     Guid Id, string Number, int Revision, QuoteStatus Status, Guid PartyId, string PartyName, Guid? ContactId, Guid? SiteAddressId, int? DeliveryDays, string? Notes,
@@ -23,11 +24,19 @@ public sealed record QuoteCostSummary(Guid Id, decimal TotalCost, decimal? Margi
 
 public sealed record QuoteCostLineView(
     Guid Id, CostType CostType, string? Description, Guid? ItemId, string? ItemName, string? UnitCode, Guid? WorkCenterId, Guid? PositionId, string? PositionName, Guid? PartyId,
-    decimal Quantity, decimal UnitCost, decimal Total);
+    decimal Quantity, decimal UnitCost, decimal Total, string? CostSource = null);
 
-public sealed record QuoteItemCostView(Guid ItemId, decimal UnitCost, decimal? Pct, decimal EffectivePct, decimal? SuggestedPrice, IReadOnlyList<QuoteCostLineView> Lines);
+/// <summary>
+/// Custo do item (com <c>quotes.view_cost</c>). PRC-03: despesas % (nulas = nenhuma), origem do preço e da composição (com a versão da ficha) e o
+/// arredondamento do sugerido (centavo nas linhas sem Precificação).
+/// </summary>
+public sealed record QuoteItemCostView(
+    Guid ItemId, decimal UnitCost, decimal? Pct, decimal EffectivePct, decimal? SuggestedPrice, IReadOnlyList<QuoteCostLineView> Lines, decimal? TaxPct = null,
+    decimal? CommissionPct = null, decimal? ExpensesPct = null, QuotePriceSource? PriceSource = null, QuoteCostOrigin? CostOrigin = null, int? CostSheetRevision = null,
+    PriceRounding Rounding = PriceRounding.Cent);
 
-public sealed record QuoteCostDetail(Guid QuoteId, QuotePricingMode PricingMode, decimal? DefaultPct, decimal TotalCost, decimal TotalPrice, decimal? MarginPct, IReadOnlyList<QuoteItemCostView> Items, bool StaleLaborCosts = false);
+public sealed record QuoteCostDetail(Guid QuoteId, QuotePricingMode PricingMode, decimal? DefaultPct, decimal TotalCost, decimal TotalPrice, decimal? MarginPct, IReadOnlyList<QuoteItemCostView> Items, bool StaleLaborCosts = false,
+    decimal TotalExpenses = 0m);
 
 // Entradas.
 
@@ -40,13 +49,18 @@ public sealed record QuoteItemInput(QuoteItemKind Kind, Guid? ItemId, string Des
 
 public sealed record QuoteCostLineInput(CostType CostType, string? Description, Guid? ItemId, Guid? WorkCenterId, Guid? PositionId, Guid? PartyId, decimal Quantity, decimal? UnitCost);
 
-/// <summary>Composição inteira do item (CA 8): substitui as linhas; <c>Pct</c> nulo usa o % padrão do tenant.</summary>
-public sealed record QuoteCostsInput(IReadOnlyList<QuoteCostLineInput> Lines, decimal? Pct, uint Version);
+/// <summary>
+/// Composição inteira do item (CA 8): substitui as linhas; <c>Pct</c> nulo usa o % padrão do tenant. PRC-03: despesas % do item; nulas mantêm as atuais
+/// (0 = nenhuma).
+/// </summary>
+public sealed record QuoteCostsInput(
+    IReadOnlyList<QuoteCostLineInput> Lines, decimal? Pct, uint Version, decimal? TaxPct = null, decimal? CommissionPct = null, decimal? ExpensesPct = null);
 
 public sealed record VersionInput(uint Version);
 
-/// <summary>Linha de mão de obra com custo-hora diferente do atual do cargo (CA 13).</summary>
-public sealed record CostRefreshLine(Guid ItemId, string ItemDescription, Guid LineId, string? PositionName, decimal Hours, decimal OldUnitCost, decimal NewUnitCost, decimal OldTotal, decimal NewTotal);
+/// <summary>Linha com custo diferente do atual (CA 13): mão de obra pelo custo-hora do cargo; PRC-03, material com custo vivo (<c>ItemName</c>).</summary>
+public sealed record CostRefreshLine(Guid ItemId, string ItemDescription, Guid LineId, string? PositionName, decimal Hours, decimal OldUnitCost, decimal NewUnitCost, decimal OldTotal, decimal NewTotal,
+    CostType CostType = CostType.Labor, string? ItemName = null);
 
 public sealed record CostRefreshPreview(IReadOnlyList<CostRefreshLine> Lines, decimal OldTotalCost, decimal NewTotalCost);
 

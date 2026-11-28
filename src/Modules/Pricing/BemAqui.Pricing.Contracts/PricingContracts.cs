@@ -34,3 +34,38 @@ public interface IPricingPolicy
 {
     Task<PricingPolicySnapshot?> CurrentAsync(CancellationToken cancellationToken = default);
 }
+
+/// <summary>
+/// Linha da ficha como o orçamento copia (PRC-03 CA 2 e 3): as escolhas da ficha e o custo unitário vivo do momento (nulo = "Sem custo").
+/// <c>Source</c>: a origem do custo (<c>AverageCost</c>, <c>LastPurchase</c>, <c>Manual</c>, <c>Sheet</c>, <c>HourlyCost</c>, <c>Fixed</c>, <c>Value</c>, <c>None</c>).
+/// </summary>
+public sealed record PricedCostLine(
+    CostType CostType, string? Description, Guid? ItemId, Guid? WorkCenterId, Guid? PositionId, Guid? PartyId, decimal Quantity, decimal? UnitCost, string Source);
+
+/// <summary>
+/// O que o orçamento copia do item (PRC-03): a revisão da ficha (nula = sem ficha), as linhas (a ficha gravada, ou "o próprio item" para revenda e itens
+/// de estoque sem ficha; vazia para serviço e acabado sem ficha), o custo de referência e o sugerido (nulos com linha sem custo) e os % efetivos
+/// (ficha → exceção da categoria → política), no modo e com o arredondamento da política.
+/// </summary>
+public sealed record ItemPricingSnapshot(
+    Guid ItemId, int? SheetRevision, IReadOnlyList<PricedCostLine> Lines, decimal? ReferenceCost, decimal? SuggestedPrice, PriceFormationMode Mode, decimal? Pct,
+    decimal TaxPct, decimal CommissionPct, decimal ExpensesPct, PriceRounding Rounding)
+{
+    public decimal VariablePct => TaxPct + CommissionPct + ExpensesPct;
+}
+
+/// <summary>Custo unitário vivo de um item usado como material (PRC-03 CA 7): a ficha dele, senão a base de custo efetiva; nulo = sem custo.</summary>
+public sealed record LiveUnitCost(Guid ItemId, decimal? UnitCost, string Source);
+
+/// <summary>
+/// Ficha e custo vivo do item para o orçamento (PRC-03, ADR 0006): o Commercial lê a Precificação só por aqui. Sem política configurada, nada
+/// (nulo e lista vazia): o orçamento da Fábrica segue como antes (CA 1).
+/// </summary>
+public interface IItemPricing
+{
+    /// <summary>A ficha a copiar; nulo sem política ou com o item inexistente/excluído.</summary>
+    Task<ItemPricingSnapshot?> ForItemAsync(Guid itemId, CancellationToken cancellationToken = default);
+
+    /// <summary>Custo vivo de cada item como material de uma linha (uma unidade); vazio sem política.</summary>
+    Task<IReadOnlyList<LiveUnitCost>> LiveUnitCostsAsync(IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken = default);
+}

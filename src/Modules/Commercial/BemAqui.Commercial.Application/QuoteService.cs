@@ -23,7 +23,8 @@ namespace BemAqui.Commercial.Application;
 public sealed partial class QuoteService(
     ICommercialDb db, IParties parties, IItems items, IHourlyCost hourlyCost, IPositions positions, IWorkCenters workCenters, ITenantParameters tenantParameters,
     ICommercialParameters commercialParameters, INumberSequence numbers, IPermissionChecker permissions, ICurrentUser currentUser, IPaymentTerms paymentTerms, IEventPublisher events,
-    IUserDirectory users, TimeProvider clock, BemAqui.BuildingBlocks.Tenancy.TenantContextHolder tenant, BemAqui.Pricing.Contracts.IPricingPolicy pricingPolicy, MilestoneStages milestoneStages)
+    IUserDirectory users, TimeProvider clock, BemAqui.BuildingBlocks.Tenancy.TenantContextHolder tenant, BemAqui.Pricing.Contracts.IPricingPolicy pricingPolicy, MilestoneStages milestoneStages,
+    QuotePricingSource pricingSource)
 {
     public const string DocType = "ORC";
 
@@ -79,7 +80,7 @@ public sealed partial class QuoteService(
             quote.Id, quote.Number, quote.Revision, quote.Status, quote.PartyId, party is null ? string.Empty : party.TradeName ?? party.LegalName, quote.ContactId, quote.SiteAddressId,
             quote.DeliveryDays, quote.Notes, quote.PricingMode,
             lines.Select(l => new QuoteItemView(l.Id, l.Sequence, l.Kind, l.ItemId, l.ItemId is { } i ? itemNames.GetValueOrDefault(i)?.Name : null, l.Description, l.Quantity, l.UnitPrice,
-                l.PriceOverridden, QuotePricing.Money(l.Quantity * l.UnitPrice), l.ItemId is { } u ? itemNames.GetValueOrDefault(u)?.UnitCode : null)).ToList(),
+                l.PriceOverridden, QuotePricing.Money(l.Quantity * l.UnitPrice), l.ItemId is { } u ? itemNames.GetValueOrDefault(u)?.UnitCode : null, l.PriceSource)).ToList(),
             quote.TotalPrice, quote.SentAt, quote.CreatedAt, quote.ValidUntil, quote.LostReason, quote.LostDetail,
             quote.IsCurrent, quote.ParentQuoteId,
             quote.CopiedFromQuoteId is { } from ? await db.Quotes.IgnoreQueryFilters().Where(x => x.Id == from).Select(x => x.Number).FirstOrDefaultAsync(ct) : null, quote.Version,

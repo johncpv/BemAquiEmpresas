@@ -31,6 +31,23 @@ public enum QuotePricingMode
     Margin,
 }
 
+/// <summary>Origem do preço da linha (PRC-03 CA 5): tabela, sugerido pelo motor ou digitado à mão. Nula = linha sem Precificação (como antes).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<QuotePriceSource>))]
+public enum QuotePriceSource
+{
+    PriceList,
+    Suggested,
+    Manual,
+}
+
+/// <summary>Origem da composição copiada (PRC-03 CA 2 e 3): a ficha do item ou o custo do próprio item (sem ficha).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<QuoteCostOrigin>))]
+public enum QuoteCostOrigin
+{
+    CostSheet,
+    OwnItem,
+}
+
 [JsonConverter(typeof(JsonStringEnumConverter<QuoteItemKind>))]
 public enum QuoteItemKind
 {
@@ -145,6 +162,24 @@ public sealed class QuoteItem : Entity, IAuditable
 
     public bool PriceOverridden { get; set; }
 
+    /// <summary>Origem do preço (PRC-03); nula sem Precificação. Da tabela também grava <see cref="PriceOverridden"/> (não acompanha o custo).</summary>
+    public QuotePriceSource? PriceSource { get; set; }
+
+    /// <summary>Composição copiada da ficha (com <see cref="CostSheetRevision"/>) ou do próprio item; nula = montada no orçamento.</summary>
+    public QuoteCostOrigin? CostOrigin { get; set; }
+
+    public int? CostSheetRevision { get; set; }
+
+    /// <summary>Despesas "por dentro" do preço (PRC-03 CA 4), em pontos; nulas = nenhuma. Na aprovação viram orçado (impostos → Tax, demais → Other).</summary>
+    [ProtectedSecret]
+    public decimal? TaxPct { get; set; }
+
+    [ProtectedSecret]
+    public decimal? CommissionPct { get; set; }
+
+    [ProtectedSecret]
+    public decimal? ExpensesPct { get; set; }
+
     /// <summary>Roteiro de fabricação do item (PRD-01 CA 22): só a coluna nesta fase, sem tela; o item do projeto herda.</summary>
     public Guid? RoutingTemplateId { get; set; }
 }
@@ -175,6 +210,12 @@ public sealed class QuoteItemCost : Entity, IAuditable
     public decimal UnitCost { get; set; }
 
     public decimal Total { get; set; }
+
+    /// <summary>
+    /// Origem do custo copiado da ficha (PRC-03): <c>AverageCost</c>, <c>LastPurchase</c>, <c>Sheet</c>, <c>HourlyCost</c>, <c>Fixed</c>, <c>Value</c>, <c>Manual</c>
+    /// ou <c>None</c>; nula = digitada no orçamento. "Atualizar custos" só muda o material com origem viva e nunca o custo fixado.
+    /// </summary>
+    public string? CostSource { get; set; }
 }
 
 /// <summary>Parâmetro do Commercial (<c>commercial.parameters</c>, ADR 0016 adendo M6); vazio = não definido.</summary>

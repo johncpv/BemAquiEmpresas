@@ -36,6 +36,11 @@ public sealed partial class QuoteService
         var item = new QuoteItem { QuoteId = quote.Id, Sequence = sequence };
         Apply(item, input with { Kind = check.Kind });
         db.QuoteItems.Add(item);
+        if (await CopySheetAsync(quote, item, input.ResetPrice ? null : input.UnitPrice, cancellationToken) is { } copyError)
+        {
+            return copyError;
+        }
+
         await RecalculateAsync(quote, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         return await DetailAsync(quote, cancellationToken);
@@ -160,7 +165,14 @@ public sealed partial class QuoteService
         item.Quantity = Math.Round(input.Quantity, 4, MidpointRounding.AwayFromZero);
         if (input.UnitPrice is { } price && !input.ResetPrice)
         {
-            item.UnitPrice = QuotePricing.Money(price);
+            var money = QuotePricing.Money(price);
+            // PRC-03 CA 6: salvar sem mudar o preço não troca a origem (o preço da tabela continua "Da tabela").
+            if (item.PriceSource is not null && !(item.PriceOverridden && item.UnitPrice == money))
+            {
+                item.PriceSource = QuotePriceSource.Manual;
+            }
+
+            item.UnitPrice = money;
             item.PriceOverridden = true;
         }
         else if (input.ResetPrice)
@@ -179,13 +191,21 @@ public sealed partial class QuoteService
             return item.UnitCost > 0 && !item.PriceOverridden ? Invalid("pct", "Defina o % que a empresa costuma aplicar.") : null;
         }
 
-        if (QuotePricing.SuggestedPrice(item.UnitCost, quote.PricingMode, effective.Value) is not { } price)
+        // PRC-03: despesas "por dentro" e arredondamento da política só nas linhas com Precificação; sem elas, a fórmula de antes.
+        var variable = QuotePricing.Variable(item.TaxPct, item.CommissionPct, item.ExpensesPct);
+        var rounding = item.PriceSource is null ? PriceRounding.Cent : await pricingSource.RoundingAsync(ct);
+        if (QuotePricing.SuggestedPrice(item.UnitCost, quote.PricingMode, effective.Value, variable, rounding) is not { } price)
         {
-            return Invalid("pct", "A margem precisa ser menor que 100%.");
+            return Invalid("pct", variable > 0 ? "A margem mais as despesas precisa ficar abaixo de 100%." : "A margem precisa ser menor que 100%.");
         }
 
         item.UnitPrice = price;
         item.PriceOverridden = false;
+        if (item.PriceSource is not null)
+        {
+            item.PriceSource = QuotePriceSource.Suggested;
+        }
+
         return null;
     }
 }
