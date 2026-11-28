@@ -3,14 +3,14 @@
 | Campo | Valor |
 |---|---|
 | ID | ATD-05b |
-| Título | O negócio (`Deal`) ligado ao pedido anda sozinho no funil conforme os avisos (criado, pago, entregue, cancelado), sem nunca voltar de etapa por aviso atrasado, com valor e ganho/perda; e o editor de automações ganha o gatilho `erp_event`, cujos envios respeitam o canal da conversa, o "cliente falou nas últimas 24 h", o consentimento e a supressão da ATD-05a |
+| Título | O negócio (`Deal`) ligado ao pedido anda sozinho no funil conforme os avisos (criado, pago, entregue, cancelado), sem nunca voltar de etapa por aviso atrasado, com valor e ganho/perda; e o editor de automações ganha o gatilho `erp_event`, cujos envios respeitam o canal da conversa, o "cliente falou nas últimas 24 h", o consentimento da ATD-05a e a porta única de opt-out da [ATD-07](ATD-07-opt-out-e-bloqueios-unificados-no-conecta.md) |
 | Tamanho | P |
 | Status | Draft (27/11/2026) |
 | Requisitos | [ADR 0052](../adr/0052-integracoes-conecta-e-marketplaces.md) · [INT-02](INT-02-webhooks-de-saida.md) · [Plano](../integracoes/00-plano-integracoes.md) §3.3 ("Atualizar a etapa do negócio") |
-| Dependências | ATD-01, ATD-03a (`ErpOrderLink.DealId`, reconciliação), ATD-05a (consentimento e supressão); **VND-02b** para `picked|invoiced|shipped|delivered` |
+| Dependências | ATD-01, ATD-03a (`ErpOrderLink.DealId`, reconciliação), ATD-05a (consentimento), **ATD-07** (porta única e supressão); **VND-02b** para `picked|invoiced|shipped|delivered` |
 | Bloqueia | — |
 | Repositórios | **Conecta** (`bemaqui-atende-api`, `bemaqui-atende-web`). ERP: nenhuma mudança |
-| Ordem | Depois da ATD-05a |
+| Ordem | Depois da ATD-05a e da ATD-07 |
 
 ## User story
 Como **gestor comercial**, quero **ver no funil do Conecta em que pé cada venda está, sem ninguém arrastar cartão**, para **saber o que está pago, o que falta cobrar e o que se perdeu**.
@@ -23,7 +23,7 @@ Como **gestor comercial**, quero **ver no funil do Conecta em que pé cada venda
 2. **Dado** um aviso atrasado ou repetido (ou a reconciliação da ATD-03a), **quando** iria mover o negócio, **então** o Conecta relê o pedido e só avança: nunca volta de etapa pela ordem do funil; idempotente por **(pedido, situação)**.
 3. **Dado** um pedido feito no BemAqui Empresas para um cliente identificado, **quando** chega `sales_order.created`, **então** a opção "Criar negócio para pedidos feitos fora do Conecta" (padrão desligada) cria o negócio na etapa configurada.
 4. **Dado** o editor de automações (`AutomationEditorView.vue`), **quando** o `admin` cria uma automação, **então** há o gatilho **"Evento do BemAqui Empresas"** (`erp_event`) com o filtro do tipo de aviso (rótulos humanos: "Pagamento confirmado", "Pedido enviado"…); o contexto leva contato, conversa, negócio, tipo e número do pedido (sem dado pessoal).
-5. **[Segurança]** **Dado** um nó de envio numa automação `erp_event`, **quando** executa, **então** manda pelo canal da conversa do pedido (nunca pelo canal mais recente da conta), só canal oficial, respeitando "o cliente falou nas últimas 24 h" (texto) ou a mensagem pronta, o consentimento e a supressão **da categoria (a), avisos do pedido** (ATD-05a CA 13: a automação `erp_event` é sempre (a); a categoria vem do gatilho e não é escolhida na automação), e a chave (pedido, situação, telefone, automação); o nó `send_message_to_contact` de hoje não é oferecido para esse gatilho.
+5. **[Segurança]** **Dado** um nó de envio numa automação `erp_event`, **quando** executa, **então** manda pelo canal da conversa do pedido (nunca pelo canal mais recente da conta), só canal oficial, respeitando "o cliente falou nas últimas 24 h" (texto) ou a mensagem pronta, o consentimento (ATD-05a) e a **porta única `IAutomatedSendGuard` na categoria `transactional`, avisos do pedido** (ATD-07 CA 4: a automação `erp_event` é sempre `transactional`; a categoria vem do gatilho e não é escolhida na automação; a mensagem SAIR nunca dispara automação, ATD-07 CA 4 e 9), e a chave (pedido, situação, telefone, automação); o nó `send_message_to_contact` de hoje não é oferecido para esse gatilho.
 6. **Dado** um movimento feito por evento, **quando** o atendente abre o negócio, **então** o histórico diz "Movido para Pago: pagamento confirmado no BemAqui Empresas em dd/mm hh:mm".
 
 ## O que muda (Conecta)
@@ -46,10 +46,11 @@ Como **gestor comercial**, quero **ver no funil do Conecta em que pé cada venda
 - Avisos ao cliente (ATD-05a); funil para orçamento e projeto.
 
 ## Pontos em aberto
-Nada pendente.
+Nada pendente. O PO decidiu em 28/11/2026 (2ª rodada) a pergunta ao Thiago sobre a automação por palavra-chave: ela continua livre dentro das 24 h, e só a mensagem SAIR/PARAR/CANCELAR/STOP não a dispara.
 
 ## Change Log
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
 | 27/11/2026 | 0.1 | Separada da ATD-05 nas revisões de 27/11/2026 (arquitetura, segurança, UX; decisões do PO): funil e gatilho sem voltar etapa, idempotentes por (pedido, situação), envios com as regras da ATD-05a. | Claude (planejamento) |
 | 28/11/2026 | 0.2 | Decisão do PO de 28/11/2026: SAIR por categoria; VOLTAR geral; unificar com o opt-out existente do Conecta. O mantenedor (Thiago) revisa. Automação `erp_event` é categoria (a); os envios passam pela porta única da ATD-05a. | Claude (planejamento) |
+| 28/11/2026 | 0.3 | Decisões do PO de 28/11/2026 (2ª rodada): janela configurável por tela; registro único de supressão com IsBlocked espelhado; telas de opt-out no Conecta; Conecta funciona sem o ERP. Envios da automação `erp_event` passam pela porta única da ATD-07. | Claude (planejamento) |
