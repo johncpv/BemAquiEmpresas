@@ -16,6 +16,7 @@ Ver e ajustar um produto: dados, variações (grade), códigos de barras, preço
 - **Preço**: **Alterar preço** só aparece para quem tem essa permissão. No produto pai, marque **Aplicar a todas as variações** para usar o mesmo preço em toda a grade. O histórico mostra o preço anterior, o novo, a versão da tabela, quem mudou e quando.
 - **Foto**: clique em **Enviar foto** (PNG, JPG ou WEBP até 5 MB). As variações usam a foto do pai.
 - **Custo e margem**: para quem tem "Ver custo e margem", o painel mostra o custo médio do item, a margem e o markup. Se a categoria tem margem padrão, aparece o preço sugerido, com **Usar este preço**.
+- **Custo e preço**: com a política de preço configurada, quem pode ver a Precificação vê a ficha de custo do item ligado ao produto (a mesma da aba "Custo e preço" do item): linhas de custo, custo de referência, preço sugerido, mínimo e margem.
 - Para tirar de venda, **Desative**. Produto já vendido não é excluído.
 
 ## Perguntas frequentes

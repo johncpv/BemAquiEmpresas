@@ -17962,6 +17962,213 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.ToTable("sync_divergences", "pos");
                 });
 
+            modelBuilder.Entity("BemAqui.Pricing.Domain.CostSheet", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal?>("CommissionPct")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("numeric(9,4)")
+                        .HasColumnName("commission_pct");
+
+                    b.Property<string>("CostBasis")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("cost_basis");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<decimal?>("ExpensesPct")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("numeric(9,4)")
+                        .HasColumnName("expenses_pct");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("item_id");
+
+                    b.Property<decimal?>("MinMarginPct")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("numeric(9,4)")
+                        .HasColumnName("min_margin_pct");
+
+                    b.Property<decimal?>("MinPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("min_price");
+
+                    b.Property<decimal?>("Pct")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("numeric(9,4)")
+                        .HasColumnName("pct");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("integer")
+                        .HasColumnName("revision");
+
+                    b.Property<decimal?>("TaxPct")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("numeric(9,4)")
+                        .HasColumnName("tax_pct");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_cost_sheets");
+
+                    b.HasIndex("ItemId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_cost_sheets_item_id");
+
+                    b.ToTable("cost_sheets", "pricing", t =>
+                        {
+                            t.HasCheckConstraint("ck_cost_sheets_min_price", "min_price IS NULL OR min_price >= 0");
+
+                            t.HasCheckConstraint("ck_cost_sheets_percents", "(pct IS NULL OR pct BETWEEN 0 AND 1000) AND (tax_pct IS NULL OR tax_pct BETWEEN 0 AND 99.9999) AND (commission_pct IS NULL OR commission_pct BETWEEN 0 AND 99.9999) AND (expenses_pct IS NULL OR expenses_pct BETWEEN 0 AND 99.9999) AND (min_margin_pct IS NULL OR min_margin_pct BETWEEN 0 AND 99.9999)");
+
+                            t.HasCheckConstraint("ck_cost_sheets_revision", "revision > 0");
+                        });
+                });
+
+            modelBuilder.Entity("BemAqui.Pricing.Domain.CostSheetLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CostSheetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cost_sheet_id");
+
+                    b.Property<string>("CostType")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("cost_type");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("description");
+
+                    b.Property<Guid?>("ItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("item_id");
+
+                    b.Property<Guid?>("PartyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("party_id");
+
+                    b.Property<Guid?>("PositionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("position_id");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("quantity");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("integer")
+                        .HasColumnName("sequence");
+
+                    b.Property<decimal?>("UnitCost")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("unit_cost");
+
+                    b.Property<DateTimeOffset?>("UnitCostFixedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("unit_cost_fixed_at");
+
+                    b.Property<Guid?>("WorkCenterId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("work_center_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_cost_sheet_lines");
+
+                    b.HasIndex("ItemId")
+                        .HasDatabaseName("ix_cost_sheet_lines_item_id");
+
+                    b.HasIndex("CostSheetId", "Sequence")
+                        .HasDatabaseName("ix_cost_sheet_lines_sheet_sequence");
+
+                    b.ToTable("cost_sheet_lines", "pricing", t =>
+                        {
+                            t.HasCheckConstraint("ck_cost_sheet_lines_quantity", "quantity > 0");
+
+                            t.HasCheckConstraint("ck_cost_sheet_lines_unit_cost", "unit_cost IS NULL OR unit_cost >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("BemAqui.Pricing.Domain.ItemPrice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CalculatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("calculated_at");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("item_id");
+
+                    b.Property<decimal?>("MarginPct")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("numeric(9,4)")
+                        .HasColumnName("margin_pct");
+
+                    b.Property<decimal?>("MinimumPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("minimum_price");
+
+                    b.Property<decimal?>("ReferenceCost")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("reference_cost");
+
+                    b.Property<int>("SheetRevision")
+                        .HasColumnType("integer")
+                        .HasColumnName("sheet_revision");
+
+                    b.Property<decimal?>("SuggestedPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("suggested_price");
+
+                    b.HasKey("Id")
+                        .HasName("pk_item_prices");
+
+                    b.HasIndex("ItemId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_item_prices_item_id");
+
+                    b.ToTable("item_prices", "pricing");
+                });
+
             modelBuilder.Entity("BemAqui.Pricing.Domain.PricingCategoryRule", b =>
                 {
                     b.Property<Guid>("Id")
@@ -24128,6 +24335,16 @@ namespace BemAqui.Host.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_registers_stores_store_id");
+                });
+
+            modelBuilder.Entity("BemAqui.Pricing.Domain.CostSheetLine", b =>
+                {
+                    b.HasOne("BemAqui.Pricing.Domain.CostSheet", null)
+                        .WithMany()
+                        .HasForeignKey("CostSheetId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_cost_sheet_lines_cost_sheets_cost_sheet_id");
                 });
 
             modelBuilder.Entity("BemAqui.Production.Domain.CalendarExceptionDay", b =>

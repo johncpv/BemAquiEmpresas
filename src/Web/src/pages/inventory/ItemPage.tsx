@@ -18,6 +18,8 @@ import { Can } from '@/pages/ModuleGate'
 import { useCan } from '@/pages/use-can'
 import { LastPurchase } from '@/pages/purchasing/receipts/LastPurchase'
 import { ItemStageTemplate } from '@/pages/projects/templates/ItemStageTemplate'
+import { ItemCostSheet } from '@/pages/pricing/ItemCostSheet'
+import { usePricingState } from '@/pages/pricing/pricing'
 import { PageHeading } from '@/shell/PageHeading'
 import { TYPE_LABELS } from './item-labels'
 import { ItemConversions } from './ItemConversions'
@@ -39,6 +41,7 @@ export function ItemPage() {
   const client = useQueryClient()
   const query = useGetItem(id)
   const canEdit = useCan('inventory.edit')
+  const pricing = usePricingState()
   const [steps, setSteps] = useState(search.novo === '1')
   const [, setTab] = useUrlTab('dados')
   const [addingConversion, setAddingConversion] = useState(false)
@@ -111,6 +114,8 @@ export function ItemPage() {
         { id: 'lotes', label: 'Lotes', content: <ItemLots itemId={item.id} tracksLot={item.tracksLot} /> },
         // PRD-06a2 CA 11: séries do produto acabado (série, OS, projeto, situação e local); EST-04: "Rastrear" abre a origem.
         { id: 'series', label: 'Séries', content: <ItemSerials itemId={item.id} tracksSerial={item.tracksSerial} /> },
+        // PRC-02: ficha de custo, só com a política configurada e pricing.view (a Konebras sem política não vê a aba).
+        ...(pricing.configured && pricing.canView ? [{ id: 'custo-preco', label: 'Custo e preço', content: <ItemCostSheet itemId={item.id} /> }] : []),
         { id: 'historico', label: 'Histórico de alterações', content: <RecordHistory entity="Item" id={item.id} /> },
       ]} />
     </>

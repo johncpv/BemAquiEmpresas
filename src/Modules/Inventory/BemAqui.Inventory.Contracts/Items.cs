@@ -85,4 +85,10 @@ public sealed record ItemCategoryOption(Guid Id, string Name, Guid? ParentId, bo
 public interface IItemCategories
 {
     Task<IReadOnlyList<ItemCategoryOption>> ListAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Categoria do Estoque de cada item (PRC-02: a exceção de preço da categoria vale para a ficha do item), inclusive inativos e excluídos; item
+    /// sem categoria vem com nulo e item que não existe fica fora do dicionário.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, Guid?>> CategoryOfAsync(IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken = default);
 }

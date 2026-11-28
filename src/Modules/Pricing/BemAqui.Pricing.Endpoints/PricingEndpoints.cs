@@ -40,6 +40,26 @@ internal static class PricingEndpoints
         root.MapDelete("/category-rules/{categoryId:guid}", async (Guid categoryId, PricingCategoryRuleService service, CancellationToken ct) =>
                 (await service.RemoveAsync(categoryId, ct)).ToHttpResult())
             .RequirePermission("pricing.edit").WithName("RemovePricingCategoryRule");
+
+        // PRC-02: ficha de custo do item (ler e prévia com pricing.view, que já é "ver custo"; gravar com pricing.edit).
+        root.MapGet("/items/{itemId:guid}/cost-sheet", async (Guid itemId, CostSheetService service, CancellationToken ct) => (await service.GetAsync(itemId, ct)).ToHttpResult())
+            .RequirePermission("pricing.view").WithName("GetItemCostSheet").Produces<CostSheetView>();
+        root.MapPut("/items/{itemId:guid}/cost-sheet", async (Guid itemId, CostSheetInput input, CostSheetService service, CancellationToken ct) =>
+                (await service.SaveAsync(itemId, input, ct)).ToHttpResult())
+            .RequirePermission("pricing.edit").WithName("SaveItemCostSheet").Produces<CostSheetView>();
+        root.MapPost("/items/{itemId:guid}/cost-sheet/preview", async (Guid itemId, CostSheetInput input, CostSheetService service, CancellationToken ct) =>
+                (await service.PreviewAsync(itemId, input, ct)).ToHttpResult())
+            .RequirePermission("pricing.view").WithName("PreviewItemCostSheet").Produces<CostSheetView>();
+
+        var options = root.MapGroup("/options");
+        options.MapGet("/items", async (string? q, PricingLookups service, CancellationToken ct) => Results.Ok(await service.ItemsAsync(q, ct)))
+            .RequirePermission("pricing.view").WithName("ListPricingItems").Produces<IReadOnlyList<PricingItemOption>>();
+        options.MapGet("/positions", async (PricingLookups service, CancellationToken ct) => Results.Ok(await service.PositionsAsync(ct)))
+            .RequirePermission("pricing.view").WithName("ListPricingPositions").Produces<IReadOnlyList<PricingPositionOption>>();
+        options.MapGet("/work-centers", async (PricingLookups service, CancellationToken ct) => Results.Ok(await service.WorkCentersAsync(ct)))
+            .RequirePermission("pricing.view").WithName("ListPricingWorkCenters").Produces<IReadOnlyList<PricingWorkCenterOption>>();
+        options.MapGet("/installers", async (string? q, PricingLookups service, CancellationToken ct) => Results.Ok(await service.InstallersAsync(q, ct)))
+            .RequirePermission("pricing.view").WithName("ListPricingInstallers").Produces<IReadOnlyList<PricingPartyOption>>();
         return api;
     }
 }

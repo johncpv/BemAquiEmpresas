@@ -22,6 +22,8 @@ import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
 import { DICAS, PRODUCTS } from './catalog'
 import { CostPanel } from './CostPanel'
+import { ItemCostSheet } from '@/pages/pricing/ItemCostSheet'
+import { usePricingState } from '@/pages/pricing/pricing'
 import { BarcodesSection, PriceSection, VariantsSection } from './ProductSections'
 
 /**
@@ -38,6 +40,7 @@ export function ProductPage() {
   const [priceOpen, setPriceOpen] = useState(false)
   const [suggested, setSuggested] = useState<number | null>(null)
   const canPrice = useCan('catalog.edit_price')
+  const pricing = usePricingState()
 
   if (query.isPending) return <div className="space-y-3"><Skeleton className="h-10 w-2/3" /><Skeleton className="h-64" /></div>
   if (query.isError || !query.data) {
@@ -72,6 +75,13 @@ export function ProductPage() {
           <VariantsSection product={product} onChange={refresh} canPrice={canPrice} />
           <BarcodesSection product={product} onChange={reload} />
           <PriceSection product={product} onChange={refresh} open={priceOpen} onOpenChange={setPriceOpen} initial={suggested} />
+          {/* PRC-02: a ficha de custo é do item (decisão do PO); o produto mostra a do item ligado. */}
+          {pricing.configured && pricing.canView ? (
+            <section id="custo-e-preco" aria-labelledby="custo-e-preco-titulo" className="space-y-2">
+              <h2 id="custo-e-preco-titulo" className="text-base font-semibold">Custo e preço</h2>
+              <ItemCostSheet itemId={product.itemId} />
+            </section>
+          ) : null}
           <div className="flex flex-wrap gap-2">
             <Can perm="catalog.edit">
               {product.isActive ? (
