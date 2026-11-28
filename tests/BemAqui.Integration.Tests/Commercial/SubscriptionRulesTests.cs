@@ -14,7 +14,7 @@ public class SubscriptionRulesTests
     private static readonly string[] Execution = ["B", "D"];
 
     /// <summary>O ICU formata R$ com espaço sem quebra.</summary>
-    private static string N(string text) => text.Replace('00A0', ' ');
+    private static string N(string text) => text.Replace((char)0xA0, ' ');
 
     private static SubscriptionTerms Terms(decimal monthly = 450m) => SubscriptionTerms.Defaults(monthly, 10);
 

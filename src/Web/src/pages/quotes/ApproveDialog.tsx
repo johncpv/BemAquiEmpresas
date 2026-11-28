@@ -49,17 +49,24 @@ export function ApproveDialog({ quote, open, onOpenChange, onApproved }: { quote
       ]
     : [{ ok: false, text: preview.isError ? 'Não foi possível carregar as pré-condições. Feche e abra de novo.' : 'Conferindo as pré-condições…' }]
   const promised = p?.deliveryDays && signedAt ? addDays(signedAt, p.deliveryDays) : null
+  // REC-01a CA 6: só com planos de assinatura, nasce o contrato com as assinaturas e nenhum projeto.
+  const plansOnly = p ? !p.createsProject : false
 
   return (
-    <ConfirmDialog size="lg" open={isOpen} onOpenChange={setOpen} verb="Aprovar e gerar contrato" done="Aprovado: contrato e projeto criados. Gerando as parcelas…"
+    <ConfirmDialog size="lg" open={isOpen} onOpenChange={setOpen} verb="Aprovar e gerar contrato" done={plansOnly ? 'Aprovado: contrato e assinatura criados.' : 'Aprovado: contrato e projeto criados. Gerando as parcelas…'}
       title={`Aprovar ${quote.number}${quote.revision > 0 ? ` rev. ${quote.revision}` : ''} e gerar o contrato?`}
-      description="O orçamento vira contrato congelado e nasce o projeto com os itens e o orçado por natureza. O financeiro gera as parcelas a receber pelos marcos."
+      description={plansOnly ? 'O orçamento vira contrato congelado com a assinatura de cada plano. Sem projeto e sem marcos.' : 'O orçamento vira contrato congelado e nasce o projeto com os itens e o orçado por natureza. O financeiro gera as parcelas a receber pelos marcos.'}
       preconditions={preconditions}
       onOpen={() => { setSignedAt(today()); setAccount(''); setOnboarding({ enabled: false, milestones: {} }) }}
       impact={p ? (
         <div aria-live="polite" className="space-y-1 text-sm">
-          <p>Contrato de <Money value={p.totalValue} className="font-semibold" /> · projeto "{p.projectName}" com {p.items} {p.items === 1 ? 'item' : 'itens'}</p>
-          <p>Data prometida: {promised ? formatDate(promised) : 'sem prazo de entrega no orçamento'}</p>
+          {plansOnly ? <p>Contrato sem projeto</p> : (
+            <>
+              <p>Contrato de <Money value={p.totalValue} className="font-semibold" /> · projeto "{p.projectName}" com {p.items} {p.items === 1 ? 'item' : 'itens'}</p>
+              <p>Data prometida: {promised ? formatDate(promised) : 'sem prazo de entrega no orçamento'}</p>
+            </>
+          )}
+          {(p.subscriptions ?? []).map((s) => <p key={s.planName}>Assinatura "{s.planName}": {s.summary}</p>)}
           <ul className="list-disc pl-5">
             {p.milestones.map((m) => <li key={m.description + m.when}>{m.description}: {pct(m.percent)}% · <Money value={m.amount} /> {m.when}</li>)}
           </ul>

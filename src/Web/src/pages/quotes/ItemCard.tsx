@@ -8,6 +8,7 @@ import { Money } from '@/components/ui/money'
 import { Tag } from '@/components/ui/tag'
 import { Dica } from '@/help/Dica'
 import { CostEditor } from './CostEditor'
+import { SubscriptionTermsBlock } from './SubscriptionTermsBlock'
 import { ITEM_KINDS, pctLabel, priceSourceLabel, QUOTE_DICAS } from './quotes'
 
 interface Props { quote: QuoteDetail; item: QuoteItemView; costs?: QuoteCostDetail; editable: boolean; refresh: () => Promise<void> }
@@ -35,10 +36,10 @@ export function ItemCard({ quote, item, costs, editable, refresh }: Props) {
   return (
     <li className="space-y-2 rounded-md border border-border bg-card p-3">
       <div className="grid gap-2 sm:grid-cols-[3rem_minmax(0,2fr)_7rem_9rem_8rem_auto] sm:items-end">
-        <span className="text-xs text-muted-foreground">#{item.sequence} {ITEM_KINDS.find((k) => k.value === item.kind)?.label}</span>
+        <span className="text-xs text-muted-foreground">#{item.sequence} {item.isSubscription ? <Tag>Assinatura</Tag> : ITEM_KINDS.find((k) => k.value === item.kind)?.label}</span>
         <label className="space-y-1 text-xs font-medium">Descrição<input value={description} disabled={!editable} maxLength={300} onChange={(e) => setDescription(e.target.value)} className={inputClass} /></label>
-        <label className="space-y-1 text-xs font-medium">Quantidade{item.unitCode ? ` (${item.unitCode})` : ''}<QuantityInput value={quantity} disabled={!editable} onChange={setQuantity} /></label>
-        <label className="space-y-1 text-xs font-medium">Preço unitário<MoneyInput value={price} disabled={!editable} onChange={setPrice} /></label>
+        <label className="space-y-1 text-xs font-medium">Quantidade{item.unitCode ? ` (${item.unitCode})` : ''}<QuantityInput value={quantity} disabled={!editable || !!item.isSubscription} onChange={setQuantity} /></label>
+        <label className="space-y-1 text-xs font-medium">{item.isSubscription ? 'Mensalidade' : 'Preço unitário'}<MoneyInput value={price} disabled={!editable} onChange={setPrice} /></label>
         <span className="text-right text-sm">Total <Money value={item.total} className="font-semibold" /></span>
         {editable ? (
           <span className="flex flex-wrap justify-end gap-1">
@@ -57,6 +58,8 @@ export function ItemCard({ quote, item, costs, editable, refresh }: Props) {
         {cost ? <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="font-semibold text-primary hover:underline">{open ? 'Fechar composição' : 'Composição de custo'}</button> : null}
       </div>
       {error ? <p role="alert" className="text-xs text-crit-ink">{error}</p> : null}
+      {/* REC-01a CA 2: o plano abre as condições da assinatura já preenchidas. */}
+      {item.isSubscription ? <SubscriptionTermsBlock quoteId={quote.id} itemId={item.id} version={quote.version} editable={editable} refresh={refresh} /> : null}
       {open && cost && costs ? <CostEditor quoteId={quote.id} itemId={item.id} cost={cost} mode={costs.pricingMode} defaultPct={costs.defaultPct ?? null} version={quote.version} editable={editable} onSaved={refresh} /> : null}
     </li>
   )

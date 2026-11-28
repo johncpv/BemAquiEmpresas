@@ -26,4 +26,6 @@ public sealed record ApprovalCostView(decimal? MarginPct, IReadOnlyList<Approval
 public sealed record ApproveInput(DateOnly SignedAt, Guid RevenueAccountId, uint Version, bool IsOnboarding = false, IReadOnlyList<OnboardingMilestoneInput>? Milestones = null);
 
 /// <summary>REC-01a CA 6: orçamento só com planos de assinatura gera contrato sem projeto (projeto nulo) e as assinaturas.</summary>
-public sealed record ApprovalResult(Guid ContractId, string ContractNumber, Guid? ProjectId, string? ProjectNumber, int Subscriptions = 0);
+/// <c>BillingEmailMissing</c>: com assinatura, o cliente não tem contato de cobrança com e-mail (o próximo passo leva ao cadastro).
+public sealed record ApprovalResult(Guid ContractId, string ContractNumber, Guid? ProjectId, string? ProjectNumber, int Subscriptions = 0, Guid? PartyId = null,
+    bool BillingEmailMissing = false);
