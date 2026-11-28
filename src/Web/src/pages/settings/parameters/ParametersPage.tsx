@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { useSearch } from '@tanstack/react-router'
+import { Link, useSearch } from '@tanstack/react-router'
 import { getGetTenantParametersQueryKey, saveEmailDispatchLimit, savePayrollCharges, savePricingMode, useGetPositionsSummary, useGetTenantParameters } from '@/api/generated/bemaqui'
 import { PricingMode, type TenantParametersDto } from '@/api/generated/model'
 import { RecordHistory } from '@/components/history/RecordHistory'
@@ -27,6 +27,7 @@ import { SalesOrderParametersSection } from './SalesOrderParametersSection'
 import { COMMERCE_PROFILES } from '@/navigation/modules'
 import { useHasProfile } from '@/navigation/navigation-context'
 import { useCanSettings } from '../use-can-settings'
+import { POLICY_PATH, usePricingState } from '@/pages/pricing/pricing'
 
 // EXE-RH CA 5: a mesma dica para quem tem o RH completo e para quem tem só o cadastro de pessoas (perfil Serviços).
 const CHARGES_DICA = 'Encargos sobre o salário usados no custo-hora dos cargos: salário × (1 + % de encargos) ÷ horas do mês. Valor sugerido. Confirme com a contadora.'
@@ -120,9 +121,17 @@ function ChargesSection({ params, canEdit }: { params: TenantParametersDto; canE
 function PricingSection({ params, canEdit }: { params: TenantParametersDto; canEdit: boolean }) {
   const [mode, setMode] = useState<PricingMode>(params.pricingMode)
   const saved = useSaved()
+  // PRC-01: configurada a política de preço, o modo é dela (só leitura aqui); antes, quem tem pricing.edit vê a chamada para configurar.
+  const pricing = usePricingState()
+  if (pricing.configured) return <PricingMovedSection canView={pricing.canView} />
   return (
     <FormSection title="Precificação" description="Como o orçamento sugere o preço a partir do custo. O % padrão entra com o módulo Comercial." grid="none">
       <div className="space-y-3">
+      {pricing.released && pricing.canEdit ? (
+        <p className="rounded-md border border-info-soft bg-card px-3 py-2 text-sm">
+          Quer impostos, comissão e despesas no preço? <Link to={POLICY_PATH} className="font-semibold text-primary underline">Configurar política de preço</Link>
+        </p>
+      ) : null}
       <div className="space-y-1">
         <p className="text-sm font-semibold">Modo de precificação</p>
         <ToggleGroup label="Modo de precificação" options={MODES} value={mode} onChange={setMode} disabled={!canEdit} />
@@ -137,6 +146,18 @@ function PricingSection({ params, canEdit }: { params: TenantParametersDto; canE
       ) : null}
       {params.pricingSettingId ? <History id={params.pricingSettingId} /> : null}
       </div>
+    </FormSection>
+  )
+}
+
+/** PRC-01 CA 10: depois de configurada, o modo e o % padrão moram na Política de preço. */
+function PricingMovedSection({ canView }: { canView: boolean }) {
+  return (
+    <FormSection title="Precificação" description="O modo e o % padrão do orçamento agora vêm da Política de preço." grid="none">
+      <p className="text-sm">
+        Agora em Precificação → Política de preço.{' '}
+        {canView ? <Link to={POLICY_PATH} className="font-semibold text-primary underline">Abrir a política</Link> : 'Peça a quem tem acesso à Precificação.'}
+      </p>
     </FormSection>
   )
 }

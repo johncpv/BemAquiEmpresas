@@ -18,6 +18,7 @@ import { TreeTable, type TreeNode } from '@/components/ui/tree-table'
 import { Can } from '@/pages/ModuleGate'
 import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
+import { MARGIN_MOVED, usePricingState } from '@/pages/pricing/pricing'
 import { formatPercent, toNumber } from './catalog'
 
 type Node = TreeNode & { category: ProductCategoryDetail; children?: Node[] }
@@ -90,6 +91,8 @@ function CategoryPanel({ category, all, onClose, onSaved }: { category: ProductC
   }
   const [draft, setDraft] = useState(initial)
   const [error, setError] = useState<string | null>(null)
+  // PRC-01 CA 14: com a política de preço configurada, a margem por categoria fica na Precificação (só leitura aqui).
+  const marginMoved = usePricingState().configured
   const canWrite = useCan(category ? 'catalog.edit' : 'catalog.create')
   const blocked = category ? descendants(all, category.id) : new Set<string>()
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial)
@@ -155,9 +158,9 @@ function CategoryPanel({ category, all, onClose, onSaved }: { category: ProductC
           <Field label="Ordem" size="sm" hint="Menor aparece antes no caixa.">
             {(p) => <input {...p} value={draft.sortOrder} inputMode="numeric" maxLength={4} onChange={(e) => setDraft({ ...draft, sortOrder: e.target.value.replace(/\D/g, '') })} className={inputClass} />}
           </Field>
-          <Field label="Preço sugerido por" size="md" dica={MARGIN_DICA}>
+          <Field label="Preço sugerido por" size="md" dica={MARGIN_DICA} hint={marginMoved ? MARGIN_MOVED : undefined}>
             {(p) => (
-              <select {...p} value={draft.rule} onChange={(e) => setDraft({ ...draft, rule: e.target.value as Rule })} className={inputClass}>
+              <select {...p} disabled={marginMoved} value={draft.rule} onChange={(e) => setDraft({ ...draft, rule: e.target.value as Rule })} className={inputClass}>
                 <option value="none">Sem padrão</option>
                 <option value="margin">Margem padrão</option>
                 <option value="markup">Markup padrão</option>
@@ -166,7 +169,7 @@ function CategoryPanel({ category, all, onClose, onSaved }: { category: ProductC
           </Field>
           {draft.rule === 'none' ? null : (
             <Field label={draft.rule === 'margin' ? 'Margem padrão' : 'Markup padrão'} size="sm">
-              {(p) => <PercentInput {...p} value={draft.percent} onChange={(v) => setDraft({ ...draft, percent: v })} />}
+              {(p) => <PercentInput {...p} disabled={marginMoved} value={draft.percent} onChange={(v) => setDraft({ ...draft, percent: v })} />}
             </Field>
           )}
         </FormGrid>

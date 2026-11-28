@@ -949,7 +949,14 @@ import type {
   PriceCorrectionRequestResult,
   PriceInput,
   PriceListView,
+  PricingCategoryOption,
+  PricingCategoryRuleInput,
+  PricingCategoryRuleView,
+  PricingExample,
   PricingModeInput,
+  PricingPolicyInput,
+  PricingPolicySaved,
+  PricingPolicyView,
   PrinterRequest,
   PrinterView,
   PrivacyAnonymizationPreview,
@@ -103681,6 +103688,606 @@ export function useDownloadCashSessionReport<TData = Awaited<ReturnType<typeof d
 
 
 
+
+export const getGetPricingPolicyUrl = () => {
+
+
+
+
+  return `/api/v1/pricing/policy`
+}
+
+export const getPricingPolicy = async ( options?: Parameters<typeof apiFetch>[1]): Promise<PricingPolicyView> => {
+
+  return apiFetch<PricingPolicyView>(getGetPricingPolicyUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPricingPolicyQueryKey = () => {
+    return [
+    `/api/v1/pricing/policy`
+    ] as const;
+    }
+
+
+export const getGetPricingPolicyQueryOptions = <TData = Awaited<ReturnType<typeof getPricingPolicy>>, TError = unknown>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPricingPolicy>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPricingPolicyQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPricingPolicy>>> = ({ signal }) => getPricingPolicy({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPricingPolicy>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPricingPolicyQueryResult = NonNullable<Awaited<ReturnType<typeof getPricingPolicy>>>
+export type GetPricingPolicyQueryError = unknown
+
+
+export function useGetPricingPolicy<TData = Awaited<ReturnType<typeof getPricingPolicy>>, TError = unknown>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPricingPolicy>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPricingPolicy>>,
+          TError,
+          Awaited<ReturnType<typeof getPricingPolicy>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPricingPolicy<TData = Awaited<ReturnType<typeof getPricingPolicy>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPricingPolicy>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPricingPolicy>>,
+          TError,
+          Awaited<ReturnType<typeof getPricingPolicy>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPricingPolicy<TData = Awaited<ReturnType<typeof getPricingPolicy>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPricingPolicy>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetPricingPolicy<TData = Awaited<ReturnType<typeof getPricingPolicy>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPricingPolicy>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPricingPolicyQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSavePricingPolicyUrl = () => {
+
+
+
+
+  return `/api/v1/pricing/policy`
+}
+
+export const savePricingPolicy = async (pricingPolicyInput: PricingPolicyInput, options?: Parameters<typeof apiFetch>[1]): Promise<PricingPolicySaved> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PricingPolicySaved>(getSavePricingPolicyUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(pricingPolicyInput)
+  }
+);}
+
+
+
+
+
+export const getSavePricingPolicyMutationKey = () => ['savePricingPolicy'] as const;
+
+export const getSavePricingPolicyMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof savePricingPolicy>>, TError,SavePricingPolicyMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof savePricingPolicy>>, TError,SavePricingPolicyMutationVariables, TContext> => {
+
+const mutationKey = getSavePricingPolicyMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof savePricingPolicy>>, SavePricingPolicyMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  savePricingPolicy(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SavePricingPolicyMutationResult = NonNullable<Awaited<ReturnType<typeof savePricingPolicy>>>
+    export type SavePricingPolicyMutationBody = PricingPolicyInput
+    export type SavePricingPolicyMutationError = unknown
+    export type SavePricingPolicyMutationVariables = {data: PricingPolicyInput}
+
+    export const useSavePricingPolicy = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof savePricingPolicy>>, TError,SavePricingPolicyMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof savePricingPolicy>>,
+        TError,
+        SavePricingPolicyMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSavePricingPolicyMutationOptions(options), queryClient);
+    }
+
+export const getPreviewPricingPolicyUrl = () => {
+
+
+
+
+  return `/api/v1/pricing/policy/preview`
+}
+
+export const previewPricingPolicy = async (pricingPolicyInput: PricingPolicyInput, options?: Parameters<typeof apiFetch>[1]): Promise<PricingExample> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PricingExample>(getPreviewPricingPolicyUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(pricingPolicyInput)
+  }
+);}
+
+
+
+
+
+export const getPreviewPricingPolicyMutationKey = () => ['previewPricingPolicy'] as const;
+
+export const getPreviewPricingPolicyMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewPricingPolicy>>, TError,PreviewPricingPolicyMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof previewPricingPolicy>>, TError,PreviewPricingPolicyMutationVariables, TContext> => {
+
+const mutationKey = getPreviewPricingPolicyMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof previewPricingPolicy>>, PreviewPricingPolicyMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  previewPricingPolicy(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PreviewPricingPolicyMutationResult = NonNullable<Awaited<ReturnType<typeof previewPricingPolicy>>>
+    export type PreviewPricingPolicyMutationBody = PricingPolicyInput
+    export type PreviewPricingPolicyMutationError = unknown
+    export type PreviewPricingPolicyMutationVariables = {data: PricingPolicyInput}
+
+    export const usePreviewPricingPolicy = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewPricingPolicy>>, TError,PreviewPricingPolicyMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof previewPricingPolicy>>,
+        TError,
+        PreviewPricingPolicyMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPreviewPricingPolicyMutationOptions(options), queryClient);
+    }
+
+export const getListPricingCategoryRulesUrl = () => {
+
+
+
+
+  return `/api/v1/pricing/category-rules`
+}
+
+export const listPricingCategoryRules = async ( options?: Parameters<typeof apiFetch>[1]): Promise<PricingCategoryRuleView[]> => {
+
+  return apiFetch<PricingCategoryRuleView[]>(getListPricingCategoryRulesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListPricingCategoryRulesQueryKey = () => {
+    return [
+    `/api/v1/pricing/category-rules`
+    ] as const;
+    }
+
+
+export const getListPricingCategoryRulesQueryOptions = <TData = Awaited<ReturnType<typeof listPricingCategoryRules>>, TError = unknown>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPricingCategoryRules>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListPricingCategoryRulesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPricingCategoryRules>>> = ({ signal }) => listPricingCategoryRules({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPricingCategoryRules>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListPricingCategoryRulesQueryResult = NonNullable<Awaited<ReturnType<typeof listPricingCategoryRules>>>
+export type ListPricingCategoryRulesQueryError = unknown
+
+
+export function useListPricingCategoryRules<TData = Awaited<ReturnType<typeof listPricingCategoryRules>>, TError = unknown>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPricingCategoryRules>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPricingCategoryRules>>,
+          TError,
+          Awaited<ReturnType<typeof listPricingCategoryRules>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListPricingCategoryRules<TData = Awaited<ReturnType<typeof listPricingCategoryRules>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPricingCategoryRules>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPricingCategoryRules>>,
+          TError,
+          Awaited<ReturnType<typeof listPricingCategoryRules>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListPricingCategoryRules<TData = Awaited<ReturnType<typeof listPricingCategoryRules>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPricingCategoryRules>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListPricingCategoryRules<TData = Awaited<ReturnType<typeof listPricingCategoryRules>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPricingCategoryRules>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListPricingCategoryRulesQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListPricingCategoriesUrl = () => {
+
+
+
+
+  return `/api/v1/pricing/category-rules/categories`
+}
+
+export const listPricingCategories = async ( options?: Parameters<typeof apiFetch>[1]): Promise<PricingCategoryOption[]> => {
+
+  return apiFetch<PricingCategoryOption[]>(getListPricingCategoriesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListPricingCategoriesQueryKey = () => {
+    return [
+    `/api/v1/pricing/category-rules/categories`
+    ] as const;
+    }
+
+
+export const getListPricingCategoriesQueryOptions = <TData = Awaited<ReturnType<typeof listPricingCategories>>, TError = unknown>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPricingCategories>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListPricingCategoriesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPricingCategories>>> = ({ signal }) => listPricingCategories({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPricingCategories>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListPricingCategoriesQueryResult = NonNullable<Awaited<ReturnType<typeof listPricingCategories>>>
+export type ListPricingCategoriesQueryError = unknown
+
+
+export function useListPricingCategories<TData = Awaited<ReturnType<typeof listPricingCategories>>, TError = unknown>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPricingCategories>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPricingCategories>>,
+          TError,
+          Awaited<ReturnType<typeof listPricingCategories>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListPricingCategories<TData = Awaited<ReturnType<typeof listPricingCategories>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPricingCategories>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPricingCategories>>,
+          TError,
+          Awaited<ReturnType<typeof listPricingCategories>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListPricingCategories<TData = Awaited<ReturnType<typeof listPricingCategories>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPricingCategories>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListPricingCategories<TData = Awaited<ReturnType<typeof listPricingCategories>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPricingCategories>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListPricingCategoriesQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSavePricingCategoryRuleUrl = (categoryId: string,) => {
+
+
+
+
+  return `/api/v1/pricing/category-rules/${categoryId}`
+}
+
+export const savePricingCategoryRule = async (categoryId: string,
+    pricingCategoryRuleInput: PricingCategoryRuleInput, options?: Parameters<typeof apiFetch>[1]): Promise<PricingCategoryRuleView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PricingCategoryRuleView>(getSavePricingCategoryRuleUrl(categoryId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(pricingCategoryRuleInput)
+  }
+);}
+
+
+
+
+
+export const getSavePricingCategoryRuleMutationKey = () => ['savePricingCategoryRule'] as const;
+
+export const getSavePricingCategoryRuleMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof savePricingCategoryRule>>, TError,SavePricingCategoryRuleMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof savePricingCategoryRule>>, TError,SavePricingCategoryRuleMutationVariables, TContext> => {
+
+const mutationKey = getSavePricingCategoryRuleMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof savePricingCategoryRule>>, SavePricingCategoryRuleMutationVariables> = (props) => {
+          const {categoryId,data} = props ?? {};
+
+          return  savePricingCategoryRule(categoryId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SavePricingCategoryRuleMutationResult = NonNullable<Awaited<ReturnType<typeof savePricingCategoryRule>>>
+    export type SavePricingCategoryRuleMutationBody = PricingCategoryRuleInput
+    export type SavePricingCategoryRuleMutationError = unknown
+    export type SavePricingCategoryRuleMutationVariables = {categoryId: string;data: PricingCategoryRuleInput}
+
+    export const useSavePricingCategoryRule = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof savePricingCategoryRule>>, TError,SavePricingCategoryRuleMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof savePricingCategoryRule>>,
+        TError,
+        SavePricingCategoryRuleMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSavePricingCategoryRuleMutationOptions(options), queryClient);
+    }
+
+export const getRemovePricingCategoryRuleUrl = (categoryId: string,) => {
+
+
+
+
+  return `/api/v1/pricing/category-rules/${categoryId}`
+}
+
+export const removePricingCategoryRule = async (categoryId: string, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getRemovePricingCategoryRuleUrl(categoryId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getRemovePricingCategoryRuleMutationKey = () => ['removePricingCategoryRule'] as const;
+
+export const getRemovePricingCategoryRuleMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removePricingCategoryRule>>, TError,RemovePricingCategoryRuleMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof removePricingCategoryRule>>, TError,RemovePricingCategoryRuleMutationVariables, TContext> => {
+
+const mutationKey = getRemovePricingCategoryRuleMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof removePricingCategoryRule>>, RemovePricingCategoryRuleMutationVariables> = (props) => {
+          const {categoryId} = props ?? {};
+
+          return  removePricingCategoryRule(categoryId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RemovePricingCategoryRuleMutationResult = NonNullable<Awaited<ReturnType<typeof removePricingCategoryRule>>>
+
+    export type RemovePricingCategoryRuleMutationError = unknown
+    export type RemovePricingCategoryRuleMutationVariables = {categoryId: string}
+
+    export const useRemovePricingCategoryRule = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removePricingCategoryRule>>, TError,RemovePricingCategoryRuleMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof removePricingCategoryRule>>,
+        TError,
+        RemovePricingCategoryRuleMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRemovePricingCategoryRuleMutationOptions(options), queryClient);
+    }
 
 export const getGetFiscalIntegrationUrl = () => {
 
