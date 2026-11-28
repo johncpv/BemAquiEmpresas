@@ -77,3 +77,12 @@ public interface IItemUsageProvider
     /// <summary>Descrição curta do uso ("estruturas de produto") ou null se não usa.</summary>
     Task<string?> UsageAsync(Guid itemId, CancellationToken cancellationToken = default);
 }
+
+/// <summary>Categoria de item do Estoque para os outros módulos (PRC-01: exceção de preço por categoria).</summary>
+public sealed record ItemCategoryOption(Guid Id, string Name, Guid? ParentId, bool IsActive);
+
+/// <summary>Categorias do Estoque (CAD-02a) para a Precificação (PRC-01): a lista toda e a conferência de um id (IDOR, CA 12).</summary>
+public interface IItemCategories
+{
+    Task<IReadOnlyList<ItemCategoryOption>> ListAsync(CancellationToken cancellationToken = default);
+}

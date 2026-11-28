@@ -66,7 +66,7 @@ public sealed record LaborWorkCenterOption(Guid Id, string Name);
 /// <summary>EXE-03b CA 5: <c>StageSelfApprovalMode</c> = quem concluiu a etapa pode aprová-la (padrão Só o Proprietário).</summary>
 public sealed record CommercialParametersView(
     decimal? DefaultPct, string PricingMode, int ValidityDays = 15, bool AcceptanceSegregation = false,
-    BemAqui.Finance.Contracts.SelfApprovalMode StageSelfApprovalMode = BemAqui.Finance.Contracts.SelfApprovalMode.OwnerOnly);
+    BemAqui.Finance.Contracts.SelfApprovalMode StageSelfApprovalMode = BemAqui.Finance.Contracts.SelfApprovalMode.OwnerOnly, bool PricingManaged = false);
 
 /// <summary>
 /// EXE-01a CA 14: <c>AcceptanceSegregation</c> nulo mantém o valor atual. EXE-03b CA 5: <c>StageSelfApprovalMode</c> nulo mantém; trocar exige o

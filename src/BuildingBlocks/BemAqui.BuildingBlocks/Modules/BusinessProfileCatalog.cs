@@ -32,12 +32,14 @@ public static class BusinessProfileCatalog
     public const string Services = "services";
     public const string Ecommerce = "ecommerce";
 
+    // PRC-01 (decisão do PO de 27/11/2026, ADR 0055): a Precificação (pricing) está em todos, a Fábrica inclusive, aguardando configuração até alguém
+    // gravar a política; sem ela, nada muda para a Konebras.
     // Módulos que todo perfil usa (PRD do PDV, seção 3.3). RH e Patrimônio entram como "opcional": no perfil, liberados pelo plano.
-    private static readonly string[] Core = ["dashboard", "parties", "finance", "fiscal", "identity", "settings", "inventory", "purchasing", "hr", "assets"];
+    private static readonly string[] Core = ["dashboard", "parties", "finance", "fiscal", "identity", "settings", "inventory", "purchasing", "hr", "assets", "pricing"];
 
     public static IReadOnlyList<BusinessProfileDefinition> All { get; } =
     [
-        // CA 3: exatamente os módulos que a Konebras tem hoje (os 16 da ADR 0010). Módulo novo só entra aqui por decisão explícita.
+        // CA 3: exatamente os módulos que a Konebras tem hoje (os 16 da ADR 0010) e a Precificação do núcleo (PRC-01). Módulo novo só entra aqui por decisão explícita.
         new(Factory, "Fábrica", "Indústria sob encomenda: orçamento, projeto, engenharia, produção e chão de fábrica.",
             [.. Core, "quotes", "projects", "engineering", "production", "kiosk", "shopfloor"], [])
         {

@@ -1058,3 +1058,4 @@ Bloco "Pós-go-live: melhorias do produto" do backlog, pela [proposta de produto
 | Ordem | ID | Título | Tam. | Status | Requisitos | Depende de | Arquivo |
 |---|---|---|---|---|---|---|---|
 | 1 | PRC-00 | Orçamento busca item cadastrado: busca única por código, nome e GTIN; vínculo, descrição, unidade e tipo pelo item; "Digitar à mão" mantido | P | Done | COM-01a CA 7, D7, ADR 0006 | COM-01a, CAD-02a, CAT-01 | [PRC-00](PRC-00-orcamento-busca-item.md) |
+| 3 | PRC-01 | Precificação: módulo `pricing` em todos os perfis (aguardando configuração até gravar a política), motor único `PriceFormation` (markup divisor), política de preço com exceções por categoria do Estoque e cópia da margem do Catálogo | M | Done | Proposta §14, ADR 0055, ADR 0046 | PRC-00 | [PRC-01](PRC-01-precificacao-politica-motor.md) |

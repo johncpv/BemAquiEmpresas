@@ -86,6 +86,10 @@ public static partial class ModuleCatalog
                 // (ADR 0008). Está em TwoFactorActions: quem a tem precisa de 2FA no login.
                 new("register_acceptance", "Registrar aceite do cliente", "Registrar aceite do cliente: registrar e desfazer o aceite do cliente no projeto de serviço; pode liberar parcela."),
             ], "aditivos de contrato"),
+        // PRC-01 (ADR 0055): política de preço e, nas próximas stories, ficha de custo e custo de referência. Ver = ver custo e margem (D7). Em todos
+        // os perfis, aguardando configuração (fora do menu) até alguém com pricing.edit gravar a política.
+        new("pricing", "Precificação", ModuleAreas.Commercial, 12, 35, "Política de preço: markup ou margem, impostos, comissão e despesas no preço, arredondamento e margem mínima.",
+            [StandardActions.View, StandardActions.Edit], []),
         new("parties", "Cadastros", ModuleAreas.Commercial, 1, 40, "Clientes, fornecedores e instaladores.", Crud, []),
         // CAT-01 (PDV, ADR 0046 e 0047): área Loja, só nos perfis de comércio; para a fábrica (Konebras) fica oculto. edit_price separa quem
         // cadastra de quem muda preço; view_cost guarda custo e margem.

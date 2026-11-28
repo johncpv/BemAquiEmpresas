@@ -1,3 +1,5 @@
+using BemAqui.SharedKernel;
+
 namespace BemAqui.Catalog.Domain;
 
 /// <summary>
@@ -60,8 +62,9 @@ public static class MarginRules
             return null;
         }
 
-        decimal? raw = marginPercent is { } m ? (m < 100m ? cost / (1m - (m / 100m)) : null) : markupPercent is { } k ? cost * (1m + (k / 100m)) : null;
-        return raw is { } r ? decimal.Ceiling(r * 100m) / 100m : null;
+        // Motor único (PRC-01, ADR 0055): o mesmo preço bruto do orçamento; o Catálogo mantém o centavo para cima.
+        decimal? raw = marginPercent is { } m ? PriceFormation.RawPrice(cost, PriceFormationMode.Margin, m) : markupPercent is { } k ? PriceFormation.RawPrice(cost, PriceFormationMode.Markup, k) : null;
+        return raw is { } r ? PriceFormation.CeilingCent(r) : null;
     }
 }
 

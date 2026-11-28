@@ -15,8 +15,11 @@ public sealed record SetUserGroupsRequest(IReadOnlyList<Guid> GroupIds);
 /// Módulo como o menu vê (FND-06d): a descrição explica, na tela de não liberado, o que o módulo fará. <c>Hidden</c> (ADR 0046): fora
 /// de todo perfil do tenant e não liberado; o menu, a busca e a ajuda o escondem, e a rota direta mostra a tela de não liberado.
 /// <c>Partial</c> (EXE-RH): não liberado, com parte aberta pelo recurso do perfil (Cargos e Funcionários do RH); o menu mostra só essa parte.
+/// <c>SetupPending</c> (PRC-01, ADR 0055 §2): liberado, mas aguardando configuração; o menu, o dock e a busca o escondem e a rota abre.
 /// </summary>
-public sealed record MyModule(string Code, string Name, string Area, int Order, string Description, bool Released, bool Enabled, IReadOnlyList<string> Actions, bool Hidden, bool Partial = false);
+public sealed record MyModule(
+    string Code, string Name, string Area, int Order, string Description, bool Released, bool Enabled, IReadOnlyList<string> Actions, bool Hidden, bool Partial = false,
+    bool SetupPending = false);
 
 /// <summary>
 /// Permissões e contexto autenticado do tenant. <c>Profiles</c>: perfis de negócio ativos (ADR 0046), para o menu esconder os
@@ -65,17 +68,28 @@ internal static class UserEndpoints
             .RequirePermission("settings.edit").WithName("SaveSecuritySettings").Produces<SecuritySettingsDto>();
 
         // Permissões de quem está logado (CA 1): o front esconde ações com <Can>; a autorização real é sempre no backend.
-        api.MapGet("/me/permissions", async (ICurrentUser user, IPermissionService permissions, TenantContextHolder tenant, HttpContext http, CancellationToken ct) =>
+        api.MapGet("/me/permissions", async (ICurrentUser user, IPermissionService permissions, TenantContextHolder tenant, IEnumerable<IModuleSetupState> setups, HttpContext http,
+                CancellationToken ct) =>
             {
                 var effective = await permissions.GetAsync(user.UserId!.Value, ct);
                 http.Response.Headers[EffectivePermissions.Header] = effective.Version;
+                // PRC-01: o estado do módulo só é lido quando ele está liberado (uma leitura por módulo com porta).
+                var pending = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var setup in setups.Where(s => tenant.Resolved?.IsReleased(s.ModuleCode) == true))
+                {
+                    if (!await setup.IsConfiguredAsync(ct))
+                    {
+                        pending.Add(setup.ModuleCode);
+                    }
+                }
+
                 var modules = ModuleCatalog.All
                     .OrderBy(m => Array.IndexOf(ModuleAreas.All, m.Area)).ThenBy(m => m.Order)
                     .Select(m =>
                     {
                         var actions = m.Actions.Where(a => effective.Has(m.Code + "." + a)).ToList();
                         return new MyModule(m.Code, m.Name, m.Area, m.Order, m.Description, tenant.Resolved?.IsReleased(m.Code) == true, actions.Count > 0, actions,
-                            tenant.Resolved?.IsHidden(m.Code) == true, tenant.Resolved?.IsPartiallyReleased(m.Code) == true);
+                            tenant.Resolved?.IsHidden(m.Code) == true, tenant.Resolved?.IsPartiallyReleased(m.Code) == true, pending.Contains(m.Code));
                     })
                     .ToList();
                 var vocabulary = tenant.Resolved?.Vocabulary ?? new Dictionary<string, string>(StringComparer.Ordinal);

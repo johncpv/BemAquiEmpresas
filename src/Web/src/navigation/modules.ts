@@ -4,7 +4,7 @@ import {
   Contact, CreditCard, DraftingCompass, Eye, EyeOff, Factory, FileChartColumn, FileCog, FileInput, FileOutput, FilePlus, FileSpreadsheet,
   FileText, Filter, FolderKanban, FolderTree, Gauge, Hammer, HandCoins, HardHat, Hash, Home, Hourglass, Import, Landmark, LayoutDashboard,
   List, ListTree, Lock, type LucideIcon, MapPin, MessagesSquare, MonitorPlay, MonitorSmartphone, Network, OctagonAlert,
-  PackageCheck, PackageMinus, PackageSearch, PackageX, Plug, Receipt, Repeat, Rocket, Route, Ruler, Scale, ScanSearch, Settings, Settings2, ShieldCheck,
+  PackageCheck, PackageMinus, PackageSearch, PackageX, Percent, Plug, Receipt, Repeat, Rocket, Route, Ruler, Scale, ScanSearch, Settings, Settings2, ShieldCheck,
   ShieldPlus, ShoppingCart, SlidersHorizontal, Sparkles, Store, SquareKanban, SquarePen, Table, Tag, Tags, Tally5, Target, Timer, TreePalm, Truck,
   UserCog, Users, UsersRound, Wallet, Warehouse, Wrench,
 } from 'lucide-react'
@@ -91,6 +91,8 @@ export const MODULE_UI: Readonly<Record<string, ModuleUi>> = {
   quotes: { slug: 'orcamentos', icon: FileText, tabs: [{ slug: 'funil', label: 'Funil', icon: Filter }] },
   // DSH-02: "Orçado × realizado" (/app/projetos/margens), só com projects.view_cost.
   projects: { slug: 'projetos', aliases: ['contratos'], icon: FolderKanban, tabs: [{ slug: 'margens', label: 'Orçado × realizado', icon: Target, action: 'view_cost' }] },
+  // PRC-01: Precificação (política de preço); fora do menu até a política ser gravada (setupPending), com a entrada em Configurações → Parâmetros.
+  pricing: { slug: 'precificacao', icon: Percent, tabs: [{ slug: 'politica', label: 'Política de preço', icon: SlidersHorizontal }] },
   parties: { slug: 'cadastros', icon: Contact, tabs: [{ slug: 'terceiros', label: 'Terceiros', icon: Contact }] },
   // CAT-01: catálogo do PDV, na área Loja (oculto para a fábrica pelo perfil, ADR 0046 e 0047).
   catalog: { slug: 'catalogo', icon: Barcode, tabs: [{ slug: 'produtos', label: 'Produtos', icon: Barcode }, { slug: 'categorias', label: 'Categorias', icon: FolderTree }] },
@@ -166,6 +168,8 @@ export interface PermissionModule {
   hidden?: boolean
   /** Não liberado, com parte aberta pelo recurso do perfil (EXE-RH): o menu mostra só as abas de partialTabs. */
   partial?: boolean
+  /** Liberado, mas aguardando configuração (PRC-01, ADR 0055 §2): fora do menu, do dock e da busca; a rota abre para quem tem acesso. */
+  setupPending?: boolean
 }
 
 export interface NavModule extends PermissionModule {
@@ -216,7 +220,7 @@ const toNav = (m: PermissionModule, modules: readonly PermissionModule[], isOwne
  * Visível no menu: liberado com acesso, ou não liberado e no perfil (com cadeado). Liberado sem acesso fica oculto (CA 3); fora do
  * perfil também (PERF-01 CA 7, ADR 0046). A exceção manual que libera um módulo fora do perfil chega como liberado e aparece (CA 10).
  */
-export const isVisible = (m: NavModule) => m.inMenu !== false && !m.hidden && (m.locked || m.enabled)
+export const isVisible = (m: NavModule) => m.inMenu !== false && !m.hidden && !m.setupPending && (m.locked || m.enabled)
 
 /**
  * profiles: perfis ativos do tenant, para os recursos por perfil (adendo da PAG-01). areaLabels: área (ModuleAreas) → rótulo do
