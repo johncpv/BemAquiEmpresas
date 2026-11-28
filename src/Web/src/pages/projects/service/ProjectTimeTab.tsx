@@ -43,7 +43,6 @@ export function ProjectTimeTab({ projectId }: { projectId: string }) {
   if (query.isPending) return <Skeleton className="h-48" />
   if (query.isError) return <ErrorState title="Não foi possível carregar as horas." message="Verifique a conexão e tente de novo." onRetry={() => query.refetch()} />
   const view = query.data
-  const stages = view.stages ?? []
   const entries = view.entries ?? []
   const logButton = view.canLog ? <button type="button" className={primaryClass} onClick={() => setDialog({ kind: 'log' })}>Lançar horas</button> : null
 
