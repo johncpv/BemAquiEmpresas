@@ -10,6 +10,30 @@ export const INTEGRATION_V1_ROUTES: readonly IntegrationRoute[] = [
   },
   {
     "method": "GET",
+    "path": "/api/v1/integration/whatsapp-messages/{id}",
+    "scope": "conecta.send_whatsapp",
+    "operationId": "IntegrationGetWhatsAppMessage"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/integration/whatsapp-messages",
+    "scope": "conecta.send_whatsapp",
+    "operationId": "IntegrationListWhatsAppMessages"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/integration/whatsapp-messages/{id}/status",
+    "scope": "conecta.send_whatsapp",
+    "operationId": "IntegrationUpdateWhatsAppMessageStatus"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/integration/whatsapp-opt-outs",
+    "scope": null,
+    "operationId": "IntegrationReportWhatsAppOptOut"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/integration/connection",
     "scope": null,
     "operationId": "GetIntegrationConnection"
