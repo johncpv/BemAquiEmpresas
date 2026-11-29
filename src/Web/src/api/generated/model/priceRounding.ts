@@ -5,7 +5,7 @@
  * OpenAPI spec version: 1.0.0
  */
 
-export type PriceRounding = typeof PriceRounding[keyof typeof PriceRounding];
+export type PriceRounding = typeof PriceRounding[keyof typeof PriceRounding] | null;
 
 
 export const PriceRounding = {

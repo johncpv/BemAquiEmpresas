@@ -5,7 +5,7 @@
  * OpenAPI spec version: 1.0.0
  */
 
-export type QuoteCostOrigin = typeof QuoteCostOrigin[keyof typeof QuoteCostOrigin];
+export type QuoteCostOrigin = typeof QuoteCostOrigin[keyof typeof QuoteCostOrigin] | null;
 
 
 export const QuoteCostOrigin = {

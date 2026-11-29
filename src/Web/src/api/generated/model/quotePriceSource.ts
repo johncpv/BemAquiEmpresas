@@ -5,7 +5,7 @@
  * OpenAPI spec version: 1.0.0
  */
 
-export type QuotePriceSource = typeof QuotePriceSource[keyof typeof QuotePriceSource];
+export type QuotePriceSource = typeof QuotePriceSource[keyof typeof QuotePriceSource] | null;
 
 
 export const QuotePriceSource = {

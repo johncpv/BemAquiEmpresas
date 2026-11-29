@@ -97440,7 +97440,8 @@
           "Up050",
           "Up100",
           "End90",
-          "End99"
+          "End99",
+          null
         ]
       },
       "PricingCategoryOption": {
@@ -106203,7 +106204,8 @@
       "QuoteCostOrigin": {
         "enum": [
           "CostSheet",
-          "OwnItem"
+          "OwnItem",
+          null
         ]
       },
       "QuoteCostsInput": {
@@ -107134,7 +107136,8 @@
         "enum": [
           "PriceList",
           "Suggested",
-          "Manual"
+          "Manual",
+          null
         ]
       },
       "QuotePricingMode": {
