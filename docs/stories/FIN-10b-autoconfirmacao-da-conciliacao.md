@@ -1,13 +1,13 @@
-# FIN-10b — Autoconfirmação configurável da conciliação: quem importou o extrato pode confirmar a conciliação dele, conforme o parâmetro
+# FIN-10b — Autoconfirmação configurável da conciliação: quem importou o extrato pode confirmar a conciliação dele, conforme o parâmetro e dentro de limites
 
 | Campo | Valor |
 |---|---|
 | ID | FIN-10b |
-| Título | Parâmetro do Financeiro com três opções (Nunca / Só o Proprietário / Qualquer aprovador) para quem importou o OFX confirmar a própria conciliação; selo "Confirmada por quem importou o extrato", auditoria e histórico |
-| Tamanho | P (a reavaliar na revisão) |
-| Status | Draft (27/11/2026) — **a revisar** antes de entrar em execução |
-| Requisitos | PRD R-FIN-8 (conciliação) · R-FIN-5 (nenhum pagamento sem OP) · R-SEC-5 · BNK-03b D13 (CA 5 e 6) · regra do produto "regras de controle de terceiros sempre configuráveis" |
-| Dependências | FIN-10a (codificação do modo, step-up, concorrência, provisionamento e tela do parâmetro), BNK-03b |
+| Título | Parâmetro do Financeiro com três opções (Nunca / Só o Proprietário / Qualquer aprovador) para quem importou o OFX confirmar a própria conciliação, **desligado por padrão em todos os tenants**, só para o par exato e único até um valor máximo; selo "Confirmada por quem importou o extrato", auditoria, aviso aos outros Proprietários e desfazer |
+| Tamanho | P |
+| Status | Ready (29/11/2026) |
+| Requisitos | PRD R-FIN-8 (conciliação) · R-FIN-5 (nenhum pagamento sem OP) · R-SEC-5 · BNK-03b D13 (CA 5 e 6) · regra do produto "regras de controle de terceiros sempre configuráveis" · CLAUDE.md "o sistema sugere, mas não decide" · ADR 0008 (step-up) · ADR 0054 (modo de autoaprovação) |
+| Dependências | FIN-10a (codificação do modo, step-up, concorrência e tela do parâmetro), BNK-03b |
 | Bloqueia | — |
 | Ordem de execução | Bloco "Pós-go-live: melhorias do produto" (nasceu da divisão da FIN-10 na revisão de 27/11/2026) |
 
@@ -16,24 +16,87 @@ Como **dono de uma empresa pequena**, quero **escolher se quem importou o extrat
 
 ## Contexto
 - Hoje (`ReconciliationService.Commands.SegregationAsync`, BNK-03b D13/CA 5): quem importou o OFX não confirma a conciliação dele (403 `segregation_required`); "o Proprietário também não". Linhas vindas da API não têm a restrição. Não há parâmetro nem selo na conciliação.
-- Proposta herdada da FIN-10 (antes da divisão): chave `finance.reconciliation_self_confirm` (mesma codificação 0/1/2 da FIN-10a), colunas `bank_reconciliations.self_confirmed boolean not null default false` e `self_approval_mode smallint null`, selo "Confirmada por quem importou o extrato" na conciliação e no histórico da linha, atalho para o parâmetro no aviso do 403 para o Proprietário, ajuda `Ajuda/financeiro-conciliacao.md`. Padrão para tenant novo pelo mesmo passo de provisionamento da FIN-10a; tenants existentes ficam em "Nunca".
+- A segregação é chamada em cinco caminhos: `ReconcileAsync` (conciliar o par ou à mão), `AcceptHighAsync` (aceitar em lote as de confiança alta), `BankEntryAsync` (lançar tarifa/IOF/juros sem OP a partir da linha), `SettleAsync` (baixar título a receber a partir da linha) e `SettleCardsAsync` (baixar recebíveis de cartão pela linha).
+- Risco que a regra existe para conter: **fraude de extrato**. Um OFX é um arquivo de texto; quem o importa pode editá-lo à mão. Se a mesma pessoa confirma, o extrato forjado "prova" um recebimento que não houve, uma saída que não foi para onde o sistema diz, ou serve de base para lançar despesa ou baixar título sem ninguém olhar.
 
-## Achados da revisão de 27/11/2026 (a resolver antes de Ready)
-1. **`SegregationAsync` não é só a "confirmação manual".** Ele é chamado também em `ReconciliationService.Lines.BankEntryAsync` (lançar tarifa/IOF/juros a partir da linha), `ReconciliationService.Lines.SettleAsync` (baixar título a partir da linha, `SettleFromLine`), `ReconciliationService.Cards.SettleCardsAsync` (baixa de recebíveis de cartão pela linha) e `ReconciliationService.Commands.AcceptHighAsync` (aceitar em **lote** as sugestões de alta confiança), além de `ReconcileAsync`. Todos precisam do selo e do modo gravados (e não só a conciliação manual). No lote, decidir entre **confirmação individual** (cada par autoconfirmado pede o aceite explícito, ou o lote recusa linhas do próprio importador) ou **selo por par** (cada `bank_reconciliation` gravada com `self_confirmed` e o modo), com CA e teste para cada um dos cinco caminhos.
-2. **"Qualquer aprovador" na conciliação precisa de piso de segurança:** exigir **`finance.approve`** (não basta a permissão de conciliar) para quem confirma o OFX que ele mesmo importou; manter o teto `finance.ofx_bank_entry_cap` do lançamento sem OP (BNK-03b CA 6) em todos os modos; e ter **CA de segurança contra fraude de extrato** (OFX editado à mão por quem também confirma: a autoconfirmação não pode virar caminho para lançar ou baixar sem OP acima do teto, nem para conciliar uma saída sem a OP paga correspondente — R-FIN-5).
+## Benchmark de mercado (piso)
+- **Conta Azul, Omie e Nibo:** quem importa o extrato (OFX ou integração) concilia com um clique, aceita sugestões em lote e cria lançamentos a partir da linha; nenhum dos três tem segregação entre quem importa e quem confirma, limite de valor ou selo. (Comparação feita pela experiência conhecida desses produtos, sem nova consulta às páginas dos fornecedores nesta revisão.)
+- **Piso atendido:** com o parâmetro ligado, a empresa de uma pessoa importa o OFX e concilia sozinha os pares exatos, inclusive em lote, como nos três. **Acima do piso:** o padrão continua seguro (desligado), a confirmação própria tem limites, fica visível (selo, auditoria, aviso) e pode ser desfeita.
+- **Abaixo do mercado, por decisão de segurança:** quem importou não lança nem baixa **a partir da linha** (os três permitem). O caminho continua possível em dois passos: lançar pelo Financeiro (FIN-04 / FIN-01, com os controles deles) e conciliar a linha com a transação criada (par exato).
 
-## Critérios de aceite (rascunho, a revisar)
-1. **Dado** o modo "Nunca", **quando** quem importou o OFX tenta confirmar (em qualquer um dos cinco caminhos do achado 1), **então** 403 `segregation_required` como hoje.
-2. **Dado** o modo "Só o Proprietário", **quando** quem importou é do grupo Proprietário e confirma, **então** grava com `self_confirmed` e o modo; quem importou e não é Proprietário continua com 403.
-3. **Dado** o modo "Qualquer aprovador", **quando** quem importou tem `finance.approve`, **então** confirma o próprio OFX; sem `finance.approve`, 403 `segregation_required`.
-4. **[Segurança]** Em todos os modos, o teto `ofx_bank_entry_cap` e a regra "nenhum pagamento sem OP" valem igual; a autoconfirmação nunca concilia saída sem OP paga.
-5. **[Segurança]** Selo "Confirmada por quem importou o extrato" na conciliação e no histórico da linha; auditoria com o modo; desfazer e fechamento de período sem mudança.
-6. Troca do parâmetro com as mesmas regras da FIN-10a (só Proprietário, código do autenticador, concorrência, aviso aos outros Proprietários).
+## Revisão de 29/11/2026 (arquitetura, segurança, UX e mercado)
+**Arquitetura**
+- O dono é o **Finance**: parâmetro em `finance.parameters`, regra pura `SelfConfirmRules` (Application, sem banco), gravação em `finance.bank_reconciliations`. Nenhum outro módulo lê nem grava a conciliação; o Proprietário vem de `IUserDirectory.OwnerIdsAsync` (contrato do BuildingBlocks já usado na FIN-10a). Nada de novo em `*.Contracts` além dos campos no `FinanceLimits` (lido por quem já o lê).
+- **Sem provisionamento:** diferente da FIN-10a, **todo** tenant (existente ou novo) nasce em "Nunca". O seeder `FinanceParametersSeeder` grava a chave nova com `0` sem sobrescrever; a Konebras não muda.
+
+**Segurança (sempre a opção mais segura)**
+1. **Opt-in explícito:** padrão "Nunca" em todos os tenants. Ligar, trocar o modo ou mudar o valor máximo: `settings.edit` **e** grupo Proprietário **e** código do autenticador (uso único), com concorrência (`xmin` + modo visto, 409 `parameters_changed`), auditoria antes/depois e aviso aos outros Proprietários — a mesma porta da FIN-10a, com o código validado uma vez quando as duas regras mudam no mesmo PUT.
+2. **Permissão:** quem confirma o próprio extrato precisa de **`finance.approve`** nos dois modos (não basta `finance.edit`); em "Só o Proprietário", também ser do grupo Proprietário.
+3. **Limites (todos obrigatórios):** (a) **só vincular**, nunca criar — os caminhos que criam dinheiro a partir da linha (`BankEntryAsync`, `SettleAsync`, `SettleCardsAsync`) continuam com 403 `segregation_required` em **todos** os modos; (b) **um par 1×1**; (c) **exato**: valor igual e o par é a sugestão de **confiança Alta** vigente (linha "não verificada pelo banco" nunca é Alta, então OFX de contingência nunca é autoconfirmado); (d) **único**: só uma transação aberta com aquele valor na janela de ±3 dias da linha, e só uma linha pendente com aquele valor na janela da transação; (e) **valor máximo** `finance.reconciliation_self_confirm_cap` (padrão R$ 1.000,00; acima, 403); (f) **saída só com origem autorizada**: pagamento de OP (R-FIN-5), lançamento sem OP já feito pelo Financeiro ou transferência — nunca uma saída sem origem nem um estorno.
+4. **Achado 1 resolvido (cinco caminhos):** `ReconcileAsync` e `AcceptHighAsync` gravam o selo e o modo **por par** (cada `bank_reconciliation` com `self_confirmed` e `self_confirm_mode`); no lote, o par que não passa nos limites volta como recusado com o motivo (os demais seguem). Os três caminhos que criam ficam bloqueados (item 3a). O teto `ofx_bank_entry_cap` (BNK-03b CA 6) continua igual, porque esses caminhos não mudam.
+5. **Achado 2 resolvido:** "Qualquer aprovador" exige `finance.approve`; CA de fraude de extrato (CA 7).
+6. **Auditoria e visibilidade:** `bank_reconciliations` já é `IAuditable` (antes/depois com `self_confirmed` e o modo); selo na tela, no histórico da linha e da transação; **aviso aos outros Proprietários** a cada operação de autoconfirmação (um aviso por chamada, com a quantidade de pares; nenhum quando quem confirma é o único Proprietário).
+7. **Desfazer:** a conciliação autoconfirmada se desfaz pelo "Desfazer conciliação" de sempre (motivo obrigatório; período fechado pede `finance.approve`), e a linha volta a pendente para outra pessoa conferir. Voltar o parâmetro para "Nunca" vale na hora para as próximas confirmações; as já feitas mantêm o selo.
+
+**UX**
+- Configurações → Parâmetros → Financeiro: rádios "Quem importou o extrato pode confirmar a conciliação dele?" e o valor máximo, só editáveis pelo Proprietário, com diálogo do código quando muda; `<Dica>` com os limites.
+- Conciliação: no par que pode ser autoconfirmado, o botão "Conciliar" fica ativo com o aviso "Você importou este extrato. A conciliação ficará registrada como confirmada por quem importou."; "Aceitar todas de confiança alta" inclui esses pares. Na linha bloqueada, o motivo exato (fora do limite, sem `finance.approve`, não é par exato...) e, para o Proprietário com o modo em "Nunca", o atalho "Permitir que eu confirme o que importei" para Parâmetros.
+- Selo "Confirmada por quem importou o extrato" (chip informativo com texto) nas conciliações do período e no histórico.
+- Próximo passo: depois de autoconfirmar, a lista "Conciliadas" mostra o selo e o "Desfazer"; o aviso aos outros Proprietários leva à conciliação da conta.
+- Estados: os da tela da conciliação e da tela de Parâmetros (carregando, vazio, erro) não mudam; erros novos com mensagem que diz o que fazer.
+- Ajuda no mesmo commit: `Ajuda/financeiro-conciliacao.md` e `Ajuda/configuracoes-parametros.md`.
+
+## Critérios de aceite
+**Parâmetro**
+1. **Dado** qualquer tenant (inclusive a Konebras e um tenant novo), **quando** o deploy roda, **então** `finance.reconciliation_self_confirm` é `0` ("Nunca") e `finance.reconciliation_self_confirm_cap` é `1000`; nenhuma linha existente muda e a conciliação se comporta como antes.
+2. **Dado** Configurações → Parâmetros → Financeiro, **quando** abro, **então** vejo "Quem importou o extrato pode confirmar a conciliação dele?" com "Nunca", "Só o Proprietário" e "Qualquer aprovador", a atual marcada, o valor máximo e a `<Dica>` dos limites; quem não é Proprietário vê em leitura com "Só o Proprietário muda esta regra.".
+3. **[Segurança]** **Dado** quem não é do Proprietário (mesmo com `settings.edit`), **quando** tenta mudar o modo ou o valor máximo, **então** 403 `forbidden` e nada é gravado; **dado** o Proprietário, sem 2FA ativo, sem código, ou com código errado/repetido, **então** 403 `two_factor_required`/`two_factor_invalid` e nada é gravado; com o código certo, grava, a auditoria guarda antes/depois e os outros Proprietários recebem "{usuário} mudou \"Quem importou o extrato pode confirmar a conciliação dele?\" de {antes} para {depois}."; modo visto desatualizado: 409 `parameters_changed`. "Salvar limites" sem mudar essas duas regras não pede código.
+
+**Autoconfirmação**
+4. **Dado** o modo "Nunca", **quando** quem importou o OFX tenta confirmar em qualquer um dos cinco caminhos, **então** 403 `segregation_required` como hoje (no lote, o par volta recusado).
+5. **Dado** o modo "Só o Proprietário", **quando** quem importou é do Proprietário, tem `finance.approve` e o par passa nos limites, **então** concilia com `self_confirmed = true` e `self_confirm_mode = OwnerOnly`; quem importou e não é Proprietário recebe 403 `segregation_required`.
+6. **Dado** o modo "Qualquer aprovador", **quando** quem importou tem `finance.approve` e o par passa nos limites, **então** concilia com o selo e o modo `AnyApprover`; sem `finance.approve`, 403 `segregation_required`.
+7. **[Segurança — fraude de extrato]** **Dado** qualquer modo ligado e quem importou o OFX, **então** recebe 403 `segregation_required` (e, no lote, o par recusado com o motivo) quando: (a) tenta lançar sem OP, baixar título ou baixar recebíveis de cartão a partir da linha; (b) concilia mais de uma linha ou mais de uma transação; (c) o par não é a sugestão de confiança Alta vigente (inclusive linha não verificada pelo banco); (d) há outra transação aberta ou outra linha pendente do mesmo valor na janela de 3 dias; (e) o valor passa do máximo; (f) a linha é uma saída e a transação não é pagamento de OP, lançamento sem OP nem transferência. Nenhum desses casos grava nada.
+8. **Dado** "Aceitar todas de confiança alta" com pares de linhas importadas por mim, **quando** o modo permite, **então** cada par que passa nos limites grava com o selo e o modo; os outros voltam recusados com o motivo; os Proprietários (menos eu) recebem um aviso com a quantidade autoconfirmada.
+9. **[Segurança]** **Dado** uma conciliação autoconfirmada, **então** a auditoria registra quem, quando, `self_confirmed` e o modo; a tela e o histórico da linha e da transação mostram o selo "Confirmada por quem importou o extrato"; os outros Proprietários recebem "{usuário} confirmou N conciliação(ões) do extrato que importou." com o link da conciliação da conta.
+10. **Dado** uma conciliação autoconfirmada, **quando** alguém a desfaz, **então** vale o "Desfazer" de sempre (motivo; período fechado com `finance.approve`), a linha volta a pendente e a conciliação desfeita mantém o selo no histórico; o fechamento do período não muda.
+11. **Dado** a tela da conciliação com o modo ligado, **quando** o par pode ser autoconfirmado por mim, **então** "Conciliar" fica ativo com o aviso; quando não pode, a linha mostra o motivo; sendo Proprietário com o modo "Nunca", vejo o atalho "Permitir que eu confirme o que importei".
+
+**Permissões**
+12. Sem permissão nova: confirmar usa `finance.edit` (rota) e `finance.approve` (regra); mudar o parâmetro usa `settings.edit` + Proprietário + código. Sem seed patch.
+
+## Regras de negócio e técnicas
+- **Modo:** reusa o enum `SelfApprovalMode` (`Never`, `OwnerOnly`, `AnyApprover`) do `BemAqui.Finance.Contracts`; valor fora de 0 a 2 vale "Nunca" (falha fechada, `PaymentOrderRules.ModeOf`).
+- **Regra pura** `SelfConfirmRules.Refusal(mode, isOwner, canApprove, cap, SelfConfirmPair?)` → nulo quando pode, ou o motivo em português; `SelfConfirmPair(Lines, Transactions, Amount, HighSuggestion, Unique, OutflowOriginAllowed)`. Testes de unidade da tabela.
+- **Parâmetros:** chaves `finance.reconciliation_self_confirm` (padrão 0) e `finance.reconciliation_self_confirm_cap` (padrão 1000, `decimal(18,2)`, ≥ 0). `FinanceLimits` ganha `ReconciliationSelfConfirm` e `ReconciliationSelfConfirmCap`; `FinanceLimitsInput` ganha os dois (opcionais, ausente = não muda) e `ReconciliationSelfConfirmSeen`.
+- **Migration aditiva** (`FinanceReconciliationSelfConfirm`): `bank_reconciliations.self_confirmed boolean not null default false` e `self_confirm_mode smallint null`. Sem UPDATE.
+- **View:** `ReconPair.SelfConfirm` (o par pode ser confirmado por mim agora, como o servidor vai checar), `ReconLine.BlockedReason` com o motivo, `ReconDone.SelfConfirmed`, `ReconHistoryEntry.SelfConfirmed`, `ReconciliationView.SelfConfirmMode`.
+
+## Permissões, eventos e tabelas
+- **Permissões:** nenhuma nova.
+- **Eventos:** nenhum novo; avisos pelo `INotificationService` no mesmo `SaveChanges`.
+- **Tabelas:** `finance.parameters` (duas chaves novas), `finance.bank_reconciliations` (duas colunas). Atualizar `docs/03-modelo-dados.md` e `docs/04-fluxos-estados.md`.
 
 ## Fora do escopo
 - Ordem de pagamento (FIN-10a).
+- Autoconfirmação nos caminhos que criam lançamento ou baixa a partir da linha (decisão de segurança desta revisão).
+- Conciliação automática sem clique (o sistema sugere, a pessoa confirma).
+
+## Plano de testes
+- **Unidade:** tabela de `SelfConfirmRules` (modo × Proprietário × `approve` × limites).
+- **Integração (Testcontainers):** CA 1 (padrões), 3 (troca com Proprietário/código/aviso), 4 a 8 (modos, cinco caminhos, limites, lote), 9 (selo, histórico, aviso), 10 (desfazer).
+- **Front (Vitest):** rádios e valor máximo só para o Proprietário, diálogo do código quando muda; regra de "Conciliar" ativo no par autoconfirmável.
+- **Sem E2E** (por feature).
+
+## Definition of Done
+- [ ] Critérios de aceite atendidos.
+- [ ] Testes de unidade, integração e front passando.
+- [ ] Migration aditiva; nenhum dado existente alterado; Konebras em "Nunca".
+- [ ] Ajudas, `docs/03`, `docs/04` e ADR 0054 (adendo) atualizados.
+- [ ] OpenAPI e cliente regenerados.
 
 ## Change Log
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
 | 27/11/2026 | 0.1 | Criada na revisão de 27/11/2026 da FIN-10, que foi dividida: a parte da conciliação veio para cá (Draft), com os achados 1 (cinco chamadas de `SegregationAsync`: `ReconcileAsync`, `BankEntryAsync`, `SettleAsync`/`SettleFromLine`, `SettleCardsAsync` e `AcceptHighAsync` em lote; selo/modo em todas e confirmação individual ou selo por par) e 2 ("Qualquer aprovador" exige `finance.approve`, mantém o teto `ofx_bank_entry_cap` e ganha CA de segurança contra fraude de extrato). Revisar antes de Ready | @po |
+| 29/11/2026 | 0.2 | **Revisão de 29/11/2026 → Ready.** Arquitetura: Finance é o dono, regra pura, sem contrato novo além do `FinanceLimits`, sem provisionamento. Segurança (opção mais segura em cada ponto): **desligado por padrão em todos os tenants** (inclusive os novos, diferente da FIN-10a); ligar/trocar/mudar o máximo só pelo Proprietário com código do autenticador, concorrência, auditoria e aviso; `finance.approve` obrigatório nos dois modos; limites: só vincular (os três caminhos que criam lançamento ou baixa continuam bloqueados para quem importou, em todos os modos — resolve o achado 1 sem selo nesses caminhos), par 1×1, sugestão Alta vigente, único na janela, valor máximo (padrão R$ 1.000,00) e saída só com OP paga, lançamento sem OP ou transferência (achado 2 e R-FIN-5); selo por par no lote; aviso aos outros Proprietários a cada autoconfirmação; desfazer pelo fluxo existente. UX: rádios e valor máximo em Parâmetros, "Conciliar" ativo com aviso no par autoconfirmável, motivo exato na linha bloqueada, atalho para o Proprietário, selo na tela e no histórico, ajudas. Benchmark: Conta Azul, Omie e Nibo (piso atendido para a empresa de uma pessoa; lançar/baixar a partir da linha fica abaixo, por segurança, com caminho em dois passos). Decisões tomadas sem o PO registradas como recomendação aceita (PO 24/10). | @po |
