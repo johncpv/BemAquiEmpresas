@@ -95,7 +95,7 @@ public partial class PosTests(TenancyFixture tenancy) : IClassFixture<TenancyFix
     {
         await using var scope = await ScopeAsync();
         var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
-        var location = new Location { Code = Unique("L"), Name = "Loja " + Unique(string.Empty), CreatedAt = DateTimeOffset.UtcNow };
+        var location = new Location { Code = Unique("L", 12), Name = "Loja " + Unique(string.Empty, 8), CreatedAt = DateTimeOffset.UtcNow };
         db.Locations.Add(location);
         var cash1 = new BemAqui.Finance.Domain.BankAccount { Name = Unique("Caixa "), Kind = BankAccountKind.Cash, CreatedAt = DateTimeOffset.UtcNow };
         var cash2 = new BemAqui.Finance.Domain.BankAccount { Name = Unique("Caixa "), Kind = BankAccountKind.Cash, CreatedAt = DateTimeOffset.UtcNow };
