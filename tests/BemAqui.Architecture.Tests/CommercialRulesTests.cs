@@ -51,7 +51,18 @@ public class CommercialRulesTests
         var sep = Path.DirectorySeparatorChar;
         Directory.GetFiles(module, "*.cs", SearchOption.AllDirectories)
             .Where(f => !f.Contains($"{sep}obj{sep}", StringComparison.Ordinal) && !f.Contains($"{sep}bin{sep}", StringComparison.Ordinal))
+            // EXE-04a: o lançamento de horas identifica o funcionário (cargo e situação) e grava o custo pelo cargo (snapshot);
+            // a LGPD do lançamento também cita o funcionário. Exceção só desses arquivos; o custo continua vindo de IHourlyCost.ForPositionAsync.
+            .Where(f => !Path.GetFileName(f).StartsWith("ProjectTime", StringComparison.Ordinal) && Path.GetFileName(f) != "CommercialPersonalDataProvider.cs")
             .Where(f => File.ReadAllText(f).Contains("IEmployees", StringComparison.Ordinal) || File.ReadAllText(f).Contains("employeeId", StringComparison.OrdinalIgnoreCase))
             .Should().BeEmpty("o custo-hora do orçamento é sempre do cargo (CAD-04a CA 8)");
+    }
+
+    /// <summary>EXE-04a: a exceção acima só vale porque as horas são custeadas pelo cargo, nunca pelo salário do funcionário.</summary>
+    [Fact]
+    public void Horas_do_projeto_custam_pelo_cargo()
+    {
+        var file = Path.Combine(Solution.RootDirectory, "src", "Modules", "Commercial", "BemAqui.Commercial.Application", "ProjectTimeService.cs");
+        File.ReadAllText(file).Should().Contain("ForPositionAsync", "o custo-hora das horas lançadas vem do cargo (CAD-04a CA 8)");
     }
 }

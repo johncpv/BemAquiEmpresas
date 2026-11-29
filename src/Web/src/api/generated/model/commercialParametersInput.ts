@@ -18,4 +18,6 @@ export interface CommercialParametersInput {
   code?: string | null;
   /** @nullable */
   stageRiskDays?: number | null;
+  /** @nullable */
+  timeRetroactiveDays?: number | null;
 }

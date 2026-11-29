@@ -12,7 +12,10 @@ namespace BemAqui.Commercial.Application;
 /// </summary>
 /// EXE-01a: nome e papel de quem aceitou o serviço (<c>commercial.project_acceptances</c>), pelo nome completo do titular; na anonimização, o nome vira o
 /// marcador e o aceite continua válido (execução do contrato, LGPD art. 7º V).
-[PersonalDataCovers(typeof(QuoteDispatch), typeof(ProjectAcceptance))]
+/// EXE-04a: descrição das horas lançadas nas etapas (<c>commercial.project_time_entries</c>) do funcionário titular. Finalidade: apropriar o custo do
+/// trabalho ao projeto e provar o esforço; retenção: a dos dados trabalhistas (grupo <c>labor</c>); na anonimização a descrição fica vazia, o nome do
+/// funcionário vira o marcador no RH e as horas e o custo ficam.
+[PersonalDataCovers(typeof(QuoteDispatch), typeof(ProjectAcceptance), typeof(ProjectTimeEntry))]
 public sealed class CommercialPersonalDataProvider(ICommercialDb db) : IPersonalDataProvider
 {
     public string Module => "commercial";
@@ -59,8 +62,15 @@ public sealed class CommercialPersonalDataProvider(ICommercialDb db) : IPersonal
                 .OrderBy(x => x.RecordedAt).ToListAsync(cancellationToken))
             .Select(x => PersonalDataRecord.Of(x.RecordedAt, ("Projeto", x.Number), ("Aceite em", x.OccurredOn.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)),
                 ("Papel", x.AcceptedByRole ?? "—"))).ToList();
+        var hours = (await TimeEntriesOf(context.Subject).AsNoTracking()
+                .Join(db.Projects.AsNoTracking(), e => e.ProjectId, p => p.Id, (e, p) => new { p.Number, e.WorkDate, e.Minutes, e.Description, e.DeletedAt, e.CreatedAt })
+                .OrderBy(x => x.CreatedAt).ToListAsync(cancellationToken))
+            .Select(x => PersonalDataRecord.Of(x.CreatedAt, ("Projeto", x.Number), ("Dia", PersonalDataMask.Date(x.WorkDate)),
+                ("Horas", (x.Minutes / 60m).ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))), ("Descrição", x.Description),
+                ("Excluído", PersonalDataMask.YesNo(x.DeletedAt is not null)))).ToList();
         return new PersonalDataSection(Module, Title,
         [
+            new PersonalDataBlock("Horas lançadas nos projetos", "commercial.project_time_entries", hours),
             new PersonalDataBlock("Documentos em que aparece", "commercial.quotes, commercial.contracts, commercial.projects", documents),
             new PersonalDataBlock("Orçamentos enviados por e-mail", "commercial.quote_dispatches", dispatches),
             new PersonalDataBlock("Aceites de serviço registrados em seu nome", "commercial.project_acceptances", acceptances),
@@ -145,6 +155,20 @@ public sealed class CommercialPersonalDataProvider(ICommercialDb db) : IPersonal
             await db.SaveChangesAsync(ct);
         }
 
+        // EXE-04a: a descrição das horas lançadas fica vazia (o grupo do nome do titular: labor no funcionário); horas e custo ficam.
+        var timeDecision = context.Decide(context.IdentityGroup);
+        var described = await TimeEntriesOf(subject).Where(e => e.Description != null).ToListAsync(ct);
+        if (apply && !timeDecision.Retained && described.Count > 0)
+        {
+            foreach (var e in described)
+            {
+                e.Description = null;
+            }
+
+            await db.SaveChangesAsync(ct);
+        }
+
+        plan.Fields(timeDecision, "Descrição das horas lançadas nos projetos", "commercial.project_time_entries", described.Count);
         plan.Fields(decision, "Nome de quem aceitou o serviço", "commercial.project_acceptances", acceptances.Count);
         var built = plan.Fields(decision, "Destinatário dos orçamentos enviados por e-mail", "commercial.quote_dispatches", dispatches.Count).Build();
         return built.Items.Count == 0 ? null : built;
@@ -164,6 +188,13 @@ public sealed class CommercialPersonalDataProvider(ICommercialDb db) : IPersonal
         return subject.Kind == PersonalDataSubjectKind.Party && subject.PartyId is { } party
             ? rows.Where(a => db.Projects.Any(p => p.Id == a.ProjectId && p.PartyId == party))
             : rows;
+    }
+
+    /// <summary>Horas lançadas pelo funcionário titular (o funcionário do pedido ou o ligado ao usuário titular).</summary>
+    private IQueryable<ProjectTimeEntry> TimeEntriesOf(PersonalDataSubject subject)
+    {
+        var employeeId = subject.EmployeeId ?? (subject.Kind == PersonalDataSubjectKind.Employee ? subject.Id : null);
+        return employeeId is { } id ? db.ProjectTimeEntries.Where(e => e.EmployeeId == id) : db.ProjectTimeEntries.Where(_ => false);
     }
 
     private static PersonalDataRecord Document(string kind, string number, string status, DateTimeOffset at) =>

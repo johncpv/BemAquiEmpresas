@@ -67,6 +67,9 @@ public static class CommercialInfrastructure
         services.TryAddScoped<MilestoneStages>();
         services.AddAuditableEntity<ProjectServiceStage>("projects");
         services.AddAuditableEntity<ProjectServiceStageCheck>("projects");
+        // EXE-04a: horas por etapa com o custo na razão; descrição mascarada e custo fora do diff da auditoria.
+        services.TryAddScoped<ProjectTimeService>();
+        services.AddAuditableEntity<ProjectTimeEntry>("projects");
         services.TryAddScoped<AmendmentService>();
         // Minha pauta (DSH-04): aditivo aguardando aprovação (projects) e orçamentos vencendo (quotes).
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Agenda.IAgendaSource, ProjectsAgendaSource>());

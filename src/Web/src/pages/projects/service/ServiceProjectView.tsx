@@ -20,12 +20,13 @@ import { ProjectStageIndicator } from '../ProjectStageIndicator'
 import { ProjectSummaryTab } from '../ProjectSummaryTab'
 import { ProjectTimelineTab } from '../ProjectTimelineTab'
 import { ProjectStagesTab } from './ProjectStagesTab'
+import { ProjectTimeTab } from './ProjectTimeTab'
 import { nextStep, SERVICE_DICAS, type ServiceStep, STEP_VERBS } from './service'
 import { ServiceStepDialog } from './ServiceStepDialog'
 import { currentStageOf, currentStageText, STAGE_DICAS, stageStepText } from './stages'
 
-/** Ajuda própria do projeto de serviço (EXE-01b CA 19; EXE-03a): Resumo, Etapas e Itens; as demais abas usam a ajuda de sempre. */
-const SERVICE_HELP_TABS = { resumo: 'servico', etapas: 'etapas', itens: 'servico-itens' } as const
+/** Ajuda própria do projeto de serviço (EXE-01b CA 19; EXE-03a; EXE-04a): Resumo, Etapas, Horas e Itens; as demais abas usam a ajuda de sempre. */
+const SERVICE_HELP_TABS = { resumo: 'servico', etapas: 'etapas', horas: 'horas', itens: 'servico-itens' } as const
 
 const primaryClass = 'rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground'
 const secondaryClass = 'rounded-md border border-border px-3 py-2 text-sm font-semibold'
@@ -121,6 +122,7 @@ export function ServiceProjectView({ project: p, refresh }: { project: ProjectDe
       <UrlTabs label="Seções do projeto" fallback="resumo" helpTabs={SERVICE_HELP_TABS} tabs={[
         { id: 'resumo', label: 'Resumo', content: <ProjectSummaryTab project={p} onSaved={refresh} onCosts={() => void navigate({ to: '/app/projetos/$id', params: { id: p.id }, search: { aba: 'custos' } } as never)} /> },
         ...(p.serviceExecution !== false ? [{ id: 'etapas', label: 'Etapas', content: <ProjectStagesTab projectId={p.id} projectStatus={p.status} contractId={p.contractId} onChanged={refresh} /> }] : []),
+        ...(p.serviceExecution !== false ? [{ id: 'horas', label: 'Horas', content: <ProjectTimeTab projectId={p.id} /> }] : []),
         { id: 'itens', label: 'Itens', content: <ProjectItemsTab project={p} /> },
         ...(canFinance ? [{ id: 'financeiro', label: 'Financeiro', content: <ProjectFinancialTab projectId={p.id} /> }] : []),
         ...(canCost ? [{ id: 'custos', label: 'Custos', content: <ProjectCostsTab projectId={p.id} contractId={p.contractId} project={p} /> }] : []),

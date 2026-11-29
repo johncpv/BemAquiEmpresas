@@ -3228,6 +3228,136 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.ToTable("project_stage_checklist", "commercial");
                 });
 
+            modelBuilder.Entity("BemAqui.Commercial.Domain.ProjectTimeEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<DateTimeOffset?>("CorrectedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("corrected_at");
+
+                    b.Property<Guid?>("CorrectedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("corrected_by");
+
+                    b.Property<string>("CorrectionReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("correction_reason");
+
+                    b.Property<bool>("CostMissing")
+                        .HasColumnType("boolean")
+                        .HasColumnName("cost_missing");
+
+                    b.Property<int>("CostSeq")
+                        .HasColumnType("integer")
+                        .HasColumnName("cost_seq");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<Guid?>("DeletedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("deleted_by");
+
+                    b.Property<string>("DeletionReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("deletion_reason");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("description");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("employee_id");
+
+                    b.Property<decimal?>("HourlyCostSnapshot")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("hourly_cost_snapshot");
+
+                    b.Property<int>("Minutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("minutes");
+
+                    b.Property<string>("Origin")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("origin");
+
+                    b.Property<Guid?>("PositionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("position_id");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid?>("RecordedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recorded_by");
+
+                    b.Property<bool>("RecordedByOther")
+                        .HasColumnType("boolean")
+                        .HasColumnName("recorded_by_other");
+
+                    b.Property<Guid>("StageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("stage_id");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<DateOnly>("WorkDate")
+                        .HasColumnType("date")
+                        .HasColumnName("work_date");
+
+                    b.HasKey("Id")
+                        .HasName("pk_project_time_entries");
+
+                    b.HasIndex("StageId")
+                        .HasDatabaseName("ix_project_time_entries_stage_id");
+
+                    b.HasIndex("EmployeeId", "WorkDate")
+                        .HasDatabaseName("ix_project_time_entries_employee_id_work_date")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.HasIndex("ProjectId", "StageId")
+                        .HasDatabaseName("ix_project_time_entries_project_id_stage_id");
+
+                    b.ToTable("project_time_entries", "commercial", t =>
+                        {
+                            t.HasCheckConstraint("ck_project_time_entries_minutes", "minutes BETWEEN 1 AND 1440");
+
+                            t.HasCheckConstraint("ck_project_time_entries_origin", "origin IN ('Manual', 'Timer')");
+                        });
+                });
+
             modelBuilder.Entity("BemAqui.Commercial.Domain.Quote", b =>
                 {
                     b.Property<Guid>("Id")
@@ -23011,6 +23141,23 @@ namespace BemAqui.Host.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_project_stage_checklist_project_service_stages_stage_id");
+                });
+
+            modelBuilder.Entity("BemAqui.Commercial.Domain.ProjectTimeEntry", b =>
+                {
+                    b.HasOne("BemAqui.Commercial.Domain.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_project_time_entries_projects_project_id");
+
+                    b.HasOne("BemAqui.Commercial.Domain.ProjectServiceStage", null)
+                        .WithMany()
+                        .HasForeignKey("StageId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_project_time_entries_project_stages_stage_id");
                 });
 
             modelBuilder.Entity("BemAqui.Commercial.Domain.QuoteDispatch", b =>

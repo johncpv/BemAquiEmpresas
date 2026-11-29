@@ -113,6 +113,12 @@ public sealed class SeedPatchSeeder : ITenantSeeder
             ("store_manager", "pos", IdentityRetailSeedPackage.ManagerPos),
             ("cashier", "pos", ["view", "create"]),
         ]),
+        // EXE-04a CA 12 (ADR 0016): a Engenharia, que edita projetos, ganha a ação própria de lançar horas para a tela e o menu. Grupo criado
+        // pelo tenant não recebe: quem tem projects.edit já lança horas (decisão 4 da story).
+        new("projects-log-time",
+        [
+            ("engineering", "projects", ["log_time"]),
+        ]),
     ];
 
     public int Order => 25;
@@ -149,5 +155,6 @@ public sealed class SeedPatchSeeder : ITenantSeeder
             var members = await db.UserGroups.Where(ug => touched.Contains(ug.GroupId)).Select(ug => ug.UserId).Distinct().ToListAsync(cancellationToken);
             await tenantScope.GetRequiredService<IPermissionService>().BumpAsync(members, cancellationToken);
         }
+
     }
 }

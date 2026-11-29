@@ -59,6 +59,9 @@ public interface ICommercialDb
 
     DbSet<ProjectServiceStageCheck> ProjectServiceStageChecks { get; }
 
+    /// <summary>Horas lançadas nas etapas do projeto de serviço (EXE-04a).</summary>
+    DbSet<ProjectTimeEntry> ProjectTimeEntries { get; }
+
     DatabaseFacade Database { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);

@@ -16529,6 +16529,174 @@
         }
       }
     },
+    "/api/v1/projects/{id}/time-entries": {
+      "get": {
+        "tags": [
+          "Contratos e projetos"
+        ],
+        "operationId": "GetProjectTimeEntries",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectTimeView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Contratos e projetos"
+        ],
+        "operationId": "LogProjectTime",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectTimeEntryInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectTimeView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/time-entries/{entryId}": {
+      "put": {
+        "tags": [
+          "Contratos e projetos"
+        ],
+        "operationId": "CorrectProjectTime",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "entryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectTimeEntryUpdateInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectTimeView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Contratos e projetos"
+        ],
+        "operationId": "DeleteProjectTime",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "entryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectTimeEntryDeleteInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectTimeView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/stage-templates": {
       "get": {
         "tags": [
@@ -60479,6 +60647,13 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "timeRetroactiveDays": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -60519,6 +60694,11 @@
             "type": "integer",
             "format": "int32",
             "default": 2
+          },
+          "timeRetroactiveDays": {
+            "type": "integer",
+            "format": "int32",
+            "default": 7
           }
         }
       },
@@ -102711,6 +102891,205 @@
           "Invoices"
         ]
       },
+      "ProjectTimeEntryDeleteInput": {
+        "required": [
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ProjectTimeEntryInput": {
+        "required": [
+          "stageId",
+          "workDate",
+          "minutes"
+        ],
+        "type": "object",
+        "properties": {
+          "stageId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "workDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "minutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "employeeId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ProjectTimeEntryUpdateInput": {
+        "required": [
+          "workDate",
+          "minutes",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "workDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "minutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ProjectTimeEntryView": {
+        "required": [
+          "id",
+          "stageId",
+          "stageCode",
+          "employeeId",
+          "employeeName",
+          "workDate",
+          "minutes",
+          "description",
+          "origin",
+          "recordedByName",
+          "recordedByOther",
+          "createdAt",
+          "correctedAt",
+          "correctionReason",
+          "mine",
+          "costMissing",
+          "canChange",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "stageId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "stageCode": {
+            "type": "string"
+          },
+          "employeeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "employeeName": {
+            "type": "string"
+          },
+          "workDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "minutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "origin": {
+            "$ref": "#/components/schemas/TimeEntryOrigin"
+          },
+          "recordedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "recordedByOther": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "correctedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "correctionReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "mine": {
+            "type": "boolean"
+          },
+          "costMissing": {
+            "type": "boolean"
+          },
+          "canChange": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "amount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
       "ProjectTimelineEntry": {
         "required": [
           "at",
@@ -102742,6 +103121,189 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "ProjectTimePersonView": {
+        "required": [
+          "employeeId",
+          "name",
+          "hours"
+        ],
+        "type": "object",
+        "properties": {
+          "employeeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "hours": {
+            "type": "number",
+            "format": "double"
+          },
+          "amount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "ProjectTimeStageView": {
+        "required": [
+          "id",
+          "sequence",
+          "code",
+          "name",
+          "status",
+          "plannedHours",
+          "loggedHours",
+          "percent",
+          "current"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sequence": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ProjectStageStatus"
+          },
+          "plannedHours": {
+            "type": "number",
+            "format": "double"
+          },
+          "loggedHours": {
+            "type": "number",
+            "format": "double"
+          },
+          "percent": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "current": {
+            "type": "boolean"
+          },
+          "amount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "ProjectTimeView": {
+        "required": [
+          "projectId",
+          "frozen",
+          "canLog",
+          "canLogForOthers",
+          "linkWarning",
+          "myEmployeeId",
+          "retroactiveDays",
+          "byPerson",
+          "plannedHours",
+          "loggedHours",
+          "stages",
+          "entries"
+        ],
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "frozen": {
+            "type": "boolean"
+          },
+          "canLog": {
+            "type": "boolean"
+          },
+          "canLogForOthers": {
+            "type": "boolean"
+          },
+          "linkWarning": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "myEmployeeId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "retroactiveDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "byPerson": {
+            "type": "boolean"
+          },
+          "plannedHours": {
+            "type": "number",
+            "format": "double"
+          },
+          "loggedHours": {
+            "type": "number",
+            "format": "double"
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectTimeStageView"
+            }
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectTimeEntryView"
+            }
+          },
+          "amount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "people": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ProjectTimePersonView"
+            }
+          },
+          "employees": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/TimeEmployeeOption"
+            }
           }
         }
       },
@@ -124755,6 +125317,22 @@
           "Ask"
         ]
       },
+      "TimeEmployeeOption": {
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "TimeEntryInput": {
         "required": [
           "type"
@@ -124871,6 +125449,12 @@
             "format": "int32"
           }
         }
+      },
+      "TimeEntryOrigin": {
+        "enum": [
+          "Manual",
+          "Timer"
+        ]
       },
       "TimeEntryReceipt": {
         "required": [

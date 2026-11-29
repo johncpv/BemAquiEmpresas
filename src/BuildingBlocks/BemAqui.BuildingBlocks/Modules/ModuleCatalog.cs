@@ -85,6 +85,9 @@ public static partial class ModuleCatalog
                 // EXE-01a (ADR 0003: segregação entre quem entrega e quem atesta o aceite). Sem seed patch: nasce só com o Proprietário, que delega
                 // (ADR 0008). Está em TwoFactorActions: quem a tem precisa de 2FA no login.
                 new("register_acceptance", "Registrar aceite do cliente", "Registrar aceite do cliente: registrar e desfazer o aceite do cliente no projeto de serviço; pode liberar parcela."),
+                // EXE-04a: o consultor lança as próprias horas sem poder editar o projeto. O seed patch projects-log-time a concede à Engenharia do seed
+                // (ADR 0016); grupo do tenant com projects.edit já lança para qualquer funcionário.
+                new("log_time", "Lançar horas", "Lançar horas: lançar e corrigir as próprias horas nas etapas dos projetos de serviço, no prazo retroativo."),
             ], "aditivos de contrato"),
         // PRC-01 (ADR 0055): política de preço e, nas próximas stories, ficha de custo e custo de referência. Ver = ver custo e margem (D7). Em todos
         // os perfis, aguardando configuração (fora do menu) até alguém com pricing.edit gravar a política.
