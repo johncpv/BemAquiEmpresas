@@ -4,6 +4,7 @@
  * BemAqui.Host | v1
  * OpenAPI spec version: 1.0.0
  */
+import type { AmendmentKind } from './amendmentKind';
 import type { AmendmentStatus } from './amendmentStatus';
 
 export interface AmendmentSummary {
@@ -16,4 +17,5 @@ export interface AmendmentSummary {
   createdAt: string;
   /** @nullable */
   approvedAt: string | null;
+  kind?: AmendmentKind;
 }
