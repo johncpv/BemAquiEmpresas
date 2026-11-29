@@ -18,7 +18,7 @@ public class SubscriptionAdjustmentRulesTests
         AdjustmentRules.Accumulated(Enumerable.Repeat(0.5m, 12).ToList()).Should().Be(6.17m, "1,005^12 − 1 = 6,1678%");
         AdjustmentRules.Accumulated(Enumerable.Repeat(1m, 12).ToList()).Should().Be(12.68m, "composto, não 12%");
         AdjustmentRules.Accumulated(Enumerable.Repeat(0.5m, 11).ToList()).Should().BeNull("falta um mês: não calcula");
-        AdjustmentRules.Accumulated([0.16m, 1.31m, 0.56m, 0.43m, 0.26m, 0.24m, -0.02m, 0.44m, 0.24m, 0.56m, 0.39m, 0.52m]).Should().Be(5.21m);
+        AdjustmentRules.Accumulated([0.16m, 1.31m, 0.56m, 0.43m, 0.26m, 0.24m, -0.02m, 0.44m, 0.24m, 0.56m, 0.39m, 0.52m]).Should().Be(5.20m);
     }
 
     [Fact]

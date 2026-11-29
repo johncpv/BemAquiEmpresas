@@ -131,8 +131,8 @@ public sealed class SubscriptionAdjustmentTests(SubscriptionAdjustmentFixture fi
         amendment.Status.Should().Be(AmendmentStatus.Approved);
         amendment.ValueDelta.Should().Be(0m);
         amendment.Description.Should().Contain("IPCA 6,17%").And.Contain("530,85");
-        var payload = await fixture.QueryAsync(s.Tenant, db => db.OutboxMessages.AsNoTracking()
-            .Where(m => m.Type.Contains(nameof(SubscriptionAdjusted)) && m.Payload.Contains(s.Subscription.ToString())).Select(m => m.Payload).SingleAsync());
+        var payloads = await fixture.QueryAsync(s.Tenant, db => db.OutboxMessages.AsNoTracking().Where(m => m.Type.Contains(nameof(SubscriptionAdjusted))).Select(m => m.Payload).ToListAsync());
+        var payload = payloads.Single(p => p.Contains(s.Subscription.ToString(), StringComparison.Ordinal));
         payload.Should().NotContain("Suporte").And.NotContain("cobranca@").And.Contain("530.85");
         var mail = await fixture.QueryAsync(s.Tenant, db => db.EmailLogs.AsNoTracking().SingleAsync(l => l.RelatedId == proposal.Id));
         mail.Template.Should().Be(SubscriptionAdjustmentService.NoticeTemplate);
