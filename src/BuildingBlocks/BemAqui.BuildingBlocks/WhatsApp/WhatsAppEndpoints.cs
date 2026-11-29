@@ -90,6 +90,7 @@ public static class WhatsAppServiceCollectionExtensions
         services.AddScoped<WhatsAppIntegrationService>();
         services.AddScoped<WhatsAppSettingsService>();
         services.AddAuditableEntity<WhatsAppSettings>("settings");
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<Privacy.IPersonalDataProvider, WhatsAppPersonalDataProvider>());
         return services;
     }
 }
