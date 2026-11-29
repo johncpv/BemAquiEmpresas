@@ -69,6 +69,12 @@ public sealed class PriceListService(
             return Invalid("kind", "Escolha o tipo: canal, cliente ou promoção. A padrão já existe.");
         }
 
+        if (await ActiveLimitErrorAsync(null, cancellationToken) is { } limitError)
+        {
+            return limitError;
+        }
+
+        await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
         var list = new PriceList { Kind = input.Kind, CreatedAt = clock.GetUtcNow() };
         var error = await ApplyInputAsync(list, input, null, cancellationToken);
         if (error is not null)
@@ -78,6 +84,11 @@ public sealed class PriceListService(
 
         db.PriceLists.Add(list);
         await db.SaveChangesAsync(cancellationToken);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+
         return (await ViewsAsync([list], cancellationToken))[0];
     }
 
@@ -89,6 +100,12 @@ public sealed class PriceListService(
     {
         ArgumentNullException.ThrowIfNull(input);
         await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
+        // B4: a base nova é travada antes da derivada (a mesma ordem da cascata, base → derivada), para não haver espera cruzada.
+        if (input.RuleKind == PriceRuleKind.BaseList && input.BaseListId is { } newBase && newBase != id)
+        {
+            await prices.LockAsync(newBase, cancellationToken);
+        }
+
         var list = await prices.LockAsync(id, cancellationToken);
         if (list is null)
         {
@@ -122,9 +139,11 @@ public sealed class PriceListService(
             }
 
             await db.SaveChangesAsync(cancellationToken);
-            if (rule != (list.RuleKind, list.BaseListId, list.AdjustPct, list.AdjustAmount, list.Rounding))
+            // A1: só reprecifica quando a regra da derivada mudou de fato (nome, vigência ou canal não mexem em preço); sem preço mudado, nada sai.
+            var derivedBefore = rule.RuleKind == PriceRuleKind.BaseList;
+            if ((derivedBefore || list.RuleKind == PriceRuleKind.BaseList) && rule != (list.RuleKind, list.BaseListId, list.AdjustPct, list.AdjustAmount, list.Rounding))
             {
-                await prices.RepriceAsync(list, before, cancellationToken);
+                await prices.RepriceAsync(list, before, cancellationToken: cancellationToken);
             }
         }
 
@@ -137,12 +156,30 @@ public sealed class PriceListService(
     }
 
     /// <summary>"Desativar"/"Reativar" (CA 2 e 3): a padrão nunca é desativada; a base de uma derivada ativa também não (409).</summary>
+    /// <remarks>
+    /// Revisão M5: trava a tabela (<c>FOR UPDATE</c>); a derivada só volta com a base ativa (422), dentro dos limites (A1), e volta reprecificada
+    /// (versão nova, histórico do que mudou desde o último preço registrado e <see cref="PriceListRepriced"/>). Desativar também sobe a versão e
+    /// publica o evento: o caixa das lojas dela relê e passa a vender pela "Balcão" (M6).
+    /// </remarks>
     public async Task<Result<PriceListView>> SetActiveAsync(Guid id, bool active, CancellationToken cancellationToken = default)
     {
-        var list = await db.PriceLists.FirstOrDefaultAsync(l => l.Id == id, cancellationToken);
-        if (list is null)
+        await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
+        var current = await db.PriceLists.AsNoTracking().Where(l => l.Id == id).Select(l => new { l.RuleKind, l.BaseListId }).FirstOrDefaultAsync(cancellationToken);
+        if (current is null)
         {
             return NotFound();
+        }
+
+        // B4: base antes da derivada, como na cascata.
+        if (active && current.RuleKind == PriceRuleKind.BaseList && current.BaseListId is { } baseToLock)
+        {
+            await prices.LockAsync(baseToLock, cancellationToken);
+        }
+
+        var list = (await prices.LockAsync(id, cancellationToken))!;
+        if (list.IsActive == active)
+        {
+            return (await ViewsAsync([list], cancellationToken))[0];
         }
 
         if (list.IsDefault && !active)
@@ -166,12 +203,64 @@ public sealed class PriceListService(
             {
                 return channelError;
             }
+
+            if (list.RuleKind == PriceRuleKind.BaseList && list.BaseListId is { } baseId)
+            {
+                if (!await db.PriceLists.AnyAsync(l => l.Id == baseId && l.IsActive, cancellationToken))
+                {
+                    return Invalid("baseListId", "A tabela base desta derivada está inativa. Reative a base antes ou mude a base da derivada.");
+                }
+
+                if (await DerivedLimitErrorAsync(baseId, list.Id, cancellationToken) is { } derivedError)
+                {
+                    return derivedError;
+                }
+            }
+
+            if (await ActiveLimitErrorAsync(list.Id, cancellationToken) is { } limitError)
+            {
+                return limitError;
+            }
         }
 
         list.IsActive = active;
         await db.SaveChangesAsync(cancellationToken);
+        if (active)
+        {
+            await prices.RepriceAsync(list, await LastRecordedAsync(list.Id, cancellationToken), reactivated: true, cancellationToken);
+        }
+        else
+        {
+            await prices.PublishRepricedAsync(list, cancellationToken);
+        }
+
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+
         return (await ViewsAsync([list], cancellationToken))[0];
     }
+
+    /// <summary>O último preço registrado no histórico de cada produto da tabela (a base da comparação na reativação).</summary>
+    private async Task<Dictionary<Guid, decimal>> LastRecordedAsync(Guid listId, CancellationToken ct) =>
+        await db.PriceChanges.AsNoTracking()
+            .Where(c => c.PriceListId == listId && !db.PriceChanges.Any(o => o.PriceListId == listId && o.ProductId == c.ProductId
+                && (o.ListVersion > c.ListVersion || (o.ListVersion == c.ListVersion && o.ChangedAt > c.ChangedAt))))
+            .Select(c => new { c.ProductId, c.NewPrice })
+            .ToDictionaryAsync(c => c.ProductId, c => c.NewPrice, ct);
+
+    /// <summary>A1: até <see cref="PriceListRules.MaxActiveLists"/> tabelas ativas, sem contar a "Balcão".</summary>
+    private async Task<Error?> ActiveLimitErrorAsync(Guid? self, CancellationToken ct) =>
+        await db.PriceLists.CountAsync(l => l.IsActive && !l.IsDefault && l.Id != self, ct) >= PriceListRules.MaxActiveLists
+            ? Error.Validation("price_list_limit", $"Limite de {PriceListRules.MaxActiveLists} tabelas ativas, sem contar a padrão. Desative uma tabela que não usa mais antes de criar outra.")
+            : null;
+
+    /// <summary>A1: até <see cref="PriceListRules.MaxDerivedPerBase"/> derivadas ativas por base.</summary>
+    private async Task<Error?> DerivedLimitErrorAsync(Guid baseId, Guid? self, CancellationToken ct) =>
+        await db.PriceLists.CountAsync(l => l.IsActive && l.BaseListId == baseId && l.RuleKind == PriceRuleKind.BaseList && l.Id != self, ct) >= PriceListRules.MaxDerivedPerBase
+            ? Error.Validation("derived_limit", $"Esta base já tem {PriceListRules.MaxDerivedPerBase} tabelas derivadas ativas, o limite. Desative uma delas ou use outra base.")
+            : null;
 
     /// <summary>Produtos da tabela (CA 5 e 13): os com preço próprio e, na derivada, os da base; busca por trecho do nome.</summary>
     public async Task<Result<PagedList<PriceListItemView>>> ItemsAsync(Guid id, string? q, PageRequest page, CancellationToken cancellationToken = default)
@@ -270,6 +359,11 @@ public sealed class PriceListService(
     /// <summary>Clientes vinculados (CA 6), por nome.</summary>
     public async Task<Result<IReadOnlyList<PriceListCustomerView>>> CustomersAsync(Guid id, CancellationToken cancellationToken = default)
     {
+        if (await PartiesForbiddenAsync(cancellationToken) is { } forbidden)
+        {
+            return forbidden;
+        }
+
         if (!await db.PriceLists.AnyAsync(l => l.Id == id, cancellationToken))
         {
             return NotFound();
@@ -280,14 +374,36 @@ public sealed class PriceListService(
         return found.Select(p => new PriceListCustomerView(p.Id, NameOf(p))).OrderBy(c => c.Name, StringComparer.Create(PtBr, true)).ToList();
     }
 
-    /// <summary>Clientes ativos para vincular (CA 6): busca no Parties, só id e nome.</summary>
-    public async Task<IReadOnlyList<PriceListCustomerView>> CustomerOptionsAsync(string? q, CancellationToken cancellationToken = default) =>
-        (await parties.SearchAsync(q, PartyRoleKind.Customer, 20, cancellationToken)).Select(p => new PriceListCustomerView(p.Id, NameOf(p))).ToList();
+    /// <summary>Clientes ativos para vincular (CA 6): busca no Parties, só id e nome. Exige também <c>parties.view</c> (revisão B2).</summary>
+    public async Task<Result<IReadOnlyList<PriceListCustomerView>>> CustomerOptionsAsync(string? q, CancellationToken cancellationToken = default)
+    {
+        if (await PartiesForbiddenAsync(cancellationToken) is { } forbidden)
+        {
+            return forbidden;
+        }
+
+        return (await parties.SearchAsync(q, PartyRoleKind.Customer, 20, cancellationToken)).Select(p => new PriceListCustomerView(p.Id, NameOf(p))).ToList();
+    }
+
+    /// <summary>
+    /// B2: a lista de clientes vinculados e a busca de clientes mostram nomes de terceiros, então exigem também <c>parties.view</c>. Vincular e
+    /// desvincular (por id) seguem só com <c>catalog.edit_price</c>.
+    /// </summary>
+    private async Task<Error?> PartiesForbiddenAsync(CancellationToken ct) =>
+        await permissions.HasPermissionAsync("parties", "view", ct)
+            ? null
+            : Error.Forbidden(Error.Codes.Forbidden, "Ver os clientes da tabela exige a permissão de ver Terceiros. Fale com o administrador.");
 
     /// <summary>"Vincular cliente" (CA 6): um cliente, uma tabela; em outra, 409 até "Mover para esta".</summary>
     public async Task<Result<IReadOnlyList<PriceListCustomerView>>> AddCustomerAsync(Guid id, PriceListCustomerInput input, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
+        // B2: a resposta traz os nomes dos clientes da tabela (e o cliente vem da busca), então vincular também exige parties.view.
+        if (await PartiesForbiddenAsync(cancellationToken) is { } forbidden)
+        {
+            return forbidden;
+        }
+
         var list = await db.PriceLists.AsNoTracking().FirstOrDefaultAsync(l => l.Id == id, cancellationToken);
         if (list is null)
         {
@@ -347,9 +463,13 @@ public sealed class PriceListService(
         return Result.Success();
     }
 
-    /// <summary>Prévia de "Gerar preços pelo custo" (CA 4): todos os produtos vendáveis; exceção e produto sem custo ficam sem preço novo, com o motivo.</summary>
-    public async Task<Result<CostPricePreview>> CostPreviewAsync(Guid id, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Prévia de "Gerar preços pelo custo" (CA 4): os produtos vendáveis, por página de até 500 (A2) e com busca por trecho do nome; exceção e produto
+    /// sem custo ficam sem preço novo, com o motivo. Devolve a versão da tabela, que a confirmação precisa mandar de volta.
+    /// </summary>
+    public async Task<Result<CostPricePreview>> CostPreviewAsync(Guid id, string? q, PageRequest page, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(page);
         var context = await CostContextAsync(id, cancellationToken);
         if (context.IsFailure)
         {
@@ -357,11 +477,20 @@ public sealed class PriceListService(
         }
 
         var list = context.Value!;
-        var rows = await CostRowsAsync(list, null, cancellationToken);
-        return new CostPricePreview(list.Id, list.MarginPct!.Value, list.Rounding, rows, rows.Count(r => r.NewPrice is { } n && n != r.CurrentPrice));
+        var size = Math.Clamp(page.PageSize, 1, PriceListRules.MaxCostLines);
+        var number = Math.Max(page.Page, 1);
+        var query = CostProducts(q);
+        var total = await query.CountAsync(cancellationToken);
+        var ids = await query.OrderBy(p => p.SaleName).ThenBy(p => p.Id).Skip((number - 1) * size).Take(size).Select(p => p.Id).ToListAsync(cancellationToken);
+        var rows = await CostRowsAsync(list, ids, cancellationToken);
+        return new CostPricePreview(list.Id, list.MarginPct!.Value, list.Rounding, rows, rows.Count(r => r.NewPrice is { } n && n != r.CurrentPrice), list.Version, number, size, total);
     }
 
-    /// <summary>Confirmar a geração (CA 4): só se cada preço novo for o que a pessoa viu (senão 409); grava numa versão pelo <see cref="PriceService"/>.</summary>
+    /// <summary>
+    /// Confirmar a geração (CA 4): até 500 linhas (A2, 422 acima); trava a tabela antes de calcular e confere a versão que a prévia mostrou (M4, 409
+    /// se mudou); só grava se cada preço novo for o que a pessoa viu (senão 409); produto marcado como exceção nunca é sobrescrito. Uma versão, pelo
+    /// <see cref="PriceService"/>, com um <see cref="PriceListRepriced"/> pela tabela.
+    /// </summary>
     public async Task<Result<CostPriceApplyResult>> ApplyCostAsync(Guid id, CostPriceApplyInput input, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -371,10 +500,26 @@ public sealed class PriceListService(
             return context.Error!;
         }
 
-        var list = context.Value!;
         if (input.Lines is null || input.Lines.Count == 0)
         {
             return Invalid("lines", "Nenhum preço para gerar.");
+        }
+
+        if (input.Lines.Count > PriceListRules.MaxCostLines)
+        {
+            return Invalid("lines", $"Gere no máximo {PriceListRules.MaxCostLines} preços por vez. Confirme página por página.");
+        }
+
+        await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
+        var list = await prices.LockAsync(id, cancellationToken);
+        if (list is null || list.RuleKind != PriceRuleKind.ReferenceCost || list.MarginPct is null || !list.IsActive)
+        {
+            return Invalid("ruleKind", "Só a tabela ativa com a regra \"custo de referência com margem\" gera preços pelo custo.");
+        }
+
+        if (list.Version != input.Version)
+        {
+            return Error.Conflict("price_list_changed", "A tabela mudou depois da prévia. Confira a prévia e gere de novo.");
         }
 
         var expected = input.Lines.GroupBy(l => l.ProductId).ToDictionary(g => g.Key, g => g.First().ExpectedPrice);
@@ -385,14 +530,13 @@ public sealed class PriceListService(
             return Error.Conflict("suggested_price_changed", $"O preço pelo custo mudou em {stale.Count} produto(s). Confira a prévia e gere de novo.");
         }
 
-        var changed = rows.Values.Where(r => r.NewPrice is { } n && n != r.CurrentPrice).ToDictionary(r => r.ProductId, r => r.NewPrice!.Value);
+        var changed = rows.Values.Where(r => !r.IsException && r.NewPrice is { } n && n != r.CurrentPrice).ToDictionary(r => r.ProductId, r => r.NewPrice!.Value);
         if (changed.Count == 0)
         {
             return new CostPriceApplyResult(0, list.Version);
         }
 
-        await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
-        var applied = await prices.ApplyManyAsync(changed, list.Id, onlyIfChanged: true, asException: false, cancellationToken);
+        var applied = await prices.ApplyManyAsync(changed, list.Id, onlyIfChanged: true, asException: false, bulk: true, cancellationToken);
         if (applied.IsFailure)
         {
             return applied.Error!;
@@ -522,10 +666,16 @@ public sealed class PriceListService(
                     return Invalid("baseListId", "Escolha a tabela base (outra tabela).");
                 }
 
-                var baseList = await db.PriceLists.AsNoTracking().FirstOrDefaultAsync(l => l.Id == baseId, ct);
+                // B4: a base fica travada até o fim da transação (não muda de regra nem é desativada no meio da validação).
+                var baseList = await prices.LockAsync(baseId, ct);
                 if (baseList is null || !baseList.IsActive || baseList.RuleKind == PriceRuleKind.BaseList)
                 {
                     return Invalid("baseListId", "A base precisa ser uma tabela ativa que não seja derivada de outra.");
+                }
+
+                if ((current is null || current.IsActive) && await DerivedLimitErrorAsync(baseId, current?.Id, ct) is { } derivedError)
+                {
+                    return derivedError;
                 }
 
                 if (current is not null && await db.PriceLists.AnyAsync(l => l.BaseListId == current.Id && l.RuleKind == PriceRuleKind.BaseList, ct))
@@ -623,14 +773,27 @@ public sealed class PriceListService(
         return list;
     }
 
-    /// <summary>Linhas da geração: preço atual, novo pela ficha (via <see cref="IItemPricing"/>) e o motivo de quem fica de fora.</summary>
-    private async Task<List<CostPriceRow>> CostRowsAsync(PriceList list, IReadOnlyCollection<Guid>? only, CancellationToken ct)
+    /// <summary>Os produtos que entram na geração pelo custo (ativos, sem ser pai de grade), com a busca por trecho do nome.</summary>
+    private IQueryable<Product> CostProducts(string? q)
     {
         var query = db.Products.AsNoTracking().Where(p => p.IsActive && !p.HasVariants);
-        if (only is not null)
+        if (!string.IsNullOrWhiteSpace(q))
         {
-            query = query.Where(p => only.Contains(p.Id));
+            var text = SearchText.Normalize(q);
+            query = query.Where(p => p.SearchText.Contains(text));
         }
+
+        return query;
+    }
+
+    /// <summary>
+    /// Linhas da geração (até 500 produtos, A2): preço atual, novo pela ficha (via <see cref="IItemPricing"/>) e o motivo de quem fica de fora. O
+    /// <see cref="IItemPricing"/> só calcula um item por chamada (<c>ResultForItemAsync</c>; o <c>LiveUnitCostsAsync</c> em lote é o custo de
+    /// material, sem as despesas da política): a conta segue item a item, limitada pela página.
+    /// </summary>
+    private async Task<List<CostPriceRow>> CostRowsAsync(PriceList list, IReadOnlyCollection<Guid> only, CancellationToken ct)
+    {
+        var query = CostProducts(null).Where(p => only.Contains(p.Id));
 
         var products = await query.OrderBy(p => p.SaleName).ThenBy(p => p.Id).Select(p => new { p.Id, p.SaleName, p.ItemId }).ToListAsync(ct);
         var ids = products.Select(p => p.Id).ToList();
@@ -673,10 +836,12 @@ public sealed class PriceListService(
         var baseNames = await db.PriceLists.AsNoTracking().Where(l => baseIds.Contains(l.Id)).ToDictionaryAsync(l => l.Id, l => l.Name, ct);
         var appNames = lists.Any(l => l.AppId is not null) ? (await apps.AppsAsync(ct)).ToDictionary(a => a.AppId, a => a.Name) : [];
         var today = BusinessTime.Today(clock);
+        // M3: a margem da tabela pelo custo é dado da Precificação; sem pricing.view, vem nula.
+        var seesMargin = lists.Any(l => l.MarginPct is not null) && await permissions.HasPermissionAsync("pricing", "view", ct);
         return lists.Select(l => new PriceListView(
             l.Id, l.Name, l.Channel, l.StoreId, l.IsDefault, l.Version, products.GetValueOrDefault(l.Id), l.Kind, l.IsActive, l.AllChannels, l.AppId,
             l.AppId is { } app ? appNames.GetValueOrDefault(app) : null, l.ValidFrom, l.ValidTo, l.RuleKind, l.BaseListId,
-            l.BaseListId is { } b ? baseNames.GetValueOrDefault(b) : null, l.AdjustPct, l.AdjustAmount, l.MarginPct, l.Rounding, customers.GetValueOrDefault(l.Id),
+            l.BaseListId is { } b ? baseNames.GetValueOrDefault(b) : null, l.AdjustPct, l.AdjustAmount, seesMargin ? l.MarginPct : null, l.Rounding, customers.GetValueOrDefault(l.Id),
             PriceListRules.IsInForce(l, today))).ToList();
     }
 }

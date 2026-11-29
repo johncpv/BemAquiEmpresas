@@ -29,6 +29,8 @@ import {
 const button = 'rounded-md border border-border px-3 py-2 text-sm font-semibold'
 const primary = 'rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground'
 const message = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback)
+/** A2: a geração pelo custo calcula até 500 produtos por página. */
+const COST_PAGE_SIZE = 500
 
 /**
  * Catálogo → Tabelas de preço (CAT-03a): a padrão ("Balcão") e as tabelas por canal, cliente e promoção, com regra fixa, derivada de outra ou pelo
@@ -240,7 +242,7 @@ function PriceListPanel({ list, lists, onClose, onSaved }: { list: PriceListView
           <>
             {list.ruleKind === 'ReferenceCost' && list.isActive ? <CostGeneration list={list} /> : null}
             <ItemsSection list={list} />
-            {list.kind === 'Customer' ? <CustomersSection list={list} /> : null}
+            {list.kind === 'Customer' ? <CustomersGate list={list} /> : null}
           </>
         ) : <p className="text-sm text-muted-foreground">Salve a tabela para adicionar produtos{draft.kind === 'Customer' ? ' e clientes' : ''}.</p>}
       </div>
@@ -340,6 +342,14 @@ function ItemsSection({ list }: { list: PriceListView }) {
   )
 }
 
+/** Os clientes da tabela mostram nomes de terceiros: exigem também a permissão de ver Terceiros (revisão B2). */
+function CustomersGate({ list }: { list: PriceListView }) {
+  const canSeeParties = useCan('parties.view')
+  return canSeeParties
+    ? <CustomersSection list={list} />
+    : <p className="text-sm text-muted-foreground">Ver e vincular os clientes desta tabela exige a permissão de ver Terceiros. Fale com o administrador.</p>
+}
+
 function CustomersSection({ list }: { list: PriceListView }) {
   const client = useQueryClient()
   const customers = useListPriceListCustomers(list.id)
@@ -406,20 +416,31 @@ function CostGeneration({ list }: { list: PriceListView }) {
   const client = useQueryClient()
   const [preview, setPreview] = useState<CostPricePreview | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const load = async () => {
+  // A prévia vem em páginas de até 500 produtos; cada confirmação gera a página que a pessoa viu.
+  const load = async (page = 1) => {
     setError(null)
-    try { setPreview(await previewPriceListCostPrices(list.id)) } catch (e) { setError(message(e, 'Não foi possível calcular a prévia.')) }
+    try { setPreview(await previewPriceListCostPrices(list.id, { page, pageSize: COST_PAGE_SIZE })) } catch (e) { setError(message(e, 'Não foi possível calcular a prévia.')) }
   }
 
   const changes = preview?.rows.filter((r) => r.newPrice != null && r.newPrice !== r.currentPrice) ?? []
+  const pages = preview ? Math.max(1, Math.ceil(preview.total / preview.pageSize)) : 1
   return (
     <Can perm="pricing.view">
       <section aria-label="Gerar preços pelo custo" className="space-y-2 rounded-md border border-border p-3">
         <p className="text-sm">A tabela pelo custo não muda sozinha: gere os preços quando quiser atualizar, depois de conferir a prévia.</p>
         <FormError message={error ?? undefined} />
         <ConfirmDialog size="lg" verb="Gerar preços" done="Preços gerados" title={`Gerar os preços de ${list.name} pelo custo?`} onOpen={() => void load()}
-          description={preview ? `${String(changes.length)} preço(s) mudam. Exceções e produtos sem custo ficam como estão.` : 'Calculando a prévia…'}
+          description={preview
+            ? `${String(changes.length)} preço(s) mudam${pages > 1 ? ` nesta página (${String(preview.page)} de ${String(pages)}, ${String(preview.total)} produtos)` : ''}. Exceções e produtos sem custo ficam como estão.`
+            : 'Calculando a prévia…'}
           impact={preview ? (
+            <>
+            {pages > 1 ? (
+              <div className="mb-2 flex items-center gap-2 text-sm">
+                <button type="button" className={button} disabled={preview.page <= 1} onClick={() => void load(preview.page - 1)}>Página anterior</button>
+                <button type="button" className={button} disabled={preview.page >= pages} onClick={() => void load(preview.page + 1)}>Próxima página</button>
+              </div>
+            ) : null}
             <ul className="max-h-64 divide-y divide-border overflow-auto text-sm">
               {preview.rows.map((r) => (
                 <li key={r.productId} className="flex flex-wrap items-center gap-2 py-1">
@@ -430,10 +451,11 @@ function CostGeneration({ list }: { list: PriceListView }) {
                 </li>
               ))}
             </ul>
+            </>
           ) : undefined}
           onConfirm={async () => {
             if (!preview) return
-            await applyPriceListCostPrices(list.id, { lines: changes.map((r) => ({ productId: r.productId, expectedPrice: r.newPrice ?? 0 })) })
+            await applyPriceListCostPrices(list.id, { version: preview.version, lines: changes.map((r) => ({ productId: r.productId, expectedPrice: r.newPrice ?? 0 })) })
             await client.invalidateQueries({ queryKey: getListPriceListItemsQueryKey(list.id) })
           }}
           trigger={<button type="button" className={primary}>Gerar preços pelo custo</button>} />
@@ -449,7 +471,9 @@ function Simulator() {
   const [channel, setChannel] = useState('DirectSale')
   const [result, setResult] = useState<PriceResolutionView | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const canPickCustomer = useCan('catalog.edit_price')
+  const canEditPrice = useCan('catalog.edit_price')
+  const canSeeParties = useCan('parties.view')
+  const canPickCustomer = canEditPrice && canSeeParties
   const run = async () => {
     if (!product) return
     setError(null)

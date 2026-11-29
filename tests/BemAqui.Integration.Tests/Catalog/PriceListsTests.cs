@@ -380,11 +380,11 @@ public class PriceListsTests(TenancyFixture tenancy) : IClassFixture<TenancyFixt
         var preview = await owner.GetFromJsonAsync<JsonElement>($"{Lists}/{list}/cost-preview");
         var row = preview.GetProperty("rows").EnumerateArray().Single(r => r.GetProperty("productId").GetGuid() == product);
         row.GetProperty("newPrice").GetDecimal().Should().Be(200m, "100 ÷ (1 − (40% + 10%))");
-        Code(await JsonAsync(await owner.PostAsJsonAsync($"{Lists}/{list}/cost-apply", new { lines = new[] { new { productId = product, expectedPrice = 199m } } }), HttpStatusCode.Conflict))
+        Code(await JsonAsync(await owner.PostAsJsonAsync($"{Lists}/{list}/cost-apply", new { version = preview.GetProperty("version").GetInt64(), lines = new[] { new { productId = product, expectedPrice = 199m } } }), HttpStatusCode.Conflict))
             .Should().Be("suggested_price_changed");
         (await ItemsCountAsync(list)).Should().Be(0, "a prévia velha não grava nada");
 
-        var applied = await JsonAsync(await owner.PostAsJsonAsync($"{Lists}/{list}/cost-apply", new { lines = new[] { new { productId = product, expectedPrice = 200m } } }));
+        var applied = await JsonAsync(await owner.PostAsJsonAsync($"{Lists}/{list}/cost-apply", new { version = preview.GetProperty("version").GetInt64(), lines = new[] { new { productId = product, expectedPrice = 200m } } }));
         applied.GetProperty("changed").GetInt32().Should().Be(1);
         var generated = await ItemOfAsync(owner, list, product);
         (generated.GetProperty("price").GetDecimal(), generated.GetProperty("isException").GetBoolean()).Should().Be((200m, false));
@@ -431,5 +431,247 @@ public class PriceListsTests(TenancyFixture tenancy) : IClassFixture<TenancyFixt
         (await lists.ActiveAsync()).Select(l => l.Id).Should().NotContain(customerList);
         (await lists.FindAsync([customerList])).Single().ForStores.Should().BeFalse();
         (await lists.FindAsync([costList])).Single().ForStores.Should().BeTrue("canal Loja virtual serve de tabela da loja");
+    }
+
+    // ---------- revisão de segurança da CAT-03a ----------
+
+    /// <summary>Tabelas gravadas direto no banco (cliente, regra fixa ou derivada da base dada), para chegar aos limites sem 30 requisições.</summary>
+    private Task<List<Guid>> SeedListsAsync(int count, Guid? baseId = null, bool active = true) => WithDbAsync(async db =>
+    {
+        var lists = Enumerable.Range(0, count).Select(_ => new BemAqui.Catalog.Domain.PriceList
+        {
+            Name = "Semeada " + Suffix(), Kind = BemAqui.Catalog.Domain.PriceListKind.Customer, Channel = BemAqui.Catalog.Domain.PriceChannel.DirectSale,
+            RuleKind = baseId is null ? BemAqui.Catalog.Domain.PriceRuleKind.Fixed : BemAqui.Catalog.Domain.PriceRuleKind.BaseList, BaseListId = baseId,
+            AdjustPct = baseId is null ? null : 1m, IsActive = active, CreatedAt = DateTimeOffset.UtcNow,
+        }).ToList();
+        db.PriceLists.AddRange(lists);
+        await db.SaveChangesAsync();
+        return lists.Select(l => l.Id).ToList();
+    });
+
+    /// <summary>Eventos do outbox do tipo dado que citam a tabela.</summary>
+    private async Task<List<JsonElement>> OutboxAsync(string type, Guid listId)
+    {
+        await using var scope = await ScopeAsync();
+        var payloads = await scope.ServiceProvider.GetRequiredService<BemAquiDbContext>().OutboxMessages.AsNoTracking()
+            .Where(m => m.Type.EndsWith(type)).Select(m => m.Payload).ToListAsync();
+        return payloads.Where(p => p.Contains(listId.ToString(), StringComparison.Ordinal)).Select(p => JsonDocument.Parse(p).RootElement.Clone()).ToList();
+    }
+
+    private static bool NoMargin(JsonElement list) => !list.TryGetProperty("marginPct", out var margin) || margin.ValueKind == JsonValueKind.Null;
+
+    [Fact]
+    public async Task Volume_limite_de_tabelas_ativas_e_de_derivadas_por_base()
+    {
+        await ResetAsync();
+        var owner = await ActorAsync("owner");
+        var balcao = await DefaultListAsync(owner);
+
+        // 10 derivadas ativas da "Balcão": a 11ª é recusada; a padrão não conta no limite das 30.
+        await SeedListsAsync(PriceListRulesMaxDerived, balcao);
+        Code(await JsonAsync(await owner.PostAsJsonAsync(Lists, ListInput("Derivada 11 " + Suffix(), "Customer", "BaseList", channel: null, baseListId: balcao, adjustPct: 5m)),
+            HttpStatusCode.UnprocessableEntity)).Should().Be("derived_limit");
+
+        // 30 ativas: a 31ª não é criada nem reativada.
+        var inactive = (await SeedListsAsync(1, active: false)).Single();
+        await SeedListsAsync(30 - PriceListRulesMaxDerived);
+        var refused = await JsonAsync(await owner.PostAsJsonAsync(Lists, ListInput("Tabela 31 " + Suffix(), "Customer", channel: null)), HttpStatusCode.UnprocessableEntity);
+        Code(refused).Should().Be("price_list_limit");
+        refused.GetProperty("detail").GetString().Should().Contain("30 tabelas ativas");
+        Code(await JsonAsync(await owner.PostAsync($"{Lists}/{inactive}/reactivate", null), HttpStatusCode.UnprocessableEntity)).Should().Be("price_list_limit");
+    }
+
+    private const int PriceListRulesMaxDerived = 10;
+
+    [Fact]
+    public async Task Reprecificacao_em_massa_publica_um_evento_por_tabela_e_regra_igual_nao_reprecifica()
+    {
+        await ResetAsync();
+        var owner = await ActorAsync("owner");
+        await ConfigureAsync(owner);
+        var (p1, _) = await ProductAsync(owner, 120m, 100m);
+        var (p2, _) = await ProductAsync(owner, 60m, 50m);
+        var cost = (await CreateListAsync(owner, ListInput("Custo massa " + Suffix(), "Channel", "ReferenceCost", channel: "Online", marginPct: 40m))).GetProperty("id").GetGuid();
+        var name = "Derivada massa " + Suffix();
+        var derived = (await CreateListAsync(owner, ListInput(name, "Customer", "BaseList", channel: null, baseListId: cost, adjustPct: -10m))).GetProperty("id").GetGuid();
+
+        // Geração pelo custo de 2 produtos: histórico por produto, um PriceListRepriced por tabela (a pelo custo e a derivada), nenhum PriceChanged.
+        var preview = await owner.GetFromJsonAsync<JsonElement>($"{Lists}/{cost}/cost-preview");
+        var lines = preview.GetProperty("rows").EnumerateArray().Where(r => r.GetProperty("productId").GetGuid() == p1 || r.GetProperty("productId").GetGuid() == p2)
+            .Select(r => new { productId = r.GetProperty("productId").GetGuid(), expectedPrice = r.GetProperty("newPrice").GetDecimal() }).ToArray();
+        lines.Should().HaveCount(2);
+        (await JsonAsync(await owner.PostAsJsonAsync($"{Lists}/{cost}/cost-apply", new { version = preview.GetProperty("version").GetInt64(), lines })))
+            .GetProperty("changed").GetInt32().Should().Be(2);
+        (await OutboxAsync(nameof(PriceChanged), cost)).Should().BeEmpty();
+        (await OutboxAsync(nameof(PriceChanged), derived)).Should().BeEmpty();
+        (await OutboxAsync(nameof(PriceListRepriced), cost)).Should().ContainSingle().Which.GetProperty("Version").GetInt64().Should().Be(await VersionAsync(cost));
+        (await OutboxAsync(nameof(PriceListRepriced), derived)).Should().ContainSingle().Which.GetProperty("Version").GetInt64().Should().Be(await VersionAsync(derived));
+        (await WithDbAsync(db => db.PriceChanges.CountAsync(c => c.PriceListId == derived && (c.ProductId == p1 || c.ProductId == p2)))).Should().Be(2);
+        (await WithDbAsync(db => db.PriceChanges.CountAsync(c => c.PriceListId == cost && (c.ProductId == p1 || c.ProductId == p2)))).Should().Be(2);
+
+        // Mesma regra (só o nome muda, e −10 = −10,0000): nem versão nem evento.
+        var version = await VersionAsync(derived);
+        await JsonAsync(await owner.PutAsJsonAsync($"{Lists}/{derived}", ListInput(name + " B", "Customer", "BaseList", channel: null, baseListId: cost, adjustPct: -10.0000m)));
+        (await VersionAsync(derived)).Should().Be(version);
+        (await OutboxAsync(nameof(PriceListRepriced), derived)).Should().ContainSingle();
+
+        // Regra nova: versão nova e um evento só.
+        await JsonAsync(await owner.PutAsJsonAsync($"{Lists}/{derived}", ListInput(name + " B", "Customer", "BaseList", channel: null, baseListId: cost, adjustPct: -20m)));
+        (await VersionAsync(derived)).Should().Be(version + 1);
+        (await OutboxAsync(nameof(PriceListRepriced), derived)).Should().HaveCount(2);
+        (await OutboxAsync(nameof(PriceChanged), derived)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Geracao_pelo_custo_pagina_limite_versao_e_excecao()
+    {
+        await ResetAsync();
+        var owner = await ActorAsync("owner");
+        await ConfigureAsync(owner);
+        var (p1, _) = await ProductAsync(owner, 120m, 100m);
+        var (p2, _) = await ProductAsync(owner, 60m, 50m);
+        var list = (await CreateListAsync(owner, ListInput("Custo pag " + Suffix(), "Channel", "ReferenceCost", channel: "Online", marginPct: 40m))).GetProperty("id").GetGuid();
+
+        // A2: a prévia é paginada (até 500 por página) e a confirmação aceita até 500 linhas.
+        var one = await owner.GetFromJsonAsync<JsonElement>($"{Lists}/{list}/cost-preview?page=1&pageSize=1");
+        (one.GetProperty("rows").GetArrayLength(), one.GetProperty("pageSize").GetInt32()).Should().Be((1, 1));
+        one.GetProperty("total").GetInt32().Should().BeGreaterThanOrEqualTo(2);
+        (await owner.GetFromJsonAsync<JsonElement>($"{Lists}/{list}/cost-preview?pageSize=5000")).GetProperty("pageSize").GetInt32().Should().Be(500);
+        var version = one.GetProperty("version").GetInt64();
+        var tooMany = Enumerable.Range(0, 501).Select(_ => new { productId = Guid.NewGuid(), expectedPrice = 1m }).ToArray();
+        (await owner.PostAsJsonAsync($"{Lists}/{list}/cost-apply", new { version, lines = tooMany })).StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+
+        // M4: a versão que a prévia mostrou; mudou (aqui, a exceção gravada à mão), 409 e nada gravado.
+        var lineP1 = new[] { new { productId = p1, expectedPrice = 200m } };
+        Code(await JsonAsync(await owner.PostAsJsonAsync($"{Lists}/{list}/cost-apply", new { version = version + 5, lines = lineP1 }), HttpStatusCode.Conflict)).Should().Be("price_list_changed");
+        (await owner.PutAsJsonAsync($"{Lists}/{list}/items/{p2}", new { price = 77m })).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        Code(await JsonAsync(await owner.PostAsJsonAsync($"{Lists}/{list}/cost-apply", new { version, lines = lineP1 }), HttpStatusCode.Conflict)).Should().Be("price_list_changed");
+        (await ItemsCountAsync(list)).Should().Be(1, "só a exceção");
+
+        // A exceção não é sobrescrita: na prévia fica sem preço novo e a geração (nem pelo serviço) não a muda.
+        var preview = await owner.GetFromJsonAsync<JsonElement>($"{Lists}/{list}/cost-preview");
+        var exceptionRow = preview.GetProperty("rows").EnumerateArray().Single(r => r.GetProperty("productId").GetGuid() == p2);
+        (exceptionRow.GetProperty("isException").GetBoolean(), exceptionRow.GetProperty("newPrice").ValueKind).Should().Be((true, JsonValueKind.Null));
+        (await JsonAsync(await owner.PostAsJsonAsync($"{Lists}/{list}/cost-apply", new { version = preview.GetProperty("version").GetInt64(), lines = lineP1 })))
+            .GetProperty("changed").GetInt32().Should().Be(1);
+        await using (var scope = await ScopeAsync())
+        {
+            var applied = await scope.ServiceProvider.GetRequiredService<BemAqui.Catalog.Application.PriceService>()
+                .ApplyManyAsync(new Dictionary<Guid, decimal> { [p2] = 999m }, list, onlyIfChanged: false, asException: false);
+            applied.Value.Should().BeEmpty();
+        }
+
+        var kept = await ItemOfAsync(owner, list, p2);
+        (kept.GetProperty("price").GetDecimal(), kept.GetProperty("isException").GetBoolean()).Should().Be((77m, true));
+        (await ItemOfAsync(owner, list, p1)).GetProperty("price").GetDecimal().Should().Be(200m);
+    }
+
+    [Fact]
+    public async Task Promocao_respeita_o_aplicativo_e_nunca_encarece()
+    {
+        await ResetAsync();
+        var owner = await ActorAsync("owner");
+        var (product, _) = await ProductAsync(owner, 100m);
+        var app = Guid.NewGuid();
+
+        // M1: promoção de um aplicativo (gravada direto: o cadastro pede um aplicativo conectado) só vale para ele.
+        await WithDbAsync(async db =>
+        {
+            var promo = new BemAqui.Catalog.Domain.PriceList
+            {
+                Name = "Promo app " + Suffix(), Kind = BemAqui.Catalog.Domain.PriceListKind.Promotion, Channel = BemAqui.Catalog.Domain.PriceChannel.ConnectedApp, AppId = app,
+                ValidFrom = Today, ValidTo = Today, CreatedAt = DateTimeOffset.UtcNow,
+            };
+            db.PriceLists.Add(promo);
+            db.PriceListItems.Add(new BemAqui.Catalog.Domain.PriceListItem { PriceListId = promo.Id, ProductId = product, Price = 70m, UpdatedAt = DateTimeOffset.UtcNow });
+            return await db.SaveChangesAsync();
+        });
+        var forApp = (await ResolveAsync(product, new PriceContext(SalesChannel.ConnectedApp, AppId: app)))[product];
+        (forApp.Price, forApp.Origin).Should().Be((70m, PriceOrigin.Promotion));
+        var otherApp = (await ResolveAsync(product, new PriceContext(SalesChannel.ConnectedApp, AppId: Guid.NewGuid())))[product];
+        (otherApp.Price, otherApp.Origin).Should().Be((100m, PriceOrigin.Default));
+
+        // M2: promoção mais cara que o preço de sem ela não vence.
+        var promo = (await CreateListAsync(owner, ListInput("Promo cara " + Suffix(), "Promotion", channel: null, allChannels: true, validFrom: Today, validTo: Today))).GetProperty("id").GetGuid();
+        (await owner.PutAsJsonAsync($"{Lists}/{promo}/items/{product}", new { price = 120m })).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        var direct = (await ResolveAsync(product, new PriceContext(SalesChannel.DirectSale)))[product];
+        (direct.Price, direct.Origin).Should().Be((100m, PriceOrigin.Default));
+    }
+
+    [Fact]
+    public async Task Margem_so_com_precificacao_e_clientes_da_tabela_so_com_terceiros()
+    {
+        await ResetAsync();
+        var owner = await ActorAsync("owner");
+        await ConfigureAsync(owner);
+        var cost = (await CreateListAsync(owner, ListInput("Custo margem " + Suffix(), "Channel", "ReferenceCost", channel: "Online", marginPct: 40m))).GetProperty("id").GetGuid();
+        var customerList = (await CreateListAsync(owner, ListInput("Cliente terc " + Suffix(), "Customer", channel: null))).GetProperty("id").GetGuid();
+        var customer = await PartyAsync(owner);
+
+        // M3: sem pricing.view, a margem vem nula na lista e no detalhe.
+        var pricer = await ActorAsync("catalog.view,catalog.edit_price");
+        NoMargin(await pricer.GetFromJsonAsync<JsonElement>($"{Lists}/{cost}")).Should().BeTrue();
+        (await pricer.GetFromJsonAsync<JsonElement>(Lists)).EnumerateArray().Should().OnlyContain(l => NoMargin(l));
+        (await owner.GetFromJsonAsync<JsonElement>($"{Lists}/{cost}")).GetProperty("marginPct").GetDecimal().Should().Be(40m);
+
+        // B2: clientes da tabela (lista, busca e vínculo) exigem também parties.view.
+        (await pricer.GetAsync($"{Lists}/{customerList}/customers")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await pricer.GetAsync($"{Lists}/customer-options?q=Cliente")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await pricer.PostAsJsonAsync($"{Lists}/{customerList}/customers", new { partyId = customer, replace = false })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        var full = await ActorAsync("catalog.view,catalog.edit_price,parties.view");
+        (await JsonAsync(await full.PostAsJsonAsync($"{Lists}/{customerList}/customers", new { partyId = customer, replace = false }))).GetArrayLength().Should().Be(1);
+        (await full.GetAsync($"{Lists}/{customerList}/customers")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await full.GetAsync($"{Lists}/customer-options?q=Cliente")).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Reativar_derivada_exige_base_ativa_e_reprecifica_e_o_caixa_cai_na_balcao()
+    {
+        await ResetAsync();
+        var owner = await ActorAsync("owner");
+        var (product, _) = await ProductAsync(owner, 100m);
+        var baseList = (await CreateListAsync(owner, ListInput("Delivery base " + Suffix(), "Channel", channel: "Delivery"))).GetProperty("id").GetGuid();
+        (await owner.PutAsJsonAsync($"{Lists}/{baseList}/items/{product}", new { price = 50m })).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        var derived = (await CreateListAsync(owner, ListInput("Derivada reat " + Suffix(), "Customer", "BaseList", channel: null, baseListId: baseList, adjustPct: 10m)))
+            .GetProperty("id").GetGuid();
+        (await owner.PutAsJsonAsync($"{Lists}/{baseList}/items/{product}", new { price = 60m })).StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        // Desativar sobe a versão e avisa o caixa (PriceListRepriced).
+        var active = await VersionAsync(derived);
+        await JsonAsync(await owner.PostAsync($"{Lists}/{derived}/inactivate", null));
+        (await VersionAsync(derived)).Should().Be(active + 1);
+        (await OutboxAsync(nameof(PriceListRepriced), derived)).Should().ContainSingle(e => e.GetProperty("Version").GetInt64() == active + 1);
+
+        // M5: com a base inativa, a derivada não volta (422).
+        await JsonAsync(await owner.PostAsync($"{Lists}/{baseList}/inactivate", null));
+        (await owner.PostAsync($"{Lists}/{derived}/reactivate", null)).StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        await JsonAsync(await owner.PostAsync($"{Lists}/{baseList}/reactivate", null));
+
+        // A base mudou com a derivada inativa: reativar reprecifica (versão, histórico 66 → 88 e evento).
+        (await owner.PutAsJsonAsync($"{Lists}/{baseList}/items/{product}", new { price = 80m })).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        var before = await VersionAsync(derived);
+        await JsonAsync(await owner.PostAsync($"{Lists}/{derived}/reactivate", null));
+        (await VersionAsync(derived)).Should().Be(before + 1);
+        (await OutboxAsync(nameof(PriceListRepriced), derived)).Should().Contain(e => e.GetProperty("Version").GetInt64() == before + 1);
+        (await WithDbAsync(db => db.PriceChanges.Where(c => c.PriceListId == derived && c.ProductId == product).OrderByDescending(c => c.ListVersion)
+            .Select(c => new { c.PreviousPrice, c.NewPrice }).FirstAsync())).Should().BeEquivalentTo(new { PreviousPrice = (decimal?)66m, NewPrice = 88m });
+
+        // M6: a tabela da loja fora da vigência ou inativa desce com o preço da "Balcão" (com o id e a versão dela).
+        var future = (await CreateListAsync(owner, ListInput("Online futura " + Suffix(), "Channel", channel: "Online", validFrom: Today.AddDays(1)))).GetProperty("id").GetGuid();
+        (await owner.PutAsJsonAsync($"{Lists}/{future}/items/{product}", new { price = 77m })).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        await using (var scope = await ScopeAsync())
+        {
+            var feed = scope.ServiceProvider.GetRequiredService<IPosCatalogFeed>();
+            (await feed.FindAsync([product], [future])).Single().Prices.Should().ContainSingle().Which.Should().Be(new PosFeedPrice(future, 100m, await VersionAsync(future)));
+            (await feed.FindAsync([product], [baseList])).Single().Prices.Single().Price.Should().Be(80m, "a tabela ativa e vigente vale");
+        }
+
+        await JsonAsync(await owner.PostAsync($"{Lists}/{baseList}/inactivate", null), HttpStatusCode.Conflict);
+        await JsonAsync(await owner.PostAsync($"{Lists}/{derived}/inactivate", null));
+        await JsonAsync(await owner.PostAsync($"{Lists}/{baseList}/inactivate", null));
+        await using (var scope = await ScopeAsync())
+        {
+            (await scope.ServiceProvider.GetRequiredService<IPosCatalogFeed>().FindAsync([product], [baseList])).Single().Prices.Single().Price.Should().Be(100m, "inativa: a Balcão");
+        }
     }
 }

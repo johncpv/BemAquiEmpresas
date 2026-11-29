@@ -158,11 +158,17 @@ public sealed record PriceListItemInput(decimal Price);
 /// <summary>Linha da prévia "Gerar preços pelo custo" (CA 4): preço atual e novo; sem custo, o motivo e nenhum preço novo.</summary>
 public sealed record CostPriceRow(Guid ProductId, string Description, decimal? CurrentPrice, decimal? NewPrice, decimal? ReferenceCost, bool IsException, string? Reason);
 
-/// <summary>Prévia da geração pelo custo (CA 4): a margem e o arredondamento da tabela, as linhas e quantas mudam.</summary>
-public sealed record CostPricePreview(Guid PriceListId, decimal MarginPct, PriceRounding Rounding, IReadOnlyList<CostPriceRow> Rows, int Changes);
+/// <summary>
+/// Prévia da geração pelo custo (CA 4): a margem e o arredondamento da tabela, as linhas da página e quantas delas mudam, a versão da tabela (a
+/// confirmação a devolve) e a paginação (até 500 produtos por página, revisão A2).
+/// </summary>
+public sealed record CostPricePreview(
+    Guid PriceListId, decimal MarginPct, PriceRounding Rounding, IReadOnlyList<CostPriceRow> Rows, int Changes, long Version, int Page, int PageSize, int Total);
 
-/// <summary>Confirmação da geração (CA 4): o preço novo que a pessoa viu, por produto.</summary>
-public sealed record CostPriceApplyInput(IReadOnlyList<CostPriceApplyLine> Lines);
+/// <summary>
+/// Confirmação da geração (CA 4): o preço novo que a pessoa viu, por produto (até 500), e a versão da tabela que a prévia mostrou (mudou: 409).
+/// </summary>
+public sealed record CostPriceApplyInput(IReadOnlyList<CostPriceApplyLine> Lines, long Version);
 
 public sealed record CostPriceApplyLine(Guid ProductId, decimal ExpectedPrice);
 

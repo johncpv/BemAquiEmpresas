@@ -174,7 +174,7 @@ internal static class CatalogEndpoints
 
     /// <summary>
     /// Tabelas de preço (CAT-03a): ler com <c>catalog.view</c>; criar, alterar, desativar, preço, exceção e vínculo de cliente com
-    /// <c>catalog.edit_price</c>; a geração pelo custo também exige <c>pricing.view</c> (no serviço).
+    /// <c>catalog.edit_price</c>; a geração pelo custo também exige <c>pricing.view</c>, e os clientes da tabela (lista, busca e vínculo), <c>parties.view</c> (no serviço).
     /// </summary>
     private static void MapPriceLists(RouteGroupBuilder lists)
     {
@@ -182,7 +182,7 @@ internal static class CatalogEndpoints
             .RequirePermission("catalog.view").WithName("ListPriceLists").Produces<IReadOnlyList<PriceListView>>();
         lists.MapGet("/options", async (PriceListService service, CancellationToken ct) => Results.Ok(await service.OptionsAsync(ct)))
             .RequirePermission("catalog.view").WithName("GetPriceListOptions").Produces<PriceListFormOptions>();
-        lists.MapGet("/customer-options", async (string? q, PriceListService service, CancellationToken ct) => Results.Ok(await service.CustomerOptionsAsync(q, ct)))
+        lists.MapGet("/customer-options", async (string? q, PriceListService service, CancellationToken ct) => (await service.CustomerOptionsAsync(q, ct)).ToHttpResult())
             .RequirePermission("catalog.edit_price").WithName("SearchPriceListCustomers").Produces<IReadOnlyList<PriceListCustomerView>>();
         lists.MapGet("/{id:guid}", async (Guid id, PriceListService service, CancellationToken ct) => (await service.GetAsync(id, ct)).ToHttpResult())
             .RequirePermission("catalog.view").WithName("GetPriceList").Produces<PriceListView>();
@@ -215,7 +215,8 @@ internal static class CatalogEndpoints
                 (await service.RemoveCustomerAsync(id, partyId, ct)).ToHttpResult())
             .RequirePermission("catalog.edit_price").WithName("RemovePriceListCustomer");
 
-        lists.MapGet("/{id:guid}/cost-preview", async (Guid id, PriceListService service, CancellationToken ct) => (await service.CostPreviewAsync(id, ct)).ToHttpResult())
+        lists.MapGet("/{id:guid}/cost-preview", async (Guid id, string? q, int? page, int? pageSize, PriceListService service, CancellationToken ct) =>
+                (await service.CostPreviewAsync(id, q, new PageRequest(page ?? 1, pageSize ?? BemAqui.Catalog.Domain.PriceListRules.MaxCostLines), ct)).ToHttpResult())
             .RequirePermission("catalog.edit_price").WithName("PreviewPriceListCostPrices").Produces<CostPricePreview>();
         lists.MapPost("/{id:guid}/cost-apply", async (Guid id, CostPriceApplyInput input, PriceListService service, CancellationToken ct) =>
                 (await service.ApplyCostAsync(id, input, ct)).ToHttpResult())

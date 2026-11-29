@@ -55,7 +55,7 @@ public sealed class PriceResolver(ICatalogDb db, PriceListPrices prices, TimePro
         var app = context.AppId;
         var lists = await db.PriceLists.AsNoTracking()
             .Where(l => l.IsActive && (l.IsDefault
-                || (l.Kind == PriceListKind.Promotion && (l.AllChannels || l.Channel == channel))
+                || (l.Kind == PriceListKind.Promotion && (l.AllChannels || l.Channel == channel) && (l.AppId == null || l.AppId == app))
                 || (l.Kind == PriceListKind.Customer && l.Id == customerListId)
                 || (l.Kind == PriceListKind.Channel && l.Channel == channel && (l.StoreId == null || l.StoreId == store) && (l.AppId == null || l.AppId == app))))
             .ToListAsync(ct);

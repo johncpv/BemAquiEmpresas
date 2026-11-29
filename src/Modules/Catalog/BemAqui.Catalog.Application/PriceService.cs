@@ -59,15 +59,17 @@ public sealed class PriceService(ICatalogDb db, CatalogDefaults defaults, PriceL
         IReadOnlyCollection<Guid> productIds, decimal price, Guid? priceListId, bool onlyIfChanged = false, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(productIds);
-        return ApplyManyAsync(productIds.Distinct().ToDictionary(id => id, _ => price), priceListId, onlyIfChanged, null, cancellationToken);
+        return ApplyManyAsync(productIds.Distinct().ToDictionary(id => id, _ => price), priceListId, onlyIfChanged, null, cancellationToken: cancellationToken);
     }
 
     /// <summary>
     /// Grava um preço por produto numa tabela, com uma versão só (CAT-03a: a geração pelo custo). <paramref name="asException"/> nulo = exceção quando
-    /// a tabela tem regra (preço digitado); falso = linha gerada pela regra (a geração pelo custo).
+    /// a tabela tem regra (preço digitado); falso = linha gerada pela regra (a geração pelo custo), que nunca sobrescreve produto marcado como exceção.
+    /// <paramref name="bulk"/> = reprecificação em massa (A1): o histórico continua por produto, mas sai um <see cref="PriceListRepriced"/> só, em vez
+    /// de um <see cref="PriceChanged"/> por produto.
     /// </summary>
     public async Task<Result<IReadOnlyList<PriceChange>>> ApplyManyAsync(
-        IReadOnlyDictionary<Guid, decimal> pricesByProduct, Guid? priceListId, bool onlyIfChanged, bool? asException, CancellationToken cancellationToken = default)
+        IReadOnlyDictionary<Guid, decimal> pricesByProduct, Guid? priceListId, bool onlyIfChanged, bool? asException, bool bulk = false, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(pricesByProduct);
         var listId = priceListId ?? (await defaults.DefaultPriceListAsync(cancellationToken)).Id;
@@ -80,7 +82,9 @@ public sealed class PriceService(ICatalogDb db, CatalogDefaults defaults, PriceL
         var productIds = pricesByProduct.Keys.ToList();
         var current = await db.PriceListItems.Where(i => i.PriceListId == list.Id && productIds.Contains(i.ProductId) && i.MinQuantity == 1m)
             .ToDictionaryAsync(i => i.ProductId, cancellationToken);
-        var targets = productIds.Where(id => !onlyIfChanged || !current.TryGetValue(id, out var row) || row.Price != pricesByProduct[id]).ToList();
+        var targets = productIds
+            .Where(id => asException != false || !current.TryGetValue(id, out var own) || !own.IsException)
+            .Where(id => !onlyIfChanged || !current.TryGetValue(id, out var row) || row.Price != pricesByProduct[id]).ToList();
         if (targets.Count == 0)
         {
             return Result<IReadOnlyList<PriceChange>>.Success([]);
@@ -116,7 +120,12 @@ public sealed class PriceService(ICatalogDb db, CatalogDefaults defaults, PriceL
                 });
             }
 
-            changes.Add(Record(list.Id, productId, previous, price, version, now)!);
+            changes.Add(Record(list.Id, productId, previous, price, version, now, bulk)!);
+        }
+
+        if (bulk)
+        {
+            events.Publish(new PriceListRepriced(list.Id, version));
         }
 
         await CascadeAsync(list, targets, previousRows, p => pricesByProduct[p], now, cancellationToken);
@@ -168,13 +177,16 @@ public sealed class PriceService(ICatalogDb db, CatalogDefaults defaults, PriceL
     /// <summary>
     /// Mudou a regra da derivada (CAT-03a CA 3: %, valor, base ou arredondamento): uma versão nova e o histórico de cada produto sem exceção cujo
     /// preço mudou. <paramref name="list"/> é a tabela já travada e alterada; <paramref name="before"/> é o preço efetivo de antes, por produto.
+    /// Sem preço mudado, nada muda (nem versão nem evento); com mudança, um <see cref="PriceListRepriced"/> só (A1).
+    /// <paramref name="reactivated"/> (M5): a tabela voltou a valer; a versão sobe e o evento sai mesmo sem diferença, e o histórico só compara os
+    /// produtos de <paramref name="before"/> (o último preço registrado de cada um).
     /// </summary>
-    public async Task RepriceAsync(PriceList list, IReadOnlyDictionary<Guid, decimal> before, CancellationToken cancellationToken = default)
+    public async Task RepriceAsync(PriceList list, IReadOnlyDictionary<Guid, decimal> before, bool reactivated = false, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(list);
         ArgumentNullException.ThrowIfNull(before);
         var products = before.Keys.ToList();
-        if (list.RuleKind == PriceRuleKind.BaseList && list.BaseListId is { } baseId)
+        if (!reactivated && list.RuleKind == PriceRuleKind.BaseList && list.BaseListId is { } baseId)
         {
             products.AddRange(await db.PriceListItems.AsNoTracking().Where(i => i.PriceListId == baseId && i.MinQuantity == 1m).Select(i => i.ProductId).ToListAsync(cancellationToken));
         }
@@ -182,7 +194,7 @@ public sealed class PriceService(ICatalogDb db, CatalogDefaults defaults, PriceL
         products = products.Distinct().ToList();
         var after = await listPrices.ForAsync([list], products, cancellationToken);
         var now = clock.GetUtcNow();
-        long? version = null;
+        long? version = reactivated ? list.Bump() : null;
         foreach (var productId in products)
         {
             decimal? was = before.TryGetValue(productId, out var b) ? b : null;
@@ -190,10 +202,26 @@ public sealed class PriceService(ICatalogDb db, CatalogDefaults defaults, PriceL
             if (was != current)
             {
                 version ??= list.Bump();
-                Record(list.Id, productId, was, current, version.Value, now);
+                Record(list.Id, productId, was, current, version.Value, now, bulk: true);
             }
         }
 
+        if (version is { } v)
+        {
+            events.Publish(new PriceListRepriced(list.Id, v));
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// A tabela (já travada) mudou como um todo sem preço novo por produto (desativação, M5/M6): sobe a versão e publica um
+    /// <see cref="PriceListRepriced"/>, para o caixa das lojas dela reler (e cair na "Balcão").
+    /// </summary>
+    public async Task PublishRepricedAsync(PriceList list, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(list);
+        events.Publish(new PriceListRepriced(list.Id, list.Bump()));
         await db.SaveChangesAsync(cancellationToken);
     }
 
@@ -212,9 +240,11 @@ public sealed class PriceService(ICatalogDb db, CatalogDefaults defaults, PriceL
 
     /// <summary>
     /// As derivadas ativas desta tabela acompanham (CAT-03a CA 3): para cada produto sem exceção nelas cujo preço derivado mudou, a derivada sobe a
-    /// versão (uma vez), grava o histórico e publica <see cref="PriceChanged"/> (o caixa das lojas dela relê).
+    /// versão (uma vez), grava o histórico por produto e, quando a mudança é em massa (mais de um produto), publica um <see cref="PriceListRepriced"/>
+    /// por derivada (A1; o caixa das lojas dela relê); com um produto só, o <see cref="PriceChanged"/> dele.
+    /// O volume é limitado no cadastro: até <see cref="PriceListRules.MaxDerivedPerBase"/> derivadas ativas por base.
     /// </summary>
-    private async Task CascadeAsync(PriceList baseList, IReadOnlyList<Guid> productIds, IReadOnlyDictionary<Guid, decimal?> previousBase, Func<Guid, decimal?> newBase,
+    private async Task CascadeAsync(PriceList baseList, List<Guid> productIds, IReadOnlyDictionary<Guid, decimal?> previousBase, Func<Guid, decimal?> newBase,
         DateTimeOffset now, CancellationToken ct)
     {
         if (baseList.RuleKind == PriceRuleKind.BaseList)
@@ -222,6 +252,8 @@ public sealed class PriceService(ICatalogDb db, CatalogDefaults defaults, PriceL
             return;
         }
 
+        // Um produto só (o "Alterar preço" do dia a dia) segue com o PriceChanged dele: o caixa relê um produto, não a tabela inteira.
+        var bulk = productIds.Count > 1;
         var derivedIds = await db.PriceLists.AsNoTracking().Where(l => l.BaseListId == baseList.Id && l.RuleKind == PriceRuleKind.BaseList && l.IsActive)
             .OrderBy(l => l.Id).Select(l => l.Id).ToListAsync(ct);
         foreach (var derivedId in derivedIds)
@@ -242,21 +274,31 @@ public sealed class PriceService(ICatalogDb db, CatalogDefaults defaults, PriceL
                 if (before != after)
                 {
                     version ??= derived.Bump();
-                    Record(derived.Id, productId, before, after, version.Value, now);
+                    Record(derived.Id, productId, before, after, version.Value, now, bulk);
                 }
+            }
+
+            if (bulk && version is { } v)
+            {
+                events.Publish(new PriceListRepriced(derived.Id, v));
             }
         }
     }
 
     /// <summary>
     /// Histórico e evento de um preço efetivo novo; sem preço novo (saiu da tabela), só o <see cref="ProductChanged"/> para o caixa reler da fonte
-    /// (o histórico só guarda preço novo; a remoção fica na auditoria).
+    /// (o histórico só guarda preço novo; a remoção fica na auditoria). Em massa (<paramref name="bulk"/>), só o histórico: quem chama publica um
+    /// <see cref="PriceListRepriced"/> pela tabela.
     /// </summary>
-    private PriceChange? Record(Guid listId, Guid productId, decimal? previous, decimal? price, long version, DateTimeOffset now)
+    private PriceChange? Record(Guid listId, Guid productId, decimal? previous, decimal? price, long version, DateTimeOffset now, bool bulk = false)
     {
         if (price is not { } newPrice)
         {
-            events.Publish(new ProductChanged(productId));
+            if (!bulk)
+            {
+                events.Publish(new ProductChanged(productId));
+            }
+
             return null;
         }
 
@@ -265,7 +307,11 @@ public sealed class PriceService(ICatalogDb db, CatalogDefaults defaults, PriceL
             PriceListId = listId, ProductId = productId, PreviousPrice = previous, NewPrice = newPrice, ListVersion = version, ChangedAt = now, ChangedBy = currentUser.UserId,
         };
         db.PriceChanges.Add(change);
-        events.Publish(new PriceChanged(listId, productId, previous, newPrice, version, now));
+        if (!bulk)
+        {
+            events.Publish(new PriceChanged(listId, productId, previous, newPrice, version, now));
+        }
+
         return change;
     }
 

@@ -133,6 +133,13 @@ public sealed record ProductChanged(Guid ProductId) : IIntegrationEvent;
 public sealed record PriceChanged(Guid PriceListId, Guid ProductId, decimal? PreviousPrice, decimal NewPrice, long Version, DateTimeOffset At) : IIntegrationEvent;
 
 /// <summary>
+/// A tabela inteira foi reprecificada de uma vez (CAT-03a, revisão de segurança A1): mudança da regra da derivada, cascata da base, geração pelo
+/// custo, desativação ou reativação. Um evento por tabela em vez de um <see cref="PriceChanged"/> por produto; o histórico continua por produto.
+/// Quem consome relê a tabela inteira da fonte (o caixa das lojas dela).
+/// </summary>
+public sealed record PriceListRepriced(Guid PriceListId, long Version) : IIntegrationEvent;
+
+/// <summary>
 /// Tabela de preço para os seletores dos outros módulos (PDV-01: a tabela padrão da loja). <c>ForStores</c> (CAT-03a CA 11): a padrão e as de canal
 /// de loja (PDV, Delivery, Loja virtual); tabela de cliente, promoção, venda direta e aplicativo não servem de tabela da loja.
 /// </summary>

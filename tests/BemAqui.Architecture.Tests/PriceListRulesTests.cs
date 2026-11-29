@@ -87,4 +87,18 @@ public class PriceListRulesTests
         PriceListRules.Resolve(all.Where(x => x.Origin == PriceCandidateOrigin.Default))!.ListId.Should().Be(a);
         PriceListRules.Resolve([]).Should().BeNull();
     }
+
+    [Fact]
+    public void Promocao_nunca_encarece_so_vence_com_preco_menor_ou_igual_ao_de_sem_ela()
+    {
+        var customer = new PriceCandidate(Guid.CreateVersion7(), PriceCandidateOrigin.Customer, false, 80m);
+        var standard = new PriceCandidate(Guid.CreateVersion7(), PriceCandidateOrigin.Default, false, 100m);
+        var expensive = new PriceCandidate(Guid.CreateVersion7(), PriceCandidateOrigin.Promotion, false, 90m);
+        var equal = new PriceCandidate(Guid.CreateVersion7(), PriceCandidateOrigin.Promotion, false, 80m);
+
+        PriceListRules.Resolve([standard, customer, expensive]).Should().Be(customer, "a promoção de 90 encareceria o preço de cliente de 80");
+        PriceListRules.Resolve([standard, customer, expensive, equal]).Should().Be(equal, "a promoção igual ao preço de sem ela vale");
+        PriceListRules.Resolve([standard, expensive]).Should().Be(expensive);
+        PriceListRules.Resolve([expensive]).Should().Be(expensive, "sem outra candidata, a promoção vale");
+    }
 }

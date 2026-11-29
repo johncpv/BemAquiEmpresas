@@ -27,6 +27,15 @@ public static class PriceListRules
     public const decimal MaxAdjustPct = 1000m;
     public const decimal MaxAdjustAmount = 999_999m;
 
+    /// <summary>Tabelas ativas por tenant, sem contar a "Balcão" (revisão A1: limita o volume da propagação).</summary>
+    public const int MaxActiveLists = 30;
+
+    /// <summary>Derivadas ativas por base (revisão A1).</summary>
+    public const int MaxDerivedPerBase = 10;
+
+    /// <summary>Produtos por página da prévia e por confirmação da geração pelo custo (revisão A2).</summary>
+    public const int MaxCostLines = 500;
+
     /// <summary>
     /// Preço da derivada a partir do preço da base: base × (1 + %) ou base + R$, com o arredondamento da tabela. Nulo quando o resultado não fica
     /// acima de zero (o produto fica sem preço nesta tabela).
@@ -72,16 +81,19 @@ public static class PriceListRules
 
     /// <summary>
     /// A melhor candidata (CA 7): promoção (o menor preço) &gt; cliente &gt; canal da loja/aplicativo &gt; canal geral &gt; padrão. Desempate estável
-    /// pelo id da tabela. Nula sem candidata.
+    /// pelo id da tabela. Nula sem candidata. A promoção só vence se o preço dela for menor ou igual ao que valeria sem ela (revisão M2): promoção
+    /// nunca encarece.
     /// </summary>
     public static PriceCandidate? Resolve(IEnumerable<PriceCandidate> candidates)
     {
         ArgumentNullException.ThrowIfNull(candidates);
-        return candidates
+        var all = candidates.ToList();
+        var regular = all.Where(c => c.Origin != PriceCandidateOrigin.Promotion)
             .OrderByDescending(c => c.Origin)
             .ThenByDescending(c => c.Specific)
-            .ThenBy(c => c.Origin == PriceCandidateOrigin.Promotion ? c.Price : 0m)
             .ThenBy(c => c.ListId)
             .FirstOrDefault();
+        var promotion = all.Where(c => c.Origin == PriceCandidateOrigin.Promotion).OrderBy(c => c.Price).ThenBy(c => c.ListId).FirstOrDefault();
+        return promotion is not null && (regular is null || promotion.Price <= regular.Price) ? promotion : regular;
     }
 }
