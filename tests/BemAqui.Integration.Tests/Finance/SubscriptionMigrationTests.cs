@@ -100,7 +100,7 @@ public sealed class SubscriptionMigrationTests(SubscriptionMigrationFixture fixt
     private static string Base(Scenario s) => $"/api/v1/contracts/{s.Contract}/subscriptions/migration";
 
     /// <summary>Prévia e criação (com o "a partir de" visto); devolve o id da assinatura e o piso.</summary>
-    private async Task<(Guid Subscription, DateOnly BillingStart)> MigrateAsync(Scenario s, IEnumerable<(Guid Id, int Offset)> links, int startOffset = -6)
+    private static async Task<(Guid Subscription, DateOnly BillingStart)> MigrateAsync(Scenario s, IEnumerable<(Guid Id, int Offset)> links, int startOffset = -6)
     {
         var list = links.ToList();
         var preview = await s.Owner.PostAsJsonAsync(Base(s) + "/preview", Body(s, list, startOffset: startOffset));
