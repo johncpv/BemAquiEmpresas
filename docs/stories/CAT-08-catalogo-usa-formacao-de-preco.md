@@ -5,7 +5,7 @@
 | ID | CAT-08 |
 | Título | O produto do Catálogo mostra a ficha da Precificação (custo de referência, sugerido, mínimo e margem atual) e "Aplicar sugerido" na tabela escolhida, com prévia do impacto na margem; a margem por categoria do Catálogo deixa de calcular |
 | Tamanho | P |
-| Status | Draft |
+| Status | Done (29/11/2026) |
 | Requisitos | [Proposta](../produto/produto-custo-preco.md) §6.1, §8, §9 e §14 · ADR 0055 (motor e política) · ADR 0047 §2 e §4 (um produto por item; custo ausente sem permissão) · ADR 0006 (só por contratos) · CAT-01 CA 8 a 11 (preço com versão e histórico, painel de custo) |
 | Dependências | PRC-01 (política, `IPricingPolicy`, margem da categoria só leitura), PRC-02 (ficha, `pricing.item_prices`), PRC-03 (`IItemPricing`) |
 | Bloqueia | CAT-03a (tabelas por canal e cliente usam a mesma prévia), PRC-05 ("Preços a revisar" reaproveita "Aplicar sugerido") |
@@ -48,13 +48,13 @@ Como **dono da loja**, quero **ver no produto o custo de referência, o preço s
 - Varreduras: `EndpointAuthorizationTests`, `OpenApiDocumentTests`. Sem E2E (por feature).
 
 ## Tarefas
-- [ ] Contrato `IItemPricing.ResultForItemAsync` e implementação no `ItemPricingContract` (mesma avaliação da PRC-03).
-- [ ] Domain do Catálogo: `PriceSuggestionRules` (margem atual, impacto, tom).
-- [ ] Application: `ProductPricingService` (prévia e aplicar, pelo `PriceService`); `ProductService` deixa de calcular pela categoria com a política.
-- [ ] Endpoints `GET /catalog/products/{id}/price-suggestion` e `POST /catalog/products/{id}/apply-suggested`.
-- [ ] OpenAPI e cliente gerado.
-- [ ] Front: bloco "Formação de preço", prévia, estados, `<Dica>`, ajuda.
-- [ ] Testes (unidade, integração, Vitest).
+- [x] Contrato `IItemPricing.ResultForItemAsync` e implementação no `ItemPricingContract` (mesma avaliação da PRC-03).
+- [x] Domain do Catálogo: `PriceSuggestionRules` (margem atual, impacto, tom).
+- [x] Application: `ProductPricingService` (prévia e aplicar, pelo `PriceService`); `ProductService` deixa de calcular pela categoria com a política.
+- [x] Endpoints `GET /catalog/products/{id}/price-suggestion` e `POST /catalog/products/{id}/apply-suggested`.
+- [x] OpenAPI e cliente gerado.
+- [x] Front: bloco "Formação de preço", prévia, estados, `<Dica>`, ajuda.
+- [x] Testes (unidade, integração, Vitest).
 
 ## Dev Notes
 - O Catálogo nunca lê `pricing.*`: tudo vem de `IItemPricing` (ADR 0006). A ficha é avaliada viva (como a aba "Custo e preço"), não lida de `item_prices`, para o produto mostrar o mesmo número da ficha.
@@ -70,3 +70,4 @@ Como **dono da loja**, quero **ver no produto o custo de referência, o preço s
 |---|---|---|---|
 | 29/11/2026 | 0.1 | Story escrita a partir do backlog (CAT-08), da proposta (§6.1, §8, §9, §14) e das PRC-01 a PRC-03. | Claude |
 | 29/11/2026 | 0.2 | **Revisão (arquitetura, segurança, UX), antes de codar.** (a) **Arquitetura** — o Catálogo lê a ficha **só** pelo contrato `IItemPricing` (método aditivo `ResultForItemAsync`, implementado no `ItemPricingContract` com o mesmo `CostSheetEvaluator` da aba "Custo e preço" e da PRC-03: uma conta só); nenhuma consulta ao schema `pricing` sai do módulo; o Catálogo só faz a conta da margem do preço da tabela com o `PriceFormation.ContributionMargin` do `SharedKernel` (a mesma da ficha), em `PriceSuggestionRules` (Domain, puro). O preço é gravado só pelo `PriceService.ApplyAsync` (trava, versão, histórico, `PriceChanged` no outbox, numa transação). Sem migration. Serviço novo `ProductPricingService` para não engordar o `ProductService`. (b) **Segurança** — rotas no grupo `/catalog` (`RequireModule("catalog")`); leitura com `catalog.view` na rota **e** `pricing.view` no serviço (sem ela, 403 `forbidden` e nada de custo; `catalog.view_cost` sozinha não basta, porque o custo de referência e o mínimo são da Precificação, §9); aplicar com `catalog.edit_price` na rota **e** `pricing.view` no serviço (ninguém aplica um preço que não pode ver de onde vem); o servidor recalcula o sugerido e só grava se for o mesmo que a pessoa viu (`expectedPrice`; senão 409), contra prévia velha e corrida; IDOR: produto e tabela conferidos no Catálogo do tenant (404/422); a ordem das checagens (permissão → política → produto) não deixa descobrir se o produto existe sem permissão; auditoria pelo histórico de preço e pela auditoria da linha da tabela que já existem. Sem 2FA: é o mesmo poder do "Alterar preço" de hoje. (c) **UX** — bloco "Formação de preço" na coluna lateral, perto do painel de custo; seletor de tabela (hoje só "Balcão"; aparece só com mais de uma); estados de carregando, erro com "Tentar de novo" e sem custo com o próximo passo "Completar a ficha de custo"; chip da margem pelo mínimo e pelo sugerido (cor semântica, não acento); a prévia na confirmação usa o verbo "Aplicar sugerido" e a mensagem "Sugerido aplicado", com o próximo passo "Ver o histórico do preço"; `<Dica>` em custo de referência, mínimo e margem atual; a ficha salva recarrega o bloco. **Decisões tomadas sem o PO (a opção mais segura; o PO pode rever):** (1) aplicar exige `catalog.edit_price` **e** `pricing.view`; (2) a ficha é avaliada viva (como a aba "Custo e preço"), não lida de `item_prices`, que só muda ao salvar a ficha até a PRC-05; (3) no produto com grade, aplica só ao produto aberto (cada variação tem item e ficha próprios); (4) a margem atual não desconta a tarifa do canal (chega com a CAT-03a); (5) com a política, quem tem só `catalog.view_cost` continua vendo custo médio, margem e markup no painel antigo, mas sem sugerido (a categoria do Catálogo deixa de calcular para todos). | Claude |
+| 29/11/2026 | 1.0 | **Implementada.** Sem migration e sem permissão nova (`catalog.view`, `catalog.edit_price`, `pricing.view` já existem). Contrato aditivo `IItemPricing.ResultForItemAsync` (o `ItemPricingContract` passou a avaliar a ficha num método só, usado também pelo `ForItemAsync` da PRC-03, sem mudar o resultado); `PriceSuggestionRules` e `PriceMarginTone` no Domain do Catálogo; `ProductPricingService`; rotas `GET /catalog/products/{id}/price-suggestion` e `POST /catalog/products/{id}/apply-suggested`; `ProductService` deixa de calcular o sugerido pela categoria quando a política existe; bloco "Formação de preço" (`PriceSuggestionPanel`) e ajuda `catalogo-produto.md`. Testes: `CatalogPricingRulesTests` (7) e `CatalogPricingTests` (4, inclusive a regressão sem política), 11/11; `OpenApiDocumentTests` e `EndpointAuthorizationTests` verdes; Vitest `price-suggestion.test.ts` (5) e as demais da pasta `catalog` (17/17); lint, `tsc -b` e `pnpm build` ok. Sem E2E (por feature). Decisões sem o PO: as cinco da revisão 0.2, mais (6) o 409 `suggested_price_changed` compara o valor exato do sugerido (centavo); (7) o seletor de tabela só aparece com mais de uma tabela (hoje só "Balcão"); (8) apply sem sugerido responde 422 `no_suggested_price`. | Claude |
