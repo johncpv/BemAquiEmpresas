@@ -32,10 +32,10 @@ internal sealed class SubscriptionInvoiceConfiguration : IEntityTypeConfiguratio
         // REC-01c CA 4: no máximo uma cobrança que cubra a competência, qualquer que seja o tipo (inclusive a migrada); multa (Fee) fica fora e o vínculo
         // desfeito também. O job grava com ON CONFLICT DO NOTHING sem alvo, então a competência migrada nunca ganha título do ERP.
         b.HasIndex(e => new { e.SubscriptionId, e.Competence }, SubscriptionMigrationLedger.CoveredCompetenceIndex).IsUnique()
-            .HasFilter("kind <> 'Fee' AND status <> 'Unlinked'");
+            .HasFilter("kind <> 'Fee' AND status <> 'Unlinked'").HasDatabaseName(SubscriptionMigrationLedger.CoveredCompetenceIndex);
         // REC-01c CA 7: um título cobre no máximo uma competência de uma assinatura (dois usuários migrando ao mesmo tempo: um para aqui).
         b.HasIndex(e => e.ReceivableId, SubscriptionMigrationLedger.MigratedReceivableIndex).IsUnique()
-            .HasFilter("kind = 'Migrated' AND status = 'Migrated'");
+            .HasFilter("kind = 'Migrated' AND status = 'Migrated'").HasDatabaseName(SubscriptionMigrationLedger.MigratedReceivableIndex);
         b.HasIndex(e => e.ReceivableId);
         b.HasIndex(e => new { e.Competence, e.PartyId });
         b.HasIndex(e => e.Status).HasFilter("status = 'BillingPending'").HasDatabaseName("ix_subscription_invoices_pending");

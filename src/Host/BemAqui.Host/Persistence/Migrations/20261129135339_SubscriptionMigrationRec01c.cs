@@ -5,11 +5,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace BemAqui.Host.Persistence.Migrations
 {
-    /// <summary>
-    /// REC-01c: migração dos títulos lançados à mão para a assinatura. Só acréscimo: o piso da cobrança na assinatura, o "não enviar nada" da competência
-    /// migrada e as travas de dupla cobrança (competência coberta por qualquer tipo menos multa; título migrado em uma só assinatura). Nada muda nos dados
-    /// existentes (as colunas novas nascem nulas ou falsas).
-    /// </summary>
+    /// <inheritdoc />
     public partial class SubscriptionMigrationRec01c : Migration
     {
         /// <inheritdoc />
@@ -31,20 +27,20 @@ namespace BemAqui.Host.Persistence.Migrations
                 nullable: true);
 
             migrationBuilder.CreateIndex(
-                name: "ux_subscription_invoices_covered_competence",
-                schema: "finance",
-                table: "subscription_invoices",
-                columns: new[] { "subscription_id", "competence" },
-                unique: true,
-                filter: "kind <> 'Fee' AND status <> 'Unlinked'");
-
-            migrationBuilder.CreateIndex(
                 name: "ux_subscription_invoices_migrated_receivable",
                 schema: "finance",
                 table: "subscription_invoices",
                 column: "receivable_id",
                 unique: true,
                 filter: "kind = 'Migrated' AND status = 'Migrated'");
+
+            migrationBuilder.CreateIndex(
+                name: "ux_subscription_invoices_covered_competence",
+                schema: "finance",
+                table: "subscription_invoices",
+                columns: new[] { "subscription_id", "competence" },
+                unique: true,
+                filter: "kind <> 'Fee' AND status <> 'Unlinked'");
 
             migrationBuilder.AddCheckConstraint(
                 name: "ck_contract_subscriptions_billing_start",
@@ -57,12 +53,12 @@ namespace BemAqui.Host.Persistence.Migrations
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropIndex(
-                name: "ux_subscription_invoices_covered_competence",
+                name: "ux_subscription_invoices_migrated_receivable",
                 schema: "finance",
                 table: "subscription_invoices");
 
             migrationBuilder.DropIndex(
-                name: "ux_subscription_invoices_migrated_receivable",
+                name: "ux_subscription_invoices_covered_competence",
                 schema: "finance",
                 table: "subscription_invoices");
 

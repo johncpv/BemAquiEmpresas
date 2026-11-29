@@ -8222,13 +8222,15 @@ namespace BemAqui.Host.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ux_subscription_invoices_competence");
 
-                    b.HasIndex(new[] { "ReceivableId" }, "ux_subscription_invoices_migrated_receivable")
-                        .IsUnique()
-                        .HasFilter("kind = 'Migrated' AND status = 'Migrated'");
-
                     b.HasIndex(new[] { "SubscriptionId", "Competence" }, "ux_subscription_invoices_covered_competence")
                         .IsUnique()
+                        .HasDatabaseName("ux_subscription_invoices_covered_competence")
                         .HasFilter("kind <> 'Fee' AND status <> 'Unlinked'");
+
+                    b.HasIndex(new[] { "ReceivableId" }, "ux_subscription_invoices_migrated_receivable")
+                        .IsUnique()
+                        .HasDatabaseName("ux_subscription_invoices_migrated_receivable")
+                        .HasFilter("kind = 'Migrated' AND status = 'Migrated'");
 
                     b.ToTable("subscription_invoices", "finance", t =>
                         {
