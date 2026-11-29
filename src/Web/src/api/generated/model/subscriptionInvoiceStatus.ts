@@ -14,4 +14,5 @@ export const SubscriptionInvoiceStatus = {
   Billed: 'Billed',
   Waived: 'Waived',
   Migrated: 'Migrated',
+  Unlinked: 'Unlinked',
 } as const;

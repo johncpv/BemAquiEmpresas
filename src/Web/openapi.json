@@ -17584,6 +17584,157 @@
         }
       }
     },
+    "/api/v1/contracts/{id}/subscriptions/migration": {
+      "get": {
+        "tags": [
+          "Assinaturas"
+        ],
+        "operationId": "GetSubscriptionMigration",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionMigrationProposal"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Assinaturas"
+        ],
+        "operationId": "CreateSubscriptionMigration",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubscriptionMigrationInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionMigrationResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contracts/{id}/subscriptions/migration/preview": {
+      "post": {
+        "tags": [
+          "Assinaturas"
+        ],
+        "operationId": "PreviewSubscriptionMigration",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubscriptionMigrationInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationPlan"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contracts/{id}/subscriptions/{subscriptionId}/migration/undo": {
+      "post": {
+        "tags": [
+          "Assinaturas"
+        ],
+        "operationId": "UndoSubscriptionMigration",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "subscriptionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionMigrationUndoResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/me/timer": {
       "get": {
         "tags": [
@@ -37138,6 +37289,36 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SubscriptionInvoiceActionResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/finance/subscription-invoices/generate": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "operationId": "GenerateSubscriptionCompetence",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerateCompetenceInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GeneratedCompetence"
                 }
               }
             }
@@ -63525,6 +63706,13 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "billingStartCompetence": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
           }
         }
       },
@@ -70539,6 +70727,52 @@
           "Done",
           "NoForecast"
         ]
+      },
+      "GenerateCompetenceInput": {
+        "required": [
+          "subscriptionId",
+          "competence"
+        ],
+        "type": "object",
+        "properties": {
+          "subscriptionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "competence": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "GeneratedCompetence": {
+        "required": [
+          "invoiceId",
+          "competence",
+          "receivableId",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "invoiceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "competence": {
+            "type": "string",
+            "format": "date"
+          },
+          "receivableId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
       },
       "GeoConsentResult": {
         "required": [
@@ -83090,6 +83324,207 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "MigrationCovered": {
+        "required": [
+          "competence",
+          "receivableId",
+          "number",
+          "amount",
+          "dueDate",
+          "status",
+          "collectManually"
+        ],
+        "type": "object",
+        "properties": {
+          "competence": {
+            "type": "string",
+            "format": "date"
+          },
+          "receivableId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "dueDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ReceivableStatus"
+          },
+          "collectManually": {
+            "type": "boolean"
+          }
+        }
+      },
+      "MigrationLink": {
+        "required": [
+          "receivableId",
+          "competence"
+        ],
+        "type": "object",
+        "properties": {
+          "receivableId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "competence": {
+            "type": "string",
+            "format": "date"
+          },
+          "collectManually": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "MigrationPlan": {
+        "required": [
+          "billingStart",
+          "monthlyAmount",
+          "dueDay",
+          "covered",
+          "skipped",
+          "upcoming",
+          "summary"
+        ],
+        "type": "object",
+        "properties": {
+          "billingStart": {
+            "type": "string",
+            "format": "date"
+          },
+          "monthlyAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "dueDay": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "covered": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MigrationCovered"
+            }
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          "upcoming": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          "summary": {
+            "type": "string"
+          }
+        }
+      },
+      "MigrationPlanOption": {
+        "required": [
+          "id",
+          "code",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "MigrationTitle": {
+        "required": [
+          "receivableId",
+          "number",
+          "description",
+          "origin",
+          "fromContract",
+          "status",
+          "dueDate",
+          "amount",
+          "balance",
+          "hasBillingSlip",
+          "blocker",
+          "suggestedCompetence"
+        ],
+        "type": "object",
+        "properties": {
+          "receivableId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/DocumentOrigin"
+          },
+          "fromContract": {
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ReceivableStatus"
+          },
+          "dueDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "balance": {
+            "type": "number",
+            "format": "double"
+          },
+          "hasBillingSlip": {
+            "type": "boolean"
+          },
+          "blocker": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "suggestedCompetence": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
           }
         }
       },
@@ -124529,7 +124964,8 @@
           "NoSlip",
           "Paid",
           "Courtesy",
-          "Overdue"
+          "Overdue",
+          "Migrated"
         ]
       },
       "SubscriptionInvoiceKind": {
@@ -124677,8 +125113,217 @@
           "BillingPending",
           "Billed",
           "Waived",
-          "Migrated"
+          "Migrated",
+          "Unlinked"
         ]
+      },
+      "SubscriptionMigrationInput": {
+        "required": [
+          "terms",
+          "links"
+        ],
+        "type": "object",
+        "properties": {
+          "terms": {
+            "$ref": "#/components/schemas/SubscriptionMigrationTermsInput"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MigrationLink"
+            }
+          },
+          "confirmedBillingStart": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          }
+        }
+      },
+      "SubscriptionMigrationProposal": {
+        "required": [
+          "contractId",
+          "contractNumber",
+          "partyId",
+          "partyName",
+          "monthlyAmount",
+          "dueDay",
+          "startDate",
+          "fidelityMonths",
+          "adjustmentIndex",
+          "earlyCancelFeePct",
+          "noticeDays",
+          "titles",
+          "plans",
+          "blocker"
+        ],
+        "type": "object",
+        "properties": {
+          "contractId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "contractNumber": {
+            "type": "string"
+          },
+          "partyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "partyName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "monthlyAmount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "dueDay": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "fidelityMonths": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "adjustmentIndex": {
+            "$ref": "#/components/schemas/AdjustmentIndex"
+          },
+          "earlyCancelFeePct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "noticeDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "titles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MigrationTitle"
+            }
+          },
+          "plans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MigrationPlanOption"
+            }
+          },
+          "blocker": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "SubscriptionMigrationResult": {
+        "required": [
+          "subscription",
+          "plan",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "subscription": {
+            "$ref": "#/components/schemas/ContractSubscriptionView"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/MigrationPlan"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "SubscriptionMigrationTermsInput": {
+        "required": [
+          "itemId",
+          "monthlyAmount",
+          "dueDay",
+          "startDate",
+          "fidelityMonths"
+        ],
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "monthlyAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "dueDay": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "fidelityMonths": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "adjustmentIndex": {
+            "$ref": "#/components/schemas/AdjustmentIndex"
+          },
+          "adjustmentFixedPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "earlyCancelFeePct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double",
+            "default": 30
+          },
+          "noticeDays": {
+            "type": "integer",
+            "format": "int32",
+            "default": 30
+          }
+        }
+      },
+      "SubscriptionMigrationUndoResult": {
+        "required": [
+          "subscription",
+          "unlinked",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "subscription": {
+            "$ref": "#/components/schemas/ContractSubscriptionView"
+          },
+          "unlinked": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
       },
       "SubscriptionNoticeInput": {
         "required": [

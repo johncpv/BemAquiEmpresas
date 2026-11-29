@@ -27,7 +27,8 @@ export interface LinkDraft {
 
 export interface MigrationDraft {
   itemId: string
-  monthlyAmount: number | null
+  /** Normalizado ("450.00"), como o MoneyInput entrega. */
+  monthlyAmount: string | null
   dueDay: string
   startDate: string
   fidelityMonths: string
@@ -55,7 +56,7 @@ export function initialDraft(p: SubscriptionMigrationProposal): MigrationDraft {
   }
   return {
     itemId: p.plans.length === 1 ? p.plans[0].id : '',
-    monthlyAmount: p.monthlyAmount ?? null,
+    monthlyAmount: p.monthlyAmount == null ? null : p.monthlyAmount.toFixed(2),
     dueDay: String(p.dueDay),
     startDate: p.startDate,
     fidelityMonths: String(p.fidelityMonths),
@@ -81,7 +82,7 @@ export function isFutureOpen(t: MigrationTitle, today: string): boolean {
 export function draftErrors(d: MigrationDraft): Record<string, string> {
   const errors: Record<string, string> = {}
   if (!d.itemId) errors.itemId = 'Escolha o plano.'
-  if (!d.monthlyAmount || d.monthlyAmount <= 0) errors.monthlyAmount = 'Informe a mensalidade, maior que zero.'
+  if (!d.monthlyAmount || !(Number(d.monthlyAmount) > 0)) errors.monthlyAmount = 'Informe a mensalidade, maior que zero.'
   const day = Number(d.dueDay)
   if (!Number.isInteger(day) || day < 1 || day > 28) errors.dueDay = 'O dia de vencimento vai de 1 a 28.'
   if (!d.startDate) errors.startDate = 'Informe o início.'
@@ -98,7 +99,7 @@ export function migrationBody(d: MigrationDraft, confirmedBillingStart?: string)
   return {
     terms: {
       itemId: d.itemId,
-      monthlyAmount: d.monthlyAmount ?? 0,
+      monthlyAmount: Number(d.monthlyAmount ?? 0),
       dueDay: Number(d.dueDay),
       startDate: d.startDate,
       fidelityMonths: Number(d.fidelityMonths),

@@ -16,7 +16,7 @@ describe('assistente "Transformar em assinatura" (REC-01c)', () => {
   it('propõe os campos e deixa todo vínculo desmarcado até o usuário confirmar', () => {
     const d = initialDraft(proposal([title('a', '2026-11-10', '2026-11-01'), title('b', '2026-12-10', null, { blocker: 'Título cancelado' })]))
     expect(d.itemId).toBe('plan')
-    expect(d.monthlyAmount).toBe(450)
+    expect(d.monthlyAmount).toBe('450.00')
     expect(d.links.a).toEqual({ checked: false, month: '2026-11', collectManually: false })
     expect(d.links.b).toBeUndefined()
     expect(draftErrors(d).links).toBe('Marque ao menos um título.')
