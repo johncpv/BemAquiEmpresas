@@ -145,7 +145,7 @@ function AdjustmentForm({ contractId, a, onDone }: { contractId: string; a: Subs
     setBusy(true)
     setError(undefined)
     try {
-      const r = await confirmSubscriptionAdjustment(contractId, a.id, { appliedPct: state.pct, reason: d.reason.trim() || null, confirmation: d.typed.trim() || null, version: a.version }, confirmKey.options)
+      const r = await confirmSubscriptionAdjustment(contractId, a.id, { appliedPct: state.pct, reason: d.reason.trim() || null, confirmation: d.typed.trim() || null, version: a.version, expectedEffectiveCompetence: a.effectiveIfConfirmedToday ?? null }, confirmKey.options)
       confirmKey.renew()
       onDone(r.message)
     } catch (e) { setError(e instanceof ApiError ? e.message : 'Não foi possível confirmar o reajuste.') } finally { setBusy(false) }
