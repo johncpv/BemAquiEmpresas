@@ -16697,6 +16697,120 @@
         }
       }
     },
+    "/api/v1/projects/{id}/time-entries/export": {
+      "get": {
+        "tags": [
+          "Contratos e projetos"
+        ],
+        "operationId": "ExportProjectTimeEntries",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/time-entries/{entryId}/cost-history": {
+      "get": {
+        "tags": [
+          "Contratos e projetos"
+        ],
+        "operationId": "GetProjectTimeCostHistory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "entryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TimeEntryCostHistoryView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/timers/{timerId}/stop": {
+      "post": {
+        "tags": [
+          "Contratos e projetos"
+        ],
+        "operationId": "StopProjectTimer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "timerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimerStopView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/quotes/{id}/items/{itemId}/subscription": {
       "get": {
         "tags": [
@@ -16852,6 +16966,106 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ContractSubscriptionView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/timer": {
+      "get": {
+        "tags": [
+          "Contratos e projetos"
+        ],
+        "operationId": "GetMyTimer",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyTimerView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/timer/start": {
+      "post": {
+        "tags": [
+          "Contratos e projetos"
+        ],
+        "operationId": "StartMyTimer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TimerStartInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyTimerView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/timer/stop": {
+      "post": {
+        "tags": [
+          "Contratos e projetos"
+        ],
+        "operationId": "StopMyTimer",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimerStopView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/time-entries": {
+      "get": {
+        "tags": [
+          "Contratos e projetos"
+        ],
+        "operationId": "GetMyTimeEntries",
+        "parameters": [
+          {
+            "name": "week",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyWeekView"
                 }
               }
             }
@@ -82234,6 +82448,30 @@
           }
         }
       },
+      "MyDayView": {
+        "required": [
+          "date",
+          "minutes",
+          "entries"
+        ],
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "minutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyTimeEntryView"
+            }
+          }
+        }
+      },
       "MyEmployeeLink": {
         "required": [
           "name",
@@ -82648,6 +82886,101 @@
           }
         }
       },
+      "MyTimeEntryView": {
+        "required": [
+          "id",
+          "projectId",
+          "projectNumber",
+          "projectName",
+          "stageId",
+          "stageCode",
+          "stageName",
+          "minutes",
+          "description",
+          "origin",
+          "costMissing"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectNumber": {
+            "type": "string"
+          },
+          "projectName": {
+            "type": "string"
+          },
+          "stageId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "stageCode": {
+            "type": "string"
+          },
+          "stageName": {
+            "type": "string"
+          },
+          "minutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "origin": {
+            "$ref": "#/components/schemas/TimeEntryOrigin"
+          },
+          "costMissing": {
+            "type": "boolean"
+          },
+          "amount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "MyTimerView": {
+        "required": [
+          "timer",
+          "linkWarning",
+          "serverNow"
+        ],
+        "type": "object",
+        "properties": {
+          "timer": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TimerView"
+              }
+            ]
+          },
+          "linkWarning": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "serverNow": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "MyTimesheetPeriod": {
         "required": [
           "period",
@@ -82798,6 +83131,73 @@
           },
           "statusLabel": {
             "type": "string"
+          }
+        }
+      },
+      "MyWeekView": {
+        "required": [
+          "weekStart",
+          "weekEnd",
+          "today",
+          "totalMinutes",
+          "days",
+          "suggestions",
+          "targets",
+          "linkWarning",
+          "retroactiveDays"
+        ],
+        "type": "object",
+        "properties": {
+          "weekStart": {
+            "type": "string",
+            "format": "date"
+          },
+          "weekEnd": {
+            "type": "string",
+            "format": "date"
+          },
+          "today": {
+            "type": "string",
+            "format": "date"
+          },
+          "totalMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyDayView"
+            }
+          },
+          "suggestions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimeTarget"
+            }
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimeTarget"
+            }
+          },
+          "linkWarning": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "retroactiveDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "amount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       },
@@ -85067,6 +85467,36 @@
           },
           "cancelAlert": {
             "type": "boolean"
+          }
+        }
+      },
+      "OpenTimerView": {
+        "required": [
+          "id",
+          "employeeName",
+          "stageCode",
+          "startedAt",
+          "elapsedSeconds"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "employeeName": {
+            "type": "string"
+          },
+          "stageCode": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "elapsedSeconds": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -103741,6 +104171,15 @@
             ],
             "items": {
               "$ref": "#/components/schemas/TimeEmployeeOption"
+            }
+          },
+          "openTimers": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/OpenTimerView"
             }
           }
         }
@@ -126203,6 +126642,55 @@
           }
         }
       },
+      "TimeEntryCostHistoryView": {
+        "required": [
+          "seq",
+          "previousHourlyCost",
+          "hourlyCost",
+          "previousAmount",
+          "amount",
+          "reason",
+          "recordedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "previousHourlyCost": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "hourlyCost": {
+            "type": "number",
+            "format": "double"
+          },
+          "previousAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/TimeEntryCostReason"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "TimeEntryCostReason": {
+        "enum": [
+          "HourlyCostChanged"
+        ]
+      },
       "TimeEntryInput": {
         "required": [
           "type"
@@ -126532,6 +127020,135 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "TimerStartInput": {
+        "required": [
+          "projectId",
+          "stageId"
+        ],
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "stageId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "TimerStopOutcome": {
+        "enum": [
+          "Recorded",
+          "TooLong",
+          "TooShort",
+          "DayLimit",
+          "ProjectClosed"
+        ]
+      },
+      "TimerStopView": {
+        "required": [
+          "outcome",
+          "message",
+          "projectId",
+          "entryId",
+          "minutes"
+        ],
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/TimerStopOutcome"
+          },
+          "message": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "entryId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "minutes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "TimerView": {
+        "required": [
+          "id",
+          "projectId",
+          "projectNumber",
+          "projectName",
+          "stageId",
+          "stageCode",
+          "stageName",
+          "startedAt",
+          "workDate",
+          "elapsedSeconds",
+          "stale",
+          "warning"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectNumber": {
+            "type": "string"
+          },
+          "projectName": {
+            "type": "string"
+          },
+          "stageId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "stageCode": {
+            "type": "string"
+          },
+          "stageName": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "workDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "elapsedSeconds": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "stale": {
+            "type": "boolean"
+          },
+          "warning": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -127307,6 +127924,39 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "TimeTarget": {
+        "required": [
+          "projectId",
+          "projectNumber",
+          "projectName",
+          "stageId",
+          "stageCode",
+          "stageName"
+        ],
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectNumber": {
+            "type": "string"
+          },
+          "projectName": {
+            "type": "string"
+          },
+          "stageId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "stageCode": {
+            "type": "string"
+          },
+          "stageName": {
+            "type": "string"
           }
         }
       },
