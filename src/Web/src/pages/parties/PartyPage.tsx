@@ -23,6 +23,7 @@ import { ROLE_LABELS } from './labels'
 import { PartyAddresses } from './PartyAddresses'
 import { PartyContacts } from './PartyContacts'
 import { PartyDataForm } from './PartyDataForm'
+import { PartyLogo } from './PartyLogo'
 import { ReceitaUpdate } from './ReceitaUpdate'
 import { AppContactNotice } from './AppContactNotice'
 
@@ -111,7 +112,12 @@ export function PartyPage() {
       ) : null}
 
       <UrlTabs label="Seções do terceiro" fallback="dados" tabs={[
-        { id: 'dados', label: 'Dados', keepMounted: true, content: <PartyDataForm key={party.id} party={party} canEdit={canEdit} onSaved={setParty} /> },
+        { id: 'dados', label: 'Dados', keepMounted: true, content: (
+          <div className="space-y-6">
+            <PartyLogo party={party} canEdit={canEdit} onChanged={() => query.refetch()} />
+            <PartyDataForm key={party.id} party={party} canEdit={canEdit} onSaved={setParty} />
+          </div>
+        ) },
         { id: 'enderecos', label: `Endereços (${party.addresses.length})`, content: <PartyAddresses party={party} canEdit={canEdit} onSaved={setParty} adding={addingAddress} onAddingChange={setAddingAddress} /> },
         { id: 'contatos', label: `Contatos (${party.contacts.length})`, content: <PartyContacts party={party} canEdit={canEdit} onSaved={setParty} adding={addingContact} onAddingChange={setAddingContact} /> },
         ...(business ? [{ id: 'comercial-financeiro', label: 'Comercial e financeiro', content: <PartyBusinessTab partyId={party.id} /> }] : []),
