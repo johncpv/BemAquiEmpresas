@@ -16,7 +16,7 @@ public partial class QuoteTests
         new { documentType = type, name, profile = (string?)null, text, isDefault };
 
     /// <summary>Remove os modelos desta classe (o tenant é compartilhado e o padrão muda a criação dos outros orçamentos).</summary>
-    private Task ClearTermsTemplatesAsync() => WithDbAsync(db => db.Database.ExecuteSqlRawAsync("DELETE FROM shared.terms_templates"));
+    private Task<int> ClearTermsTemplatesAsync() => WithDbAsync(db => db.Database.ExecuteSqlRawAsync("DELETE FROM shared.terms_templates"));
 
     [Fact]
     public async Task Modelos_de_termos_padrao_unico_validacao_e_permissao()
