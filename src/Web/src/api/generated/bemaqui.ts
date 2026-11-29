@@ -65,6 +65,7 @@ import type {
   AnonymizePrivacySubjectInput,
   ApplyStockShortfallInput,
   ApplyStockShortfallResult,
+  ApplySuggestedInput,
   ApprovalCostView,
   ApprovalPreview,
   ApprovalResult,
@@ -413,6 +414,7 @@ import type {
   GetPayrollTaxTableForCompetenceParams,
   GetPosCatalogChangesParams,
   GetPosStockParams,
+  GetProductPriceSuggestionParams,
   GetProductionBoardParams,
   GetProductionCapacityParams,
   GetProjectBillingParams,
@@ -1010,6 +1012,7 @@ import type {
   ProductDetail,
   ProductImportConfirmInput,
   ProductImportView,
+  ProductPriceSuggestionView,
   ProductUpdateInput,
   ProductionBoard,
   ProductionCapacityView,
@@ -123940,6 +123943,199 @@ export function useListProductPriceHistory<TData = Awaited<ReturnType<typeof lis
 
 
 
+
+export const getGetProductPriceSuggestionUrl = (id: string,
+    params?: GetProductPriceSuggestionParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/catalog/products/${id}/price-suggestion?${stringifiedParams}` : `/api/v1/catalog/products/${id}/price-suggestion`
+}
+
+export const getProductPriceSuggestion = async (id: string,
+    params?: GetProductPriceSuggestionParams, options?: Parameters<typeof apiFetch>[1]): Promise<ProductPriceSuggestionView> => {
+
+  return apiFetch<ProductPriceSuggestionView>(getGetProductPriceSuggestionUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetProductPriceSuggestionQueryKey = (id: string,
+    params?: GetProductPriceSuggestionParams,) => {
+    return [
+    `/api/v1/catalog/products/${id}/price-suggestion`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetProductPriceSuggestionQueryOptions = <TData = Awaited<ReturnType<typeof getProductPriceSuggestion>>, TError = unknown>(id: string,
+    params?: GetProductPriceSuggestionParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProductPriceSuggestion>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetProductPriceSuggestionQueryKey(id,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getProductPriceSuggestion>>> = ({ signal }) => getProductPriceSuggestion(id,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getProductPriceSuggestion>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetProductPriceSuggestionQueryResult = NonNullable<Awaited<ReturnType<typeof getProductPriceSuggestion>>>
+export type GetProductPriceSuggestionQueryError = unknown
+
+
+export function useGetProductPriceSuggestion<TData = Awaited<ReturnType<typeof getProductPriceSuggestion>>, TError = unknown>(
+ id: string,
+    params: undefined |  GetProductPriceSuggestionParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProductPriceSuggestion>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProductPriceSuggestion>>,
+          TError,
+          Awaited<ReturnType<typeof getProductPriceSuggestion>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetProductPriceSuggestion<TData = Awaited<ReturnType<typeof getProductPriceSuggestion>>, TError = unknown>(
+ id: string,
+    params?: GetProductPriceSuggestionParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProductPriceSuggestion>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProductPriceSuggestion>>,
+          TError,
+          Awaited<ReturnType<typeof getProductPriceSuggestion>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetProductPriceSuggestion<TData = Awaited<ReturnType<typeof getProductPriceSuggestion>>, TError = unknown>(
+ id: string,
+    params?: GetProductPriceSuggestionParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProductPriceSuggestion>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetProductPriceSuggestion<TData = Awaited<ReturnType<typeof getProductPriceSuggestion>>, TError = unknown>(
+ id: string,
+    params?: GetProductPriceSuggestionParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProductPriceSuggestion>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetProductPriceSuggestionQueryOptions(id,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getApplyProductSuggestedPriceUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/catalog/products/${id}/apply-suggested`
+}
+
+export const applyProductSuggestedPrice = async (id: string,
+    applySuggestedInput: ApplySuggestedInput, options?: Parameters<typeof apiFetch>[1]): Promise<ProductDetail> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<ProductDetail>(getApplyProductSuggestedPriceUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(applySuggestedInput)
+  }
+);}
+
+
+
+
+
+export const getApplyProductSuggestedPriceMutationKey = () => ['applyProductSuggestedPrice'] as const;
+
+export const getApplyProductSuggestedPriceMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof applyProductSuggestedPrice>>, TError,ApplyProductSuggestedPriceMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof applyProductSuggestedPrice>>, TError,ApplyProductSuggestedPriceMutationVariables, TContext> => {
+
+const mutationKey = getApplyProductSuggestedPriceMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof applyProductSuggestedPrice>>, ApplyProductSuggestedPriceMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  applyProductSuggestedPrice(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ApplyProductSuggestedPriceMutationResult = NonNullable<Awaited<ReturnType<typeof applyProductSuggestedPrice>>>
+    export type ApplyProductSuggestedPriceMutationBody = ApplySuggestedInput
+    export type ApplyProductSuggestedPriceMutationError = unknown
+    export type ApplyProductSuggestedPriceMutationVariables = {id: string;data: ApplySuggestedInput}
+
+    export const useApplyProductSuggestedPrice = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof applyProductSuggestedPrice>>, TError,ApplyProductSuggestedPriceMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof applyProductSuggestedPrice>>,
+        TError,
+        ApplyProductSuggestedPriceMutationVariables,
+        TContext
+      > => {
+      return useMutation(getApplyProductSuggestedPriceMutationOptions(options), queryClient);
+    }
 
 export const getListProductBarcodesUrl = (id: string,) => {
 
