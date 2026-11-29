@@ -18,6 +18,10 @@ internal sealed class QuoteConfiguration : IEntityTypeConfiguration<Quote>
         b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
         b.Property(e => e.PricingMode).HasConversion<string>().HasMaxLength(10);
         b.Property(e => e.Notes).HasMaxLength(2000);
+        // COM-10a: textos de termos (até 20.000 caracteres, validados pelo TermsMarkup) e o congelado (JSON dos blocos).
+        b.Property(e => e.TermsText).HasMaxLength(20000);
+        b.Property(e => e.ContractTermsText).HasMaxLength(20000);
+        b.Property(e => e.TermsFrozen).HasColumnType("jsonb");
         b.Property(e => e.TotalCost).HasPrecision(18, 2);
         b.Property(e => e.TotalPrice).HasPrecision(18, 2);
         b.Property(e => e.MarginPct).HasPrecision(9, 4);

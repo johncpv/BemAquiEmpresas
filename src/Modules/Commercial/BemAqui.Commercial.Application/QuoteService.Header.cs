@@ -34,6 +34,17 @@ public sealed partial class QuoteService
             PartyId = input.PartyId, ContactId = contact, SiteAddressId = site, PricingMode = mode, CreatedAt = clock.GetUtcNow(), CreatedBy = currentUser.UserId,
             ValidUntil = BusinessTime.Today(clock).AddDays(await commercialParameters.ValidityDaysAsync(cancellationToken)),
         };
+        // COM-10a CA 11: nasce com o texto dos modelos padrão (cópia); sem padrão (a Konebras hoje), sem texto, como antes.
+        if (await termsTemplates.DefaultAsync(BemAqui.BuildingBlocks.Terms.TermsDocumentTypes.Quote, cancellationToken) is { } quoteTerms)
+        {
+            (quote.TermsTemplateId, quote.TermsTemplateRevision, quote.TermsText) = (quoteTerms.Id, quoteTerms.Revision, quoteTerms.Text);
+        }
+
+        if (await termsTemplates.DefaultAsync(BemAqui.BuildingBlocks.Terms.TermsDocumentTypes.Contract, cancellationToken) is { } contractTerms)
+        {
+            (quote.ContractTermsTemplateId, quote.ContractTermsTemplateRevision, quote.ContractTermsText) = (contractTerms.Id, contractTerms.Revision, contractTerms.Text);
+        }
+
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         quote.Number = await numbers.NextAsync(DocType, cancellationToken);
         db.Quotes.Add(quote);

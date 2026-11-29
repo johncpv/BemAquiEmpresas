@@ -12,7 +12,7 @@ namespace BemAqui.Commercial.Application.Documents;
 public sealed record QuotePdfModel(
     string Number, int Revision, DateOnly IssueDate, QuotePdfCustomer Customer, IReadOnlyList<QuotePdfItem> Items, decimal Total,
     IReadOnlyList<QuotePdfMilestone> Milestones, DateOnly? ValidUntil, int? DeliveryDays, string? Notes, PdfMark Mark = PdfMark.None, string? Notice = null,
-    IReadOnlyList<SubscriptionPdfBlock>? Subscriptions = null);
+    IReadOnlyList<SubscriptionPdfBlock>? Subscriptions = null, IReadOnlyList<BemAqui.BuildingBlocks.Terms.TermsBlock>? Terms = null);
 
 /// <summary>Marca e faixa do PDF do orçamento pela situação da revisão (EXP-03 CA 8), sem banco.</summary>
 public static class QuotePdf
