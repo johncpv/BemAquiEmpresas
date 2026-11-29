@@ -14,6 +14,26 @@ public sealed class ItemPricingContract(IPricingDb db, IItems items, CostSheetEv
 {
     public async Task<ItemPricingSnapshot?> ForItemAsync(Guid itemId, CancellationToken cancellationToken = default)
     {
+        if (await EvaluateAsync(itemId, cancellationToken) is not { } e)
+        {
+            return null;
+        }
+
+        var copied = e.Lines.Select((l, i) => new PricedCostLine(
+            l.CostType, l.Description, l.ItemId, l.WorkCenterId, l.PositionId, l.PartyId, l.Quantity, e.Evals[i].UnitCost, e.Evals[i].Source.ToString())).ToList();
+        return new ItemPricingSnapshot(
+            itemId, e.Sheet?.Revision, copied, e.Result.ReferenceCost, e.Result.SuggestedPrice, e.Effective.Mode, e.Effective.DefaultPct, e.Effective.TaxPct,
+            e.Effective.CommissionPct, e.Effective.ExpensesPct, e.Effective.Rounding);
+    }
+
+    public async Task<ItemPriceResult?> ResultForItemAsync(Guid itemId, CancellationToken cancellationToken = default) =>
+        await EvaluateAsync(itemId, cancellationToken) is { } e
+            ? new ItemPriceResult(itemId, e.Sheet?.Revision, e.Result.ReferenceCost, e.Result.SuggestedPrice, e.Result.MinimumPrice, e.Result.MarginPct, e.Result.VariablePct)
+            : null;
+
+    /// <summary>A ficha gravada (ou "o próprio item" sem ficha) avaliada viva; nula sem política ou com o item inexistente/excluído.</summary>
+    private async Task<Evaluation?> EvaluateAsync(Guid itemId, CancellationToken cancellationToken)
+    {
         var policy = await db.PricingPolicies.AsNoTracking().FirstOrDefaultAsync(cancellationToken);
         if (policy is null)
         {
@@ -38,12 +58,11 @@ public sealed class ItemPricingContract(IPricingDb db, IItems items, CostSheetEv
         var effective = sheet?.Over(inherited) ?? inherited;
         var evals = evaluator.EvaluateRoot(lines);
         var result = CostSheetRules.Result(CostSheetEvaluator.ReferenceCost(evals), effective, sheet?.MinPrice);
-        var copied = lines.Select((l, i) => new PricedCostLine(
-            l.CostType, l.Description, l.ItemId, l.WorkCenterId, l.PositionId, l.PartyId, l.Quantity, evals[i].UnitCost, evals[i].Source.ToString())).ToList();
-        return new ItemPricingSnapshot(
-            item.Id, sheet?.Revision, copied, result.ReferenceCost, result.SuggestedPrice, effective.Mode, effective.DefaultPct, effective.TaxPct, effective.CommissionPct,
-            effective.ExpensesPct, effective.Rounding);
+        return new Evaluation(sheet, lines, evals, effective, result);
     }
+
+    private sealed record Evaluation(
+        CostSheet? Sheet, IReadOnlyList<CostLineData> Lines, IReadOnlyList<CostLineEval> Evals, PricingPolicySnapshot Effective, CostSheetResult Result);
 
     public async Task<IReadOnlyList<LiveUnitCost>> LiveUnitCostsAsync(IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken = default)
     {

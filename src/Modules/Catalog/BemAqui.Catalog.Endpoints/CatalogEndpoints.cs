@@ -74,6 +74,17 @@ internal static class CatalogEndpoints
         products.MapGet("/{id:guid}/price-history", async (Guid id, PriceService prices, CancellationToken ct) => (await prices.HistoryAsync(id, ct)).ToHttpResult())
             .RequirePermission("catalog.view").WithName("ListProductPriceHistory").Produces<IReadOnlyList<PriceChangeView>>();
 
+        // Formação de preço (CAT-08): a ficha vem da Precificação; o serviço exige pricing.view (custo e margem) e a política configurada (409).
+        products.MapGet("/{id:guid}/price-suggestion", async (Guid id, Guid? priceListId, ProductPricingService pricing, CancellationToken ct) =>
+                (await pricing.SuggestionAsync(id, priceListId, ct)).ToHttpResult())
+            .RequirePermission("catalog.view").WithName("GetProductPriceSuggestion").Produces<ProductPriceSuggestionView>();
+        products.MapPost("/{id:guid}/apply-suggested", async (Guid id, ApplySuggestedInput input, ProductPricingService pricing, ProductService service, CancellationToken ct) =>
+            {
+                var applied = await pricing.ApplySuggestedAsync(id, input, ct);
+                return applied.IsFailure ? applied.Error!.ToProblem() : (await service.GetAsync(id, ct)).ToHttpResult();
+            })
+            .RequirePermission("catalog.edit_price").WithName("ApplyProductSuggestedPrice").Produces<ProductDetail>();
+
         // Códigos de barras (CA 5 a 7).
         products.MapGet("/{id:guid}/barcodes", async (Guid id, ProductService service, CancellationToken ct) => (await service.BarcodesAsync(id, ct)).ToHttpResult())
             .RequirePermission("catalog.view").WithName("ListProductBarcodes").Produces<IReadOnlyList<BarcodeView>>();

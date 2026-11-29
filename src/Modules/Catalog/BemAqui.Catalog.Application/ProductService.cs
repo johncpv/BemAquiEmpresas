@@ -13,11 +13,11 @@ namespace BemAqui.Catalog.Application;
 /// <summary>
 /// Produtos do Catálogo (CAT-01): ligados a um item do Estoque (existente ou criado no mesmo formulário, CA 3), um produto por item (CA 4),
 /// categoria (a "Geral" por padrão, CA 14), PLU, códigos de barras (CA 5 a 7), grade (CA 15 e 16) e o preço da tabela padrão (CA 8 e 9).
-/// Custo e margem só com <c>catalog.view_cost</c>, e ausentes sem ela (CA 10 e 11).
+/// Custo e margem só com <c>catalog.view_cost</c>, e ausentes sem ela (CA 10 e 11); com a política de preço, o sugerido pela categoria some (CAT-08).
 /// </summary>
 public sealed partial class ProductService(
     ICatalogDb db, CatalogDefaults defaults, PriceService prices, ProductPhotoService photos, IItems items, IItemRegistration registration, IItemCosts costs, IPermissionChecker permissions,
-    IEnumerable<IProductUsageProvider> usages, IEventPublisher events, TimeProvider clock)
+    IEnumerable<IProductUsageProvider> usages, IEventPublisher events, TimeProvider clock, BemAqui.Pricing.Contracts.IPricingPolicy pricingPolicy)
 {
     public const string Module = "catalog";
     public const string ItemIndex = "ix_products_item_id";
@@ -357,6 +357,8 @@ public sealed partial class ProductService(
         var found = await ItemsAsync(variants.Select(v => v.ItemId).Append(p.ItemId), ct);
         var withCost = await CanSeeCostAsync(ct);
         var averages = withCost ? await costs.AverageCostsAsync(found.Keys.ToList(), ct) : null;
+        // CAT-08: com a política de preço, a margem da categoria do Catálogo deixa de calcular (o sugerido vem da ficha, pela Precificação).
+        var categoryMargin = withCost && await pricingPolicy.CurrentAsync(ct) is null ? category : null;
         var parent = p.VariantOfProductId is { } parentId ? await db.Products.IgnoreQueryFilters().AsNoTracking().Where(x => x.Id == parentId).Select(x => x.SaleName).FirstOrDefaultAsync(ct) : null;
         var item = found.GetValueOrDefault(p.ItemId);
         decimal? price = priceById.TryGetValue(p.Id, out var own) ? own : null;
@@ -372,7 +374,7 @@ public sealed partial class ProductService(
                     barcodes.Where(b => b.ProductId == v.Id).Select(b => b.Gtin).FirstOrDefault(), variantPrice, v.IsActive,
                     averages is null ? null : Cost(averages.GetValueOrDefault(v.ItemId), variantPrice, null));
             }).ToList(),
-            p.CreatedAt, p.Version, (await photos.PhotosAsync([(p.Id, p.VariantOfProductId)], ct)).TryGetValue(p.Id, out var photo) ? photo : null, averages is null ? null : Cost(averages.GetValueOrDefault(p.ItemId), price, category));
+            p.CreatedAt, p.Version, (await photos.PhotosAsync([(p.Id, p.VariantOfProductId)], ct)).TryGetValue(p.Id, out var photo) ? photo : null, averages is null ? null : Cost(averages.GetValueOrDefault(p.ItemId), price, categoryMargin));
     }
 
     private static string? NormalizePlu(string? plu) => string.IsNullOrWhiteSpace(plu) ? null : plu.Trim();

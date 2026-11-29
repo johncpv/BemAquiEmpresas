@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using BemAqui.SharedKernel;
 
 namespace BemAqui.Catalog.Domain;
@@ -65,6 +66,44 @@ public static class MarginRules
         // Motor único (PRC-01, ADR 0055): o mesmo preço bruto do orçamento; o Catálogo mantém o centavo para cima.
         decimal? raw = marginPercent is { } m ? PriceFormation.RawPrice(cost, PriceFormationMode.Margin, m) : markupPercent is { } k ? PriceFormation.RawPrice(cost, PriceFormationMode.Markup, k) : null;
         return raw is { } r ? PriceFormation.CeilingCent(r) : null;
+    }
+}
+
+/// <summary>Tom da margem do preço da tabela frente à ficha (CAT-08 CA 4).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<PriceMarginTone>))]
+public enum PriceMarginTone
+{
+    /// <summary>Sem custo de referência ou sem preço: nada a comparar.</summary>
+    None,
+    Ok,
+    Warn,
+    Crit,
+}
+
+/// <summary>
+/// Formação de preço no produto (CAT-08): a margem do preço da tabela sobre o custo de referência da ficha (a mesma fórmula da Precificação,
+/// <see cref="PriceFormation.ContributionMargin"/>) e o tom frente ao mínimo e ao sugerido. O Catálogo não calcula sugerido nem mínimo: vêm da ficha.
+/// </summary>
+public static class PriceSuggestionRules
+{
+    /// <summary>Margem de contribuição do preço (4 casas); nula sem preço ou sem custo de referência.</summary>
+    public static decimal? MarginOf(decimal? price, decimal? referenceCost, decimal variablePct) =>
+        price is { } p && referenceCost is { } cost ? PriceFormation.ContributionMargin(p, cost, variablePct) : null;
+
+    /// <summary>Abaixo do mínimo: crítico; abaixo do sugerido: alerta; no sugerido ou acima (ou sem sugerido, acima do mínimo): ok.</summary>
+    public static PriceMarginTone ToneOf(decimal? price, decimal? referenceCost, decimal? suggested, decimal? minimum)
+    {
+        if (price is not { } p || referenceCost is null)
+        {
+            return PriceMarginTone.None;
+        }
+
+        if (minimum is { } min && p < min)
+        {
+            return PriceMarginTone.Crit;
+        }
+
+        return suggested is { } s && p < s ? PriceMarginTone.Warn : PriceMarginTone.Ok;
     }
 }
 
