@@ -1263,6 +1263,84 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.ToTable("number_sequences", "shared");
                 });
 
+            modelBuilder.Entity("BemAqui.BuildingBlocks.Terms.TermsTemplate", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("DocumentType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("document_type");
+
+                    b.Property<bool>("IsDefault")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_default");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_deleted");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Profile")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("profile");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("integer")
+                        .HasColumnName("revision");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(20000)
+                        .HasColumnType("character varying(20000)")
+                        .HasColumnName("text");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_terms_templates");
+
+                    b.HasIndex("DocumentType")
+                        .IsUnique()
+                        .HasDatabaseName("ux_terms_templates_default")
+                        .HasFilter("is_default AND NOT is_deleted");
+
+                    b.HasIndex("DocumentType", "Name")
+                        .HasDatabaseName("ix_terms_templates_document_type_name");
+
+                    b.ToTable("terms_templates", "shared");
+                });
+
             modelBuilder.Entity("BemAqui.BuildingBlocks.Webhooks.OutboundAttempt", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2499,6 +2577,18 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasMaxLength(12)
                         .HasColumnType("character varying(12)")
                         .HasColumnName("status");
+
+                    b.Property<string>("Terms")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("terms");
+
+                    b.Property<Guid?>("TermsTemplateId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("terms_template_id");
+
+                    b.Property<int?>("TermsTemplateRevision")
+                        .HasColumnType("integer")
+                        .HasColumnName("terms_template_revision");
 
                     b.Property<decimal>("TotalValue")
                         .HasPrecision(18, 2)
@@ -3861,6 +3951,19 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("contact_id");
 
+                    b.Property<Guid?>("ContractTermsTemplateId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("contract_terms_template_id");
+
+                    b.Property<int?>("ContractTermsTemplateRevision")
+                        .HasColumnType("integer")
+                        .HasColumnName("contract_terms_template_revision");
+
+                    b.Property<string>("ContractTermsText")
+                        .HasMaxLength(20000)
+                        .HasColumnType("character varying(20000)")
+                        .HasColumnName("contract_terms_text");
+
                     b.Property<Guid?>("CopiedFromQuoteId")
                         .HasColumnType("uuid")
                         .HasColumnName("copied_from_quote_id");
@@ -3966,6 +4069,23 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")
                         .HasColumnName("status");
+
+                    b.Property<string>("TermsFrozen")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("terms_frozen");
+
+                    b.Property<Guid?>("TermsTemplateId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("terms_template_id");
+
+                    b.Property<int?>("TermsTemplateRevision")
+                        .HasColumnType("integer")
+                        .HasColumnName("terms_template_revision");
+
+                    b.Property<string>("TermsText")
+                        .HasMaxLength(20000)
+                        .HasColumnType("character varying(20000)")
+                        .HasColumnName("terms_text");
 
                     b.Property<decimal>("TotalCost")
                         .HasPrecision(18, 2)
