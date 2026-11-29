@@ -19,11 +19,31 @@ public sealed record SubscriptionBillingArgs;
 public interface ISubscriptionBillingJobs
 {
     Task ScheduleAsync(Guid invoiceId, TimeSpan delay, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Emissão já, sem esperar o commit (consumidor do <c>SubscriptionInvoiceIssued</c>): o título já está gravado pela transação do job diário, e o job
+    /// relê tudo e é idempotente, então uma reentrega do evento não emite outro boleto.
+    /// </summary>
+    Task EnqueueNowAsync(Guid invoiceId, CancellationToken cancellationToken = default);
 }
 
 public sealed partial class HangfireSubscriptionBillingJobs(IAfterCommit afterCommit, TenantContextHolder tenant, IServiceProvider services, ILogger<HangfireSubscriptionBillingJobs> logger)
     : ISubscriptionBillingJobs
 {
+    public Task EnqueueNowAsync(Guid invoiceId, CancellationToken cancellationToken = default)
+    {
+        if (tenant.Tenant is not { } info || services.GetService<IBackgroundJobClient>() is not { } jobs)
+        {
+            LogNoJobs(logger, invoiceId);
+            return Task.CompletedTask;
+        }
+
+        var tenantId = info.Id;
+        var args = new SubscriptionInvoiceJobArgs(invoiceId);
+        jobs.Create<SubscriptionInvoiceBillingJob>(j => j.ExecuteAsync(tenantId, args, CancellationToken.None), new EnqueuedState(JobQueues.Default));
+        return Task.CompletedTask;
+    }
+
     public Task ScheduleAsync(Guid invoiceId, TimeSpan delay, CancellationToken cancellationToken = default)
     {
         if (tenant.Tenant is not { } info || services.GetService<IBackgroundJobClient>() is not { } jobs)
@@ -84,7 +104,7 @@ public sealed class SubscriptionBillingConsumer(SubscriptionBillingService billi
     public Task HandleAsync(SubscriptionInvoiceIssued integrationEvent, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(integrationEvent);
-        return jobs.ScheduleAsync(integrationEvent.InvoiceId, TimeSpan.Zero, cancellationToken);
+        return jobs.EnqueueNowAsync(integrationEvent.InvoiceId, cancellationToken);
     }
 
     public Task HandleAsync(BillingSlipIssued integrationEvent, CancellationToken cancellationToken)
