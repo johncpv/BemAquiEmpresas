@@ -11,7 +11,7 @@ namespace BemAqui.Catalog.Application;
 /// vigente da tabela pedida e a unidade do item (pelo <see cref="IItems"/>). O pai de grade fica fora: vende-se a variação. As consultas usam os
 /// índices do GTIN (único), do PLU e do trigrama do nome.
 /// </summary>
-public sealed class CatalogReadContract(ICatalogDb db, CatalogDefaults defaults, IItems items) : ISellableProducts, ICatalogLookup, ICatalogStatus, IProductBarcodes
+public sealed class CatalogReadContract(ICatalogDb db, CatalogDefaults defaults, IItems items, PriceListPrices listPrices) : ISellableProducts, ICatalogLookup, ICatalogStatus, IProductBarcodes
 {
     /// <summary>PERF-04, passo "Importar produtos": algum produto cadastrado (os excluídos ficam fora pelo filtro de consulta).</summary>
     public Task<bool> HasProductsAsync(CancellationToken cancellationToken = default) => db.Products.AnyAsync(cancellationToken);
@@ -157,14 +157,14 @@ public sealed class CatalogReadContract(ICatalogDb db, CatalogDefaults defaults,
             ? await db.PriceLists.AsNoTracking().FirstOrDefaultAsync(l => l.Id == wanted, ct) ?? await defaults.DefaultPriceListAsync(ct)
             : await defaults.DefaultPriceListAsync(ct);
         var ids = products.Select(p => p.Id).ToList();
-        var prices = await db.PriceListItems.AsNoTracking().Where(i => i.PriceListId == list.Id && ids.Contains(i.ProductId) && i.MinQuantity == 1m)
-            .ToDictionaryAsync(i => i.ProductId, i => i.Price, ct);
+        // CAT-03a: o preço efetivo (na derivada, o da base com a regra).
+        var prices = await listPrices.ForAsync([list], ids, ct);
         var found = (await items.FindAsync(products.Select(p => p.ItemId).Distinct().ToList(), ct)).ToDictionary(i => i.Id);
         return products.Select(p =>
         {
             var item = found.GetValueOrDefault(p.ItemId);
             return new SellableProduct(p.Id, p.VariantOfProductId, p.SaleName, item?.UnitId ?? Guid.Empty, item?.UnitCode ?? string.Empty, p.ItemId,
-                prices.TryGetValue(p.Id, out var price) ? price : null, list.Id, list.Version, p.IsActive && !p.IsDeleted, p.IsWeighable, p.Plu);
+                prices.TryGetValue((list.Id, p.Id), out var price) ? price : null, list.Id, list.Version, p.IsActive && !p.IsDeleted, p.IsWeighable, p.Plu);
         }).ToList();
     }
 }

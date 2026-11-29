@@ -83,7 +83,7 @@ public sealed partial class QuoteService(
             quote.Id, quote.Number, quote.Revision, quote.Status, quote.PartyId, party is null ? string.Empty : party.TradeName ?? party.LegalName, quote.ContactId, quote.SiteAddressId,
             quote.DeliveryDays, quote.Notes, quote.PricingMode,
             lines.Select(l => new QuoteItemView(l.Id, l.Sequence, l.Kind, l.ItemId, l.ItemId is { } i ? itemNames.GetValueOrDefault(i)?.Name : null, l.Description, l.Quantity, l.UnitPrice,
-                l.PriceOverridden, QuotePricing.Money(l.Quantity * l.UnitPrice), l.ItemId is { } u ? itemNames.GetValueOrDefault(u)?.UnitCode : null, l.PriceSource, subscribed.Contains(l.Id))).ToList(),
+                l.PriceOverridden, QuotePricing.Money(l.Quantity * l.UnitPrice), l.ItemId is { } u ? itemNames.GetValueOrDefault(u)?.UnitCode : null, l.PriceSource, subscribed.Contains(l.Id), l.PriceListName)).ToList(),
             quote.TotalPrice, quote.SentAt, quote.CreatedAt, quote.ValidUntil, quote.LostReason, quote.LostDetail,
             quote.IsCurrent, quote.ParentQuoteId,
             quote.CopiedFromQuoteId is { } from ? await db.Quotes.IgnoreQueryFilters().Where(x => x.Id == from).Select(x => x.Number).FirstOrDefaultAsync(ct) : null, quote.Version,

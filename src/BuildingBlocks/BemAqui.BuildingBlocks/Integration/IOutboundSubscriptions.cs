@@ -57,10 +57,16 @@ public interface IConnectedAppAccess
     /// o escopo: para isso, <see cref="DenyReasonAsync"/>.
     /// </summary>
     Task<ConectaConnectionInfo?> ConectaConnectionAsync(CancellationToken cancellationToken = default) => Task.FromResult<ConectaConnectionInfo?>(null);
+
+    /// <summary>Aplicativos com conexão não revogada (CAT-03a: escolher o aplicativo da tabela de preço). Só id e nome.</summary>
+    Task<IReadOnlyList<ConnectedAppInfo>> AppsAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<ConnectedAppInfo>>([]);
 }
 
 /// <summary>Conexão do Conecta vista pelo ERP: id, aplicativo e se está ativa.</summary>
 public sealed record ConectaConnectionInfo(Guid ConnectionId, Guid AppId, bool Active);
+
+/// <summary>Aplicativo conectado para os seletores (CAT-03a): id e nome.</summary>
+public sealed record ConnectedAppInfo(Guid AppId, string Name);
 
 /// <summary>
 /// Aviso público de saída (INT-02 CA 7): o módulo dono traduz o seu evento de contrato para o tipo do catálogo, com o <c>data</c> mínimo (ids,

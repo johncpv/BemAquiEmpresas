@@ -44,21 +44,24 @@ public sealed partial class QuoteService
         // O % da ficha está no modo da política; o orçamento guarda o modo de quando nasceu (CA 4).
         item.Pct = sheet.Pct is { } pct ? QuotePricing.ConvertPct(pct, sheet.Mode, QuotePricing.Of(quote.PricingMode), sheet.VariablePct) : null;
 
-        var listPrice = await pricingSource.ListPriceAsync(itemId, ct);
+        // CAT-03a CA 8: o resolvedor (promoção > cliente > Venda direta > padrão); sem tabela nova, a padrão de antes.
+        var resolved = await pricingSource.ListPriceAsync(itemId, quote.PartyId == Guid.Empty ? null : quote.PartyId, ct);
         if (typedPrice is { } typed)
         {
             item.UnitPrice = QuotePricing.Money(typed);
             item.PriceOverridden = true;
-            item.PriceSource = item.UnitPrice == listPrice ? QuotePriceSource.PriceList : QuotePriceSource.Manual;
+            item.PriceSource = item.UnitPrice == resolved?.Price ? QuotePriceSource.PriceList : QuotePriceSource.Manual;
+            StampList(item, item.PriceSource == QuotePriceSource.PriceList ? resolved : null);
             return null;
         }
 
-        if (listPrice is { } list)
+        if (resolved is { } list)
         {
             // A tabela vence a ficha (CA 5) e não acompanha o custo, como o preço digitado.
-            item.UnitPrice = list;
+            item.UnitPrice = list.Price;
             item.PriceOverridden = true;
             item.PriceSource = QuotePriceSource.PriceList;
+            StampList(item, list);
             return null;
         }
 
@@ -72,6 +75,14 @@ public sealed partial class QuoteService
         }
 
         return item.Pct is null && await commercialParameters.DefaultPricingPctAsync(ct) is null ? null : await SuggestAsync(quote, item, item.Pct, ct);
+    }
+
+    /// <summary>A tabela de onde veio o preço (CAT-03a CA 8): id, versão e nome (nulo na padrão, para o chip continuar "Da tabela").</summary>
+    private static void StampList(QuoteItem item, BemAqui.Catalog.Contracts.ResolvedPrice? resolved)
+    {
+        item.PriceListId = resolved?.PriceListId;
+        item.PriceListVersion = resolved?.PriceListVersion;
+        item.PriceListName = resolved is { IsDefaultList: false } ? resolved.PriceListName : null;
     }
 
     /// <summary>

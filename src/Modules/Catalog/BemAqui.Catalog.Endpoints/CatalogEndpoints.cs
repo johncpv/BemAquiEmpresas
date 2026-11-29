@@ -29,8 +29,10 @@ internal static class CatalogEndpoints
         MapProducts(root.MapGroup("/products"));
         MapCategories(root.MapGroup("/categories"));
         MapImport(root.MapGroup("/import"));
-        root.MapGet("/price-lists", async (PriceService service, CancellationToken ct) => Results.Ok(await service.ListsAsync(ct)))
-            .RequirePermission("catalog.view").WithName("ListPriceLists").Produces<IReadOnlyList<PriceListView>>();
+        MapPriceLists(root.MapGroup("/price-lists"));
+        root.MapGet("/price-resolution", async (Guid productId, SalesChannel? channel, Guid? customerId, Guid? appId, PriceListService service, CancellationToken ct) =>
+                (await service.ResolveAsync(productId, channel ?? SalesChannel.DirectSale, customerId, appId, ct)).ToHttpResult())
+            .RequirePermission("catalog.view").WithName("ResolveProductPrice").Produces<PriceResolutionView>();
         root.MapGet("/lookup", async (string? code, string? q, ICatalogLookup lookup, CancellationToken ct) => Results.Ok(await LookupAsync(code, q, lookup, ct)))
             .RequirePermission("catalog.view").WithName("LookupCatalog").Produces<IReadOnlyList<LookupView>>();
         root.MapGet("/units", async (ProductService service, CancellationToken ct) => Results.Ok(await service.UnitChoicesAsync(ct)))
@@ -168,6 +170,56 @@ internal static class CatalogEndpoints
         }
 
         return buffer.ToArray();
+    }
+
+    /// <summary>
+    /// Tabelas de preço (CAT-03a): ler com <c>catalog.view</c>; criar, alterar, desativar, preço, exceção e vínculo de cliente com
+    /// <c>catalog.edit_price</c>; a geração pelo custo também exige <c>pricing.view</c> (no serviço).
+    /// </summary>
+    private static void MapPriceLists(RouteGroupBuilder lists)
+    {
+        lists.MapGet(string.Empty, async (PriceListService service, CancellationToken ct) => Results.Ok(await service.ListAsync(ct)))
+            .RequirePermission("catalog.view").WithName("ListPriceLists").Produces<IReadOnlyList<PriceListView>>();
+        lists.MapGet("/options", async (PriceListService service, CancellationToken ct) => Results.Ok(await service.OptionsAsync(ct)))
+            .RequirePermission("catalog.view").WithName("GetPriceListOptions").Produces<PriceListFormOptions>();
+        lists.MapGet("/customer-options", async (string? q, PriceListService service, CancellationToken ct) => Results.Ok(await service.CustomerOptionsAsync(q, ct)))
+            .RequirePermission("catalog.edit_price").WithName("SearchPriceListCustomers").Produces<IReadOnlyList<PriceListCustomerView>>();
+        lists.MapGet("/{id:guid}", async (Guid id, PriceListService service, CancellationToken ct) => (await service.GetAsync(id, ct)).ToHttpResult())
+            .RequirePermission("catalog.view").WithName("GetPriceList").Produces<PriceListView>();
+        lists.MapPost(string.Empty, async (PriceListInput input, PriceListService service, CancellationToken ct) =>
+                (await service.CreateAsync(input, ct)).ToHttpResult(saved => Results.Created("/api/v1/catalog/price-lists/" + saved.Id, saved)))
+            .RequirePermission("catalog.edit_price").WithName("CreatePriceList").Produces<PriceListView>(StatusCodes.Status201Created);
+        lists.MapPut("/{id:guid}", async (Guid id, PriceListInput input, PriceListService service, CancellationToken ct) => (await service.UpdateAsync(id, input, ct)).ToHttpResult())
+            .RequirePermission("catalog.edit_price").WithName("UpdatePriceList").Produces<PriceListView>();
+        lists.MapPost("/{id:guid}/inactivate", async (Guid id, PriceListService service, CancellationToken ct) => (await service.SetActiveAsync(id, false, ct)).ToHttpResult())
+            .RequirePermission("catalog.edit_price").WithName("InactivatePriceList").Produces<PriceListView>();
+        lists.MapPost("/{id:guid}/reactivate", async (Guid id, PriceListService service, CancellationToken ct) => (await service.SetActiveAsync(id, true, ct)).ToHttpResult())
+            .RequirePermission("catalog.edit_price").WithName("ReactivatePriceList").Produces<PriceListView>();
+
+        lists.MapGet("/{id:guid}/items", async (Guid id, string? q, int? page, int? pageSize, PriceListService service, CancellationToken ct) =>
+                (await service.ItemsAsync(id, q, new PageRequest(page ?? 1, pageSize ?? PageRequest.DefaultPageSize).Normalize(), ct)).ToHttpResult())
+            .RequirePermission("catalog.view").WithName("ListPriceListItems").Produces<PagedList<PriceListItemView>>();
+        lists.MapPut("/{id:guid}/items/{productId:guid}", async (Guid id, Guid productId, PriceListItemInput input, PriceListService service, CancellationToken ct) =>
+                (await service.SetItemAsync(id, productId, input, ct)).ToHttpResult())
+            .RequirePermission("catalog.edit_price").WithName("SetPriceListItem");
+        lists.MapDelete("/{id:guid}/items/{productId:guid}", async (Guid id, Guid productId, PriceListService service, CancellationToken ct) =>
+                (await service.RemoveItemAsync(id, productId, ct)).ToHttpResult())
+            .RequirePermission("catalog.edit_price").WithName("RemovePriceListItem");
+
+        lists.MapGet("/{id:guid}/customers", async (Guid id, PriceListService service, CancellationToken ct) => (await service.CustomersAsync(id, ct)).ToHttpResult())
+            .RequirePermission("catalog.view").WithName("ListPriceListCustomers").Produces<IReadOnlyList<PriceListCustomerView>>();
+        lists.MapPost("/{id:guid}/customers", async (Guid id, PriceListCustomerInput input, PriceListService service, CancellationToken ct) =>
+                (await service.AddCustomerAsync(id, input, ct)).ToHttpResult())
+            .RequirePermission("catalog.edit_price").WithName("AddPriceListCustomer").Produces<IReadOnlyList<PriceListCustomerView>>();
+        lists.MapDelete("/{id:guid}/customers/{partyId:guid}", async (Guid id, Guid partyId, PriceListService service, CancellationToken ct) =>
+                (await service.RemoveCustomerAsync(id, partyId, ct)).ToHttpResult())
+            .RequirePermission("catalog.edit_price").WithName("RemovePriceListCustomer");
+
+        lists.MapGet("/{id:guid}/cost-preview", async (Guid id, PriceListService service, CancellationToken ct) => (await service.CostPreviewAsync(id, ct)).ToHttpResult())
+            .RequirePermission("catalog.edit_price").WithName("PreviewPriceListCostPrices").Produces<CostPricePreview>();
+        lists.MapPost("/{id:guid}/cost-apply", async (Guid id, CostPriceApplyInput input, PriceListService service, CancellationToken ct) =>
+                (await service.ApplyCostAsync(id, input, ct)).ToHttpResult())
+            .RequirePermission("catalog.edit_price").WithName("ApplyPriceListCostPrices").Produces<CostPriceApplyResult>();
     }
 
     private static void MapCategories(RouteGroupBuilder categories)

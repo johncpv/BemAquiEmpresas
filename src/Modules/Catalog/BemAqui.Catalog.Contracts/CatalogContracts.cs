@@ -132,15 +132,18 @@ public sealed record ProductChanged(Guid ProductId) : IIntegrationEvent;
 /// </summary>
 public sealed record PriceChanged(Guid PriceListId, Guid ProductId, decimal? PreviousPrice, decimal NewPrice, long Version, DateTimeOffset At) : IIntegrationEvent;
 
-/// <summary>Tabela de preço para os seletores dos outros módulos (PDV-01: a tabela padrão da loja).</summary>
-public sealed record PriceListOption(Guid Id, string Name, bool IsActive, bool IsDefault);
+/// <summary>
+/// Tabela de preço para os seletores dos outros módulos (PDV-01: a tabela padrão da loja). <c>ForStores</c> (CAT-03a CA 11): a padrão e as de canal
+/// de loja (PDV, Delivery, Loja virtual); tabela de cliente, promoção, venda direta e aplicativo não servem de tabela da loja.
+/// </summary>
+public sealed record PriceListOption(Guid Id, string Name, bool IsActive, bool IsDefault, bool ForStores = true);
 
 /// <summary>
 /// Tabelas de preço para os outros módulos (PDV-01 CA 2): a loja guarda só o id. A padrão ("Balcão") nasce no primeiro uso, como na CAT-01.
 /// </summary>
 public interface IPriceLists
 {
-    /// <summary>As ativas, a padrão primeiro. Cria a "Balcão" se ainda não existe.</summary>
+    /// <summary>As ativas que servem de tabela da loja (a padrão e as de canal de loja, CAT-03a CA 11), a padrão primeiro. Cria a "Balcão" se ainda não existe.</summary>
     Task<IReadOnlyList<PriceListOption>> ActiveAsync(CancellationToken cancellationToken = default);
 
     /// <summary>Por id, inclusive inativas.</summary>
@@ -196,4 +199,49 @@ public sealed record CatalogCategoryMargin(string Name, decimal? MarginPercent, 
 public interface ICatalogCategoryMargins
 {
     Task<IReadOnlyList<CatalogCategoryMargin>> ListAsync(CancellationToken cancellationToken = default);
+}
+
+/// <summary>Canal em que o preço é pedido ao resolvedor (CAT-03a): o mesmo conjunto dos canais das tabelas.</summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<SalesChannel>))]
+public enum SalesChannel
+{
+    Pos,
+    Online,
+    Delivery,
+    DirectSale,
+    Marketplace,
+    ConnectedApp,
+}
+
+/// <summary>De onde veio o preço resolvido (CAT-03a CA 7).</summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<PriceOrigin>))]
+public enum PriceOrigin
+{
+    Default,
+    Channel,
+    Customer,
+    Promotion,
+}
+
+/// <summary>
+/// Contexto da resolução (CAT-03a CA 7): canal, cliente (nulo = sem tabela de cliente), loja do canal PDV, aplicativo do canal Aplicativo conectado
+/// e a data (nula = hoje em America/Sao_Paulo).
+/// </summary>
+public sealed record PriceContext(SalesChannel Channel, Guid? CustomerId = null, Guid? StoreId = null, Guid? AppId = null, DateOnly? On = null);
+
+/// <summary>
+/// Preço resolvido de um produto: preço (<c>numeric(18,2)</c>), a tabela, o nome e a versão dela no momento (o documento grava os três), se é a
+/// padrão e a origem.
+/// </summary>
+public sealed record ResolvedPrice(Guid ProductId, decimal Price, Guid PriceListId, string PriceListName, long PriceListVersion, bool IsDefaultList, PriceOrigin Origin);
+
+/// <summary>
+/// Resolvedor de preço (CAT-03a, dono: Catálogo). Usado pelo orçamento (Venda direta), pelo pedido de venda (Venda direta ou Aplicativo conectado),
+/// pela API de integração e, adiante, pela PRC-04 (mínimo e alçada), pelo PDV e pelos marketplaces. Ordem: promoção vigente do canal (ou de todos;
+/// o menor preço) &gt; tabela do cliente &gt; tabela do canal (da loja/aplicativo antes da geral) &gt; padrão. Só tabelas ativas e vigentes com preço
+/// para o produto; produto sem preço em nenhuma fica fora do resultado. Só leitura: nunca cria a "Balcão".
+/// </summary>
+public interface IPriceResolver
+{
+    Task<IReadOnlyDictionary<Guid, ResolvedPrice>> ResolveAsync(IReadOnlyCollection<Guid> productIds, PriceContext context, CancellationToken cancellationToken = default);
 }

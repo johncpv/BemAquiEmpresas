@@ -24,6 +24,12 @@ public sealed class ConnectedAppAccess(IIdentityDb db, IPermissionService permis
         return connection is null ? null : new ConectaConnectionInfo(connection.Id, connection.AppId, connection.Status == AppConnectionStatus.Active);
     }
 
+    /// <summary>Aplicativos com alguma conexão não revogada, por nome (CAT-03a: a tabela de preço do aplicativo).</summary>
+    public async Task<IReadOnlyList<ConnectedAppInfo>> AppsAsync(CancellationToken cancellationToken = default) =>
+        await db.ConnectedApps.AsNoTracking()
+            .Where(a => db.AppConnections.Any(c => c.AppId == a.Id && c.Status != AppConnectionStatus.Revoked))
+            .OrderBy(a => a.Name).Select(a => new ConnectedAppInfo(a.Id, a.Name)).ToListAsync(cancellationToken);
+
     public const string InactiveReason = "Conexão não está ativa";
     public const string GrantorReason = "Quem autorizou não tem mais acesso";
 

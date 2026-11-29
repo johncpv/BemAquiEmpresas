@@ -183,6 +183,9 @@ public sealed partial class QuoteService
             if (item.PriceSource is not null && !(item.PriceOverridden && item.UnitPrice == money))
             {
                 item.PriceSource = QuotePriceSource.Manual;
+                item.PriceListId = null;
+                item.PriceListVersion = null;
+                item.PriceListName = null;
             }
 
             item.UnitPrice = money;
@@ -217,6 +220,9 @@ public sealed partial class QuoteService
         if (item.PriceSource is not null)
         {
             item.PriceSource = QuotePriceSource.Suggested;
+            item.PriceListId = null;
+            item.PriceListVersion = null;
+            item.PriceListName = null;
         }
 
         return null;

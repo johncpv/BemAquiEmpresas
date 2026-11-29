@@ -8,7 +8,7 @@ namespace BemAqui.Catalog.Application;
 /// <see cref="IPosCatalogFeed"/> (OFF-01): o produto com códigos de barras, preços das tabelas pedidas e a unidade do item (pelo
 /// <see cref="IItems"/>). Custo e margem não entram (CA 12). Inclui desativados e excluídos para o <c>Pos</c> marcar como removidos.
 /// </summary>
-public sealed class PosCatalogFeed(ICatalogDb db, IItems items) : IPosCatalogFeed
+public sealed class PosCatalogFeed(ICatalogDb db, IItems items, PriceListPrices listPrices) : IPosCatalogFeed
 {
     public async Task<IReadOnlyList<PosFeedProduct>> FindAsync(IReadOnlyCollection<Guid> productIds, IReadOnlyCollection<Guid> priceListIds, CancellationToken cancellationToken = default)
     {
@@ -30,13 +30,11 @@ public sealed class PosCatalogFeed(ICatalogDb db, IItems items) : IPosCatalogFee
         var barcodes = (await db.ProductBarcodes.AsNoTracking().Where(b => found.Contains(b.ProductId)).OrderBy(b => b.Gtin).ToListAsync(cancellationToken))
             .ToLookup(b => b.ProductId);
         var lists = priceListIds.Distinct().ToList();
-        var versions = lists.Count == 0
-            ? new Dictionary<Guid, long>()
-            : await db.PriceLists.AsNoTracking().Where(l => lists.Contains(l.Id)).ToDictionaryAsync(l => l.Id, l => l.Version, cancellationToken);
-        var prices = lists.Count == 0
-            ? []
-            : await db.PriceListItems.AsNoTracking().Where(i => lists.Contains(i.PriceListId) && found.Contains(i.ProductId) && i.MinQuantity == 1m).ToListAsync(cancellationToken);
-        var byProduct = prices.ToLookup(i => i.ProductId);
+        var listRows = lists.Count == 0 ? [] : await db.PriceLists.AsNoTracking().Where(l => lists.Contains(l.Id)).ToListAsync(cancellationToken);
+        var versions = listRows.ToDictionary(l => l.Id, l => l.Version);
+        // CAT-03a: o preço efetivo (na derivada, o da base com a regra), o mesmo do resolvedor.
+        var prices = await listPrices.ForAsync(listRows, found, cancellationToken);
+        var byProduct = prices.Select(p => (PriceListId: p.Key.ListId, ProductId: p.Key.ProductId, Price: p.Value)).ToLookup(i => i.ProductId);
         var units = (await items.FindAsync(products.Select(p => p.ItemId).Distinct().ToList(), cancellationToken)).ToDictionary(i => i.Id, i => i.UnitCode);
         return products.Select(p => new PosFeedProduct(
             p.Id,

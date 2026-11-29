@@ -309,9 +309,10 @@ public sealed class StoreService(
         }
 
         var list = (await priceLists.FindAsync([input.DefaultPriceListId], cancellationToken)) is [var foundList, ..] ? foundList : null;
-        if (list is null || (!list.IsActive && current?.DefaultPriceListId != input.DefaultPriceListId))
+        if (list is null || ((!list.IsActive || !list.ForStores) && current?.DefaultPriceListId != input.DefaultPriceListId))
         {
-            return Invalid("defaultPriceListId", "Escolha uma tabela de preço ativa.");
+            // CAT-03a CA 11: tabela de cliente, promoção, venda direta ou aplicativo não é tabela de loja.
+            return Invalid("defaultPriceListId", list is { ForStores: false } ? "Escolha a tabela padrão ou uma tabela de canal de loja (PDV, Delivery ou Loja virtual)." : "Escolha uma tabela de preço ativa.");
         }
 
         if (CashLimitsError(input, current) is { } limits)

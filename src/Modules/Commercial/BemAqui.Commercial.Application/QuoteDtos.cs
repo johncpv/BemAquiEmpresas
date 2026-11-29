@@ -11,7 +11,7 @@ public sealed record QuoteSummary(Guid Id, string Number, int Revision, QuoteSta
 public sealed record QuotePage(IReadOnlyList<QuoteSummary> Items, int Page, int PageSize, int Total);
 
 public sealed record QuoteItemView(Guid Id, int Sequence, QuoteItemKind Kind, Guid? ItemId, string? ItemName, string Description, decimal Quantity, decimal UnitPrice, bool PriceOverridden, decimal Total, string? UnitCode = null,
-    QuotePriceSource? PriceSource = null, bool IsSubscription = false);
+    QuotePriceSource? PriceSource = null, bool IsSubscription = false, string? PriceListName = null);
 
 public sealed record QuoteDetail(
     Guid Id, string Number, int Revision, QuoteStatus Status, Guid PartyId, string PartyName, Guid? ContactId, Guid? SiteAddressId, int? DeliveryDays, string? Notes,
