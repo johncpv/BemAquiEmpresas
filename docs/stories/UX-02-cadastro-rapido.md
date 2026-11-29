@@ -43,8 +43,8 @@ A primeira leva do backlog tem 12 cadastros e cada um aparece em várias telas. 
 ## Tarefas
 - [x] `SidePanel`: foco inicial no primeiro campo (`initialFocus="first-field"`).
 - [x] `Field`: espaço `action` à direita do rótulo.
-- [x] `components/form/quick-create.tsx`: `QuickCreateButton`, `QuickFormPanel` (painel com o formulário embutido) e o contrato `EmbeddedForm` / `useEmbeddedForm`.
-- [x] `pages/quick-create/`: registro dos cadastros (`QUICK_KINDS`), `useQuickCreate` e `<QuickCreate>`.
+- [x] `components/form/quick-create.tsx` (`QuickCreateButton`, `QuickFormPanel`: o painel com o formulário embutido) e `components/form/use-embedded-form.ts` (o contrato `EmbeddedForm` e `useEmbeddedForm`).
+- [x] `pages/quick-create/`: registro dos cadastros (`registry.ts`, `QUICK_KINDS`), `use-quick-create.tsx` (`useQuickCreate`), `QuickCreate.tsx` (`<QuickCreate>`) e os corpos em `bodies/`.
 - [x] Refatorar para reaproveitar sem duplicar: `NewPartyForm` (sai do `NewPartyPage`), `NewItemForm` exportado, `PaymentTermForm` e `PaymentMethodForm` com `embedded`, `CategoryPanel` com `onSaved(criada)` e nome sugerido.
 - [x] Ligar nas telas da tabela.
 - [x] Vitest do componente: abrir, salvar e selecionar, permissão, Esc com alteração.
@@ -53,12 +53,12 @@ A primeira leva do backlog tem 12 cadastros e cada um aparece em várias telas. 
 ## Dev Notes
 
 ### Como ligar um cadastro novo (o padrão para as próximas telas)
-1. **O formulário de cadastro é um só.** Ele aceita `embedded?: EmbeddedForm` (`components/form/quick-create.tsx`). Com `embedded`, o formulário: não monta o `UnsavedChangesGuard` (quem guarda é o painel), não mostra as próprias ações, usa `embedded.formId` como `id` do `<form>` e chama `useEmbeddedForm(embedded, dirty, save)`, que informa ao painel se há alteração e qual é o `save` (para o "Salvar" da guarda). A página de cadastro continua usando o mesmo componente sem `embedded`.
+1. **O formulário de cadastro é um só.** Ele aceita `embedded?: EmbeddedForm` (`components/form/use-embedded-form.ts`). Com `embedded`, o formulário: não monta o `UnsavedChangesGuard` (quem guarda é o painel), não mostra as próprias ações, usa `embedded.formId` como `id` do `<form>` e chama `useEmbeddedForm(embedded, dirty, save)`, que informa ao painel se há alteração e qual é o `save` (para o "Salvar" da guarda). A página de cadastro continua usando o mesmo componente sem `embedded`.
    - Cadastro que já é um `SidePanel` próprio (categoria, e na UX-02b unidade, conta, centro de custo, conta bancária, cargo, local, centro de trabalho): basta o `onSaved(criado)` devolver o registro criado e aceitar o nome sugerido.
-2. **Registre o cadastro** em `pages/quick-create/registry.tsx` (`QUICK_KINDS`): permissão de criar (`modulo.create`), rótulos ("+ Novo …", "Cadastrar … '{termo}'"), as listas a invalidar e o corpo (carregado com `lazy`, para não pesar no pacote da tela que usa).
+2. **Registre o cadastro** em `pages/quick-create/registry.ts` (`QUICK_KINDS`), com o corpo em `pages/quick-create/bodies/`: permissão de criar (`modulo.create`), rótulos ("+ Novo …", "Cadastrar … '{termo}'"), as listas a invalidar e o corpo (carregado com `lazy`, para não pesar no pacote da tela que usa).
 3. **Na tela que escolhe**, use:
    - botão ao lado do rótulo: `<Field label="Fornecedor" action={<QuickCreate kind="supplier" onCreated={(o) => …} />}>`;
-   - na busca do Combobox: `const quick = useQuickCreate('item', onCreated)` e `onCreate={quick.onCreate} createLabel={quick.createLabel}`, com `{quick.panel}` em algum lugar da tela.
+   - na busca do Combobox (ou botão e busca juntos, com um painel só): `const quick = useQuickCreate('item', onCreated)` (`use-quick-create.tsx`), `action={quick.button}` no Field e `onCreate={quick.onCreate} createLabel={quick.createLabel}`, com `{quick.panel}` em algum lugar da tela.
    - `onCreated` recebe `{ id, label, hint?, raw }` depois que as listas foram atualizadas: preencha o campo como se o usuário tivesse escolhido (inclusive o que a escolha puxa, como a condição padrão).
 4. O botão some sozinho sem a permissão (`useCan`). Não escreva teste de acesso por tela: o servidor já confere no `POST` (varredura `EndpointAuthorizationTests`).
 
@@ -100,10 +100,13 @@ Fonte: ajuda pública e uso conhecido dos produtos até 2026; não conferido num
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
 | 29/11/2026 | 0.1 | Story escrita a partir do backlog; revisão de UX, segurança, arquitetura e benchmark; divisão em UX-02a e UX-02b | Claude (dev) |
-| 29/11/2026 | 1.0 | UX-02a implementada | Claude (dev) |
+| 29/11/2026 | 1.0 | UX-02a implementada. Verificações: Vitest das pastas tocadas (54 arquivos, 228 testes, inclusive o novo `quick-create.test.tsx` com 6: abrir, salvar e selecionar sem mexer no formulário de baixo, validação igual à do cadastro, erro 403 no painel, sem permissão sem botão, Esc com alteração e "Cadastrar '{termo}'" na busca); `rtk proxy pnpm lint`, `tsc -b` e `pnpm build` limpos. Sem back, sem migration, sem permissão nova; sem E2E (por feature) | Claude (dev) |
 
 ### Desvios e decisões (registrados na implementação)
 - **Divisão (decisão do agente, opção mais segura):** UX-02a com os 5 cadastros indicados no pedido; UX-02b com os outros 7.
 - **Forma de pagamento:** fora do PDV, ela só é escolhida em Parâmetros → Pedidos de venda (forma do boleto) e no "Registrar pagamento" do pedido. O botão entrou só em Parâmetros: o "Registrar pagamento" é um diálogo de confirmação com efeito financeiro (ADR do propositivo: o sistema sugere, não decide) e quem registra pagamento não cadastra forma; lá continua a mensagem de configurar.
 - **Duplicidade no painel:** "Abrir cadastro" vira "Usar este cadastro" (seleciona o existente). Restaurar e adicionar papel também selecionam ao terminar.
 - **Sem cadastro rápido no PDV** nem no Painel da TV (telas dedicadas).
+- **Painel de categoria (já existente):** o "Voltar" passou a fechar pela guarda de alteração (antes fechava direto), também na tela Categorias. Enter no nome da categoria não salva (o painel não é um `<form>`, para não submeter o formulário do item por trás); fica para a UX-02b junto com os outros painéis.
+- **Item na linha do pedido de compra:** depois de criado, a linha busca a opção de compra do item (unidades com conversão); se o item não aparece nas opções de compra (ex.: serviço), fica a unidade de estoque e o servidor confere ao salvar.
+- **Forma criada com outro tipo em Parâmetros:** fica cadastrada, mas não é escolhida no campo do boleto (só "Boleto com Pix" serve ali).
