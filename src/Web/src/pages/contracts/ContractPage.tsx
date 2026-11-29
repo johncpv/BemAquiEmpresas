@@ -17,6 +17,7 @@ import { ContractDocuments } from './ContractDocuments'
 import { AmendmentsTab } from './amendments/AmendmentsTab'
 import { ContractItems } from './ContractItems'
 import { ContractSubscriptionsTab } from './ContractSubscriptionsTab'
+import { OverdueAdjustmentsBanner } from './SubscriptionAdjustments'
 import { useCanMigrateSubscription } from './use-can-migrate'
 import { CONTRACT_DICAS, CONTRACT_STATUS, receivablesState } from './contracts'
 import { ContractTermsTab } from './ContractTermsTab'
@@ -63,6 +64,7 @@ export function ContractPage() {
         <div><dt className="flex items-center text-xs text-muted-foreground">Conta de receita<Dica nome="Conta de receita das parcelas" texto={CONTRACT_DICAS.receita} /></dt><dd>{c.revenueAccount ?? '—'}</dd></div>
         <div><dt className="text-xs text-muted-foreground">Orçamento de origem</dt><dd><Link to={'/app/orcamentos/$id' as never} params={{ id: c.quoteId } as never} className="font-semibold text-primary hover:underline">{c.quoteNumber}{c.quoteRevision > 0 ? ` rev. ${c.quoteRevision}` : ''}</Link></dd></div>
       </dl>
+      {c.subscriptions ? <OverdueAdjustmentsBanner contractId={id} /> : null}
       <UrlTabs label="Seções do contrato" fallback="resumo" tabs={[
         { id: 'resumo', label: 'Resumo', content: (
           <dl className="grid gap-3 text-sm sm:grid-cols-2">

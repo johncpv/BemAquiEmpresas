@@ -26,7 +26,7 @@ public sealed partial class AmendmentService(
 
     public async Task<IReadOnlyList<AmendmentSummary>> ListAsync(Guid contractId, CancellationToken cancellationToken = default) =>
         await db.ContractAmendments.AsNoTracking().Where(a => a.ContractId == contractId).OrderBy(a => a.Number)
-            .Select(a => new AmendmentSummary(a.Id, a.Number, a.Description, a.ValueDelta, a.DaysDelta, a.Status, a.CreatedAt, a.ApprovedAt)).ToListAsync(cancellationToken);
+            .Select(a => new AmendmentSummary(a.Id, a.Number, a.Description, a.ValueDelta, a.DaysDelta, a.Status, a.CreatedAt, a.ApprovedAt, a.Kind)).ToListAsync(cancellationToken);
 
     /// <summary>Ponto de partida da página (CA 1 a 3): valor vigente, data prometida, títulos reduzíveis e, com custo, o orçado.</summary>
     public async Task<Result<AmendmentContext>> ContextAsync(Guid contractId, CancellationToken cancellationToken = default)
