@@ -16,7 +16,8 @@ import { CancelContractDialog } from './CancelContractDialog'
 import { ContractDocuments } from './ContractDocuments'
 import { AmendmentsTab } from './amendments/AmendmentsTab'
 import { ContractItems } from './ContractItems'
-import { ContractSubscriptionsTab, useCanMigrateSubscription } from './ContractSubscriptionsTab'
+import { ContractSubscriptionsTab } from './ContractSubscriptionsTab'
+import { useCanMigrateSubscription } from './use-can-migrate'
 import { CONTRACT_DICAS, CONTRACT_STATUS, receivablesState } from './contracts'
 
 /** Contrato (COM-04a CA 11, 16): resumo, itens e marcos do snapshot, contrato assinado e histórico. Só leitura. */

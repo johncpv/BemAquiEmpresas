@@ -12,24 +12,11 @@ import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
 import { StatusChip } from '@/components/ui/status-chip'
 import { Dica } from '@/help/Dica'
 import { formatDate } from '@/lib/format'
-import { useHasProfile, useNavigation } from '@/navigation/navigation-context'
 import { useCan } from '@/pages/use-can'
 import { ADJUSTMENTS, SUBSCRIPTION_DICAS, SUBSCRIPTION_STATUS } from '../quotes/subscriptions'
 import { MIGRATION_DICAS, monthLabel, toMonth } from './subscription-migration'
 import { SubscriptionMigrationPanel } from './SubscriptionMigrationPanel'
-
-/**
- * Quem pode "Transformar em assinatura" (REC-01c CA 1 e 7): aprova Assinaturas e vê o Financeiro, no tenant de serviços ou com Assinaturas já em uso
- * (a fábrica sem assinatura não ganha a aba).
- */
-export function useCanMigrateSubscription() {
-  const canApprove = useCan('subscriptions.approve')
-  const canFinance = useCan('finance.view')
-  const services = useHasProfile(['services'])
-  const { all } = useNavigation()
-  const inUse = all.some((m) => m.code === 'subscriptions' && !m.setupPending)
-  return canApprove && canFinance && (services || inUse)
-}
+import { useCanMigrateSubscription } from './use-can-migrate'
 
 /** Aba "Assinatura" do contrato (REC-01a CA 10): só leitura, com a situação e a regra de início. REC-01c: "Transformar em assinatura" e a migrada. */
 export function ContractSubscriptionsTab({ contractId, active = false }: { contractId: string; active?: boolean }) {
