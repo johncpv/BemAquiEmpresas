@@ -329,7 +329,8 @@ public sealed class SubscriptionBillingService(
     {
         ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(page);
-        var rows = db.SubscriptionInvoices.AsNoTracking();
+        // REC-01c: o vínculo migrado desfeito é só histórico (auditoria); não aparece na lista.
+        var rows = db.SubscriptionInvoices.AsNoTracking().Where(i => i.Status != SubscriptionInvoiceStatus.Unlinked);
         if (query.PartyId is { } party)
         {
             rows = rows.Where(i => i.PartyId == party);
@@ -386,6 +387,7 @@ public sealed class SubscriptionBillingService(
                 SubscriptionInvoiceStatus.Waived => SubscriptionInvoiceChip.Courtesy,
                 _ when title?.Status == ReceivableStatus.Paid => SubscriptionInvoiceChip.Paid,
                 _ when title is not null && (title.Status is ReceivableStatus.Open or ReceivableStatus.PartiallyPaid) && title.DueDate < today => SubscriptionInvoiceChip.Overdue,
+                SubscriptionInvoiceStatus.Migrated => SubscriptionInvoiceChip.Migrated,
                 SubscriptionInvoiceStatus.Billed => SubscriptionInvoiceChip.Billed,
                 SubscriptionInvoiceStatus.BillingPending => SubscriptionInvoiceChip.NoSlip,
                 _ => SubscriptionInvoiceChip.Generated,

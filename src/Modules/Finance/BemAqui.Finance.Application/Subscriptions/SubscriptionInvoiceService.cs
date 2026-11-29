@@ -66,7 +66,7 @@ public sealed partial class SubscriptionInvoiceService(
             try
             {
                 foreach (var charge in SubscriptionSchedule.DueUntil(subscription.MonthlyAmount, subscription.DueDay, subscription.StartedOn, subscription.FreeMonths,
-                             subscription.ProratedFirstMonth, today, config.LeadDays))
+                             subscription.ProratedFirstMonth, today, config.LeadDays, subscription.BillFrom))
                 {
                     if (done.Contains((subscription.Id, charge.Competence)))
                     {

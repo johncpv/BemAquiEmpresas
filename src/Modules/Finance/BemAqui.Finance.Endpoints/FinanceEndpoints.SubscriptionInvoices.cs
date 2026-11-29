@@ -30,6 +30,9 @@ internal static partial class FinanceEndpoints
         group.MapPost("/{id:guid}/send-without-slip", async (Guid id, SubscriptionNoticeInput input, SubscriptionBillingService service, CancellationToken ct) =>
                 (await service.SendWithoutSlipAsync(id, input, ct)).ToHttpResult())
             .RequirePermission("finance.edit").WithName("SendSubscriptionInvoiceWithoutSlip").Produces<SubscriptionInvoiceActionResult>();
+        // REC-01c CA 8: "Gerar competência agora" para um mês específico, com a mesma trava de cobertura do job.
+        group.MapPost("/generate", async (GenerateCompetenceInput input, SubscriptionInvoiceService service, CancellationToken ct) => (await service.GenerateNowAsync(input, ct)).ToHttpResult())
+            .RequirePermission("finance.edit").RequireIdempotencyKey().WithName("GenerateSubscriptionCompetence").Produces<GeneratedCompetence>();
         group.MapGet("/settings", async (SubscriptionSettingsService service, CancellationToken ct) => Results.Ok(await service.GetAsync(ct)))
             .RequirePermission("finance.view").WithName("GetSubscriptionBillingSettings").Produces<SubscriptionSettings>();
         group.MapPut("/settings", async (SubscriptionSettingsInput input, SubscriptionSettingsService service, CancellationToken ct) => (await service.UpdateAsync(input, ct)).ToHttpResult())

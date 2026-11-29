@@ -45,13 +45,13 @@ public sealed class ContractSubscriptionService(ICommercialDb db, MilestoneStage
         return (kind ?? ExecutionKind.Service, await stages.ForContractAsync(contractId, ct));
     }
 
-    private static ContractSubscriptionView View(ContractSubscription s, ExecutionKind kind, IReadOnlyList<MilestoneStageOption> stages)
+    internal static ContractSubscriptionView View(ContractSubscription s, ExecutionKind kind, IReadOnlyList<MilestoneStageOption> stages)
     {
         var terms = s.Terms;
         var stageName = MilestoneStages.NameOf(stages, s.TriggerStageCode);
         return new ContractSubscriptionView(
             s.Id, s.ContractId, s.ItemId, s.PlanName, s.MonthlyAmount, s.DueDay, s.StartMode, s.StartDate, s.TriggerEvent, s.TriggerStageCode, s.FidelityMonths, s.FreeMonths,
             s.FirstMonthMode, s.AdjustmentIndex, s.AdjustmentFixedPct, s.EarlyCancelFeePct, s.NoticeDays, s.Status, s.StartedOn, SubscriptionTexts.StartRule(terms, kind, stageName),
-            SubscriptionTexts.Summary(terms, kind, stageName), s.Source, s.CreatedAt);
+            SubscriptionTexts.Summary(terms, kind, stageName), s.Source, s.CreatedAt, s.BillingStartCompetence);
     }
 }

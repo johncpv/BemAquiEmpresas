@@ -190,6 +190,7 @@ public static class FinanceInfrastructure
         services.TryAddScoped<SubscriptionSettingsService>();
         services.TryAddScoped<SubscriptionInvoiceService>();
         services.TryAddScoped<SubscriptionBillingService>();
+        services.TryAddScoped<ISubscriptionMigrationLedger, SubscriptionMigrationLedger>();
         services.TryAddScoped<ISubscriptionBillingJobs, HangfireSubscriptionBillingJobs>();
         services.AddAuditableEntity<SubscriptionInvoice>("finance");
         // Painel do proprietário (DSH-01a, ADR 0028 §1): resumos com a mesma fonte dos relatórios e as metas de faturamento.

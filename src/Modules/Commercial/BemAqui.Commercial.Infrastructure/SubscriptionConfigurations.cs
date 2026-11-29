@@ -38,6 +38,8 @@ internal sealed class ContractSubscriptionConfiguration : IEntityTypeConfigurati
         {
             t.HasCheckConstraint("ck_contract_subscriptions_due_day", "due_day BETWEEN 1 AND 28");
             t.HasCheckConstraint("ck_contract_subscriptions_trigger_stage_code", MilestoneStageCheck.Sql);
+            // REC-01c: o piso da cobrança é uma competência (dia 1).
+            t.HasCheckConstraint("ck_contract_subscriptions_billing_start", "billing_start_competence IS NULL OR EXTRACT(DAY FROM billing_start_competence) = 1");
         });
         b.Property(e => e.PlanName).HasMaxLength(300);
         b.Property(e => e.MonthlyAmount).HasPrecision(18, 2);

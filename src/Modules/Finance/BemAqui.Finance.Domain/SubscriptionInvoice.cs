@@ -26,6 +26,9 @@ public enum SubscriptionInvoiceStatus
     Billed,
     Waived,
     Migrated,
+
+    /// <summary>Vínculo migrado desfeito (REC-01c): a linha fica como histórico, sem cobrir competência de assinatura viva; o título não muda.</summary>
+    Unlinked,
 }
 
 /// <summary>
@@ -72,9 +75,39 @@ public sealed class SubscriptionInvoice : Entity, IAuditable, IConcurrencyVersio
 
     public uint Version { get; set; }
 
+    /// <summary>
+    /// REC-01c CA 5: competência migrada com "Manter e não enviar nada" — o financeiro segue manual para ela (a régua não lembra o cliente deste título).
+    /// Falso = "Manter e cobrar pelo título existente" (padrão).
+    /// </summary>
+    public bool CollectManually { get; private set; }
+
     public bool Exhausted => Status == SubscriptionInvoiceStatus.BillingPending && Attempts >= MaxAttempts;
 
-    public bool Settled => Status is SubscriptionInvoiceStatus.Billed or SubscriptionInvoiceStatus.Waived or SubscriptionInvoiceStatus.Migrated;
+    public bool Settled => Status is SubscriptionInvoiceStatus.Billed or SubscriptionInvoiceStatus.Waived or SubscriptionInvoiceStatus.Migrated
+        or SubscriptionInvoiceStatus.Unlinked;
+
+    /// <summary>
+    /// Vínculo de um título lançado à mão a uma competência (REC-01c CA 3): <c>kind = status = Migrated</c>, apontando o título existente, que não muda.
+    /// Valor e vencimento são os do título (o que o cliente de fato paga naquela competência).
+    /// </summary>
+    public static SubscriptionInvoice Migrated(Guid subscriptionId, Guid partyId, DateOnly competence, Guid receivableId, decimal amount, DateOnly dueDate, bool collectManually,
+        DateTimeOffset now) => new()
+    {
+        SubscriptionId = subscriptionId, PartyId = partyId, Competence = competence, Kind = SubscriptionInvoiceKind.Migrated, Amount = amount, DueDate = dueDate,
+        ReceivableId = receivableId, Status = SubscriptionInvoiceStatus.Migrated, CollectManually = collectManually, CreatedAt = now,
+    };
+
+    /// <summary>Desfazer a migração (REC-01c): o vínculo vira histórico; o título não muda. Só vale para a linha migrada.</summary>
+    public bool Unlink()
+    {
+        if (Kind != SubscriptionInvoiceKind.Migrated || Status != SubscriptionInvoiceStatus.Migrated)
+        {
+            return false;
+        }
+
+        Status = SubscriptionInvoiceStatus.Unlinked;
+        return true;
+    }
 
     public void RecordAttempt(DateTimeOffset at)
     {
@@ -172,10 +205,20 @@ public static class SubscriptionSchedule
         return new SubscriptionCharge(competence, SubscriptionInvoiceKind.Regular, Math.Round(monthly, 2, MidpointRounding.AwayFromZero), due, null);
     }
 
-    /// <summary>Competências com vencimento em até <paramref name="leadDays"/> dias de <paramref name="today"/>, do mês do início em diante (CA 1 e 5).</summary>
-    public static IEnumerable<SubscriptionCharge> DueUntil(decimal monthly, int dueDay, DateOnly startedOn, int freeMonths, bool proratedFirstMonth, DateOnly today, int leadDays)
+    /// <summary>
+    /// Competências com vencimento em até <paramref name="leadDays"/> dias de <paramref name="today"/>, do mês do início em diante (CA 1 e 5). REC-01c:
+    /// <paramref name="billFrom"/> é o piso da cobrança (<c>billing_start_competence</c>): nenhuma competência antes dele.
+    /// </summary>
+    public static IEnumerable<SubscriptionCharge> DueUntil(decimal monthly, int dueDay, DateOnly startedOn, int freeMonths, bool proratedFirstMonth, DateOnly today, int leadDays,
+        DateOnly? billFrom = null)
     {
-        for (var competence = CompetenceOf(startedOn); ; competence = competence.AddMonths(1))
+        var first = CompetenceOf(startedOn);
+        if (billFrom is { } floor && CompetenceOf(floor) > first)
+        {
+            first = CompetenceOf(floor);
+        }
+
+        for (var competence = first; ; competence = competence.AddMonths(1))
         {
             var charge = ChargeFor(monthly, dueDay, startedOn, freeMonths, proratedFirstMonth, competence);
             if (charge.DueDate.AddDays(-leadDays) > today)

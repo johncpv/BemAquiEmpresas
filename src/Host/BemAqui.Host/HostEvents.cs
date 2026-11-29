@@ -76,6 +76,7 @@ public static class HostEvents
             .AddHandler<BemAqui.Commercial.Contracts.TechnicalAcceptance, BemAqui.Commercial.Application.SubscriptionActivationConsumer>()
             .AddHandler<BemAqui.Commercial.Contracts.ProjectStageCompleted, BemAqui.Commercial.Application.SubscriptionActivationConsumer>()
             .AddEvent<BemAqui.Commercial.Contracts.SubscriptionActivated>()
+            .AddEvent<BemAqui.Commercial.Contracts.SubscriptionMigrated>()
             .AddHandler<BemAqui.Commercial.Contracts.ContractCancelled, BemAqui.Finance.Application.ContractCancelledConsumer>()
             .AddHandler<BemAqui.Commercial.Contracts.ContractAmended, BemAqui.Finance.Application.ContractAmendedConsumer>()
             .AddHandler<BemAqui.Commercial.Contracts.ContractCancelled, BemAqui.Production.Application.InstallationContractCancelledConsumer>()

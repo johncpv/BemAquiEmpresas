@@ -15,12 +15,18 @@ namespace BemAqui.Commercial.Application;
 public sealed class SubscriptionReader(ICommercialDb db) : ISubscriptionReader
 {
     public async Task<IReadOnlyList<BillableSubscription>> ListDueAsync(DateOnly until, CancellationToken cancellationToken = default) =>
-        await db.ContractSubscriptions.AsNoTracking()
-            .Where(s => s.Status == SubscriptionStatus.Active && s.StartedOn != null && s.StartedOn <= until)
-            .OrderBy(s => s.StartedOn).ThenBy(s => s.Id)
-            .Select(s => new BillableSubscription(s.Id, s.ContractId, s.PartyId, s.PlanName, s.MonthlyAmount, s.DueDay, s.StartedOn!.Value, s.FreeMonths,
-                s.FirstMonthMode == FirstMonthMode.Prorated))
+        await Billable(db.ContractSubscriptions.AsNoTracking().Where(s => s.Status == SubscriptionStatus.Active && s.StartedOn != null && s.StartedOn <= until)
+            .OrderBy(s => s.StartedOn).ThenBy(s => s.Id))
             .ToListAsync(cancellationToken);
+
+    public async Task<BillableSubscription?> FindActiveAsync(Guid id, CancellationToken cancellationToken = default) =>
+        await Billable(db.ContractSubscriptions.AsNoTracking().Where(s => s.Id == id && s.Status == SubscriptionStatus.Active && s.StartedOn != null))
+            .FirstOrDefaultAsync(cancellationToken);
+
+    /// <summary>REC-01c: o piso da cobrança (<c>billing_start_competence</c>) vai como <c>BillFrom</c>.</summary>
+    private static IQueryable<BillableSubscription> Billable(IQueryable<ContractSubscription> rows) =>
+        rows.Select(s => new BillableSubscription(s.Id, s.ContractId, s.PartyId, s.PlanName, s.MonthlyAmount, s.DueDay, s.StartedOn!.Value, s.FreeMonths,
+            s.FirstMonthMode == FirstMonthMode.Prorated, s.BillingStartCompetence));
 }
 
 /// <summary>
