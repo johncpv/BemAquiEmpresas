@@ -13,7 +13,7 @@ export const pwaOptions: Partial<VitePWAOptions> = {
   injectRegister: false, // registrado só pelo layout do /fab (src/pwa/register.ts), com o escopo /fab
   scope: FAB_SCOPE,
   filename: 'sw.js',
-  includeAssets: ['favicon.svg'],
+  includeAssets: ['favicon.svg', 'theme-init.js'],
   manifest: {
     id: FAB_SCOPE,
     name: 'BemAqui Fábrica',
