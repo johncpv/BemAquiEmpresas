@@ -11,6 +11,7 @@ import { CommandPalette } from './CommandPalette'
 import { Dock } from './Dock'
 import { Sidebar } from './Sidebar'
 import { Topbar } from './Topbar'
+import { TimerBar } from './TimerBar'
 
 /**
  * Shell do backoffice (/app, FND-09b): pular para o conteúdo, topbar, conteúdo e a navegação principal. No desktop e no
@@ -40,6 +41,7 @@ function Shell() {
   const content = (
     <>
       <Topbar area={area} module={module && !module.locked && module.enabled ? module : undefined} tab={tab} onSearch={() => setPalette(true)} onHelp={() => help.setOpen(true)} />
+      <TimerBar />
       {/* O main é fluido; a largura vem do tipo da tela (staticData.width da rota, ADR 0044). */}
       <main id="conteudo" className="w-full px-4 py-6 sm:px-6 2xl:px-8">
         <div data-page-width={width} className={PAGE_WIDTH_CLASS[width]}>

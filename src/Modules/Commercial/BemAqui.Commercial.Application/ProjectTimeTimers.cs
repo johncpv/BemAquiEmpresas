@@ -81,7 +81,7 @@ public sealed class ProjectTimeTimers(ICommercialDb db, IHourlyCost hourlyCosts,
             var user = timer.StartedBy ?? (await userLinks.UserOfEmployeeAsync(timer.EmployeeId, ct))?.UserId;
             if (user is { } u)
             {
-                notifications.Notify(u, StoppedNotification, StoppedMessage(names.GetValueOrDefault(timer.ProjectId, "projeto"), reason), "/app/minhas-horas");
+                notifications.Notify(u, StoppedNotification, StoppedMessage(names.GetValueOrDefault(timer.ProjectId, "projeto"), reason), "/app/projetos/minhas-horas");
             }
         }
     }
