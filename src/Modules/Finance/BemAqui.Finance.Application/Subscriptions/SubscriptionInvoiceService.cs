@@ -1,9 +1,11 @@
 using BemAqui.BuildingBlocks.Messaging;
+using BemAqui.BuildingBlocks.Notifications;
 using BemAqui.BuildingBlocks.Persistence.Numbering;
 using BemAqui.BuildingBlocks.Time;
 using BemAqui.Commercial.Contracts;
 using BemAqui.Finance.Contracts;
 using BemAqui.Finance.Domain;
+using BemAqui.Identity.Contracts;
 using BemAqui.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -18,16 +20,34 @@ namespace BemAqui.Finance.Application;
 /// </summary>
 public sealed partial class SubscriptionInvoiceService(
     IFinanceDb db, ISubscriptionReader subscriptions, SubscriptionSettingsService settings, INumberSequence numbers, IEventPublisher events, TimeProvider clock,
-    ILogger<SubscriptionInvoiceService> logger)
+    ISubscriptionBillingJobs jobs, INotificationService notifications, IUserDirectory users, ILogger<SubscriptionInvoiceService> logger)
 {
     public const string UniqueIndex = "ux_subscription_invoices_competence";
     public const string ReceivableIndex = "ux_receivables_subscription_invoice";
+    public const string BilledCompetenceIndex = "ux_subscription_invoices_billed_competence";
+    public const string NoRevenueType = "finance.subscription_revenue_missing";
+    public const string NoRevenueMessage = "Mensalidades de assinatura sem título: falta uma conta de receita ativa. Escolha a conta em Cobranças de assinaturas.";
+
+    /// <summary>Folga da varredura diária (revisão da REC-01b, B3): a última tentativa mais antiga que o maior recuo (10 h) com margem.</summary>
+    public static readonly TimeSpan StaleAfter = TimeSpan.FromHours(12);
 
     /// <summary>Gera o que falta até hoje; devolve quantas cobranças novas (títulos e cortesias) gravou.</summary>
     public async Task<int> GenerateAsync(CancellationToken cancellationToken = default)
     {
         var today = BusinessTime.Today(clock);
         var config = await settings.GetAsync(cancellationToken);
+        if (config.AutoBilling)
+        {
+            try
+            {
+                await ResumeStalledAsync(cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                LogResumeFailed(logger, ex);
+            }
+        }
+
         var due = await subscriptions.ListDueAsync(today.AddDays(config.LeadDays), cancellationToken);
         if (due.Count == 0)
         {
@@ -39,29 +59,83 @@ public sealed partial class SubscriptionInvoiceService(
             .Select(i => (i.SubscriptionId, i.Competence)).ToHashSet();
         Guid? revenue = null;
         var created = 0;
+        var missingRevenue = false;
         foreach (var subscription in due)
         {
-            foreach (var charge in SubscriptionSchedule.DueUntil(subscription.MonthlyAmount, subscription.DueDay, subscription.StartedOn, subscription.FreeMonths,
-                         subscription.ProratedFirstMonth, today, config.LeadDays))
+            // Revisão da REC-01b (B2): uma assinatura com problema não derruba a rodada das outras; o erro vai ao log e a próxima rodada tenta de novo.
+            try
             {
-                if (done.Contains((subscription.Id, charge.Competence)))
+                foreach (var charge in SubscriptionSchedule.DueUntil(subscription.MonthlyAmount, subscription.DueDay, subscription.StartedOn, subscription.FreeMonths,
+                             subscription.ProratedFirstMonth, today, config.LeadDays))
                 {
-                    continue;
-                }
+                    if (done.Contains((subscription.Id, charge.Competence)))
+                    {
+                        continue;
+                    }
 
-                if (charge.Kind != SubscriptionInvoiceKind.Waived)
-                {
-                    revenue ??= await settings.RevenueAccountAsync(cancellationToken);
-                }
+                    if (charge.Kind != SubscriptionInvoiceKind.Waived)
+                    {
+                        revenue ??= await settings.RevenueAccountAsync(cancellationToken);
+                        if (revenue is null)
+                        {
+                            missingRevenue = true;
+                            LogNoRevenue(logger, subscription.Id);
+                            continue;
+                        }
+                    }
 
-                if (await TryCreateAsync(subscription, charge, revenue, today, cancellationToken))
-                {
-                    created++;
+                    if (await TryCreateAsync(subscription, charge, revenue, today, cancellationToken))
+                    {
+                        created++;
+                    }
                 }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                db.ChangeTracker.Clear();
+                LogFailed(logger, ex, subscription.Id);
             }
         }
 
+        if (missingRevenue)
+        {
+            await AlertNoRevenueAsync(today, cancellationToken);
+        }
+
         return created;
+    }
+
+    /// <summary>Sem conta de receita, nenhum título sai: avisa quem tem <c>finance.edit</c> (uma vez por dia), com o atalho para escolher a conta.</summary>
+    private async Task AlertNoRevenueAsync(DateOnly today, CancellationToken ct)
+    {
+        foreach (var user in await users.UsersWithPermissionAsync("finance.edit", ct))
+        {
+            await notifications.NotifyOnceAsync(user, NoRevenueType, NoRevenueMessage, SubscriptionBillingService.Link,
+                "subscription-revenue-missing:" + today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), ct);
+        }
+    }
+
+    /// <summary>
+    /// Revisão da REC-01b (B3): a emissão cujo job não chegou ao Hangfire (falha ao enfileirar depois do commit) é retomada aqui, na rodada diária. Pega a
+    /// cobrança com título e sem boleto que nunca tentou há mais de 1 h, ou que ainda tem tentativa e está parada há mais que o maior recuo. O job relê tudo
+    /// e é idempotente, então reenfileirar o que já estava na fila não emite outro boleto.
+    /// </summary>
+    public async Task<int> ResumeStalledAsync(CancellationToken cancellationToken = default)
+    {
+        var now = clock.GetUtcNow();
+        var neverTried = now.AddHours(-1);
+        var stale = now - StaleAfter;
+        var ids = await db.SubscriptionInvoices.AsNoTracking()
+            .Where(i => i.ReceivableId != null && i.Attempts < SubscriptionInvoice.MaxAttempts && i.NoticeSentAt == null
+                && ((i.Status == SubscriptionInvoiceStatus.Generated && i.LastAttemptAt == null && i.CreatedAt < neverTried)
+                    || (i.Status == SubscriptionInvoiceStatus.BillingPending && i.LastAttemptAt != null && i.LastAttemptAt < stale)))
+            .Select(i => i.Id).Take(500).ToListAsync(cancellationToken);
+        foreach (var id in ids)
+        {
+            await jobs.EnqueueNowAsync(id, cancellationToken);
+        }
+
+        return ids.Count;
     }
 
     private async Task<bool> TryCreateAsync(BillableSubscription subscription, SubscriptionCharge charge, Guid? revenue, DateOnly today, CancellationToken ct)
@@ -71,11 +145,13 @@ public sealed partial class SubscriptionInvoiceService(
         var now = clock.GetUtcNow();
         var kind = charge.Kind.ToString();
         var status = (charge.Kind == SubscriptionInvoiceKind.Waived ? SubscriptionInvoiceStatus.Waived : SubscriptionInvoiceStatus.Generated).ToString();
-        // CA 2: quem grava a linha primeiro cria o título; o outro (job paralelo ou repetido) não acha linha nova e segue.
+        // CA 2: quem grava a linha primeiro cria o título; o outro (job paralelo ou repetido) não acha linha nova e segue. Sem alvo no ON CONFLICT: vale também
+        // o índice parcial por (assinatura, competência) dos tipos com título (revisão da REC-01b, B1), então dois jobs que calculem tipos diferentes para a
+        // mesma competência (regular e proporcional, por exemplo) não geram dois títulos.
         var inserted = await db.Database.SqlQuery<Guid>($"""
             INSERT INTO finance.subscription_invoices (id, subscription_id, party_id, competence, kind, amount, due_date, status, attempts, created_at)
             VALUES ({id}, {subscription.Id}, {subscription.PartyId}, {charge.Competence}, {kind}, {charge.Amount}, {charge.DueDate}, {status}, 0, {now})
-            ON CONFLICT (subscription_id, competence, kind) DO NOTHING
+            ON CONFLICT DO NOTHING
             RETURNING id AS "Value"
             """).ToListAsync(ct);
         if (inserted.Count == 0)
@@ -94,7 +170,6 @@ public sealed partial class SubscriptionInvoiceService(
         if (revenue is not { } account)
         {
             await transaction.RollbackAsync(ct);
-            LogNoRevenue(logger, subscription.Id);
             return false;
         }
 
@@ -115,4 +190,10 @@ public sealed partial class SubscriptionInvoiceService(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Assinatura {Subscription}: sem conta de receita ativa para o título da competência.")]
     private static partial void LogNoRevenue(ILogger logger, Guid subscription);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Assinatura {Subscription}: a geração da cobrança falhou; a próxima rodada tenta de novo.")]
+    private static partial void LogFailed(ILogger logger, Exception exception, Guid subscription);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "A retomada das emissões paradas das assinaturas falhou; a próxima rodada diária tenta de novo.")]
+    private static partial void LogResumeFailed(ILogger logger, Exception exception);
 }

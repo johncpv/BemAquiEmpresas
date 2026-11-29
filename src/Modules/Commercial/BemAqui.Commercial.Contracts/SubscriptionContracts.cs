@@ -10,10 +10,13 @@ public sealed record SubscriptionActivated(Guid SubscriptionId, Guid ContractId,
 
 /// <summary>
 /// Assinatura que o Finance cobra (REC-01b): só as condições que a cobrança usa, sem nome nem e-mail do cliente. <c>MonthlyAmount</c> é o valor vigente hoje
-/// (o reajuste e o aditivo da REC-01d/e mudam só daqui para a frente; os títulos já gerados não mudam).
+/// (o reajuste e o aditivo da REC-01d/e mudam só daqui para a frente; os títulos já gerados não mudam). <c>BillFrom</c> é o piso da cobrança ("retomada em"):
+/// reservado para a suspensão, a reativação e a migração (REC-01c/d/e), que o preenchem e o fazem valer no <c>SubscriptionSchedule.DueUntil</c>; hoje sempre
+/// nulo e sem uso (revisão da REC-01b).
 /// </summary>
 public sealed record BillableSubscription(
-    Guid Id, Guid ContractId, Guid PartyId, string PlanName, decimal MonthlyAmount, int DueDay, DateOnly StartedOn, int FreeMonths, bool ProratedFirstMonth);
+    Guid Id, Guid ContractId, Guid PartyId, string PlanName, decimal MonthlyAmount, int DueDay, DateOnly StartedOn, int FreeMonths, bool ProratedFirstMonth,
+    DateOnly? BillFrom = null);
 
 /// <summary>Leitura das assinaturas para a cobrança mensal (REC-01b CA 2): o Finance nunca lê tabela do Commercial.</summary>
 public interface ISubscriptionReader

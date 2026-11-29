@@ -26,6 +26,9 @@ internal sealed class SubscriptionInvoiceConfiguration : IEntityTypeConfiguratio
         b.Ignore(e => e.Settled);
         b.HasOne<Receivable>().WithMany().HasForeignKey(e => e.ReceivableId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => new { e.SubscriptionId, e.Competence, e.Kind }).IsUnique().HasDatabaseName(SubscriptionInvoiceService.UniqueIndex);
+        // Revisão da REC-01b (B1): no máximo uma cobrança com título por competência, qualquer que seja o tipo calculado (regular ou proporcional).
+        b.HasIndex(e => new { e.SubscriptionId, e.Competence }).IsUnique().HasFilter("kind IN ('Regular', 'Prorated')")
+            .HasDatabaseName(SubscriptionInvoiceService.BilledCompetenceIndex);
         b.HasIndex(e => e.ReceivableId);
         b.HasIndex(e => new { e.Competence, e.PartyId });
         b.HasIndex(e => e.Status).HasFilter("status = 'BillingPending'").HasDatabaseName("ix_subscription_invoices_pending");

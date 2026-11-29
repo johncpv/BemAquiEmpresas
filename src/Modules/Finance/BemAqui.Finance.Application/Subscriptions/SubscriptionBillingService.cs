@@ -39,7 +39,10 @@ public sealed class SubscriptionBillingService(
     public const string InterPendingMessage = "O Inter ainda não liberou a cobrança: o título está salvo e o boleto sai quando a conta for liberada.";
     public const string NoEmailMessage = "O cliente não tem contato que recebe cobrança com e-mail no cadastro.";
     public const string ConfirmCode = "confirmation_required";
-    public const string ConfirmQuestion = "Enviar a cobrança sem o boleto? O cliente recebe só o valor e o vencimento, sem linha digitável nem Pix.";
+    public const string ConfirmQuestion = "Enviar a cobrança sem o boleto? O cliente recebe só o valor e o vencimento, sem linha digitável nem Pix. O boleto sai depois, "
+        + "num segundo e-mail, quando você usar \"Tentar de novo\" e o banco emitir.";
+    public const string NoticeAlreadySentCode = "subscription_notice_already_sent";
+    public const string NotExhaustedCode = "subscription_invoice_retrying";
 
     /// <summary>Recuo entre as tentativas automáticas: 2 h e 10 h depois (3 tentativas em 12 h, dentro das 24 h do CA 8).</summary>
     public static readonly IReadOnlyList<TimeSpan> Backoff = [TimeSpan.FromHours(2), TimeSpan.FromHours(10)];
@@ -157,7 +160,9 @@ public sealed class SubscriptionBillingService(
                     return await PendingAsync(invoice, retried.Error!.Message, ct);
                 }
 
-                await jobs.ScheduleAsync(invoice.Id, CheckDelay, ct);
+                // Revisão da REC-01b (B4): o reenvio do boleto que falhou segue o mesmo recuo (2 h e 10 h), não a consulta de 1 h, para as 3 tentativas
+                // não se esgotarem em poucas horas.
+                await jobs.ScheduleAsync(invoice.Id, NextDelay(invoice), ct);
                 return Result.Success();
             default:
                 // Cancelado ou expirado: a decisão é de quem cuida do título (a BNK-01b segue valendo); a cobrança mostra o motivo.
@@ -177,7 +182,7 @@ public sealed class SubscriptionBillingService(
 
         if (invoice.Attempts < SubscriptionInvoice.MaxAttempts)
         {
-            await jobs.ScheduleAsync(invoice.Id, Backoff[Math.Clamp(invoice.Attempts - 1, 0, Backoff.Count - 1)], ct);
+            await jobs.ScheduleAsync(invoice.Id, NextDelay(invoice), ct);
             return Result.Success();
         }
 
@@ -190,6 +195,13 @@ public sealed class SubscriptionBillingService(
         }
 
         return Result.Success();
+    }
+
+    /// <summary>Espera até a próxima tentativa automática: 2 h depois da 1ª, 10 h depois da 2ª.</summary>
+    public static TimeSpan NextDelay(SubscriptionInvoice invoice)
+    {
+        ArgumentNullException.ThrowIfNull(invoice);
+        return Backoff[Math.Clamp(invoice.Attempts - 1, 0, Backoff.Count - 1)];
     }
 
     /// <summary>O que impede a emissão antes de chamar a BNK-01b: Inter não liberado ou sem e-mail de cobrança (nunca vai ao cliente sem boleto).</summary>
@@ -245,9 +257,21 @@ public sealed class SubscriptionBillingService(
             return Error.Conflict(ConfirmCode, ConfirmQuestion);
         }
 
+        if (invoice.NoticeSentAt is not null)
+        {
+            return Error.Conflict(NoticeAlreadySentCode, "A cobrança já foi enviada sem o boleto. Para mandar o boleto, use \"Tentar de novo\".");
+        }
+
         if (invoice.Status != SubscriptionInvoiceStatus.BillingPending || invoice.ReceivableId is not { } receivableId)
         {
             return Error.Conflict("subscription_invoice_not_pending", "Só a cobrança sem boleto pode ser enviada sem o boleto.");
+        }
+
+        // Revisão da REC-01b (M1): só com as tentativas automáticas esgotadas. Assim nenhum boleto sai sozinho logo depois do aviso (o cliente não recebe
+        // dois e-mails da mesma mensalidade sem ninguém pedir); o boleto, depois, só pelo "Tentar de novo".
+        if (!invoice.Exhausted)
+        {
+            return Error.Conflict(NotExhaustedCode, "O sistema ainda está tentando emitir o boleto. Espere as tentativas automáticas terminarem para enviar sem o boleto.");
         }
 
         var receivable = await db.Receivables.AsNoTracking().FirstAsync(r => r.Id == receivableId, cancellationToken);
@@ -319,7 +343,8 @@ public sealed class SubscriptionBillingService(
 
         if (query.PendingOnly == true)
         {
-            rows = rows.Where(i => i.Status == SubscriptionInvoiceStatus.BillingPending);
+            var manual = !(await settings.GetAsync(cancellationToken)).AutoBilling;
+            rows = rows.Where(i => i.Status == SubscriptionInvoiceStatus.BillingPending || (manual && i.Status == SubscriptionInvoiceStatus.Generated && i.ReceivableId != null));
         }
 
         var total = await rows.CountAsync(cancellationToken);
@@ -328,13 +353,20 @@ public sealed class SubscriptionBillingService(
         return new BuildingBlocks.Paging.PagedList<SubscriptionInvoiceRow>(await RowsAsync(pageRows, cancellationToken), normalized.Page, normalized.PageSize, total);
     }
 
-    /// <summary>Alerta do Financeiro (CA 8): cobranças sem boleto com as tentativas esgotadas e ainda sem o envio manual.</summary>
+    /// <summary>
+    /// Alerta do Financeiro (CA 8): cobranças sem boleto com as tentativas esgotadas e ainda sem o envio manual e, com a cobrança automática desligada
+    /// (revisão da REC-01b), as geradas que ainda esperam o "Emitir boleto" (o título sem boleto não pode ficar invisível).
+    /// </summary>
     public async Task<SubscriptionBillingSummary> SummaryAsync(CancellationToken cancellationToken = default)
     {
+        var manual = !(await settings.GetAsync(cancellationToken)).AutoBilling;
+        var awaiting = manual
+            ? await db.SubscriptionInvoices.CountAsync(i => i.Status == SubscriptionInvoiceStatus.Generated && i.ReceivableId != null && i.NoticeSentAt == null, cancellationToken)
+            : 0;
         var pending = await db.SubscriptionInvoices.CountAsync(i => i.Status == SubscriptionInvoiceStatus.BillingPending && i.NoticeSentAt == null, cancellationToken);
         var exhausted = await db.SubscriptionInvoices.CountAsync(i => i.Status == SubscriptionInvoiceStatus.BillingPending && i.NoticeSentAt == null
             && i.Attempts >= SubscriptionInvoice.MaxAttempts, cancellationToken);
-        return new SubscriptionBillingSummary(pending, exhausted, await db.SubscriptionInvoices.AnyAsync(cancellationToken));
+        return new SubscriptionBillingSummary(pending + awaiting, exhausted, awaiting, await db.SubscriptionInvoices.AnyAsync(cancellationToken));
     }
 
     private async Task<List<SubscriptionInvoiceRow>> RowsAsync(IQueryable<SubscriptionInvoice> invoices, CancellationToken ct)
@@ -345,6 +377,7 @@ public sealed class SubscriptionBillingService(
             .Select(r => new { r.Id, r.Number, r.Description, r.Status, r.Amount, r.PaidAmount, r.DueDate }).ToDictionaryAsync(r => r.Id, ct);
         var names = list.Count == 0 ? [] : (await parties.FindManyAsync(list.Select(i => i.PartyId).Distinct().ToList(), ct)).ToDictionary(p => p.Id, p => p.TradeName ?? p.LegalName);
         var today = Today;
+        var manual = list.Count > 0 && !(await settings.GetAsync(ct)).AutoBilling;
         return list.Select(i =>
         {
             var title = i.ReceivableId is { } rid ? titles.GetValueOrDefault(rid) : null;
@@ -359,7 +392,7 @@ public sealed class SubscriptionBillingService(
             };
             return new SubscriptionInvoiceRow(i.Id, i.SubscriptionId, i.PartyId, names.GetValueOrDefault(i.PartyId), i.Competence, i.Kind, i.Status, chip, i.Amount, i.DueDate,
                 i.ReceivableId, title?.Number, title?.Description, title?.Status, title is null ? null : title.Amount - title.PaidAmount, i.BillingError, i.Attempts,
-                i.Exhausted, i.NoticeSentAt, i.Version);
+                i.Exhausted, i.NoticeSentAt, manual && i.Status == SubscriptionInvoiceStatus.Generated && i.ReceivableId != null, i.Version);
         }).ToList();
     }
 

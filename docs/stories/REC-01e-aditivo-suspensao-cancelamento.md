@@ -56,6 +56,8 @@ Como **responsável pelo contrato**, quero **trocar o plano, suspender, cancelar
 
 ## Dev Notes
 - Reaproveitar o `ConfirmDialog` e o fluxo de cancelamento de título e boleto da BNK-01b e da FIN-01; a multa usa o mesmo caminho de geração de título da REC-01b com `kind = Fee`.
+- **Atenção (revisão da REC-01b):** a cobrança mensal gera todas as competências desde o `StartedOn` (`SubscriptionSchedule.DueUntil`). Antes de suspender, reativar ou migrar, o `BillableSubscription` precisa de um piso de cobrança: o campo `BillFrom` ("retomada em") já existe no contrato, nulo e sem uso. A story que primeiro precisar dele o preenche no `ISubscriptionReader` e o faz valer no `DueUntil` (nenhuma competência antes do piso), para que a suspensão, a reativação e a migração não gerem meses retroativos.
+- **Atenção (revisão da REC-01b):** a troca de plano não pode cobrar a mesma competência em duas assinaturas do mesmo contrato e item (a antiga e a nova). O índice `ux_subscription_invoices_billed_competence` vale dentro de uma assinatura; entre assinaturas, a regra fica com a story (por exemplo, piso da nova = competência seguinte à última cobrada da antiga, ou a competência migrada marcada como `Migrated`).
 
 ## Fora do escopo
 - Retentativa automática, cartão, rescisão por justa causa com regras próprias; reativação com histórico de assinatura nova (cria-se contrato novo); NFS-e da multa.

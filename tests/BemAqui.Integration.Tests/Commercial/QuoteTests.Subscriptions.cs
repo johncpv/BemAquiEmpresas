@@ -231,7 +231,8 @@ public partial class QuoteTests
         await ConsumeAsync<SubscriptionActivationConsumer>(c => c.HandleAsync(new ProjectDelivered(projectId, contractId, Today), CancellationToken.None));
         row = await WithDbAsync(db => db.ContractSubscriptions.AsNoTracking().SingleAsync(s => s.Id == row.Id));
         row.Status.Should().Be(SubscriptionStatus.Active);
-        row.StartedOn.Should().Be(first);
+        // Revisão da REC-01b (M4): o evento com data passada começa hoje (sem mensalidade retroativa).
+        row.StartedOn.Should().Be(Today);
         (await ActivatedPayloadsAsync()).Count(p => p.Contains(row.Id.ToString(), StringComparison.OrdinalIgnoreCase)).Should().Be(1);
         await DrainAsync();
     }

@@ -56,13 +56,26 @@ public sealed partial class HangfireSubscriptionBillingJobs(IAfterCommit afterCo
         var args = new SubscriptionInvoiceJobArgs(invoiceId);
         return afterCommit.RunAsync(ct =>
         {
-            jobs.Create<SubscriptionInvoiceBillingJob>(j => j.ExecuteAsync(tenantId, args, CancellationToken.None), new ScheduledState(delay));
+            // Revisão da REC-01b (B3): a falha ao enfileirar não fica só no aviso genérico do AfterCommit. Vai ao log como erro e a cobrança, parada sem job,
+            // é retomada pela rodada diária (SubscriptionInvoiceService.ResumeStalledAsync).
+            try
+            {
+                jobs.Create<SubscriptionInvoiceBillingJob>(j => j.ExecuteAsync(tenantId, args, CancellationToken.None), new ScheduledState(delay));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                LogScheduleFailed(logger, ex, invoiceId);
+            }
+
             return Task.CompletedTask;
         }, cancellationToken);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Reenvio da cobrança da assinatura {InvoiceId} não agendado: processo sem Hangfire ou fora de um tenant.")]
     private static partial void LogNoJobs(ILogger logger, Guid invoiceId);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Reenvio da cobrança da assinatura {InvoiceId} não entrou na fila do Hangfire; a rodada diária retoma a emissão.")]
+    private static partial void LogScheduleFailed(ILogger logger, Exception exception, Guid invoiceId);
 }
 
 /// <summary>Nova tentativa ou consulta da emissão de uma cobrança (CA 8).</summary>
