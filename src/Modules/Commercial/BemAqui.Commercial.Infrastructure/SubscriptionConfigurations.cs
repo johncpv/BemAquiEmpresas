@@ -58,3 +58,41 @@ internal sealed class ContractSubscriptionConfiguration : IEntityTypeConfigurati
         b.HasIndex(e => e.Status);
     }
 }
+
+/// <summary>REC-01d: variação mensal do índice (dado público do BCB, guardado por tenant), única por índice e mês.</summary>
+internal sealed class IndexValueConfiguration : IEntityTypeConfiguration<IndexValue>
+{
+    public const string UniqueIndex = "ux_index_values_index_month";
+
+    public void Configure(EntityTypeBuilder<IndexValue> b)
+    {
+        b.ToTable("index_values", CommercialSchema.Name, t => t.HasCheckConstraint("ck_index_values_month", "EXTRACT(DAY FROM reference_month) = 1"));
+        b.Property(e => e.Index).HasConversion<string>().HasMaxLength(10);
+        b.Property(e => e.MonthlyPct).HasPrecision(9, 6);
+        b.Property(e => e.Source).HasConversion<string>().HasMaxLength(10);
+        b.HasIndex(e => new { e.Index, e.ReferenceMonth }).IsUnique().HasDatabaseName(UniqueIndex);
+    }
+}
+
+/// <summary>REC-01d: proposta de reajuste anual, uma por (assinatura, aniversário); versão otimista pelo xmin.</summary>
+internal sealed class SubscriptionAdjustmentConfiguration : IEntityTypeConfiguration<SubscriptionAdjustment>
+{
+    public void Configure(EntityTypeBuilder<SubscriptionAdjustment> b)
+    {
+        b.ToTable("subscription_adjustments", CommercialSchema.Name, t =>
+            t.HasCheckConstraint("ck_subscription_adjustments_effective", "effective_competence IS NULL OR EXTRACT(DAY FROM effective_competence) = 1"));
+        b.Property(e => e.Index).HasConversion<string>().HasMaxLength(10);
+        b.Property(e => e.ComputedPct).HasPrecision(9, 4);
+        b.Property(e => e.AppliedPct).HasPrecision(9, 4);
+        b.Property(e => e.Reason).HasMaxLength(SubscriptionAdjustment.ReasonMaxLength);
+        b.Property(e => e.OldAmount).HasPrecision(18, 2);
+        b.Property(e => e.NewAmount).HasPrecision(18, 2);
+        b.Property(e => e.Status).HasConversion<string>().HasMaxLength(12);
+        b.Property(e => e.NoticeError).HasMaxLength(300);
+        b.HasOne<ContractSubscription>().WithMany().HasForeignKey(e => e.SubscriptionId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<Contract>().WithMany().HasForeignKey(e => e.ContractId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.SubscriptionId, e.Anniversary }).IsUnique().HasDatabaseName(BemAqui.Commercial.Application.SubscriptionAdjustmentService.UniqueIndex);
+        b.HasIndex(e => e.ContractId);
+        b.HasIndex(e => e.Status);
+    }
+}

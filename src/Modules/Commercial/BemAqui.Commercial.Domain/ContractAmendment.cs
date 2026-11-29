@@ -12,6 +12,14 @@ public enum AmendmentStatus
     Rejected,
 }
 
+/// <summary>Tipo do aditivo: mudança de escopo, valor ou prazo (COM-07) ou reajuste anual da assinatura (REC-01d, já nasce aprovado).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<AmendmentKind>))]
+public enum AmendmentKind
+{
+    Change,
+    Adjustment,
+}
+
 /// <summary>
 /// Aditivo do contrato (<c>commercial.contract_amendments</c>, COM-07): muda valor, prazo e orçado sem tocar no contrato
 /// original; aprovado, fica imutável. Número sequencial no contrato ("Aditivo 1").
@@ -22,6 +30,8 @@ public sealed class ContractAmendment : Entity, IAuditable, IConcurrencyVersione
     public Guid ContractId { get; init; }
 
     public int Number { get; init; }
+
+    public AmendmentKind Kind { get; init; } = AmendmentKind.Change;
 
     public string Description { get; set; } = string.Empty;
 

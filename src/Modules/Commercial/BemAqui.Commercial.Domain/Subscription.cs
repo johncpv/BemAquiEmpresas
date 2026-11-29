@@ -286,6 +286,9 @@ public sealed class ContractSubscription : Entity, IAuditable, IConcurrencyVersi
     /// <summary>Base do reajuste anual (REC-01d): a data de início.</summary>
     public DateOnly? AdjustmentBaseDate { get; private set; }
 
+    /// <summary>Cláusula "sem deflação" do reajuste (REC-01d CA 2; decisão do PO de 29/11/2026: ligada por padrão): índice negativo vira 0%.</summary>
+    public bool AdjustmentNoDeflation { get; init; } = true;
+
     public SubscriptionSource Source { get; init; } = SubscriptionSource.Quote;
 
     /// <summary>

@@ -43,5 +43,21 @@ internal static partial class CommercialEndpoints
                 (await service.UndoAsync(id, subscriptionId, ct)).ToHttpResult())
             .RequirePermission("subscriptions.approve").RequireRecentTwoFactor().RequireIdempotencyKey().WithName("UndoSubscriptionMigration")
             .Produces<SubscriptionMigrationUndoResult>();
+
+        // REC-01d: reajuste anual. Ver com subscriptions.view; confirmar e dispensar com subscriptions.approve, 2FA recente, Idempotency-Key e a versão;
+        // reenviar o aviso com subscriptions.approve e Idempotency-Key. Toda rota confere o contrato (outro = 404).
+        contracts.MapGet("/adjustments", async (Guid id, SubscriptionAdjustmentService service, CancellationToken ct) => (await service.ListAsync(id, ct)).ToHttpResult())
+            .RequirePermission("subscriptions.view").WithName("ListSubscriptionAdjustments").Produces<IReadOnlyList<SubscriptionAdjustmentView>>();
+        contracts.MapPost("/adjustments/{adjustmentId:guid}/confirm", async (Guid id, Guid adjustmentId, ConfirmAdjustmentInput input, SubscriptionAdjustmentService service,
+                CancellationToken ct) => (await service.ConfirmAsync(id, adjustmentId, input, ct)).ToHttpResult())
+            .RequirePermission("subscriptions.approve").RequireRecentTwoFactor().RequireIdempotencyKey().WithName("ConfirmSubscriptionAdjustment")
+            .Produces<AdjustmentActionResult>();
+        contracts.MapPost("/adjustments/{adjustmentId:guid}/dismiss", async (Guid id, Guid adjustmentId, DismissAdjustmentInput input, SubscriptionAdjustmentService service,
+                CancellationToken ct) => (await service.DismissAsync(id, adjustmentId, input, ct)).ToHttpResult())
+            .RequirePermission("subscriptions.approve").RequireRecentTwoFactor().RequireIdempotencyKey().WithName("DismissSubscriptionAdjustment")
+            .Produces<AdjustmentActionResult>();
+        contracts.MapPost("/adjustments/{adjustmentId:guid}/notice", async (Guid id, Guid adjustmentId, SubscriptionAdjustmentService service, CancellationToken ct) =>
+                (await service.ResendNoticeAsync(id, adjustmentId, ct)).ToHttpResult())
+            .RequirePermission("subscriptions.approve").RequireIdempotencyKey().WithName("ResendSubscriptionAdjustmentNotice").Produces<AdjustmentActionResult>();
     }
 }

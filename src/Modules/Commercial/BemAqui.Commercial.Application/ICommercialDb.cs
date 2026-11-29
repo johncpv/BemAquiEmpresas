@@ -69,6 +69,11 @@ public interface ICommercialDb
 
     DbSet<ContractSubscription> ContractSubscriptions { get; }
 
+    /// <summary>Variação mensal dos índices (REC-01d) e propostas de reajuste anual, uma por aniversário.</summary>
+    DbSet<IndexValue> IndexValues { get; }
+
+    DbSet<SubscriptionAdjustment> SubscriptionAdjustments { get; }
+
     /// <summary>Cronômetros abertos, um por funcionário (EXE-04b).</summary>
     DbSet<ProjectTimer> ProjectTimers { get; }
 
@@ -76,6 +81,9 @@ public interface ICommercialDb
     DbSet<TimeEntryCostHistory> TimeEntryCostHistory { get; }
 
     DatabaseFacade Database { get; }
+
+    /// <summary>REC-01d: o job descarta a inclusão que perdeu a corrida no índice único e segue com as outras assinaturas.</summary>
+    ChangeTracker ChangeTracker { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 

@@ -18,6 +18,9 @@ public sealed class EmailDispatchLimiter(BemAquiDbContext db, TimeProvider clock
 
     /// <summary>Termo de aceite do projeto de serviço (EXE-06 CA 3): somado aos envios de documentos.</summary>
     public const string AcceptanceTermTemplate = "project-acceptance-term";
+
+    /// <summary>Aviso do reajuste anual da assinatura ao cliente (REC-01d CA 9): somado aos envios de documentos do dia.</summary>
+    public const string SubscriptionAdjustedTemplate = "subscription-adjusted";
     public const int TenantDailyLimit = 50;
     public const int DefaultPerUserDailyLimit = 20;
     public const string TenantLimitCode = "email_dispatch_limit";
@@ -26,7 +29,7 @@ public sealed class EmailDispatchLimiter(BemAquiDbContext db, TimeProvider clock
     /// <summary>Chave da trava; cada tenant tem o próprio banco, então a chave fixa já é por tenant.</summary>
     public const string LockKey = "email.document_dispatch";
 
-    public static IReadOnlyList<string> DispatchTemplates { get; } = [QuoteTemplate, PurchaseOrderTemplate, AcceptanceTermTemplate];
+    public static IReadOnlyList<string> DispatchTemplates { get; } = [QuoteTemplate, PurchaseOrderTemplate, AcceptanceTermTemplate, SubscriptionAdjustedTemplate];
 
     /// <summary>
     /// Trava o tenant e confere os dois limites. Exige a transação do envio aberta (a trava vale até o commit); devolve o erro 429

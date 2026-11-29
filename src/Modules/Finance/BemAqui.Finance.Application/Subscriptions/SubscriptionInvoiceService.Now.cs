@@ -44,7 +44,7 @@ public sealed partial class SubscriptionInvoiceService
             return Error.Conflict(CoveredCode, covered);
         }
 
-        var charge = SubscriptionSchedule.ChargeFor(subscription.MonthlyAmount, subscription.DueDay, subscription.StartedOn, subscription.FreeMonths,
+        var charge = SubscriptionSchedule.ChargeFor(subscription.AmountFor(competence), subscription.DueDay, subscription.StartedOn, subscription.FreeMonths,
             subscription.ProratedFirstMonth, competence);
         Guid? revenue = null;
         if (charge.Kind != SubscriptionInvoiceKind.Waived && (revenue = await settings.RevenueAccountAsync(cancellationToken)) is null)

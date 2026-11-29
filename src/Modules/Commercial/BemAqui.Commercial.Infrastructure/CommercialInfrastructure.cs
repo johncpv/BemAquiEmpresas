@@ -90,6 +90,17 @@ public static class CommercialInfrastructure
         // REC-01b: leitura pública para a cobrança do Finance e a ativação por data no job diário.
         services.TryAddScoped<BemAqui.Commercial.Contracts.ISubscriptionReader, SubscriptionReader>();
         services.TryAddScoped<SubscriptionStartService>();
+        // REC-01d: reajuste anual. Índices pelo BCB (allowlist, tempo limite, sem log do HttpClient, cache), propostas, confirmação e a pauta.
+        services.AddMemoryCache();
+        services.AddHttpClient(BcbIndexProvider.ClientName)
+            .ConfigurePrimaryHttpMessageHandler(() => new System.Net.Http.SocketsHttpHandler { AllowAutoRedirect = false, AutomaticDecompression = System.Net.DecompressionMethods.All })
+            .RemoveAllLoggers();
+        services.TryAddScoped<IIndexProvider, BcbIndexProvider>();
+        services.TryAddScoped<IndexValueStore>();
+        services.TryAddScoped<SubscriptionAdjustmentService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Agenda.IAgendaSource, SubscriptionsAgendaSource>());
+        services.AddAuditableEntity<SubscriptionAdjustment>("subscriptions");
+        services.AddAuditableEntity<IndexValue>("subscriptions");
         services.TryAddScoped<AmendmentService>();
         // Minha pauta (DSH-04): aditivo aguardando aprovação (projects) e orçamentos vencendo (quotes).
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Agenda.IAgendaSource, ProjectsAgendaSource>());
