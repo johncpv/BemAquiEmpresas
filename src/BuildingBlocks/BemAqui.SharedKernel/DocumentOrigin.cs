@@ -53,4 +53,7 @@ public enum DocumentOrigin
     /// (a receita entra pela venda que o pedido pago vira, ISalesRevenue).
     /// </summary>
     SalesOrder,
+
+    /// <summary>Mensalidade da assinatura (REC-01b): um título por competência; <c>origin_id</c> = <c>subscription_invoices.id</c> (único).</summary>
+    Subscription,
 }

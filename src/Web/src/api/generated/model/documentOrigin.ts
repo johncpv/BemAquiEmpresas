@@ -23,4 +23,5 @@ export const DocumentOrigin = {
   Sale: 'Sale',
   CardSettlement: 'CardSettlement',
   SalesOrder: 'SalesOrder',
+  Subscription: 'Subscription',
 } as const;

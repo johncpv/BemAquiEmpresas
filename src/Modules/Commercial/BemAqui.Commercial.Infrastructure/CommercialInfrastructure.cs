@@ -79,6 +79,9 @@ public static class CommercialInfrastructure
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Modules.IModuleSetupState, ContractSubscriptionService>());
         services.AddAuditableEntity<QuoteSubscription>("subscriptions");
         services.AddAuditableEntity<ContractSubscription>("subscriptions");
+        // REC-01b: leitura pública para a cobrança do Finance e a ativação por data no job diário.
+        services.TryAddScoped<BemAqui.Commercial.Contracts.ISubscriptionReader, SubscriptionReader>();
+        services.TryAddScoped<SubscriptionStartService>();
         services.TryAddScoped<AmendmentService>();
         // Minha pauta (DSH-04): aditivo aguardando aprovação (projects) e orçamentos vencendo (quotes).
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Agenda.IAgendaSource, ProjectsAgendaSource>());

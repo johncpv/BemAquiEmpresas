@@ -86,6 +86,9 @@ public interface IFinanceDb
 
     DbSet<CollectionPause> CollectionPauses { get; }
 
+    /// <summary>Cobranças das competências das assinaturas (REC-01b).</summary>
+    DbSet<SubscriptionInvoice> SubscriptionInvoices { get; }
+
     /// <summary>Para trocar a conta padrão em dois passos numa transação (o índice único parcial é checado a cada comando).</summary>
     DatabaseFacade Database { get; }
 

@@ -36543,6 +36543,207 @@
         }
       }
     },
+    "/api/v1/finance/subscription-invoices": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "operationId": "ListSubscriptionInvoices",
+        "parameters": [
+          {
+            "name": "partyId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "competence",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "pendingOnly",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedListOfSubscriptionInvoiceRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/finance/subscription-invoices/summary": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "operationId": "GetSubscriptionBillingSummary",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionBillingSummary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/finance/subscription-invoices/{id}/retry": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "operationId": "RetrySubscriptionInvoiceBilling",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionInvoiceActionResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/finance/subscription-invoices/{id}/send-without-slip": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "operationId": "SendSubscriptionInvoiceWithoutSlip",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubscriptionNoticeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionInvoiceActionResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/finance/subscription-invoices/settings": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "operationId": "GetSubscriptionBillingSettings",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionSettings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Financeiro"
+        ],
+        "operationId": "UpdateSubscriptionBillingSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubscriptionSettingsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionSettings"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/finance/opening": {
       "get": {
         "tags": [
@@ -64461,7 +64662,8 @@
           "IncomingInvoice",
           "Sale",
           "CardSettlement",
-          "SalesOrder"
+          "SalesOrder",
+          "Subscription"
         ]
       },
       "DreAccountOption": {
@@ -89269,6 +89471,35 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/StockShortfallRow"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PagedListOfSubscriptionInvoiceRow": {
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubscriptionInvoiceRow"
             }
           },
           "page": {
@@ -123211,6 +123442,272 @@
             "type": "number",
             "format": "double",
             "default": 3
+          }
+        }
+      },
+      "SubscriptionBillingSummary": {
+        "required": [
+          "pending",
+          "exhausted",
+          "awaitingManual",
+          "hasInvoices"
+        ],
+        "type": "object",
+        "properties": {
+          "pending": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "exhausted": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "awaitingManual": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "hasInvoices": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SubscriptionInvoiceActionResult": {
+        "required": [
+          "invoice",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "invoice": {
+            "$ref": "#/components/schemas/SubscriptionInvoiceRow"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "SubscriptionInvoiceChip": {
+        "enum": [
+          "Generated",
+          "Billed",
+          "NoSlip",
+          "Paid",
+          "Courtesy",
+          "Overdue"
+        ]
+      },
+      "SubscriptionInvoiceKind": {
+        "enum": [
+          "Regular",
+          "Prorated",
+          "Waived",
+          "Fee",
+          "Migrated"
+        ]
+      },
+      "SubscriptionInvoiceRow": {
+        "required": [
+          "id",
+          "subscriptionId",
+          "partyId",
+          "partyName",
+          "competence",
+          "kind",
+          "status",
+          "chip",
+          "amount",
+          "dueDate",
+          "receivableId",
+          "receivableNumber",
+          "description",
+          "receivableStatus",
+          "balance",
+          "billingError",
+          "attempts",
+          "exhausted",
+          "noticeSentAt",
+          "manualBilling",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "subscriptionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "partyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "partyName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "competence": {
+            "type": "string",
+            "format": "date"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SubscriptionInvoiceKind"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SubscriptionInvoiceStatus"
+          },
+          "chip": {
+            "$ref": "#/components/schemas/SubscriptionInvoiceChip"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "receivableId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "receivableNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "receivableStatus": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReceivableStatus"
+              }
+            ]
+          },
+          "balance": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "billingError": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "attempts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "exhausted": {
+            "type": "boolean"
+          },
+          "noticeSentAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "manualBilling": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
+      },
+      "SubscriptionInvoiceStatus": {
+        "enum": [
+          "Generated",
+          "BillingPending",
+          "Billed",
+          "Waived",
+          "Migrated"
+        ]
+      },
+      "SubscriptionNoticeInput": {
+        "required": [
+          "confirm"
+        ],
+        "type": "object",
+        "properties": {
+          "confirm": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SubscriptionSettings": {
+        "required": [
+          "leadDays",
+          "autoBilling",
+          "revenueAccountId",
+          "revenueAccountName"
+        ],
+        "type": "object",
+        "properties": {
+          "leadDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "autoBilling": {
+            "type": "boolean"
+          },
+          "revenueAccountId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "revenueAccountName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "SubscriptionSettingsInput": {
+        "required": [
+          "leadDays",
+          "autoBilling",
+          "revenueAccountId"
+        ],
+        "type": "object",
+        "properties": {
+          "leadDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "autoBilling": {
+            "type": "boolean"
+          },
+          "revenueAccountId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },

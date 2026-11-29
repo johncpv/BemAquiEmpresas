@@ -7597,6 +7597,11 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasDatabaseName("ix_receivables_open_due")
                         .HasFilter("status NOT IN ('Paid','Cancelled')");
 
+                    b.HasIndex(new[] { "OriginId" }, "ux_receivables_subscription_invoice")
+                        .IsUnique()
+                        .HasDatabaseName("ux_receivables_subscription_invoice")
+                        .HasFilter("origin = 'Subscription'");
+
                     b.ToTable("receivables", "finance", t =>
                         {
                             t.HasCheckConstraint("ck_receivables_trigger_stage_code", "(trigger_stage_code IS NOT NULL) = (trigger_event IS NOT DISTINCT FROM 'StageCompleted')");
@@ -7831,6 +7836,111 @@ namespace BemAqui.Host.Persistence.Migrations
                             t.HasCheckConstraint("ck_revenue_targets_amount", "amount >= 0");
 
                             t.HasCheckConstraint("ck_revenue_targets_month", "month BETWEEN 1 AND 12");
+                        });
+                });
+
+            modelBuilder.Entity("BemAqui.Finance.Domain.SubscriptionInvoice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
+                    b.Property<string>("BillingError")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("billing_error");
+
+                    b.Property<DateOnly>("Competence")
+                        .HasColumnType("date")
+                        .HasColumnName("competence");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateOnly>("DueDate")
+                        .HasColumnType("date")
+                        .HasColumnName("due_date");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTimeOffset?>("LastAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_attempt_at");
+
+                    b.Property<DateTimeOffset?>("NoticeSentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("notice_sent_at");
+
+                    b.Property<Guid?>("NoticeSentBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("notice_sent_by");
+
+                    b.Property<Guid>("PartyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("party_id");
+
+                    b.Property<Guid?>("ReceivableId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("receivable_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("SubscriptionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("subscription_id");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_subscription_invoices");
+
+                    b.HasIndex("ReceivableId")
+                        .HasDatabaseName("ix_subscription_invoices_receivable_id");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("ix_subscription_invoices_pending")
+                        .HasFilter("status = 'BillingPending'");
+
+                    b.HasIndex("Competence", "PartyId")
+                        .HasDatabaseName("ix_subscription_invoices_competence_party_id");
+
+                    b.HasIndex("SubscriptionId", "Competence")
+                        .IsUnique()
+                        .HasDatabaseName("ux_subscription_invoices_billed_competence")
+                        .HasFilter("kind IN ('Regular', 'Prorated')");
+
+                    b.HasIndex("SubscriptionId", "Competence", "Kind")
+                        .IsUnique()
+                        .HasDatabaseName("ux_subscription_invoices_competence");
+
+                    b.ToTable("subscription_invoices", "finance", t =>
+                        {
+                            t.HasCheckConstraint("ck_subscription_invoices_amount", "amount >= 0");
+
+                            t.HasCheckConstraint("ck_subscription_invoices_competence", "EXTRACT(DAY FROM competence) = 1");
                         });
                 });
 
@@ -23887,6 +23997,15 @@ namespace BemAqui.Host.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_receivable_settlements_receivables_receivable_id");
+                });
+
+            modelBuilder.Entity("BemAqui.Finance.Domain.SubscriptionInvoice", b =>
+                {
+                    b.HasOne("BemAqui.Finance.Domain.Receivable", null)
+                        .WithMany()
+                        .HasForeignKey("ReceivableId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_subscription_invoices_receivables_receivable_id");
                 });
 
             modelBuilder.Entity("BemAqui.Fiscal.Domain.CancellationRequest", b =>

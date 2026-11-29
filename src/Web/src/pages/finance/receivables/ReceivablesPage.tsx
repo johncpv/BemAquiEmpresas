@@ -18,6 +18,7 @@ import { useCan } from '@/pages/use-can'
 import { BatchBillingDialog } from './BatchBillingDialog'
 import { BillingSlipShortcut } from './billing-slip-download'
 import { slipStatus } from './billing-slips'
+import { SubscriptionBillingAlert } from '../subscriptions/SubscriptionBillingAlert'
 import { DeadLetterBanner } from './DeadLetterBanner'
 import { REVIEW_DICAS, REVIEW_FILTER } from './payment-review'
 import { PaymentReviewList } from './PaymentReviewList'
@@ -94,6 +95,7 @@ export function ReceivablesPage() {
           </>
       } />
       <DeadLetterBanner />
+      <SubscriptionBillingAlert />
       {reviewing || reviewCount > 0 ? (
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <Link to={'/app/financeiro/receber' as never} search={((prev: Record<string, unknown>) => ({ ...prev, filtro: reviewing ? undefined : REVIEW_FILTER, conferir: undefined, page: undefined })) as never}

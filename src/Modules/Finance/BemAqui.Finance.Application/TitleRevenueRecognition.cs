@@ -22,6 +22,12 @@ public sealed class TitleRevenueRecognition(IFinanceDb db, DreParametersService 
         var grouped = await query.GroupBy(r => new { r.AccountId, r.ProjectId, r.IssueDate })
             .Select(g => new { g.Key.AccountId, g.Key.ProjectId, g.Key.IssueDate, Sum = g.Sum(r => r.Amount) }).ToListAsync(cancellationToken);
         var amounts = grouped.Select(g => new RevenueAmount(g.AccountId, g.ProjectId, g.IssueDate, g.Sum)).ToList();
+        if (projectIds is null)
+        {
+            amounts.AddRange((await SubscriptionTitlesAsync(null, from, to, cancellationToken)).GroupBy(t => new { t.AccountId, t.Competence })
+                .Select(g => new RevenueAmount(g.Key.AccountId, null, g.Key.Competence, g.Sum(t => t.Amount))));
+        }
+
         var advances = advance ? await DownPaymentsAsync(to, projectIds, cancellationToken) : [];
         amounts.AddRange(advances.Where(a => a.RecognizedOn is { } on && on >= from && on <= to).Select(a => new RevenueAmount(a.AccountId, a.ProjectId, a.RecognizedOn!.Value, a.Amount)));
         return new RevenueRecognitionResult(amounts, advances.Where(a => a.RecognizedOn is null || a.RecognizedOn >= from).ToList());
@@ -35,6 +41,8 @@ public sealed class TitleRevenueRecognition(IFinanceDb db, DreParametersService 
         var titles = await Included(advance, null).Where(r => ids.Contains(r.AccountId) && r.IssueDate >= from && r.IssueDate <= to)
             .Select(r => new { r.Id, r.Number, r.PartyId, r.AccountId, r.ProjectId, r.IssueDate, r.Amount }).ToListAsync(cancellationToken);
         var documents = titles.Select(r => new RevenueDocument("Receivable", r.Id, r.Number, r.PartyId, r.AccountId, r.ProjectId, r.IssueDate, r.Amount, null, Link(r.Id))).ToList();
+        documents.AddRange((await SubscriptionTitlesAsync(ids, from, to, cancellationToken))
+            .Select(t => new RevenueDocument("Receivable", t.Id, t.Number, t.PartyId, t.AccountId, null, t.Competence, t.Amount, "Mensalidade reconhecida na competência", Link(t.Id))));
         if (advance)
         {
             documents.AddRange((await DownPaymentsAsync(to, null, cancellationToken))
@@ -52,7 +60,8 @@ public sealed class TitleRevenueRecognition(IFinanceDb db, DreParametersService 
     {
         // VND-01: o recebível de venda vale o líquido da adquirente; a receita das vendas entra pelo ISalesRevenue (SalesRevenueSource), sem contar duas vezes.
         var query = db.Receivables.AsNoTracking().Where(r => !DreRules.ExcludedReceivableStatuses.Contains(r.Status) && r.Origin != DocumentOrigin.Opening
-            && r.Origin != DocumentOrigin.Sale && r.Origin != DocumentOrigin.CardSettlement && r.Origin != DocumentOrigin.SalesOrder); // VND-02a CA 23: o pedido entra pela venda
+            && r.Origin != DocumentOrigin.Sale && r.Origin != DocumentOrigin.CardSettlement && r.Origin != DocumentOrigin.SalesOrder // VND-02a CA 23: o pedido entra pela venda
+            && r.Origin != DocumentOrigin.Subscription); // REC-01b CA 12: a mensalidade entra no mês da competência (SubscriptionTitlesAsync)
         if (projectIds is not null)
         {
             var projects = projectIds.ToList();
@@ -61,6 +70,22 @@ public sealed class TitleRevenueRecognition(IFinanceDb db, DreParametersService 
 
         return advance ? query.Where(r => !(r.Origin == DocumentOrigin.Contract && r.TriggerEvent == TriggerEvent.Signature)) : query;
     }
+
+    /// <summary>
+    /// Mensalidades das assinaturas (REC-01b CA 12): reconhecidas no mês da competência (dia 1), não na emissão, que sai até <c>lead_days</c> antes; sem
+    /// projeto. Decisão do maintainer, a confirmar com a contadora.
+    /// </summary>
+    private async Task<List<SubscriptionTitle>> SubscriptionTitlesAsync(IReadOnlyCollection<Guid>? accountIds, DateOnly from, DateOnly to, CancellationToken ct)
+    {
+        var accounts = accountIds?.ToList();
+        return await db.Receivables.AsNoTracking()
+            .Where(r => r.Origin == DocumentOrigin.Subscription && !DreRules.ExcludedReceivableStatuses.Contains(r.Status) && (accounts == null || accounts.Contains(r.AccountId)))
+            .Join(db.SubscriptionInvoices.AsNoTracking().Where(i => i.Competence >= from && i.Competence <= to), r => r.OriginId, i => (Guid?)i.Id,
+                (r, i) => new SubscriptionTitle(r.Id, r.Number, r.PartyId, r.AccountId, i.Competence, r.Amount))
+            .ToListAsync(ct);
+    }
+
+    private sealed record SubscriptionTitle(Guid Id, string Number, Guid PartyId, Guid AccountId, DateOnly Competence, decimal Amount);
 
     /// <summary>Sinais emitidos até <paramref name="to"/>, com a data em que viram receita (CA 5, <see cref="DownPaymentRule"/>).</summary>
     private async Task<List<RevenueAdvance>> DownPaymentsAsync(DateOnly to, IReadOnlyCollection<Guid>? projectIds, CancellationToken ct)

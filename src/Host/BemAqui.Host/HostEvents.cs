@@ -159,6 +159,9 @@ public static class HostEvents
             .AddHandler<BemAqui.Finance.Contracts.BillingSlipCancelled, BemAqui.Sales.Application.SalesOrderConsumers>()
             // BNK-01b: o boleto emitido ia ao outbox sem registro (a mensagem ficava com erro); só aviso, para a régua (FIN-09) e o portal.
             .AddEvent<BemAqui.Finance.Contracts.BillingSlipIssued>()
+            // REC-01b CA 7: o título da mensalidade aciona a emissão do boleto fora da transação; o boleto emitido marca a cobrança.
+            .AddHandler<BemAqui.Finance.Contracts.SubscriptionInvoiceIssued, BemAqui.Finance.Application.SubscriptionBillingConsumer>()
+            .AddHandler<BemAqui.Finance.Contracts.BillingSlipIssued, BemAqui.Finance.Application.SubscriptionBillingConsumer>()
             .AddEvent<BemAqui.Sales.Contracts.OrderCreated>()
             .AddEvent<BemAqui.Sales.Contracts.OrderConfirmed>()
             .AddEvent<BemAqui.Sales.Contracts.OrderPaid>()

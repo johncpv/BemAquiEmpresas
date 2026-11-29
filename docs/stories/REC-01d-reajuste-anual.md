@@ -54,6 +54,8 @@ Como **responsável pelos contratos**, quero **receber a proposta de reajuste pr
 
 ## Dev Notes
 - Códigos das séries SGS (433 e 189) vão em constante com teste de contrato contra um JSON de exemplo; não depende de rede no CI. Job por tenant mesmo sendo dado público (cumpre a regra do `tenantId` e evita tabela global).
+- **Atenção (revisão da REC-01b):** a cobrança mensal gera todas as competências desde o `StartedOn` (`SubscriptionSchedule.DueUntil`). Antes de suspender, reativar ou migrar, o `BillableSubscription` precisa de um piso de cobrança: o campo `BillFrom` ("retomada em") já existe no contrato, nulo e sem uso. A story que primeiro precisar dele o preenche no `ISubscriptionReader` e o faz valer no `DueUntil` (nenhuma competência antes do piso), para que a suspensão, a reativação e a migração não gerem meses retroativos.
+- **Atenção (revisão da REC-01b):** a troca de plano não pode cobrar a mesma competência em duas assinaturas do mesmo contrato e item (a antiga e a nova). O índice `ux_subscription_invoices_billed_competence` vale dentro de uma assinatura; entre assinaturas, a regra fica com a story (por exemplo, piso da nova = competência seguinte à última cobrada da antiga, ou a competência migrada marcada como `Migrated`).
 
 ## Fora do escopo
 - Reajuste em lote de várias assinaturas; índices além de IPCA e IGP-M (INPC, IPCA-E entram depois, sob demanda); reajuste automático sem confirmação.

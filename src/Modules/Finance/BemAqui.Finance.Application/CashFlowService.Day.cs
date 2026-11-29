@@ -81,7 +81,8 @@ public sealed partial class CashFlowService
             .Select(p => new { p.Id, p.Number, p.Description, p.PartyId, p.PayeeType, p.PayeeId, Balance = p.Amount - p.RetentionIss - p.RetentionInss - p.RetentionIr - p.RetentionPcc - p.PaidAmount, p.DueDate, p.IsEstimate })
             .ToListAsync(ct);
         var recurring = (await OccurrencesAsync(today, date, ct)).Where(o => o.Due == date).ToList();
-        var partyIds = receivables.Select(r => r.PartyId).Concat(payables.Select(p => p.PartyId).OfType<Guid>()).Concat(recurring.Select(o => o.Expense.PartyId)).Distinct().ToList();
+        var forecasts = includeReceivables ? (await SubscriptionForecastsAsync(today, date, ct)).Where(f => f.DueDate == date).ToList() : [];
+        var partyIds = receivables.Select(r => r.PartyId).Concat(forecasts.Select(f => f.PartyId)).Concat(payables.Select(p => p.PartyId).OfType<Guid>()).Concat(recurring.Select(o => o.Expense.PartyId)).Distinct().ToList();
         var names = (await parties.FindManyAsync(partyIds, ct)).ToDictionary(p => p.Id, p => p.TradeName ?? p.LegalName);
         items.AddRange(receivables.Select(r => new CashFlowItem("Receivable", r.Id, r.Number, r.Description, names.GetValueOrDefault(r.PartyId), r.Balance, r.DueDate, r.DueDate < today, false, "/app/financeiro/receber/" + r.Id)));
         // Salários (RH-02c CA 7): por funcionário só para quem aprova ou paga; senão, uma linha por folha, sem nome nem valor individual.
@@ -102,6 +103,7 @@ public sealed partial class CashFlowService
         }
 
         items.AddRange(payables.Where(p => p.PayeeType != PayeeType.Employee).Select(p => new CashFlowItem("Payable", p.Id, p.Number, p.Description, p.PartyId is { } party ? names.GetValueOrDefault(party) : null, -p.Balance, p.DueDate, p.DueDate < today, p.IsEstimate, "/app/financeiro/pagar/" + p.Id)));
+        items.AddRange(forecasts.Select(f => ForecastItem(f, names.GetValueOrDefault(f.PartyId))));
         items.AddRange(recurring.Select(o => new CashFlowItem("Recurring", o.Expense.Id, null, o.Expense.Description, names.GetValueOrDefault(o.Expense.PartyId), -o.Amount, o.Due, false, false, "/app/financeiro/recorrentes")));
     }
 }

@@ -140,4 +140,13 @@ public class SubscriptionRulesTests
         block.Clauses.Select(c => N(c.Text)).Should().Contain(["R$ 450,00 por mês", "todo dia 10", "na aprovação", "12 meses", "1 mês sem cobrança", "proporcional aos dias de uso", "anual pelo IPCA",
             "30% das mensalidades que faltam para completar a fidelidade", "30 dias"]);
     }
+
+    [Fact]
+    public void Inicio_por_evento_nunca_fica_no_passado()
+    {
+        var today = new DateOnly(2026, 11, 29);
+        SubscriptionActivationConsumer.EffectiveStart(today.AddDays(-40), today).Should().Be(today, "evento antigo não gera mensalidade retroativa (revisão da REC-01b)");
+        SubscriptionActivationConsumer.EffectiveStart(today, today).Should().Be(today);
+        SubscriptionActivationConsumer.EffectiveStart(today.AddDays(3), today).Should().Be(today.AddDays(3));
+    }
 }

@@ -75,6 +75,7 @@ public static class TitlePdf
         DocumentOrigin.GoodsReceipt => "Recebimento de compra",
         DocumentOrigin.PayrollForecast => "Folha prevista",
         DocumentOrigin.IncomingInvoice => "Nota de entrada",
+        DocumentOrigin.Subscription => "Assinatura",
         var other => other.ToString(),
     };
 
