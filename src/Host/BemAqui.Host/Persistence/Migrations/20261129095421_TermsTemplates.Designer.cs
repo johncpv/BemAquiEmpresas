@@ -1771,6 +1771,218 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.ToTable("webhook_events", "shared");
                 });
 
+            modelBuilder.Entity("BemAqui.BuildingBlocks.WhatsApp.WhatsAppLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("AppId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("app_id");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
+                    b.Property<Guid?>("ConnectionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("connection_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DedupKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("dedup_key");
+
+                    b.Property<DateTimeOffset?>("DeliveredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("delivered_at");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("error");
+
+                    b.Property<DateTimeOffset?>("LastNoticeAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_notice_at");
+
+                    b.Property<DateTimeOffset>("NotAfter")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("not_after");
+
+                    b.Property<int>("Notices")
+                        .HasColumnType("integer")
+                        .HasColumnName("notices");
+
+                    b.Property<DateTimeOffset?>("OptInAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("opt_in_at");
+
+                    b.Property<string>("OptInTextVersion")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("opt_in_text_version");
+
+                    b.Property<string>("ProviderMessageId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("provider_message_id");
+
+                    b.Property<DateTimeOffset?>("ReadAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("read_at");
+
+                    b.Property<Guid?>("RelatedId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("related_id");
+
+                    b.Property<string>("RelatedType")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("related_type");
+
+                    b.Property<DateTimeOffset?>("ReleasedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("released_at");
+
+                    b.Property<DateTimeOffset>("ScheduledFor")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("scheduled_for");
+
+                    b.Property<DateTimeOffset?>("SentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sent_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Template")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("template");
+
+                    b.Property<string>("To")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("to");
+
+                    b.Property<string>("Variables")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("variables");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_whatsapp_logs");
+
+                    b.HasIndex("DedupKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_whatsapp_logs_dedup_key");
+
+                    b.HasIndex("ConnectionId", "ReleasedAt")
+                        .HasDatabaseName("ix_whatsapp_logs_connection_id_released_at");
+
+                    b.HasIndex("RelatedType", "RelatedId")
+                        .HasDatabaseName("ix_whatsapp_logs_related_type_related_id");
+
+                    b.HasIndex("Status", "ScheduledFor")
+                        .HasDatabaseName("ix_whatsapp_logs_status_scheduled_for");
+
+                    b.HasIndex("To", "ReleasedAt")
+                        .HasDatabaseName("ix_whatsapp_logs_to_released_at");
+
+                    b.ToTable("whatsapp_logs", "shared");
+                });
+
+            modelBuilder.Entity("BemAqui.BuildingBlocks.WhatsApp.WhatsAppOptOut", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("OptedOutAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("opted_out_at");
+
+                    b.Property<string>("Phone")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("phone");
+
+                    b.Property<DateTimeOffset?>("ResumedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("resumed_at");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("source");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_whatsapp_opt_outs");
+
+                    b.HasIndex("Phone")
+                        .IsUnique()
+                        .HasDatabaseName("ix_whatsapp_opt_outs_phone");
+
+                    b.ToTable("whatsapp_opt_outs", "shared");
+                });
+
+            modelBuilder.Entity("BemAqui.BuildingBlocks.WhatsApp.WhatsAppSettings", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_whatsapp_settings");
+
+                    b.ToTable("whatsapp_settings", "shared");
+                });
+
             modelBuilder.Entity("BemAqui.Catalog.Domain.PriceChange", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3306,6 +3518,70 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasDatabaseName("ix_project_items_routing_template_id");
 
                     b.ToTable("project_items", "commercial");
+                });
+
+            modelBuilder.Entity("BemAqui.Commercial.Domain.ProjectRefusal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateOnly?>("DeliveredOn")
+                        .HasColumnType("date")
+                        .HasColumnName("delivered_on");
+
+                    b.Property<DateOnly>("OccurredOn")
+                        .HasColumnType("date")
+                        .HasColumnName("occurred_on");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.Property<Guid?>("RecordedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recorded_by");
+
+                    b.Property<string>("ReturnStageCode")
+                        .IsRequired()
+                        .HasMaxLength(1)
+                        .HasColumnType("character(1)")
+                        .HasColumnName("return_stage_code")
+                        .IsFixedLength();
+
+                    b.Property<Guid>("ReturnStageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("return_stage_id");
+
+                    b.Property<string>("ReturnStageName")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("return_stage_name");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("integer")
+                        .HasColumnName("sequence");
+
+                    b.HasKey("Id")
+                        .HasName("pk_project_refusals");
+
+                    b.HasIndex("ProjectId", "Sequence")
+                        .IsUnique()
+                        .HasDatabaseName("ix_project_refusals_project_id_sequence");
+
+                    b.ToTable("project_refusals", "commercial");
                 });
 
             modelBuilder.Entity("BemAqui.Commercial.Domain.ProjectServiceStage", b =>
@@ -7720,6 +7996,11 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasDatabaseName("ix_receivables_open_due")
                         .HasFilter("status NOT IN ('Paid','Cancelled')");
 
+                    b.HasIndex(new[] { "OriginId" }, "ux_receivables_subscription_invoice")
+                        .IsUnique()
+                        .HasDatabaseName("ux_receivables_subscription_invoice")
+                        .HasFilter("origin = 'Subscription'");
+
                     b.ToTable("receivables", "finance", t =>
                         {
                             t.HasCheckConstraint("ck_receivables_trigger_stage_code", "(trigger_stage_code IS NOT NULL) = (trigger_event IS NOT DISTINCT FROM 'StageCompleted')");
@@ -7954,6 +8235,111 @@ namespace BemAqui.Host.Persistence.Migrations
                             t.HasCheckConstraint("ck_revenue_targets_amount", "amount >= 0");
 
                             t.HasCheckConstraint("ck_revenue_targets_month", "month BETWEEN 1 AND 12");
+                        });
+                });
+
+            modelBuilder.Entity("BemAqui.Finance.Domain.SubscriptionInvoice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
+                    b.Property<string>("BillingError")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("billing_error");
+
+                    b.Property<DateOnly>("Competence")
+                        .HasColumnType("date")
+                        .HasColumnName("competence");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateOnly>("DueDate")
+                        .HasColumnType("date")
+                        .HasColumnName("due_date");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTimeOffset?>("LastAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_attempt_at");
+
+                    b.Property<DateTimeOffset?>("NoticeSentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("notice_sent_at");
+
+                    b.Property<Guid?>("NoticeSentBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("notice_sent_by");
+
+                    b.Property<Guid>("PartyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("party_id");
+
+                    b.Property<Guid?>("ReceivableId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("receivable_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("SubscriptionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("subscription_id");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_subscription_invoices");
+
+                    b.HasIndex("ReceivableId")
+                        .HasDatabaseName("ix_subscription_invoices_receivable_id");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("ix_subscription_invoices_pending")
+                        .HasFilter("status = 'BillingPending'");
+
+                    b.HasIndex("Competence", "PartyId")
+                        .HasDatabaseName("ix_subscription_invoices_competence_party_id");
+
+                    b.HasIndex("SubscriptionId", "Competence")
+                        .IsUnique()
+                        .HasDatabaseName("ux_subscription_invoices_billed_competence")
+                        .HasFilter("kind IN ('Regular', 'Prorated')");
+
+                    b.HasIndex("SubscriptionId", "Competence", "Kind")
+                        .IsUnique()
+                        .HasDatabaseName("ux_subscription_invoices_competence");
+
+                    b.ToTable("subscription_invoices", "finance", t =>
+                        {
+                            t.HasCheckConstraint("ck_subscription_invoices_amount", "amount >= 0");
+
+                            t.HasCheckConstraint("ck_subscription_invoices_competence", "EXTRACT(DAY FROM competence) = 1");
                         });
                 });
 
@@ -23626,6 +24012,16 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasConstraintName("fk_project_items_quote_items_quote_item_id");
                 });
 
+            modelBuilder.Entity("BemAqui.Commercial.Domain.ProjectRefusal", b =>
+                {
+                    b.HasOne("BemAqui.Commercial.Domain.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_project_refusals_projects_project_id");
+                });
+
             modelBuilder.Entity("BemAqui.Commercial.Domain.ProjectServiceStage", b =>
                 {
                     b.HasOne("BemAqui.Commercial.Domain.Project", null)
@@ -24010,6 +24406,15 @@ namespace BemAqui.Host.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_receivable_settlements_receivables_receivable_id");
+                });
+
+            modelBuilder.Entity("BemAqui.Finance.Domain.SubscriptionInvoice", b =>
+                {
+                    b.HasOne("BemAqui.Finance.Domain.Receivable", null)
+                        .WithMany()
+                        .HasForeignKey("ReceivableId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_subscription_invoices_receivables_receivable_id");
                 });
 
             modelBuilder.Entity("BemAqui.Fiscal.Domain.CancellationRequest", b =>
