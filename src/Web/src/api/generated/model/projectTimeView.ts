@@ -4,6 +4,7 @@
  * BemAqui.Host | v1
  * OpenAPI spec version: 1.0.0
  */
+import type { OpenTimerView } from './openTimerView';
 import type { ProjectTimeEntryView } from './projectTimeEntryView';
 import type { ProjectTimePersonView } from './projectTimePersonView';
 import type { ProjectTimeStageView } from './projectTimeStageView';
@@ -30,4 +31,6 @@ export interface ProjectTimeView {
   people?: ProjectTimePersonView[] | null;
   /** @nullable */
   employees?: TimeEmployeeOption[] | null;
+  /** @nullable */
+  openTimers?: OpenTimerView[] | null;
 }
