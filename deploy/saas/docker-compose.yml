@@ -42,6 +42,13 @@ x-api-env: &api-env
   # EmissorFiscal (ADR 0027, adendo de 27/10/2026): a API pública https://api.fiscal.bemaquiapp.com.br (padrão do appsettings), com saída
   # pela stack_stack; o aviso do Emissor chega em https://${PLATFORM_HOST}/webhooks/emissor-fiscal/{tenantKey}. Sem rede privada.
   # A chave do Emissor (sem "admin") e as credenciais do Inter entram pela tela, cifradas no banco do tenant: não são secrets do compose.
+  # Conecta (INT-01/ATD-01): o ERP guarda só o SHA-256 do client_secret do ambiente; vazio = integração desligada.
+  # O client_secret em si fica só no servidor do Conecta (/opt/secrets/conecta). Registro pela tela: dívida INT-05.
+  Integrations__Conecta__ClientSecretHash: ${CONECTA_CLIENT_SECRET_HASH:-}
+  Integrations__Conecta__RedirectUris__0: ${CONECTA_REDIRECT_URI:-https://app.conecta.bemaquiapp.com.br/integracoes/bemaqui-empresas/retorno}
+  Integrations__Conecta__StartUrl: ${CONECTA_START_URL:-https://app.conecta.bemaquiapp.com.br/integracoes/bemaqui-empresas/conectar}
+  Integrations__Conecta__WebhookUrl: ${CONECTA_WEBHOOK_URL:-https://api.atende.bemaquiapp.com.br/api/v1/erp-integration/events}
+  Integrations__Conecta__WebhookAllowedHosts__0: ${CONECTA_WEBHOOK_HOST:-api.atende.bemaquiapp.com.br}
 
 x-api-secrets: &api-secrets
   - { source: catalog-connection, target: ConnectionStrings__Catalog }
