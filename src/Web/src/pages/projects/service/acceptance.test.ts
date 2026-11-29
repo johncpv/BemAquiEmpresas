@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ProjectDetail } from '@/api/generated/model'
-import { sendStatusText } from './AcceptanceDialogs'
+import { sendStatusText } from './acceptance'
 import { acceptanceActions } from './service'
 
 const project = (over: Partial<ProjectDetail> = {}): ProjectDetail => ({
@@ -31,6 +31,6 @@ describe('termo de aceite e recusa em "Mais ações" (EXE-06)', () => {
   })
 
   it('situação do envio por extenso', () => {
-    expect(['Queued', 'Sent', 'Failed', 'Skipped'].map(sendStatusText)).toEqual(['Na fila', 'Enviado', 'Falhou', 'Não enviado'])
+    expect([0, 1, 2, 3].map(sendStatusText)).toEqual(['Na fila', 'Enviado', 'Falhou', 'Não enviado'])
   })
 })

@@ -15,20 +15,8 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Skeleton } from '@/components/ui/states'
 import { formatDate } from '@/lib/format'
 import { today as todayIso } from '../../finance/receivables/receivables'
+import { ACCEPTANCE_DICAS, NOTES_MAX, REFUSAL_MAX, sendStatusText } from './acceptance'
 import { ReopenEffect } from './StageReopenDialog'
-
-export const NOTES_MAX = 2000
-export const REFUSAL_MAX = 500
-
-export const ACCEPTANCE_DICAS = {
-  retorno: 'A etapa que precisa ser refeita. Ela volta a Em andamento, as seguintes voltam a aguardar e a entrega é desfeita. Sugerimos a última etapa de execução concluída.',
-  envio: 'O termo vai só para um contato do cliente cadastrado com e-mail, com o PDF anexo. A resposta do cliente chega no seu e-mail.',
-} as const
-
-/** Situação do envio do termo por extenso. */
-export function sendStatusText(status: string): string {
-  return status === 'Sent' ? 'Enviado' : status === 'Failed' ? 'Falhou' : status === 'Skipped' ? 'Não enviado' : 'Na fila'
-}
 
 function fieldErrors(e: ApiError) {
   const next: Record<string, string> = {}
