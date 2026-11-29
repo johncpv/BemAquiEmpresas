@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
+using BemAqui.BuildingBlocks.Identity;
 using BemAqui.BuildingBlocks.Integration;
 using BemAqui.BuildingBlocks.Observability;
 using BemAqui.BuildingBlocks.Persistence.Auditing;
@@ -256,7 +257,8 @@ public class WhatsAppConectaTests(TenancyFixture tenancy) : IClassFixture<Tenanc
         message.GetProperty("opt_in").ValueKind.Should().Be(JsonValueKind.Null, "o código de verificação é fora do opt-in");
         var audit = await DbAsync(db => db.AuditEntries.AsNoTracking().Where(a => a.Entity == WhatsAppIntegrationService.AuditEntity && a.EntityId == enqueued.Id.ToString()).ToListAsync());
         audit.Should().ContainSingle(a => a.Action == AuditActions.SensitiveRead && a.Changes.Contains("phone:"));
-        audit.Should().OnlyContain(a => !a.Changes.Contains(phone[3..]));
+        var local = phone[3..];
+        audit.Should().OnlyContain(a => !a.Changes.Contains(local));
 
         // Mesma dedup_key devolve a mesma mensagem.
         (await EnqueueAsync(phone, (await LogAsync(enqueued.Id)).DedupKey)).Id.Should().Be(enqueued.Id);
@@ -338,7 +340,8 @@ public class WhatsAppConectaTests(TenancyFixture tenancy) : IClassFixture<Tenanc
 
         var trail = await DbAsync(db => db.AuditEntries.AsNoTracking().Where(a => a.Action == AuditActions.WhatsAppOptOut).Select(a => a.Changes).ToListAsync());
         trail.Should().Contain(c => c.Contains("Pediu para sair pelo WhatsApp")).And.Contain(c => c.Contains("Pediu para voltar pelo WhatsApp"));
-        trail.Should().OnlyContain(c => !c.Contains(phone[3..]) && !c.Contains("SAIR PROMO") && !c.Contains("VOLTAR\""));
+        var digits = phone[3..];
+        trail.Should().OnlyContain(c => !c.Contains(digits) && !c.Contains("SAIR PROMO") && !c.Contains("VOLTAR\""));
 
         Code(await Json(await noScope.SendAsync(Post($"{Api}/whatsapp-opt-outs", new { to = "abc", category = "all", action = "stop", occurred_at = DateTimeOffset.UtcNow })),
             HttpStatusCode.UnprocessableEntity)).Should().Be("validation");
