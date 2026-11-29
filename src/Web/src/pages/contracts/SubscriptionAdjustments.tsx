@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import {
-  confirmSubscriptionAdjustment, dismissSubscriptionAdjustment, getListSubscriptionAdjustmentsQueryKey, resendSubscriptionAdjustmentNotice, useListSubscriptionAdjustments,
+  confirmSubscriptionAdjustment, dismissSubscriptionAdjustment, getListSubscriptionAdjustmentsQueryKey, resendSubscriptionAdjustmentNotice,
 } from '@/api/generated/bemaqui'
 import type { SubscriptionAdjustmentView } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
@@ -15,6 +15,7 @@ import { Dica } from '@/help/Dica'
 import { useHelp } from '@/help/help-context'
 import { formatDate } from '@/lib/format'
 import { useCan } from '@/pages/use-can'
+import { useContractAdjustments } from './use-contract-adjustments'
 import { ADJUSTMENT_DICAS, INDEX_LABEL, adjustmentDraftState, adjustmentMonth, initialAdjustmentDraft, isOpen, type AdjustmentDraft } from './subscription-adjustments'
 
 const STATUS: Record<string, { label: string; tone: StatusTone }> = {
@@ -22,12 +23,6 @@ const STATUS: Record<string, { label: string; tone: StatusTone }> = {
   Overdue: { label: 'Vencido', tone: 'crit' },
   Confirmed: { label: 'Confirmado', tone: 'ok' },
   Dismissed: { label: 'Dispensado', tone: 'neutral' },
-}
-
-/** Reajustes do contrato (REC-01d): uma consulta só para a seção da aba e o alerta do topo. */
-export function useContractAdjustments(contractId: string, enabled = true) {
-  const canView = useCan('subscriptions.view')
-  return useListSubscriptionAdjustments(contractId, { query: { enabled: canView && enabled } })
 }
 
 /** Alerta no topo do contrato (CA 10): reajuste que passou do aniversário sem confirmação. Nada muda de valor sozinho. */
