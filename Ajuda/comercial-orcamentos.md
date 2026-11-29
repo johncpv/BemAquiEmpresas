@@ -24,6 +24,8 @@ Montar a pré-proposta para o cliente, item a item, com o custo estimado e o pre
 - Toda exportação fica registrada na auditoria (quem, quando, quantas linhas e os filtros).
 
 ## Perguntas frequentes
+**Não achei o que procuro na lista. Preciso sair da tela?** Não. Use **+ Novo cliente** ao lado do campo Cliente, no Novo orçamento, (ou **Cadastrar …** no fim da busca): o cadastro abre num painel ao lado, com o mesmo formulário da tela de cadastro. Ao salvar, o painel fecha e o novo já fica escolhido; o que você já digitou continua aqui. O botão só aparece para quem pode cadastrar naquele módulo.
+
 **Por que não vejo o custo?** Custo e margem são sigilo comercial. Só quem tem a permissão **Ver custo e margem** no grupo vê.
 
 **Como o orçamento vira contrato?** No orçamento enviado, clique em **Aprovar e gerar contrato** (na lista ou no orçamento). Só quem tem a permissão de aprovar vê o botão. O sistema cria o contrato, o projeto e as parcelas a receber.

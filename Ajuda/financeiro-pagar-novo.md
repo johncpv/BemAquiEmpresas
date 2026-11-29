@@ -18,6 +18,8 @@ Lançar uma conta a pagar: uma nota de fornecedor, um boleto ou uma despesa avul
 - Clique em **Salvar título a pagar**, na barra presa no rodapé, logo acima do menu. Ela avisa **Alterações não salvas** enquanto houver algo para salvar.
 
 ## Perguntas frequentes
+**Não achei o que procuro na lista. Preciso sair da tela?** Não. Use **+ Novo fornecedor** ou **+ Nova condição** ao lado do campo (ou **Cadastrar …** no fim da busca): o cadastro abre num painel ao lado, com o mesmo formulário da tela de cadastro. Ao salvar, o painel fecha e o novo já fica escolhido; o que você já digitou continua aqui. O botão só aparece para quem pode cadastrar naquele módulo.
+
 **Onde ficam as retenções no parcelamento?** Na primeira parcela, que é a da nota.
 
 **O sistema avisa se o boleto não bate?** Sim. Se o valor ou o vencimento da linha digitável forem diferentes do título, aparece um aviso no título.

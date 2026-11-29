@@ -7,6 +7,8 @@ import { FormError } from '@/components/form/form'
 import { inputClass } from '@/components/form/form-utils'
 import { QuantityInput } from '@/components/form/inputs'
 import { EmptyState } from '@/components/ui/states'
+import { useQuickCreate } from '@/pages/quick-create/use-quick-create'
+import type { ItemDetail } from '@/api/generated/model'
 import { TYPE_LABELS } from '../inventory/item-labels'
 import { ItemCard } from './ItemCard'
 import { ITEM_KINDS, ITEM_SEARCH_LIMIT, itemOptionHint, kindForItemType } from './quotes'
@@ -40,6 +42,11 @@ export function ItemsTab({ quote, costs, editable, refresh }: { quote: QuoteDeta
       setTimeout(() => quantityRef.current?.focus(), 0)
     }
   }
+  // Cadastro rápido (UX-02, pendência da PRC-00): o item criado já fica escolhido, com a descrição e a unidade.
+  const quickItem = useQuickCreate('item', (o) => {
+    const i = o.raw as ItemDetail
+    pick({ id: i.id, label: `${i.code} ${i.name}`, name: i.name, unit: i.unitCode, type: i.type, hint: TYPE_LABELS[i.type] ?? i.type } as PickedItem)
+  })
   const switchMode = () => { setManual(!manual); setPicked(null); setDescription(''); setError(undefined) }
 
   const add = async () => {
@@ -78,8 +85,10 @@ export function ItemsTab({ quote, costs, editable, refresh }: { quote: QuoteDeta
           ) : (
             <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_8rem_auto] sm:items-end">
               <div className="min-w-0 space-y-1 text-xs font-medium">
-                <span aria-hidden="true">Item cadastrado</span>
-                <Combobox aria-label="Item cadastrado" queryKey={['quote-item-search']} search={searchItems} value={picked?.id ?? null} selected={picked} onChange={pick} placeholder="Busque por código, nome ou código de barras" />
+                <span className="flex items-center"><span aria-hidden="true">Item cadastrado</span><span className="ml-auto pl-2">{quickItem.button}</span></span>
+                <Combobox aria-label="Item cadastrado" queryKey={['quote-item-search']} search={searchItems} value={picked?.id ?? null} selected={picked} onChange={pick} placeholder="Busque por código, nome ou código de barras"
+                  onCreate={quickItem.onCreate} createLabel={quickItem.createLabel} />
+                {quickItem.panel}
               </div>
               <label className="space-y-1 text-xs font-medium">Descrição<input value={description} maxLength={300} onChange={(e) => setDescription(e.target.value)} className={inputClass} placeholder="Vem do item escolhido" /></label>
               <label className="space-y-1 text-xs font-medium">Quantidade{picked ? ` (${picked.unit})` : ''}<QuantityInput ref={quantityRef} value={quantity} onChange={setQuantity} /></label>

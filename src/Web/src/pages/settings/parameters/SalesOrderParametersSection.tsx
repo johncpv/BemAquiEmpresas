@@ -1,13 +1,14 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { getGetSalesOrderParametersQueryKey, updateSalesOrderParameters, useGetSalesOrderParameters } from '@/api/generated/bemaqui'
-import type { SalesOrderParametersView } from '@/api/generated/model'
+import type { PaymentMethodDetail, SalesOrderParametersView } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
 import { Field, FormGrid, FormSection } from '@/components/form/form'
 import { inputClass } from '@/components/form/form-utils'
 import { RecordHistory } from '@/components/history/RecordHistory'
 import { notifySuccess } from '@/components/ui/messages'
 import { Skeleton } from '@/components/ui/states'
+import { QuickCreate } from '@/pages/quick-create/QuickCreate'
 import { useCan } from '@/pages/use-can'
 
 const KEYS = ['discountLimitPct', 'appDiscountLimitPct', 'holdHours', 'appHoldHours', 'chargeDays', 'appChargeDays', 'appMaxLineQty', 'appMaxOrderQty', 'appUnpaidAlertCount'] as const
@@ -38,6 +39,9 @@ function Form({ params, canEdit }: { params: SalesOrderParametersView; canEdit: 
   const client = useQueryClient()
   const [values, setValues] = useState<Record<Key, string>>(() => Object.fromEntries(KEYS.map((k) => [k, String(params[k]).replace('.', ',')])) as Record<Key, string>)
   const [method, setMethod] = useState(params.bankSlipPaymentMethodId ?? '')
+  // Cadastro rápido (UX-02): a forma criada aqui entra na lista sem recarregar a seção (o resto do que foi digitado fica).
+  const [extra, setExtra] = useState<{ id: string; name: string }[]>([])
+  const bankSlipMethods = [...params.bankSlipMethods, ...extra.filter((e) => !params.bankSlipMethods.some((m) => m.id === e.id))]
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [error, setError] = useState<string>()
   const save = async () => {
@@ -64,11 +68,18 @@ function Form({ params, canEdit }: { params: SalesOrderParametersView; canEdit: 
             </Field>
           ))}
           <Field label="Forma de pagamento do boleto" size="md" error={errors.bankSlipPaymentMethodId}
-            hint={params.bankSlipMethods.length === 0 ? 'Cadastre uma forma do tipo "Boleto com Pix" em Financeiro → Formas de pagamento.' : 'Sem ela, o pedido não gera cobrança.'}>
+            action={canEdit ? <QuickCreate kind="paymentMethod" params={{ paymentMethodType: 'BankSlip' }} onCreated={(o) => {
+              const created = o.raw as PaymentMethodDetail
+              // Só a do tipo Boleto com Pix serve aqui; outra fica cadastrada, mas não é escolhida.
+              if (created.type !== 'BankSlip') return
+              setExtra((x) => [...x, { id: created.id, name: created.name }])
+              setMethod(created.id)
+            }} /> : undefined}
+            hint={bankSlipMethods.length === 0 ? 'Cadastre uma forma do tipo "Boleto com Pix" em "Nova forma" ou em Financeiro → Formas de pagamento.' : 'Sem ela, o pedido não gera cobrança.'}>
             {(p) => (
               <select {...p} value={method} onChange={(e) => setMethod(e.target.value)} className={inputClass}>
                 <option value="">Não configurada</option>
-                {params.bankSlipMethods.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                {bankSlipMethods.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
               </select>
             )}
           </Field>
