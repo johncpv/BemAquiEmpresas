@@ -21,3 +21,11 @@ A FIN-03a (D6) proibiu quem solicitou a OP de aprová-la, com duas exceções: o
 - Tenants novos afrouxam o controle por padrão; o selo (lista, detalhe, decisão, PDF, exportação), a auditoria e o aviso compensam, e a ajuda explica como voltar para Nunca.
 - `xmin` na `finance.parameters` vale também para as outras telas que gravam parâmetros do Finance: só muda algo em gravação simultânea real (409 padrão).
 - Outros módulos podem registrar padrões de tenant novo pela mesma porta, sem tocar nos tenants existentes.
+
+## Adendo de 29/11/2026 — FIN-10b (autoconfirmação da conciliação)
+
+- **Mesma codificação, outra chave:** `finance.reconciliation_self_confirm` (0 Nunca, 1 Só o Proprietário, 2 Qualquer aprovador; enum `SelfApprovalMode`) e `finance.reconciliation_self_confirm_cap` (padrão R$ 1.000,00). **Desligado em todos os tenants**, inclusive os novos: o seeder grava 0 e não há passo de provisionamento (o efeito é financeiro e o produto sugere, não decide).
+- **Troca:** a mesma porta da autoaprovação (`settings.edit`, grupo Proprietário, código do autenticador de uso único, modo visto e `xmin`, auditoria e aviso aos outros Proprietários). Mudar o modo **ou o valor máximo** pede o código; um código vale para as duas regras no mesmo PUT.
+- **Regra (`SelfConfirmRules`, pura):** `finance.approve` sempre; em "Só o Proprietário", ser do grupo. Só **vincular**: par 1×1, sugestão de confiança Alta vigente (linha não verificada pelo banco nunca é Alta), único na janela de 3 dias dos dois lados, até o valor máximo e, na saída, só com pagamento de OP, lançamento sem OP ou transferência (nunca estorno). Lançar sem OP, baixar título e baixar recebíveis de cartão a partir da linha continuam vedados a quem importou em todos os modos (defesa contra OFX editado à mão).
+- **Visibilidade e desfazer:** `bank_reconciliations.self_confirmed` e `self_confirm_mode` por par (inclusive no lote), selo "Confirmada por quem importou o extrato" na tela e no histórico, aviso aos outros Proprietários por operação; desfazer pelo fluxo da BNK-03b.
+

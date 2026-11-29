@@ -18,7 +18,7 @@ const link = 'inline-flex min-h-11 items-center px-2 text-sm font-semibold text-
 const secondary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold disabled:opacity-50'
 
 export const NOT_VERIFIED = 'Linha de um arquivo OFX importado como contingência numa conta com API: não veio do banco pela API. Nunca tem confiança Alta.'
-export const SEGREGATION = 'Quem importou um arquivo OFX não confirma a conciliação dele: outra pessoa do Financeiro (ou o Proprietário) confirma.'
+export const SEGREGATION = 'Quem importou um arquivo OFX não confirma a conciliação dele: outra pessoa do Financeiro confirma. O Proprietário pode liberar em Parâmetros só o par exato e único, até um valor máximo, e fica registrado.'
 const ENTRY_HINT = 'Tarifa, IOF, juros ou rendimento lançado direto na conta, sem ordem de pagamento. O Proprietário é avisado e o lançamento entra em "Movimentos sem OP". Numa saída, o sistema pede de novo o código da verificação em duas etapas.'
 
 /** Lado do banco num par ou numa lista: data, descrição, tipo, contraparte e o valor. */

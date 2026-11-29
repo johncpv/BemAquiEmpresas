@@ -34,7 +34,11 @@ Conferir, lado a lado, o extrato que o banco informou com o que o sistema regist
 ## Perguntas frequentes
 **O que é a confiança?** Alta: o boleto do Inter com o mesmo identificador do banco, ou o mesmo valor e a mesma data sem outra transação igual. Média: mesmo valor com até 3 dias de diferença e o CPF/CNPJ do terceiro ou o número do título ou da OP na descrição. Linha "não verificada pelo banco" (OFX de contingência) nunca tem confiança Alta.
 
-**Por que não consigo conciliar uma linha?** Quem importou um arquivo OFX não confirma a conciliação dele. Peça a outra pessoa do Financeiro (o Proprietário também pode).
+**Por que não consigo conciliar uma linha?** Quem importou um arquivo OFX não confirma a conciliação dele. Peça a outra pessoa do Financeiro. A linha mostra o motivo exato.
+
+**Sou a única pessoa da empresa. Como concilio o extrato que eu mesmo importei?** O Proprietário pode ligar, em Configurações → Parâmetros → Limites do financeiro, "Quem importou o extrato pode confirmar a conciliação dele?" (**Só o Proprietário** ou **Qualquer aprovador**), com o código do autenticador. Vem desligado. Mesmo ligado, vale só para quem aprova em Caixa e pagamentos e só para casar a linha com uma transação que já existe: o par exato e único (sugestão de confiança alta, sem outro valor igual perto da data), até o valor máximo, e, na saída, só com o pagamento de uma OP, um lançamento sem OP ou uma transferência. Lançar ou baixar **a partir da linha** continua com outra pessoa: lance pelo Financeiro e depois concilie a linha com a transação. Na tela, o Proprietário vê o atalho **Permitir que eu confirme o que importei**.
+
+**O que é o selo "Confirmada por quem importou o extrato"?** A conciliação foi confirmada pela mesma pessoa que importou o arquivo OFX, com a regra ligada. O selo aparece na lista de conciliadas e no histórico, a auditoria guarda quem, quando e a regra, e os outros Proprietários recebem um aviso. Para conferir de novo, use **Desfazer conciliação**: a linha volta a pendente para outra pessoa confirmar.
 
 **Por que pede aprovação para lançar uma tarifa?** A partir de uma linha de arquivo OFX, valor acima do teto (padrão R$ 500,00, em Configurações → Parâmetros, limites do financeiro) só com quem aprova em Caixa e pagamentos.
 

@@ -38,6 +38,8 @@ Guardar os números que o sistema usa para calcular custo e preço: o percentual
 - Abra **Histórico de alterações** para ver o valor anterior, o novo, quem mudou e quando.
 
 ## Perguntas frequentes
+**Como libero quem importou o extrato a confirmar a conciliação dele?** Em **Limites do financeiro**, a regra "Quem importou o extrato pode confirmar a conciliação dele?" vem em **Nunca** (recomendado) em todas as empresas. Só o Proprietário muda: escolha **Só o Proprietário** ou **Qualquer aprovador**, ajuste o **Valor máximo da autoconfirmação** (padrão R$ 1.000,00), clique em **Salvar limites** e confirme com o código do autenticador. Os outros Proprietários são avisados e a troca fica na auditoria. Mesmo ligada, a regra vale só para quem aprova em Caixa e pagamentos e só para o par exato e único, até o valor máximo; lançar ou baixar a partir da linha continua com outra pessoa. Para desligar, volte para **Nunca**: as conciliações já feitas mantêm o selo e podem ser desfeitas na conciliação.
+
 **Como volto a exigir outra pessoa para aprovar a ordem?** Em **Limites do financeiro**, marque **Nunca** em "Quem solicitou a ordem pode aprová-la?", clique em **Salvar limites** e confirme com o código do autenticador. As ordens já aprovadas não mudam.
 
 **Como o % de encargos entra no custo?** Custo-hora do cargo = salário × (1 + % de encargos) ÷ horas do mês.
