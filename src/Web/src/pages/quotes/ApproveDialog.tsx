@@ -77,13 +77,13 @@ export function ApproveDialog({ quote, open, onOpenChange, onApproved }: { quote
         try {
           result = await approveQuote(quote.id, { signedAt, revenueAccountId, version: quote.version, ...onboardingBody(onboarding) }, idempotency.options)
         } catch (e) {
-          setBadMilestone(e instanceof ApiError && e.code === 'milestone_trigger_not_allowed' && typeof e.data.milestoneIndex === 'number' ? e.data.milestoneIndex : null)
+          setBadMilestone(e instanceof ApiError && (e.code === 'milestone_trigger_not_allowed' || e.code === 'milestone_stage_missing') && typeof e.data.milestoneIndex === 'number' ? e.data.milestoneIndex : null)
           throw e
         }
         idempotency.renew()
         onApproved(result)
       }}
-      recovery={{ verb: 'Abrir as condições', when: (code) => code === 'milestone_trigger_not_allowed', onSelect: async () => { await navigate({ to: '/app/orcamentos/$id', params: { id: quote.id }, search: { aba: 'condicoes', ...(badMilestone !== null ? { marco: badMilestone + 1 } : {}) } } as never) } }}
+      recovery={{ verb: 'Abrir as condições', when: (code) => code === 'milestone_trigger_not_allowed' || code === 'milestone_stage_missing', onSelect: async () => { await navigate({ to: '/app/orcamentos/$id', params: { id: quote.id }, search: { aba: 'condicoes', ...(badMilestone !== null ? { marco: badMilestone + 1 } : {}) } } as never) } }}
       trigger={open === undefined ? <button type="button" className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground">Aprovar e gerar contrato</button> : undefined}>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <label className="space-y-1 text-sm font-medium"><span className="inline-flex items-center">Data de assinatura<Dica nome="Data de assinatura" texto={CONTRACT_DICAS.assinatura} /></span>

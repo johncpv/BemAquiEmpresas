@@ -13,6 +13,7 @@ import { notifySuccess } from '@/components/ui/messages'
 import { Money } from '@/components/ui/money'
 import { ErrorState, Skeleton } from '@/components/ui/states'
 import { Dica } from '@/help/Dica'
+import { ExecutionBlock } from './ExecutionBlock'
 import { milestoneColumns } from './milestone-columns'
 import { amounts, emptyMilestone, equalPercents, fromView, type MilestoneDraft, remaining, STAGE_DICA, toInput } from './milestones'
 
@@ -60,6 +61,8 @@ function ConditionsForm({ quote, conditions, editable, refresh }: { quote: Quote
           {(p) => <DateInput {...p} value={valid} onChange={setValid} />}
         </Field>
       </FormGrid>
+      {/* EXE-05b: "Como será executado" acima dos marcos. */}
+      <ExecutionBlock quote={quote} editable={editable} currentRows={rows} onFillMilestones={(list) => setRows(list.map(fromView))} refresh={refresh} />
       {rows.length === 0 ? <p className="text-sm text-muted-foreground">Defina como o cliente vai pagar.</p> : null}
       <RowsEditor noun="marco" rows={rows} onChange={setRows} newRow={emptyMilestone} duplicate disabled={!editable} columns={milestoneColumns(values, quote.executionKind, conditions.stages)}
         summary={<span>Soma {sum.toLocaleString('pt-BR', { maximumFractionDigits: 4 })}% · <Money value={values.reduce((a, b) => a + b, 0)} />{missing ? <b className="ml-2 text-warn-ink">{missing}</b> : null}</span>} />
