@@ -62,7 +62,11 @@ public partial class QuoteTests
             (await WithDbAsync(db => db.TermsTemplates.CountAsync())).Should().Be(2);
 
             // CA 3: excluir é lógico.
-            var deleted = await owner.DeleteAsync($"{TermsBase}/{second.Headers.Location!.ToString().Split('/')[^1]}?version={Version(await JsonAsync(second))}");
+            // O padrão saiu do segundo (a versão mudou): exclui com a versão de agora.
+            var secondId = second.Headers.Location!.ToString().Split('/')[^1];
+            var secondNow = await JsonAsync(await owner.GetAsync($"{TermsBase}/{secondId}"));
+            secondNow.GetProperty("isDefault").GetBoolean().Should().BeFalse();
+            var deleted = await owner.DeleteAsync($"{TermsBase}/{secondId}?version={Version(secondNow)}");
             deleted.StatusCode.Should().Be(HttpStatusCode.NoContent, await deleted.Content.ReadAsStringAsync());
             (await JsonAsync(await owner.GetAsync(TermsBase))).GetArrayLength().Should().Be(1);
         }
