@@ -7,8 +7,8 @@ public sealed record AllowedFileType(string Name, string ContentType, string[] E
 
 /// <summary>
 /// Allowlist de anexos (ADR 0009): pdf, png, jpg, webp, xml, xlsx, docx, csv, dwg, dxf, zip, até 25 MB.
-/// Extensão e conteúdo (magic bytes) precisam concordar; HTML e executáveis nunca entram, e SVG só nos donos de logo,
-/// limpo (<see cref="Svg"/>).
+/// Extensão e conteúdo (magic bytes) precisam concordar; SVG, HTML e executáveis nunca entram. O SVG é recusado com mensagem própria
+/// (<see cref="SvgRefusedMessage"/>): a tela de imagem converte o SVG em PNG ou WebP antes de enviar (UX-01, revisão de segurança de 29/11/2026).
 /// </summary>
 public static class AttachmentPolicy
 {
@@ -36,11 +36,29 @@ public static class AttachmentPolicy
     /// </summary>
     public static readonly AllowedFileType Ofx = new("OFX", "application/x-ofx", [".ofx"], IsOfx);
 
+    public const string SvgRefusedMessage = "Envie a imagem em PNG, JPG ou WebP. O sistema converte o SVG automaticamente quando você usa a tela.";
+
     /// <summary>
-    /// SVG (ADR 0009 adendo de 29/11/2026, UX-01 CA 9): fora da lista geral; só os donos de logo o declaram em
-    /// <see cref="AttachmentOwnerRules.ExtraTypes"/>, e o conteúdo é limpo pelo <see cref="SvgSanitizer"/> antes do hash, do storage e do antivírus.
+    /// SVG pelo nome (<c>.svg</c>, <c>.svgz</c>) ou pelo conteúdo (texto que abre com marcação e tem <c>&lt;svg</c>, sem ser página HTML): nunca
+    /// aceito, em dono nenhum (revisão de segurança da UX-01: SVG com <c>&lt;use&gt;</c> encadeado derruba o renderizador do PDF).
     /// </summary>
-    public static readonly AllowedFileType Svg = new("SVG", "image/svg+xml", [".svg"], SvgSanitizer.LooksLikeSvg);
+    public static bool LooksLikeSvg(string fileName, ReadOnlySpan<byte> head)
+    {
+        var extension = Path.GetExtension(fileName);
+        if (string.Equals(extension, ".svg", StringComparison.OrdinalIgnoreCase) || string.Equals(extension, ".svgz", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (!IsText(head))
+        {
+            return false;
+        }
+
+        var text = TrimText(head).ToLowerInvariant();
+        return text.StartsWith('<') && text.Contains("<svg", StringComparison.Ordinal)
+            && !text.Contains("<html", StringComparison.Ordinal) && !text.Contains("<!doctype html", StringComparison.Ordinal);
+    }
 
     /// <summary>Tipo aceito para o nome e o início do conteúdo, ou null se recusado.</summary>
     public static AllowedFileType? Match(string fileName, ReadOnlySpan<byte> head) => Match(fileName, head, null);

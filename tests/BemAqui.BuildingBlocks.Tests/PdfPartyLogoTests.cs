@@ -1,7 +1,6 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
-using BemAqui.BuildingBlocks.Attachments;
 using BemAqui.BuildingBlocks.Pdf;
 using FluentAssertions;
 using QuestPDF.Fluent;
@@ -10,7 +9,7 @@ using UglyToad.PdfPig;
 
 namespace BemAqui.BuildingBlocks.Tests;
 
-/// <summary>UX-01 CA 11 e CAD-07 CA 6 e 9: logo SVG desenhado como vetor, logo do terceiro ao lado do da empresa e, sem ele, o cabeçalho de sempre.</summary>
+/// <summary>UX-01 CA 11 (revisão de segurança: SVG nunca vai ao PDF) e CAD-07 CA 6 e 9: logo do terceiro ao lado do da empresa e, sem ele, o cabeçalho de sempre.</summary>
 public class PdfPartyLogoTests
 {
     /// <summary>PNG de verdade (RGBA sólido), para o QuestPDF decodificar.</summary>
@@ -107,14 +106,62 @@ public class PdfPartyLogoTests
         (await RenderAsync(Frame(null, Png(30, 30)))).Images.Should().Be(1, "sem logo da empresa, o nome dela e o logo do terceiro");
     }
 
-    [Fact]
-    public async Task Logo_svg_limpo_e_desenhado_como_vetor()
+    /// <summary>
+    /// PoC da revisão de segurança (C1): 105 KB, ~4.400 elementos, 400 níveis de &lt;use&gt; com 10 cópias cada. No renderizador do PDF, derrubava o
+    /// processo com erro nativo; agora é recusado no envio e nunca vai ao QuestPDF.
+    /// </summary>
+    internal static byte[] UseBombSvg()
     {
-        var svg = SvgSanitizer.Sanitize(Encoding.UTF8.GetBytes("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 40\"><rect width=\"100\" height=\"40\" fill=\"#2148c0\"/></svg>")).Content!;
-        PdfLogo.IsSvg(svg).Should().BeTrue();
-        PdfLogo.IsSvg(Png(2, 2)).Should().BeFalse();
-        var (images, text) = await RenderAsync(Frame(svg, svg));
-        images.Should().Be(0, "vetor, não imagem");
-        text.Should().Contain("Orçamento");
+        var svg = new StringBuilder("<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"0 0 10 10\"><defs><g id=\"l0\"><rect width=\"1\" height=\"1\"/></g>");
+        for (var level = 1; level <= 400; level++)
+        {
+            svg.Append("<g id=\"l").Append(level).Append("\">");
+            for (var copy = 0; copy < 10; copy++)
+            {
+                svg.Append("<use xlink:href=\"#l").Append(level - 1).Append("\"/>");
+            }
+
+            svg.Append("</g>");
+        }
+
+        return Encoding.UTF8.GetBytes(svg.Append("</defs><use xlink:href=\"#l400\"/></svg>").ToString());
+    }
+
+    [Fact]
+    public async Task Logo_svg_gravado_sai_sem_logo_e_sem_travar()
+    {
+        var bomb = UseBombSvg();
+        PdfLogo.IsRaster(bomb).Should().BeFalse();
+        PdfLogo.IsRaster(Png(2, 2)).Should().BeTrue();
+        var (images, text) = await RenderAsync(Frame(bomb, bomb)).WaitAsync(TimeSpan.FromSeconds(30));
+        images.Should().Be(0, "SVG nunca vai ao renderizador: o cabeçalho sai sem os logos");
+        text.Should().Contain("Orçamento").And.Contain("Corpo");
+    }
+
+    [Fact]
+    public void Logo_fora_do_raster_e_descartado_com_aviso_sem_dado_do_arquivo()
+    {
+        var logger = new ListLogger();
+        PdfLogo.Drawable(UseBombSvg(), logger, "terceiro").Should().BeNull();
+        logger.Lines.Should().ContainSingle().Which.Should().Contain("terceiro").And.NotContain("svg").And.NotContain("<");
+        var png = Png(4, 4);
+        PdfLogo.Drawable(png, logger, "empresa").Should().BeSameAs(png);
+        PdfLogo.Drawable(null, logger, "empresa").Should().BeNull();
+        logger.Lines.Should().HaveCount(1, "raster e ausência não geram aviso");
+    }
+
+    private sealed class ListLogger : Microsoft.Extensions.Logging.ILogger
+    {
+        public List<string> Lines { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            ArgumentNullException.ThrowIfNull(formatter);
+            Lines.Add(logLevel + " " + formatter(state, exception));
+        }
     }
 }

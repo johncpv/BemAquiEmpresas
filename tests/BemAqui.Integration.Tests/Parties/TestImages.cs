@@ -65,4 +65,25 @@ internal static class TestImages
 
         return ~crc;
     }
+
+    /// <summary>
+    /// PoC da revisão de segurança da UX-01 (C1): SVG de ~105 KB com 400 níveis de &lt;use&gt; e 10 cópias por nível (~4.400 elementos). Passava no
+    /// limpador e derrubava o processo no renderizador do PDF; agora o servidor recusa qualquer SVG.
+    /// </summary>
+    public static byte[] UseBombSvg()
+    {
+        var svg = new StringBuilder("<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"0 0 10 10\"><defs><g id=\"l0\"><rect width=\"1\" height=\"1\"/></g>");
+        for (var level = 1; level <= 400; level++)
+        {
+            svg.Append("<g id=\"l").Append(level).Append("\">");
+            for (var copy = 0; copy < 10; copy++)
+            {
+                svg.Append("<use xlink:href=\"#l").Append(level - 1).Append("\"/>");
+            }
+
+            svg.Append("</g>");
+        }
+
+        return Encoding.UTF8.GetBytes(svg.Append("</defs><use xlink:href=\"#l400\"/></svg>").ToString());
+    }
 }

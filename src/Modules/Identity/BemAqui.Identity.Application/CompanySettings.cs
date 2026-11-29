@@ -21,8 +21,8 @@ public sealed partial class CompanySettings(IIdentityDb db, BemAquiDbContext sha
     public const int LogoMaxSide = AttachmentImageLimits.LogoMaxSide;
     public const long LogoMaxPixels = AttachmentImageLimits.LogoMaxPixels;
 
-    /// <summary>UX-01: SVG entra limpo (<c>AttachmentPolicy.Svg</c> no <c>ExtraTypes</c> do dono).</summary>
-    public static readonly string[] LogoTypes = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"];
+    /// <summary>UX-01 (revisão de segurança): SVG não é aceito no servidor; a tela converte em PNG ou WebP antes de enviar.</summary>
+    public static readonly string[] LogoTypes = ["image/png", "image/jpeg", "image/webp"];
 
     [GeneratedRegex(@"^(ISENTO|\d{2,14})$", RegexOptions.IgnoreCase)]
     private static partial Regex StateRegistrationPattern();
@@ -82,7 +82,7 @@ public sealed partial class CompanySettings(IIdentityDb db, BemAquiDbContext sha
         return await GetAsync(cancellationToken);
     }
 
-    /// <summary>"Trocar logo" (CA 5 e 6): as regras do dono <c>TenantLogo</c> recusam o que não é PNG, JPG, WebP ou SVG limpo (UX-01) de até 1 MB e 1024 px.</summary>
+    /// <summary>"Trocar logo" (CA 5 e 6): as regras do dono <c>TenantLogo</c> recusam o que não é PNG, JPG ou WebP de até 1 MB e 1024 px (SVG nunca: a tela converte).</summary>
     public async Task<Result<CompanyLogo>> UploadLogoAsync(string fileName, Stream content, CancellationToken cancellationToken = default)
     {
         var profile = await ProfileAsync(cancellationToken);

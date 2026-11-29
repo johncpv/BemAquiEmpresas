@@ -23,6 +23,8 @@ public static class PurchasingInfrastructure
     public static IServiceCollection AddPurchasingInfrastructure(this IServiceCollection services)
     {
         services.TryAddSingleton(TimeProvider.System);
+        // CAD-07 (revisão de segurança B3): o Parties só apaga o logo trocado que nenhum pedido aprovado congelou.
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IPartyLogoReferences, PurchasingPartyLogoReferences>());
         // LGPD-01a: pedidos do fornecedor PF e envios por e-mail ao titular.
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Privacy.IPersonalDataProvider, PurchasingPersonalDataProvider>());
         services.TryAddScoped<PurchasingParametersService>();

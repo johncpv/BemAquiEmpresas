@@ -23,8 +23,8 @@ public static class PartiesInfrastructure
         // CAD-07: logo do terceiro (dono PartyLogo, regras da UX-01) e o contrato para os PDFs de outros módulos.
         services.TryAddScoped<PartyLogoService>();
         services.TryAddScoped<IPartyLogos>(sp => sp.GetRequiredService<PartyLogoService>());
-        services.AddAttachmentOwner(PartyLogoService.Owner, new AttachmentOwnerRules("parties", ["image/png", "image/jpeg", "image/webp", "image/svg+xml"],
-            AttachmentImageLimits.LogoMaxSize, AttachmentImageLimits.LogoMaxSide, PartyExists, CheckedOnly: true, StripImageMetadata: true, ExtraTypes: [AttachmentPolicy.Svg],
+        services.AddAttachmentOwner(PartyLogoService.Owner, new AttachmentOwnerRules("parties", ["image/png", "image/jpeg", "image/webp"],
+            AttachmentImageLimits.LogoMaxSize, AttachmentImageLimits.LogoMaxSide, PartyExists, CheckedOnly: true, StripImageMetadata: true,
             MaxImagePixels: AttachmentImageLimits.LogoMaxPixels));
         services.TryAddScoped<IPartyImport, PartyImport>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Tenancy.IProfileSeedPackage, PartiesRetailSeedPackage>()); // PERF-04

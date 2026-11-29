@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
@@ -13,35 +14,43 @@ public sealed record PdfCompany(string Name, string LegalName, string? Document,
 /// </summary>
 public sealed record PdfFrame(PdfCompany Company, string IssuedBy, DateTimeOffset IssuedAt, byte[]? PartyLogo = null);
 
-/// <summary>Logo no PDF (UX-01 CA 11): raster (PNG, JPEG, WebP) como imagem; SVG (já limpo no envio) como vetor.</summary>
-public static class PdfLogo
+/// <summary>
+/// Logo no PDF (UX-01 CA 11; revisão de segurança de 29/11/2026): só raster (PNG, JPEG, WebP, conferido pelos primeiros bytes) é desenhado. SVG ou
+/// qualquer outro conteúdo nunca vai ao renderizador (o SVG com &lt;use&gt; encadeado derruba o processo com erro nativo): o PDF sai sem o logo.
+/// </summary>
+public static partial class PdfLogo
 {
-    public static bool IsSvg(byte[] content)
+    /// <summary>PNG, JPEG ou WebP pelos primeiros bytes.</summary>
+    public static bool IsRaster(byte[]? content) =>
+        content is { Length: >= 12 } c
+        && (c.AsSpan().StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+            || c.AsSpan().StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF])
+            || (c.AsSpan().StartsWith("RIFF"u8) && c.AsSpan(8, 4).SequenceEqual("WEBP"u8)));
+
+    /// <summary>
+    /// O logo, quando pode ir ao PDF; senão null com um aviso no log (só a origem, sem dado do arquivo). Usado por quem carrega o logo do storage
+    /// (<see cref="PdfFrameFactory"/> e o logo do terceiro).
+    /// </summary>
+    public static byte[]? Drawable(byte[]? content, ILogger logger, string source)
     {
-        ArgumentNullException.ThrowIfNull(content);
-        var i = 0;
-        if (content.Length >= 3 && content[0] == 0xEF && content[1] == 0xBB && content[2] == 0xBF)
+        ArgumentNullException.ThrowIfNull(logger);
+        if (content is not { Length: > 0 } || IsRaster(content))
         {
-            i = 3;
+            return content is { Length: > 0 } ? content : null;
         }
 
-        while (i < content.Length && char.IsWhiteSpace((char)content[i]))
-        {
-            i++;
-        }
-
-        return i < content.Length && content[i] == (byte)'<';
+        LogNotDrawable(logger, source);
+        return null;
     }
 
-    /// <summary>Desenha o logo no quadro, ajustado à área sem distorcer.</summary>
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Logo fora do formato aceito no PDF ({Source}): o documento sai sem ele.")]
+    private static partial void LogNotDrawable(ILogger logger, string source);
+
+    /// <summary>Desenha o logo raster no quadro, ajustado à área sem distorcer; outro conteúdo deixa o quadro vazio.</summary>
     public static void Render(IContainer container, byte[] content)
     {
         ArgumentNullException.ThrowIfNull(container);
-        if (IsSvg(content))
-        {
-            container.Svg(System.Text.Encoding.UTF8.GetString(content)).FitArea();
-        }
-        else
+        if (IsRaster(content))
         {
             container.Image(content).FitArea();
         }

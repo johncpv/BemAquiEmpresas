@@ -68,7 +68,7 @@ public static class IdentityInfrastructure
         services.AddAuditableEntity<BemAqui.BuildingBlocks.Persistence.Numbering.NumberFormatOverride>("settings");
         services.AddAttachmentOwner(CompanyProfile.LogoOwnerType, new AttachmentOwnerRules("settings", CompanySettings.LogoTypes, CompanySettings.LogoMaxSize, CompanySettings.LogoMaxSide,
             async (sp, id, ct) => await sp.GetRequiredService<IIdentityDb>().CompanyProfiles.AnyAsync(p => p.Id == id, ct),
-            ExtraTypes: [AttachmentPolicy.Svg], MaxImagePixels: CompanySettings.LogoMaxPixels));
+            MaxImagePixels: CompanySettings.LogoMaxPixels));
         services.AddAuditableEntity<AiSettings>("settings");
         services.TryAddScoped<BemAqui.Platform.Contracts.ITenantOwnerOnboarding, IdentityOwnerOnboarding>();
         // Chão de fábrica (PRD-03b, ADR 0026): aparelho registrado, PIN e sessão por PIN conferida a cada request.

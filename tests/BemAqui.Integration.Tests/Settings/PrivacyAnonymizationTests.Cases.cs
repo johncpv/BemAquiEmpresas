@@ -88,13 +88,20 @@ public partial class PrivacyAnonymizationTests
         var street = $"Rua Canario {tag}";
         var notes = $"Observacao canario {tag}";
         var cpf = NewCpf();
-        var (partyId, receivableId, itemId) = await InTenantAsync(async sp =>
+        var (partyId, receivableId, itemId, logoId) = await InTenantAsync(async sp =>
         {
             var parties = sp.GetRequiredService<IPartiesDb>();
             var party = new Party { Kind = PartyKind.PF, LegalName = name, Document = cpf, Email = email, Phone = phone, Notes = notes, CreatedAt = DateTimeOffset.UtcNow };
             party.Addresses.Add(new PartyAddress { PartyId = party.Id, Kind = AddressKind.Billing, ZipCode = "01001000", Street = street, Number = "10", District = "Centro", City = "São Paulo", State = "SP", IsDefault = true });
             parties.Parties.Add(party);
             await parties.SaveChangesAsync();
+
+            // CAD-07 (revisão de segurança M1): logo limpo do terceiro, que um documento aprovado poderia ter congelado.
+            var logo = await sp.GetRequiredService<AttachmentService>().StoreGeneratedAsync(PartyLogoService.Owner, party.Id, "logo.png", "image/png", Parties.TestImages.Png(20, 10));
+            logo.ScanStatus = ScanStatus.Clean;
+            party.LogoAttachmentId = logo.Id;
+            await parties.SaveChangesAsync();
+            (await sp.GetRequiredService<IPartyLogos>().ContentAsync(party.Id, logo.Id)).Should().NotBeNull("antes, o logo sai no PDF");
 
             // Título de 2019: o exercício + 5 anos já passou, então nome e CPF também saem (CA 3); o título fica (CA 6).
             var finance = sp.GetRequiredService<IFinanceDb>();
@@ -122,7 +129,7 @@ public partial class PrivacyAnonymizationTests
             var shared = sp.GetRequiredService<BemAquiDbContext>();
             shared.EmailLogs.Add(new EmailLog { To = email, Template = "quote", Subject = "Seu orçamento", Model = $"{{\"nome\":\"{name}\"}}", Cc = "copia.outra@exemplo.com", Status = EmailStatus.Sent, CreatedAt = DateTimeOffset.UtcNow });
             await shared.SaveChangesAsync();
-            return (party.Id, receivable.Id, item.Id);
+            return (party.Id, receivable.Id, item.Id, logo.Id);
         });
 
         var request = await RequestAsync(owner.Client, "Party", partyId, kind: "Deletion");
@@ -138,6 +145,7 @@ public partial class PrivacyAnonymizationTests
         Items(preview, "parties").Should().Contain(i => i.Action == "Anonymize" && i.Label.StartsWith("Nome e CPF", StringComparison.Ordinal));
         Items(preview, "finance").Should().Contain(i => i.Action == "Keep" && i.Label.StartsWith("Títulos a receber", StringComparison.Ordinal) && i.Count == 1);
         Items(preview, "shared").Should().Contain(i => i.Action == "Anonymize" && i.Count == 1);
+        Items(preview, "parties").Should().Contain(i => i.Action == "Anonymize" && i.Label.StartsWith("Logos do terceiro", StringComparison.Ordinal) && i.Count == 1);
         (await DbAsync(db => db.Parties.IgnoreQueryFilters().SingleAsync(p => p.Id == partyId))).LegalName.Should().Be(name, "a prévia não grava nada");
 
         // CA 8 e 11: só o Proprietário; o nome digitado e o 2FA de novo antes de qualquer gravação.
@@ -175,6 +183,13 @@ public partial class PrivacyAnonymizationTests
         receivable.Amount.Should().Be(1_234.56m);
         receivable.IssueDate.Should().Be(new DateOnly(2019, 3, 10));
         receivable.PartyId.Should().Be(partyId);
+        // M1: o arquivo do logo é apagado; a rota do logo dá 404 e o documento congelado sai sem ele (IPartyLogos devolve null).
+        var logoRow = await DbAsync(db => db.Attachments.SingleAsync(a => a.Id == logoId));
+        logoRow.ContentRemovedAt.Should().NotBeNull();
+        File.Exists(Path.Combine(_storage, logoRow.StoragePath)).Should().BeFalse();
+        party.LogoAttachmentId.Should().BeNull();
+        (await owner.Client.GetAsync($"/api/v1/parties/{partyId}/logo/{logoId}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await InTenantAsync(sp => sp.GetRequiredService<IPartyLogos>().ContentAsync(partyId, logoId))).Should().BeNull();
         var detail = await JsonAsync(await owner.Client.GetAsync($"/api/v1/parties/{partyId}"));
         detail.GetProperty("anonymizationRequest").GetString().Should().Be(request.GetProperty("number").GetString());
         var edit = await owner.Client.SendAsync(Post($"/api/v1/parties/{partyId}/reactivate", null));

@@ -17,8 +17,8 @@ Como **vendedor ou comprador**, quero **que o orçamento, o contrato e o pedido 
 **Cadastro**
 1. **Dado** `parties.edit`, **quando** abro a aba Dados do terceiro, **então** vejo o quadro "Logo" com o componente da UX-01 (ajuste automático e prévia) e posso enviar, trocar ou remover o logo ("Remover logo", com confirmação "Logo removido"). Sem `parties.edit`, só vejo o logo.
 2. **Dado** um logo limpo pelo antivírus, **quando** abro a ficha ou a lista de terceiros, **então** ele aparece ao lado do nome (miniatura na lista); sem logo, a lista mostra só o nome, como hoje.
-3. **[Segurança]** **Dado** o dono `PartyLogo`, **quando** registrado, **então** declara módulo `parties` (ler `parties.view`, gravar `parties.edit`), PNG/JPG/WebP/SVG, 1 MB, 1024 px, 1.048.576 px, conferência de que o terceiro existe e não está excluído, e só aceita envio pela rota do terceiro (as rotas genéricas de anexos recusam). O download do logo é pela rota do terceiro (`GET /parties/{id}/logo/{logoId}`): logo de outro terceiro responde 404 (IDOR) e o arquivo sai com `nosniff` e CSP `sandbox`.
-4. **[LGPD]** Cadastro anonimizado não aceita logo (409 `party_anonymized`) e a anonimização remove o logo do terceiro.
+3. **[Segurança]** **Dado** o dono `PartyLogo`, **quando** registrado, **então** declara módulo `parties` (ler `parties.view`, gravar `parties.edit`), PNG/JPG/WebP (SVG não: o navegador converte; revisão de segurança), 1 MB, 1024 px, 1.048.576 px, conferência de que o terceiro existe e não está excluído, e só aceita envio pela rota do terceiro (as rotas genéricas de anexos recusam). O download do logo é pela rota do terceiro (`GET /parties/{id}/logo/{logoId}`): logo de outro terceiro responde 404 (IDOR) e o arquivo sai com `nosniff` e CSP `sandbox`.
+4. **[LGPD]** Cadastro anonimizado não aceita logo (409 `party_anonymized`); a anonimização remove o logo do terceiro e apaga o conteúdo de todos os logos dele; o download do logo de terceiro anonimizado responde 404 e o documento congelado sai sem o logo. *(M1 da revisão de segurança.)*
 5. **Auditoria:** trocar ou remover o logo fica no histórico do terceiro (`Party.LogoAttachmentId`).
 
 **Documentos**
@@ -58,7 +58,8 @@ Como **vendedor ou comprador**, quero **que o orçamento, o contrato e o pedido 
 - Congelar = gravar o **id do anexo** na aprovação. O anexo é imutável (trocar o logo cria outro anexo), então o PDF do aprovado sempre lê o mesmo arquivo. Documento aprovado antes desta story tem `PartyLogoId` nulo e sai sem logo do terceiro, como hoje.
 - Regra por documento: orçamento `Approved` → congelado; contrato → sempre congelado (nasce na aprovação); aditivo com `ApprovedAt` → congelado; pedido de compra com `ApprovedAt` → congelado (o id é gravado só na primeira aprovação); pedido de cotação → sempre o atual (não tem aprovação).
 - O Commercial e o Purchasing não leem `shared.attachments`: pedem o conteúdo ao `IPartyLogos`, que confere dono, terceiro e varredura.
-- Removido o logo, o terceiro fica sem logo; o anexo antigo continua (o congelado de documentos aprovados segue valendo).
+- Removido ou trocado o logo, o terceiro fica sem ele; o arquivo antigo só fica se algum documento aprovado o congelou (`IPartyLogoReferences`, respondido pelo Commercial e pelo Purchasing); senão é apagado do storage (revisão de segurança B3).
+- Anonimização (LGPD): o conteúdo de todos os logos do terceiro é apagado (`RemoveContentAsync`, como o HR), a rota do logo responde 404 e o documento congelado sai sem ele (revisão de segurança M1).
 
 ## Fora do escopo
 - Logo no pedido de venda, nas OS e no termo de aceite (o backlog lista só orçamento, contrato, aditivo, pedido de compra e cotação).
@@ -74,3 +75,4 @@ Como **vendedor ou comprador**, quero **que o orçamento, o contrato e o pedido 
 | 29/11/2026 | Claude (decisão sem o PO, opção mais segura) | (1) Pedido de cotação não tem aprovação: usa sempre o logo atual. (2) Pedido de compra congela na **primeira** aprovação (a reaprovação por correção de preço mantém o logo). (3) Documento aprovado antes da story fica sem logo do terceiro (não "descongela" para o atual). (4) A anonimização remove o vínculo do logo (o anexo é dado do titular). |
 | 29/11/2026 | Claude (dev) | Implementada. |
 | 29/11/2026 | Claude (dev) | Verificação: .NET 58/58 (SvgSanitizer, PdfPartyLogo, PdfFrame, AttachmentPolicy, QuoteTests.Logo_do_cliente, PurchaseOrderPartyLogo, CompanySettings.Logo*, AssetTests.Foto_sai) e 11/11 (OpenApiDocument, EndpointAuthorization); Vitest 167/167 nas pastas tocadas; lint, tsc -b e build ok. Sem E2E (por feature). |
+| 29/11/2026 | Claude (dev) | Revisão de segurança: SVG removido do servidor (ver UX-01; o `PartyLogo` aceita só PNG, JPG e WebP). (M1) Anonimização apaga o conteúdo dos logos do terceiro e o download responde 404 para o terceiro anonimizado; o documento congelado sai sem o logo. (B3) Logo removido ou trocado que nenhum documento aprovado congelou tem o arquivo apagado (`IPartyLogoReferences` no Commercial e no Purchasing). |

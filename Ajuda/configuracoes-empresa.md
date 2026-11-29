@@ -23,7 +23,7 @@ Guardar os dados da sua empresa que saem nos documentos (orçamentos, contratos,
 
 **Enviei um logo e ele não apareceu.** Ele aparece depois que o antivírus libera o arquivo, o que costuma levar poucos minutos. Enquanto isso, o logo anterior continua valendo.
 
-**Posso enviar SVG?** Pode. Na tela, o sistema converte o SVG em imagem antes da prévia. Um SVG com script, link externo ou imagem embutida é recusado por segurança; exporte o logo de novo sem esses elementos ou envie em PNG.
+**Posso enviar SVG?** Pode, pela tela: o sistema converte o SVG em imagem (PNG ou WebP) antes da prévia, e é essa imagem que fica gravada e sai nos documentos. Por segurança, o sistema não guarda o SVG em si; quem envia direto pela API precisa mandar PNG, JPG ou WebP.
 
 **Minha imagem é muito grande. Preciso reduzir antes?** Não. O sistema nunca recusa a imagem por tamanho: ele reduz e comprime até caber.
 

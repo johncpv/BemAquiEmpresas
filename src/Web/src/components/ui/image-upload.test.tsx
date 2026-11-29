@@ -53,7 +53,7 @@ describe('ImageUpload (UX-01)', () => {
 
   it('cancelar fecha sem enviar; erro do servidor fica na prévia', async () => {
     fitImage.mockResolvedValue(fitted())
-    const onUpload = vi.fn().mockRejectedValue(new ApiError(422, { title: 'O SVG tem script, link externo ou imagem embutida e não foi aceito.' }))
+    const onUpload = vi.fn().mockRejectedValue(new ApiError(422, { title: 'A imagem passa de 1 megapixels e não foi aceita. Reduza a imagem e envie de novo.' }))
     render(<ImageUpload preset="logo" noun="logo" currentAlt="Logo" canEdit onUpload={onUpload} />)
     choose()
     fireEvent.click(await screen.findByText('Cancelar'))
@@ -61,7 +61,7 @@ describe('ImageUpload (UX-01)', () => {
     expect(onUpload).not.toHaveBeenCalled()
     choose()
     fireEvent.click(await screen.findByText('Salvar logo'))
-    expect((await screen.findByRole('alert')).textContent).toContain('não foi aceito')
+    expect((await screen.findByRole('alert')).textContent).toContain('não foi aceita')
     expect(screen.getByText('Prévia do logo')).toBeTruthy()
   })
 

@@ -12,7 +12,7 @@ using UglyToad.PdfPig;
 namespace BemAqui.Integration.Tests.Commercial;
 
 /// <summary>
-/// CAD-07 (com as regras da UX-01): logo do cliente pela rota do terceiro (IDOR, rota genérica fechada, SVG ativo e imagem grande recusados), na
+/// CAD-07 (com as regras da UX-01): logo do cliente pela rota do terceiro (IDOR, rota genérica fechada, SVG e imagem grande recusados), na
 /// ficha e na lista, no PDF do orçamento e do contrato, congelado na aprovação; sem logo, o PDF sai como antes.
 /// </summary>
 public partial class QuoteTests
@@ -57,9 +57,14 @@ public partial class QuoteTests
         var baseline = await PdfImagesAsync(owner, pdfUrl);
         baseline.Should().NotContain((60, 30));
 
-        // CA 3 e UX-01 CA 8/9: SVG com script, imagem acima do limite e tipo trocado são recusados.
-        var svg = Encoding.UTF8.GetBytes("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 10 10\"><script>alert(1)</script></svg>");
-        (await owner.PostAsync($"/api/v1/parties/{customer}/logo", LogoFile(svg, "logo.svg"))).StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        // CA 3 e UX-01 CA 8 (revisão de segurança C1): SVG nunca (nem o PoC de <use> encadeado), imagem acima do limite e tipo trocado são recusados.
+        foreach (var svg in new[] { Encoding.UTF8.GetBytes("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 10 10\"><rect width=\"1\" height=\"1\"/></svg>"), TestImages.UseBombSvg() })
+        {
+            var refused = await owner.PostAsync($"/api/v1/parties/{customer}/logo", LogoFile(svg, "logo.svg"));
+            refused.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+            (await refused.Content.ReadAsStringAsync()).Should().Contain("O sistema converte o SVG automaticamente quando você usa a tela.");
+        }
+
         (await owner.PostAsync($"/api/v1/parties/{customer}/logo", LogoFile(TestImages.Png(1500, 10), "logo.png"))).StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
         (await owner.PostAsync($"/api/v1/parties/{customer}/logo", LogoFile(TestImages.Png(10, 10), "logo.pdf"))).StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
 
@@ -98,7 +103,14 @@ public partial class QuoteTests
         var cleared = await JsonAsync(await owner.GetAsync($"/api/v1/parties/{customer}"));
         (!cleared.TryGetProperty("logo", out var logo) || logo.ValueKind == JsonValueKind.Null).Should().BeTrue("sem logo no cadastro");
         (await PdfImagesAsync(owner, pdfUrl)).Should().Contain((60, 30));
-        var audit = await WithDbAsync(db => db.AuditEntries.AsNoTracking().Where(a => a.Entity == "Party" && a.EntityId == customer.ToString()).Select(a => a.Changes).ToListAsync());
+
+        // Revisão de segurança B3: o logo trocado que o aprovado congelou fica; o removido que nenhum aprovado congelou tem o arquivo apagado.
+        (await WithDbAsync(db => db.Attachments.Where(a => a.Id == first).Select(a => a.ContentRemovedAt).SingleAsync())).Should().BeNull();
+        (await WithDbAsync(db => db.Attachments.Where(a => a.Id == second).Select(a => a.ContentRemovedAt).SingleAsync())).Should().NotBeNull();
+        var third = await CleanLogoAsync(owner, customer, TestImages.Png(20, 20));
+        await CleanLogoAsync(owner, customer, TestImages.Png(21, 21));
+        (await WithDbAsync(db => db.Attachments.Where(a => a.Id == third).Select(a => a.ContentRemovedAt).SingleAsync())).Should().NotBeNull("trocado sem documento aprovado");
+        var audit =await WithDbAsync(db => db.AuditEntries.AsNoTracking().Where(a => a.Entity == "Party" && a.EntityId == customer.ToString()).Select(a => a.Changes).ToListAsync());
         audit.Count(c => c.Contains("LogoAttachmentId", StringComparison.OrdinalIgnoreCase)).Should().BeGreaterThanOrEqualTo(3, "CA 5: envio, troca e remoção no histórico");
         second.Should().NotBe(first);
     }
