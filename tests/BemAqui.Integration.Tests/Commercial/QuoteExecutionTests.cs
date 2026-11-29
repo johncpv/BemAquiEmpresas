@@ -61,10 +61,10 @@ public class QuoteExecutionTests(TenancyFixture tenancy) : IClassFixture<Tenancy
 
             (await templates.SuggestAsync([item], segment))!.Id.Should().Be(segmentDefault, "o modelo inativo do item não vale; vem o padrão do segmento");
             (await templates.SuggestAsync([item], null))!.Id.Should().Be(tenantDefault, "sem segmento, o padrão do tenant");
-            var linked = await TemplateAsync(item);
-            created.Add(linked);
+            // O item tem um só modelo ligado: reativado, ele vem antes do segmento.
+            await WithDbAsync(db => db.StageTemplates.Where(t => t.Id == inactive).ExecuteUpdateAsync(u => u.SetProperty(t => t.IsActive, true)));
             var info = await templates.SuggestAsync([Guid.NewGuid(), item], segment);
-            info!.Id.Should().Be(linked, "o modelo ligado a um dos itens vem antes do segmento");
+            info!.Id.Should().Be(inactive, "o modelo ligado a um dos itens vem antes do segmento");
             info.Steps.Select(s => s.Code).Should().Equal("K", "T", "G", "A");
             info.SuggestedMilestones.Sum(m => m.Percent).Should().Be(100m);
         }
