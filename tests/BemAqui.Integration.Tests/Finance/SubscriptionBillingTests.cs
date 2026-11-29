@@ -38,7 +38,10 @@ public sealed class SubscriptionBillingTests(SubscriptionBillingFixture fixture)
     private Task<Result> BillJobAsync(BemAqui.Platform.Domain.Tenant tenant, Guid invoiceId) =>
         fixture.RunAsync<SubscriptionBillingService, Result>(tenant, s => s.BillAsync(invoiceId, manual: false));
 
-    /// <summary>Espera os jobs da cobrança capturados (o outbox roda em paralelo e agenda depois do commit).</summary>
+    /// <summary>
+    /// Espera os jobs da cobrança capturados neste host. O consumidor do outbox não entra aqui: o host base da TenancyFixture também despacha o outbox dos
+    /// mesmos bancos (com o Hangfire sem servidor), então o teste roda o job à mão.
+    /// </summary>
     private Task WaitJobsAsync(Guid invoiceId, int count) => WaitAsync(() => Task.FromResult(fixture.Jobs.Created.ToList()
         .Where(c => c.Job.Type == typeof(SubscriptionInvoiceBillingJob)).Select(c => c.Job.Args[1]).OfType<SubscriptionInvoiceJobArgs>().Count(a => a.InvoiceId == invoiceId) >= count),
         "Os jobs da cobrança não foram agendados.");
@@ -126,14 +129,13 @@ public sealed class SubscriptionBillingTests(SubscriptionBillingFixture fixture)
         await GenerateAsync(fixture.TenantB);
         var invoice = (await InvoicesAsync(fixture.TenantB, sub.Id))[0];
 
-        // CA 8: o consumidor enfileira a emissão; o job tenta, o boleto fica pendente com o motivo e o recuo agendado; o título não muda.
-        await WaitJobsAsync(invoice.Id, 1);
+        // CA 8: o job da emissão (que o consumidor enfileira) tenta, o boleto fica pendente com o motivo e o recuo agendado; o título não muda.
         await BillJobAsync(fixture.TenantB, invoice.Id);
         var pending = (await InvoicesAsync(fixture.TenantB, sub.Id))[0];
         pending.Status.Should().Be(SubscriptionInvoiceStatus.BillingPending);
         pending.BillingError.Should().Be(SubscriptionBillingService.InterPendingMessage);
         pending.Attempts.Should().Be(1);
-        await WaitJobsAsync(invoice.Id, 2);
+        await WaitJobsAsync(invoice.Id, 1);
         var receivable = await fixture.QueryAsync(fixture.TenantB, db => db.Receivables.AsNoTracking().SingleAsync(r => r.Id == invoice.ReceivableId));
         receivable.Status.Should().Be(ReceivableStatus.Open);
         receivable.Amount.Should().Be(321.45m);
@@ -180,8 +182,7 @@ public sealed class SubscriptionBillingTests(SubscriptionBillingFixture fixture)
         await GenerateAsync(fixture.TenantA);
         var invoice = (await InvoicesAsync(fixture.TenantA, sub.Id))[0];
 
-        // CA 7: o consumidor enfileira e o job pede o boleto pela BNK-01b (o envio ao contato de cobrança sai quando o banco emite).
-        await WaitJobsAsync(invoice.Id, 1);
+        // CA 7: o job da emissão (que o consumidor enfileira) pede o boleto pela BNK-01b (o envio ao contato de cobrança sai quando o banco emite).
         await BillJobAsync(fixture.TenantA, invoice.Id);
         var slip = await fixture.QueryAsync(fixture.TenantA, db => db.BillingSlips.AsNoTracking().SingleAsync(s => s.ReceivableId == invoice.ReceivableId));
         slip.SendOnIssue.Should().BeTrue();
