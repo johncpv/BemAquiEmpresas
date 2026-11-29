@@ -22,7 +22,7 @@ namespace BemAqui.Commercial.Application;
 public sealed partial class ProjectStageService(
     ICommercialDb db, IStageTemplates templates, IStageMilestoneGuard milestoneGuard, IPositions positions, IUserDirectory users, ICurrentUser currentUser,
     TenantContextHolder tenant, ProjectExecutionService execution, CommercialParametersService parameters, IPermissionChecker permissions, IEventPublisher events,
-    AuditOrigin origin, TimeProvider clock)
+    AuditOrigin origin, BemAqui.BuildingBlocks.Notifications.INotificationService notifications, TimeProvider clock)
 {
     /// <summary>Horas previstas de uma etapa do projeto: de 0 a 9.999.999 (as do modelo vão até 99.999 por unidade).</summary>
     public const decimal MaxPlannedHours = 9_999_999m;

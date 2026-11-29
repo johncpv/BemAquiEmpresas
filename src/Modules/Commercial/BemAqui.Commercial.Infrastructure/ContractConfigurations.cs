@@ -1,3 +1,4 @@
+using BemAqui.Commercial.Application;
 using BemAqui.Commercial.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -80,6 +81,20 @@ internal sealed class ProjectAcceptanceConfiguration : IEntityTypeConfiguration<
         b.HasOne<Project>().WithMany().HasForeignKey(e => e.ProjectId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => new { e.ProjectId, e.Version }).IsUnique();
         b.HasIndex(e => e.ProjectId).IsUnique().HasFilter("reverted_at IS NULL").HasDatabaseName(ActiveIndex);
+    }
+}
+
+/// <summary>Recusa do cliente (EXE-06): só inclusão, numerada por projeto (único por projeto e número).</summary>
+internal sealed class ProjectRefusalConfiguration : IEntityTypeConfiguration<ProjectRefusal>
+{
+    public void Configure(EntityTypeBuilder<ProjectRefusal> b)
+    {
+        b.ToTable("project_refusals", CommercialSchema.Name);
+        b.Property(e => e.Reason).HasMaxLength(ProjectRefusal.ReasonMaxLength).IsRequired();
+        b.Property(e => e.ReturnStageCode).HasMaxLength(1).IsFixedLength().IsRequired();
+        b.Property(e => e.ReturnStageName).HasMaxLength(StageTemplateRules.MaxStepName).IsRequired();
+        b.HasOne<Project>().WithMany().HasForeignKey(e => e.ProjectId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.ProjectId, e.Sequence }).IsUnique();
     }
 }
 

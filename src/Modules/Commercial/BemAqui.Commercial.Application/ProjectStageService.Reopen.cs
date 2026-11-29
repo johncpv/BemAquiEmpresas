@@ -50,8 +50,14 @@ public sealed partial class ProjectStageService
             return Error.Conflict("invalid_stage_transition", ServiceStageFlow.Refusal(StageCommand.Reopen));
         }
 
+        return await PreviewCoreAsync(project, stage, refusal: false, cancellationToken);
+    }
+
+    /// <summary>Prévia comum ao reabrir e à recusa (EXE-06 CA 9): na recusa, a parcela ligada ao aceite não trava a entrega.</summary>
+    private async Task<ProjectStageReopenPreview> PreviewCoreAsync(Project project, ProjectServiceStage stage, bool refusal, CancellationToken cancellationToken)
+    {
         var plan = await PlanAsync(project, stage, tracking: false, cancellationToken);
-        var blocked = ServiceStagePlan.AcceptsStages(project.Status) ? await BlockAsync(project, plan, cancellationToken) : ProjectClosed();
+        var blocked = ServiceStagePlan.AcceptsStages(project.Status) ? await BlockAsync(project, plan, refusal, cancellationToken) : ProjectClosed();
         var codes = plan.Done.Select(s => s.Code).ToList();
         IReadOnlyList<MilestonePreviewLine> lines = [];
         var withFinance = false;
@@ -97,13 +103,27 @@ public sealed partial class ProjectStageService
             return Stale();
         }
 
+        if (await ReopenCoreAsync(project, stage, reason, refusal: false, cancellationToken) is { } failed)
+        {
+            return failed;
+        }
+
+        return await CommitAsync(transaction, project, cancellationToken);
+    }
+
+    /// <summary>
+    /// Núcleo do reabrir (EXE-03c CA 1 a 5), sem transação nem gravação: o chamador já travou o projeto (<c>CommandAsync</c>) e grava depois. A recusa do
+    /// cliente (EXE-06 CA 6 e 8) usa o mesmo núcleo, com a única diferença de que a parcela ligada ao aceite não trava a entrega.
+    /// </summary>
+    private async Task<Error?> ReopenCoreAsync(Project project, ProjectServiceStage stage, string reason, bool refusal, CancellationToken cancellationToken)
+    {
         var plan = await PlanAsync(project, stage, tracking: true, cancellationToken);
         if (plan.RevertsAcceptance && !await permissions.HasPermissionAsync("projects", "register_acceptance", cancellationToken))
         {
             return Error.Forbidden(Error.Codes.Forbidden, "Reabrir com o aceite do cliente registrado exige a permissão de registrar o aceite. Fale com o administrador.");
         }
 
-        if (await BlockAsync(project, plan, cancellationToken) is { } blocked)
+        if (await BlockAsync(project, plan, refusal, cancellationToken) is { } blocked)
         {
             return blocked;
         }
@@ -117,7 +137,7 @@ public sealed partial class ProjectStageService
             var reverted = await execution.RevertAcceptanceAsync(project.Id, new ProjectAcceptanceRevertInput(project.Version, reason, project.Status), cancellationToken);
             if (reverted.IsFailure)
             {
-                return reverted.Error!;
+                return reverted.Error;
             }
         }
 
@@ -144,7 +164,7 @@ public sealed partial class ProjectStageService
             events.Publish(integrationEvent);
         }
 
-        return await CommitAsync(transaction, project, cancellationToken);
+        return null;
     }
 
     /// <summary>Etapa concluída que o reabrir desfaz: sequência, letra, papel, a <c>completion_version</c> desfeita e a data da conclusão.</summary>
@@ -199,14 +219,14 @@ public sealed partial class ProjectStageService
     /// Validação antes de gravar (CA 1, 3 e 4), nesta ordem: projeto encerrado ou contrato concluído (<c>project_closed</c>); Entrega com parcela de
     /// entrega, aceite ou fabricação (<c>delivery_locked</c>); depois a lista de todas as etapas travadas (<c>stage_locked</c>, com <c>blocked</c>).
     /// </summary>
-    private async Task<Error?> BlockAsync(Project project, ReopenPlan plan, CancellationToken ct)
+    private async Task<Error?> BlockAsync(Project project, ReopenPlan plan, bool refusal, CancellationToken ct)
     {
         if (await db.Contracts.AsNoTracking().Where(c => c.Id == project.ContractId).Select(c => c.Status).FirstAsync(ct) == ContractStatus.Completed)
         {
             return ProjectClosed();
         }
 
-        if (plan.Done.Any(s => s.Role == StageRole.Delivery) && await DeliveryLockedAsync(project.ContractId, ct))
+        if (plan.Done.Any(s => s.Role == StageRole.Delivery) && await DeliveryLockedAsync(project.ContractId, includeAcceptance: !refusal, ct))
         {
             return Error.Conflict(DeliveryLockedCode, DeliveryLockedMessage);
         }
@@ -233,12 +253,15 @@ public sealed partial class ProjectStageService
                 with { Data = new Dictionary<string, object?> { ["blocked"] = blocked } };
     }
 
-    /// <summary>O contrato (ou aditivo aprovado ou aguardando aprovação) tem parcela ligada à entrega, ao aceite ou à fabricação concluída (CA 4).</summary>
-    private async Task<bool> DeliveryLockedAsync(Guid contractId, CancellationToken ct) =>
-        await db.ContractMilestones.AsNoTracking().AnyAsync(m => m.ContractId == contractId && (m.TriggerEvent == TriggerEvent.Delivered || m.TriggerEvent == TriggerEvent.TechnicalAcceptance || m.TriggerEvent == TriggerEvent.FabricationDone), ct)
+    /// <summary>
+    /// O contrato (ou aditivo aprovado ou aguardando aprovação) tem parcela ligada à entrega, ao aceite ou à fabricação concluída (CA 4). Na recusa do
+    /// cliente (EXE-06 CA 8, <paramref name="includeAcceptance"/> falso), a parcela do aceite não conta: sem aceite vigente, ela nunca foi liberada.
+    /// </summary>
+    private async Task<bool> DeliveryLockedAsync(Guid contractId, bool includeAcceptance, CancellationToken ct) =>
+        await db.ContractMilestones.AsNoTracking().AnyAsync(m => m.ContractId == contractId && (m.TriggerEvent == TriggerEvent.Delivered || (includeAcceptance && m.TriggerEvent == TriggerEvent.TechnicalAcceptance) || m.TriggerEvent == TriggerEvent.FabricationDone), ct)
         || await (from m in db.ContractAmendmentMilestones.AsNoTracking()
                   join a in db.ContractAmendments.AsNoTracking() on m.AmendmentId equals a.Id
                   where a.ContractId == contractId && (a.Status == AmendmentStatus.Approved || a.Status == AmendmentStatus.PendingApproval)
-                      && (m.TriggerEvent == TriggerEvent.Delivered || m.TriggerEvent == TriggerEvent.TechnicalAcceptance || m.TriggerEvent == TriggerEvent.FabricationDone)
+                      && (m.TriggerEvent == TriggerEvent.Delivered || (includeAcceptance && m.TriggerEvent == TriggerEvent.TechnicalAcceptance) || m.TriggerEvent == TriggerEvent.FabricationDone)
                   select m.Id).AnyAsync(ct);
 }

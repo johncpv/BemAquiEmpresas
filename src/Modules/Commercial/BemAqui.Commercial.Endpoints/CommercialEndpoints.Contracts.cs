@@ -103,6 +103,27 @@ internal static partial class CommercialEndpoints
         service.MapPost("/{id:guid}/acceptance/revert", async (Guid id, ProjectAcceptanceRevertInput input, ProjectExecutionService execution, CancellationToken ct) =>
                 (await execution.RevertAcceptanceAsync(id, input, ct)).ToHttpResult())
             .RequirePermission("projects.register_acceptance").RequireIdempotencyKey().WithName("RevertProjectAcceptance").Produces<ProjectDetail>();
+        // EXE-06: termo de aceite (ver e gerar com projects.view; enviar com projects.approve, só ao contato do cliente) e recusa do cliente
+        // (projects.register_acceptance na rota; o serviço exige também projects.approve). Id de outro tenant ou etapa de outro projeto, 404.
+        service.MapGet("/{id:guid}/acceptance-term", async (Guid id, BemAqui.Commercial.Application.Documents.AcceptanceTermService terms, CancellationToken ct) =>
+                (await terms.GetAsync(id, ct)).ToHttpResult())
+            .RequirePermission("projects.view").WithName("GetProjectAcceptanceTerm").Produces<BemAqui.Commercial.Application.Documents.AcceptanceTermView>();
+        service.MapPost("/{id:guid}/acceptance-term", async (Guid id, BemAqui.Commercial.Application.Documents.AcceptanceTermInput input, BemAqui.Commercial.Application.Documents.AcceptanceTermService terms, CancellationToken ct) =>
+                (await terms.GenerateAsync(id, input, ct)).ToHttpResult())
+            .RequirePermission("projects.view").WithName("GenerateProjectAcceptanceTerm").Produces<BemAqui.Commercial.Application.Documents.AcceptanceTermFile>();
+        service.MapGet("/{id:guid}/acceptance-term/send-draft", async (Guid id, BemAqui.Commercial.Application.Documents.AcceptanceTermService terms, CancellationToken ct) =>
+                (await terms.SendDraftAsync(id, ct)).ToHttpResult())
+            .RequirePermission("projects.approve").WithName("GetProjectAcceptanceTermSendDraft").Produces<BemAqui.Commercial.Application.Documents.AcceptanceTermSendDraft>();
+        service.MapPost("/{id:guid}/acceptance-term/send", async (Guid id, BemAqui.Commercial.Application.Documents.AcceptanceTermSendInput input, BemAqui.Commercial.Application.Documents.AcceptanceTermService terms, CancellationToken ct) =>
+                (await terms.SendAsync(id, input, ct)).ToHttpResult())
+            .RequirePermission("projects.approve").WithName("SendProjectAcceptanceTerm").Produces<BemAqui.Commercial.Application.Documents.AcceptanceTermView>();
+        service.MapGet("/{id:guid}/refusals", async (Guid id, ProjectStageService stages, CancellationToken ct) => (await stages.RefusalOptionsAsync(id, ct)).ToHttpResult())
+            .RequirePermission("projects.view").WithName("GetProjectRefusals").Produces<ProjectRefusalOptions>();
+        service.MapGet("/{id:guid}/refusal-preview", async (Guid id, Guid returnStageId, ProjectStageService stages, CancellationToken ct) =>
+                (await stages.RefusalPreviewAsync(id, returnStageId, ct)).ToHttpResult())
+            .RequirePermission("projects.register_acceptance").WithName("GetProjectRefusalPreview").Produces<ProjectStageReopenPreview>();
+        service.MapPost("/{id:guid}/refusal", async (Guid id, ProjectRefusalInput input, ProjectStageService stages, CancellationToken ct) => (await stages.RefuseAsync(id, input, ct)).ToHttpResult())
+            .RequirePermission("projects.register_acceptance").RequireIdempotencyKey().WithName("RegisterProjectRefusal").Produces<ProjectStagesView>();
         // EXE-03a CA 3 a 7: etapas do modelo no projeto de serviço (ler com projects.view; usar modelo e editar com projects.edit). Versão do projeto
         // (xmin) no corpo; etapa de outro projeto, 404.
         service.MapGet("/{id:guid}/stages", async (Guid id, ProjectStageService stages, CancellationToken ct) => (await stages.GetAsync(id, ct)).ToHttpResult())

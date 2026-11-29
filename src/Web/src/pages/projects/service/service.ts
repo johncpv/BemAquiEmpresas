@@ -135,3 +135,16 @@ export function parcelLine(l: MilestonePreview['lines'][number]): string {
   if (typeof l.amount !== 'number') return head
   return `${head}: ${formatMoney(l.amount)}${l.dueDate ? `, vence ${formatDate(l.dueDate)}` : ''}`
 }
+
+/**
+ * EXE-06: "Termo de aceite" e "Registrar recusa" em "Mais ações", no projeto entregue sem aceite e com o contrato ativo. A recusa pede as permissões
+ * de registrar o aceite e de aprovar; sem etapas do modelo, aparece desabilitada com o motivo.
+ */
+export function acceptanceActions(p: ProjectDetail, can: Can): { term: boolean; refusal: 'enabled' | 'needs_stages' | null } {
+  const accepted = !!p.acceptance || !!p.acceptedOn
+  const open = p.status === 'Delivered' && !accepted && p.contractStatus === 'Active' && p.serviceExecution !== false
+  const refuse = open && can('projects.register_acceptance') && can('projects.approve')
+  return { term: open, refusal: refuse ? (p.currentStage ? 'enabled' : 'needs_stages') : null }
+}
+
+export const REFUSAL_NEEDS_STAGES = 'Use um modelo de etapas para escolher a etapa de retorno.'

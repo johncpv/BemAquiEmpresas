@@ -205,6 +205,8 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
 
     public DbSet<BemAqui.Commercial.Domain.ProjectAcceptance> ProjectAcceptances => Set<BemAqui.Commercial.Domain.ProjectAcceptance>();
 
+    public DbSet<BemAqui.Commercial.Domain.ProjectRefusal> ProjectRefusals => Set<BemAqui.Commercial.Domain.ProjectRefusal>();
+
     public DbSet<BemAqui.Commercial.Domain.ProjectCost> ProjectCosts => Set<BemAqui.Commercial.Domain.ProjectCost>();
 
     public DbSet<BemAqui.Commercial.Domain.ContractAmendment> ContractAmendments => Set<BemAqui.Commercial.Domain.ContractAmendment>();
