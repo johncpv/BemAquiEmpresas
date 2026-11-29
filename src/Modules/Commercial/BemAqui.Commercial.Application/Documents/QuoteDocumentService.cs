@@ -85,9 +85,9 @@ public sealed partial class QuoteDocumentService(
             return QuoteService.Invalid("items", $"O PDF aceita até {MaxItems} itens.");
         }
 
-        if (detail.Notes is { Length: > 2000 })
+        if (detail.Notes is { Length: > BemAqui.Commercial.Domain.QuoteRequestRules.NotesMaxLength })
         {
-            return QuoteService.Invalid("notes", "As observações do PDF têm até 2.000 caracteres.");
+            return QuoteService.Invalid("notes", "As observações do PDF têm até 2.200 caracteres.");
         }
 
         var conditions = (await quotes.ConditionsAsync(id, ct)).Value;

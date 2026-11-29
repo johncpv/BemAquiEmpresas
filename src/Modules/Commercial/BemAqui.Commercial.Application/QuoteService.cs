@@ -62,7 +62,7 @@ public sealed partial class QuoteService(
         var names = await NamesAsync(rows.Select(r => r.Quote.PartyId), cancellationToken);
         return new QuotePage(
             rows.Select(r => new QuoteSummary(r.Quote.Id, r.Quote.Number, r.Quote.Revision, r.Quote.Status, r.Quote.PartyId, names.GetValueOrDefault(r.Quote.PartyId, string.Empty), r.Main,
-                r.Quote.TotalPrice, r.Quote.SentAt, r.Quote.CreatedAt, r.Quote.ValidUntil, r.Quote.LostReason, r.Revisions)).ToList(),
+                r.Quote.TotalPrice, r.Quote.SentAt, r.Quote.CreatedAt, r.Quote.ValidUntil, r.Quote.LostReason, r.Revisions, r.Quote.Origin)).ToList(),
             page.Page, page.PageSize, total);
     }
 
@@ -89,7 +89,7 @@ public sealed partial class QuoteService(
             quote.CopiedFromQuoteId is { } from ? await db.Quotes.IgnoreQueryFilters().Where(x => x.Id == from).Select(x => x.Number).FirstOrDefaultAsync(ct) : null, quote.Version,
             // EXE-01b CA 15: o tipo pelos itens agora (a mesma regra da aprovação), para os rótulos do marco.
             ExecutionKindRule.For(tenant.Resolved?.HasFeature(BemAqui.BuildingBlocks.Modules.BusinessProfileCatalog.ServiceExecutionFeature) == true, lines.Where(l => !subscribed.Contains(l.Id)).Select(l => l.Kind).ToList()),
-            QuotePricing.Money(lines.Where(l => subscribed.Contains(l.Id)).Sum(l => l.Quantity * l.UnitPrice)));
+            QuotePricing.Money(lines.Where(l => subscribed.Contains(l.Id)).Sum(l => l.Quantity * l.UnitPrice)), quote.Origin);
     }
 
     /// <summary>Refaz custo, preço e margem do orçamento com as fórmulas do CA 15 (o servidor grava, o front só mostra).</summary>

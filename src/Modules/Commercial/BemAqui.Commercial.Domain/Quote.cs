@@ -23,6 +23,15 @@ public enum QuoteStatus
     Approved,
 }
 
+/// <summary>Origem do orçamento (ATD-03b): feito no BemAqui Empresas ou pedido de orçamento aberto por um aplicativo conectado.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<QuoteOrigin>))]
+public enum QuoteOrigin
+{
+    Backoffice,
+    Conecta,
+    Api,
+}
+
 /// <summary>Modo de preço gravado no orçamento (P-14): o que valia quando ele nasceu.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<QuotePricingMode>))]
 public enum QuotePricingMode
@@ -149,6 +158,25 @@ public sealed class Quote : Entity, IAuditable, IConcurrencyVersioned, ISoftDele
     /// <summary>Termos do orçamento montados e congelados na aprovação (JSON dos blocos, COM-10a CA 15); o PDF do aprovado usa este.</summary>
     [AuditOnCreateOnly]
     public string? TermsFrozen { get; set; }
+
+    /// <summary>Origem (ATD-03b): <c>Backoffice</c> no orçamento comum; o pedido de orçamento de aplicativo grava a origem, o aplicativo e o id externo.</summary>
+    [AuditOnCreateOnly]
+    public QuoteOrigin Origin { get; set; } = QuoteOrigin.Backoffice;
+
+    /// <summary>Aplicativo conectado que abriu o pedido de orçamento (dono = aplicativo + empresa, INT-04 CA 6); nulo no orçamento comum.</summary>
+    [AuditOnCreateOnly]
+    public Guid? SourceAppId { get; set; }
+
+    [AuditOnCreateOnly]
+    public string? SourceAppName { get; set; }
+
+    /// <summary>Id externo do pedido de orçamento, único por origem e aplicativo (idempotência).</summary>
+    [AuditOnCreateOnly]
+    public string? ExternalId { get; set; }
+
+    /// <summary>Hash do corpo do pedido de orçamento: o mesmo id externo com outro corpo é <c>external_id_conflict</c>.</summary>
+    [AuditOnCreateOnly]
+    public string? ExternalHash { get; set; }
 
     public DateTimeOffset CreatedAt { get; init; }
 

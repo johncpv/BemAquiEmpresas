@@ -11,6 +11,7 @@ import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
 import { NewQuoteDialog } from './NewQuoteDialog'
 import { CopyQuoteDialog } from './CopyQuoteDialog'
+import { OriginChip } from './OriginChip'
 import { QUOTE_STATUS, validityLabel } from './quotes'
 import { formatDate } from '@/lib/format'
 import { today } from '../finance/receivables/receivables'
@@ -39,6 +40,7 @@ export function QuotesPage() {
     { id: 'status', header: 'Situação', cell: ({ row: { original: q } }) => (
       <span className="flex flex-col items-start gap-1">
         <StatusChip tone={QUOTE_STATUS[q.status]?.tone ?? 'neutral'}>{QUOTE_STATUS[q.status]?.label ?? q.status}</StatusChip>
+        <OriginChip origin={q.origin} />
         {canApprove && q.status === 'Sent' ? <Link to={'/app/orcamentos/$id' as never} params={{ id: q.id } as never} search={{ aprovar: '1' } as never} className="text-xs font-semibold text-primary hover:underline">Aprovar e gerar contrato</Link> : null}
       </span>
     ) },

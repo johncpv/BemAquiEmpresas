@@ -17,7 +17,17 @@ internal sealed class QuoteConfiguration : IEntityTypeConfiguration<Quote>
         b.Property(e => e.Number).HasMaxLength(20);
         b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
         b.Property(e => e.PricingMode).HasConversion<string>().HasMaxLength(10);
-        b.Property(e => e.Notes).HasMaxLength(2000);
+        // ATD-03b: 2.200 para caber "Pedido de orçamento pelo Conecta:" + o texto do cliente (até 2.000); aumentar é aditivo.
+        b.Property(e => e.Notes).HasMaxLength(QuoteRequestRules.NotesMaxLength);
+        b.Property(e => e.Origin).HasConversion<string>().HasMaxLength(16).HasDefaultValue(QuoteOrigin.Backoffice).HasSentinel(QuoteOrigin.Backoffice);
+        b.Property(e => e.SourceAppName).HasMaxLength(80);
+        b.Property(e => e.ExternalId).HasMaxLength(QuoteRequestRules.ExternalIdMaxLength);
+        b.Property(e => e.ExternalHash).HasMaxLength(64);
+        // ATD-03b: pedido de orçamento único por origem, aplicativo e id externo (dono = aplicativo + empresa, INT-04 CA 6).
+        b.HasIndex(e => new { e.Origin, e.SourceAppId, e.ExternalId }).IsUnique().HasFilter("external_id IS NOT NULL")
+            .HasDatabaseName(QuoteRequestRules.ExternalIndex);
+        // Limites do pedido de orçamento (por cliente em 24 h e por empresa no dia) leem só os de aplicativo.
+        b.HasIndex(e => new { e.SourceAppId, e.CreatedAt }).HasFilter("source_app_id IS NOT NULL").HasDatabaseName("ix_quotes_app_created");
         // COM-10a: textos de termos (até 20.000 caracteres, validados pelo TermsMarkup) e o congelado (JSON dos blocos).
         b.Property(e => e.TermsText).HasMaxLength(20000);
         b.Property(e => e.ContractTermsText).HasMaxLength(20000);

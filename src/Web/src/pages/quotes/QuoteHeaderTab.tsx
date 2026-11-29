@@ -58,7 +58,7 @@ export function QuoteHeaderTab({ quote, editable, refresh, proposedDays, onSaved
         <Field label="Prazo de entrega prometido (dias)" size="md" error={field('deliveryDays')} hint={fromSimulation ? 'Preenchido pela simulação de prazo. Salve o orçamento para gravar.' : 'Dias corridos depois da aprovação.'}>
           {(p) => <input {...p} inputMode="numeric" maxLength={4} value={days} onChange={(e) => setDays(e.target.value.replace(/\D/g, ''))} className={inputClass + ' tabular-nums'} />}
         </Field>
-        <Field label="Observações" size="full" error={field('notes')}>{(p) => <textarea {...p} rows={4} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} className={inputClass} />}</Field>
+        <Field label="Observações" size="full" error={field('notes')}>{(p) => <textarea {...p} rows={4} maxLength={2200} value={notes} onChange={(e) => setNotes(e.target.value)} className={inputClass} />}</Field>
       </FormGrid>
       {editable ? <FormActions><button type="button" onClick={() => void save()} className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground">Salvar orçamento</button></FormActions> : null}
     </fieldset>
