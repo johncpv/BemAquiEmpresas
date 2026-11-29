@@ -12,13 +12,15 @@ interface SidePanelProps {
   onSave?: () => Promise<boolean>
   children: ReactNode
   footer?: ReactNode
+  /** `first-field`: ao abrir, o foco vai para o primeiro campo do corpo (cadastro rápido, UX-02 CA 5) em vez do "Fechar". */
+  initialFocus?: 'first-field'
 }
 
 /**
  * Painel lateral (molde para cadastro simples, FND-09d CA 2 e 21): à direita no desktop e em tela cheia a 400 px;
  * prende o foco e devolve ao fechar (Radix); Esc, clique fora e "Fechar" passam pela guarda de alteração não salva.
  */
-export function SidePanel({ open, onOpenChange, title, description, dirty, onSave, children, footer }: SidePanelProps) {
+export function SidePanel({ open, onOpenChange, title, description, dirty, onSave, children, footer, initialFocus }: SidePanelProps) {
   const [asking, setAsking] = useState(false)
   const requestClose = (next: boolean) => {
     if (!next && dirty) {
@@ -32,7 +34,12 @@ export function SidePanel({ open, onOpenChange, title, description, dirty, onSav
     <Dialog.Root open={open} onOpenChange={requestClose}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-foreground/30" />
-        <Dialog.Content {...(description ? {} : { "aria-describedby": undefined })} className="fixed inset-0 z-50 flex flex-col bg-popover text-popover-foreground shadow-xl sm:inset-y-0 sm:left-auto sm:right-0 sm:w-[min(480px,100vw)] sm:border-l sm:border-border">
+        <Dialog.Content {...(description ? {} : { "aria-describedby": undefined })}
+          onOpenAutoFocus={initialFocus === 'first-field' ? (e) => {
+            const first = (e.currentTarget as HTMLElement | null)?.querySelector<HTMLElement>('[data-panel-body] :is(input, select, textarea, button[role=combobox]):not([disabled]):not([type=hidden])')
+            if (first) { e.preventDefault(); first.focus() }
+          } : undefined}
+          className="fixed inset-0 z-50 flex flex-col bg-popover text-popover-foreground shadow-xl sm:inset-y-0 sm:left-auto sm:right-0 sm:w-[min(480px,100vw)] sm:border-l sm:border-border">
           <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
             <div>
               <Dialog.Title className="text-base font-semibold">{title}</Dialog.Title>
@@ -42,7 +49,7 @@ export function SidePanel({ open, onOpenChange, title, description, dirty, onSav
               <X aria-hidden="true" className="size-4" />
             </Dialog.Close>
           </div>
-          <div className="flex-1 overflow-y-auto p-4">{children}</div>
+          <div data-panel-body className="flex-1 overflow-y-auto p-4">{children}</div>
           {footer ? <div className="flex flex-wrap justify-end gap-2 border-t border-border px-4 py-3">{footer}</div> : null}
 
           {asking ? (

@@ -15,6 +15,7 @@ import { notifySuccess } from '@/components/ui/messages'
 import { Money } from '@/components/ui/money'
 import { ErrorState, Skeleton } from '@/components/ui/states'
 import { formatDate } from '@/lib/format'
+import { useQuickCreate } from '@/pages/quick-create/QuickCreate'
 import { PageHeading } from '@/shell/PageHeading'
 import { today, toNumber } from '../receivables/receivables'
 import { emptyMethod, type MethodDraft, PAYABLE_DICAS, suggestCostType, toDetails, type RetentionDraft } from './payables'
@@ -125,6 +126,9 @@ function PayableForm({ accounts, centers, terms }: { accounts: Option[]; centers
     const supplier = option as Supplier | null
     set({ supplier, termId: draft.termId || supplier?.termId || '' })
   }
+  // Cadastro rápido (UX-02): o fornecedor ou a condição criada já fica escolhida; o resto do título continua como estava.
+  const quickSupplier = useQuickCreate('supplier', (o) => chooseSupplier({ id: o.id, label: o.label, hint: o.hint, termId: null } as ComboOption))
+  const quickTerm = useQuickCreate('paymentTerm', (o) => set({ termId: o.id }))
 
   return (
     <>
@@ -133,11 +137,13 @@ function PayableForm({ accounts, centers, terms }: { accounts: Option[]; centers
       <FormLayout>
       <form noValidate onSubmit={(e) => { e.preventDefault(); void save() }} className="space-y-5">
         <UnsavedChangesGuard when={dirty} onSave={save} />
+        {quickSupplier.panel}{quickTerm.panel}
         <FormError message={server && Object.keys(server.fields).length === 0 ? server.message : undefined} />
         {/* Fornecedor 6 · Descrição 6 / Conta 6 · Centro de custo 6 */}
         <FormSection title="Fornecedor e conta" grid="form">
-          <Field label="Fornecedor" required size="lg" error={errors.partyId} hint="Fornecedores e instaladores ativos.">
-            {(p) => <Combobox {...p} queryKey={['finance-suppliers']} search={searchSuppliers} value={draft.supplier?.id ?? null} selected={draft.supplier} placeholder="Busque pelo nome ou CNPJ" onChange={chooseSupplier} />}
+          <Field label="Fornecedor" required size="lg" error={errors.partyId} hint="Fornecedores e instaladores ativos." action={quickSupplier.button}>
+            {(p) => <Combobox {...p} queryKey={['finance-suppliers']} search={searchSuppliers} value={draft.supplier?.id ?? null} selected={draft.supplier} placeholder="Busque pelo nome ou CNPJ" onChange={chooseSupplier}
+              onCreate={quickSupplier.onCreate} createLabel={quickSupplier.createLabel} />}
           </Field>
           <Field label="Descrição" required size="lg" error={errors.description}>{(p) => <input {...p} value={draft.description} maxLength={200} onChange={(e) => set({ description: e.target.value })} className={inputClass} />}</Field>
           <Field label="Conta" required size="lg" error={errors.accountId} hint="Despesa, investimento ou financiamento.">
@@ -160,7 +166,7 @@ function PayableForm({ accounts, centers, terms }: { accounts: Option[]; centers
           </FormGridItem>
           {split ? (
             <>
-              <Field label="Condição de pagamento" required size="lg" error={errors.paymentTermId}>
+              <Field label="Condição de pagamento" required size="lg" error={errors.paymentTermId} action={quickTerm.button}>
                 {(p) => <select {...p} value={draft.termId} onChange={(e) => set({ termId: e.target.value })} className={inputClass}><option value="">Escolha</option>{terms.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select>}
               </Field>
               <Field label="Data base" required size="sm">{(p) => <DateInput {...p} value={draft.baseDate} onChange={(baseDate) => set({ baseDate })} />}</Field>

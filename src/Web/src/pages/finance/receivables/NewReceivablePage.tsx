@@ -15,6 +15,7 @@ import { notifySuccess } from '@/components/ui/messages'
 import { Money } from '@/components/ui/money'
 import { ErrorState, Skeleton } from '@/components/ui/states'
 import { formatDate } from '@/lib/format'
+import { useQuickCreate } from '@/pages/quick-create/QuickCreate'
 import { PageHeading } from '@/shell/PageHeading'
 import { type ProjectCost, ProjectCostFields } from '../payables/ProjectCostFields'
 import { receivablePrefill, today } from './receivables'
@@ -114,6 +115,9 @@ function ReceivableForm({ accounts, centers, terms }: FormProps) {
     const customer = option as Customer | null
     set({ customer, termId: draft.termId || customer?.termId || '' })
   }
+  // Cadastro rápido (UX-02): o cliente ou a condição criada já fica escolhida; o resto do título continua como estava.
+  const quickCustomer = useQuickCreate('customer', (o) => chooseCustomer({ id: o.id, label: o.label, hint: o.hint, termId: null } as ComboOption))
+  const quickTerm = useQuickCreate('paymentTerm', (o) => set({ termId: o.id }))
 
   return (
     <>
@@ -122,11 +126,13 @@ function ReceivableForm({ accounts, centers, terms }: FormProps) {
       <FormLayout>
       <form noValidate onSubmit={(e) => { e.preventDefault(); void save() }} className="space-y-5">
         <UnsavedChangesGuard when={dirty} onSave={save} />
+        {quickCustomer.panel}{quickTerm.panel}
         <FormError message={server && Object.keys(server.fields).length === 0 ? server.message : undefined} />
         {/* Cliente 6 · Descrição 6 / Conta de receita 6 · Centro de custo 6 / Projeto 6 */}
         <FormSection title="Cliente e conta" grid="form">
-          <Field label="Cliente" required size="lg" error={errors.partyId}>
-            {(p) => <Combobox {...p} queryKey={['finance-customers']} search={searchCustomers} value={draft.customer?.id ?? null} selected={draft.customer} placeholder="Busque pelo nome ou CNPJ" onChange={chooseCustomer} />}
+          <Field label="Cliente" required size="lg" error={errors.partyId} action={quickCustomer.button}>
+            {(p) => <Combobox {...p} queryKey={['finance-customers']} search={searchCustomers} value={draft.customer?.id ?? null} selected={draft.customer} placeholder="Busque pelo nome ou CNPJ" onChange={chooseCustomer}
+              onCreate={quickCustomer.onCreate} createLabel={quickCustomer.createLabel} />}
           </Field>
           <Field label="Descrição" required size="lg" error={errors.description} hint="Aparece no título e nas parcelas.">
             {(p) => <input {...p} value={draft.description} maxLength={200} onChange={(e) => set({ description: e.target.value })} className={inputClass} />}
@@ -159,7 +165,7 @@ function ReceivableForm({ accounts, centers, terms }: FormProps) {
           </FormGridItem>
           {split ? (
             <>
-              <Field label="Condição de pagamento" required size="lg" error={errors.paymentTermId} hint={draft.customer?.termId && draft.termId === draft.customer.termId ? 'A condição padrão do cliente.' : undefined}>
+              <Field label="Condição de pagamento" required size="lg" error={errors.paymentTermId} action={quickTerm.button} hint={draft.customer?.termId && draft.termId === draft.customer.termId ? 'A condição padrão do cliente.' : undefined}>
                 {(p) => (
                   <select {...p} value={draft.termId} onChange={(e) => set({ termId: e.target.value })} className={inputClass}>
                     <option value="">Escolha</option>

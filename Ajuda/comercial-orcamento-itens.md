@@ -22,6 +22,8 @@ Listar o que o cliente vai comprar, com a quantidade e o preço, e montar o cust
 - Item marcado como plano (**Cobrança recorrente**) entra como **Assinatura**: quantidade 1, preço = mensalidade e o bloco **Condições da assinatura** logo abaixo. A mensalidade fica fora do total à vista/marcos. Veja a ajuda "Orçamento — plano de assinatura".
 
 ## Perguntas frequentes
+**Não achei o que procuro na lista. Preciso sair da tela?** Não. Use **+ Novo item** ao lado de Item cadastrado (ou **Cadastrar …** no fim da busca): o cadastro abre num painel ao lado, com o mesmo formulário da tela de cadastro. Ao salvar, o painel fecha e o novo já fica escolhido; o que você já digitou continua aqui. O botão só aparece para quem pode cadastrar naquele módulo.
+
 **Por que o item que procuro não aparece?** A busca mostra só itens ativos, até 20 por vez. Digite mais do código ou do nome. Item inativo não pode ser escolhido; a linha que já estava ligada a ele continua editável.
 
 **Por que não vejo o custo médio na busca?** Ele aparece só para quem tem a permissão de ver custo do orçamento.

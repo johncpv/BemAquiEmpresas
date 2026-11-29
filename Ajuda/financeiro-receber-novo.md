@@ -18,6 +18,8 @@ Lançar o que um cliente vai pagar: um título só, ou várias parcelas pela con
 - Clique em **Salvar título a receber** (ou **Salvar títulos a receber**, no parcelamento), na barra presa no rodapé, logo acima do menu.
 
 ## Perguntas frequentes
+**Não achei o que procuro na lista. Preciso sair da tela?** Não. Use **+ Novo cliente** ou **+ Nova condição** ao lado do campo (ou **Cadastrar …** no fim da busca): o cadastro abre num painel ao lado, com o mesmo formulário da tela de cadastro. Ao salvar, o painel fecha e o novo já fica escolhido; o que você já digitou continua aqui. O botão só aparece para quem pode cadastrar naquele módulo.
+
 **Por que a última parcela tem um centavo a mais?** A divisão arredonda cada parcela e a última absorve a diferença, para a soma dar o valor exato.
 
 **Cliquei duas vezes em Salvar. Lançou duas vezes?** Não. O sistema reconhece o mesmo envio e grava uma vez só.

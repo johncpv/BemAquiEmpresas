@@ -26,11 +26,13 @@ interface FieldProps {
   size?: FieldSize
   /** Trilhas explícitas (exceção). Ver FieldSpan. */
   span?: FieldSpan
+  /** Ação ao lado do rótulo, à direita (ex.: "+ Novo fornecedor", cadastro rápido da UX-02). Fica fora do label. */
+  action?: ReactNode
   children: (props: { id: string; 'aria-invalid': boolean; 'aria-describedby'?: string; 'aria-required'?: boolean }) => ReactNode
 }
 
 /** Campo com rótulo, dica, aviso e InlineError ligados por aria-describedby. */
-export function Field({ label, error, warning, hint, hintLive, required, dica, size, span, children }: FieldProps) {
+export function Field({ label, error, warning, hint, hintLive, required, dica, size, span, action, children }: FieldProps) {
   const id = useId()
   const inGrid = useContext(InFormGrid)
   const describedBy = [hint ? `${id}-hint` : '', warning && !error ? `${id}-warning` : '', error ? `${id}-error` : ''].filter(Boolean).join(' ') || undefined
@@ -43,6 +45,7 @@ export function Field({ label, error, warning, hint, hintLive, required, dica, s
         </label>
         {/* Fora do label: senão a dica entra no nome acessível do campo. */}
         {dica ? <Dica texto={dica} nome={label} /> : null}
+        {action ? <span className="ml-auto pl-2">{action}</span> : null}
       </div>
       {children({ id, 'aria-invalid': !!error, 'aria-describedby': describedBy, ...(required ? { 'aria-required': true } : {}) })}
       {hint ? <p id={`${id}-hint`} aria-live={hintLive ? 'polite' : undefined} className="text-xs text-muted-foreground">{hint}</p> : null}

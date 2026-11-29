@@ -4,6 +4,7 @@ import { Field, FormGridItem, FormSection } from '@/components/form/form'
 import { inputClass } from '@/components/form/form-utils'
 import { CestInput, NcmInput, QuantityInput } from '@/components/form/inputs'
 import { Dica } from '@/help/Dica'
+import { QuickCreate } from '@/pages/quick-create/QuickCreate'
 import { type ItemDraft, withType } from './item-draft'
 import { DICAS, ORIGINS, requiresNcm, useTypeOptions } from './item-labels'
 
@@ -60,7 +61,8 @@ export function ItemFields({ draft, onChange, errors, readOnly, active }: Props)
             </select>
           )}
         </Field>
-        <Field label="Categoria" size="lg" error={errors.categoryId}>
+        <Field label="Categoria" size="lg" error={errors.categoryId}
+          action={readOnly ? undefined : <QuickCreate kind="category" onCreated={(o) => set({ categoryId: o.id })} />}>
           {(p) => (
             <select {...p} value={draft.categoryId} onChange={(e) => set({ categoryId: e.target.value })} className={inputClass}>
               <option value="">Sem categoria</option>

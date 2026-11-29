@@ -5,6 +5,7 @@ import { ApiError } from '@/api/http'
 import { type ComboOption, Combobox } from '@/components/form/combobox'
 import { Field, FormError, FormGrid } from '@/components/form/form'
 import { inputClass } from '@/components/form/form-utils'
+import { type EmbeddedForm, useEmbeddedForm } from '@/components/form/quick-create'
 import { UnsavedChangesGuard } from '@/components/form/UnsavedChangesGuard'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { useNavigation } from '@/navigation/navigation-context'
@@ -26,13 +27,22 @@ function useCan(perm: string) {
  * Forma de pagamento (PAG-01 CA 1, 7 e 8): nome, tipo, conta de destino (Dinheiro só em Caixa; nos demais vem a conta bancária padrão),
  * adquirente nos cartões com cadastro rápido do terceiro e o meio de pagamento da nota (tPag), preenchido pelo tipo.
  */
-export function PaymentMethodForm({ method, canEdit, onSubmit }: { method: PaymentMethodDetail | null; canEdit: boolean; onSubmit: (input: PaymentMethodRequest) => Promise<void> }) {
+export function PaymentMethodForm({ method, canEdit, onSubmit, defaultName = '', defaultType = 'Pix', embedded }: {
+  method: PaymentMethodDetail | null
+  canEdit: boolean
+  onSubmit: (input: PaymentMethodRequest) => Promise<void>
+  /** Nome e tipo sugeridos pela tela de origem (cadastro rápido, UX-02: a forma do boleto já vem como Boleto com Pix). */
+  defaultName?: string
+  defaultType?: PaymentMethodType
+  /** Embutido no painel do cadastro rápido (UX-02): sem a guarda. */
+  embedded?: EmbeddedForm
+}) {
   const accounts = useListBankAccounts({ pageSize: 100 })
   const active = (accounts.data?.items ?? []).filter((a) => a.isActive)
   const initial: Draft = {
-    name: method?.name ?? '', type: method?.type ?? 'Pix', accountId: method?.destinationAccountId ?? '',
+    name: method?.name ?? defaultName.slice(0, 100), type: method?.type ?? defaultType, accountId: method?.destinationAccountId ?? '',
     acquirer: method?.acquirerPartyId ? { id: method.acquirerPartyId, label: method.acquirerName ?? 'Adquirente' } : null,
-    nfeCode: method?.nfePaymentCode ?? defaultNfeCode('Pix'),
+    nfeCode: method?.nfePaymentCode ?? defaultNfeCode(defaultType),
   }
   const [draft, setDraft] = useState<Draft>(initial)
   const [tried, setTried] = useState(false)
@@ -69,13 +79,15 @@ export function PaymentMethodForm({ method, canEdit, onSubmit }: { method: Payme
       return false
     }
   }
+  useEmbeddedForm(embedded, dirty && canEdit, save)
 
   const changeType = (type: PaymentMethodType) =>
     setDraft((d) => ({ ...d, type, nfeCode: d.nfeCode === defaultNfeCode(d.type) ? defaultNfeCode(type) : d.nfeCode, accountId: '' }))
 
   return (
-    <form id="forma-de-pagamento" onSubmit={(e) => { e.preventDefault(); void save() }} noValidate>
-      <UnsavedChangesGuard when={dirty && canEdit} onSave={save} />
+    // stopPropagation: no cadastro rápido, o formulário fica num portal dentro de outro formulário.
+    <form id={embedded?.formId ?? 'forma-de-pagamento'} onSubmit={(e) => { e.preventDefault(); e.stopPropagation(); void save() }} noValidate>
+      {embedded ? null : <UnsavedChangesGuard when={dirty && canEdit} onSave={save} />}
       <fieldset disabled={!canEdit} className="space-y-5">
         <FormError message={error ?? undefined} />
         <FormGrid>

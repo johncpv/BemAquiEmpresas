@@ -1,7 +1,7 @@
 import { useNavigate } from '@tanstack/react-router'
 import { useRef, useState } from 'react'
 import { listPurchaseItemOptions, listPurchaseProjectOptions, listPurchaseSupplierOptions, useListPurchasePaymentTermOptions } from '@/api/generated/bemaqui'
-import type { PurchaseItemOption, PurchaseOrderLineInput } from '@/api/generated/model'
+import type { ItemDetail, PurchaseItemOption, PurchaseOrderLineInput } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
 import { Combobox, type ComboOption } from '@/components/form/combobox'
 import { Field, FormActions, FormError, FormGridItem, FormSection } from '@/components/form/form'
@@ -16,6 +16,7 @@ import { InlineError } from '@/components/ui/states'
 import { Tag } from '@/components/ui/tag'
 import { Dica } from '@/help/Dica'
 import { formatQuantity } from '@/pages/inventory/stock/stock'
+import { useQuickCreate } from '@/pages/quick-create/QuickCreate'
 import { todayIso } from '../purchasing'
 import { lineTotal, ORDER_DICAS, orderTotals } from './purchase-orders'
 
@@ -97,6 +98,19 @@ export function PurchaseOrderForm({ initial, options: known, reapproval, fromReq
   const searchProjects = async (term: string): Promise<ComboOption[]> =>
     (await listPurchaseProjectOptions({ q: term || undefined })).map((p) => ({ id: p.id, label: `${p.number} — ${p.name}` }))
 
+  // Cadastro rápido (UX-02): fornecedor, condição e item criados já ficam escolhidos; o resto do pedido continua como estava.
+  const quickSupplier = useQuickCreate('supplier', (o) => set({ party: { id: o.id, label: o.label, hint: o.hint }, partySuggested: false }))
+  const quickTerm = useQuickCreate('paymentTerm', (o) => set({ paymentTermId: o.id }))
+  const itemLine = useRef(0)
+  const quickItem = useQuickCreate('item', (o) => {
+    const created = o.raw as ItemDetail
+    const line = itemLine.current
+    // A opção de compra traz as unidades com conversão; sem ela (item que não se compra), fica a unidade de estoque e o servidor confere.
+    void listPurchaseItemOptions({ q: created.code }).then((found) => found.find((f) => f.id === o.id)).catch(() => undefined).then((option) => {
+      if (option) options.current.set(option.id, option)
+      setDraft((d) => ({ ...d, lines: d.lines.map((l, k) => (k === line ? { ...l, item: { id: o.id, label: o.label, hint: created.unitCode }, unitId: option?.unitId ?? created.unitId } : l)) }))
+    })
+  })
   const validate = () => {
     const missing: Record<string, string> = {}
     if (!draft.party) missing.partyId = 'Escolha o fornecedor.'
@@ -169,13 +183,15 @@ export function PurchaseOrderForm({ initial, options: known, reapproval, fromReq
     // Coluna de formulário (ADR 0044): os itens cabem nos 896 px; os totais seguem presos no rodapé.
     <FormLayout>
     <div className="space-y-5">
+      {quickSupplier.panel}{quickTerm.panel}{quickItem.panel}
       {/* Fornecedor 8 · Condição 4 / Previsão 3 */}
       <FormSection title="Fornecedor e condição" description="O fornecedor precisa ter o papel Fornecedor. A condição vem do cadastro dele." grid="form">
-        <Field label="Fornecedor" required size="xl" error={errors.partyId} dica={draft.partySuggested ? ORDER_DICAS.sugerido : undefined}>
+        <Field label="Fornecedor" required size="xl" error={errors.partyId} dica={draft.partySuggested ? ORDER_DICAS.sugerido : undefined} action={quickSupplier.button}>
           {(p) => (
             <span className="flex items-center gap-2">
               <span className="min-w-0 flex-1">
                 <Combobox {...p} queryKey={['purchase-suppliers']} search={searchSuppliers} value={draft.party?.id ?? null} selected={draft.party} placeholder="Nome ou documento"
+                  onCreate={quickSupplier.onCreate} createLabel={quickSupplier.createLabel}
                   onChange={(o) => {
                     const term = (o as (ComboOption & { defaultTerm?: string | null }) | null)?.defaultTerm
                     set({ party: o, partySuggested: false, ...(term ? { paymentTermId: term } : {}) })
@@ -185,7 +201,7 @@ export function PurchaseOrderForm({ initial, options: known, reapproval, fromReq
             </span>
           )}
         </Field>
-        <Field label="Condição de pagamento" required size="md" error={errors.paymentTermId}>
+        <Field label="Condição de pagamento" required size="md" error={errors.paymentTermId} action={quickTerm.button}>
           {(p) => (
             <select {...p} value={draft.paymentTermId} onChange={(e) => set({ paymentTermId: e.target.value })} className={inputClass}>
               <option value="">Escolha</option>
@@ -211,7 +227,8 @@ export function PurchaseOrderForm({ initial, options: known, reapproval, fromReq
                     <div>
                       <Combobox aria-label={`Item da linha ${i + 1}`} aria-required aria-invalid={!!error} aria-describedby={error ? `pc-linha-${i}-item` : undefined}
                         queryKey={['purchase-items']} search={searchItems} value={l.item?.id ?? null} selected={l.item} placeholder="Código ou nome" disabled={l.requestLineIds.length > 0}
-                        onChange={(o) => update({ item: o, unitId: o ? options.current.get(o.id)?.unitId ?? '' : '' })} />
+                        onChange={(o) => update({ item: o, unitId: o ? options.current.get(o.id)?.unitId ?? '' : '' })}
+                        onCreate={quickItem.onCreate ? (term) => { itemLine.current = i; quickItem.onCreate?.(term) } : undefined} createLabel={quickItem.createLabel} />
                       {l.requestNumbers.length ? <p className="text-xs text-muted-foreground">Atende {l.requestNumbers.join(', ')}</p> : null}
                       <InlineError id={`pc-linha-${i}-item`} message={error} />
                     </div>
