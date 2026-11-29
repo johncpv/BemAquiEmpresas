@@ -130,7 +130,7 @@ public static partial class ModuleCatalog
                 new("skip_fiscal", "Vender sem NFC-e", "Vender sem NFC-e: concluir a venda só com cupom não fiscal numa loja que emite NFC-e."),
                 new("manage_devices", "Registrar aparelhos", "Registrar aparelhos: registrar e bloquear os aparelhos (caixas) da loja; registrar pede a confirmação do código do aplicativo autenticador."),
             ]),
-        new("engineering", "Engenharia", ModuleAreas.Factory, 3, 50, "Estrutura de produto (BOM) e roteiros de fabricação.", CrudApprove, [], "liberar a BOM"),
+        new("engineering", "Engenharia", ModuleAreas.Factory, 3, 50, "Estrutura de produto (BOM) e roteiros de fabricação.", CrudApprove, [], "liberar a BOM da OS e a estrutura padrão"),
         // PRD-05 (D6, ADR 0003 adendo de 21/10/2026): a decisão de qualidade sai da production.approve para a ação específica,
         // usável por PIN (ADR 0026 §2); a production.approve fica com a conclusão da OS e a aprovação de etapa.
         new("production", "Produção", ModuleAreas.Factory, 3, 60, "Ordens de serviço, Kanban, apontamentos e qualidade.", CrudApprove,

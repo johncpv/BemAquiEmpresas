@@ -361,6 +361,10 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
 
     public DbSet<BemAqui.Engineering.Domain.BomLine> BomLines => Set<BemAqui.Engineering.Domain.BomLine>();
 
+    public DbSet<BemAqui.Engineering.Domain.StandardBom> StandardBoms => Set<BemAqui.Engineering.Domain.StandardBom>();
+
+    public DbSet<BemAqui.Engineering.Domain.StandardBomLine> StandardBomLines => Set<BemAqui.Engineering.Domain.StandardBomLine>();
+
     public DbSet<BemAqui.Purchasing.Domain.PurchaseRequest> PurchaseRequests => Set<BemAqui.Purchasing.Domain.PurchaseRequest>();
 
     public DbSet<BemAqui.Purchasing.Domain.PurchaseRequestLine> PurchaseRequestLines => Set<BemAqui.Purchasing.Domain.PurchaseRequestLine>();

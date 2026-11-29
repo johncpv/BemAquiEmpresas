@@ -13,6 +13,7 @@ A aba só aparece depois que a política de preço foi configurada (Precificaç�
 
 ## Como usar
 - Na primeira vez, a ficha vem **sugerida pelo tipo do item**: revenda e itens de estoque com "O próprio item"; serviço com uma hora de mão de obra; produto acabado com uma linha de material e uma de mão de obra. Nada é gravado até você clicar em **Salvar ficha**.
+- No produto acabado com **estrutura padrão liberada** na Engenharia, marque **Usar a estrutura padrão (rev. N)**: o material da ficha passa a ser lido da estrutura, sem copiar, e cada linha aparece como "Da estrutura padrão, rev. N", só leitura. As linhas de material digitadas antes continuam na ficha; remova as que a estrutura já cobre. Na primeira vez, a ficha do acabado com estrutura já vem com a caixa marcada.
 - Em cada natureza, clique em **Adicionar linha** e preencha. No material, escolha o item e a quantidade; na mão de obra, o cargo (e o centro, se quiser) e as horas; nas demais, a descrição e o valor.
 - A coluna **Custo atual** mostra o custo vivo e de onde ele vem: custo médio, última compra, custo-hora do cargo ou a ficha do componente.
 - Para travar um custo, digite em **Custo fixado**. Ele deixa de acompanhar a fonte e aparece como "Fixado em dd/mm/aaaa". Apague o valor para voltar ao custo vivo.

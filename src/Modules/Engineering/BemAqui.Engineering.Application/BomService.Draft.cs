@@ -39,8 +39,24 @@ public sealed partial class BomService
             return Error.Conflict("bom_already_released", "A BOM desta OS já foi liberada. Para mudar, revise a BOM.");
         }
 
-        List<BomLine> source = [];
-        if (input.CopyFromBomId is { } sourceId)
+        IReadOnlyList<BomLine> source = [];
+        if (input.CopyFromBomId is not null && input.CopyFromStandardBomId is not null)
+        {
+            return BomRules.Invalid("copyFromStandardBomId", "Escolha uma origem só: outra OS ou a estrutura padrão.");
+        }
+
+        if (input.CopyFromStandardBomId is { } standardId)
+        {
+            // ENG-03 CA 5: só a estrutura liberada vigente do produto desta OS; sem ela (CA 6), o caminho é o de antes.
+            var standard = await StandardSourceAsync(order, standardId, "copyFromStandardBomId", cancellationToken);
+            if (standard.IsFailure)
+            {
+                return standard.Error!;
+            }
+
+            source = standard.Value;
+        }
+        else if (input.CopyFromBomId is { } sourceId)
         {
             var origin = await db.Boms.AsNoTracking().FirstOrDefaultAsync(b => b.Id == sourceId, cancellationToken);
             if (origin is null || origin.IsDraft)
@@ -54,7 +70,7 @@ public sealed partial class BomService
         var bom = new Bom
         {
             ProductionOrderId = order.Id, Revision = existing.Count == 0 ? 0 : existing.Max(b => b.Revision) + 1, CopiedFromBomId = input.CopyFromBomId,
-            CreatedAt = clock.GetUtcNow(), CreatedBy = currentUser.UserId,
+            CopiedFromStandardBomId = input.CopyFromStandardBomId, CreatedAt = clock.GetUtcNow(), CreatedBy = currentUser.UserId,
         };
         db.Boms.Add(bom);
         await CopyLinesAsync(bom, order, source, cancellationToken);
@@ -197,6 +213,7 @@ public sealed partial class BomService
             // As linhas antigas saem antes das novas (o mesmo item não se repete no índice único da linha); a versão confere já no primeiro passo.
             db.Entry(bom).Property(b => b.Version).OriginalValue = input.Version;
             bom.CopiedFromBomId = origin.Id;
+            bom.CopiedFromStandardBomId = null;
             db.BomLines.RemoveRange(await db.BomLines.Where(l => l.BomId == id).ToListAsync(cancellationToken));
             await db.SaveChangesAsync(cancellationToken);
             await CopyLinesAsync(bom, order, source, cancellationToken);

@@ -37,6 +37,9 @@ public sealed class Bom : Entity, IAuditable, IConcurrencyVersioned
     /// <summary>BOM de origem da cópia (outra OS, CA 5) ou a liberada que a revisão copiou (CA 12).</summary>
     public Guid? CopiedFromBomId { get; set; }
 
+    /// <summary>Estrutura padrão do produto (revisão liberada) de onde a BOM partiu (ENG-03 CA 5); nula nas BOMs de antes e nas copiadas de OS.</summary>
+    public Guid? CopiedFromStandardBomId { get; set; }
+
     public DateTimeOffset CreatedAt { get; init; }
 
     public Guid? CreatedBy { get; init; }

@@ -18,6 +18,10 @@ public interface IEngineeringDb
 
     DbSet<BomLine> BomLines { get; }
 
+    DbSet<StandardBom> StandardBoms { get; }
+
+    DbSet<StandardBomLine> StandardBomLines { get; }
+
     /// <summary>Para liberar a revisão em dois passos numa transação (a anterior sai de Released antes da nova entrar, ENG-02 CA 13).</summary>
     DatabaseFacade Database { get; }
 

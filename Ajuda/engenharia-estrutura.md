@@ -1,0 +1,24 @@
+---
+titulo: Estrutura padrão do produto
+rota: /app/engenharia/estruturas/$itemId
+aba:
+padrao: true
+modulo: engineering
+---
+
+## Para que serve
+Montar, liberar e revisar a estrutura padrão de um produto acabado: os componentes, a quantidade por unidade do produto, a unidade e a perda %.
+
+## Como usar
+- No rascunho, adicione cada componente com a **quantidade por unidade do produto**. A unidade de estoque vem preenchida; outra unidade só com a conversão cadastrada no item.
+- A coluna **Por unidade, em estoque** mostra a quantidade já com a perda e na unidade de estoque: é o que a ficha de custo usa.
+- **Salvar estrutura** grava o rascunho sem efeito nenhum. **Liberar estrutura** (pede a permissão de aprovar da Engenharia) faz a estrutura valer: as próximas BOMs de OS do produto podem partir dela e a ficha de custo passa a usá-la.
+- Estrutura liberada não muda. Para mudar, clique **Revisar estrutura**: nasce a revisão seguinte em rascunho, e a liberada continua valendo até a nova ser liberada.
+- **Descartar rascunho** apaga só o rascunho. **Revisões** mostra todas as revisões; **Histórico de alterações** mostra quem mudou o quê.
+
+## Perguntas frequentes
+**Liberar a estrutura muda as OS que já existem?** Não. As BOMs das OS abertas continuam como estão. Só as BOMs criadas depois podem partir da estrutura nova.
+
+**A ficha de custo atualiza sozinha?** Se a ficha usa a estrutura padrão, ela mostra a revisão liberada vigente na hora. O preço gravado do item só muda quando a ficha for salva de novo.
+
+**Liberar reserva material?** Não. Quem reserva é a BOM da OS liberada.

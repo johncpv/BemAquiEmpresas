@@ -14,6 +14,8 @@ public static class HostEvents
         events.AddEmailEvents().AddWebhookEvents().AddEvent<UserActivated>()
             // INT-01: vida da conexão do aplicativo (os consumidores da INT-02 só encerram ou suspendem a inscrição).
             .AddEvent<AppConnected>()
+            // ENG-03: revisão liberada da estrutura padrão; o consumidor (recálculo do item_prices) chega na PRC-05.
+            .AddEvent<BemAqui.Engineering.Contracts.StandardBomReleased>()
             // INT-02 CA 3: a vida da conexão só encerra (com o último app.disconnected) ou suspende a inscrição de avisos.
             .AddHandler<AppConnectionRevoked, BemAqui.Identity.Application.ConnectedApps.OutboundSubscriptionConsumers>()
             .AddHandler<AppConnectionSuspended, BemAqui.Identity.Application.ConnectedApps.OutboundSubscriptionConsumers>()

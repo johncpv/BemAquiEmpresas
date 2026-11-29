@@ -5,9 +5,12 @@ using BemAqui.Production.Contracts;
 
 namespace BemAqui.Engineering.Application;
 
-/// <summary>"Criar BOM" (CA 2) ou "Copiar BOM" de outra OS (CA 5): a revisão nasce em rascunho, vazia ou com as linhas da origem.</summary>
+/// <summary>
+/// "Criar BOM" (CA 2), "Copiar BOM" de outra OS (CA 5) ou "Criar pela estrutura padrão" (ENG-03 CA 5, no máximo uma origem): a revisão nasce em
+/// rascunho, vazia ou com as linhas da origem.
+/// </summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record BomCreateInput(Guid ProductionOrderId, Guid? CopyFromBomId);
+public sealed record BomCreateInput(Guid ProductionOrderId, Guid? CopyFromBomId, Guid? CopyFromStandardBomId = null);
 
 /// <summary>
 /// Linha no salvar (CA 2, 6): <c>Id</c> nulo é linha nova; com id, é uma linha deste rascunho. Quantidade por unidade do produto; unidade
@@ -72,7 +75,9 @@ public sealed record BomDetail(
     bool StockConnected,
     decimal? EstimatedCost,
     uint Version,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    Guid? CopiedFromStandardBomId = null,
+    int? CopiedFromStandardRevision = null);
 
 /// <summary>Cabeçalho da aba BOM (CA 4): a OS, o produto (ou "Sem item de estoque") e se a BOM ainda muda (CA 11).</summary>
 public sealed record BomOrderHeader(
@@ -93,7 +98,7 @@ public sealed record BomOrderHeader(
 public sealed record BomRevisionSummary(Guid Id, int Revision, BomStatus Status, int LineCount, DateTimeOffset CreatedAt, DateTimeOffset? ReleasedAt, string? ReleasedByName);
 
 /// <summary>Aba BOM da OS: a liberada vigente, o rascunho (se houver) e todas as revisões.</summary>
-public sealed record BomOrderView(BomOrderHeader Order, BomDetail? Released, BomDetail? Draft, IReadOnlyList<BomRevisionSummary> Revisions);
+public sealed record BomOrderView(BomOrderHeader Order, BomDetail? Released, BomDetail? Draft, IReadOnlyList<BomRevisionSummary> Revisions, StandardBomReference? StandardBom = null);
 
 /// <summary>
 /// Linha da prévia da liberação (CA 8, 13, 14): necessidade (antes → depois na revisão), disponível, vai reservar, falta e a liberar; o
