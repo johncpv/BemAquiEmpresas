@@ -2660,6 +2660,12 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("character varying(500)")
                         .HasColumnName("description");
 
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("kind");
+
                     b.Property<int>("Number")
                         .HasColumnType("integer")
                         .HasColumnName("number");
@@ -2896,6 +2902,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("character varying(10)")
                         .HasColumnName("adjustment_index");
 
+                    b.Property<bool>("AdjustmentNoDeflation")
+                        .HasColumnType("boolean")
+                        .HasColumnName("adjustment_no_deflation");
+
                     b.Property<DateOnly?>("BillingStartCompetence")
                         .HasColumnType("date")
                         .HasColumnName("billing_start_competence");
@@ -3020,6 +3030,51 @@ namespace BemAqui.Host.Persistence.Migrations
                             t.HasCheckConstraint("ck_contract_subscriptions_due_day", "due_day BETWEEN 1 AND 28");
 
                             t.HasCheckConstraint("ck_contract_subscriptions_trigger_stage_code", "(trigger_stage_code IS NOT NULL) = (trigger_event IS NOT DISTINCT FROM 'StageCompleted')");
+                        });
+                });
+
+            modelBuilder.Entity("BemAqui.Commercial.Domain.IndexValue", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("FetchedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fetched_at");
+
+                    b.Property<string>("Index")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("index");
+
+                    b.Property<decimal>("MonthlyPct")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("numeric(9,6)")
+                        .HasColumnName("monthly_pct");
+
+                    b.Property<DateOnly>("ReferenceMonth")
+                        .HasColumnType("date")
+                        .HasColumnName("reference_month");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("source");
+
+                    b.HasKey("Id")
+                        .HasName("pk_index_values");
+
+                    b.HasIndex("Index", "ReferenceMonth")
+                        .IsUnique()
+                        .HasDatabaseName("ux_index_values_index_month");
+
+                    b.ToTable("index_values", "commercial", t =>
+                        {
+                            t.HasCheckConstraint("ck_index_values_month", "EXTRACT(DAY FROM reference_month) = 1");
                         });
                 });
 
@@ -4692,6 +4747,124 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasDatabaseName("ix_stage_template_steps_template_id_sequence");
 
                     b.ToTable("stage_template_steps", "commercial");
+                });
+
+            modelBuilder.Entity("BemAqui.Commercial.Domain.SubscriptionAdjustment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("AmendmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("amendment_id");
+
+                    b.Property<DateOnly>("Anniversary")
+                        .HasColumnType("date")
+                        .HasColumnName("anniversary");
+
+                    b.Property<decimal?>("AppliedPct")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("numeric(9,4)")
+                        .HasColumnName("applied_pct");
+
+                    b.Property<decimal?>("ComputedPct")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("numeric(9,4)")
+                        .HasColumnName("computed_pct");
+
+                    b.Property<Guid>("ContractId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("contract_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("DecidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decided_at");
+
+                    b.Property<Guid?>("DecidedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("decided_by");
+
+                    b.Property<DateOnly?>("EffectiveCompetence")
+                        .HasColumnType("date")
+                        .HasColumnName("effective_competence");
+
+                    b.Property<string>("Index")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("index");
+
+                    b.Property<DateOnly?>("IndexFrom")
+                        .HasColumnType("date")
+                        .HasColumnName("index_from");
+
+                    b.Property<DateOnly?>("IndexTo")
+                        .HasColumnType("date")
+                        .HasColumnName("index_to");
+
+                    b.Property<decimal?>("NewAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("new_amount");
+
+                    b.Property<string>("NoticeError")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("notice_error");
+
+                    b.Property<DateTimeOffset?>("NotifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("notified_at");
+
+                    b.Property<decimal>("OldAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("old_amount");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("SubscriptionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("subscription_id");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_subscription_adjustments");
+
+                    b.HasIndex("ContractId")
+                        .HasDatabaseName("ix_subscription_adjustments_contract_id");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("ix_subscription_adjustments_status");
+
+                    b.HasIndex("SubscriptionId", "Anniversary")
+                        .IsUnique()
+                        .HasDatabaseName("ux_subscription_adjustments_anniversary");
+
+                    b.ToTable("subscription_adjustments", "commercial", t =>
+                        {
+                            t.HasCheckConstraint("ck_subscription_adjustments_effective", "effective_competence IS NULL OR EXTRACT(DAY FROM effective_competence) = 1");
+                        });
                 });
 
             modelBuilder.Entity("BemAqui.Commercial.Domain.TimeEntryCostHistory", b =>
@@ -24168,6 +24341,23 @@ namespace BemAqui.Host.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_stage_template_steps_stage_templates_template_id");
+                });
+
+            modelBuilder.Entity("BemAqui.Commercial.Domain.SubscriptionAdjustment", b =>
+                {
+                    b.HasOne("BemAqui.Commercial.Domain.Contract", null)
+                        .WithMany()
+                        .HasForeignKey("ContractId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_subscription_adjustments_contracts_contract_id");
+
+                    b.HasOne("BemAqui.Commercial.Domain.ContractSubscription", null)
+                        .WithMany()
+                        .HasForeignKey("SubscriptionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_subscription_adjustments_contract_subscriptions_subscriptio");
                 });
 
             modelBuilder.Entity("BemAqui.Commercial.Domain.TimeEntryCostHistory", b =>
