@@ -48,7 +48,8 @@ internal sealed class ReceivableConfiguration : IEntityTypeConfiguration<Receiva
         // Uma parcela por marco do contrato (COM-04b CA 3): a reentrega do ContractSigned para aqui.
         b.HasIndex(e => e.OriginId).IsUnique().HasFilter("origin = 'Contract'").HasDatabaseName(ReceivableService.ContractMilestoneIndex);
         // REC-01b CA 2: um título por cobrança de competência da assinatura (o origin_id é o subscription_invoices.id).
-        b.HasIndex(e => e.OriginId).IsUnique().HasFilter("origin = 'Subscription'").HasDatabaseName(BemAqui.Finance.Application.SubscriptionInvoiceService.ReceivableIndex);
+        b.HasIndex(e => e.OriginId, BemAqui.Finance.Application.SubscriptionInvoiceService.ReceivableIndex).IsUnique().HasFilter("origin = 'Subscription'")
+            .HasDatabaseName(BemAqui.Finance.Application.SubscriptionInvoiceService.ReceivableIndex);
         b.HasIndex(e => e.ContractId);
         b.HasIndex(e => e.ProjectId);
         b.HasIndex(e => e.BillingSlipId).HasFilter("billing_slip_id IS NOT NULL");

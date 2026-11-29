@@ -122,7 +122,8 @@ public sealed class SubscriptionBillingTests(SubscriptionBillingFixture fixture)
         var pending = (await InvoicesAsync(fixture.TenantB, sub.Id))[0];
         pending.BillingError.Should().Be(SubscriptionBillingService.InterPendingMessage);
         pending.Attempts.Should().Be(1);
-        fixture.Jobs.Created.Should().Contain(c => c.Job.Type == typeof(SubscriptionInvoiceBillingJob) && c.Job.Args[1] is SubscriptionInvoiceJobArgs a && a.InvoiceId == invoice.Id);
+        fixture.Jobs.Created.Where(c => c.Job.Type == typeof(SubscriptionInvoiceBillingJob)).Select(c => c.Job.Args[1]).OfType<SubscriptionInvoiceJobArgs>()
+            .Should().Contain(a => a.InvoiceId == invoice.Id);
         var receivable = await fixture.QueryAsync(fixture.TenantB, db => db.Receivables.AsNoTracking().SingleAsync(r => r.Id == invoice.ReceivableId));
         receivable.Status.Should().Be(ReceivableStatus.Open);
         receivable.Amount.Should().Be(321.45m);
