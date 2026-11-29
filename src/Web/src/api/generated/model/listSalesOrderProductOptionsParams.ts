@@ -8,4 +8,5 @@
 export type ListSalesOrderProductOptionsParams = {
 q?: string;
 locationId?: string;
+customerId?: string;
 };

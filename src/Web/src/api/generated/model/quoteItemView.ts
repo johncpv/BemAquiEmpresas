@@ -24,4 +24,6 @@ export interface QuoteItemView {
   unitCode?: string | null;
   priceSource?: null | QuotePriceSource;
   isSubscription?: boolean;
+  /** @nullable */
+  priceListName?: string | null;
 }

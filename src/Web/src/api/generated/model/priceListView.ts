@@ -5,6 +5,9 @@
  * OpenAPI spec version: 1.0.0
  */
 import type { PriceChannel } from './priceChannel';
+import type { PriceListKind } from './priceListKind';
+import type { PriceRounding } from './priceRounding';
+import type { PriceRuleKind } from './priceRuleKind';
 
 export interface PriceListView {
   id: string;
@@ -15,4 +18,29 @@ export interface PriceListView {
   isDefault: boolean;
   version: number;
   productCount: number;
+  kind: PriceListKind;
+  isActive: boolean;
+  allChannels: boolean;
+  /** @nullable */
+  appId: string | null;
+  /** @nullable */
+  appName: string | null;
+  /** @nullable */
+  validFrom: string | null;
+  /** @nullable */
+  validTo: string | null;
+  ruleKind: PriceRuleKind;
+  /** @nullable */
+  baseListId: string | null;
+  /** @nullable */
+  baseListName: string | null;
+  /** @nullable */
+  adjustPct: number | null;
+  /** @nullable */
+  adjustAmount: number | null;
+  /** @nullable */
+  marginPct: number | null;
+  rounding: PriceRounding;
+  customerCount: number;
+  inForce: boolean;
 }

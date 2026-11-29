@@ -40,7 +40,7 @@ function Items({ order }: { order: SalesOrderDetail }) {
         <tbody className="divide-y divide-border">
           {order.lines.map((l) => (
             <tr key={l.id}>
-              <td className="p-2">{l.description}</td>
+              <td className="p-2">{l.description}{l.priceListName ? <span className="block text-xs text-muted-foreground">Tabela {l.priceListName}</span> : null}</td>
               <td className="p-2 text-right tabular-nums">{qty(Number(l.quantity))} {l.unitCode}</td>
               <td className={Number(l.reserved) < Number(l.quantity) && (order.status === 'Open' || order.status === 'AwaitingPayment') ? 'p-2 text-right font-semibold text-crit-ink tabular-nums' : 'p-2 text-right tabular-nums'}>{qty(Number(l.reserved))}</td>
               <td className="p-2 text-right"><Money value={Number(l.unitPrice)} /></td>
