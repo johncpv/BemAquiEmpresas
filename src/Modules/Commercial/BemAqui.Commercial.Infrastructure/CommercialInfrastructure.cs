@@ -93,7 +93,7 @@ public static class CommercialInfrastructure
         // REC-01d: reajuste anual. Índices pelo BCB (allowlist, tempo limite, sem log do HttpClient, cache), propostas, confirmação e a pauta.
         services.AddMemoryCache();
         services.AddHttpClient(BcbIndexProvider.ClientName)
-            .ConfigurePrimaryHttpMessageHandler(() => new System.Net.Http.SocketsHttpHandler { AllowAutoRedirect = false, AutomaticDecompression = System.Net.DecompressionMethods.All })
+            .ConfigurePrimaryHttpMessageHandler(() => BcbIndexProvider.CreateHandler())
             .RemoveAllLoggers();
         services.TryAddScoped<IIndexProvider, BcbIndexProvider>();
         services.TryAddScoped<IndexValueStore>();

@@ -62,19 +62,56 @@ public sealed partial class SubscriptionAdjustmentService
         var now = clock.GetUtcNow();
         var me = currentUser.UserId;
         var applied = input.AppliedPct!.Value;
-        var effective = AdjustmentRules.EffectiveCompetence(adjustment.Anniversary, today, subscription.DueDay,
+        var readEffective = AdjustmentRules.EffectiveCompetence(adjustment.Anniversary, today, subscription.DueDay,
             await calendar.NextOpenCompetenceAsync(subscription.Id, subscription.DueDay, cancellationToken));
-        var oldAmount = await CurrentAmountAsync(subscription, cancellationToken);
+        var readAmount = await CurrentAmountAsync(subscription, cancellationToken);
+        if (input.ExpectedEffectiveCompetence is { } shown && AdjustmentRules.MonthOf(shown) != readEffective)
+        {
+            return EffectiveChanged(readEffective);
+        }
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        // Trava o contrato: o número do aditivo é sequencial no contrato (o mesmo cuidado da migração, REC-01c).
+        // Trava o contrato (o número do aditivo é sequencial no contrato, como na migração da REC-01c) e a assinatura (M4: duas confirmações da mesma
+        // assinatura nunca correm juntas). Depois da trava, tudo é relido: o que mudou entre a leitura e a trava devolve 409.
         await db.Contracts.FromSql($"SELECT c.*, c.xmin FROM commercial.contracts c WHERE c.id = {contractId} FOR UPDATE").AsNoTracking().ToListAsync(cancellationToken);
+        var locked = await db.ContractSubscriptions
+            .FromSql($"SELECT s.*, s.xmin FROM commercial.contract_subscriptions s WHERE s.id = {subscription.Id} AND s.contract_id = {contractId} FOR UPDATE")
+            .AsNoTracking().FirstOrDefaultAsync(cancellationToken);
+        if (locked is null || locked.Status != SubscriptionStatus.Active)
+        {
+            return Error.Conflict("subscription_not_active", "A assinatura não está ativa: o reajuste não pode ser confirmado.");
+        }
+
+        var nextOpen = await calendar.NextOpenCompetenceAsync(locked.Id, locked.DueDay, cancellationToken);
+        var effective = AdjustmentRules.EffectiveCompetence(adjustment.Anniversary, today, locked.DueDay, nextOpen);
+        if (effective != readEffective || await calendar.HasChargeAsync(locked.Id, effective, cancellationToken))
+        {
+            return EffectiveChanged(effective);
+        }
+
+        // M4: outro reajuste confirmado desta assinatura que a cobrança ainda não alcançou (confirmado em paralelo): nunca compor os dois.
+        var pendingEffect = await db.SubscriptionAdjustments.AsNoTracking()
+            .Where(a => a.SubscriptionId == locked.Id && a.Id != adjustment.Id && a.Status == AdjustmentStatus.Confirmed && a.EffectiveCompetence >= nextOpen)
+            .Select(a => a.EffectiveCompetence).FirstOrDefaultAsync(cancellationToken);
+        if (pendingEffect is { } other)
+        {
+            return Error.Conflict("adjustment_other_pending",
+                $"Já há outro reajuste confirmado desta assinatura que vale a partir de {MonthLabel(other)} e ainda não chegou à cobrança. Recarregue: dispense esta proposta ou confirme depois que ele valer.");
+        }
+
+        var oldAmount = await CurrentAmountAsync(locked, cancellationToken);
+        if (oldAmount != readAmount)
+        {
+            return Error.Conflict("concurrency_conflict", "O valor atual da assinatura mudou desde que você abriu. Recarregue e confirme de novo.");
+        }
+
         var number = (await db.ContractAmendments.Where(a => a.ContractId == contractId).MaxAsync(a => (int?)a.Number, cancellationToken) ?? 0) + 1;
         var newAmount = AdjustmentRules.NewAmount(oldAmount, applied);
+        // B4: a descrição do aditivo vai para o PDF do contrato (o cliente vê); o motivo interno fica só na proposta, que é auditada.
         var amendment = new ContractAmendment
         {
             ContractId = contractId, Number = number, Kind = AmendmentKind.Adjustment, Status = AmendmentStatus.Approved, ValueDelta = 0m, DaysDelta = 0,
-            Description = AmendmentText(subscription.PlanName, adjustment.Index, applied, oldAmount, newAmount, effective, input.Reason), SubmittedAt = now, ApprovedAt = now,
+            Description = AmendmentText(locked.PlanName, adjustment.Index, applied, oldAmount, newAmount, effective), SubmittedAt = now, ApprovedAt = now,
             ApprovedBy = me, CreatedAt = now, CreatedBy = me,
         };
         db.ContractAmendments.Add(amendment);
@@ -185,7 +222,9 @@ public sealed partial class SubscriptionAdjustmentService
 
         var info = await company.GetAsync(ct);
         var name = EmailAddresses.OneLine(info.TradeName ?? info.LegalName);
-        var replyTo = me is { } u ? await users.EmailOfAsync(u, ct) : null;
+        // B3: respostas do cliente vão para o e-mail de contato da empresa; sem ele, para quem confirmou (o padrão dos outros avisos de assinatura).
+        var replyTo = info.Email?.Trim() is { Length: > 0 } contact && EmailAddresses.IsPlain(contact) ? contact
+            : me is { } u ? await users.EmailOfAsync(u, ct) : null;
         var model = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             ["tenant_name"] = name,
@@ -200,14 +239,17 @@ public sealed partial class SubscriptionAdjustmentService
         adjustment.NoticeQueued(clock.GetUtcNow());
     }
 
-    private static string AmendmentText(string plan, AdjustmentIndex index, decimal pct, decimal oldAmount, decimal newAmount, DateOnly effective, string? reason)
-    {
-        var text = $"Reajuste anual {plan.Trim()}: {IndexLabel(index)} {Pct(pct)}, {SubscriptionTexts.Money(oldAmount)} → {SubscriptionTexts.Money(newAmount)} a partir de {MonthLabel(effective)}";
-        if (!string.IsNullOrWhiteSpace(reason))
-        {
-            text += $". Motivo: {reason.Trim()}";
-        }
+    public const string EffectiveChangedCode = "adjustment_effective_changed";
 
+    /// <summary>M3: a vigência mudou (ou o mês já foi cobrado) entre a tela e a confirmação; nada foi gravado e o usuário confirma de novo.</summary>
+    private static Error EffectiveChanged(DateOnly now) => Error.Conflict(EffectiveChangedCode,
+        $"O mês em que o novo valor começa a valer mudou para {MonthLabel(now)} (a cobrança andou desde que você abriu). Nada foi gravado: recarregue, confira e confirme de novo.");
+
+    /// <summary>Texto do aditivo (vai para o PDF do contrato): sem o motivo interno, que fica só na proposta.</summary>
+    public static string AmendmentText(string plan, AdjustmentIndex index, decimal pct, decimal oldAmount, decimal newAmount, DateOnly effective)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        var text = $"Reajuste anual {plan.Trim()}: {IndexLabel(index)} {Pct(pct)}, {SubscriptionTexts.Money(oldAmount)} → {SubscriptionTexts.Money(newAmount)} a partir de {MonthLabel(effective)}";
         return text.Length > 500 ? text[..500] : text;
     }
 

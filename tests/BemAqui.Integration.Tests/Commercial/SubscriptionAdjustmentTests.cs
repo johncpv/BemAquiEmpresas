@@ -12,6 +12,7 @@ using BemAqui.Integration.Tests.Finance;
 using BemAqui.Platform.Domain;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace BemAqui.Integration.Tests.Commercial;
 
@@ -201,6 +202,115 @@ public sealed class SubscriptionAdjustmentTests(SubscriptionAdjustmentFixture fi
         {
             fixture.Bcb.Down[AdjustmentIndex.IgpM] = false;
         }
+    }
+
+    [Fact]
+    public async Task Vigencia_mudada_proposta_antiga_substituida_e_reajuste_concorrente_dao_409()
+    {
+        // B3: com o e-mail de contato da empresa, a resposta do cliente vai para ele.
+        await using (var scope = await fixture.ScopeAsync(fixture.TenantB))
+        {
+            var identity = scope.ServiceProvider.GetRequiredService<BemAqui.Identity.Application.IIdentityDb>();
+            var profile = await identity.CompanyProfiles.FirstOrDefaultAsync();
+            if (profile is null)
+            {
+                profile = new BemAqui.Identity.Domain.CompanyProfile { LegalName = "Empresa do Reajuste Ltda" };
+                identity.CompanyProfiles.Add(profile);
+            }
+
+            profile.Email = "contato@empresa-reajuste.com.br";
+            await identity.SaveChangesAsync();
+        }
+
+        var s = await ScenarioAsync(fixture.TenantB, Today.AddYears(-1).AddDays(18));
+        // M4: a proposta aberta do aniversário anterior (vencida, nunca confirmada) é substituída pela nova.
+        var stale = await fixture.QueryAsync(s.Tenant, async db =>
+        {
+            var sub = await db.ContractSubscriptions.AsNoTracking().SingleAsync(x => x.Id == s.Subscription);
+            var old = SubscriptionAdjustment.Propose(sub, Today.AddYears(-1).AddDays(18), 500m, 3m, null, null, DateTimeOffset.UtcNow);
+            old.MarkOverdue(Today);
+            db.SubscriptionAdjustments.Add(old);
+            await db.SaveChangesAsync();
+            return old.Id;
+        });
+        await DailyAsync(s.Tenant);
+        var all = await AdjustmentsAsync(s);
+        var superseded = all.Single(a => a.Id == stale);
+        superseded.Status.Should().Be(AdjustmentStatus.Dismissed);
+        superseded.Reason.Should().Be($"Substituída pelo reajuste de {Today.AddDays(18).Year}");
+        var proposal = all.Single(a => a.Id != stale);
+        proposal.Status.Should().Be(AdjustmentStatus.Pending);
+        var confirm = $"{Base(s.Contract)}/{proposal.Id}/confirm";
+        var shown = Date(await RowAsync(s.Owner, s, proposal.Id), "effectiveIfConfirmedToday");
+
+        // M3: a vigência que a tela mostrou não é mais a de agora: 409 com a mensagem, nada gravado.
+        var moved = await PostAsync(s.Owner, confirm, new { appliedPct = 6.17m, version = proposal.Version, expectedEffectiveCompetence = shown.AddMonths(-1) });
+        moved.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        var problem = await JsonAsync(moved);
+        Code(problem).Should().Be(SubscriptionAdjustmentService.EffectiveChangedCode);
+        problem.GetProperty("detail").GetString().Should().Contain("confirme de novo");
+        (await fixture.QueryAsync(s.Tenant, db => db.ContractAmendments.CountAsync(a => a.ContractId == s.Contract))).Should().Be(0);
+
+        // M4: outro reajuste confirmado da mesma assinatura que a cobrança ainda não alcançou: 409, nunca compõe os dois.
+        var parallel = await fixture.QueryAsync(s.Tenant, async db =>
+        {
+            var sub = await db.ContractSubscriptions.AsNoTracking().SingleAsync(x => x.Id == s.Subscription);
+            var other = SubscriptionAdjustment.Propose(sub, Today.AddYears(-3), 500m, 4m, null, null, DateTimeOffset.UtcNow);
+            other.Confirm(4m, null, 500m, shown.AddMonths(2), null, Guid.NewGuid(), DateTimeOffset.UtcNow);
+            db.SubscriptionAdjustments.Add(other);
+            await db.SaveChangesAsync();
+            return other;
+        });
+        var composed = await PostAsync(s.Owner, confirm, new { appliedPct = 6.17m, version = proposal.Version, expectedEffectiveCompetence = shown });
+        composed.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        Code(await JsonAsync(composed)).Should().Be("adjustment_other_pending");
+        await fixture.QueryAsync(s.Tenant, db => db.SubscriptionAdjustments.Where(a => a.Id == parallel.Id).ExecuteDeleteAsync());
+
+        // Com a vigência certa e sem outro reajuste em curso, confirma; o aditivo não leva o motivo interno e o aviso responde para a empresa.
+        var ok = await PostAsync(s.Owner, confirm, new { appliedPct = 6m, reason = "Desconto combinado com o diretor", version = proposal.Version, expectedEffectiveCompetence = shown });
+        ok.StatusCode.Should().Be(HttpStatusCode.OK, await ok.Content.ReadAsStringAsync());
+        var amendment = await fixture.QueryAsync(s.Tenant, db => db.ContractAmendments.AsNoTracking().SingleAsync(a => a.ContractId == s.Contract));
+        amendment.Description.Should().NotContain("Motivo").And.NotContain("diretor");
+        (await AdjustmentsAsync(s)).Single(a => a.Id == proposal.Id).Reason.Should().Be("Desconto combinado com o diretor");
+        var mail = await fixture.QueryAsync(s.Tenant, db => db.EmailLogs.AsNoTracking().SingleAsync(l => l.RelatedId == proposal.Id));
+        mail.ReplyTo.Should().Be("contato@empresa-reajuste.com.br");
+    }
+
+    [Fact]
+    public async Task Jobs_so_enfileiram_e_rodam_com_o_modulo_liberado()
+    {
+        // B1: só enfileira para o tenant com o módulo liberado, e o job confere de novo ao rodar (desligado entre o enfileiramento e a execução).
+        var s = await ScenarioAsync(fixture.TenantA, Today.AddYears(-1).AddDays(22));
+        var services = fixture.Factory.Services;
+        var recurring = ActivatorUtilities.CreateInstance<SubscriptionAdjustmentRecurringJob>(services);
+        var indexes = ActivatorUtilities.CreateInstance<IndexValuesRecurringJob>(services);
+        var released = await recurring.ExecuteAsync(CancellationToken.None);
+        await SetSubscriptionsAsync(released: false);
+        try
+        {
+            (await recurring.ExecuteAsync(CancellationToken.None)).Should().Be(released - 1);
+            (await indexes.ExecuteAsync(CancellationToken.None)).Should().Be(released - 1);
+            var job = ActivatorUtilities.CreateInstance<SubscriptionAdjustmentJob>(services);
+            await job.ExecuteAsync(fixture.TenantA.Id, new SubscriptionAdjustmentArgs(), CancellationToken.None);
+            (await AdjustmentsAsync(s)).Should().BeEmpty("módulo desligado: o job não propõe");
+        }
+        finally
+        {
+            await SetSubscriptionsAsync(released: true);
+        }
+    }
+
+    private async Task SetSubscriptionsAsync(bool released)
+    {
+        var services = fixture.Factory.Services;
+        await using (var scope = services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<BemAqui.Platform.Infrastructure.Catalog.CatalogDbContext>()
+                .TenantModules.Where(m => m.TenantId == fixture.TenantA.Id && m.ModuleCode == SubscriptionAdjustmentJob.Module)
+                .ExecuteUpdateAsync(x => x.SetProperty(m => m.Enabled, released));
+        }
+
+        services.GetRequiredService<BemAqui.BuildingBlocks.Tenancy.ITenantResolver>().Invalidate();
     }
 
     [Fact]

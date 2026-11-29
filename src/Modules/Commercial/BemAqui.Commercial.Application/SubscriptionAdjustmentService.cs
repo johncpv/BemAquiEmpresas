@@ -135,7 +135,17 @@ public sealed partial class SubscriptionAdjustmentService(
             pct = await ComputedAsync(subscription.AdjustmentIndex, from.Value, to.Value, subscription.AdjustmentNoDeflation, ct);
         }
 
-        var proposal = SubscriptionAdjustment.Propose(subscription, anniversary, await CurrentAmountAsync(subscription, ct), pct, from, to, clock.GetUtcNow());
+        var now = clock.GetUtcNow();
+        // M4 (revisão de segurança): a proposta aberta de um aniversário anterior é substituída pela nova; nunca duas abertas na mesma assinatura.
+        var older = await db.SubscriptionAdjustments
+            .Where(a => a.SubscriptionId == subscription.Id && a.Anniversary < anniversary && (a.Status == AdjustmentStatus.Pending || a.Status == AdjustmentStatus.Overdue))
+            .ToListAsync(ct);
+        foreach (var old in older)
+        {
+            old.Supersede(anniversary.Year, now);
+        }
+
+        var proposal = SubscriptionAdjustment.Propose(subscription, anniversary, await CurrentAmountAsync(subscription, ct), pct, from, to, now);
         db.SubscriptionAdjustments.Add(proposal);
         try
         {

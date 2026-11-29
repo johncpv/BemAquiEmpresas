@@ -12,19 +12,37 @@ namespace BemAqui.Commercial.Application;
 /// <summary>Argumentos do job de reajuste de um tenant (sem dado): <c>RefreshIndexes</c> = rodada mensal dos índices; senão, a diária das propostas.</summary>
 public sealed record SubscriptionAdjustmentArgs(bool RefreshIndexes = false);
 
-/// <summary>Reajuste anual de um tenant (REC-01d): sempre com <c>tenantId</c> (FND-16), mesmo o índice sendo dado público.</summary>
+/// <summary>
+/// Reajuste anual de um tenant (REC-01d): sempre com <c>tenantId</c> (FND-16), mesmo o índice sendo dado público. Só com o módulo <c>subscriptions</c>
+/// liberado, conferido de novo aqui (o módulo pode ter sido desligado entre o enfileiramento e a execução).
+/// </summary>
 public sealed class SubscriptionAdjustmentJob(ITenantDirectory directory, ITenantScopeFactory scopes, ILogger<SubscriptionAdjustmentJob> logger)
     : TenantJob<SubscriptionAdjustmentArgs>(directory, scopes, logger)
 {
+    public const string Module = "subscriptions";
+
+    /// <summary>Enfileira só para o tenant com o módulo <c>subscriptions</c> liberado (recurso ligado).</summary>
+    public static async Task<bool> ReleasedAsync(ITenantResolver resolver, TenantInfo tenant, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(resolver);
+        ArgumentNullException.ThrowIfNull(tenant);
+        return (await resolver.FindByIdAsync(tenant.Id, cancellationToken))?.IsReleased(Module) == true;
+    }
+
     protected override Task RunAsync(IServiceProvider services, TenantInfo tenant, SubscriptionAdjustmentArgs args, CancellationToken cancellationToken)
     {
+        if (services.GetRequiredService<TenantContextHolder>().Resolved?.IsReleased(Module) != true)
+        {
+            return Task.CompletedTask;
+        }
+
         var service = services.GetRequiredService<SubscriptionAdjustmentService>();
         return args.RefreshIndexes ? service.RefreshIndexesAsync(cancellationToken) : service.RunDailyAsync(cancellationToken);
     }
 }
 
 /// <summary>Recorrente diário (05:40 de São Paulo) que enfileira as propostas de reajuste por tenant ativo.</summary>
-public sealed class SubscriptionAdjustmentRecurringJob(ITenantDirectory directory, IBackgroundJobClient jobs)
+public sealed class SubscriptionAdjustmentRecurringJob(ITenantDirectory directory, IBackgroundJobClient jobs, ITenantResolver resolver)
     : GlobalRecurringJob<SubscriptionAdjustmentJob, SubscriptionAdjustmentArgs>(directory, jobs)
 {
     public const string Id = "commercial-subscription-adjustments";
@@ -33,10 +51,13 @@ public sealed class SubscriptionAdjustmentRecurringJob(ITenantDirectory director
     protected override string Queue => JobQueues.Maintenance;
 
     protected override SubscriptionAdjustmentArgs ArgsFor(TenantInfo tenant) => new();
+
+    protected override Task<bool> ShouldEnqueueAsync(TenantInfo tenant, CancellationToken cancellationToken) =>
+        SubscriptionAdjustmentJob.ReleasedAsync(resolver, tenant, cancellationToken);
 }
 
 /// <summary>Recorrente mensal (dia 12, 05:20; o IPCA sai por volta do dia 10) que atualiza as variações dos índices em uso, por tenant.</summary>
-public sealed class IndexValuesRecurringJob(ITenantDirectory directory, IBackgroundJobClient jobs)
+public sealed class IndexValuesRecurringJob(ITenantDirectory directory, IBackgroundJobClient jobs, ITenantResolver resolver)
     : GlobalRecurringJob<SubscriptionAdjustmentJob, SubscriptionAdjustmentArgs>(directory, jobs)
 {
     public const string Id = "commercial-index-values";
@@ -45,6 +66,9 @@ public sealed class IndexValuesRecurringJob(ITenantDirectory directory, IBackgro
     protected override string Queue => JobQueues.Maintenance;
 
     protected override SubscriptionAdjustmentArgs ArgsFor(TenantInfo tenant) => new(RefreshIndexes: true);
+
+    protected override Task<bool> ShouldEnqueueAsync(TenantInfo tenant, CancellationToken cancellationToken) =>
+        SubscriptionAdjustmentJob.ReleasedAsync(resolver, tenant, cancellationToken);
 }
 
 /// <summary>

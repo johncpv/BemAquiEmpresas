@@ -54,8 +54,8 @@ public sealed partial class BcbIndexProvider(IHttpClientFactory factory, IMemory
                 return null;
             }
 
-            var body = await response.Content.ReadAsStringAsync(timeout.Token);
-            if (body.Length > MaxBytes)
+            await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token);
+            if (await ReadLimitedAsync(stream, timeout.Token) is not { } body)
             {
                 LogFailed(logger, series, "resposta grande demais");
                 return null;
@@ -76,6 +76,32 @@ public sealed partial class BcbIndexProvider(IHttpClientFactory factory, IMemory
             LogFailed(logger, series, ex.GetType().Name);
             return null;
         }
+    }
+
+    /// <summary>
+    /// Handler do cliente do BCB: sem redirect e <b>sem descompressão automática</b> (um gzip pequeno não vira megabytes na memória). O limite de 64 KB vale
+    /// para os bytes lidos.
+    /// </summary>
+    public static SocketsHttpHandler CreateHandler() => new() { AllowAutoRedirect = false, AutomaticDecompression = DecompressionMethods.None };
+
+    /// <summary>Lê o corpo em blocos e desiste ao passar de <see cref="MaxBytes"/> (o Content-Length pode faltar ou mentir); nulo = grande demais.</summary>
+    public static async Task<string?> ReadLimitedAsync(Stream stream, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        using var buffer = new MemoryStream();
+        var chunk = new byte[8 * 1024];
+        int read;
+        while ((read = await stream.ReadAsync(chunk, cancellationToken)) > 0)
+        {
+            if (buffer.Length + read > MaxBytes)
+            {
+                return null;
+            }
+
+            buffer.Write(chunk, 0, read);
+        }
+
+        return System.Text.Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Banco Central (SGS {Series}) indisponível: {Reason}. A proposta fica com o índice a informar.")]

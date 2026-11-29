@@ -12,8 +12,11 @@ public sealed record SubscriptionAdjustmentView(
     AdjustmentStatus Status, string? Reason, decimal TypedThreshold, bool NoDeflation, DateTimeOffset? DecidedAt, string? DecidedByName, DateTimeOffset? NotifiedAt,
     string? NoticeError, string Summary, DateTimeOffset CreatedAt, uint Version);
 
-/// <summary>Confirmar (CA 4 e 6): o percentual (editável), o motivo quando difere do índice, "CONFIRMAR" acima do teto e a versão da proposta.</summary>
-public sealed record ConfirmAdjustmentInput(decimal? AppliedPct, string? Reason, string? Confirmation, uint Version);
+/// <summary>
+/// Confirmar (CA 4 e 6): o percentual (editável), o motivo quando difere do índice, "CONFIRMAR" acima do teto e a versão da proposta.
+/// <c>ExpectedEffectiveCompetence</c>: a vigência que a tela mostrou ("a partir de"); se mudou até a confirmação, 409 e o usuário confirma de novo.
+/// </summary>
+public sealed record ConfirmAdjustmentInput(decimal? AppliedPct, string? Reason, string? Confirmation, uint Version, DateOnly? ExpectedEffectiveCompetence = null);
 
 /// <summary>"Dispensar este ano" (CA 6): motivo obrigatório e a versão.</summary>
 public sealed record DismissAdjustmentInput(string? Reason, uint Version);

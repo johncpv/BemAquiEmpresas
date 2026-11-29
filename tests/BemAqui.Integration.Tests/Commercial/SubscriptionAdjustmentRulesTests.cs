@@ -125,6 +125,18 @@ public class SubscriptionAdjustmentRulesTests
         BcbSgs.Parse("""[{"data":"01/10/2026","valor":"80"}]""").Should().BeNull("valor absurdo não entra no cálculo");
         BcbSgs.Parse("<html>").Should().BeNull();
 
+        // M2 (revisão de segurança): faixa de ±20% ao mês, só sinal e ponto (sem milhar, expoente ou espaço) e mês repetido com outro valor invalida tudo.
+        BcbSgs.Parse("""[{"data":"01/10/2026","valor":"20"},{"data":"01/11/2026","valor":"-20"}]""").Should().HaveCount(2);
+        BcbSgs.Parse("""[{"data":"01/10/2026","valor":"20.01"}]""").Should().BeNull("acima de 20% ao mês");
+        BcbSgs.Parse("""[{"data":"01/10/2026","valor":"-20.5"}]""").Should().BeNull("abaixo de −20% ao mês");
+        BcbSgs.Parse("""[{"data":"01/10/2026","valor":"1,5"}]""").Should().BeNull("vírgula de milhar não é aceita");
+        BcbSgs.Parse("""[{"data":"01/10/2026","valor":"1e1"}]""").Should().BeNull("expoente não é aceito");
+        BcbSgs.Parse("""[{"data":"01/10/2026","valor":" 0.5 "}]""").Should().BeNull("espaço não é aceito");
+        BcbSgs.Parse("""[{"data":"01/10/2026","valor":"(0.5)"}]""").Should().BeNull("parênteses não são aceitos");
+        BcbSgs.Parse("""[{"data":"01/10/2026","valor":"0.5"},{"data":"01/10/2026","valor":"0.6"}]""").Should().BeNull("o mesmo mês com dois valores");
+        BcbSgs.Parse("""[{"data":"01/10/2026","valor":"0.5"},{"data":"01/10/2026","valor":"0.50"}]""").Should()
+            .Equal([new IndexMonth(new DateOnly(2026, 10, 1), 0.5m)], "repetição com o mesmo valor vira um mês só");
+
         var path = BcbSgs.PathFor(433, new DateOnly(2025, 11, 1), new DateOnly(2026, 10, 1));
         path.Should().Be("dados/serie/bcdata.sgs.433/dados?formato=json&dataInicial=01/11/2025&dataFinal=31/10/2026");
         BcbSgs.Allowed(new Uri(BcbSgs.BaseUrl, path)).Should().BeTrue();
@@ -155,5 +167,73 @@ public class SubscriptionAdjustmentRulesTests
         again.Should().Throw<InvalidOperationException>();
         SubscriptionAdjustmentService.Summary(proposal, "Suporte", null).Replace((char)0xA0, ' ')
             .Should().Be("Reajuste de Suporte: IPCA 4,30% — R$ 500,00 → R$ 521,50 a partir de fev/2027");
+        proposal.Supersede(2028, DateTimeOffset.UtcNow).Should().BeFalse("confirmada não é substituída");
+
+        // M4: a proposta aberta do aniversário anterior é dispensada pela do aniversário seguinte, sem usuário e com o motivo.
+        var stale = SubscriptionAdjustment.Propose(subscription, new DateOnly(2027, 1, 15), 500m, null, null, null, DateTimeOffset.UtcNow);
+        stale.MarkOverdue(new DateOnly(2027, 2, 1)).Should().BeTrue();
+        stale.Supersede(2028, DateTimeOffset.UtcNow).Should().BeTrue();
+        stale.Status.Should().Be(AdjustmentStatus.Dismissed);
+        stale.Reason.Should().Be("Substituída pelo reajuste de 2028");
+        stale.DecidedBy.Should().BeNull();
+
+        // B4: o motivo interno não vai para o texto do aditivo (o PDF do contrato mostra a descrição ao cliente).
+        SubscriptionAdjustmentService.AmendmentText("Suporte", AdjustmentIndex.Ipca, 4.3m, 500m, 521.50m, new DateOnly(2027, 2, 1)).Should().NotContain("Motivo");
+    }
+
+    [Fact]
+    public async Task Leitura_do_BCB_para_em_64_KB_e_o_handler_nao_descomprime()
+    {
+        // M1: sem descompressão automática (gzip pequeno não vira megabytes) e sem redirect.
+        using var handler = BemAqui.Commercial.Infrastructure.BcbIndexProvider.CreateHandler();
+        handler.AutomaticDecompression.Should().Be(System.Net.DecompressionMethods.None);
+        handler.AllowAutoRedirect.Should().BeFalse();
+
+        var max = BemAqui.Commercial.Infrastructure.BcbIndexProvider.MaxBytes;
+        await using (var ok = new NonSeekableStream(new byte[max]))
+        {
+            (await BemAqui.Commercial.Infrastructure.BcbIndexProvider.ReadLimitedAsync(ok, CancellationToken.None)).Should().HaveLength(max);
+        }
+
+        await using var big = new NonSeekableStream(new byte[max + 1]);
+        (await BemAqui.Commercial.Infrastructure.BcbIndexProvider.ReadLimitedAsync(big, CancellationToken.None)).Should().BeNull("passou de 64 KB sem Content-Length");
+    }
+
+    [Fact]
+    public async Task Provedor_do_BCB_recusa_corpo_grande_sem_Content_Length()
+    {
+        var rows = string.Join(',', Enumerable.Range(0, 3000).Select(_ => """{"data":"01/10/2026","valor":"0.5"}"""));
+        using var factory = new StubHttpFactory(() =>
+        {
+            var content = new StreamContent(new NonSeekableStream(System.Text.Encoding.UTF8.GetBytes("[" + rows + "]")));
+            return new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = content };
+        });
+        using var cache = new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions());
+        var provider = new BemAqui.Commercial.Infrastructure.BcbIndexProvider(factory, cache,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<BemAqui.Commercial.Infrastructure.BcbIndexProvider>.Instance);
+        (await provider.MonthlyAsync(AdjustmentIndex.Ipca, new DateOnly(2025, 11, 1), new DateOnly(2026, 10, 1))).Should().BeNull("corpo acima de 64 KB");
+    }
+
+    /// <summary>Stream sem tamanho conhecido: o HttpClient não tem Content-Length para conferir antes de ler.</summary>
+    private sealed class NonSeekableStream(byte[] data) : MemoryStream(data)
+    {
+        public override bool CanSeek => false;
+
+        public override long Length => throw new NotSupportedException();
+    }
+
+    private sealed class StubHttpFactory(Func<System.Net.Http.HttpResponseMessage> respond) : System.Net.Http.IHttpClientFactory, IDisposable
+    {
+        private readonly StubHandler _handler = new(respond);
+
+        public System.Net.Http.HttpClient CreateClient(string name) => new(_handler, disposeHandler: false);
+
+        public void Dispose() => _handler.Dispose();
+
+        private sealed class StubHandler(Func<System.Net.Http.HttpResponseMessage> respond) : System.Net.Http.HttpMessageHandler
+        {
+            protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request, CancellationToken cancellationToken) =>
+                Task.FromResult(respond());
+        }
     }
 }

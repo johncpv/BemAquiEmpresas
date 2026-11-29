@@ -36,9 +36,15 @@ public static class BcbSgs
         string.Create(CultureInfo.InvariantCulture,
             $"dados/serie/bcdata.sgs.{series}/dados?formato=json&dataInicial={from:dd'/'MM'/'yyyy}&dataFinal={new DateOnly(to.Year, to.Month, DateTime.DaysInMonth(to.Year, to.Month)):dd'/'MM'/'yyyy}");
 
+    /// <summary>Variação mensal aceita: ±20% (nenhum mês do IPCA ou do IGP-M chegou perto desde o Real); fora disso, a resposta inteira é descartada.</summary>
+    public const decimal MaxMonthlyPct = 20m;
+
+    /// <summary>Só sinal na frente e ponto decimal, em cultura invariante: nada de milhar, expoente, espaço ou símbolo de moeda.</summary>
+    private const NumberStyles ValueStyles = NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint;
+
     /// <summary>
-    /// Lê <c>[{"data":"01/01/2026","valor":"0.16"}]</c>. Resposta fora do formato (ou valor absurdo, fora de ±50% ao mês) = nulo, para o cálculo não usar dado
-    /// errado.
+    /// Lê <c>[{"data":"01/01/2026","valor":"0.16"}]</c>. Resposta fora do formato, valor absurdo (fora de ±20% ao mês) ou o mesmo mês com valores diferentes
+    /// = nulo, para o cálculo não usar dado errado.
     /// </summary>
     public static IReadOnlyList<IndexMonth>? Parse(string json)
     {
@@ -50,21 +56,29 @@ public static class BcbSgs
                 return null;
             }
 
-            var months = new List<IndexMonth>();
+            var months = new Dictionary<DateOnly, decimal>();
             foreach (var row in doc.RootElement.EnumerateArray())
             {
                 if (row.ValueKind != JsonValueKind.Object || !row.TryGetProperty("data", out var date) || !row.TryGetProperty("valor", out var value)
                     || !DateOnly.TryParseExact(date.GetString(), "dd/MM/yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)
-                    || !decimal.TryParse(value.ValueKind == JsonValueKind.Number ? value.GetRawText() : value.GetString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var pct)
-                    || pct is < -50m or > 50m)
+                    || !decimal.TryParse(value.ValueKind == JsonValueKind.Number ? value.GetRawText() : value.GetString(), ValueStyles, CultureInfo.InvariantCulture, out var pct)
+                    || pct < -MaxMonthlyPct || pct > MaxMonthlyPct)
                 {
                     return null;
                 }
 
-                months.Add(new IndexMonth(new DateOnly(day.Year, day.Month, 1), Math.Round(pct, 6, MidpointRounding.AwayFromZero)));
+                var month = new DateOnly(day.Year, day.Month, 1);
+                pct = Math.Round(pct, 6, MidpointRounding.AwayFromZero);
+                if (months.TryGetValue(month, out var seen) && seen != pct)
+                {
+                    // O mesmo mês com dois valores: não dá para saber qual vale. Falha segura (a proposta fica "índice a informar").
+                    return null;
+                }
+
+                months[month] = pct;
             }
 
-            return months;
+            return [.. months.OrderBy(m => m.Key).Select(m => new IndexMonth(m.Key, m.Value))];
         }
         catch (JsonException)
         {

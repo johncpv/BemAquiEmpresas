@@ -155,6 +155,24 @@ public sealed class SubscriptionAdjustment : Entity, IAuditable, IConcurrencyVer
         DecidedBy = by;
     }
 
+    /// <summary>Texto da dispensa automática da proposta antiga quando nasce a do aniversário seguinte.</summary>
+    public static string SupersededReason(int year) => $"Substituída pelo reajuste de {year}";
+
+    /// <summary>
+    /// A proposta ainda aberta (pendente ou vencida) de um aniversário anterior vira <c>Dismissed</c> quando nasce a do aniversário seguinte: nunca há duas
+    /// abertas na mesma assinatura (duas confirmações comporiam o reajuste). Sem usuário: é o job.
+    /// </summary>
+    public bool Supersede(int newAnniversaryYear, DateTimeOffset now)
+    {
+        if (!IsOpen)
+        {
+            return false;
+        }
+
+        Dismiss(SupersededReason(newAnniversaryYear), null, now);
+        return true;
+    }
+
     /// <summary>CA 10: passou do aniversário sem confirmação. Só o alerta; o valor não muda.</summary>
     public bool MarkOverdue(DateOnly today)
     {
