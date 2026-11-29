@@ -7927,6 +7927,11 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.HasIndex("Competence", "PartyId")
                         .HasDatabaseName("ix_subscription_invoices_competence_party_id");
 
+                    b.HasIndex("SubscriptionId", "Competence")
+                        .IsUnique()
+                        .HasDatabaseName("ux_subscription_invoices_billed_competence")
+                        .HasFilter("kind IN ('Regular', 'Prorated')");
+
                     b.HasIndex("SubscriptionId", "Competence", "Kind")
                         .IsUnique()
                         .HasDatabaseName("ux_subscription_invoices_competence");

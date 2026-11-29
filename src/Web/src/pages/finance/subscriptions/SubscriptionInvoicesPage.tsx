@@ -15,11 +15,12 @@ import { Dica } from '@/help/Dica'
 import { formatDate } from '@/lib/format'
 import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
-import { chipOf, competenceLabel, DICAS, monthToCompetence } from './subscription-invoices'
+import { actionsOf, chipOf, competenceLabel, DICAS, monthToCompetence } from './subscription-invoices'
 
 /**
  * Financeiro → Cobranças de assinaturas (REC-01b): a mensalidade de cada competência, com o título, o boleto e o motivo quando ficou sem boleto.
- * "Tentar de novo" e "Enviar sem boleto" (com confirmação) com finance.edit; parâmetros na mesma tela.
+ * "Tentar de novo", "Emitir boleto" (cobrança automática desligada) e "Enviar sem boleto" (com confirmação, depois das tentativas) com finance.edit;
+ * parâmetros na mesma tela.
  */
 export function SubscriptionInvoicesPage() {
   const [month, setMonth] = useState('')
@@ -56,17 +57,21 @@ export function SubscriptionInvoicesPage() {
     )
   } else {
     const rows = query.data.items
-    const actions = (r: SubscriptionInvoiceRow) => (canEdit && r.status === 'BillingPending' ? (
+    const actions = (r: SubscriptionInvoiceRow) => {
+      const can = actionsOf(r)
+      if (!canEdit || !can.bill) return null
+      return (
       <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={() => void retry(r)} className="rounded-md border border-border px-2.5 py-1 text-xs font-semibold">Tentar de novo</button>
-        {r.noticeSentAt ? null : (
+        <button type="button" onClick={() => void retry(r)} className="rounded-md border border-border px-2.5 py-1 text-xs font-semibold">{can.bill}</button>
+        {!can.sendWithoutSlip ? null : (
           <ConfirmDialog verb="Enviar sem boleto" done="Enviado" title="Enviar a cobrança sem o boleto?"
-            description="O cliente recebe por e-mail só a mensalidade, o valor e o vencimento, sem linha digitável nem Pix. O título continua em aberto."
+            description="O cliente recebe por e-mail só a mensalidade, o valor e o vencimento, sem linha digitável nem Pix. O título continua em aberto. O boleto sai depois, num segundo e-mail, quando você usar &quot;Tentar de novo&quot; e o banco emitir."
             onConfirm={async () => { await sendSubscriptionInvoiceWithoutSlip(r.id, { confirm: true }); refresh() }}
             trigger={<button type="button" className="rounded-md border border-border px-2.5 py-1 text-xs font-semibold">Enviar sem boleto</button>} />
         )}
       </div>
-    ) : null)
+      )
+    }
     const title = (r: SubscriptionInvoiceRow) => (r.receivableId
       ? <Link to="/app/financeiro/receber/$id" params={{ id: r.receivableId }} className="font-semibold text-primary hover:underline">{r.receivableNumber}</Link>
       : <span className="text-muted-foreground">Sem título</span>)
@@ -131,7 +136,7 @@ export function SubscriptionInvoicesPage() {
     )
   }
 
-  const exhausted = summary.data?.exhausted ?? 0
+  const exhausted = (summary.data?.exhausted ?? 0) + (summary.data?.awaitingManual ?? 0)
   return (
     <>
       <PageHeading title="Financeiro: Cobranças de assinaturas" description="A mensalidade de cada mês: título em A receber, boleto com Pix e envio ao cliente." />

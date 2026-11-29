@@ -5,7 +5,7 @@ using BemAqui.BuildingBlocks.Time;
 using BemAqui.Commercial.Contracts;
 using BemAqui.Finance.Contracts;
 using BemAqui.Finance.Domain;
-using BemAqui.Identity.Contracts;
+using BemAqui.BuildingBlocks.Identity;
 using BemAqui.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -120,7 +120,7 @@ public sealed partial class SubscriptionInvoiceService(
     /// cobrança com título e sem boleto que nunca tentou há mais de 1 h, ou que ainda tem tentativa e está parada há mais que o maior recuo. O job relê tudo
     /// e é idempotente, então reenfileirar o que já estava na fila não emite outro boleto.
     /// </summary>
-    public async Task<int> ResumeStalledAsync(CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<Guid>> ResumeStalledAsync(CancellationToken cancellationToken = default)
     {
         var now = clock.GetUtcNow();
         var neverTried = now.AddHours(-1);
@@ -135,7 +135,7 @@ public sealed partial class SubscriptionInvoiceService(
             await jobs.EnqueueNowAsync(id, cancellationToken);
         }
 
-        return ids.Count;
+        return ids;
     }
 
     private async Task<bool> TryCreateAsync(BillableSubscription subscription, SubscriptionCharge charge, Guid? revenue, DateOnly today, CancellationToken ct)

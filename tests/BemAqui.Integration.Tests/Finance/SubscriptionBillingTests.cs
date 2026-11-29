@@ -1,10 +1,13 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using BemAqui.BuildingBlocks.Email;
 using BemAqui.BuildingBlocks.Time;
 using BemAqui.Finance.Application;
 using BemAqui.Finance.Contracts;
 using BemAqui.Finance.Domain;
+using BemAqui.Host.Persistence;
+using BemAqui.Production.Contracts;
 using BemAqui.SharedKernel;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
@@ -136,6 +139,10 @@ public sealed class SubscriptionBillingTests(SubscriptionBillingFixture fixture)
         pending.BillingError.Should().Be(SubscriptionBillingService.InterPendingMessage);
         pending.Attempts.Should().Be(1);
         await WaitJobsAsync(invoice.Id, 1);
+        // Revisão da REC-01b (M1): com tentativas automáticas pela frente, "Enviar sem boleto" é recusado.
+        var early = await owner.PostAsJsonAsync($"{Base}/{invoice.Id}/send-without-slip", new { confirm = true });
+        early.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await JsonAsync(early)).GetProperty("code").GetString().Should().Be(SubscriptionBillingService.NotExhaustedCode);
         var receivable = await fixture.QueryAsync(fixture.TenantB, db => db.Receivables.AsNoTracking().SingleAsync(r => r.Id == invoice.ReceivableId));
         receivable.Status.Should().Be(ReceivableStatus.Open);
         receivable.Amount.Should().Be(321.45m);
@@ -152,16 +159,19 @@ public sealed class SubscriptionBillingTests(SubscriptionBillingFixture fixture)
         summary.GetProperty("exhausted").GetInt32().Should().BeGreaterThanOrEqualTo(1);
         (await fixture.QueryAsync(fixture.TenantB, db => db.EmailLogs.CountAsync(l => l.To == "cobranca@cliente-boleto.com.br"))).Should().Be(0);
 
-        // "Tentar de novo" zera as tentativas e mostra o motivo; "Enviar sem boleto" só com confirmação.
-        var retry = await owner.PostAsync($"{Base}/{invoice.Id}/retry", null);
-        retry.StatusCode.Should().Be(HttpStatusCode.OK, await retry.Content.ReadAsStringAsync());
-        (await JsonAsync(retry)).GetProperty("invoice").GetProperty("attempts").GetInt32().Should().Be(1);
+        // "Enviar sem boleto" só com confirmação e uma vez só; "Tentar de novo" zera as tentativas e mostra o motivo.
         var ask = await owner.PostAsJsonAsync($"{Base}/{invoice.Id}/send-without-slip", new { confirm = false });
         ask.StatusCode.Should().Be(HttpStatusCode.Conflict);
         (await JsonAsync(ask)).GetProperty("code").GetString().Should().Be(SubscriptionBillingService.ConfirmCode);
         var sent = await owner.PostAsJsonAsync($"{Base}/{invoice.Id}/send-without-slip", new { confirm = true });
         sent.StatusCode.Should().Be(HttpStatusCode.OK, await sent.Content.ReadAsStringAsync());
         (await JsonAsync(sent)).GetProperty("message").GetString().Should().Be("Enviado");
+        var twice = await owner.PostAsJsonAsync($"{Base}/{invoice.Id}/send-without-slip", new { confirm = true });
+        twice.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await JsonAsync(twice)).GetProperty("code").GetString().Should().Be(SubscriptionBillingService.NoticeAlreadySentCode);
+        var retry = await owner.PostAsync($"{Base}/{invoice.Id}/retry", null);
+        retry.StatusCode.Should().Be(HttpStatusCode.OK, await retry.Content.ReadAsStringAsync());
+        (await JsonAsync(retry)).GetProperty("invoice").GetProperty("attempts").GetInt32().Should().Be(1);
 
         // CA 9: destinatário do cadastro, modelo de lista fixa, sem CPF/CNPJ no assunto nem no corpo.
         var log = await fixture.QueryAsync(fixture.TenantB, db => db.EmailLogs.AsNoTracking().SingleAsync(l => l.RelatedId == invoice.Id));
@@ -306,6 +316,149 @@ public sealed class SubscriptionBillingTests(SubscriptionBillingFixture fixture)
         {
             await fixture.RunAsync<SubscriptionSettingsService, Result<SubscriptionSettings>>(fixture.TenantA, s => s.UpdateAsync(new SubscriptionSettingsInput(10, true, null)));
         }
+    }
+
+    /// <summary>Calendário do tenant com todos os dias úteis (a régua roda em qualquer dia da semana).</summary>
+    private async Task EveryDayAsync(BemAqui.Platform.Domain.Tenant tenant)
+    {
+        await using var scope = await fixture.ScopeAsync(tenant);
+        var db = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<TenantDbContext>(scope.ServiceProvider);
+        var calendars = db.Set<BemAqui.Production.Domain.Calendar>();
+        var all = Enum.GetValues<Weekday>().ToList();
+        var calendar = await calendars.FirstOrDefaultAsync(c => c.IsDefault);
+        if (calendar is null)
+        {
+            calendars.Add(new BemAqui.Production.Domain.Calendar { Name = "Padrão", IsDefault = true, WorkingDays = all, CreatedAt = DateTimeOffset.UtcNow });
+        }
+        else
+        {
+            calendar.WorkingDays = all;
+        }
+
+        await db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task Regua_nao_lembra_mensalidade_sem_boleto()
+    {
+        // Revisão da REC-01b (A1): Inter falso fora do ar; o título da mensalidade vence em 3 dias (passo -3 hoje) e não tem boleto emitido.
+        var (_, owner) = await fixture.ActorAsync(fixture.TenantA, owner: true);
+        await fixture.IntegrationAsync(fixture.TenantA, owner);
+        await EveryDayAsync(fixture.TenantA);
+        var rule = await owner.PutAsJsonAsync("/api/v1/settings/billing/collection-rule", new
+        {
+            isActive = true, sendTime = "07:00", steps = CollectionRules.DefaultSteps.Select(x => new { days = x.Days, text = x.Text }).ToArray(), replyTo = (string?)null,
+            version = (uint?)null,
+        });
+        rule.StatusCode.Should().Be(HttpStatusCode.OK, await rule.Content.ReadAsStringAsync());
+        var party = await BillingSlipFixture.CustomerAsync(owner);
+        var sub = fixture.Subscriptions.Add(fixture.TenantA.Id, party, Today, monthly: 55.5m, dueDay: Today.Day, plan: "Plano Régua");
+        await GenerateAsync(fixture.TenantA);
+        var invoice = (await InvoicesAsync(fixture.TenantA, sub.Id))[0];
+        invoice.DueDate.Should().Be(Today.AddDays(SubscriptionSchedule.FirstDueMinDays));
+
+        fixture.Inter.Billing.ServerErrors = 100;
+        try
+        {
+            await BillJobAsync(fixture.TenantA, invoice.Id);
+            var slipId = await fixture.QueryAsync(fixture.TenantA, db => db.BillingSlips.Where(x => x.ReceivableId == invoice.ReceivableId).Select(x => x.Id).SingleAsync());
+            await using (var scope = await fixture.ScopeAsync(fixture.TenantA))
+            {
+                await Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<BillingSlipProcessor>(scope.ServiceProvider).IssueAsync(slipId);
+            }
+        }
+        finally
+        {
+            fixture.Inter.Billing.ServerErrors = 0;
+        }
+
+        (await fixture.QueryAsync(fixture.TenantA, db => db.BillingSlips.AnyAsync(x => x.ReceivableId == invoice.ReceivableId && x.Status == BillingSlipStatus.Issued))).Should().BeFalse();
+        var evening = BusinessTime.StartOfDayUtc(Today).AddHours(20).AddMinutes(30);
+        await fixture.RunAsync<CollectionReminderRunner, CollectionRunResult>(fixture.TenantA, r => r.RunAtAsync(evening));
+
+        var notices = await fixture.QueryAsync(fixture.TenantA, db => db.CollectionNotices.AsNoTracking().Where(n => n.ReceivableId == invoice.ReceivableId).ToListAsync());
+        notices.All(n => n.Status == CollectionNoticeStatus.Skipped && n.SkipReason == CollectionEligibility.NoSlipReason).Should().BeTrue();
+        var receivableId = invoice.ReceivableId!.Value;
+        (await fixture.QueryAsync(fixture.TenantA, db => db.EmailLogs.CountAsync(l => l.Template == EmailDispatchLimiter.CollectionReminderTemplate && l.RelatedId == receivableId)))
+            .Should().Be(0, "nenhum lembrete sai sem boleto");
+        (await fixture.RunAsync<CollectionEligibility, string?>(fixture.TenantA, e => e.ReasonAsync(invoice.ReceivableId!.Value))).Should().Be(CollectionEligibility.NoSlipReason);
+
+        // O "Enviar sem boleto" já feito libera a régua (o cliente já sabe da mensalidade).
+        await fixture.QueryAsync(fixture.TenantA, db => db.SubscriptionInvoices.Where(i => i.Id == invoice.Id).ExecuteUpdateAsync(x => x.SetProperty(i => i.NoticeSentAt, DateTimeOffset.UtcNow)));
+        (await fixture.RunAsync<CollectionEligibility, string?>(fixture.TenantA, e => e.ReasonAsync(invoice.ReceivableId!.Value))).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Cobranca_automatica_desligada_entra_no_alerta_e_emite_pelo_botao()
+    {
+        // Revisão da REC-01b (M2).
+        var (_, owner) = await fixture.ActorAsync(fixture.TenantA, owner: true);
+        await fixture.IntegrationAsync(fixture.TenantA, owner);
+        var party = await BillingSlipFixture.CustomerAsync(owner);
+        await fixture.RunAsync<SubscriptionSettingsService, Result<SubscriptionSettings>>(fixture.TenantA, s => s.UpdateAsync(new SubscriptionSettingsInput(10, false, null)));
+        try
+        {
+            var sub = fixture.Subscriptions.Add(fixture.TenantA.Id, party, Today, monthly: 70m, dueDay: DueSoon, plan: "Plano Manual");
+            await GenerateAsync(fixture.TenantA);
+            var invoice = (await InvoicesAsync(fixture.TenantA, sub.Id))[0];
+            await BillJobAsync(fixture.TenantA, invoice.Id);
+            (await InvoicesAsync(fixture.TenantA, sub.Id))[0].Status.Should().Be(SubscriptionInvoiceStatus.Generated, "a emissão automática está desligada");
+
+            var summary = await JsonAsync(await owner.GetAsync(Base + "/summary"));
+            summary.GetProperty("awaitingManual").GetInt32().Should().BeGreaterThanOrEqualTo(1);
+            var list = await JsonAsync(await owner.GetAsync($"{Base}?partyId={party}&pendingOnly=true"));
+            var row = list.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("id").GetGuid() == invoice.Id);
+            row.GetProperty("manualBilling").GetBoolean().Should().BeTrue();
+
+            // "Emitir boleto" (a mesma rota do "Tentar de novo") pede o boleto já.
+            var issued = await owner.PostAsync($"{Base}/{invoice.Id}/retry", null);
+            issued.StatusCode.Should().Be(HttpStatusCode.OK, await issued.Content.ReadAsStringAsync());
+            (await JsonAsync(issued)).GetProperty("message").GetString().Should().Be("Emissão pedida");
+            (await fixture.QueryAsync(fixture.TenantA, db => db.BillingSlips.CountAsync(x => x.ReceivableId == invoice.ReceivableId))).Should().Be(1);
+        }
+        finally
+        {
+            await fixture.RunAsync<SubscriptionSettingsService, Result<SubscriptionSettings>>(fixture.TenantA, s => s.UpdateAsync(new SubscriptionSettingsInput(10, true, null)));
+        }
+    }
+
+    [Fact]
+    public async Task Dois_calculos_de_tipo_diferente_geram_um_titulo_por_competencia()
+    {
+        // Revisão da REC-01b (B1): a mesma assinatura lida com o 1º mês proporcional e cheio (dois jobs com versões diferentes): uma só cobrança com título.
+        var (_, owner) = await fixture.ActorAsync(fixture.TenantA, owner: true);
+        var party = await BillingSlipFixture.CustomerAsync(owner);
+        var start = Today.Day == 1 ? Today.AddDays(1) : Today;
+        var id = Guid.CreateVersion7();
+        var full = new BemAqui.Commercial.Contracts.BillableSubscription(id, Guid.CreateVersion7(), party, "Plano Tipo", 300m, DueSoon, start, 0, false);
+        fixture.Subscriptions.Add(fixture.TenantA.Id, full);
+        fixture.Subscriptions.Add(fixture.TenantA.Id, full with { ProratedFirstMonth = true });
+
+        await Task.WhenAll(GenerateAsync(fixture.TenantA), GenerateAsync(fixture.TenantA));
+
+        var invoices = await InvoicesAsync(fixture.TenantA, id);
+        invoices.Select(i => i.Competence).Should().OnlyHaveUniqueItems();
+        var ids = invoices.Select(i => i.Id).ToList();
+        (await fixture.QueryAsync(fixture.TenantA, db => db.Receivables.CountAsync(r => r.Origin == DocumentOrigin.Subscription && r.OriginId != null && ids.Contains(r.OriginId.Value))))
+            .Should().Be(invoices.Count);
+    }
+
+    [Fact]
+    public async Task Rodada_diaria_retoma_a_emissao_parada()
+    {
+        // Revisão da REC-01b (B3): a cobrança cujo job não entrou no Hangfire é retomada pela rodada diária; a recém-gerada e a esgotada não.
+        var (_, owner) = await fixture.ActorAsync(fixture.TenantB, owner: true);
+        var party = await BillingSlipFixture.CustomerAsync(owner);
+        var stalled = fixture.Subscriptions.Add(fixture.TenantB.Id, party, Today, monthly: 41m, dueDay: DueSoon, plan: "Plano Parado");
+        var fresh = fixture.Subscriptions.Add(fixture.TenantB.Id, party, Today, monthly: 42m, dueDay: DueSoon, plan: "Plano Novo");
+        await GenerateAsync(fixture.TenantB);
+        var old = (await InvoicesAsync(fixture.TenantB, stalled.Id))[0];
+        var recent = (await InvoicesAsync(fixture.TenantB, fresh.Id))[0];
+        await fixture.QueryAsync(fixture.TenantB, db => db.SubscriptionInvoices.Where(i => i.Id == old.Id).ExecuteUpdateAsync(x => x.SetProperty(i => i.CreatedAt, DateTimeOffset.UtcNow.AddHours(-3))));
+
+        var resumed = await fixture.RunAsync<SubscriptionInvoiceService, IReadOnlyList<Guid>>(fixture.TenantB, s => s.ResumeStalledAsync());
+        resumed.Should().Contain(old.Id).And.NotContain(recent.Id);
+        await WaitJobsAsync(old.Id, 1);
     }
 
     private static async Task<JsonElement> JsonAsync(HttpResponseMessage response) => await response.Content.ReadFromJsonAsync<JsonElement>();

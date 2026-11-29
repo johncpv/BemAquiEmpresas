@@ -31,6 +31,9 @@ public sealed class FakeSubscriptions
         return subscription;
     }
 
+    /// <summary>Assinatura montada pelo teste (por exemplo, o mesmo id com condições diferentes, como dois jobs que leram versões diferentes).</summary>
+    public void Add(Guid tenantId, BillableSubscription subscription) => _byTenant.GetOrAdd(tenantId, _ => []).Add(subscription);
+
     public IReadOnlyList<BillableSubscription> For(Guid tenantId) => _byTenant.TryGetValue(tenantId, out var list) ? list.ToList() : [];
 }
 
