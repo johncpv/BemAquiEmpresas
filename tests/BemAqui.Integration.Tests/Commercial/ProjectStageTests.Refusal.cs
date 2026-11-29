@@ -3,9 +3,11 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using BemAqui.Commercial.Application;
 using BemAqui.Commercial.Application.Documents;
+using BemAqui.Commercial.Contracts;
 using BemAqui.Commercial.Domain;
 using BemAqui.Finance.Contracts;
 using BemAqui.Identity.Domain;
+using BemAqui.SharedKernel;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 
