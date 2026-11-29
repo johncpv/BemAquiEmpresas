@@ -170,7 +170,7 @@ public partial class ProjectStageTests
 
             // CA 8: a pauta avisa quem tem hr.edit do cargo sem custo-hora e o responsável da etapa que passou do previsto.
             await WithDbAsync(db => db.Database.ExecuteSqlAsync($"UPDATE commercial.projects SET manager_user_id = {ownerId} WHERE id = {projectId}"));
-            await WithDbAsync(db => db.Database.ExecuteSqlAsync($"UPDATE commercial.project_service_stages SET planned_hours = 2 WHERE id = {k}"));
+            await WithDbAsync(db => db.Database.ExecuteSqlAsync($"UPDATE commercial.project_stages SET planned_hours = 2 WHERE id = {k}"));
             var agenda = await (await owner.GetAsync("/api/v1/me/agenda")).Content.ReadAsStringAsync();
             agenda.Should().Contain("sem custo-hora: 1 lançamento sem custo.");
             agenda.Should().Contain("passou do previsto (2,5 de 2 h).");
