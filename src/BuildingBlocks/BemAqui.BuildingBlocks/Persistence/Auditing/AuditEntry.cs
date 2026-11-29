@@ -50,4 +50,7 @@ public static class AuditActions
 
     /// <summary>Código de identidade conferido (INT-04 CA 13): se conferiu e as tentativas restantes, nunca o código informado.</summary>
     public const string IdentityVerification = "IdentityVerification";
+
+    /// <summary>SAIR ou VOLTAR do WhatsApp informado pelo Conecta (ATD-06a CA 9): ação, categoria e o telefone em hash, nunca o texto do cliente.</summary>
+    public const string WhatsAppOptOut = "WhatsAppOptOut";
 }

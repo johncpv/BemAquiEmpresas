@@ -2,6 +2,7 @@ using BemAqui.BuildingBlocks.Email;
 using BemAqui.BuildingBlocks.Integration;
 using BemAqui.BuildingBlocks.Persistence.Auditing;
 using BemAqui.BuildingBlocks.Security;
+using BemAqui.BuildingBlocks.WhatsApp;
 using BemAqui.Parties.Domain;
 using BemAqui.SharedKernel;
 using Microsoft.EntityFrameworkCore;
@@ -21,9 +22,11 @@ public sealed record IdentityVerification(bool Verified, int AttemptsLeft, bool 
 /// furam o limite); cada desafio vale 10 min e aceita 5 tentativas, comparadas em tempo constante. Desafio e conferência vão para a auditoria do cliente; o código
 /// nunca vai para log, auditoria nem resposta (no <c>email_logs</c>, só até o envio).
 /// </summary>
-public sealed class IdentityChallengeService(IPartiesDb db, IEmailSender email, IAuditWriter audit, ConnectedAppContext app, IdentityCodePepper pepper, TimeProvider clock)
+public sealed class IdentityChallengeService(
+    IPartiesDb db, IEmailSender email, IWhatsAppSender whatsapp, IAuditWriter audit, ConnectedAppContext app, IdentityCodePepper pepper, TimeProvider clock)
 {
     public const string Template = "identity-code";
+    public const string PhoneUnavailableMessage = "O envio do código pelo WhatsApp não está disponível agora para este telefone. Use o e-mail.";
     public const int PerCustomerPerHour = 3;
     public const int PerAppPerHour = 20;
     public const string NoVerifiedContactCode = "no_verified_contact";
@@ -64,10 +67,15 @@ public sealed class IdentityChallengeService(IPartiesDb db, IEmailSender email, 
             return (Error.Validation(NoVerifiedContactCode, $"O cliente não tem {what} confirmado no ERP para receber o código."), null);
         }
 
+        // ATD-06a CA 10: pelo telefone, o código sai pela mensagem de autenticação do WhatsApp do Conecta (fora do opt-in de avisos, com os tetos do dia).
+        string? phone = null;
         if (kind == IdentityChallengeChannel.Phone)
         {
-            // O telefone sai pela mensagem de autenticação do WhatsApp do Conecta (ATD-06a CA 10); até lá, só e-mail.
-            return (Error.Validation(ChannelUnavailableCode, "O envio do código por telefone ainda não está disponível. Use o e-mail."), null);
+            phone = WhatsAppRules.E164(destination);
+            if (phone is null || await whatsapp.UnavailableReasonAsync(cancellationToken) is not null)
+            {
+                return (Error.Validation(ChannelUnavailableCode, PhoneUnavailableMessage), null);
+            }
         }
 
         // Contagem e gravação na mesma transação, sob trava por cliente e por aplicativo (sempre nessa ordem, sem ciclo): dois pedidos simultâneos no
@@ -89,20 +97,36 @@ public sealed class IdentityChallengeService(IPartiesDb db, IEmailSender email, 
         var code = IdentityChallenge.NewCode();
         var challenge = IdentityChallenge.Create(partyId, kind.Value, grant.AppId, grant.ConnectionId, code, pepper.Key, now);
         db.IdentityChallenges.Add(challenge);
-        email.Enqueue(Template, destination, new Dictionary<string, object?>
+        var firstName = party.LegalName.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+        if (phone is not null)
         {
-            ["first_name"] = party.LegalName.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(), ["code"] = code,
-            ["minutes"] = (int)IdentityChallenge.Lifetime.TotalMinutes,
-        }, nameof(Party), partyId);
-        var masked = IntegrationData.MaskEmail(destination);
+            var sent = await whatsapp.EnqueueAsync(new WhatsAppRequest(phone, WhatsAppTemplates.IdentityCode,
+                new Dictionary<string, string?> { ["first_name"] = firstName, ["code"] = code }, "identity-code:" + challenge.Id.ToString("N"), nameof(Party), partyId,
+                NotAfter: now + IdentityChallenge.Lifetime), cancellationToken);
+            if (sent.Status != WhatsAppStatus.Pending)
+            {
+                // Teto do dia, Conecta caiu no meio ou o telefone pediu para sair: nada é gravado (a transação não fecha).
+                return (Error.Validation(ChannelUnavailableCode, PhoneUnavailableMessage), null);
+            }
+        }
+        else
+        {
+            email.Enqueue(Template, destination, new Dictionary<string, object?>
+            {
+                ["first_name"] = firstName, ["code"] = code, ["minutes"] = (int)IdentityChallenge.Lifetime.TotalMinutes,
+            }, nameof(Party), partyId);
+        }
+
+        var channelName = phone is null ? "email" : "phone";
+        var masked = phone is null ? IntegrationData.MaskEmail(destination) : IntegrationData.MaskPhone(destination);
         await audit.RecordEventAsync(nameof(Party), partyId.ToString(), AuditActions.IdentityChallenge,
-            new Dictionary<string, object?> { ["challengeId"] = challenge.Id, ["channel"] = "email", ["destination"] = masked }, cancellationToken);
+            new Dictionary<string, object?> { ["challengeId"] = challenge.Id, ["channel"] = channelName, ["destination"] = masked }, cancellationToken);
         if (transaction is not null)
         {
             await transaction.CommitAsync(cancellationToken);
         }
 
-        return (new IdentityChallengeStarted(challenge.Id, "email", masked), null);
+        return (new IdentityChallengeStarted(challenge.Id, channelName, masked), null);
     }
 
     /// <summary>

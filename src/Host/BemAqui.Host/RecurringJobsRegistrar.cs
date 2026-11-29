@@ -100,6 +100,9 @@ internal sealed class RecurringJobsRegistrar(IRecurringJobManager recurring, ICo
             BemAqui.BuildingBlocks.Webhooks.OutboundWebhookSweepRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
         recurring.AddOrUpdate<BemAqui.BuildingBlocks.Webhooks.OutboundWebhookPurgeRecurringJob>(BemAqui.BuildingBlocks.Webhooks.OutboundWebhookPurgeRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
             BemAqui.BuildingBlocks.Webhooks.OutboundWebhookPurgeRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
+        // WhatsApp do ERP pelo Conecta (ATD-06a CA 7 e 8): libera, reenvia o aviso sem confirmação e vence o que passou do prazo, a cada 5 min.
+        recurring.AddOrUpdate<BemAqui.BuildingBlocks.WhatsApp.WhatsAppSweepRecurringJob>(BemAqui.BuildingBlocks.WhatsApp.WhatsAppSweepRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
+            BemAqui.BuildingBlocks.WhatsApp.WhatsAppSweepRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
         recurring.AddOrUpdate<BemAqui.BuildingBlocks.Webhooks.WebhookStalledSweepRecurringJob>(BemAqui.BuildingBlocks.Webhooks.WebhookStalledSweepRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
             BemAqui.BuildingBlocks.Webhooks.WebhookStalledSweepRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
         // Conferência de notas fiscais pendentes (FIS-01 CA 14): a cada 10 min, um job por tenant com o módulo fiscal liberado.

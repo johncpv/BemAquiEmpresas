@@ -51,7 +51,16 @@ public interface IConnectedAppAccess
 
     /// <summary>Escopos concedidos à conexão (vazio se não existe).</summary>
     Task<IReadOnlyList<string>> GrantedScopesAsync(Guid connectionId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Conexão do Conecta (aplicativo primeira parte) que não foi revogada, a mais recente (ativa ou suspensa), ou null (ATD-06a CA 2 e 6). Não reavalia
+    /// o escopo: para isso, <see cref="DenyReasonAsync"/>.
+    /// </summary>
+    Task<ConectaConnectionInfo?> ConectaConnectionAsync(CancellationToken cancellationToken = default) => Task.FromResult<ConectaConnectionInfo?>(null);
 }
+
+/// <summary>Conexão do Conecta vista pelo ERP: id, aplicativo e se está ativa.</summary>
+public sealed record ConectaConnectionInfo(Guid ConnectionId, Guid AppId, bool Active);
 
 /// <summary>
 /// Aviso público de saída (INT-02 CA 7): o módulo dono traduz o seu evento de contrato para o tipo do catálogo, com o <c>data</c> mínimo (ids,

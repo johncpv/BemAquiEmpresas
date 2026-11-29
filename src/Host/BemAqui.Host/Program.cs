@@ -12,6 +12,7 @@ using BemAqui.BuildingBlocks.Privacy;
 using BemAqui.BuildingBlocks.Security;
 using BemAqui.BuildingBlocks.Web;
 using BemAqui.BuildingBlocks.Webhooks;
+using BemAqui.BuildingBlocks.WhatsApp;
 using BemAqui.Host;
 using BemAqui.Host.Cli;
 using BemAqui.Host.Health;
@@ -117,6 +118,8 @@ try
     builder.Services.AddBemAquiWebhooks(builder.Configuration);
     // Avisos de saída para os aplicativos conectados (INT-02, ADR 0053): inscrição, assinatura HMAC, envio com nova tentativa e SSRF.
     builder.Services.AddBemAquiOutboundWebhooks(builder.Configuration);
+    // WhatsApp do ERP pelo Conecta (ATD-06a, adendo à ADR 0041): transporte sem BSP, rotas do Conecta, tetos e varredor.
+    builder.Services.AddBemAquiWhatsApp(builder.Configuration);
     builder.Services.AddSingleton<ITenantSchemaVersion, TenantSchemaVersion>();
 
     // Endurecimento HTTP (FND-02b): proxy confiável, JWT preso ao tenant e ao host, SignalR. Sem CORS (mesma origem).
@@ -204,6 +207,7 @@ builder.Services.AddDeviceAuthentication();
     api.MapAgendaEndpoints();
     api.MapWebhookSettingsEndpoints();
     api.MapOutboundWebhookEndpoints();
+    api.MapWhatsAppEndpoints();
     api.MapModuleEndpoints();
     foreach (var module in ModuleRegistry.All)
     {
