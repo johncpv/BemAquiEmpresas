@@ -26,6 +26,156 @@
         }
       }
     },
+    "/api/v1/integration/whatsapp-messages/{id}": {
+      "get": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationGetWhatsAppMessage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationWhatsAppMessage"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "conecta.send_whatsapp"
+      }
+    },
+    "/api/v1/integration/whatsapp-messages": {
+      "get": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationListWhatsAppMessages",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedListOfIntegrationWhatsAppMessageRef"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "conecta.send_whatsapp"
+      }
+    },
+    "/api/v1/integration/whatsapp-messages/{id}/status": {
+      "post": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationUpdateWhatsAppMessageStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IntegrationWhatsAppStatusInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationWhatsAppStatusResult"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "conecta.send_whatsapp"
+      }
+    },
+    "/api/v1/integration/whatsapp-opt-outs": {
+      "post": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationReportWhatsAppOptOut",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IntegrationWhatsAppOptOutInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationWhatsAppOptOutResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/integration/connection": {
       "get": {
         "tags": [
@@ -1948,11 +2098,252 @@
           }
         }
       },
+      "IntegrationWhatsAppMessage": {
+        "required": [
+          "id",
+          "to",
+          "template",
+          "language",
+          "variables",
+          "not_after",
+          "opt_in"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "to": {
+            "type": "string"
+          },
+          "template": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "variables": {
+            "$ref": "#/components/schemas/IntegrationWhatsAppVariables"
+          },
+          "not_after": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "opt_in": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/IntegrationWhatsAppOptIn"
+              }
+            ]
+          }
+        }
+      },
+      "IntegrationWhatsAppMessageRef": {
+        "required": [
+          "id",
+          "not_after"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "not_after": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "IntegrationWhatsAppOptIn": {
+        "required": [
+          "at",
+          "text_version"
+        ],
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "text_version": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "IntegrationWhatsAppOptOutInput": {
+        "required": [
+          "to",
+          "keyword",
+          "category",
+          "action",
+          "occurred_at"
+        ],
+        "type": "object",
+        "properties": {
+          "to": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "keyword": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "category": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "action": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "occurred_at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "IntegrationWhatsAppOptOutResult": {
+        "required": [
+          "applied"
+        ],
+        "type": "object",
+        "properties": {
+          "applied": {
+            "type": "boolean"
+          }
+        }
+      },
+      "IntegrationWhatsAppStatusInput": {
+        "required": [
+          "status",
+          "provider_message_id",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "provider_message_id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "IntegrationWhatsAppStatusResult": {
+        "required": [
+          "id",
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "IntegrationWhatsAppVariables": {
+        "required": [
+          "first_name",
+          "company_name",
+          "link"
+        ],
+        "type": "object",
+        "properties": {
+          "first_name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "company_name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "link": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "InvoiceType": {
         "enum": [
           "NFe",
           "NFSe"
         ]
+      },
+      "PagedListOfIntegrationWhatsAppMessageRef": {
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntegrationWhatsAppMessageRef"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
       },
       "PartyKind": {
         "enum": [
@@ -2021,6 +2412,7 @@
     "bank_slip_method_missing",
     "no_verified_contact",
     "channel_unavailable",
-    "identity_challenge_expired"
+    "identity_challenge_expired",
+    "message_not_sendable"
   ]
 }
