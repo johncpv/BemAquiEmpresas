@@ -68,6 +68,24 @@ public partial class CompanySettingsTests
         (await Anonymous().SendAsync(again)).StatusCode.Should().Be(HttpStatusCode.NotModified, "ETag (CA 7)");
     }
 
+    /// <summary>UX-01 CA 9 e 10: SVG sem conteúdo ativo é aceito limpo (metadados somem) e a rota pública o serve sem script.</summary>
+    [Fact]
+    public async Task Logo_svg_limpo_e_aceito_e_servido_sem_script()
+    {
+        var owner = await ClientAsync();
+        (await owner.PutAsJsonAsync("/api/v1/settings/company", Profile("Fantasia SVG"))).EnsureSuccessStatusCode();
+        _scanner.Verdict = ScanVerdict.Clean;
+        var svg = "<?xml version=\"1.0\"?><svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 40\"><metadata>editor</metadata><rect width=\"100\" height=\"40\" fill=\"#2148c0\"/></svg>";
+        var sent = await owner.PostAsync("/api/v1/settings/company/logo", File(Encoding.UTF8.GetBytes(svg), "logo.svg"));
+        sent.StatusCode.Should().Be(HttpStatusCode.OK, await sent.Content.ReadAsStringAsync());
+
+        var logo = await Anonymous().GetAsync("/api/v1/public/tenant-logo");
+        logo.Content.Headers.ContentType!.MediaType.Should().Be("image/svg+xml");
+        logo.Headers.GetValues("Content-Security-Policy").Should().Equal("default-src 'none'");
+        var body = await logo.Content.ReadAsStringAsync();
+        body.Should().Contain("<rect").And.NotContain("metadata").And.NotContain("<?xml");
+    }
+
     [Theory]
     [InlineData("svg", "logo.svg")]
     [InlineData("html", "logo.png")]
