@@ -1,0 +1,202 @@
+using System.Text.Json.Serialization;
+using BemAqui.SharedKernel;
+
+namespace BemAqui.Finance.Domain;
+
+/// <summary>Tipo da cobrança da competência (REC-01b): mensal, 1º mês proporcional, cortesia (carência); multa e migração ficam para a REC-01c/e.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<SubscriptionInvoiceKind>))]
+public enum SubscriptionInvoiceKind
+{
+    Regular,
+    Prorated,
+    Waived,
+    Fee,
+    Migrated,
+}
+
+/// <summary>
+/// Situação da cobrança da competência (REC-01b CA 7 e 8): título gerado; boleto pendente (falhou ou o Inter não liberou: o título continua certo);
+/// boleto emitido; cortesia; migrado (REC-01c). "Paga" e "Em atraso" vêm do título.
+/// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter<SubscriptionInvoiceStatus>))]
+public enum SubscriptionInvoiceStatus
+{
+    Generated,
+    BillingPending,
+    Billed,
+    Waived,
+    Migrated,
+}
+
+/// <summary>
+/// Cobrança de uma competência da assinatura (<c>finance.subscription_invoices</c>, REC-01b): única por (assinatura, competência, tipo), com o título
+/// (<c>receivables.origin = Subscription</c>, <c>origin_id</c> = esta linha) e o estado do boleto. <c>subscription_id</c> sem FK (a assinatura é do
+/// Commercial). Nunca é apagada.
+/// </summary>
+[DocumentName("A cobrança da assinatura")]
+public sealed class SubscriptionInvoice : Entity, IAuditable, IConcurrencyVersioned
+{
+    public const int MaxAttempts = 3;
+
+    public Guid SubscriptionId { get; init; }
+
+    public Guid PartyId { get; init; }
+
+    /// <summary>Mês a que a mensalidade se refere (dia 1).</summary>
+    public DateOnly Competence { get; init; }
+
+    public SubscriptionInvoiceKind Kind { get; init; }
+
+    public decimal Amount { get; init; }
+
+    public DateOnly DueDate { get; init; }
+
+    public Guid? ReceivableId { get; set; }
+
+    public SubscriptionInvoiceStatus Status { get; private set; } = SubscriptionInvoiceStatus.Generated;
+
+    /// <summary>Motivo da última falha da emissão do boleto, em PT-BR (sem dado pessoal).</summary>
+    public string? BillingError { get; private set; }
+
+    /// <summary>Tentativas automáticas de emissão (até <see cref="MaxAttempts"/> em 24 h; "Tentar de novo" zera).</summary>
+    public int Attempts { get; private set; }
+
+    public DateTimeOffset? LastAttemptAt { get; private set; }
+
+    /// <summary>"Enviar sem boleto" escolhido (com confirmação): quando e por quem.</summary>
+    public DateTimeOffset? NoticeSentAt { get; private set; }
+
+    public Guid? NoticeSentBy { get; private set; }
+
+    public DateTimeOffset CreatedAt { get; init; }
+
+    public uint Version { get; set; }
+
+    public bool Exhausted => Status == SubscriptionInvoiceStatus.BillingPending && Attempts >= MaxAttempts;
+
+    public bool Settled => Status is SubscriptionInvoiceStatus.Billed or SubscriptionInvoiceStatus.Waived or SubscriptionInvoiceStatus.Migrated;
+
+    public void RecordAttempt(DateTimeOffset at)
+    {
+        Attempts++;
+        LastAttemptAt = at;
+    }
+
+    public void MarkPending(string reason)
+    {
+        if (Settled)
+        {
+            return;
+        }
+
+        Status = SubscriptionInvoiceStatus.BillingPending;
+        BillingError = reason.Length > 300 ? reason[..300] : reason;
+    }
+
+    public void MarkBilled()
+    {
+        if (Status is SubscriptionInvoiceStatus.Waived or SubscriptionInvoiceStatus.Migrated)
+        {
+            return;
+        }
+
+        Status = SubscriptionInvoiceStatus.Billed;
+        BillingError = null;
+    }
+
+    /// <summary>"Tentar de novo" (CA 8): volta a contar as tentativas.</summary>
+    public void ResetAttempts() => Attempts = 0;
+
+    public void NoticeSent(Guid? by, DateTimeOffset at)
+    {
+        NoticeSentAt = at;
+        NoticeSentBy = by;
+    }
+}
+
+/// <summary>Uma competência a cobrar: tipo, valor, vencimento e o número de dias do proporcional.</summary>
+public sealed record SubscriptionCharge(DateOnly Competence, SubscriptionInvoiceKind Kind, decimal Amount, DateOnly DueDate, int? ProratedDays);
+
+/// <summary>
+/// Regras puras da cobrança mensal (REC-01b CA 1, 3, 4 e 5): competência = mês da mensalidade, vencimento no dia fixo daquele mês; 1º mês cheio ou
+/// proporcional (dias de uso ÷ dias do mês, 2 casas, meio para cima); vencimento do 1º título nunca antes de início + 3 dias; carência vira cortesia.
+/// Sem retroativo: a primeira competência é o mês do início.
+/// </summary>
+public static class SubscriptionSchedule
+{
+    /// <summary>Folga mínima entre o início e o vencimento do 1º título (decisão do maintainer, confirmar com o PO).</summary>
+    public const int FirstDueMinDays = 3;
+
+    public const int DefaultLeadDays = 10;
+    public const int MinLeadDays = 1;
+    public const int MaxLeadDays = 45;
+
+    public static DateOnly CompetenceOf(DateOnly date) => new(date.Year, date.Month, 1);
+
+    /// <summary>Meses desde a competência do início (0 = o mês do início).</summary>
+    public static int MonthIndex(DateOnly start, DateOnly competence) => (competence.Year - start.Year) * 12 + competence.Month - start.Month;
+
+    public static decimal Prorated(decimal monthly, DateOnly start)
+    {
+        var days = DateTime.DaysInMonth(start.Year, start.Month);
+        var used = days - start.Day + 1;
+        return Math.Round(monthly * used / days, 2, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>A cobrança da competência <paramref name="competence"/> (dia 1 do mês, a partir do mês do início).</summary>
+    public static SubscriptionCharge ChargeFor(decimal monthly, int dueDay, DateOnly startedOn, int freeMonths, bool proratedFirstMonth, DateOnly competence)
+    {
+        var index = MonthIndex(startedOn, competence);
+        if (index < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(competence), "Competência antes do início da assinatura.");
+        }
+
+        var due = new DateOnly(competence.Year, competence.Month, Math.Min(dueDay, DateTime.DaysInMonth(competence.Year, competence.Month)));
+        if (index == 0 && due < startedOn.AddDays(FirstDueMinDays))
+        {
+            due = startedOn.AddDays(FirstDueMinDays);
+        }
+
+        if (index < freeMonths)
+        {
+            return new SubscriptionCharge(competence, SubscriptionInvoiceKind.Waived, 0m, due, null);
+        }
+
+        if (index == 0 && proratedFirstMonth && startedOn.Day > 1)
+        {
+            var days = DateTime.DaysInMonth(startedOn.Year, startedOn.Month) - startedOn.Day + 1;
+            return new SubscriptionCharge(competence, SubscriptionInvoiceKind.Prorated, Prorated(monthly, startedOn), due, days);
+        }
+
+        return new SubscriptionCharge(competence, SubscriptionInvoiceKind.Regular, Math.Round(monthly, 2, MidpointRounding.AwayFromZero), due, null);
+    }
+
+    /// <summary>Competências com vencimento em até <paramref name="leadDays"/> dias de <paramref name="today"/>, do mês do início em diante (CA 1 e 5).</summary>
+    public static IEnumerable<SubscriptionCharge> DueUntil(decimal monthly, int dueDay, DateOnly startedOn, int freeMonths, bool proratedFirstMonth, DateOnly today, int leadDays)
+    {
+        for (var competence = CompetenceOf(startedOn); ; competence = competence.AddMonths(1))
+        {
+            var charge = ChargeFor(monthly, dueDay, startedOn, freeMonths, proratedFirstMonth, competence);
+            if (charge.DueDate.AddDays(-leadDays) > today)
+            {
+                yield break;
+            }
+
+            yield return charge;
+        }
+    }
+
+    /// <summary>"Mensalidade {plano} {mm/aaaa}" (CA 1), com "proporcional a n dias" no 1º mês proporcional (CA 3); até 200 caracteres (o tamanho da descrição do título).</summary>
+    public static string Description(string planName, SubscriptionCharge charge)
+    {
+        ArgumentNullException.ThrowIfNull(charge);
+        var text = $"Mensalidade {planName.Trim()} {charge.Competence.ToString("MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)}";
+        if (charge.ProratedDays is { } days)
+        {
+            text += $" (proporcional a {days} {(days == 1 ? "dia" : "dias")})";
+        }
+
+        return text.Length > 200 ? text[..200] : text;
+    }
+}

@@ -25,6 +25,11 @@ internal sealed class RecurringJobsRegistrar(IRecurringJobManager recurring, ICo
         recurring.Trigger(BemAqui.Parties.Application.PartyIbgeBackfillRecurringJob.Id);
         recurring.AddOrUpdate<BemAqui.Finance.Application.RecurringPayablesRecurringJob>(BemAqui.Finance.Application.RecurringPayablesRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
             BemAqui.Finance.Application.RecurringPayablesRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
+        // REC-01b: assinaturas que começam numa data (05:50) e a cobrança mensal das assinaturas (06:00), um job por tenant.
+        recurring.AddOrUpdate<BemAqui.Commercial.Application.SubscriptionStartRecurringJob>(BemAqui.Commercial.Application.SubscriptionStartRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
+            BemAqui.Commercial.Application.SubscriptionStartRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
+        recurring.AddOrUpdate<BemAqui.Finance.Application.SubscriptionBillingRecurringJob>(BemAqui.Finance.Application.SubscriptionBillingRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
+            BemAqui.Finance.Application.SubscriptionBillingRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
         // Vencimento do certificado do Inter (BNK-01a CA 15): 08:00 de São Paulo, um job por tenant.
         recurring.AddOrUpdate<BemAqui.Finance.Application.InterCertificateExpiryRecurringJob>(BemAqui.Finance.Application.InterCertificateExpiryRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
             BemAqui.Finance.Application.InterCertificateExpiryRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });

@@ -16,3 +16,9 @@ public sealed record BillingSlipCancelled(Guid BillingSlipId, Guid ReceivableId,
 /// síncrono não muda. Só ids, valor e data (para o aviso <c>billing_slip.paid</c>).
 /// </summary>
 public sealed record BillingSlipPaid(Guid BillingSlipId, Guid ReceivableId, decimal PaidAmount, DateOnly CreditDate) : IIntegrationEvent;
+
+/// <summary>
+/// Título da competência da assinatura gerado (REC-01b CA 7): só ids, sem dado pessoal. O próprio Finance consome para emitir o boleto e mandar o e-mail
+/// fora da transação do título.
+/// </summary>
+public sealed record SubscriptionInvoiceIssued(Guid InvoiceId, Guid SubscriptionId, Guid ReceivableId) : IIntegrationEvent;

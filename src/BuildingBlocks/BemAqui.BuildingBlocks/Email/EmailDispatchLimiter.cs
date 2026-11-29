@@ -56,7 +56,10 @@ public sealed class EmailDispatchLimiter(BemAquiDbContext db, TimeProvider clock
     /// <summary>Lembrete da régua de cobrança (FIN-09 CA 7): também somado no limite diário de Configurações → Cobrança.</summary>
     public const string CollectionReminderTemplate = "collection-reminder";
 
-    public static IReadOnlyList<string> BillingTemplates { get; } = [QuoteTemplate, PurchaseOrderTemplate, BillingSlipTemplate, CollectionReminderTemplate];
+    /// <summary>Cobrança da assinatura enviada sem boleto (REC-01b CA 8, só com confirmação): também somada no limite diário.</summary>
+    public const string SubscriptionNoticeTemplate = "subscription-invoice-notice";
+
+    public static IReadOnlyList<string> BillingTemplates { get; } = [QuoteTemplate, PurchaseOrderTemplate, BillingSlipTemplate, CollectionReminderTemplate, SubscriptionNoticeTemplate];
 
     /// <summary>
     /// Trava o tenant (a mesma trava dos envios de documento) e devolve quantos envios ainda cabem hoje no limite de Configurações → Cobrança

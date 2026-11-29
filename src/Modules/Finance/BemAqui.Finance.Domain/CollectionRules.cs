@@ -40,8 +40,8 @@ public static partial class CollectionRules
         new(10, "Olá, {cliente}. O título {numero}, no valor de {valor}, está em atraso há {dias_de_atraso} dias (vencimento em {vencimento}). Por favor, regularize o pagamento ou responda este e-mail para combinarmos."),
     ];
 
-    /// <summary>Títulos que a régua cobra (CA 3): só os lançados à mão e as parcelas de contrato; implantação (FIN-00) fica fora.</summary>
-    public static bool OriginCovered(DocumentOrigin origin) => origin is DocumentOrigin.Manual or DocumentOrigin.Contract;
+    /// <summary>Títulos que a régua cobra (CA 3): os lançados à mão, as parcelas de contrato e as mensalidades das assinaturas (REC-01b CA 10); implantação (FIN-00) fica fora.</summary>
+    public static bool OriginCovered(DocumentOrigin origin) => origin is DocumentOrigin.Manual or DocumentOrigin.Contract or DocumentOrigin.Subscription;
 
     public static string PlaceholderList => string.Join(", ", Placeholders);
 
