@@ -148,7 +148,8 @@ public sealed class SubscriptionAdjustmentTests(SubscriptionAdjustmentFixture fi
             .BeEquivalentTo(before.Select(i => (i.Id, i.Competence, i.Amount, i.ReceivableId)), "título gerado nunca muda");
         after.Where(i => i.Competence < effective && i.Kind == SubscriptionInvoiceKind.Regular).Should().OnlyContain(i => i.Amount == 500m);
         after.Single(i => i.Competence == effective).Amount.Should().Be(530.85m);
-        var receivable = await fixture.QueryAsync(s.Tenant, db => db.Receivables.AsNoTracking().SingleAsync(r => r.Id == after.Single(i => i.Competence == effective).ReceivableId));
+        var receivableId = after.Single(i => i.Competence == effective).ReceivableId;
+        var receivable = await fixture.QueryAsync(s.Tenant, db => db.Receivables.AsNoTracking().SingleAsync(r => r.Id == receivableId));
         receivable.Amount.Should().Be(530.85m);
     }
 
