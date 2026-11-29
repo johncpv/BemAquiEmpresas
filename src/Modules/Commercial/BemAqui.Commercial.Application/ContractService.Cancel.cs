@@ -51,6 +51,8 @@ public sealed partial class ContractService
         contract.CancelledBy = currentUser.UserId;
         if (project is not null)
         {
+            // EXE-04b CA 3: os cronômetros abertos param agora, com custo, antes de o projeto congelar (mesma gravação).
+            await timers.StopForProjectAsync(project.Id, ProjectTimeTimers.ReasonContractCancelled, cancellationToken);
             project.Status = ProjectStatus.Cancelled;
         }
 

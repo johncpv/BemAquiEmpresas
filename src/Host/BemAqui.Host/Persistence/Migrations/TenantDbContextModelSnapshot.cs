@@ -3430,6 +3430,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("employee_id");
 
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ended_at");
+
                     b.Property<decimal?>("HourlyCostSnapshot")
                         .HasPrecision(18, 6)
                         .HasColumnType("numeric(18,6)")
@@ -3470,6 +3474,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("stage_id");
 
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
                     b.Property<uint>("Version")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAddOrUpdate()
@@ -3499,6 +3507,57 @@ namespace BemAqui.Host.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_project_time_entries_origin", "origin IN ('Manual', 'Timer')");
                         });
+                });
+
+            modelBuilder.Entity("BemAqui.Commercial.Domain.ProjectTimer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("employee_id");
+
+                    b.Property<Guid?>("PositionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("position_id");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<Guid>("StageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("stage_id");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<Guid?>("StartedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("started_by");
+
+                    b.Property<DateOnly>("WorkDate")
+                        .HasColumnType("date")
+                        .HasColumnName("work_date");
+
+                    b.HasKey("Id")
+                        .HasName("pk_project_timers");
+
+                    b.HasIndex("EmployeeId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_project_timers_employee_id");
+
+                    b.HasIndex("ProjectId")
+                        .HasDatabaseName("ix_project_timers_project_id");
+
+                    b.HasIndex("StageId")
+                        .HasDatabaseName("ix_project_timers_stage_id");
+
+                    b.ToTable("project_timers", "commercial");
                 });
 
             modelBuilder.Entity("BemAqui.Commercial.Domain.Quote", b =>
@@ -4223,6 +4282,65 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasDatabaseName("ix_stage_template_steps_template_id_sequence");
 
                     b.ToTable("stage_template_steps", "commercial");
+                });
+
+            modelBuilder.Entity("BemAqui.Commercial.Domain.TimeEntryCostHistory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<decimal>("HourlyCost")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("hourly_cost");
+
+                    b.Property<decimal>("PreviousAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("previous_amount");
+
+                    b.Property<decimal?>("PreviousHourlyCost")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("previous_hourly_cost");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.Property<int>("Seq")
+                        .HasColumnType("integer")
+                        .HasColumnName("seq");
+
+                    b.Property<Guid>("TimeEntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("time_entry_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_time_entry_cost_history");
+
+                    b.HasIndex("TimeEntryId", "Seq")
+                        .IsUnique()
+                        .HasDatabaseName("ix_time_entry_cost_history_time_entry_id_seq");
+
+                    b.ToTable("time_entry_cost_history", "commercial");
                 });
 
             modelBuilder.Entity("BemAqui.Engineering.Domain.Bom", b =>
@@ -23414,6 +23532,23 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasConstraintName("fk_project_time_entries_project_stages_stage_id");
                 });
 
+            modelBuilder.Entity("BemAqui.Commercial.Domain.ProjectTimer", b =>
+                {
+                    b.HasOne("BemAqui.Commercial.Domain.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_project_timers_projects_project_id");
+
+                    b.HasOne("BemAqui.Commercial.Domain.ProjectServiceStage", null)
+                        .WithMany()
+                        .HasForeignKey("StageId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_project_timers_project_stages_stage_id");
+                });
+
             modelBuilder.Entity("BemAqui.Commercial.Domain.QuoteDispatch", b =>
                 {
                     b.HasOne("BemAqui.Commercial.Domain.Quote", null)
@@ -23489,6 +23624,16 @@ namespace BemAqui.Host.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_stage_template_steps_stage_templates_template_id");
+                });
+
+            modelBuilder.Entity("BemAqui.Commercial.Domain.TimeEntryCostHistory", b =>
+                {
+                    b.HasOne("BemAqui.Commercial.Domain.ProjectTimeEntry", null)
+                        .WithMany()
+                        .HasForeignKey("TimeEntryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_time_entry_cost_history_project_time_entries_time_entry_id");
                 });
 
             modelBuilder.Entity("BemAqui.Engineering.Domain.BomLine", b =>

@@ -32,7 +32,8 @@ public static class HostEvents
             .AddHandler<BemAqui.BuildingBlocks.Privacy.SubjectAnonymized, BemAqui.Finance.Application.SubjectAnonymizedConsumer>()
             // CAD-06 → CAD-04a: o % de encargos recalcula o custo-hora dos cargos.
             .AddHandler<PayrollChargesChanged, BemAqui.HR.Application.PayrollChargesChangedHandler>()
-            .AddEvent<BemAqui.HR.Contracts.HourlyCostChanged>()
+            // EXE-04b CA 7: o custo-hora novo do cargo recompõe os lançamentos de horas "Sem custo-hora" dos projetos abertos.
+            .AddHandler<BemAqui.HR.Contracts.HourlyCostChanged, BemAqui.Commercial.Application.ProjectTimeConsumers>()
             // FIS-02a → FIS-02b CA 6: valores fiscais mudaram; as regras afetadas ganham o aviso "A revisar" (nenhuma muda sozinha).
             .AddHandler<BemAqui.Fiscal.Contracts.FiscalSettingsChanged, BemAqui.Fiscal.Application.TaxRules.TaxRuleReviewConsumer>()
             // FIS-03a CA 11 e 12 (ADR 0025 adendo, D4): a NF-e autorizada vira o imposto realizado na razão do projeto (InvoiceTax); nenhum
@@ -45,7 +46,8 @@ public static class HostEvents
             .AddHandler<BemAqui.Fiscal.Contracts.InvoiceCancelled, BemAqui.Dashboard.Application.DashboardGenerationConsumer>()
             .AddEvent<BemAqui.Fiscal.Contracts.InvoiceRejected>()
             .AddEvent<BemAqui.Fiscal.Contracts.InvoiceDenied>()
-            .AddEvent<BemAqui.HR.Contracts.EmployeeTerminated>()
+            // EXE-04b CA 3: o desligamento para o cronômetro aberto do funcionário.
+            .AddHandler<BemAqui.HR.Contracts.EmployeeTerminated, BemAqui.Commercial.Application.ProjectTimeConsumers>()
             .AddEvent<BemAqui.HR.Contracts.EmployeeSalaryChanged>()
             // Orçamentos e contratos (COM-01b a COM-04b).
             .AddEvent<BemAqui.Commercial.Contracts.QuoteLost>()

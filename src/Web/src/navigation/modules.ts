@@ -90,7 +90,8 @@ export const MODULE_UI: Readonly<Record<string, ModuleUi>> = {
   dashboard: { slug: 'painel', icon: LayoutDashboard },
   quotes: { slug: 'orcamentos', icon: FileText, tabs: [{ slug: 'funil', label: 'Funil', icon: Filter }] },
   // DSH-02: "Orçado × realizado" (/app/projetos/margens), só com projects.view_cost.
-  projects: { slug: 'projetos', aliases: ['contratos'], icon: FolderKanban, tabs: [{ slug: 'margens', label: 'Orçado × realizado', icon: Target, action: 'view_cost' }] },
+  // EXE-04b: "Minhas horas" (/app/projetos/minhas-horas), só no perfil Serviços e para quem lança horas.
+  projects: { slug: 'projetos', aliases: ['contratos'], icon: FolderKanban, tabs: [{ slug: 'margens', label: 'Orçado × realizado', icon: Target, action: 'view_cost' }, { slug: 'minhas-horas', label: 'Minhas horas', icon: Clock, requiresAny: ['projects.log_time', 'projects.edit'], profiles: SERVICE_PROFILES }] },
   // PRC-01: Precificação (política de preço); fora do menu até a política ser gravada (setupPending), com a entrada em Configurações → Parâmetros.
   pricing: { slug: 'precificacao', icon: Percent, tabs: [{ slug: 'politica', label: 'Política de preço', icon: SlidersHorizontal }] },
   parties: { slug: 'cadastros', icon: Contact, tabs: [{ slug: 'terceiros', label: 'Terceiros', icon: Contact }] },

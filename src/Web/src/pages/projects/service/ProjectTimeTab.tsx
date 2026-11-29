@@ -2,7 +2,8 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import {
-  correctProjectTime, deleteProjectTime, getGetProjectCostsQueryKey, getGetProjectTimeEntriesQueryKey, logProjectTime, useGetProjectStages, useGetProjectTimeEntries,
+  correctProjectTime, deleteProjectTime, getExportProjectTimeEntriesUrl, getGetMyTimerQueryKey, getGetProjectCostsQueryKey, getGetProjectTimeEntriesQueryKey,
+  logProjectTime, startMyTimer, stopProjectTimer, useGetMyTimer, useGetProjectStages, useGetProjectTimeEntries,
 } from '@/api/generated/bemaqui'
 import type { ProjectTimeEntryView, ProjectTimeView } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
@@ -11,6 +12,8 @@ import { Field } from '@/components/form/form'
 import { inputClass } from '@/components/form/form-utils'
 import { DateInput } from '@/components/form/inputs'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { ExportMenu } from '@/components/ui/export-menu'
+import { notifyError, notifySuccess } from '@/components/ui/messages'
 import { Money } from '@/components/ui/money'
 import { NextSteps } from '@/components/ui/next-steps'
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
@@ -20,6 +23,7 @@ import { Dica } from '@/help/Dica'
 import { formatDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { today as todayIso } from '../../finance/receivables/receivables'
+import { clockText, MY_TIME_DICAS } from './my-time'
 import {
   barText, barTone, barWidth, defaultStage, durationError, durationInput, durationText, loggableStages, minWorkDate, parseDuration, TIME_DESCRIPTION_MAX, TIME_DICAS,
   TIME_REASON_MAX,
@@ -55,10 +59,15 @@ export function ProjectTimeTab({ projectId }: { projectId: string }) {
           {barText({ plannedHours: view.plannedHours, loggedHours: view.loggedHours, percent: view.plannedHours > 0 ? Math.round((view.loggedHours / view.plannedHours) * 1000) / 10 : null })}
           {view.amount !== undefined && view.amount !== null ? <> · <Money value={view.amount} /></> : null}
         </p>
-        {logButton}
+        <span className="flex flex-wrap items-center gap-2">
+          <ExportMenu formats={['xlsx']} fileBase="horas-do-projeto" empty={entries.length === 0} url={(format) => getExportProjectTimeEntriesUrl(projectId, { format })} />
+          {logButton}
+        </span>
       </div>
+      {view.openTimers && view.openTimers.length > 0 ? <OpenTimers view={view} /> : null}
       {lastStage ? <AfterLog projectId={projectId} stageId={lastStage} onAgain={() => setDialog({ kind: 'log' })} onDismiss={() => setLastStage(null)} /> : null}
       <StageBars view={view} />
+      {view.canLog && view.myEmployeeId ? <StartTimer view={view} /> : null}
       {view.people && view.people.length > 0 ? <People view={view} /> : null}
       {entries.length === 0
         ? <EmptyState title="Nenhuma hora lançada ainda." description={view.canLog ? 'Lance as horas trabalhadas em cada etapa para ver o custo contra o previsto.' : undefined} action={logButton ?? undefined} />
@@ -69,6 +78,75 @@ export function ProjectTimeTab({ projectId }: { projectId: string }) {
         : null}
       {dialog?.kind === 'delete' ? <DeleteEntryDialog view={view} entry={dialog.entry} open onOpenChange={(o) => { if (!o) setDialog(null) }} /> : null}
     </section>
+  )
+}
+
+/** "Iniciar cronômetro" na etapa atual (EXE-04b CA 1): o início é o relógio do servidor; com um aberto, mostra onde ele está. */
+function StartTimer({ view }: { view: ProjectTimeView }) {
+  const client = useQueryClient()
+  const mine = useGetMyTimer()
+  const idempotency = useIdempotencyKey()
+  const [busy, setBusy] = useState(false)
+  const stage = (view.stages ?? []).find((s) => s.current && (s.status === 'Ready' || s.status === 'InProgress' || s.status === 'AwaitingApproval'))
+  if (!stage || mine.isPending) return null
+  const running = mine.data?.timer
+  if (running) {
+    return <p className="text-sm text-muted-foreground">Seu cronômetro está aberto em {running.projectNumber}, etapa {running.stageCode}. Pare na barra do topo.</p>
+  }
+
+  const start = async () => {
+    setBusy(true)
+    try {
+      await startMyTimer({ projectId: view.projectId, stageId: stage.id }, idempotency.options)
+      idempotency.renew()
+      notifySuccess('Cronômetro iniciado.')
+      await client.invalidateQueries({ queryKey: getGetMyTimerQueryKey() })
+    } catch (e) {
+      notifyError(e instanceof ApiError ? e.message : 'Não foi possível iniciar o cronômetro. Tente de novo.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <p className="flex flex-wrap items-center gap-2 text-sm">
+      <button type="button" disabled={busy} className="min-h-10 rounded-md border border-border px-3 py-2 font-semibold disabled:opacity-60" onClick={() => void start()}>
+        Iniciar cronômetro na etapa {stage.code}
+      </button>
+      <Dica nome="Cronômetro" texto={MY_TIME_DICAS.cronometro} />
+    </p>
+  )
+}
+
+/** Cronômetros abertos no projeto (EXE-04b CA 5): quem edita o projeto vê e pode parar o de outra pessoa. */
+function OpenTimers({ view }: { view: ProjectTimeView }) {
+  const refresh = useRefresh(view.projectId)
+  const client = useQueryClient()
+  const idempotency = useIdempotencyKey()
+  const stop = async (timerId: string, name: string) => {
+    try {
+      const result = await stopProjectTimer(view.projectId, timerId, idempotency.options)
+      idempotency.renew()
+      notifySuccess(result.outcome === 'Recorded' ? `Cronômetro de ${name} parado: ${durationText(result.minutes ?? 0)} lançadas.` : (result.message ?? 'Cronômetro parado.'))
+    } catch (e) {
+      notifyError(e instanceof ApiError ? e.message : 'Não foi possível parar o cronômetro. Tente de novo.')
+    }
+    await refresh()
+    await client.invalidateQueries({ queryKey: getGetMyTimerQueryKey() })
+  }
+
+  return (
+    <div className="rounded-md border border-border">
+      <div className="border-b border-border bg-muted px-3 py-2 text-xs font-semibold text-muted-foreground">Cronômetros abertos</div>
+      <ul className="divide-y divide-border">
+        {(view.openTimers ?? []).map((t) => (
+          <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
+            <span>{t.employeeName} · Etapa {t.stageCode} · <span className="tabular-nums">{clockText(t.elapsedSeconds)}</span></span>
+            <button type="button" className={linkClass} onClick={() => void stop(t.id, t.employeeName)}>Parar</button>
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }
 
@@ -149,7 +227,7 @@ function Entries({ view, onCorrect, onDelete }: { view: ProjectTimeView; onCorre
           <li key={e.id} className="rounded-md border border-border bg-card p-3 text-sm">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <span>
-                <b className="tabular-nums">{formatDate(e.workDate)}</b> · {e.stageCode} · <span className="tabular-nums">{durationText(e.minutes)}</span>
+                <b className="tabular-nums">{formatDate(e.workDate)}</b> · {e.stageCode} · <span className="tabular-nums">{durationText(e.minutes)}</span>{e.origin === 'Timer' ? ' · Cronômetro' : null}
                 {view.byPerson ? <> · {e.employeeName}</> : null}
               </span>
               <span className="inline-flex flex-wrap items-center gap-2">

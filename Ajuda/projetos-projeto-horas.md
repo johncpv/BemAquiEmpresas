@@ -49,3 +49,14 @@ Lançar as horas trabalhadas em cada etapa do projeto de serviço e ver quanto j
 **Outra pessoa corrigiu o mesmo lançamento ao mesmo tempo.** O sistema grava só uma correção e avisa a outra: recarregue e tente de novo.
 
 **A descrição aparece para o cliente ou em relatórios?** Não. A descrição é dado pessoal: aparece só nesta aba, para quem vê por pessoa (e para você, nos seus lançamentos). Na auditoria, ela aparece mascarada.
+
+## Cronômetro
+- **Iniciar cronômetro**, na etapa, liga o cronômetro para você. Ele aparece no topo de todas as telas, com o tempo pelo relógio do servidor, até você clicar **Parar**.
+- Ao parar, as horas viram um lançamento do dia em que o cronômetro começou, com origem "Cronômetro". Passou de 24 h, não grava: lance à mão, com o motivo.
+- Um cronômetro aberto por pessoa. Quem edita projetos vê os cronômetros abertos neste projeto e pode **Parar** o de outra pessoa.
+- O cronômetro para sozinho quando o projeto é encerrado, o contrato é cancelado ou o funcionário é desligado, e a pessoa recebe um aviso.
+- Suas horas da semana, de todos os projetos, ficam em **Minhas horas**.
+
+## Exportar e custo recomposto
+- **Exportar → Excel** leva os lançamentos que você vê nesta aba. A coluna do funcionário só sai para quem edita projetos ou tem **Ver custo e margem**; o valor em reais, só com **Ver custo e margem**. A descrição nunca sai no arquivo.
+- Quando o RH informa o custo-hora de um cargo que estava sem, os lançamentos **Sem custo-hora** desse cargo, nos projetos abertos, ganham o custo sozinhos. Os que já tinham custo não mudam, e projeto encerrado não muda.

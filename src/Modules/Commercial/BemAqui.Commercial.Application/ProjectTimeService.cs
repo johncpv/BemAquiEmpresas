@@ -19,9 +19,9 @@ namespace BemAqui.Commercial.Application;
 /// vem do cargo do funcionário (<see cref="IHourlyCost"/>), nunca do salário; o cargo e o custo-hora ficam em snapshot no lançamento (mesmo
 /// retroativo: custo de hoje, decisão do mantenedor). A soma de 24 h no dia é só deste módulo: não há contrato de apontamentos da produção.
 /// </summary>
-public sealed class ProjectTimeService(
+public sealed partial class ProjectTimeService(
     ICommercialDb db, IEmployees employees, IHourlyCost hourlyCosts, IUserEmployeeLink userLinks, IUserDirectory users, ICurrentUser currentUser,
-    TenantContextHolder tenant, IPermissionChecker permissions, TimeProvider clock)
+    TenantContextHolder tenant, IPermissionChecker permissions, ProjectTimeTimers timers, TimeProvider clock)
 {
     /// <summary>Parâmetro do prazo retroativo (CA 1): de 0 a 31 dias; ausente, 7.</summary>
     public const string RetroactiveDaysKey = "time.retroactive_days";
@@ -90,7 +90,7 @@ public sealed class ProjectTimeService(
         var canLog = !frozen && ProjectTimeRules.AcceptsProject(project.Status) && canAct && (access.MyEmployeeId is not null || access.CanEdit);
         return new ProjectTimeView(project.Id, frozen, canLog, access.CanEdit && !frozen, canAct && access.MyEmployeeId is null ? ProjectTimeRules.NoEmployee : null,
             access.MyEmployeeId, days, access.ByPerson, stages.Sum(s => s.PlannedHours), ProjectTimeRules.Hours(entries.Sum(e => e.Minutes)), stageViews, entryViews,
-            access.WithCost ? entries.Sum(e => e.Amount) : null, people, options);
+            access.WithCost ? entries.Sum(e => e.Amount) : null, people, options, access.CanEdit ? await OpenTimersAsync(project.Id, stageCodes, ct) : null);
     }
 
     // ----- Lançar (CA 1 a 4, 6 a 8) -----
@@ -356,21 +356,13 @@ public sealed class ProjectTimeService(
     /// </summary>
     private async Task<Error?> DayErrorAsync(Guid employeeId, DateOnly date, int minutes, Guid? except, CancellationToken ct)
     {
-        var key = "time-day:" + employeeId.ToString("N") + ":" + date.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
-        await db.Database.SqlQuery<int>($"SELECT 1 AS \"Value\" FROM (SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))) AS l").ToListAsync(ct);
-        var others = await db.ProjectTimeEntries.Where(e => e.EmployeeId == employeeId && e.WorkDate == date && e.DeletedAt == null && e.Id != except)
-            .SumAsync(e => (int?)e.Minutes, ct) ?? 0;
+        var others = await ProjectTimeTimers.DayMinutesAsync(db, employeeId, date, except, ct);
         return ProjectTimeRules.ExceedsDay(others, minutes)
             ? QuoteService.Invalid("minutes", $"As horas de {date.ToString("dd/MM/yyyy", PtBr)} passam de 24 h.")
             : null;
     }
 
-    private void AddLedger(ProjectTimeEntry entry, int seq, decimal amount, DateTimeOffset now) =>
-        db.ProjectCosts.Add(new ProjectCost
-        {
-            ProjectId = entry.ProjectId, CostType = CostType.Labor, Source = ProjectTimeRules.Source(seq), SourceId = entry.Id, Seq = seq, Amount = amount,
-            OccurredOn = entry.WorkDate, RecordedAt = now,
-        });
+    private void AddLedger(ProjectTimeEntry entry, int seq, decimal amount, DateTimeOffset now) => ProjectTimeTimers.AddLedger(db, entry, seq, amount, now);
 
     /// <summary>Projeto do tenant (404), com o recurso por perfil (403 <c>module_not_released</c>) e de serviço (409). Mesma ordem das etapas.</summary>
     private async Task<Result<Project>> LoadAsync(Guid id, CancellationToken ct)
