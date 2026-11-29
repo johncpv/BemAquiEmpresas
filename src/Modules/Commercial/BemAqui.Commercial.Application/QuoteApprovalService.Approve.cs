@@ -46,6 +46,12 @@ public sealed partial class QuoteApprovalService
             return Error.Validation("approval_preconditions", string.Join(" ", failing), new Dictionary<string, string[]> { ["preconditions"] = failing });
         }
 
+        // EXE-05b CA 4: o modelo escolhido mudou de revisão (ou sumiu) e algum marco aponta para letra que não existe mais: o usuário refaz a escolha.
+        if (await StageRevisionErrorAsync(quote, cancellationToken) is { } revisionError)
+        {
+            return revisionError;
+        }
+
         // EXE-01a CA 27: o tipo é recalculado pelos itens; marco de fabricação em projeto de serviço volta para a aba Condições.
         if (await MilestonePolicyErrorAsync(quote.Id, MilestoneValidationMode.Approval, cancellationToken) is { } milestoneError)
         {
@@ -114,13 +120,59 @@ public sealed partial class QuoteApprovalService
         if (kind == ExecutionKind.Service && milestones.Any(m => m.TriggerEvent == TriggerEvent.StageCompleted))
         {
             var items = await db.QuoteItems.AsNoTracking().Where(i => i.QuoteId == quoteId).OrderBy(i => i.Sequence).Select(i => new { i.ItemId, i.Quantity }).ToListAsync(ct);
-            var plan = await stages.ForApprovalAsync(items.Select(i => (i.ItemId, i.Quantity)).ToList(), ct);
+            var plan = await stages.ForApprovalAsync(items.Select(i => (i.ItemId, i.Quantity)).ToList(), await ChosenTemplateAsync(quoteId, ct), ct);
             execution = plan is { } copied ? copied.Stages.Where(s => s.Role == StageRole.Execution).Select(s => s.Code).ToHashSet(StringComparer.Ordinal) : [];
         }
 
         return MilestoneTriggerPolicy.Validate(kind, milestones.Select(m => (m.TriggerEvent, m.TriggerStageCode, m.Description)).ToList(), mode, execution) is { } violation
             ? MilestonePolicyError(violation, mode == MilestoneValidationMode.Approval)
             : null;
+    }
+
+    /// <summary>Modelo de etapas escolhido no orçamento (EXE-05b); nulo = o sugerido pelos itens.</summary>
+    private Task<Guid?> ChosenTemplateAsync(Guid quoteId, CancellationToken ct) =>
+        db.Quotes.AsNoTracking().Where(q => q.Id == quoteId).Select(q => q.StageTemplateId).FirstOrDefaultAsync(ct);
+
+    /// <summary>
+    /// EXE-05b CA 4: no serviço com modelo escolhido, a aprovação lê o modelo de agora; se a revisão (ou o próprio modelo) mudou e algum marco "ao concluir a
+    /// etapa" aponta para letra que não é mais etapa de Execução, 422 <c>milestone_stage_missing</c> com a lista e a aba. Com o modelo igual, segue.
+    /// </summary>
+    private async Task<Error?> StageRevisionErrorAsync(Quote quote, CancellationToken ct)
+    {
+        if (quote.StageTemplateId is not { } templateId)
+        {
+            return null;
+        }
+
+        var items = await db.QuoteItems.AsNoTracking().Where(i => i.QuoteId == quote.Id).OrderBy(i => i.Sequence).Select(i => new { i.ItemId, i.Quantity, i.Kind }).ToListAsync(ct);
+        if (ExecutionKindRule.For(ServiceExecutionReleased, items.Select(i => i.Kind).ToList()) != ExecutionKind.Service)
+        {
+            return null;
+        }
+
+        var plan = await stages.ForApprovalAsync(items.Select(i => (i.ItemId, i.Quantity)).ToList(), templateId, ct);
+        if (plan is { } same && same.Template.Id == templateId && same.Template.Revision == quote.StageTemplateRevision)
+        {
+            return null;
+        }
+
+        IReadOnlyCollection<string> execution = plan is { } copied ? MilestoneStages.Execution(MilestoneStages.Options(copied.Template)) : [];
+        var milestones = await db.QuoteMilestones.AsNoTracking().Where(m => m.QuoteId == quote.Id).OrderBy(m => m.Sequence)
+            .Select(m => new QuoteExecutionRules.BoundMilestone(m.Id, m.Sequence, m.Description, m.TriggerEvent, m.TriggerStageCode)).ToListAsync(ct);
+        var missing = QuoteExecutionRules.Affected(milestones, execution);
+        if (missing.Count == 0)
+        {
+            return null;
+        }
+
+        var list = missing.Select(m => $"{m.Description} (etapa {m.StageCode})").ToArray();
+        var message = $"O modelo de etapas mudou e {(missing.Count == 1 ? "1 marco aponta" : $"{missing.Count} marcos apontam")} para etapa que não existe mais: "
+            + string.Join("; ", list) + ". Escolha outra etapa, entrega, aceite do cliente, data ou remova o marco.";
+        var index = milestones.FindIndex(m => m.Id == missing[0].Id);
+        return Error.Validation("milestone_stage_missing", message, new Dictionary<string, string[]> { [$"milestones[{index}].triggerStageCode"] = [message] }) with
+        {
+            Data = new Dictionary<string, object?> { ["tab"] = "condicoes", ["milestoneIndex"] = index, ["affected"] = list },
+        };
     }
 
     /// <summary>422 <c>milestone_trigger_not_allowed</c> no campo do gatilho; com <paramref name="withTab"/>, a aba "condicoes" e o índice do marco.</summary>

@@ -39,13 +39,16 @@ public sealed partial class ProjectStageService(
     // ----- Aprovação (CA 2) -----
 
     /// <summary>
-    /// Modelo sugerido para o orçamento aprovado (item → segmento → padrão do tenant) e a cópia das etapas, com as horas pela quantidade do item que
-    /// originou a sugestão (sem item, × 1). Sem modelo, nulo: o projeto nasce sem etapas (EXE-01a).
+    /// Modelo do orçamento aprovado e a cópia das etapas, com as horas pela quantidade do item ligado ao modelo (sem item ligado, × 1). EXE-05b: o modelo
+    /// escolhido no orçamento (<paramref name="templateId"/>) enquanto existir; senão, o sugerido (item → segmento → padrão do tenant). Sem modelo, nulo: o
+    /// projeto nasce sem etapas (EXE-01a).
     /// </summary>
-    public async Task<(StageTemplateInfo Template, IReadOnlyList<StageCopy> Stages)?> ForApprovalAsync(IReadOnlyList<(Guid? ItemId, decimal Quantity)> items, CancellationToken ct)
+    public async Task<(StageTemplateInfo Template, IReadOnlyList<StageCopy> Stages)?> ForApprovalAsync(
+        IReadOnlyList<(Guid? ItemId, decimal Quantity)> items, Guid? templateId, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(items);
-        var template = await templates.SuggestAsync(items.Where(i => i.ItemId is not null).Select(i => i.ItemId!.Value).Distinct().ToList(), Segment, ct);
+        var template = (templateId is { } chosen ? await templates.GetAsync(chosen, ct) : null)
+            ?? await templates.SuggestAsync(items.Where(i => i.ItemId is not null).Select(i => i.ItemId!.Value).Distinct().ToList(), Segment, ct);
         if (template is null || template.Steps.Count == 0)
         {
             return null;
