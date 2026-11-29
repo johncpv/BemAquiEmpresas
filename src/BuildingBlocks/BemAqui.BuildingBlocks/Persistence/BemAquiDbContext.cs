@@ -6,6 +6,7 @@ using BemAqui.BuildingBlocks.Notifications;
 using BemAqui.BuildingBlocks.Persistence.Auditing;
 using BemAqui.BuildingBlocks.Persistence.Numbering;
 using BemAqui.BuildingBlocks.Webhooks;
+using BemAqui.BuildingBlocks.WhatsApp;
 using BemAqui.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
@@ -49,6 +50,12 @@ public abstract class BemAquiDbContext(DbContextOptions options) : DbContext(opt
     public DbSet<OutboundDelivery> OutboundDeliveries => Set<OutboundDelivery>();
 
     public DbSet<OutboundAttempt> OutboundAttempts => Set<OutboundAttempt>();
+
+    public DbSet<WhatsAppLog> WhatsAppLogs => Set<WhatsAppLog>();
+
+    public DbSet<WhatsAppOptOut> WhatsAppOptOuts => Set<WhatsAppOptOut>();
+
+    public DbSet<WhatsAppSettings> WhatsAppSettingsRows => Set<WhatsAppSettings>();
 
     /// <summary>Todo <see cref="DateTimeOffset"/> vai ao banco em UTC, venha com o offset que vier (<see cref="UtcDateTimeOffsetConverter"/>).</summary>
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
@@ -231,6 +238,42 @@ public abstract class BemAquiDbContext(DbContextOptions options) : DbContext(opt
             b.HasKey(e => e.Id);
             b.Property(e => e.Error).HasMaxLength(OutboundDelivery.ErrorMaxLength);
             b.HasIndex(e => new { e.DeliveryId, e.Number });
+        });
+
+        // ATD-06a: WhatsApp do ERP pelo Conecta (mensagens, marca de saída por telefone e o "Enviar avisos pelo WhatsApp do Conecta").
+        modelBuilder.Entity<WhatsAppLog>(b =>
+        {
+            b.ToTable("whatsapp_logs", SharedSchema);
+            b.HasKey(e => e.Id);
+            b.Property(e => e.To).HasMaxLength(20);
+            b.Property(e => e.Template).HasMaxLength(64);
+            b.Property(e => e.Variables).HasColumnType("jsonb");
+            b.Property(e => e.RelatedType).HasMaxLength(64);
+            b.Property(e => e.DedupKey).HasMaxLength(200);
+            b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
+            b.Property(e => e.ProviderMessageId).HasMaxLength(128);
+            b.Property(e => e.Error).HasMaxLength(WhatsAppLog.ErrorMaxLength);
+            b.Property(e => e.OptInTextVersion).HasMaxLength(32);
+            b.HasIndex(e => e.DedupKey).IsUnique();
+            b.HasIndex(e => new { e.Status, e.ScheduledFor });
+            b.HasIndex(e => new { e.To, e.ReleasedAt });
+            b.HasIndex(e => new { e.ConnectionId, e.ReleasedAt });
+            b.HasIndex(e => new { e.RelatedType, e.RelatedId });
+        });
+
+        modelBuilder.Entity<WhatsAppOptOut>(b =>
+        {
+            b.ToTable("whatsapp_opt_outs", SharedSchema);
+            b.HasKey(e => e.Id);
+            b.Property(e => e.Phone).HasMaxLength(20);
+            b.Property(e => e.Source).HasMaxLength(16);
+            b.HasIndex(e => e.Phone).IsUnique();
+        });
+
+        modelBuilder.Entity<WhatsAppSettings>(b =>
+        {
+            b.ToTable("whatsapp_settings", SharedSchema);
+            b.HasKey(e => e.Id);
         });
 
         ConfigureModules(modelBuilder);

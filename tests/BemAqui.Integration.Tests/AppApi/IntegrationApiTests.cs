@@ -249,6 +249,9 @@ public sealed class IntegrationApiTests(BillingSlipFixture fixture) : IClassFixt
             ("GET", "/orders/{id:guid}/invoice", "fiscal.view"), ("GET", "/invoices/{id:guid}/danfe", "fiscal.view"), ("GET", "/invoices/{id:guid}", "fiscal.view"),
             ("POST", "/customers/{id:guid}/identity-challenges", "parties.view"), ("POST", "/customers/{id:guid}/identity-challenges/{challengeId:guid}/verify", "parties.view"),
             ("GET", "/customers/{id:guid}/projects", "projects.view"),
+            // ATD-06a CA 3 a 5 (o SAIR é rota da própria conexão, fora desta tabela).
+            ("GET", "/whatsapp-messages/{id:guid}", "conecta.send_whatsapp"), ("GET", "/whatsapp-messages", "conecta.send_whatsapp"),
+            ("POST", "/whatsapp-messages/{id:guid}/status", "conecta.send_whatsapp"),
         };
         var endpoints = fixture.Factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
             .Where(e => e.RoutePattern.RawText!.StartsWith(Api + "/", StringComparison.Ordinal) && e.Metadata.GetMetadata<ConnectedAppEndpointAttribute>() is { Self: false })

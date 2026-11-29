@@ -1,0 +1,33 @@
+---
+titulo: WhatsApp
+rota: /app/configuracoes/integracoes/whatsapp
+aba:
+padrao: true
+modulo: conecta
+---
+
+## Para que serve
+Mandar os avisos do ERP pelo **WhatsApp oficial que a empresa já usa no Conecta**, sem contratar outro parceiro. O ERP decide se e quando a mensagem sai; o Conecta só entrega e a conversa aparece na caixa de entrada do atendimento.
+
+## Como usar
+1. **Conecte o Conecta** em Configurações → Integrações → Conecta.
+2. Se a página pedir, **Autorize de novo** para o Conecta mandar WhatsApp.
+3. **Ative o WhatsApp oficial no Conecta** (lá, no cadastro do número).
+4. Volte aqui e ligue **Enviar avisos pelo WhatsApp do Conecta**. Ligar e desligar pedem o código do autenticador.
+
+A lista **Mensagens recentes** mostra as últimas mensagens, com o telefone mascarado e a situação: aguardando, enviada, entregue, lida, parada no limite do dia, falhou ou cancelada.
+
+## Limites
+- No máximo **500 mensagens por dia** pela conexão e **3 por dia** para o mesmo telefone. Passou disso, a mensagem fica para o dia seguinte e os Proprietários recebem um aviso. Volume fora do normal pode ser abuso.
+- A mensagem que o Conecta não confirma em 15 minutos é avisada de novo uma vez. Passado o prazo dela, fica como "O Conecta não confirmou o envio".
+
+## Perguntas frequentes
+**Quanto custa?** As mensagens são cobradas pela Meta na conta do WhatsApp que a empresa usa no Conecta.
+
+**O cliente pode parar de receber?** Sim. Se ele responder SAIR no WhatsApp, o Conecta avisa o ERP, que para de mandar avisos para aquele telefone e cancela os que ainda não saíram. Se depois ele mandar VOLTAR, a marca de saída é limpa, mas os avisos só voltam quando ele aceitar de novo no portal.
+
+**O ERP funciona sem o Conecta?** Sim. Sem o Conecta, simplesmente não sai mensagem pelo WhatsApp.
+
+**O código de verificação do atendimento sai por aqui?** Sim. Quando o atendente do Conecta pede o código pelo telefone, ele sai como "Código de verificação" por este envio, com os mesmos limites.
+
+**Quais avisos saem?** Hoje, o código de verificação. Os lembretes de cobrança e de etapa do projeto chegam com as notificações de WhatsApp do portal do cliente.

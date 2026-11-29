@@ -5,7 +5,7 @@ const linkClass = 'rounded-md border border-border px-3 py-1.5 font-semibold tex
 
 /**
  * Subnavegação de Integrações (FND-16, BNK-01a, FIS-01): "Eventos recebidos", "Banco Inter" (com o Financeiro liberado e visível) e
- * "Emissor fiscal" (com o Fiscal liberado e visível); o WhatsApp entra na WPP-01.
+ * "Emissor fiscal" (com o Fiscal liberado e visível); Conecta, Aplicativos conectados e WhatsApp (ATD-06a) com o módulo conecta.
  */
 export function IntegrationsNav() {
   const { all } = useNavigation()
@@ -35,6 +35,10 @@ export function IntegrationsNav() {
           </Link>
           <Link to="/app/configuracoes/integracoes/aplicativos" activeProps={{ 'aria-current': 'page' }} className={linkClass}>
             Aplicativos conectados
+          </Link>
+          {/* ATD-06a: o WhatsApp sai pelo Conecta, então a aba segue o módulo conecta. */}
+          <Link to="/app/configuracoes/integracoes/whatsapp" activeProps={{ 'aria-current': 'page' }} className={linkClass}>
+            WhatsApp
           </Link>
         </>
       ) : null}

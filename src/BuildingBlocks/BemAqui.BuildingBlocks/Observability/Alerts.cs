@@ -25,6 +25,9 @@ public static class AlertKinds
     /// <summary>Aviso de saída parado (DeadLettered) depois de 8 tentativas: o aplicativo conectado não está recebendo (INT-02 CA 19).</summary>
     public const string OutboundWebhooks = "outbound_webhooks";
 
+    /// <summary>WhatsApp do ERP pelo Conecta (ATD-06a CA 2, 5 e 7): Conecta desconectado ou sem o escopo, falha depois das tentativas ou teto do dia.</summary>
+    public const string WhatsApp = "whatsapp";
+
     /// <summary>Tipos que podem vir de fora da API, pela CLI <c>alert raise</c> (FND-10).</summary>
     public static readonly string[] External = [BackupFailed];
 }
