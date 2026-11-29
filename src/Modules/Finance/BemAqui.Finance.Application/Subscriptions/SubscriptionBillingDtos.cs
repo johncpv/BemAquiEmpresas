@@ -14,7 +14,16 @@ public enum SubscriptionInvoiceChip
     Paid,
     Courtesy,
     Overdue,
+
+    /// <summary>REC-01c: competência coberta por título lançado à mão (o ERP não gera outro).</summary>
+    Migrated,
 }
+
+/// <summary>"Gerar competência agora" (REC-01c CA 8): a assinatura ativa e o mês (qualquer dia do mês).</summary>
+public sealed record GenerateCompetenceInput(Guid SubscriptionId, DateOnly Competence);
+
+/// <summary>Cobrança gerada pelo "Gerar competência agora": a linha, o título (nulo na cortesia) e a confirmação.</summary>
+public sealed record GeneratedCompetence(Guid InvoiceId, DateOnly Competence, Guid? ReceivableId, string Message);
 
 /// <summary>Filtros da lista: cliente, mês da competência (qualquer dia do mês) e só as sem boleto.</summary>
 public sealed record SubscriptionInvoiceQuery(Guid? PartyId, DateOnly? Competence, bool? PendingOnly);

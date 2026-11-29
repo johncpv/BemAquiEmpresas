@@ -27,5 +27,21 @@ internal static partial class CommercialEndpoints
         contracts.MapGet("/{subscriptionId:guid}", async (Guid id, Guid subscriptionId, ContractSubscriptionService service, CancellationToken ct) =>
                 (await service.GetAsync(id, subscriptionId, ct)).ToHttpResult())
             .RequirePermission("subscriptions.view").WithName("GetContractSubscription").Produces<ContractSubscriptionView>();
+
+        // REC-01c: "Transformar em assinatura". Proposta e prévia com subscriptions.edit; criar e desfazer com subscriptions.approve, 2FA recente e
+        // Idempotency-Key (criar sem orçamento é decisão de aprovador). Os títulos são do Financeiro: finance.view no serviço.
+        contracts.MapGet("/migration", async (Guid id, SubscriptionMigrationService service, CancellationToken ct) => (await service.ProposeAsync(id, ct)).ToHttpResult())
+            .RequirePermission("subscriptions.edit").WithName("GetSubscriptionMigration").Produces<SubscriptionMigrationProposal>();
+        contracts.MapPost("/migration/preview", async (Guid id, SubscriptionMigrationInput input, SubscriptionMigrationService service, CancellationToken ct) =>
+                (await service.PreviewAsync(id, input, ct)).ToHttpResult())
+            .RequirePermission("subscriptions.edit").WithName("PreviewSubscriptionMigration").Produces<BemAqui.Finance.Contracts.MigrationPlan>();
+        contracts.MapPost("/migration", async (Guid id, SubscriptionMigrationInput input, SubscriptionMigrationService service, CancellationToken ct) =>
+                (await service.CreateAsync(id, input, ct)).ToHttpResult(saved => Results.Created($"/api/v1/contracts/{id}/subscriptions/{saved.Subscription.Id}", saved)))
+            .RequirePermission("subscriptions.approve").RequireRecentTwoFactor().RequireIdempotencyKey().WithName("CreateSubscriptionMigration")
+            .Produces<SubscriptionMigrationResult>(StatusCodes.Status201Created);
+        contracts.MapPost("/{subscriptionId:guid}/migration/undo", async (Guid id, Guid subscriptionId, SubscriptionMigrationService service, CancellationToken ct) =>
+                (await service.UndoAsync(id, subscriptionId, ct)).ToHttpResult())
+            .RequirePermission("subscriptions.approve").RequireRecentTwoFactor().RequireIdempotencyKey().WithName("UndoSubscriptionMigration")
+            .Produces<SubscriptionMigrationUndoResult>();
     }
 }

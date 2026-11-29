@@ -41,6 +41,9 @@ internal sealed class FakeSubscriptionReader(FakeSubscriptions store, TenantCont
 {
     public Task<IReadOnlyList<BillableSubscription>> ListDueAsync(DateOnly until, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<BillableSubscription>>(store.For(tenant.Tenant!.Id).Where(s => s.StartedOn <= until).ToList());
+
+    public Task<BillableSubscription?> FindActiveAsync(Guid id, CancellationToken cancellationToken = default) =>
+        Task.FromResult(store.For(tenant.Tenant!.Id).FirstOrDefault(s => s.Id == id));
 }
 
 /// <summary>

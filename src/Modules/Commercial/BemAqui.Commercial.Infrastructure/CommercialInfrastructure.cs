@@ -82,6 +82,7 @@ public static class CommercialInfrastructure
         // REC-01a: plano de assinatura no orçamento e assinaturas do contrato; o módulo fica fora do menu até a primeira assinatura (IModuleSetupState).
         services.TryAddScoped<QuoteSubscriptionPlans>();
         services.TryAddScoped<ContractSubscriptionService>();
+        services.TryAddScoped<SubscriptionMigrationService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Modules.IModuleSetupState, ContractSubscriptionService>());
         services.AddAuditableEntity<QuoteSubscription>("subscriptions");
         services.AddAuditableEntity<ContractSubscription>("subscriptions");

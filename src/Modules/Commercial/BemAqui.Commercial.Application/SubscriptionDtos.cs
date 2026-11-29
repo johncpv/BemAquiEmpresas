@@ -22,4 +22,5 @@ public sealed record QuoteSubscriptionInput(
 public sealed record ContractSubscriptionView(
     Guid Id, Guid ContractId, Guid? ItemId, string PlanName, decimal MonthlyAmount, int DueDay, SubscriptionStartMode StartMode, DateOnly? StartDate, TriggerEvent? TriggerEvent,
     string? TriggerStageCode, int FidelityMonths, int FreeMonths, FirstMonthMode FirstMonthMode, AdjustmentIndex AdjustmentIndex, decimal? AdjustmentFixedPct, decimal? EarlyCancelFeePct,
-    int NoticeDays, SubscriptionStatus Status, DateOnly? StartedOn, string StartRule, string Summary, SubscriptionSource Source, DateTimeOffset CreatedAt);
+    int NoticeDays, SubscriptionStatus Status, DateOnly? StartedOn, string StartRule, string Summary, SubscriptionSource Source, DateTimeOffset CreatedAt,
+    DateOnly? BillingStartCompetence = null);

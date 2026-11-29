@@ -11,8 +11,8 @@ public sealed record SubscriptionActivated(Guid SubscriptionId, Guid ContractId,
 /// <summary>
 /// Assinatura que o Finance cobra (REC-01b): só as condições que a cobrança usa, sem nome nem e-mail do cliente. <c>MonthlyAmount</c> é o valor vigente hoje
 /// (o reajuste e o aditivo da REC-01d/e mudam só daqui para a frente; os títulos já gerados não mudam). <c>BillFrom</c> é o piso da cobrança ("retomada em"):
-/// reservado para a suspensão, a reativação e a migração (REC-01c/d/e), que o preenchem e o fazem valer no <c>SubscriptionSchedule.DueUntil</c>; hoje sempre
-/// nulo e sem uso (revisão da REC-01b).
+/// preenchido pela migração (REC-01c: <c>billing_start_competence</c>, a primeira competência sem título) e, depois, pela suspensão e reativação
+/// (REC-01d/e); vale no <c>SubscriptionSchedule.DueUntil</c> (nenhuma competência antes dele). Nulo nas assinaturas do orçamento.
 /// </summary>
 public sealed record BillableSubscription(
     Guid Id, Guid ContractId, Guid PartyId, string PlanName, decimal MonthlyAmount, int DueDay, DateOnly StartedOn, int FreeMonths, bool ProratedFirstMonth,
@@ -23,4 +23,13 @@ public interface ISubscriptionReader
 {
     /// <summary>Assinaturas <c>Active</c> com início até <paramref name="until"/> (as que podem ter competência a cobrar).</summary>
     Task<IReadOnlyList<BillableSubscription>> ListDueAsync(DateOnly until, CancellationToken cancellationToken = default);
+
+    /// <summary>Uma assinatura <c>Active</c> (REC-01c, "Gerar competência agora"); outra situação ou outro tenant: nulo.</summary>
+    Task<BillableSubscription?> FindActiveAsync(Guid id, CancellationToken cancellationToken = default);
 }
+
+/// <summary>
+/// Contrato com títulos lançados à mão convertido em assinatura (REC-01c): sem nome nem valor; <c>CoveredCompetences</c> = as competências já tituladas
+/// que a cobrança respeita.
+/// </summary>
+public sealed record SubscriptionMigrated(Guid SubscriptionId, Guid ContractId, IReadOnlyList<DateOnly> CoveredCompetences) : IIntegrationEvent;

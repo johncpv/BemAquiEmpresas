@@ -288,6 +288,12 @@ public sealed class ContractSubscription : Entity, IAuditable, IConcurrencyVersi
 
     public SubscriptionSource Source { get; init; } = SubscriptionSource.Quote;
 
+    /// <summary>
+    /// Piso da cobrança (REC-01c CA 4, <c>billing_start_competence</c>): na migração, a primeira competência sem título lançado à mão; o job nunca cobra antes
+    /// dele. Nulo nas assinaturas do orçamento (cobram desde o início).
+    /// </summary>
+    public DateOnly? BillingStartCompetence { get; private set; }
+
     public DateTimeOffset CreatedAt { get; init; }
 
     public uint Version { get; set; }
@@ -306,6 +312,45 @@ public sealed class ContractSubscription : Entity, IAuditable, IConcurrencyVersi
 
     public SubscriptionTerms Terms => new(MonthlyAmount, DueDay, StartMode, StartDate, TriggerEvent, TriggerStageCode, FidelityMonths, FreeMonths, FirstMonthMode, AdjustmentIndex,
         AdjustmentFixedPct, EarlyCancelFeePct, NoticeDays);
+
+    /// <summary>
+    /// Assinatura criada pelo assistente "Transformar em assinatura" (REC-01c): <c>source = Migration</c>, início por data (o início combinado com o
+    /// cliente), sem carência e 1º mês cheio (os meses já lançados à mão são respeitados pelo piso). Início até hoje: já nasce <c>Active</c>; futuro: fica
+    /// agendada e o job de início por data ativa.
+    /// </summary>
+    public static ContractSubscription Migrated(Guid contractId, Guid partyId, Guid? itemId, string planName, SubscriptionTerms terms, DateOnly billingStart, DateOnly today,
+        DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(terms);
+        var subscription = new ContractSubscription
+        {
+            ContractId = contractId, PartyId = partyId, ItemId = itemId, PlanName = planName, MonthlyAmount = terms.MonthlyAmount, DueDay = terms.DueDay,
+            StartMode = SubscriptionStartMode.Date, StartDate = terms.StartDate, FidelityMonths = terms.FidelityMonths, FreeMonths = 0, FirstMonthMode = FirstMonthMode.Full,
+            AdjustmentIndex = terms.AdjustmentIndex, AdjustmentFixedPct = terms.AdjustmentFixedPct, EarlyCancelFeePct = terms.EarlyCancelFeePct, NoticeDays = terms.NoticeDays,
+            Source = SubscriptionSource.Migration, BillingStartCompetence = billingStart, CreatedAt = now,
+        };
+        if (terms.StartDate is { } start && start <= today)
+        {
+            subscription.Activate(start);
+        }
+
+        return subscription;
+    }
+
+    /// <summary>
+    /// Desfazer a migração (REC-01c): a assinatura migrada que ainda não cobrou nada vira <c>Cancelled</c> (o Finance confere que nenhuma cobrança saiu); os
+    /// títulos lançados à mão não mudam.
+    /// </summary>
+    public bool UndoMigration()
+    {
+        if (Source != SubscriptionSource.Migration || IsFinished)
+        {
+            return false;
+        }
+
+        Status = SubscriptionStatus.Cancelled;
+        return true;
+    }
 
     /// <summary>Encerrada ou cancelada: conta como "acabou" na conclusão do contrato (CA 10).</summary>
     public bool IsFinished => Status is SubscriptionStatus.Ended or SubscriptionStatus.Cancelled;

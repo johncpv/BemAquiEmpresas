@@ -41,4 +41,6 @@ export interface ContractSubscriptionView {
   summary: string;
   source: SubscriptionSource;
   createdAt: string;
+  /** @nullable */
+  billingStartCompetence?: string | null;
 }

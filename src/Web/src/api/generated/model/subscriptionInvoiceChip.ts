@@ -15,4 +15,5 @@ export const SubscriptionInvoiceChip = {
   Paid: 'Paid',
   Courtesy: 'Courtesy',
   Overdue: 'Overdue',
+  Migrated: 'Migrated',
 } as const;

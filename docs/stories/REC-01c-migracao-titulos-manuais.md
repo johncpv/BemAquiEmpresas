@@ -5,7 +5,7 @@
 | ID | REC-01c |
 | Título | Assistente "Transformar em assinatura" para contrato existente com títulos manuais (ex.: CR-2026-00004 em diante do contrato CTR-2026-0001): vincula os títulos às competências, prévia do que será gerado e do que **não** será, `billing_start_competence`, nunca cancela nem altera título existente; trava de dupla cobrança por competência |
 | Tamanho | M |
-| Status | Draft (revisão combinada de 28/11/2026) |
+| Status | Done (29/11/2026) |
 | Requisitos | Backlog REC-01 (migração) · decisões do PO de 27/11/2026 · FIN-01 · REC-01b · R-SEC-5 |
 | Dependências | REC-01b |
 | Bloqueia | uso real do BemAqui (BlockWay) com cobrança automática; REC-01f (os migrados entram no MRR) |
@@ -43,8 +43,8 @@ Como **financeiro**, quero **converter um contrato que hoje tem parcelas lançad
 - **Cenário de caso real (dados fictícios):** contrato com 3 títulos pagos, 2 abertos e 1 com boleto; migração e job rodando em seguida geram só a competência seguinte.
 
 ## Tarefas
-- [ ] `SubscriptionMigrationService`, endpoint e prévia do servidor; coluna `billing_start_competence`.
-- [ ] Trava de competência coberta na REC-01b; assistente no front; ajuda.
+- [x] `SubscriptionMigrationService`, endpoint e prévia do servidor; coluna `billing_start_competence`.
+- [x] Trava de competência coberta na REC-01b; assistente no front; ajuda.
 
 ## Dev Notes
 - A prévia é calculada no servidor (a mesma função que o job usa), para o diálogo e o job nunca divergirem.
@@ -59,3 +59,4 @@ Como **financeiro**, quero **converter um contrato que hoje tem parcelas lançad
 |---|---|---|---|
 | 28/11/2026 | 0.1 | Story escrita a partir da REC-01 do backlog (item de migração). | Claude |
 | 28/11/2026 | 0.2 | **Revisão (arquitetura, segurança, UX, benchmark).** *Arquitetura:* a trava de dupla cobrança é do banco (índice único) mais checagem de cobertura, e a prévia usa a mesma função do job. *Segurança:* `subscriptions.approve` e 2FA recente, IDOR por cliente e tenant, nada de cancelar título. *UX:* vínculo sugerido e sempre confirmado, prévia com o que **não** será gerado. *Benchmark:* Conta Azul e Omie convertem lançamentos existentes só por recriação manual do contrato; Vindi e Asaas importam assinaturas com a próxima cobrança, sem mexer no histórico; o assistente vai além do piso ao mostrar a cobertura. **Decisões do maintainer (confirmar com o PO):** sem cancelar título na migração; padrão "cobrar pelo título existente" nas competências futuras já lançadas; ordem 3 de 6. | Claude |
+| 29/11/2026 | 1.0 | **Implementada.** Commercial: `SubscriptionMigrationService` (proposta, prévia, criar com `subscriptions.approve` + 2FA recente + `Idempotency-Key` e contrato travado com `FOR UPDATE`, desfazer); `ContractSubscription.Migrated` e `billing_start_competence` (migration `SubscriptionMigrationRec01c`, só aditiva). Finance: `ISubscriptionMigrationLedger` (títulos, conferência, linhas `Migrated`, desfazer), `SubscriptionMigrationRules` (sugestão por mês e valor, piso), `BillFrom` no `SubscriptionSchedule.DueUntil` (job e previsão do fluxo de caixa), "Gerar competência agora" (`POST /finance/subscription-invoices/generate`, `finance.edit`), índices únicos `ux_subscription_invoices_covered_competence` (competência coberta por qualquer tipo menos Fee) e `ux_subscription_invoices_migrated_receivable`, coluna `collect_manually` (fora da régua). Front: aba Assinatura com o assistente em 4 passos, a migrada com "Gerar competência agora" e "Desfazer migração"; ajuda `comercial-contrato-migrar-assinatura`. **Decisões sem o PO (a opção mais segura):** (1) o piso nunca cai em competência com vencimento passado: mês passado sem título não vira título vencido sozinho — a prévia lista como "não será gerada" e quem quiser cobra por "Gerar competência agora"; (2) "Gerar competência agora" vai do início até o mês seguinte; (3) "Desfazer migração" só antes da primeira cobrança do ERP: cancela a assinatura e marca os vínculos `Unlinked` (histórico), sem tocar em título; (4) a criação exige o "a partir de" da prévia vista (`confirmedBillingStart`), senão 409 `confirmation_required` com a prévia; (5) a assinatura migrada nasce com início por data, sem carência e 1º mês cheio; início até hoje = `Active`, futuro = agendada; (6) a conta de receita das mensalidades geradas segue a de Cobranças de assinaturas (REC-01b), não a do contrato; (7) CA 9 sem bloqueio no servidor: título manual não tem vínculo com contrato, então o aviso e o atalho ficam na aba do contrato (bloquear o "Novo título" do cliente quebraria lançamentos que não são mensalidade); (8) a aba Assinatura aparece no contrato ativo sem assinatura só para quem aprova Assinaturas e vê o Financeiro no perfil Serviços (ou com Assinaturas já em uso): na fábrica (Konebras) nada muda; (9) "Manter e não enviar nada" tira o título da régua (FIN-09); "cobrar pelo título existente" mantém tudo como está. | Claude |

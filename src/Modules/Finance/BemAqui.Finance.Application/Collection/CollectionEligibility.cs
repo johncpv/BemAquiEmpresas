@@ -22,6 +22,7 @@ public sealed class CollectionEligibility(IFinanceDb db, TimeProvider clock)
     public const string SettledTodayReason = "Baixa registrada hoje";
     public const string PausedReason = "Cobrança pausada";
     public const string NoSlipReason = "Sem boleto";
+    public const string ManualCollectionReason = "Mensalidade migrada: cobrança manual";
 
     /// <summary>O que barra o lembrete de vários títulos (uma consulta por regra).</summary>
     public async Task<IReadOnlyDictionary<Guid, string>> BlockedAsync(IReadOnlyCollection<Receivable> receivables, CancellationToken cancellationToken = default)
@@ -50,6 +51,10 @@ public sealed class CollectionEligibility(IFinanceDb db, TimeProvider clock)
         var pausedParties = pauses.Where(p => p.PartyId != null).Select(p => p.PartyId!.Value).ToHashSet();
         var subscriptionIds = receivables.Where(r => r.Origin == DocumentOrigin.Subscription).Select(r => r.Id).ToList();
         var withoutSlip = await WithoutSlipAsync(subscriptionIds, cancellationToken);
+        // REC-01c CA 5: competência migrada com "Manter e não enviar nada": a régua não lembra o cliente deste título.
+        var manual = (await db.SubscriptionInvoices.AsNoTracking()
+            .Where(i => i.ReceivableId != null && ids.Contains(i.ReceivableId.Value) && i.Status == SubscriptionInvoiceStatus.Migrated && i.CollectManually)
+            .Select(i => i.ReceivableId!.Value).ToListAsync(cancellationToken)).ToHashSet();
 
         foreach (var r in receivables)
         {
@@ -57,7 +62,8 @@ public sealed class CollectionEligibility(IFinanceDb db, TimeProvider clock)
                 ?? (slipPaid[r.Id].Any(s => s.Status == BillingSlipStatus.PaidPendingReview) ? SlipPaidReason : slipPaid[r.Id].Any() ? PaidReason : null)
                 ?? (settledToday.Contains(r.Id) ? SettledTodayReason : null)
                 ?? (pausedReceivables.Contains(r.Id) || pausedParties.Contains(r.PartyId) ? PausedReason : null)
-                ?? (withoutSlip.Contains(r.Id) ? NoSlipReason : null);
+                ?? (withoutSlip.Contains(r.Id) ? NoSlipReason : null)
+                ?? (manual.Contains(r.Id) ? ManualCollectionReason : null);
             if (reason is not null)
             {
                 result[r.Id] = reason;
