@@ -7,8 +7,46 @@ namespace BemAqui.BuildingBlocks.Pdf;
 /// <summary>Empresa no cabeçalho (de <c>ICompanyIdentity</c>, pelo <see cref="IPdfCompanySource"/>): logo só <c>Clean</c>.</summary>
 public sealed record PdfCompany(string Name, string LegalName, string? Document, string? Address, string? Contact, byte[]? Logo, bool Complete);
 
-/// <summary>Quem emite e quando (rodapé), mais a empresa: montado pelo <see cref="PdfFrameFactory"/> a cada geração.</summary>
-public sealed record PdfFrame(PdfCompany Company, string IssuedBy, DateTimeOffset IssuedAt);
+/// <summary>
+/// Quem emite e quando (rodapé), mais a empresa: montado pelo <see cref="PdfFrameFactory"/> a cada geração. <c>PartyLogo</c> (CAD-07): logo do
+/// cliente ou do fornecedor do documento, ao lado do logo da empresa; nulo, o cabeçalho sai exatamente como antes.
+/// </summary>
+public sealed record PdfFrame(PdfCompany Company, string IssuedBy, DateTimeOffset IssuedAt, byte[]? PartyLogo = null);
+
+/// <summary>Logo no PDF (UX-01 CA 11): raster (PNG, JPEG, WebP) como imagem; SVG (já limpo no envio) como vetor.</summary>
+public static class PdfLogo
+{
+    public static bool IsSvg(byte[] content)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        var i = 0;
+        if (content.Length >= 3 && content[0] == 0xEF && content[1] == 0xBB && content[2] == 0xBF)
+        {
+            i = 3;
+        }
+
+        while (i < content.Length && char.IsWhiteSpace((char)content[i]))
+        {
+            i++;
+        }
+
+        return i < content.Length && content[i] == (byte)'<';
+    }
+
+    /// <summary>Desenha o logo no quadro, ajustado à área sem distorcer.</summary>
+    public static void Render(IContainer container, byte[] content)
+    {
+        ArgumentNullException.ThrowIfNull(container);
+        if (IsSvg(content))
+        {
+            container.Svg(System.Text.Encoding.UTF8.GetString(content)).FitArea();
+        }
+        else
+        {
+            container.Image(content).FitArea();
+        }
+    }
+}
 
 /// <summary>
 /// Faixa de título: tipo do documento, número, data, marca e orientação. <paramref name="Notice"/> é o aviso da situação (EXP-03: "Pedido não
@@ -56,11 +94,20 @@ public abstract class PdfDocumentFrame(PdfFrame frame, PdfDocumentHeader header)
             var company = Frame.Company;
             if (company.Logo is { Length: > 0 } logo)
             {
-                row.ConstantItem(110).Height(44).Image(logo).FitArea();
+                row.ConstantItem(110).Height(44).Element(e => PdfLogo.Render(e, logo));
             }
             else
             {
                 row.ConstantItem(180).Text(company.Name).FontSize(13).SemiBold();
+            }
+
+            // CAD-07: logo do cliente/fornecedor ao lado do da empresa, separado por um fio; sem ele, nada muda.
+            if (Frame.PartyLogo is { Length: > 0 } partyLogo)
+            {
+                row.ConstantItem(12);
+                row.ConstantItem(1).Height(44).Background(PdfTheme.Line);
+                row.ConstantItem(12);
+                row.ConstantItem(110).Height(44).Element(e => PdfLogo.Render(e, partyLogo));
             }
 
             row.RelativeItem().AlignRight().Column(info =>

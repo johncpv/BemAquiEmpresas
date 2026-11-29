@@ -7,7 +7,8 @@ public sealed record AllowedFileType(string Name, string ContentType, string[] E
 
 /// <summary>
 /// Allowlist de anexos (ADR 0009): pdf, png, jpg, webp, xml, xlsx, docx, csv, dwg, dxf, zip, até 25 MB.
-/// Extensão e conteúdo (magic bytes) precisam concordar; SVG, HTML e executáveis nunca entram.
+/// Extensão e conteúdo (magic bytes) precisam concordar; HTML e executáveis nunca entram, e SVG só nos donos de logo,
+/// limpo (<see cref="Svg"/>).
 /// </summary>
 public static class AttachmentPolicy
 {
@@ -34,6 +35,12 @@ public static class AttachmentPolicy
     /// (<c>OFXHEADER:</c>) ou XML com a instrução ou a raiz <c>OFX</c> (2.x), sem página HTML.
     /// </summary>
     public static readonly AllowedFileType Ofx = new("OFX", "application/x-ofx", [".ofx"], IsOfx);
+
+    /// <summary>
+    /// SVG (ADR 0009 adendo de 29/11/2026, UX-01 CA 9): fora da lista geral; só os donos de logo o declaram em
+    /// <see cref="AttachmentOwnerRules.ExtraTypes"/>, e o conteúdo é limpo pelo <see cref="SvgSanitizer"/> antes do hash, do storage e do antivírus.
+    /// </summary>
+    public static readonly AllowedFileType Svg = new("SVG", "image/svg+xml", [".svg"], SvgSanitizer.LooksLikeSvg);
 
     /// <summary>Tipo aceito para o nome e o início do conteúdo, ou null se recusado.</summary>
     public static AllowedFileType? Match(string fileName, ReadOnlySpan<byte> head) => Match(fileName, head, null);

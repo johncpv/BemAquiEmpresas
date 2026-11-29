@@ -42,7 +42,7 @@ public static class AssetsInfrastructure
         services.AddAuditableEntity<AssetMovement>(AssetService.Module, "view", new Dictionary<string, string> { ["disposalValue"] = "edit" });
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Privacy.IPersonalDataProvider, AssetsPersonalDataProvider>());
         services.AddAttachmentOwner(AssetService.PhotoOwner, new AttachmentOwnerRules(AssetService.Module, ["image/png", "image/jpeg", "image/webp"], 5 * 1024 * 1024,
-            OwnerExists: AssetExists, CanAttach: ByAssetOnly, StripImageMetadata: true));
+            AttachmentImageLimits.PhotoMaxSide, OwnerExists: AssetExists, CanAttach: ByAssetOnly, StripImageMetadata: true, MaxImagePixels: AttachmentImageLimits.PhotoMaxPixels));
         services.AddAttachmentOwner(AssetService.DocumentOwner, new AttachmentOwnerRules(AssetService.Module, ["application/pdf", "image/png", "image/jpeg"], 10 * 1024 * 1024,
             OwnerExists: AssetExists, CanAttach: ByAssetOnly, StripImageMetadata: true));
 

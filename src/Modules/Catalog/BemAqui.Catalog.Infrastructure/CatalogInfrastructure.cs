@@ -46,7 +46,7 @@ public static class CatalogInfrastructure
         services.AddAuditableEntity<PriceList>(ProductService.Module);
         services.AddAuditableEntity<PriceListItem>(ProductService.Module);
         services.AddAttachmentOwner(ProductPhotoService.Owner, new AttachmentOwnerRules(ProductService.Module, ["image/png", "image/jpeg", "image/webp"], 5 * 1024 * 1024,
-            OwnerExists: ProductExists, CanAttach: ByProductOnly, StripImageMetadata: true));
+            AttachmentImageLimits.PhotoMaxSide, OwnerExists: ProductExists, CanAttach: ByProductOnly, StripImageMetadata: true, MaxImagePixels: AttachmentImageLimits.PhotoMaxPixels));
         return services;
     }
 

@@ -17,9 +17,12 @@ namespace BemAqui.Identity.Application;
 public sealed partial class CompanySettings(IIdentityDb db, BemAquiDbContext shared, TenantContextHolder tenant, ITenantProfile catalog, AttachmentService attachments, TimeProvider clock)
     : ITenantBranding
 {
-    public const long LogoMaxSize = 1024 * 1024;
-    public const int LogoMaxSide = 1024;
-    public static readonly string[] LogoTypes = ["image/png", "image/jpeg", "image/webp"];
+    public const long LogoMaxSize = AttachmentImageLimits.LogoMaxSize;
+    public const int LogoMaxSide = AttachmentImageLimits.LogoMaxSide;
+    public const long LogoMaxPixels = AttachmentImageLimits.LogoMaxPixels;
+
+    /// <summary>UX-01: SVG entra limpo (<c>AttachmentPolicy.Svg</c> no <c>ExtraTypes</c> do dono).</summary>
+    public static readonly string[] LogoTypes = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"];
 
     [GeneratedRegex(@"^(ISENTO|\d{2,14})$", RegexOptions.IgnoreCase)]
     private static partial Regex StateRegistrationPattern();
@@ -79,7 +82,7 @@ public sealed partial class CompanySettings(IIdentityDb db, BemAquiDbContext sha
         return await GetAsync(cancellationToken);
     }
 
-    /// <summary>"Trocar logo" (CA 5 e 6): as regras do dono <c>TenantLogo</c> recusam o que não é PNG, JPG ou WebP de até 1 MB e 1024 px.</summary>
+    /// <summary>"Trocar logo" (CA 5 e 6): as regras do dono <c>TenantLogo</c> recusam o que não é PNG, JPG, WebP ou SVG limpo (UX-01) de até 1 MB e 1024 px.</summary>
     public async Task<Result<CompanyLogo>> UploadLogoAsync(string fileName, Stream content, CancellationToken cancellationToken = default)
     {
         var profile = await ProfileAsync(cancellationToken);

@@ -51,6 +51,9 @@
   --chart-6: #b0306a;
   --radius-s: 6px;
   --radius-m: 10px;
+  /* UX-01: fundos fixos da prévia de imagem (claro e escuro), iguais nos dois temas: mostram o logo como vai ficar em cada um. */
+  --preview-light: #ffffff;
+  --preview-dark: #151d24;
 }
 
 @media (prefers-color-scheme: dark) {
