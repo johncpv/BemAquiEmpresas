@@ -36,7 +36,9 @@ public class ThirteenthPayrollTests(TenancyFixture tenancy) : IClassFixture<Tena
 
         public string Next()
         {
-            var step = Math.Max(_last + 1, Totp.StepAt(DateTimeOffset.UtcNow) - 1);
+            // Intervalo atual, não o anterior: o servidor aceita de -1 a +1 e confere o código instantes depois. Gerado no limite (-1), a
+            // virada do intervalo no caminho o deixava fora da janela (403 mfa_step_up_required). O código seguinte vale +1 (ainda aceito).
+            var step = Math.Max(_last + 1, Totp.StepAt(DateTimeOffset.UtcNow));
             _last = step;
             return Totp.Code(secret, step);
         }
