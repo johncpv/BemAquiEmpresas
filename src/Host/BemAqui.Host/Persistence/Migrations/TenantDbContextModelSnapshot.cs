@@ -3215,6 +3215,70 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.ToTable("project_items", "commercial");
                 });
 
+            modelBuilder.Entity("BemAqui.Commercial.Domain.ProjectRefusal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateOnly?>("DeliveredOn")
+                        .HasColumnType("date")
+                        .HasColumnName("delivered_on");
+
+                    b.Property<DateOnly>("OccurredOn")
+                        .HasColumnType("date")
+                        .HasColumnName("occurred_on");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.Property<Guid?>("RecordedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recorded_by");
+
+                    b.Property<string>("ReturnStageCode")
+                        .IsRequired()
+                        .HasMaxLength(1)
+                        .HasColumnType("character(1)")
+                        .HasColumnName("return_stage_code")
+                        .IsFixedLength();
+
+                    b.Property<Guid>("ReturnStageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("return_stage_id");
+
+                    b.Property<string>("ReturnStageName")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("return_stage_name");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("integer")
+                        .HasColumnName("sequence");
+
+                    b.HasKey("Id")
+                        .HasName("pk_project_refusals");
+
+                    b.HasIndex("ProjectId", "Sequence")
+                        .IsUnique()
+                        .HasDatabaseName("ix_project_refusals_project_id_sequence");
+
+                    b.ToTable("project_refusals", "commercial");
+                });
+
             modelBuilder.Entity("BemAqui.Commercial.Domain.ProjectServiceStage", b =>
                 {
                     b.Property<Guid>("Id")
@@ -23611,6 +23675,16 @@ namespace BemAqui.Host.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_project_items_quote_items_quote_item_id");
+                });
+
+            modelBuilder.Entity("BemAqui.Commercial.Domain.ProjectRefusal", b =>
+                {
+                    b.HasOne("BemAqui.Commercial.Domain.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_project_refusals_projects_project_id");
                 });
 
             modelBuilder.Entity("BemAqui.Commercial.Domain.ProjectServiceStage", b =>
