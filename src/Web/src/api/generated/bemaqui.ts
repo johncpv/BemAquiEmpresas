@@ -852,6 +852,7 @@ import type {
   PartyContactInfo,
   PartyDetail,
   PartyFinanceSummary,
+  PartyLogoDto,
   PartySearchHit,
   PayInput,
   PayableDetail,
@@ -1421,6 +1422,7 @@ import type {
   UploadCompanyLogoBody,
   UploadMaintenanceOrderFileBody,
   UploadNonConformityAttachmentBody,
+  UploadPartyLogoBody,
   UploadProductPhotoBody,
   UserInvited,
   UserLinkInput,
@@ -18244,6 +18246,248 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getRestorePartyMutationOptions(options), queryClient);
     }
+
+export const getUploadPartyLogoUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/parties/${id}/logo`
+}
+
+export const uploadPartyLogo = async (id: string,
+    uploadPartyLogoBody: UploadPartyLogoBody, options?: Parameters<typeof apiFetch>[1]): Promise<PartyLogoDto> => {
+    const formData = new FormData();
+formData.append(`file`, uploadPartyLogoBody.file);
+
+  return apiFetch<PartyLogoDto>(getUploadPartyLogoUrl(id),
+  {
+    ...options,
+    method: 'POST'
+    ,
+    body: formData
+  }
+);}
+
+
+
+
+
+export const getUploadPartyLogoMutationKey = () => ['uploadPartyLogo'] as const;
+
+export const getUploadPartyLogoMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof uploadPartyLogo>>, TError,UploadPartyLogoMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof uploadPartyLogo>>, TError,UploadPartyLogoMutationVariables, TContext> => {
+
+const mutationKey = getUploadPartyLogoMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof uploadPartyLogo>>, UploadPartyLogoMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  uploadPartyLogo(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UploadPartyLogoMutationResult = NonNullable<Awaited<ReturnType<typeof uploadPartyLogo>>>
+    export type UploadPartyLogoMutationBody = UploadPartyLogoBody
+    export type UploadPartyLogoMutationError = unknown
+    export type UploadPartyLogoMutationVariables = {id: string;data: UploadPartyLogoBody}
+
+    export const useUploadPartyLogo = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof uploadPartyLogo>>, TError,UploadPartyLogoMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof uploadPartyLogo>>,
+        TError,
+        UploadPartyLogoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUploadPartyLogoMutationOptions(options), queryClient);
+    }
+
+export const getRemovePartyLogoUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/parties/${id}/logo`
+}
+
+export const removePartyLogo = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<PartyLogoDto> => {
+
+  return apiFetch<PartyLogoDto>(getRemovePartyLogoUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getRemovePartyLogoMutationKey = () => ['removePartyLogo'] as const;
+
+export const getRemovePartyLogoMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removePartyLogo>>, TError,RemovePartyLogoMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof removePartyLogo>>, TError,RemovePartyLogoMutationVariables, TContext> => {
+
+const mutationKey = getRemovePartyLogoMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof removePartyLogo>>, RemovePartyLogoMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  removePartyLogo(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RemovePartyLogoMutationResult = NonNullable<Awaited<ReturnType<typeof removePartyLogo>>>
+
+    export type RemovePartyLogoMutationError = unknown
+    export type RemovePartyLogoMutationVariables = {id: string}
+
+    export const useRemovePartyLogo = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removePartyLogo>>, TError,RemovePartyLogoMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof removePartyLogo>>,
+        TError,
+        RemovePartyLogoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRemovePartyLogoMutationOptions(options), queryClient);
+    }
+
+export const getDownloadPartyLogoUrl = (id: string,
+    logoId: string,) => {
+
+
+
+
+  return `/api/v1/parties/${id}/logo/${logoId}`
+}
+
+export const downloadPartyLogo = async (id: string,
+    logoId: string, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getDownloadPartyLogoUrl(id,logoId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getDownloadPartyLogoQueryKey = (id: string,
+    logoId: string,) => {
+    return [
+    `/api/v1/parties/${id}/logo/${logoId}`
+    ] as const;
+    }
+
+
+export const getDownloadPartyLogoQueryOptions = <TData = Awaited<ReturnType<typeof downloadPartyLogo>>, TError = unknown>(id: string,
+    logoId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadPartyLogo>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getDownloadPartyLogoQueryKey(id,logoId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof downloadPartyLogo>>> = ({ signal }) => downloadPartyLogo(id,logoId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined && logoId !== null && logoId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof downloadPartyLogo>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type DownloadPartyLogoQueryResult = NonNullable<Awaited<ReturnType<typeof downloadPartyLogo>>>
+export type DownloadPartyLogoQueryError = unknown
+
+
+export function useDownloadPartyLogo<TData = Awaited<ReturnType<typeof downloadPartyLogo>>, TError = unknown>(
+ id: string,
+    logoId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadPartyLogo>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof downloadPartyLogo>>,
+          TError,
+          Awaited<ReturnType<typeof downloadPartyLogo>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useDownloadPartyLogo<TData = Awaited<ReturnType<typeof downloadPartyLogo>>, TError = unknown>(
+ id: string,
+    logoId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadPartyLogo>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof downloadPartyLogo>>,
+          TError,
+          Awaited<ReturnType<typeof downloadPartyLogo>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useDownloadPartyLogo<TData = Awaited<ReturnType<typeof downloadPartyLogo>>, TError = unknown>(
+ id: string,
+    logoId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadPartyLogo>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useDownloadPartyLogo<TData = Awaited<ReturnType<typeof downloadPartyLogo>>, TError = unknown>(
+ id: string,
+    logoId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadPartyLogo>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getDownloadPartyLogoQueryOptions(id,logoId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getAddPartyAddressUrl = (id: string,) => {
 

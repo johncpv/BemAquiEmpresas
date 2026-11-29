@@ -5816,6 +5816,117 @@
         }
       }
     },
+    "/api/v1/parties/{id}/logo": {
+      "post": {
+        "tags": [
+          "Terceiros"
+        ],
+        "operationId": "UploadPartyLogo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "required": [
+                  "file"
+                ],
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "$ref": "#/components/schemas/IFormFile"
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartyLogoDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Terceiros"
+        ],
+        "operationId": "RemovePartyLogo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartyLogoDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/parties/{id}/logo/{logoId}": {
+      "get": {
+        "tags": [
+          "Terceiros"
+        ],
+        "operationId": "DownloadPartyLogo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "logoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/parties/{id}/addresses": {
       "post": {
         "tags": [
@@ -92072,6 +92183,16 @@
           "phoneSetByApp": {
             "type": "boolean",
             "default": false
+          },
+          "logo": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartyLogoDto"
+              }
+            ]
           }
         }
       },
@@ -92177,6 +92298,32 @@
             ]
           },
           "isActive": {
+            "type": "boolean"
+          },
+          "logoId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "PartyLogoDto": {
+        "required": [
+          "logoId",
+          "pending"
+        ],
+        "type": "object",
+        "properties": {
+          "logoId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "pending": {
             "type": "boolean"
           }
         }

@@ -21,4 +21,6 @@ export interface PartyListItem {
   /** @nullable */
   state: string | null;
   isActive: boolean;
+  /** @nullable */
+  logoId?: string | null;
 }
