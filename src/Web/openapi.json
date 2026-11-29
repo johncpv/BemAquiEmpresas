@@ -49269,6 +49269,86 @@
         }
       }
     },
+    "/api/v1/catalog/products/{id}/price-suggestion": {
+      "get": {
+        "tags": [
+          "Cat\u00E1logo"
+        ],
+        "operationId": "GetProductPriceSuggestion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "priceListId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductPriceSuggestionView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalog/products/{id}/apply-suggested": {
+      "post": {
+        "tags": [
+          "Cat\u00E1logo"
+        ],
+        "operationId": "ApplyProductSuggestedPrice",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplySuggestedInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/catalog/products/{id}/barcodes": {
       "get": {
         "tags": [
@@ -53219,6 +53299,26 @@
             "format": "double"
           },
           "remaining": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "ApplySuggestedInput": {
+        "required": [
+          "priceListId",
+          "expectedPrice"
+        ],
+        "type": "object",
+        "properties": {
+          "priceListId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "expectedPrice": {
             "type": "number",
             "format": "double"
           }
@@ -100585,6 +100685,14 @@
           }
         }
       },
+      "PriceMarginTone": {
+        "enum": [
+          "None",
+          "Ok",
+          "Warn",
+          "Crit"
+        ]
+      },
       "PriceRounding": {
         "enum": [
           "Cent",
@@ -103014,6 +103122,102 @@
                 "$ref": "#/components/schemas/ProductCostView"
               }
             ]
+          }
+        }
+      },
+      "ProductPriceSuggestionView": {
+        "required": [
+          "productId",
+          "itemId",
+          "priceListId",
+          "priceListName",
+          "priceListVersion",
+          "currentPrice",
+          "sheetRevision",
+          "referenceCost",
+          "suggestedPrice",
+          "minimumPrice",
+          "currentMarginPct",
+          "suggestedMarginPct",
+          "variablePct",
+          "marginTone"
+        ],
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "priceListId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "priceListName": {
+            "type": "string"
+          },
+          "priceListVersion": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "currentPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "sheetRevision": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "referenceCost": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "suggestedPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "minimumPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "currentMarginPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "suggestedMarginPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "variablePct": {
+            "type": "number",
+            "format": "double"
+          },
+          "marginTone": {
+            "$ref": "#/components/schemas/PriceMarginTone"
           }
         }
       },

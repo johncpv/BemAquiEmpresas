@@ -129,3 +129,26 @@ public sealed record PriceChangeView(Guid Id, string PriceListName, decimal? Pre
 
 /// <summary>Resultado da consulta rápida na tela (CA 12).</summary>
 public sealed record LookupView(Guid ProductId, string Description, string? Gtin, decimal PackQuantity, string Match, decimal? Price, string UnitCode);
+
+/// <summary>
+/// Formação de preço do produto (CAT-08) na tabela escolhida: preço na tabela, versão da ficha (nula = sem ficha gravada), custo de referência,
+/// sugerido e mínimo (da Precificação), margem do preço da tabela e do sugerido e o tom da margem. Só com <c>pricing.view</c>.
+/// </summary>
+public sealed record ProductPriceSuggestionView(
+    Guid ProductId,
+    Guid ItemId,
+    Guid PriceListId,
+    string PriceListName,
+    long PriceListVersion,
+    decimal? CurrentPrice,
+    int? SheetRevision,
+    decimal? ReferenceCost,
+    decimal? SuggestedPrice,
+    decimal? MinimumPrice,
+    decimal? CurrentMarginPct,
+    decimal? SuggestedMarginPct,
+    decimal VariablePct,
+    PriceMarginTone MarginTone);
+
+/// <summary>"Aplicar sugerido" (CAT-08 CA 5 e 6): a tabela (nula = padrão) e o sugerido que a pessoa viu na prévia.</summary>
+public sealed record ApplySuggestedInput(Guid? PriceListId, decimal ExpectedPrice);

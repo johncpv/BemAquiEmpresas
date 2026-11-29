@@ -54,6 +54,13 @@ public sealed record ItemPricingSnapshot(
     public decimal VariablePct => TaxPct + CommissionPct + ExpensesPct;
 }
 
+/// <summary>
+/// Resultado da ficha do item para o Catálogo (CAT-08): versão da ficha (nula = sem ficha gravada), custo de referência, sugerido, mínimo e margem
+/// de contribuição do sugerido (nulos quando a ficha não tem custo ou não há mínimo) e as despesas "por dentro" efetivas, para a margem de outro preço.
+/// </summary>
+public sealed record ItemPriceResult(
+    Guid ItemId, int? SheetRevision, decimal? ReferenceCost, decimal? SuggestedPrice, decimal? MinimumPrice, decimal? SuggestedMarginPct, decimal VariablePct);
+
 /// <summary>Custo unitário vivo de um item usado como material (PRC-03 CA 7): a ficha dele, senão a base de custo efetiva; nulo = sem custo.</summary>
 public sealed record LiveUnitCost(Guid ItemId, decimal? UnitCost, string Source);
 
@@ -65,6 +72,12 @@ public interface IItemPricing
 {
     /// <summary>A ficha a copiar; nulo sem política ou com o item inexistente/excluído.</summary>
     Task<ItemPricingSnapshot?> ForItemAsync(Guid itemId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Custo de referência, sugerido, mínimo e margem do item para o Catálogo (CAT-08), a mesma conta da aba "Custo e preço"; nulo sem política ou
+    /// com o item inexistente/excluído.
+    /// </summary>
+    Task<ItemPriceResult?> ResultForItemAsync(Guid itemId, CancellationToken cancellationToken = default);
 
     /// <summary>Custo vivo de cada item como material de uma linha (uma unidade); vazio sem política.</summary>
     Task<IReadOnlyList<LiveUnitCost>> LiveUnitCostsAsync(IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken = default);

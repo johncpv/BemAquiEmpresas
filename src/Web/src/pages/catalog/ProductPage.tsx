@@ -24,11 +24,12 @@ import { DICAS, PRODUCTS } from './catalog'
 import { CostPanel } from './CostPanel'
 import { ItemCostSheet } from '@/pages/pricing/ItemCostSheet'
 import { usePricingState } from '@/pages/pricing/pricing'
+import { PriceSuggestionPanel } from './PriceSuggestionPanel'
 import { BarcodesSection, PriceSection, VariantsSection } from './ProductSections'
 
 /**
  * Ficha do produto (CAT-01, padrão da ADR 0044): Dados (com a categoria e a foto), Variações, Códigos de barras e Preço, mais o painel de
- * custo e margem só com catalog.view_cost. Depois de criar (?novo=sim), os próximos passos: gerar grade, adicionar código, definir preço.
+ * custo e margem só com catalog.view_cost e a formação de preço (CAT-08) só com a política configurada e pricing.view. Depois de criar (?novo=sim), os próximos passos: gerar grade, adicionar código, definir preço.
  */
 export function ProductPage() {
   const { id } = useParams({ strict: false }) as { id: string }
@@ -107,6 +108,10 @@ export function ProductPage() {
         </div>
         <div className="space-y-4">
           <ProductPhoto product={product} onUploaded={reload} />
+          {/* CAT-08: a formação de preço vem da Precificação (só com a política configurada e pricing.view); sem ela, tudo como antes. */}
+          {pricing.configured && pricing.canView ? (
+            <PriceSuggestionPanel product={product} onApplied={refresh} onCompleteSheet={() => scrollTo('custo-e-preco')} />
+          ) : null}
           {product.cost ? <CostPanel cost={product.cost} price={product.price} onUseSuggested={canPrice ? (p) => { setSuggested(p); setPriceOpen(true) } : undefined} /> : null}
         </div>
       </div>

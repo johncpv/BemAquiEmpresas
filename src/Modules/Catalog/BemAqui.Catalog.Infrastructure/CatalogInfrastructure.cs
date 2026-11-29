@@ -25,6 +25,7 @@ public static class CatalogInfrastructure
         services.TryAddScoped<CatalogDefaults>();
         services.TryAddScoped<CategoryService>();
         services.TryAddScoped<PriceService>();
+        services.TryAddScoped<ProductPricingService>(); // CAT-08: formação de preço no produto
         services.TryAddScoped<ProductPhotoService>();
         services.TryAddScoped<ProductService>();
         services.TryAddScoped<ProductExportService>();
