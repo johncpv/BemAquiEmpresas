@@ -7,6 +7,7 @@ using BemAqui.Finance.Contracts;
 using BemAqui.Finance.Domain;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using static BemAqui.Integration.Tests.Finance.BankIntegrationFixture;
 
 namespace BemAqui.Integration.Tests.Finance;
 

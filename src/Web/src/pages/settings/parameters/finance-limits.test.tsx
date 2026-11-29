@@ -74,7 +74,7 @@ describe('Quem solicitou a ordem pode aprová-la? (FIN-10a CA 3, 13 e 14)', () =
 
   it('quem não é do Proprietário vê o modo em leitura', async () => {
     renderSection(false)
-    expect(await screen.findByText('Só o Proprietário muda esta regra.')).toBeTruthy()
+    expect(await screen.findAllByText('Só o Proprietário muda esta regra.')).toHaveLength(2)
     expect(group('Quem solicitou a ordem pode aprová-la?').getByRole('radio', { name: /Só o Proprietário/ }).closest('fieldset')?.disabled).toBe(true)
     expect(group('Quem importou o extrato pode confirmar a conciliação dele?').getByRole('radio', { name: /Qualquer aprovador/ }).closest('fieldset')?.disabled).toBe(true)
   })
@@ -83,6 +83,7 @@ describe('Quem solicitou a ordem pode aprová-la? (FIN-10a CA 3, 13 e 14)', () =
 describe('Quem importou o extrato pode confirmar a conciliação dele? (FIN-10b CA 2 e 3)', () => {
   it('nasce em Nunca; ligar pede o código e manda o modo visto', async () => {
     renderSection(true)
+    expect(await screen.findByText('Quem importou o extrato pode confirmar a conciliação dele?')).toBeTruthy()
     const confirm = group('Quem importou o extrato pode confirmar a conciliação dele?')
     expect((confirm.getByRole('radio', { name: /Nunca/ }) as HTMLInputElement).checked).toBe(true)
     fireEvent.click(confirm.getByRole('radio', { name: /Qualquer aprovador/ }))

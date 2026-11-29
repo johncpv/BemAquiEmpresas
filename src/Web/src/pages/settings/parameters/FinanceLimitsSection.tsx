@@ -120,7 +120,8 @@ function LimitsForm({ limits, canEdit }: { limits: FinanceLimits; canEdit: boole
       </fieldset>
       {/* FIN-10b: autoconfirmação da conciliação, desligada por padrão; também só o Proprietário muda, com o código. */}
       <fieldset disabled={!isOwner} className="mt-4 space-y-2">
-        <legend className="flex items-center text-sm font-semibold">{SELF_CONFIRM_QUESTION}<Dica nome="Limites da autoconfirmação" texto={SELF_CONFIRM_DICA} /></legend>
+        <legend className="text-sm font-semibold">{SELF_CONFIRM_QUESTION}</legend>
+        <p className="flex items-center text-xs text-muted-foreground">Desligada por padrão. Mesmo ligada, vale só dentro dos limites.<Dica nome="Limites da autoconfirmação" texto={SELF_CONFIRM_DICA} /></p>
         {SELF_CONFIRM_OPTIONS.map((o) => (
           <label key={o.value} className="flex items-start gap-2 text-sm">
             <input type="radio" name="self-confirm-mode" value={o.value} checked={confirmMode === o.value} onChange={() => setConfirmMode(o.value)} className="mt-0.5 size-4 accent-primary" />
