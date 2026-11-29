@@ -93,3 +93,8 @@
 ## Adendo de 26/11/2026: rotas de cliente OAuth (ADR 0053)
 - Entram na lista de rotas anônimas **`POST /api/v1/oauth/token`** e **`POST /api/v1/oauth/revoke`**: sem sessão de pessoa, mas **autenticadas pelo cliente** (`client_secret_basic`), com rate limit próprio (`oauth-token`) e corpo fora do request logging. Detalhes na [ADR 0053](0053-aplicativos-conectados.md).
 - As rotas de aplicativo (`/api/v1/integration/*`) **não** são anônimas: usam o esquema `App`, reconhecido pelo teste de rotas.
+
+## Adendo de 29/11/2026: SVG nos donos de logo e limite de pixels (UX-01, CAD-07)
+- SVG continua **fora** da allowlist geral. Entra só nos donos de logo (`TenantLogo`, `PartyLogo`), por `ExtraTypes` (como o OFX), e é **limpo** antes do hash, do storage e do ClamAV pelo `SvgSanitizer`: lido sem DTD nem entidades, com limites (1 MB, 5.000 elementos, 32 níveis); recusado com 422 quando traz conteúdo ativo (`script`, `foreignObject`, `image`, `style`, `iframe`, `embed`, `object`, atributo `on*`, `javascript:`/`data:`, `href` que não é `#id`, `url()` externo); regravado só com os elementos e atributos da allowlist. A interface converte SVG em PNG/WebP no navegador; o caminho de SVG do servidor é para quem chama a API.
+- Imagens dos donos de logo e de foto têm limite de **pixels** (`MaxImagePixels`, pela leitura do cabeçalho, sem decodificar) além do maior lado: logo 1024 px e 1 MP; foto 8192 px e 40 MP (bomba de descompressão).
+- No PDF, o logo SVG é desenhado como vetor (QuestPDF `Svg`); raster continua como imagem.

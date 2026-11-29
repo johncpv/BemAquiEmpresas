@@ -147,4 +147,22 @@ public sealed partial class AttachmentService
         return (await db.Attachments.AsNoTracking().Where(a => a.OwnerType == ownerType && ids.Contains(a.OwnerId) && a.ScanStatus != ScanStatus.Infected)
             .Select(a => a.OwnerId).Distinct().ToListAsync(cancellationToken)).ToHashSet();
     }
+
+    /// <summary>
+    /// Situação de anexos conhecidos pelo id, do dono dado, numa consulta só (CAD-07: o logo atual de cada terceiro da lista): true = limpo, false = ainda na
+    /// varredura (ou falhou); infectado, apagado (LGPD) ou de outro dono não aparece.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<Guid, bool>> ScanStatesAsync(string ownerType, IReadOnlyCollection<Guid> attachmentIds, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(attachmentIds);
+        if (attachmentIds.Count == 0)
+        {
+            return new Dictionary<Guid, bool>();
+        }
+
+        var ids = attachmentIds.Distinct().ToList();
+        return await db.Attachments.AsNoTracking()
+            .Where(a => a.OwnerType == ownerType && ids.Contains(a.Id) && a.ScanStatus != ScanStatus.Infected && a.ContentRemovedAt == null)
+            .ToDictionaryAsync(a => a.Id, a => a.ScanStatus == ScanStatus.Clean, cancellationToken);
+    }
 }

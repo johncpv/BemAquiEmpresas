@@ -16,7 +16,7 @@ namespace BemAqui.Purchasing.Application.Documents;
 /// </summary>
 public sealed class RfqDocumentService(
     IPurchasingDb db, RfqService rfqs, IItems items, IItemSupplierCodes supplierCodes, IParties parties, IUserDirectory users, ICurrentUser currentUser,
-    PdfFrameFactory frames, IPdfRenderer renderer, IAuditWriter audit, TimeProvider clock)
+    PdfFrameFactory frames, IPdfRenderer renderer, IAuditWriter audit, TimeProvider clock, IPartyLogos partyLogos)
 {
     public const string AuditEntity = "Rfq";
 
@@ -60,7 +60,8 @@ public sealed class RfqDocumentService(
         var buyer = currentUser.UserId ?? rfq.CreatedBy;
         var buyerName = buyer is { } b ? await users.DisplayNameAsync(b, cancellationToken) : null;
         var buyerEmail = buyer is { } e ? await users.EmailOfAsync(e, cancellationToken) : null;
-        var frame = await frames.CreateAsync(cancellationToken);
+        // CAD-07 CA 8: a cotação não tem aprovação; vai o logo atual do fornecedor.
+        var frame = await frames.CreateAsync(cancellationToken) with { PartyLogo = await partyLogos.ForDocumentAsync(supplier.PartyId, false, null, cancellationToken) };
         var model = RfqPdf.Request(
             rfq, lines, found, codes,
             new RfqRequestPdfSupplier(name, party?.LegalName ?? name, party?.Document,

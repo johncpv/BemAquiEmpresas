@@ -12,7 +12,7 @@ namespace BemAqui.Parties.Application;
 /// </summary>
 public sealed partial class PartyService(
     IPartiesDb db, IEnumerable<IPartyUsageProvider> usages, BemAqui.Finance.Contracts.IPaymentTerms paymentTerms, TimeProvider clock, PartyAddressIbge ibge,
-    BemAqui.BuildingBlocks.Email.IEmailSender email, BemAqui.BuildingBlocks.Security.ConnectedAppContext app)
+    BemAqui.BuildingBlocks.Email.IEmailSender email, BemAqui.BuildingBlocks.Security.ConnectedAppContext app, PartyLogoService logos)
 {
     /// <summary>Aviso ao contato anterior do cliente quando o ERP troca o e-mail ou o telefone (INT-03, Parties).</summary>
     public const string ContactChangedTemplate = "contact-changed";
@@ -42,7 +42,14 @@ public sealed partial class PartyService(
     public async Task<Result<PartyDetail>> GetAsync(Guid id, CancellationToken cancellationToken = default)
     {
         var party = await Load(id).AsNoTracking().FirstOrDefaultAsync(cancellationToken);
-        return party is null ? NotFound() : ToDetail(party) with { DefaultPaymentTerm = await TermRefAsync(party.DefaultPaymentTermId, cancellationToken) };
+        if (party is null)
+        {
+            return NotFound();
+        }
+
+        // CAD-07 CA 1: o logo atual (id só quando limpo; pendente enquanto o antivírus não libera).
+        var logo = party.LogoAttachmentId is { } logoId ? (await logos.StatusAsync([(party.Id, logoId)], cancellationToken))[party.Id] : null;
+        return ToDetail(party) with { DefaultPaymentTerm = await TermRefAsync(party.DefaultPaymentTermId, cancellationToken), Logo = logo };
     }
 
     public async Task<Result<PartyDetail>> CreateAsync(CreatePartyRequest request, CancellationToken cancellationToken = default)
@@ -193,7 +200,7 @@ public sealed partial class PartyService(
     private IQueryable<Party> Load(Guid id) =>
         db.Parties.Include(p => p.Roles).Include(p => p.Addresses).Include(p => p.Contacts).AsSplitQuery().Where(p => p.Id == id);
 
-    private static Error NotFound() => Error.NotFound(Error.Codes.NotFound, "Terceiro não encontrado.");
+    internal static Error NotFound() => Error.NotFound(Error.Codes.NotFound, "Terceiro não encontrado.");
 
     private static string? NullIfEmpty(string value) => value.Length == 0 ? null : value;
 

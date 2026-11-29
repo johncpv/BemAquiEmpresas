@@ -3,7 +3,8 @@ using BemAqui.Parties.Contracts;
 namespace BemAqui.Parties.Application;
 
 /// <summary>Linha da lista (CA 16). <c>Document</c> vem formatado; CPF sempre mascarado na lista (D9, CA 17).</summary>
-public sealed record PartyListItem(Guid Id, PartyKind Kind, string LegalName, string? TradeName, string? Document, IReadOnlyList<PartyRoleKind> Roles, string? City, string? State, bool IsActive);
+/// <c>LogoId</c> (CAD-07 CA 2): o logo atual, só quando limpo pelo antivírus; null sem logo.
+public sealed record PartyListItem(Guid Id, PartyKind Kind, string LegalName, string? TradeName, string? Document, IReadOnlyList<PartyRoleKind> Roles, string? City, string? State, bool IsActive, Guid? LogoId = null);
 
 public sealed record PartyAddressDto(Guid Id, AddressKind Kind, string ZipCode, string Street, string Number, string? Complement, string District, string City, string? IbgeCode, string State, bool IsDefault);
 
@@ -32,7 +33,8 @@ public sealed record PartyDetail(
     DateTimeOffset? AnonymizedAt = null,
     string? AnonymizationRequest = null,
     bool EmailSetByApp = false,
-    bool PhoneSetByApp = false);
+    bool PhoneSetByApp = false,
+    PartyLogoDto? Logo = null);
 
 /// <summary>Condição padrão do terceiro, com o nome e se ainda está ativa (inativa continua aparecendo, com o chip "Inativa").</summary>
 public sealed record PaymentTermRef(Guid Id, string Name, bool IsActive);

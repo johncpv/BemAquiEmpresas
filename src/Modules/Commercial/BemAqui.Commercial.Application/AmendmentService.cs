@@ -16,7 +16,7 @@ namespace BemAqui.Commercial.Application;
 /// </summary>
 public sealed partial class AmendmentService(
     ICommercialDb db, IReceivables receivables, IFinanceParameters financeParameters, IPermissionChecker permissions, ICurrentUser currentUser, IUserDirectory users,
-    INotificationService notifications, IEventPublisher events, TimeProvider clock, MilestoneStages milestoneStages)
+    INotificationService notifications, IEventPublisher events, TimeProvider clock, MilestoneStages milestoneStages, BemAqui.Parties.Contracts.IPartyLogos partyLogos)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } };
 

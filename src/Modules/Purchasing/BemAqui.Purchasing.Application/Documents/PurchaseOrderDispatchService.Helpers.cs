@@ -93,7 +93,8 @@ public sealed partial class PurchaseOrderDispatchService
         var found = (await items.FindAsync(itemIds, ct)).ToDictionary(i => i.Id, i => new PurchaseOrderPdfItem(i.Code, i.Name, i.UnitCode));
         var codes = (await supplierCodes.ForItemsAsync(order.PartyId, itemIds, ct))
             .ToDictionary(c => c.Key, c => new PurchaseOrderPdfSupplierCode(c.Value.SupplierCode, c.Value.SupplierUnit, c.Value.ConversionFactor));
-        var frame = await frames.CreateAsync(ct);
+        // CAD-07 CA 8: logo do fornecedor; aprovado, o congelado na primeira aprovação.
+        var frame = await frames.CreateAsync(ct) with { PartyLogo = await partyLogos.ForDocumentAsync(order.PartyId, order.ApprovedAt is not null, order.PartyLogoId, ct) };
         var c = frame.Company;
         var party = await parties.FindAsync(order.PartyId, ct);
         var term = await terms.FindAsync(order.PaymentTermId, ct);

@@ -1,7 +1,9 @@
+using BemAqui.BuildingBlocks.Attachments;
 using BemAqui.BuildingBlocks.Persistence.Auditing;
 using BemAqui.Parties.Application;
 using BemAqui.Parties.Contracts;
 using BemAqui.Parties.Domain;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -18,6 +20,12 @@ public static class PartiesInfrastructure
         services.TryAddScoped<IdentityChallengeService>();
         services.TryAddSingleton<IdentityCodePepper>();
         services.TryAddScoped<IParties, PartiesContract>();
+        // CAD-07: logo do terceiro (dono PartyLogo, regras da UX-01) e o contrato para os PDFs de outros módulos.
+        services.TryAddScoped<PartyLogoService>();
+        services.TryAddScoped<IPartyLogos>(sp => sp.GetRequiredService<PartyLogoService>());
+        services.AddAttachmentOwner(PartyLogoService.Owner, new AttachmentOwnerRules("parties", ["image/png", "image/jpeg", "image/webp", "image/svg+xml"],
+            AttachmentImageLimits.LogoMaxSize, AttachmentImageLimits.LogoMaxSide, PartyExists, CheckedOnly: true, StripImageMetadata: true, ExtraTypes: [AttachmentPolicy.Svg],
+            MaxImagePixels: AttachmentImageLimits.LogoMaxPixels));
         services.TryAddScoped<IPartyImport, PartyImport>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Tenancy.IProfileSeedPackage, PartiesRetailSeedPackage>()); // PERF-04
         services.TryAddScoped<CnpjLookupService>();
@@ -31,4 +39,8 @@ public static class PartiesInfrastructure
         services.AddAuditableEntity<PartyContact>("parties");
         return services;
     }
+
+    // Terceiro excluído (soft delete, filtro global) não recebe logo.
+    private static async Task<bool> PartyExists(IServiceProvider services, Guid id, CancellationToken cancellationToken) =>
+        await services.GetRequiredService<IPartiesDb>().Parties.AnyAsync(p => p.Id == id, cancellationToken);
 }

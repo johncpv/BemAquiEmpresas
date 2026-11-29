@@ -169,6 +169,12 @@ public sealed partial class PurchaseOrderService
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var received = await db.PurchaseOrderLines.AnyAsync(l => l.OrderId == order.Id && l.QuantityReceived > 0m, ct);
         order.Status = received ? PurchaseOrderStatus.PartiallyReceived : PurchaseOrderStatus.Approved;
+        // CAD-07 CA 8: logo do fornecedor congelado na primeira aprovação (a reaprovação da correção de preço mantém o logo).
+        if (order.ApprovedAt is null)
+        {
+            order.PartyLogoId = await partyLogos.CurrentAsync(order.PartyId, ct);
+        }
+
         order.ApprovedAt = now;
         order.ApprovedTotal = order.Total;
         order.RejectionComment = null;

@@ -3,6 +3,7 @@ using BemAqui.BuildingBlocks.Persistence.Auditing;
 using BemAqui.BuildingBlocks.Time;
 using BemAqui.Parties.Contracts;
 using BemAqui.SharedKernel;
+using Microsoft.EntityFrameworkCore;
 
 namespace BemAqui.Commercial.Application.Documents;
 
@@ -13,7 +14,7 @@ namespace BemAqui.Commercial.Application.Documents;
 /// </summary>
 public sealed class ContractDocumentService(
     ContractService contracts, AmendmentService amendments, ProjectService projects, IParties parties, PdfFrameFactory frames, IPdfRenderer renderer, IAuditWriter audit,
-    TimeProvider clock)
+    TimeProvider clock, ICommercialDb db, IPartyLogos partyLogos)
 {
     public const string ContractEntity = "Contract";
     public const string AmendmentEntity = "ContractAmendment";
@@ -37,7 +38,9 @@ public sealed class ContractDocumentService(
         var address = await parties.DefaultAddressAsync(contract.PartyId, AddressKind.Billing, cancellationToken);
         var project = contract.ProjectId is { } projectId && await projects.GetAsync(projectId, cancellationToken) is { IsSuccess: true } p ? p.Value : null;
         var model = ContractPdf.Build(contract, party?.LegalName ?? contract.PartyName, address is null ? null : Address(address), project, list, BusinessTime.Today(clock));
-        var frame = await frames.CreateAsync(cancellationToken);
+        // CAD-07 CA 7: o contrato nasce aprovado; o logo é sempre o congelado na aprovação do orçamento.
+        var frozenLogo = await db.Contracts.AsNoTracking().Where(c => c.Id == id).Select(c => c.PartyLogoId).FirstOrDefaultAsync(cancellationToken);
+        var frame = await frames.CreateAsync(cancellationToken) with { PartyLogo = await partyLogos.ForDocumentAsync(contract.PartyId, true, frozenLogo, cancellationToken) };
         var bytes = await renderer.RenderAsync(new ContractPdfDocument(frame, model), cancellationToken);
         await audit.RecordExportAsync(ContractEntity, id.ToString(), "pdf", model.Items.Count, cancellationToken);
         return (bytes, contract.Number + ".pdf");
@@ -60,7 +63,12 @@ public sealed class ContractDocumentService(
         var contract = (await contracts.GetAsync(contractId, cancellationToken)).Value;
         var party = await parties.FindAsync(contract.PartyId, cancellationToken);
         var model = ContractPdf.Build(amendment, party?.LegalName ?? contract.PartyName, contract.PartyDocument, contract.ProjectNumber, BusinessTime.Today(clock), contract.ExecutionKind);
-        var frame = await frames.CreateAsync(cancellationToken);
+        // CAD-07 CA 7: aditivo aprovado com o logo congelado; em rascunho ou enviado, o atual.
+        var frozenLogo = await db.ContractAmendments.AsNoTracking().Where(a => a.Id == id).Select(a => new { a.ApprovedAt, a.PartyLogoId }).FirstAsync(cancellationToken);
+        var frame = await frames.CreateAsync(cancellationToken) with
+        {
+            PartyLogo = await partyLogos.ForDocumentAsync(contract.PartyId, frozenLogo.ApprovedAt is not null, frozenLogo.PartyLogoId, cancellationToken),
+        };
         DateOnly? date = amendment.ApprovedAt is { } at ? DateOnly.FromDateTime(BusinessTime.ToBusiness(at).DateTime) : null;
         var bytes = await renderer.RenderAsync(new AmendmentPdfDocument(frame, model, date), cancellationToken);
         await audit.RecordExportAsync(AmendmentEntity, id.ToString(), "pdf", 1, cancellationToken);

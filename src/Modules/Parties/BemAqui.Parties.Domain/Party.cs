@@ -73,6 +73,12 @@ public sealed class Party : Entity, IAuditable, ISoftDeletable
     /// <summary>Cadastro anonimizado a pedido do titular (LGPD-01b CA 4): fica inativo e só leitura, com a faixa "Cadastro anonimizado".</summary>
     public DateTimeOffset? AnonymizedAt { get; set; }
 
+    /// <summary>
+    /// Logo atual do terceiro (CAD-07): id do anexo <c>PartyLogo</c> (imutável; trocar o logo cria outro anexo). Só aparece depois de limpo pelo antivírus;
+    /// nulo = sem logo. Os documentos aprovados guardam o id que valia na aprovação.
+    /// </summary>
+    public Guid? LogoAttachmentId { get; set; }
+
     /// <summary>Número do pedido do titular que anonimizou (<c>LGPD-AAAA-NNNN</c>).</summary>
     public string? AnonymizationRequest { get; set; }
 

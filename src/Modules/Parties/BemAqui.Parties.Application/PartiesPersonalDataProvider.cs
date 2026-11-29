@@ -202,6 +202,8 @@ public sealed class PartiesPersonalDataProvider(IPartiesDb db, TimeProvider cloc
             }
 
             party.IsActive = false;
+            // CAD-07 CA 4: o logo deixa de ser do terceiro (o congelado nos documentos aprovados fica, como o nome nas notas).
+            party.LogoAttachmentId = null;
             party.AnonymizedAt ??= clock.GetUtcNow();
             party.AnonymizationRequest ??= context.RequestNumber;
             await db.SaveChangesAsync(ct);

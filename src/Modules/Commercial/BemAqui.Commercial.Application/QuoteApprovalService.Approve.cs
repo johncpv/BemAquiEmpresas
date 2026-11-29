@@ -72,6 +72,8 @@ public sealed partial class QuoteApprovalService
 
         var detail = (await quotes.GetAsync(id, cancellationToken)).Value;
         var projectName = await ProjectNameAsync(quote, detail, cancellationToken);
+        // CAD-07 CA 7: o logo do cliente que vale agora fica congelado no orçamento e no contrato (trocar depois não muda o PDF).
+        quote.PartyLogoId = await partyLogos.CurrentAsync(quote.PartyId, cancellationToken);
         db.Entry(quote).Property(x => x.Version).OriginalValue = input.Version;
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var now = clock.GetUtcNow();

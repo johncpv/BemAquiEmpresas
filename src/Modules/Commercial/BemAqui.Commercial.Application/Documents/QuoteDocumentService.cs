@@ -21,7 +21,7 @@ namespace BemAqui.Commercial.Application.Documents;
 public sealed partial class QuoteDocumentService(
     ICommercialDb db, QuoteService quotes, IParties parties, IItems items, ICompanyIdentity company, PdfFrameFactory frames, IPdfRenderer renderer, AttachmentService attachments,
     IEmailSender email, EmailLogReader emailLogs, EmailDispatchLimiter limiter, ITenantParameters tenantParameters, IUserDirectory users, ICurrentUser currentUser,
-    IEventPublisher events, IAuditWriter audit, TimeProvider clock, QuoteTermsService terms)
+    IEventPublisher events, IAuditWriter audit, TimeProvider clock, QuoteTermsService terms, IPartyLogos partyLogos)
 {
     public const string OwnerType = "Quote";
     public const int MaxItems = 300;
@@ -56,16 +56,20 @@ public sealed partial class QuoteDocumentService(
         }
 
         var (quote, model) = built.Value;
-        var bytes = await renderer.RenderAsync(new QuotePdfDocument(await frames.CreateAsync(cancellationToken), model), cancellationToken);
+        var bytes = await renderer.RenderAsync(new QuotePdfDocument(await FrameAsync(quote, cancellationToken), model), cancellationToken);
         await audit.RecordExportAsync(OwnerType, quote.Id.ToString(), "pdf", model.Items.Count, cancellationToken);
         return (bytes, $"{quote.Number}-rev{quote.Revision}.pdf");
     }
 
     private async Task<Attachment> StoreAsync((Quote Quote, QuotePdfModel Model) built, CancellationToken ct)
     {
-        var bytes = await renderer.RenderAsync(new QuotePdfDocument(await frames.CreateAsync(ct), built.Model), ct);
+        var bytes = await renderer.RenderAsync(new QuotePdfDocument(await FrameAsync(built.Quote, ct), built.Model), ct);
         return await attachments.StoreGeneratedAsync(OwnerType, built.Quote.Id, $"{built.Quote.Number}-rev{built.Quote.Revision}.pdf", "application/pdf", bytes, ct);
     }
+
+    /// <summary>CAD-07 CA 6 e 7: o logo do cliente ao lado do da empresa; aprovado, o congelado na aprovação.</summary>
+    private async Task<PdfFrame> FrameAsync(Quote quote, CancellationToken ct) =>
+        await frames.CreateAsync(ct) with { PartyLogo = await partyLogos.ForDocumentAsync(quote.PartyId, quote.Status == QuoteStatus.Approved, quote.PartyLogoId, ct) };
 
     private async Task<Result<(Quote Quote, QuotePdfModel Model)>> BuildAsync(Guid id, CancellationToken ct)
     {
