@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BemAqui.Host.Persistence.Migrations
 {
     [DbContext(typeof(TenantDbContext))]
-    [Migration("20261129095421_TermsTemplates")]
+    [Migration("20261129160000_TermsTemplates")]
     partial class TermsTemplates
     {
         /// <inheritdoc />
@@ -2899,6 +2899,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("character varying(10)")
                         .HasColumnName("adjustment_index");
 
+                    b.Property<DateOnly?>("BillingStartCompetence")
+                        .HasColumnType("date")
+                        .HasColumnName("billing_start_competence");
+
                     b.Property<Guid>("ContractId")
                         .HasColumnType("uuid")
                         .HasColumnName("contract_id");
@@ -3014,6 +3018,8 @@ namespace BemAqui.Host.Persistence.Migrations
 
                     b.ToTable("contract_subscriptions", "commercial", t =>
                         {
+                            t.HasCheckConstraint("ck_contract_subscriptions_billing_start", "billing_start_competence IS NULL OR EXTRACT(DAY FROM billing_start_competence) = 1");
+
                             t.HasCheckConstraint("ck_contract_subscriptions_due_day", "due_day BETWEEN 1 AND 28");
 
                             t.HasCheckConstraint("ck_contract_subscriptions_trigger_stage_code", "(trigger_stage_code IS NOT NULL) = (trigger_event IS NOT DISTINCT FROM 'StageCompleted')");
@@ -8259,6 +8265,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("character varying(300)")
                         .HasColumnName("billing_error");
 
+                    b.Property<bool>("CollectManually")
+                        .HasColumnType("boolean")
+                        .HasColumnName("collect_manually");
+
                     b.Property<DateOnly>("Competence")
                         .HasColumnType("date")
                         .HasColumnName("competence");
@@ -8334,6 +8344,16 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.HasIndex("SubscriptionId", "Competence", "Kind")
                         .IsUnique()
                         .HasDatabaseName("ux_subscription_invoices_competence");
+
+                    b.HasIndex(new[] { "SubscriptionId", "Competence" }, "ux_subscription_invoices_covered_competence")
+                        .IsUnique()
+                        .HasDatabaseName("ux_subscription_invoices_covered_competence")
+                        .HasFilter("kind <> 'Fee' AND status <> 'Unlinked'");
+
+                    b.HasIndex(new[] { "ReceivableId" }, "ux_subscription_invoices_migrated_receivable")
+                        .IsUnique()
+                        .HasDatabaseName("ux_subscription_invoices_migrated_receivable")
+                        .HasFilter("kind = 'Migrated' AND status = 'Migrated'");
 
                     b.ToTable("subscription_invoices", "finance", t =>
                         {
