@@ -77,7 +77,29 @@ public sealed partial class ReconciliationService(
         var suggestions = ReconciliationSuggester.Suggest(pending.Select(ToSuggestion), open.Select(context.ToSuggestion));
         var lineViews = await LineViewsAsync(lines, full, cancellationToken);
         var byId = open.ToDictionary(t => t.Id);
-        var pairs = suggestions.Select(s => new ReconPair(lineViews[s.LineId], context.View(byId[s.TransactionId]), s.Confidence, s.Reason)).ToList();
+        // FIN-10b CA 11: linha bloqueada (importada por mim) mostra o motivo exato; o par que a regra deixa confirmar fica ativo.
+        var self = lineViews.Values.Any(l => l.Blocked) ? await SelfContextAsync(cancellationToken) : null;
+        if (self is not null)
+        {
+            var generic = SelfConfirmRules.Refusal(self.Mode, self.IsOwner, self.CanApprove, self.Cap, new SelfConfirmPair(1, 1, 0, false, false, false));
+            foreach (var id in lineViews.Where(v => v.Value.Blocked).Select(v => v.Key).ToList())
+            {
+                lineViews[id] = lineViews[id] with { BlockedReason = generic };
+            }
+        }
+
+        var linesById = pending.ToDictionary(l => l.Id);
+        var pairs = suggestions.Select(s =>
+        {
+            var line = lineViews[s.LineId];
+            if (self is null || !line.Blocked)
+            {
+                return new ReconPair(line, context.View(byId[s.TransactionId]), s.Confidence, s.Reason);
+            }
+
+            var (allowed, why) = SelfConfirmView(self, linesById[s.LineId], byId[s.TransactionId], s.Confidence, pending, open);
+            return new ReconPair(line with { BlockedReason = why }, context.View(byId[s.TransactionId]), s.Confidence, s.Reason, allowed);
+        }).ToList();
         var paired = suggestions.Select(s => s.LineId).ToHashSet();
         var suggestedTransactions = suggestions.Select(s => s.TransactionId).ToHashSet();
 
@@ -105,8 +127,9 @@ public sealed partial class ReconciliationService(
         var totals = await TotalsAsync(accountId, lines, end, cancellationToken);
         var hasStatement = lines.Count > 0 || await db.BankStatementLines.AnyAsync(l => l.BankAccountId == accountId && l.Status != StatementLineStatus.Undone, cancellationToken);
         var reconciledUntil = await ReconciledUntilAsync(accountId, closedUntil, cancellationToken);
-        var cap = (await parameters.LimitsAsync(cancellationToken)).OfxBankEntryCap;
-        return new ReconciliationView(account.Id, account.Name, start, end, hasStatement, pairs, bankOnly, systemOnly, done, totals, reconciledUntil, closedUntil, cap, !full);
+        var limits = await parameters.LimitsAsync(cancellationToken);
+        return new ReconciliationView(account.Id, account.Name, start, end, hasStatement, pairs, bankOnly, systemOnly, done, totals, reconciledUntil, closedUntil, limits.OfxBankEntryCap, !full,
+            limits.ReconciliationSelfConfirm, limits.ReconciliationSelfConfirmCap);
     }
 
     /// <summary>
