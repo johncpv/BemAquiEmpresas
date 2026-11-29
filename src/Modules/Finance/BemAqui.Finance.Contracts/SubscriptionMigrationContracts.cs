@@ -49,3 +49,16 @@ public interface ISubscriptionMigrationLedger
     /// </summary>
     Task<Result<int>> UnlinkAsync(Guid subscriptionId, CancellationToken cancellationToken = default);
 }
+
+/// <summary>
+/// Calendário da cobrança visto pelo reajuste (REC-01d CA 8): o Commercial nunca lê <c>finance.subscription_invoices</c>. Devolve a primeira competência (dia 1)
+/// que ainda não tem cobrança da assinatura e que o job ainda não alcança hoje (vencimento além da antecedência configurada), para o novo valor nunca cair
+/// num mês já titulado ou prestes a ser.
+/// </summary>
+public interface ISubscriptionBillingCalendar
+{
+    Task<DateOnly> NextOpenCompetenceAsync(Guid subscriptionId, int dueDay, CancellationToken cancellationToken = default);
+
+    /// <summary>A competência (dia 1) já tem cobrança da assinatura (fora a desvinculada da migração desfeita)? Conferido na confirmação, já com a trava.</summary>
+    Task<bool> HasChargeAsync(Guid subscriptionId, DateOnly competence, CancellationToken cancellationToken = default);
+}

@@ -50,6 +50,7 @@ import type {
   AddTenantProfileRequest,
   AddressData,
   AddressInput,
+  AdjustmentActionResult,
   AgendaView,
   AgingProjectReport,
   AgingReport,
@@ -207,6 +208,7 @@ import type {
   CompleteStepInput,
   CompleteStockOpeningInput,
   ConcludePrivacyRequestInput,
+  ConfirmAdjustmentInput,
   ConfirmFiscalSettingsRequest,
   ConfirmRetentionRuleInput,
   ConfirmTwoFactorRequest,
@@ -252,6 +254,7 @@ import type {
   DisableBankIntegrationParams,
   DisableTwoFactorRequest,
   DiscountsAndCancellations,
+  DismissAdjustmentInput,
   DocumentCheck,
   DownloadAccountantExportParams,
   DownloadBankStatementPdfParams,
@@ -1315,6 +1318,7 @@ import type {
   StoreRequest,
   StoreSalesCard,
   StoreView,
+  SubscriptionAdjustmentView,
   SubscriptionBillingSummary,
   SubscriptionInvoiceActionResult,
   SubscriptionMigrationInput,
@@ -48248,6 +48252,341 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getUndoSubscriptionMigrationMutationOptions(options), queryClient);
+    }
+
+export const getListSubscriptionAdjustmentsUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/contracts/${id}/subscriptions/adjustments`
+}
+
+export const listSubscriptionAdjustments = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<SubscriptionAdjustmentView[]> => {
+
+  return apiFetch<SubscriptionAdjustmentView[]>(getListSubscriptionAdjustmentsUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListSubscriptionAdjustmentsQueryKey = (id: string,) => {
+    return [
+    `/api/v1/contracts/${id}/subscriptions/adjustments`
+    ] as const;
+    }
+
+
+export const getListSubscriptionAdjustmentsQueryOptions = <TData = Awaited<ReturnType<typeof listSubscriptionAdjustments>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSubscriptionAdjustments>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListSubscriptionAdjustmentsQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listSubscriptionAdjustments>>> = ({ signal }) => listSubscriptionAdjustments(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listSubscriptionAdjustments>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListSubscriptionAdjustmentsQueryResult = NonNullable<Awaited<ReturnType<typeof listSubscriptionAdjustments>>>
+export type ListSubscriptionAdjustmentsQueryError = unknown
+
+
+export function useListSubscriptionAdjustments<TData = Awaited<ReturnType<typeof listSubscriptionAdjustments>>, TError = unknown>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSubscriptionAdjustments>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listSubscriptionAdjustments>>,
+          TError,
+          Awaited<ReturnType<typeof listSubscriptionAdjustments>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListSubscriptionAdjustments<TData = Awaited<ReturnType<typeof listSubscriptionAdjustments>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSubscriptionAdjustments>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listSubscriptionAdjustments>>,
+          TError,
+          Awaited<ReturnType<typeof listSubscriptionAdjustments>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListSubscriptionAdjustments<TData = Awaited<ReturnType<typeof listSubscriptionAdjustments>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSubscriptionAdjustments>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListSubscriptionAdjustments<TData = Awaited<ReturnType<typeof listSubscriptionAdjustments>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSubscriptionAdjustments>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListSubscriptionAdjustmentsQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getConfirmSubscriptionAdjustmentUrl = (id: string,
+    adjustmentId: string,) => {
+
+
+
+
+  return `/api/v1/contracts/${id}/subscriptions/adjustments/${adjustmentId}/confirm`
+}
+
+export const confirmSubscriptionAdjustment = async (id: string,
+    adjustmentId: string,
+    confirmAdjustmentInput: ConfirmAdjustmentInput, options?: Parameters<typeof apiFetch>[1]): Promise<AdjustmentActionResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<AdjustmentActionResult>(getConfirmSubscriptionAdjustmentUrl(id,adjustmentId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(confirmAdjustmentInput)
+  }
+);}
+
+
+
+
+
+export const getConfirmSubscriptionAdjustmentMutationKey = () => ['confirmSubscriptionAdjustment'] as const;
+
+export const getConfirmSubscriptionAdjustmentMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmSubscriptionAdjustment>>, TError,ConfirmSubscriptionAdjustmentMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof confirmSubscriptionAdjustment>>, TError,ConfirmSubscriptionAdjustmentMutationVariables, TContext> => {
+
+const mutationKey = getConfirmSubscriptionAdjustmentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof confirmSubscriptionAdjustment>>, ConfirmSubscriptionAdjustmentMutationVariables> = (props) => {
+          const {id,adjustmentId,data} = props ?? {};
+
+          return  confirmSubscriptionAdjustment(id,adjustmentId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ConfirmSubscriptionAdjustmentMutationResult = NonNullable<Awaited<ReturnType<typeof confirmSubscriptionAdjustment>>>
+    export type ConfirmSubscriptionAdjustmentMutationBody = ConfirmAdjustmentInput
+    export type ConfirmSubscriptionAdjustmentMutationError = unknown
+    export type ConfirmSubscriptionAdjustmentMutationVariables = {id: string;adjustmentId: string;data: ConfirmAdjustmentInput}
+
+    export const useConfirmSubscriptionAdjustment = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmSubscriptionAdjustment>>, TError,ConfirmSubscriptionAdjustmentMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof confirmSubscriptionAdjustment>>,
+        TError,
+        ConfirmSubscriptionAdjustmentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getConfirmSubscriptionAdjustmentMutationOptions(options), queryClient);
+    }
+
+export const getDismissSubscriptionAdjustmentUrl = (id: string,
+    adjustmentId: string,) => {
+
+
+
+
+  return `/api/v1/contracts/${id}/subscriptions/adjustments/${adjustmentId}/dismiss`
+}
+
+export const dismissSubscriptionAdjustment = async (id: string,
+    adjustmentId: string,
+    dismissAdjustmentInput: DismissAdjustmentInput, options?: Parameters<typeof apiFetch>[1]): Promise<AdjustmentActionResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<AdjustmentActionResult>(getDismissSubscriptionAdjustmentUrl(id,adjustmentId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(dismissAdjustmentInput)
+  }
+);}
+
+
+
+
+
+export const getDismissSubscriptionAdjustmentMutationKey = () => ['dismissSubscriptionAdjustment'] as const;
+
+export const getDismissSubscriptionAdjustmentMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof dismissSubscriptionAdjustment>>, TError,DismissSubscriptionAdjustmentMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof dismissSubscriptionAdjustment>>, TError,DismissSubscriptionAdjustmentMutationVariables, TContext> => {
+
+const mutationKey = getDismissSubscriptionAdjustmentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof dismissSubscriptionAdjustment>>, DismissSubscriptionAdjustmentMutationVariables> = (props) => {
+          const {id,adjustmentId,data} = props ?? {};
+
+          return  dismissSubscriptionAdjustment(id,adjustmentId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DismissSubscriptionAdjustmentMutationResult = NonNullable<Awaited<ReturnType<typeof dismissSubscriptionAdjustment>>>
+    export type DismissSubscriptionAdjustmentMutationBody = DismissAdjustmentInput
+    export type DismissSubscriptionAdjustmentMutationError = unknown
+    export type DismissSubscriptionAdjustmentMutationVariables = {id: string;adjustmentId: string;data: DismissAdjustmentInput}
+
+    export const useDismissSubscriptionAdjustment = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof dismissSubscriptionAdjustment>>, TError,DismissSubscriptionAdjustmentMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof dismissSubscriptionAdjustment>>,
+        TError,
+        DismissSubscriptionAdjustmentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDismissSubscriptionAdjustmentMutationOptions(options), queryClient);
+    }
+
+export const getResendSubscriptionAdjustmentNoticeUrl = (id: string,
+    adjustmentId: string,) => {
+
+
+
+
+  return `/api/v1/contracts/${id}/subscriptions/adjustments/${adjustmentId}/notice`
+}
+
+export const resendSubscriptionAdjustmentNotice = async (id: string,
+    adjustmentId: string, options?: Parameters<typeof apiFetch>[1]): Promise<AdjustmentActionResult> => {
+
+  return apiFetch<AdjustmentActionResult>(getResendSubscriptionAdjustmentNoticeUrl(id,adjustmentId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getResendSubscriptionAdjustmentNoticeMutationKey = () => ['resendSubscriptionAdjustmentNotice'] as const;
+
+export const getResendSubscriptionAdjustmentNoticeMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resendSubscriptionAdjustmentNotice>>, TError,ResendSubscriptionAdjustmentNoticeMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof resendSubscriptionAdjustmentNotice>>, TError,ResendSubscriptionAdjustmentNoticeMutationVariables, TContext> => {
+
+const mutationKey = getResendSubscriptionAdjustmentNoticeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof resendSubscriptionAdjustmentNotice>>, ResendSubscriptionAdjustmentNoticeMutationVariables> = (props) => {
+          const {id,adjustmentId} = props ?? {};
+
+          return  resendSubscriptionAdjustmentNotice(id,adjustmentId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ResendSubscriptionAdjustmentNoticeMutationResult = NonNullable<Awaited<ReturnType<typeof resendSubscriptionAdjustmentNotice>>>
+
+    export type ResendSubscriptionAdjustmentNoticeMutationError = unknown
+    export type ResendSubscriptionAdjustmentNoticeMutationVariables = {id: string;adjustmentId: string}
+
+    export const useResendSubscriptionAdjustmentNotice = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resendSubscriptionAdjustmentNotice>>, TError,ResendSubscriptionAdjustmentNoticeMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof resendSubscriptionAdjustmentNotice>>,
+        TError,
+        ResendSubscriptionAdjustmentNoticeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getResendSubscriptionAdjustmentNoticeMutationOptions(options), queryClient);
     }
 
 export const getGetMyTimerUrl = () => {

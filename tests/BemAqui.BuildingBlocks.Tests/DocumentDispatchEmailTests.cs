@@ -40,9 +40,9 @@ public class DocumentDispatchEmailTests
     public void Endereco_mascarado_para_quem_nao_ve_dado_pessoal() => EmailAddresses.Mask("marta@aurora.com.br").Should().Be("m***@aurora.com.br");
 
     [Fact]
-    public void Limite_diario_soma_orcamento_e_pedido_de_compra()
+    public void Limite_diario_soma_orcamento_pedido_de_compra_termo_e_aviso_de_reajuste()
     {
-        EmailDispatchLimiter.DispatchTemplates.Should().BeEquivalentTo("quote-sent", "purchase-order-sent", "project-acceptance-term");
+        EmailDispatchLimiter.DispatchTemplates.Should().BeEquivalentTo("quote-sent", "purchase-order-sent", "project-acceptance-term", "subscription-adjusted");
         EmailDispatchLimiter.TenantDailyLimit.Should().Be(50);
         EmailDispatchLimiter.DefaultPerUserDailyLimit.Should().Be(20);
         EmailTemplateRenderer.SystemTemplates.Should().Contain(EmailDispatchLimiter.DispatchTemplates);

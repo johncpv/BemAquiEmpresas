@@ -35,7 +35,7 @@ public sealed partial class CashFlowService
         foreach (var s in active)
         {
             var leadDays = (until.DayNumber - today.DayNumber) + 31;
-            foreach (var charge in SubscriptionSchedule.DueUntil(s.MonthlyAmount, s.DueDay, s.StartedOn, s.FreeMonths, s.ProratedFirstMonth, today, leadDays, s.BillFrom))
+            foreach (var charge in SubscriptionSchedule.DueUntil(s.AmountFor, s.DueDay, s.StartedOn, s.FreeMonths, s.ProratedFirstMonth, today, leadDays, s.BillFrom))
             {
                 if (charge.DueDate < today || charge.DueDate > until || charge.Kind == SubscriptionInvoiceKind.Waived || titled.Contains((s.Id, charge.Competence)))
                 {

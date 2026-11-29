@@ -24,7 +24,8 @@ public sealed class ContractSubscriptionService(ICommercialDb db, MilestoneStage
 
         var rows = await db.ContractSubscriptions.AsNoTracking().Where(s => s.ContractId == contractId).OrderBy(s => s.CreatedAt).ToListAsync(cancellationToken);
         var context = await ContextAsync(contractId, cancellationToken);
-        return rows.Select(s => View(s, context.Kind, context.Stages)).ToList();
+        var adjusted = await LatestAdjustmentsAsync(rows.Select(r => r.Id).ToList(), cancellationToken);
+        return rows.Select(s => WithAdjustment(View(s, context.Kind, context.Stages), adjusted)).ToList();
     }
 
     public async Task<Result<ContractSubscriptionView>> GetAsync(Guid contractId, Guid id, CancellationToken cancellationToken = default)
@@ -36,8 +37,20 @@ public sealed class ContractSubscriptionService(ICommercialDb db, MilestoneStage
         }
 
         var context = await ContextAsync(contractId, cancellationToken);
-        return View(row, context.Kind, context.Stages);
+        return WithAdjustment(View(row, context.Kind, context.Stages), await LatestAdjustmentsAsync([row.Id], cancellationToken));
     }
+
+    /// <summary>REC-01d: o último reajuste confirmado de cada assinatura (novo valor e a competência em que passa a valer).</summary>
+    private async Task<Dictionary<Guid, (decimal Amount, DateOnly From)>> LatestAdjustmentsAsync(List<Guid> ids, CancellationToken ct)
+    {
+        var rows = await db.SubscriptionAdjustments.AsNoTracking()
+            .Where(a => ids.Contains(a.SubscriptionId) && a.Status == AdjustmentStatus.Confirmed && a.NewAmount != null && a.EffectiveCompetence != null)
+            .Select(a => new { a.SubscriptionId, NewAmount = a.NewAmount!.Value, Effective = a.EffectiveCompetence!.Value }).ToListAsync(ct);
+        return rows.GroupBy(r => r.SubscriptionId).ToDictionary(g => g.Key, g => g.OrderByDescending(r => r.Effective).Select(r => (r.NewAmount, r.Effective)).First());
+    }
+
+    private static ContractSubscriptionView WithAdjustment(ContractSubscriptionView view, Dictionary<Guid, (decimal Amount, DateOnly From)> adjusted) =>
+        adjusted.TryGetValue(view.Id, out var a) ? view with { AdjustedAmount = a.Amount, AdjustedFrom = a.From } : view;
 
     private async Task<(ExecutionKind Kind, IReadOnlyList<MilestoneStageOption> Stages)> ContextAsync(Guid contractId, CancellationToken ct)
     {
@@ -52,6 +65,7 @@ public sealed class ContractSubscriptionService(ICommercialDb db, MilestoneStage
         return new ContractSubscriptionView(
             s.Id, s.ContractId, s.ItemId, s.PlanName, s.MonthlyAmount, s.DueDay, s.StartMode, s.StartDate, s.TriggerEvent, s.TriggerStageCode, s.FidelityMonths, s.FreeMonths,
             s.FirstMonthMode, s.AdjustmentIndex, s.AdjustmentFixedPct, s.EarlyCancelFeePct, s.NoticeDays, s.Status, s.StartedOn, SubscriptionTexts.StartRule(terms, kind, stageName),
-            SubscriptionTexts.Summary(terms, kind, stageName), s.Source, s.CreatedAt, s.BillingStartCompetence);
+            SubscriptionTexts.Summary(terms, kind, stageName), s.Source, s.CreatedAt, s.BillingStartCompetence,
+            AdjustmentNoDeflation: s.AdjustmentNoDeflation);
     }
 }

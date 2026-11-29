@@ -210,8 +210,17 @@ public static class SubscriptionSchedule
     /// <paramref name="billFrom"/> é o piso da cobrança (<c>billing_start_competence</c>): nenhuma competência antes dele.
     /// </summary>
     public static IEnumerable<SubscriptionCharge> DueUntil(decimal monthly, int dueDay, DateOnly startedOn, int freeMonths, bool proratedFirstMonth, DateOnly today, int leadDays,
-        DateOnly? billFrom = null)
+        DateOnly? billFrom = null) =>
+        DueUntil(_ => monthly, dueDay, startedOn, freeMonths, proratedFirstMonth, today, leadDays, billFrom);
+
+    /// <summary>
+    /// O mesmo, com a mensalidade de cada competência (REC-01d: o reajuste confirmado vale a partir da vigência; antes dela, o valor anterior). O título já
+    /// gerado nunca é recalculado: o job pula a competência que já tem cobrança.
+    /// </summary>
+    public static IEnumerable<SubscriptionCharge> DueUntil(Func<DateOnly, decimal> monthlyFor, int dueDay, DateOnly startedOn, int freeMonths, bool proratedFirstMonth,
+        DateOnly today, int leadDays, DateOnly? billFrom = null)
     {
+        ArgumentNullException.ThrowIfNull(monthlyFor);
         var first = CompetenceOf(startedOn);
         if (billFrom is { } floor && CompetenceOf(floor) > first)
         {
@@ -220,7 +229,7 @@ public static class SubscriptionSchedule
 
         for (var competence = first; ; competence = competence.AddMonths(1))
         {
-            var charge = ChargeFor(monthly, dueDay, startedOn, freeMonths, proratedFirstMonth, competence);
+            var charge = ChargeFor(monthlyFor(competence), dueDay, startedOn, freeMonths, proratedFirstMonth, competence);
             if (charge.DueDate.AddDays(-leadDays) > today)
             {
                 yield break;

@@ -16,7 +16,36 @@ public sealed record SubscriptionActivated(Guid SubscriptionId, Guid ContractId,
 /// </summary>
 public sealed record BillableSubscription(
     Guid Id, Guid ContractId, Guid PartyId, string PlanName, decimal MonthlyAmount, int DueDay, DateOnly StartedOn, int FreeMonths, bool ProratedFirstMonth,
-    DateOnly? BillFrom = null);
+    DateOnly? BillFrom = null, IReadOnlyList<SubscriptionPriceStep>? PriceSteps = null)
+{
+    /// <summary>
+    /// Mensalidade da competência (REC-01d): a do reajuste confirmado mais recente com vigência até ela; antes de qualquer reajuste, <c>MonthlyAmount</c>
+    /// (o valor contratado). Assim o reajuste nunca alcança competência anterior à vigência, e o título já gerado não muda.
+    /// </summary>
+    public decimal AmountFor(DateOnly competence)
+    {
+        var month = new DateOnly(competence.Year, competence.Month, 1);
+        var amount = MonthlyAmount;
+        foreach (var step in (PriceSteps ?? []).OrderBy(s => s.EffectiveCompetence))
+        {
+            if (step.EffectiveCompetence <= month)
+            {
+                amount = step.MonthlyAmount;
+            }
+        }
+
+        return amount;
+    }
+}
+
+/// <summary>Novo valor da mensalidade a partir de uma competência (dia 1): o reajuste anual confirmado (REC-01d).</summary>
+public sealed record SubscriptionPriceStep(DateOnly EffectiveCompetence, decimal MonthlyAmount);
+
+/// <summary>
+/// Reajuste anual confirmado (REC-01d CA 7): o novo valor vale a partir de <c>EffectiveCompetence</c>. Sem dado pessoal (só ids e valores); o aviso ao
+/// cliente sai pela fila de e-mail na mesma transação.
+/// </summary>
+public sealed record SubscriptionAdjusted(Guid SubscriptionId, Guid ContractId, decimal OldAmount, decimal NewAmount, DateOnly EffectiveCompetence) : IIntegrationEvent;
 
 /// <summary>Leitura das assinaturas para a cobrança mensal (REC-01b CA 2): o Finance nunca lê tabela do Commercial.</summary>
 public interface ISubscriptionReader

@@ -18121,6 +18121,180 @@
         }
       }
     },
+    "/api/v1/contracts/{id}/subscriptions/adjustments": {
+      "get": {
+        "tags": [
+          "Assinaturas"
+        ],
+        "operationId": "ListSubscriptionAdjustments",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SubscriptionAdjustmentView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contracts/{id}/subscriptions/adjustments/{adjustmentId}/confirm": {
+      "post": {
+        "tags": [
+          "Assinaturas"
+        ],
+        "operationId": "ConfirmSubscriptionAdjustment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "adjustmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmAdjustmentInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdjustmentActionResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contracts/{id}/subscriptions/adjustments/{adjustmentId}/dismiss": {
+      "post": {
+        "tags": [
+          "Assinaturas"
+        ],
+        "operationId": "DismissSubscriptionAdjustment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "adjustmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DismissAdjustmentInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdjustmentActionResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contracts/{id}/subscriptions/adjustments/{adjustmentId}/notice": {
+      "post": {
+        "tags": [
+          "Assinaturas"
+        ],
+        "operationId": "ResendSubscriptionAdjustmentNotice",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "adjustmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdjustmentActionResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/me/timer": {
       "get": {
         "tags": [
@@ -52126,12 +52300,35 @@
           }
         }
       },
+      "AdjustmentActionResult": {
+        "required": [
+          "adjustment",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "adjustment": {
+            "$ref": "#/components/schemas/SubscriptionAdjustmentView"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
       "AdjustmentIndex": {
         "enum": [
           "Ipca",
           "IgpM",
           "Fixed",
           "None"
+        ]
+      },
+      "AdjustmentStatus": {
+        "enum": [
+          "Pending",
+          "Confirmed",
+          "Dismissed",
+          "Overdue"
         ]
       },
       "AgendaEntry": {
@@ -52871,6 +53068,13 @@
           }
         }
       },
+      "AmendmentKind": {
+        "enum": [
+          "Change",
+          "Adjustment"
+        ],
+        "default": "Change"
+      },
       "AmendmentMilestoneInput": {
         "required": [
           "description",
@@ -53128,6 +53332,9 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AmendmentKind"
           }
         }
       },
@@ -63417,6 +63624,47 @@
           }
         }
       },
+      "ConfirmAdjustmentInput": {
+        "required": [
+          "appliedPct",
+          "reason",
+          "confirmation",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "appliedPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "confirmation": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "expectedEffectiveCompetence": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          }
+        }
+      },
       "ConfirmFiscalSettingsRequest": {
         "required": [
           "keys"
@@ -64208,6 +64456,24 @@
               "string"
             ],
             "format": "date"
+          },
+          "adjustedAmount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "adjustedFrom": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "adjustmentNoDeflation": {
+            "type": "boolean",
+            "default": true
           }
         }
       },
@@ -65910,6 +66176,25 @@
           "totalCancelled": {
             "type": "number",
             "format": "double"
+          }
+        }
+      },
+      "DismissAdjustmentInput": {
+        "required": [
+          "reason",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
           }
         }
       },
@@ -125662,6 +125947,182 @@
             "type": "number",
             "format": "double",
             "default": 3
+          }
+        }
+      },
+      "SubscriptionAdjustmentView": {
+        "required": [
+          "id",
+          "subscriptionId",
+          "contractId",
+          "planName",
+          "anniversary",
+          "index",
+          "indexFrom",
+          "indexTo",
+          "computedPct",
+          "appliedPct",
+          "oldAmount",
+          "proposedAmount",
+          "newAmount",
+          "effectiveCompetence",
+          "effectiveIfConfirmedToday",
+          "confirmBy",
+          "status",
+          "reason",
+          "typedThreshold",
+          "noDeflation",
+          "decidedAt",
+          "decidedByName",
+          "notifiedAt",
+          "noticeError",
+          "summary",
+          "createdAt",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "subscriptionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "contractId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "planName": {
+            "type": "string"
+          },
+          "anniversary": {
+            "type": "string",
+            "format": "date"
+          },
+          "index": {
+            "$ref": "#/components/schemas/AdjustmentIndex"
+          },
+          "indexFrom": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "indexTo": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "computedPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "appliedPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "oldAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "proposedAmount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "newAmount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "effectiveCompetence": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "effectiveIfConfirmedToday": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "confirmBy": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AdjustmentStatus"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "typedThreshold": {
+            "type": "number",
+            "format": "double"
+          },
+          "noDeflation": {
+            "type": "boolean"
+          },
+          "decidedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "decidedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "notifiedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "noticeError": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "summary": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
           }
         }
       },

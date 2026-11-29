@@ -65,7 +65,7 @@ public sealed partial class SubscriptionInvoiceService(
             // Revisão da REC-01b (B2): uma assinatura com problema não derruba a rodada das outras; o erro vai ao log e a próxima rodada tenta de novo.
             try
             {
-                foreach (var charge in SubscriptionSchedule.DueUntil(subscription.MonthlyAmount, subscription.DueDay, subscription.StartedOn, subscription.FreeMonths,
+                foreach (var charge in SubscriptionSchedule.DueUntil(subscription.AmountFor, subscription.DueDay, subscription.StartedOn, subscription.FreeMonths,
                              subscription.ProratedFirstMonth, today, config.LeadDays, subscription.BillFrom))
                 {
                     if (done.Contains((subscription.Id, charge.Competence)))

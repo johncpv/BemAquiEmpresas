@@ -12,7 +12,9 @@ public sealed record AmendmentInput(
     string Description, decimal ValueDelta, int DaysDelta, IReadOnlyList<AmendmentMilestoneInput>? Milestones, IReadOnlyList<AmendmentReductionInput>? Reductions,
     Dictionary<CostType, decimal>? BudgetDeltas, uint? Version);
 
-public sealed record AmendmentSummary(Guid Id, int Number, string Description, decimal ValueDelta, int DaysDelta, AmendmentStatus Status, DateTimeOffset CreatedAt, DateTimeOffset? ApprovedAt);
+public sealed record AmendmentSummary(
+    Guid Id, int Number, string Description, decimal ValueDelta, int DaysDelta, AmendmentStatus Status, DateTimeOffset CreatedAt, DateTimeOffset? ApprovedAt,
+    AmendmentKind Kind = AmendmentKind.Change);
 
 public sealed record AmendmentMilestoneView(
     int Sequence, string Description, decimal Percent, decimal Amount, MilestoneTrigger Trigger, TriggerEvent? TriggerEvent, DateOnly? DueDate, int? DaysAfterEvent,

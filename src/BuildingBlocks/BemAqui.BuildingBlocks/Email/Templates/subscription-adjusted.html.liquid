@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="pt-BR">
+<body style="margin:0;padding:24px;background:#e9edf1;font-family:Arial,sans-serif;color:#14202b">
+  <table role="presentation" width="100%" style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:10px">
+    <tr><td style="padding:24px">
+      <h1 style="font-size:20px;margin:0 0 16px">Reajuste anual de {{ plan }}</h1>
+      <p>{{ tenant_name }} informa o reajuste anual da sua assinatura {{ plan }}, pelo {{ index }} de {{ pct }}.</p>
+      <table role="presentation" style="margin:16px 0;font-size:15px">
+        <tr><td style="padding:4px 16px 4px 0;color:#5a6774">Valor atual</td><td style="padding:4px 0">{{ old_amount }}</td></tr>
+        <tr><td style="padding:4px 16px 4px 0;color:#5a6774">Novo valor</td><td style="padding:4px 0;font-weight:bold">{{ new_amount }}</td></tr>
+        <tr><td style="padding:4px 16px 4px 0;color:#5a6774">A partir de</td><td style="padding:4px 0">mensalidade de {{ effective_month }}</td></tr>
+      </table>
+      <p style="font-size:13px;color:#5a6774">As mensalidades já emitidas não mudam. Para tirar dúvidas ou contestar o reajuste, responda a este e-mail antes do vencimento da mensalidade de {{ effective_month }}.</p>
+    </td></tr>
+  </table>
+</body>
+</html>

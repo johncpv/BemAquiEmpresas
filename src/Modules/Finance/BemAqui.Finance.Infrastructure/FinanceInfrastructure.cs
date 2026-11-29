@@ -189,6 +189,8 @@ public static class FinanceInfrastructure
         // Cobrança mensal das assinaturas (REC-01b): geração diária, boleto e e-mail pela BNK-01b, reenvio com recuo, parâmetros e a conta de receita.
         services.TryAddScoped<SubscriptionSettingsService>();
         services.TryAddScoped<SubscriptionInvoiceService>();
+        // REC-01d: a vigência do reajuste nunca cai em competência já cobrada ou que o job já alcança.
+        services.TryAddScoped<ISubscriptionBillingCalendar, SubscriptionBillingCalendar>();
         services.TryAddScoped<SubscriptionBillingService>();
         services.TryAddScoped<ISubscriptionMigrationLedger, SubscriptionMigrationLedger>();
         services.TryAddScoped<ISubscriptionBillingJobs, HangfireSubscriptionBillingJobs>();

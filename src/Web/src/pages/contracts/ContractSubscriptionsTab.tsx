@@ -15,6 +15,8 @@ import { formatDate } from '@/lib/format'
 import { useCan } from '@/pages/use-can'
 import { ADJUSTMENTS, SUBSCRIPTION_DICAS, SUBSCRIPTION_STATUS } from '../quotes/subscriptions'
 import { MIGRATION_DICAS, monthLabel, toMonth } from './subscription-migration'
+import { SubscriptionAdjustments } from './SubscriptionAdjustments'
+import { adjustmentMonth } from './subscription-adjustments'
 import { SubscriptionMigrationPanel } from './SubscriptionMigrationPanel'
 import { useCanMigrateSubscription } from './use-can-migrate'
 
@@ -59,6 +61,7 @@ export function ContractSubscriptionsTab({ contractId, active = false }: { contr
         </div>
       ) : null}
       {migrate ? <div className="flex justify-end">{migrate}</div> : null}
+      <SubscriptionAdjustments contractId={contractId} />
       <ul className="space-y-3" aria-label="Assinaturas do contrato">
         {query.data.map((s) => <SubscriptionCard key={s.id} s={s} contractId={contractId} onChanged={refresh} />)}
       </ul>
@@ -83,7 +86,7 @@ function SubscriptionCard({ s, contractId, onChanged }: { s: ContractSubscriptio
         </p>
       ) : null}
       <dl className="grid gap-2 sm:grid-cols-3">
-        <div><dt className="text-xs text-muted-foreground">Mensalidade</dt><dd><Money value={s.monthlyAmount} className="font-semibold" /></dd></div>
+        <div><dt className="text-xs text-muted-foreground">Mensalidade</dt><dd><Money value={s.monthlyAmount} className="font-semibold" />{s.adjustedAmount !== null && s.adjustedAmount !== undefined && s.adjustedFrom ? <span className="block text-xs text-muted-foreground">Reajustada: <Money value={s.adjustedAmount} /> a partir de {adjustmentMonth(s.adjustedFrom)}</span> : null}</dd></div>
         <div><dt className="text-xs text-muted-foreground">Vencimento</dt><dd className="tabular-nums">Todo dia {s.dueDay}</dd></div>
         <div><dt className="text-xs text-muted-foreground">Início</dt><dd>{s.startRule}</dd></div>
         <div><dt className="text-xs text-muted-foreground">Fidelidade</dt><dd className="tabular-nums">{s.fidelityMonths === 0 ? 'Sem fidelidade' : `${s.fidelityMonths} meses`}</dd></div>

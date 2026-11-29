@@ -343,6 +343,10 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
 
     public DbSet<BemAqui.Commercial.Domain.ContractSubscription> ContractSubscriptions => Set<BemAqui.Commercial.Domain.ContractSubscription>();
 
+    public DbSet<BemAqui.Commercial.Domain.IndexValue> IndexValues => Set<BemAqui.Commercial.Domain.IndexValue>();
+
+    public DbSet<BemAqui.Commercial.Domain.SubscriptionAdjustment> SubscriptionAdjustments => Set<BemAqui.Commercial.Domain.SubscriptionAdjustment>();
+
     public DbSet<BemAqui.Commercial.Domain.ProjectTimer> ProjectTimers => Set<BemAqui.Commercial.Domain.ProjectTimer>();
 
     public DbSet<BemAqui.Commercial.Domain.TimeEntryCostHistory> TimeEntryCostHistory => Set<BemAqui.Commercial.Domain.TimeEntryCostHistory>();

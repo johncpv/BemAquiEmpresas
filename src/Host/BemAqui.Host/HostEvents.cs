@@ -77,6 +77,8 @@ public static class HostEvents
             .AddHandler<BemAqui.Commercial.Contracts.ProjectStageCompleted, BemAqui.Commercial.Application.SubscriptionActivationConsumer>()
             .AddEvent<BemAqui.Commercial.Contracts.SubscriptionActivated>()
             .AddEvent<BemAqui.Commercial.Contracts.SubscriptionMigrated>()
+            // REC-01d: reajuste anual confirmado (sem dado pessoal); o aviso ao cliente sai pela fila de e-mail na mesma transação.
+            .AddEvent<BemAqui.Commercial.Contracts.SubscriptionAdjusted>()
             .AddHandler<BemAqui.Commercial.Contracts.ContractCancelled, BemAqui.Finance.Application.ContractCancelledConsumer>()
             .AddHandler<BemAqui.Commercial.Contracts.ContractAmended, BemAqui.Finance.Application.ContractAmendedConsumer>()
             .AddHandler<BemAqui.Commercial.Contracts.ContractCancelled, BemAqui.Production.Application.InstallationContractCancelledConsumer>()

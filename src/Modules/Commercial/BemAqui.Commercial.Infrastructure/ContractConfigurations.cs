@@ -185,6 +185,7 @@ internal sealed class ContractAmendmentConfiguration : IEntityTypeConfiguration<
         b.Property(e => e.Description).HasMaxLength(500);
         b.Property(e => e.ValueDelta).HasPrecision(18, 2);
         b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.Kind).HasConversion<string>().HasMaxLength(12);
         b.Property(e => e.BudgetDeltas).HasColumnType("jsonb");
         b.Property(e => e.RejectionComment).HasMaxLength(500);
         b.HasOne<Contract>().WithMany().HasForeignKey(e => e.ContractId).OnDelete(DeleteBehavior.Restrict);

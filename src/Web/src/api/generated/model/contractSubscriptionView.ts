@@ -43,4 +43,9 @@ export interface ContractSubscriptionView {
   createdAt: string;
   /** @nullable */
   billingStartCompetence?: string | null;
+  /** @nullable */
+  adjustedAmount?: number | null;
+  /** @nullable */
+  adjustedFrom?: string | null;
+  adjustmentNoDeflation?: boolean;
 }
