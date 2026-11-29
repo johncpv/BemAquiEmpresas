@@ -98,7 +98,7 @@ export const MODULE_UI: Readonly<Record<string, ModuleUi>> = {
   pricing: { slug: 'precificacao', icon: Percent, tabs: [{ slug: 'politica', label: 'Política de preço', icon: SlidersHorizontal }] },
   parties: { slug: 'cadastros', icon: Contact, tabs: [{ slug: 'terceiros', label: 'Terceiros', icon: Contact }] },
   // CAT-01: catálogo do PDV, na área Loja (oculto para a fábrica pelo perfil, ADR 0046 e 0047).
-  catalog: { slug: 'catalogo', icon: Barcode, tabs: [{ slug: 'produtos', label: 'Produtos', icon: Barcode }, { slug: 'categorias', label: 'Categorias', icon: FolderTree }] },
+  catalog: { slug: 'catalogo', icon: Barcode, tabs: [{ slug: 'produtos', label: 'Produtos', icon: Barcode }, { slug: 'categorias', label: 'Categorias', icon: FolderTree }, { slug: 'tabelas-de-preco', label: 'Tabelas de preço', icon: Tags }] },
   // PDV-01: retaguarda da loja (sales.*): lojas, caixas e o aparelho de cada um. A lista de vendas e os cards chegam na PDV-07.
   // VND-02a: Loja → Pedidos (pedido de venda até o pagamento).
   sales: { slug: 'loja', icon: Store, tabs: [{ slug: 'lojas', label: 'Lojas e caixas', icon: Store }, { slug: 'pedidos', label: 'Pedidos', icon: ShoppingCart }] },
