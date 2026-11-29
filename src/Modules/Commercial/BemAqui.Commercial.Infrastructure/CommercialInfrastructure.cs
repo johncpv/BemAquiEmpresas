@@ -30,6 +30,12 @@ public static class CommercialInfrastructure
         services.TryAddSingleton<BemAqui.BuildingBlocks.Pdf.IPdfRenderer, BemAqui.BuildingBlocks.Pdf.QuestPdfRenderer>();
         services.TryAddScoped<BemAqui.Commercial.Application.Documents.QuoteDocumentService>();
         services.TryAddScoped<BemAqui.Commercial.Application.Documents.ContractDocumentService>();
+        // EXE-06: termo de aceite do projeto de serviço, só arquivo do sistema (ninguém envia arquivo para este dono).
+        services.TryAddScoped<BemAqui.Commercial.Application.Documents.AcceptanceTermService>();
+        services.AddAttachmentOwner(BemAqui.Commercial.Application.Documents.AcceptanceTermService.OwnerType, new AttachmentOwnerRules("projects", ["application/pdf"], 25 * 1024 * 1024,
+            OwnerExists: async (sp, id, ct) => await sp.GetRequiredService<ICommercialDb>().Projects.AnyAsync(p => p.Id == id && p.ExecutionKind == ExecutionKind.Service, ct),
+            ReadAction: "view", WriteAction: "approve",
+            CanAttach: (_, _, _) => Task.FromResult<BemAqui.SharedKernel.Error?>(BemAqui.SharedKernel.Error.Conflict("attachment_owner_generated", "O termo de aceite é gerado pelo sistema. Use Termo de aceite no projeto."))));
         services.TryAddScoped<BemAqui.Commercial.Application.Exports.CommercialExportService>();
         services.AddAuditableEntity<QuoteDispatch>("quotes");
         // LGPD-01a: onde o titular aparece no Comercial (documentos e envios por e-mail).
@@ -103,6 +109,7 @@ public static class CommercialInfrastructure
         services.AddAuditableEntity<Project>("projects");
         services.AddAuditableEntity<ProjectItem>("projects");
         services.AddAuditableEntity<ProjectAcceptance>("projects");
+        services.AddAuditableEntity<ProjectRefusal>("projects");
         services.AddAuditableEntity<ProjectBudget>("projects", "view_cost");
         services.AddAuditableEntity<ProjectBudgetRevision>("projects", "view_cost");
         services.AddAuditableEntity<ContractAmendment>("projects");

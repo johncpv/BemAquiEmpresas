@@ -28,6 +28,11 @@ import type {
   AcceptHighInput,
   AcceptHighResult,
   AcceptInviteRequest,
+  AcceptanceTermFile,
+  AcceptanceTermInput,
+  AcceptanceTermSendDraft,
+  AcceptanceTermSendInput,
+  AcceptanceTermView,
   AccessTokenResponse,
   AccountBalances,
   AccountDetail,
@@ -411,6 +416,7 @@ import type {
   GetProjectGanttParams,
   GetProjectMarginPortfolioParams,
   GetProjectMilestonePreviewParams,
+  GetProjectRefusalPreviewParams,
   GetProjectsGanttParams,
   GetPurchaseOrderDefaultsParams,
   GetPurchaseOrderHistoryParams,
@@ -1016,6 +1022,8 @@ import type {
   ProjectMarginPortfolio,
   ProjectMarginRanking,
   ProjectReceived,
+  ProjectRefusalInput,
+  ProjectRefusalOptions,
   ProjectResultCell,
   ProjectResultDetail,
   ProjectResultsPage,
@@ -43830,6 +43838,650 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getRevertProjectAcceptanceMutationOptions(options), queryClient);
+    }
+
+export const getGetProjectAcceptanceTermUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/projects/${id}/acceptance-term`
+}
+
+export const getProjectAcceptanceTerm = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<AcceptanceTermView> => {
+
+  return apiFetch<AcceptanceTermView>(getGetProjectAcceptanceTermUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetProjectAcceptanceTermQueryKey = (id: string,) => {
+    return [
+    `/api/v1/projects/${id}/acceptance-term`
+    ] as const;
+    }
+
+
+export const getGetProjectAcceptanceTermQueryOptions = <TData = Awaited<ReturnType<typeof getProjectAcceptanceTerm>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectAcceptanceTerm>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetProjectAcceptanceTermQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getProjectAcceptanceTerm>>> = ({ signal }) => getProjectAcceptanceTerm(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getProjectAcceptanceTerm>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetProjectAcceptanceTermQueryResult = NonNullable<Awaited<ReturnType<typeof getProjectAcceptanceTerm>>>
+export type GetProjectAcceptanceTermQueryError = unknown
+
+
+export function useGetProjectAcceptanceTerm<TData = Awaited<ReturnType<typeof getProjectAcceptanceTerm>>, TError = unknown>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectAcceptanceTerm>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProjectAcceptanceTerm>>,
+          TError,
+          Awaited<ReturnType<typeof getProjectAcceptanceTerm>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetProjectAcceptanceTerm<TData = Awaited<ReturnType<typeof getProjectAcceptanceTerm>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectAcceptanceTerm>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProjectAcceptanceTerm>>,
+          TError,
+          Awaited<ReturnType<typeof getProjectAcceptanceTerm>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetProjectAcceptanceTerm<TData = Awaited<ReturnType<typeof getProjectAcceptanceTerm>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectAcceptanceTerm>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetProjectAcceptanceTerm<TData = Awaited<ReturnType<typeof getProjectAcceptanceTerm>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectAcceptanceTerm>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetProjectAcceptanceTermQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGenerateProjectAcceptanceTermUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/projects/${id}/acceptance-term`
+}
+
+export const generateProjectAcceptanceTerm = async (id: string,
+    acceptanceTermInput: AcceptanceTermInput, options?: Parameters<typeof apiFetch>[1]): Promise<AcceptanceTermFile> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<AcceptanceTermFile>(getGenerateProjectAcceptanceTermUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(acceptanceTermInput)
+  }
+);}
+
+
+
+
+
+export const getGenerateProjectAcceptanceTermMutationKey = () => ['generateProjectAcceptanceTerm'] as const;
+
+export const getGenerateProjectAcceptanceTermMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generateProjectAcceptanceTerm>>, TError,GenerateProjectAcceptanceTermMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof generateProjectAcceptanceTerm>>, TError,GenerateProjectAcceptanceTermMutationVariables, TContext> => {
+
+const mutationKey = getGenerateProjectAcceptanceTermMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof generateProjectAcceptanceTerm>>, GenerateProjectAcceptanceTermMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  generateProjectAcceptanceTerm(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type GenerateProjectAcceptanceTermMutationResult = NonNullable<Awaited<ReturnType<typeof generateProjectAcceptanceTerm>>>
+    export type GenerateProjectAcceptanceTermMutationBody = AcceptanceTermInput
+    export type GenerateProjectAcceptanceTermMutationError = unknown
+    export type GenerateProjectAcceptanceTermMutationVariables = {id: string;data: AcceptanceTermInput}
+
+    export const useGenerateProjectAcceptanceTerm = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generateProjectAcceptanceTerm>>, TError,GenerateProjectAcceptanceTermMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof generateProjectAcceptanceTerm>>,
+        TError,
+        GenerateProjectAcceptanceTermMutationVariables,
+        TContext
+      > => {
+      return useMutation(getGenerateProjectAcceptanceTermMutationOptions(options), queryClient);
+    }
+
+export const getGetProjectAcceptanceTermSendDraftUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/projects/${id}/acceptance-term/send-draft`
+}
+
+export const getProjectAcceptanceTermSendDraft = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<AcceptanceTermSendDraft> => {
+
+  return apiFetch<AcceptanceTermSendDraft>(getGetProjectAcceptanceTermSendDraftUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetProjectAcceptanceTermSendDraftQueryKey = (id: string,) => {
+    return [
+    `/api/v1/projects/${id}/acceptance-term/send-draft`
+    ] as const;
+    }
+
+
+export const getGetProjectAcceptanceTermSendDraftQueryOptions = <TData = Awaited<ReturnType<typeof getProjectAcceptanceTermSendDraft>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectAcceptanceTermSendDraft>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetProjectAcceptanceTermSendDraftQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getProjectAcceptanceTermSendDraft>>> = ({ signal }) => getProjectAcceptanceTermSendDraft(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getProjectAcceptanceTermSendDraft>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetProjectAcceptanceTermSendDraftQueryResult = NonNullable<Awaited<ReturnType<typeof getProjectAcceptanceTermSendDraft>>>
+export type GetProjectAcceptanceTermSendDraftQueryError = unknown
+
+
+export function useGetProjectAcceptanceTermSendDraft<TData = Awaited<ReturnType<typeof getProjectAcceptanceTermSendDraft>>, TError = unknown>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectAcceptanceTermSendDraft>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProjectAcceptanceTermSendDraft>>,
+          TError,
+          Awaited<ReturnType<typeof getProjectAcceptanceTermSendDraft>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetProjectAcceptanceTermSendDraft<TData = Awaited<ReturnType<typeof getProjectAcceptanceTermSendDraft>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectAcceptanceTermSendDraft>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProjectAcceptanceTermSendDraft>>,
+          TError,
+          Awaited<ReturnType<typeof getProjectAcceptanceTermSendDraft>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetProjectAcceptanceTermSendDraft<TData = Awaited<ReturnType<typeof getProjectAcceptanceTermSendDraft>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectAcceptanceTermSendDraft>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetProjectAcceptanceTermSendDraft<TData = Awaited<ReturnType<typeof getProjectAcceptanceTermSendDraft>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectAcceptanceTermSendDraft>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetProjectAcceptanceTermSendDraftQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSendProjectAcceptanceTermUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/projects/${id}/acceptance-term/send`
+}
+
+export const sendProjectAcceptanceTerm = async (id: string,
+    acceptanceTermSendInput: AcceptanceTermSendInput, options?: Parameters<typeof apiFetch>[1]): Promise<AcceptanceTermView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<AcceptanceTermView>(getSendProjectAcceptanceTermUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(acceptanceTermSendInput)
+  }
+);}
+
+
+
+
+
+export const getSendProjectAcceptanceTermMutationKey = () => ['sendProjectAcceptanceTerm'] as const;
+
+export const getSendProjectAcceptanceTermMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendProjectAcceptanceTerm>>, TError,SendProjectAcceptanceTermMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof sendProjectAcceptanceTerm>>, TError,SendProjectAcceptanceTermMutationVariables, TContext> => {
+
+const mutationKey = getSendProjectAcceptanceTermMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof sendProjectAcceptanceTerm>>, SendProjectAcceptanceTermMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  sendProjectAcceptanceTerm(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SendProjectAcceptanceTermMutationResult = NonNullable<Awaited<ReturnType<typeof sendProjectAcceptanceTerm>>>
+    export type SendProjectAcceptanceTermMutationBody = AcceptanceTermSendInput
+    export type SendProjectAcceptanceTermMutationError = unknown
+    export type SendProjectAcceptanceTermMutationVariables = {id: string;data: AcceptanceTermSendInput}
+
+    export const useSendProjectAcceptanceTerm = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendProjectAcceptanceTerm>>, TError,SendProjectAcceptanceTermMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof sendProjectAcceptanceTerm>>,
+        TError,
+        SendProjectAcceptanceTermMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSendProjectAcceptanceTermMutationOptions(options), queryClient);
+    }
+
+export const getGetProjectRefusalsUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/projects/${id}/refusals`
+}
+
+export const getProjectRefusals = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<ProjectRefusalOptions> => {
+
+  return apiFetch<ProjectRefusalOptions>(getGetProjectRefusalsUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetProjectRefusalsQueryKey = (id: string,) => {
+    return [
+    `/api/v1/projects/${id}/refusals`
+    ] as const;
+    }
+
+
+export const getGetProjectRefusalsQueryOptions = <TData = Awaited<ReturnType<typeof getProjectRefusals>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectRefusals>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetProjectRefusalsQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getProjectRefusals>>> = ({ signal }) => getProjectRefusals(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getProjectRefusals>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetProjectRefusalsQueryResult = NonNullable<Awaited<ReturnType<typeof getProjectRefusals>>>
+export type GetProjectRefusalsQueryError = unknown
+
+
+export function useGetProjectRefusals<TData = Awaited<ReturnType<typeof getProjectRefusals>>, TError = unknown>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectRefusals>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProjectRefusals>>,
+          TError,
+          Awaited<ReturnType<typeof getProjectRefusals>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetProjectRefusals<TData = Awaited<ReturnType<typeof getProjectRefusals>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectRefusals>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProjectRefusals>>,
+          TError,
+          Awaited<ReturnType<typeof getProjectRefusals>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetProjectRefusals<TData = Awaited<ReturnType<typeof getProjectRefusals>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectRefusals>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetProjectRefusals<TData = Awaited<ReturnType<typeof getProjectRefusals>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectRefusals>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetProjectRefusalsQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetProjectRefusalPreviewUrl = (id: string,
+    params: GetProjectRefusalPreviewParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/projects/${id}/refusal-preview?${stringifiedParams}` : `/api/v1/projects/${id}/refusal-preview`
+}
+
+export const getProjectRefusalPreview = async (id: string,
+    params: GetProjectRefusalPreviewParams, options?: Parameters<typeof apiFetch>[1]): Promise<ProjectStageReopenPreview> => {
+
+  return apiFetch<ProjectStageReopenPreview>(getGetProjectRefusalPreviewUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetProjectRefusalPreviewQueryKey = (id: string,
+    params?: GetProjectRefusalPreviewParams,) => {
+    return [
+    `/api/v1/projects/${id}/refusal-preview`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetProjectRefusalPreviewQueryOptions = <TData = Awaited<ReturnType<typeof getProjectRefusalPreview>>, TError = unknown>(id: string,
+    params: GetProjectRefusalPreviewParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectRefusalPreview>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetProjectRefusalPreviewQueryKey(id,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getProjectRefusalPreview>>> = ({ signal }) => getProjectRefusalPreview(id,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getProjectRefusalPreview>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetProjectRefusalPreviewQueryResult = NonNullable<Awaited<ReturnType<typeof getProjectRefusalPreview>>>
+export type GetProjectRefusalPreviewQueryError = unknown
+
+
+export function useGetProjectRefusalPreview<TData = Awaited<ReturnType<typeof getProjectRefusalPreview>>, TError = unknown>(
+ id: string,
+    params: GetProjectRefusalPreviewParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectRefusalPreview>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProjectRefusalPreview>>,
+          TError,
+          Awaited<ReturnType<typeof getProjectRefusalPreview>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetProjectRefusalPreview<TData = Awaited<ReturnType<typeof getProjectRefusalPreview>>, TError = unknown>(
+ id: string,
+    params: GetProjectRefusalPreviewParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectRefusalPreview>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProjectRefusalPreview>>,
+          TError,
+          Awaited<ReturnType<typeof getProjectRefusalPreview>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetProjectRefusalPreview<TData = Awaited<ReturnType<typeof getProjectRefusalPreview>>, TError = unknown>(
+ id: string,
+    params: GetProjectRefusalPreviewParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectRefusalPreview>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetProjectRefusalPreview<TData = Awaited<ReturnType<typeof getProjectRefusalPreview>>, TError = unknown>(
+ id: string,
+    params: GetProjectRefusalPreviewParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectRefusalPreview>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetProjectRefusalPreviewQueryOptions(id,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getRegisterProjectRefusalUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/projects/${id}/refusal`
+}
+
+export const registerProjectRefusal = async (id: string,
+    projectRefusalInput: ProjectRefusalInput, options?: Parameters<typeof apiFetch>[1]): Promise<ProjectStagesView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<ProjectStagesView>(getRegisterProjectRefusalUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(projectRefusalInput)
+  }
+);}
+
+
+
+
+
+export const getRegisterProjectRefusalMutationKey = () => ['registerProjectRefusal'] as const;
+
+export const getRegisterProjectRefusalMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof registerProjectRefusal>>, TError,RegisterProjectRefusalMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof registerProjectRefusal>>, TError,RegisterProjectRefusalMutationVariables, TContext> => {
+
+const mutationKey = getRegisterProjectRefusalMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof registerProjectRefusal>>, RegisterProjectRefusalMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  registerProjectRefusal(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RegisterProjectRefusalMutationResult = NonNullable<Awaited<ReturnType<typeof registerProjectRefusal>>>
+    export type RegisterProjectRefusalMutationBody = ProjectRefusalInput
+    export type RegisterProjectRefusalMutationError = unknown
+    export type RegisterProjectRefusalMutationVariables = {id: string;data: ProjectRefusalInput}
+
+    export const useRegisterProjectRefusal = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof registerProjectRefusal>>, TError,RegisterProjectRefusalMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof registerProjectRefusal>>,
+        TError,
+        RegisterProjectRefusalMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRegisterProjectRefusalMutationOptions(options), queryClient);
     }
 
 export const getGetProjectStagesUrl = (id: string,) => {

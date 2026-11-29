@@ -21,7 +21,8 @@ import { ProjectSummaryTab } from '../ProjectSummaryTab'
 import { ProjectTimelineTab } from '../ProjectTimelineTab'
 import { ProjectStagesTab } from './ProjectStagesTab'
 import { ProjectTimeTab } from './ProjectTimeTab'
-import { nextStep, SERVICE_DICAS, type ServiceStep, STEP_VERBS } from './service'
+import { AcceptanceTermDialog, RefusalDialog } from './AcceptanceDialogs'
+import { acceptanceActions, nextStep, REFUSAL_NEEDS_STAGES, SERVICE_DICAS, type ServiceStep, STEP_VERBS } from './service'
 import { ServiceStepDialog } from './ServiceStepDialog'
 import { currentStageOf, currentStageText, STAGE_DICAS, stageStepText } from './stages'
 
@@ -51,6 +52,9 @@ export function ServiceProjectView({ project: p, refresh }: { project: ProjectDe
   const contract = useGetContract(p.contractId, { query: { enabled: p.status === 'Closed' } })
   const step = nextStep(p, (perm) => perms[perm] ?? false, { acceptancePreview: acceptancePreview.data, closedOn: contract.data?.completedAt?.slice(0, 10) ?? null })
   const [chosen, setChosen] = useState<ServiceStep | null>(null)
+  // EXE-06: termo de aceite e recusa do cliente, em "Mais ações".
+  const extra = acceptanceActions(p, (perm) => perms[perm] ?? false)
+  const [acceptanceDialog, setAcceptanceDialog] = useState<'term' | 'refusal' | null>(null)
   const [autoClosed, setAutoClosed] = useState(false)
   const active = p.contractStatus === 'Active'
   // Pauta (CA 16): "Registrar aceite do cliente" leva a ?acao=aceite e o diálogo abre direto (uma vez).
@@ -69,7 +73,8 @@ export function ServiceProjectView({ project: p, refresh }: { project: ProjectDe
   ) : stageText && active && search.aba !== 'etapas' ? (
     <button type="button" onClick={goStages} className={primaryClass}>{stageText}</button>
   ) : null
-  const more = step.more.length > 0 || (canEdit && active) ? (
+  const closeMenu = (e: { currentTarget: Element }) => (e.currentTarget.closest('details') as HTMLDetailsElement | null)?.removeAttribute('open')
+  const more = step.more.length > 0 || extra.term || (canEdit && active) ? (
     <details className="relative">
       <summary className={`${secondaryClass} cursor-pointer list-none`}>Mais ações</summary>
       <div className="absolute right-0 z-10 mt-1 flex min-w-56 flex-col gap-1 rounded-md border border-border bg-card p-2 shadow">
@@ -78,6 +83,11 @@ export function ServiceProjectView({ project: p, refresh }: { project: ProjectDe
             {STEP_VERBS[s].verb}
           </button>
         ))}
+        {extra.term ? <button type="button" onClick={(e) => { closeMenu(e); setAcceptanceDialog('term') }} className="rounded-md px-3 py-2 text-left text-sm font-semibold hover:bg-muted">Termo de aceite</button> : null}
+        {extra.refusal === 'enabled' ? <button type="button" onClick={(e) => { closeMenu(e); setAcceptanceDialog('refusal') }} className="rounded-md px-3 py-2 text-left text-sm font-semibold hover:bg-muted">Registrar recusa</button> : null}
+        {extra.refusal === 'needs_stages' ? (
+          <span className="px-3 py-2 text-sm"><button type="button" disabled className="font-semibold opacity-60">Registrar recusa</button><span className="block text-xs text-muted-foreground">{REFUSAL_NEEDS_STAGES}</span></span>
+        ) : null}
         {canEdit && active ? <Link to={'/app/contratos/$id/aditivos/$aditivoId' as never} params={{ id: p.contractId, aditivoId: 'novo' } as never} className="rounded-md px-3 py-2 text-sm font-semibold hover:bg-muted sm:hidden">Aditivo</Link> : null}
         <Link to={'/app/contratos/$id' as never} params={{ id: p.contractId } as never} className="rounded-md px-3 py-2 text-sm font-semibold hover:bg-muted sm:hidden">Ver contrato {p.contractNumber}</Link>
       </div>
@@ -133,6 +143,8 @@ export function ServiceProjectView({ project: p, refresh }: { project: ProjectDe
       {/* CA 18: a 400 px, o próximo passo fica fixo no rodapé (acima do dock). */}
       {primary ? <div className="fixed inset-x-0 bottom-16 z-20 border-t border-border bg-background p-3 sm:hidden [&>button]:min-h-11 [&>button]:w-full">{primary}</div> : null}
       {primary ? <div aria-hidden="true" className="h-16 sm:hidden" /> : null}
+      {acceptanceDialog === 'term' ? <AcceptanceTermDialog project={p} canSend={canApprove} open onOpenChange={(o) => { if (!o) setAcceptanceDialog(null) }} /> : null}
+      {acceptanceDialog === 'refusal' ? <RefusalDialog project={p} open onOpenChange={(o) => { if (!o) setAcceptanceDialog(null) }} onDone={refresh} /> : null}
       {dialog ? <ServiceStepDialog project={p} step={dialog} open onOpenChange={(o) => { if (!o) setDialog(null) }} onDone={refresh} onReload={refresh} /> : null}
     </>
   )

@@ -225,6 +225,12 @@ public sealed partial class ProjectService
             }
         }
 
+        // EXE-06 CA 10: a recusa do cliente, com o motivo e a etapa de retorno.
+        foreach (var r in await db.ProjectRefusals.AsNoTracking().Where(r => r.ProjectId == projectId).ToListAsync(ct))
+        {
+            entries.Add(new(r.RecordedAt, "acceptance_refused", RefusalRules.TimelineText(r.Reason, r.ReturnStageCode, r.ReturnStageName), await WhoAsync(r.RecordedBy, ct), link));
+        }
+
         return entries;
     }
 

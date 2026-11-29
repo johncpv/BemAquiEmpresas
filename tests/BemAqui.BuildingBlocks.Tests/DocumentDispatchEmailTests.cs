@@ -42,7 +42,7 @@ public class DocumentDispatchEmailTests
     [Fact]
     public void Limite_diario_soma_orcamento_e_pedido_de_compra()
     {
-        EmailDispatchLimiter.DispatchTemplates.Should().BeEquivalentTo("quote-sent", "purchase-order-sent");
+        EmailDispatchLimiter.DispatchTemplates.Should().BeEquivalentTo("quote-sent", "purchase-order-sent", "project-acceptance-term");
         EmailDispatchLimiter.TenantDailyLimit.Should().Be(50);
         EmailDispatchLimiter.DefaultPerUserDailyLimit.Should().Be(20);
         EmailTemplateRenderer.SystemTemplates.Should().Contain(EmailDispatchLimiter.DispatchTemplates);

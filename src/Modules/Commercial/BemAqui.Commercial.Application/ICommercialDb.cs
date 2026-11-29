@@ -36,6 +36,9 @@ public interface ICommercialDb
     /// <summary>Aceites do cliente no projeto de serviço (EXE-01a): só inclusão; o desfazer marca a linha.</summary>
     DbSet<ProjectAcceptance> ProjectAcceptances { get; }
 
+    /// <summary>Recusas do cliente no projeto de serviço (EXE-06): só inclusão.</summary>
+    DbSet<ProjectRefusal> ProjectRefusals { get; }
+
     DbSet<ProjectCost> ProjectCosts { get; }
 
     /// <summary>Previsão de entrega do projeto (PLN-01b), escrita só pelo consumidor do <c>ProjectForecastChanged</c>.</summary>
