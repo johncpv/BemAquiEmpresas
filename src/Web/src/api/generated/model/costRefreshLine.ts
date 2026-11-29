@@ -4,6 +4,7 @@
  * BemAqui.Host | v1
  * OpenAPI spec version: 1.0.0
  */
+import type { CostType } from './costType';
 
 export interface CostRefreshLine {
   itemId: string;
@@ -16,4 +17,7 @@ export interface CostRefreshLine {
   newUnitCost: number;
   oldTotal: number;
   newTotal: number;
+  costType?: null | CostType;
+  /** @nullable */
+  itemName?: string | null;
 }

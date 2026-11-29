@@ -18,4 +18,5 @@ export interface QuoteCostDetail {
   marginPct: number | null;
   items: QuoteItemCostView[];
   staleLaborCosts?: boolean;
+  totalExpenses?: number;
 }

@@ -43,6 +43,11 @@ internal sealed class QuoteItemConfiguration : IEntityTypeConfiguration<QuoteIte
         b.Property(e => e.UnitCost).HasPrecision(18, 6);
         b.Property(e => e.Pct).HasPrecision(7, 4);
         b.Property(e => e.UnitPrice).HasPrecision(18, 2);
+        b.Property(e => e.PriceSource).HasConversion<string>().HasMaxLength(12);
+        b.Property(e => e.CostOrigin).HasConversion<string>().HasMaxLength(12);
+        b.Property(e => e.TaxPct).HasPrecision(7, 4);
+        b.Property(e => e.CommissionPct).HasPrecision(7, 4);
+        b.Property(e => e.ExpensesPct).HasPrecision(7, 4);
         b.HasIndex(e => e.RoutingTemplateId);
         b.HasOne<Quote>().WithMany().HasForeignKey(e => e.QuoteId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => e.QuoteId);
@@ -60,6 +65,7 @@ internal sealed class QuoteItemCostConfiguration : IEntityTypeConfiguration<Quot
         b.Property(e => e.Quantity).HasPrecision(18, 4);
         b.Property(e => e.UnitCost).HasPrecision(18, 6);
         b.Property(e => e.Total).HasPrecision(18, 2);
+        b.Property(e => e.CostSource).HasMaxLength(16);
         b.HasOne<QuoteItem>().WithMany().HasForeignKey(e => e.QuoteItemId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => e.QuoteItemId);
         b.HasIndex(e => e.ItemId);

@@ -93,7 +93,8 @@ public sealed partial class QuoteApprovalService
 
     /// <summary>
     /// Orçado por natureza (CA 8): Σ (total da linha × quantidade do item); a parte do custo do item sem composição vai para
-    /// Outros; os centavos fecham no custo total do orçamento pelo maior resto (ADR 0019 §9).
+    /// Outros; os centavos fecham no custo total do orçamento pelo maior resto (ADR 0019 §9). PRC-03 CA 8: as despesas % do item viram valor
+    /// (preço × quantidade × %): impostos em Impostos, comissão e despesas em Outros; o total passa a ser custo + despesas. Sem despesas, como antes.
     /// </summary>
     public static IReadOnlyList<(CostType Type, decimal Amount)> Budget(decimal totalCost, IReadOnlyList<QuoteItem> items, IReadOnlyList<QuoteItemCost> costs)
     {
@@ -109,10 +110,12 @@ public sealed partial class QuoteApprovalService
             }
 
             raw[CostType.Other] += (item.UnitCost - lines.Sum(l => l.Total)) * item.Quantity;
+            raw[CostType.Tax] += item.UnitPrice * item.Quantity * (item.TaxPct ?? 0m) / 100m;
+            raw[CostType.Other] += item.UnitPrice * item.Quantity * ((item.CommissionPct ?? 0m) + (item.ExpensesPct ?? 0m)) / 100m;
         }
 
         var types = raw.Keys.ToList();
-        var amounts = QuotePricing.LargestRemainder(totalCost, types.Select(t => Math.Max(0m, raw[t])).ToList());
+        var amounts = QuotePricing.LargestRemainder(totalCost + QuoteService.ExpensesOf(items), types.Select(t => Math.Max(0m, raw[t])).ToList());
         return types.Select((t, i) => (Type: t, Amount: amounts[i])).Where(x => x.Amount != 0m).ToList();
     }
 }

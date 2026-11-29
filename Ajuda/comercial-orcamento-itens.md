@@ -15,8 +15,10 @@ Listar o que o cliente vai comprar, com a quantidade e o preço, e montar o cust
 - O item ainda não está cadastrado? Use **Digitar à mão**: escolha o tipo, escreva a descrição e a quantidade. A linha fica sem ligação com o estoque.
 - Abra a **Composição de custo** do item e preencha as seções: material (item do estoque e custo unitário), mão de obra (centro, cargo e horas), instalação, frete, impostos estimados e outros.
 - O **custo unitário** do item é a soma da composição para uma unidade. O preço sugerido sai do % (markup ou margem) do item ou do padrão da empresa.
-- Digite outro preço para fixar à mão. A marca **Digitado à mão** aparece, com **Voltar ao sugerido**.
-- **Atualizar custos** traz o custo-hora atual dos cargos, com o antes e o depois.
+- Com a **política de preço** configurada (Precificação), escolhido o item, o orçamento já traz a **ficha de custo** dele: a composição, o % e as despesas (impostos, comissão e despesas variáveis). A composição mostra a origem, **Ficha do item, versão N** ou **Custo do próprio item** (revenda sem ficha). É uma cópia: mudar aqui não muda a ficha.
+- O preço vem da **tabela de preços** do produto quando ela tem preço (marca **Da tabela**); senão, é o **Sugerido** pelo custo, pelo % e pelas despesas. Quem vê custo tem o sugerido ao lado do preço da tabela, com **Usar sugerido**.
+- Digite outro preço para fixar à mão. A marca **Digitado à mão** aparece, com **Voltar ao sugerido**. Salvar o item sem mudar o preço mantém a marca.
+- **Atualizar custos** traz o custo-hora atual dos cargos e, com a Precificação, o custo atual do material copiado da ficha, com o antes e o depois. Preço digitado à mão ou da tabela não muda; custo fixado na ficha também não.
 
 ## Perguntas frequentes
 **Por que o item que procuro não aparece?** A busca mostra só itens ativos, até 20 por vez. Digite mais do código ou do nome. Item inativo não pode ser escolhido; a linha que já estava ligada a ele continua editável.
@@ -26,5 +28,9 @@ Listar o que o cliente vai comprar, com a quantidade e o preço, e montar o cust
 **De onde vem o custo da mão de obra?** Do cargo, pelo salário e pelos encargos. Nunca do salário de um funcionário.
 
 **Por que o custo do material já vem preenchido?** É o último custo usado para o mesmo item em outro orçamento. Confira e ajuste.
+
+**O que são as despesas "por dentro"?** Impostos, comissão e despesas variáveis em % do preço. O preço sugerido já os cobre, e o rodapé mostra as despesas e a margem de contribuição. Na aprovação, viram o orçado do projeto: impostos em Impostos, o resto em Outros.
+
+**Por que o preço veio R$ 0,00?** A ficha do item tem linha sem custo (sem custo médio, por exemplo). O sistema não sugere preço com custo faltando: complete o custo na composição ou digite o preço.
 
 **O que acontece se o preço ficar abaixo do custo?** O rodapé mostra **Preço abaixo do custo**. O sistema avisa, mas não bloqueia.

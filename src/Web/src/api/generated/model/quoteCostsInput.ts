@@ -11,4 +11,10 @@ export interface QuoteCostsInput {
   /** @nullable */
   pct: number | null;
   version: number;
+  /** @nullable */
+  taxPct?: number | null;
+  /** @nullable */
+  commissionPct?: number | null;
+  /** @nullable */
+  expensesPct?: number | null;
 }

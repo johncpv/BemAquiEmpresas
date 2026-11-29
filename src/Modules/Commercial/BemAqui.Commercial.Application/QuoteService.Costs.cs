@@ -56,7 +56,14 @@ public sealed partial class QuoteService
             lines.Add(built.Value);
         }
 
-        db.QuoteItemCosts.RemoveRange(await db.QuoteItemCosts.Where(c => c.QuoteItemId == item.Id).ToListAsync(cancellationToken));
+        if (ApplyExpenses(item, input) is { } expensesError)
+        {
+            return expensesError;
+        }
+
+        var previous = await db.QuoteItemCosts.Where(c => c.QuoteItemId == item.Id).ToListAsync(cancellationToken);
+        KeepCostSources(previous, lines);
+        db.QuoteItemCosts.RemoveRange(previous);
         db.QuoteItemCosts.AddRange(lines);
         item.UnitCost = lines.Sum(l => l.Total);
         item.Pct = input.Pct;
