@@ -10,7 +10,7 @@ namespace BemAqui.Integration.Tests.Commercial;
 /// <summary>COM-10a: modelos de termos em Configurações, termos no orçamento, congelamento na aprovação, PDF e a regressão sem modelo.</summary>
 public partial class QuoteTests
 {
-    private const string Terms = "/api/v1/settings/terms-templates";
+    private const string TermsBase = "/api/v1/settings/terms-templates";
 
     private static object TemplateBody(string type, string name, string text, bool isDefault = false) =>
         new { documentType = type, name, profile = (string?)null, text, isDefault };
@@ -26,45 +26,45 @@ public partial class QuoteTests
         try
         {
             // CA 5: quem não tem settings.view não vê; sem settings.edit não cria.
-            (await commercial.GetAsync(Terms)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
-            (await commercial.PostAsJsonAsync(Terms, TemplateBody("quote", "X", "Texto"))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+            (await commercial.GetAsync(TermsBase)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+            (await commercial.PostAsJsonAsync(TermsBase, TemplateBody("quote", "X", "Texto"))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
 
             // CA 8: campo desconhecido e HTML são recusados, nada é gravado.
-            var unknown = await owner.PostAsJsonAsync(Terms, TemplateBody("quote", "Ruim", "Olá {senha}"));
+            var unknown = await owner.PostAsJsonAsync(TermsBase, TemplateBody("quote", "Ruim", "Olá {senha}"));
             unknown.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
             (await unknown.Content.ReadAsStringAsync()).Should().Contain("{senha} não existe");
-            (await owner.PostAsJsonAsync(Terms, TemplateBody("quote", "Ruim", "<script>x</script>"))).StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
-            (await owner.PostAsJsonAsync(Terms, TemplateBody("invoice", "Ruim", "Texto"))).StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+            (await owner.PostAsJsonAsync(TermsBase, TemplateBody("quote", "Ruim", "<script>x</script>"))).StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+            (await owner.PostAsJsonAsync(TermsBase, TemplateBody("invoice", "Ruim", "Texto"))).StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
 
             // CA 1 e 2: um padrão por tipo; o segundo padrão tira o primeiro.
-            var first = await JsonAsync(await owner.PostAsJsonAsync(Terms, TemplateBody("quote", "Geral", "## Objeto\nPara {cliente}.", isDefault: true)));
+            var first = await JsonAsync(await owner.PostAsJsonAsync(TermsBase, TemplateBody("quote", "Geral", "## Objeto\nPara {cliente}.", isDefault: true)));
             first.GetProperty("revision").GetInt32().Should().Be(1);
-            var second = await owner.PostAsJsonAsync(Terms, TemplateBody("quote", "Serviços", "Texto de serviços", isDefault: true));
+            var second = await owner.PostAsJsonAsync(TermsBase, TemplateBody("quote", "Serviços", "Texto de serviços", isDefault: true));
             second.StatusCode.Should().Be(HttpStatusCode.Created, await second.Content.ReadAsStringAsync());
-            (await owner.PostAsJsonAsync(Terms, TemplateBody("quote", "Geral", "Outro"))).StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
-            var list = await JsonAsync(await owner.GetAsync(Terms + "?documentType=quote"));
+            (await owner.PostAsJsonAsync(TermsBase, TemplateBody("quote", "Geral", "Outro"))).StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+            var list = await JsonAsync(await owner.GetAsync(TermsBase + "?documentType=quote"));
             list.EnumerateArray().Count(t => t.GetProperty("isDefault").GetBoolean()).Should().Be(1);
             list.EnumerateArray().Single(t => t.GetProperty("isDefault").GetBoolean()).GetProperty("name").GetString().Should().Be("Serviços");
 
             // Editar sobe a revisão; o padrão volta para o primeiro.
             var firstId = first.GetProperty("id").GetGuid();
-            var current = await JsonAsync(await owner.GetAsync($"{Terms}/{firstId}"));
-            var updated = await JsonAsync(await owner.PutAsJsonAsync($"{Terms}/{firstId}", new { name = "Geral", profile = (string?)null, text = "## Objeto\nPara **{cliente}**.", version = Version(current) }));
+            var current = await JsonAsync(await owner.GetAsync($"{TermsBase}/{firstId}"));
+            var updated = await JsonAsync(await owner.PutAsJsonAsync($"{TermsBase}/{firstId}", new { name = "Geral", profile = (string?)null, text = "## Objeto\nPara **{cliente}**.", version = Version(current) }));
             updated.GetProperty("revision").GetInt32().Should().Be(2);
-            var made = await owner.PostAsJsonAsync($"{Terms}/{firstId}/default", new { version = Version(updated) });
+            var made = await owner.PostAsJsonAsync($"{TermsBase}/{firstId}/default", new { version = Version(updated) });
             made.StatusCode.Should().Be(HttpStatusCode.OK, await made.Content.ReadAsStringAsync());
 
             // CA 10: prévia com exemplos; CA 4: sugestões só dos perfis do tenant, nenhuma gravada.
-            var preview = await JsonAsync(await owner.PostAsJsonAsync($"{Terms}/preview", new { documentType = "quote", text = "Cliente {cliente}" }));
+            var preview = await JsonAsync(await owner.PostAsJsonAsync($"{TermsBase}/preview", new { documentType = "quote", text = "Cliente {cliente}" }));
             preview.GetProperty("blocks")[0].GetProperty("spans")[0].GetProperty("text").GetString().Should().Be("Cliente Construtora Exemplo Ltda.");
-            var suggestions = await JsonAsync(await owner.GetAsync($"{Terms}/suggestions"));
+            var suggestions = await JsonAsync(await owner.GetAsync($"{TermsBase}/suggestions"));
             suggestions.GetArrayLength().Should().BeGreaterThan(0);
             (await WithDbAsync(db => db.TermsTemplates.CountAsync())).Should().Be(2);
 
             // CA 3: excluir é lógico.
-            var deleted = await owner.DeleteAsync($"{Terms}/{second.Headers.Location!.ToString().Split('/')[^1]}?version={Version(await JsonAsync(second))}");
+            var deleted = await owner.DeleteAsync($"{TermsBase}/{second.Headers.Location!.ToString().Split('/')[^1]}?version={Version(await JsonAsync(second))}");
             deleted.StatusCode.Should().Be(HttpStatusCode.NoContent, await deleted.Content.ReadAsStringAsync());
-            (await JsonAsync(await owner.GetAsync(Terms))).GetArrayLength().Should().Be(1);
+            (await JsonAsync(await owner.GetAsync(TermsBase))).GetArrayLength().Should().Be(1);
         }
         finally
         {
@@ -78,10 +78,10 @@ public partial class QuoteTests
         var (_, owner) = await ActorAsync(Group.OwnerSeedKey);
         try
         {
-            var quoteTemplate = await JsonAsync(await owner.PostAsJsonAsync(Terms, TemplateBody("quote", "Proposta", "# Proposta\nValor de **{valor}** para {cliente}.", isDefault: true)));
-            var contractTemplate = await JsonAsync(await owner.PostAsJsonAsync(Terms,
+            var quoteTemplate = await JsonAsync(await owner.PostAsJsonAsync(TermsBase, TemplateBody("quote", "Proposta", "# Proposta\nValor de **{valor}** para {cliente}.", isDefault: true)));
+            var contractTemplate = await JsonAsync(await owner.PostAsJsonAsync(TermsBase,
                 TemplateBody("contract", "Contrato", "## Partes\nContratante: {cliente}, {cnpj}.\n## Pagamento\n{marcos}\n- Mensalidade: {mensalidade}", isDefault: true)));
-            var otherContract = await JsonAsync(await owner.PostAsJsonAsync(Terms, TemplateBody("contract", "Outro", "Cláusula alternativa.")));
+            var otherContract = await JsonAsync(await owner.PostAsJsonAsync(TermsBase, TemplateBody("contract", "Outro", "Cláusula alternativa.")));
 
             // CA 11: nasce com os padrões.
             var (id, quote, customer) = await SentQuoteAsync(owner, canary: false);
@@ -126,8 +126,8 @@ public partial class QuoteTests
             clauses[0].GetProperty("kind").GetString().Should().Be("Clause");
             clauses[1].GetProperty("spans")[0].GetProperty("text").GetString().Should().Be($"Contratante: {legalName}, —.");
 
-            var template = await JsonAsync(await owner.GetAsync($"{Terms}/{contractTemplate.GetProperty("id").GetGuid()}"));
-            (await owner.PutAsJsonAsync($"{Terms}/{template.GetProperty("id").GetGuid()}", new { name = "Contrato", profile = (string?)null, text = "Mudou tudo.", version = Version(template) }))
+            var template = await JsonAsync(await owner.GetAsync($"{TermsBase}/{contractTemplate.GetProperty("id").GetGuid()}"));
+            (await owner.PutAsJsonAsync($"{TermsBase}/{template.GetProperty("id").GetGuid()}", new { name = "Contrato", profile = (string?)null, text = "Mudou tudo.", version = Version(template) }))
                 .StatusCode.Should().Be(HttpStatusCode.OK);
             await WithDbAsync(db => db.Parties.Where(p => p.Id == customer).ExecuteUpdateAsync(u => u.SetProperty(p => p.LegalName, "Outro nome")));
             var again = await JsonAsync(await owner.GetAsync($"/api/v1/contracts/{contractId}"));
