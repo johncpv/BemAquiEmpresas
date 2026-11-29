@@ -27,3 +27,12 @@ Sem nenhum modelo, os orçamentos e contratos saem como sempre saíram, sem term
 - O texto não aceita HTML nem caracteres invisíveis, e vai até 20.000 caracteres. Campo fora da lista é recusado com a linha do problema.
 - Mudar um modelo não muda os documentos que já o usaram: cada documento guarda a própria cópia.
 - Criar, editar, tornar padrão e excluir pedem a permissão **Configurações: editar**.
+
+## Perguntas frequentes
+**Sem modelo, o que acontece?** Nada muda: orçamentos e contratos saem sem a seção de termos, como antes.
+
+**Mudei o modelo. Os orçamentos antigos mudam?** Não. Cada documento guardou a própria cópia do texto; só os novos usam o texto novo.
+
+**Posso usar HTML ou colar texto do Word?** Pode colar o texto, mas a formatação vem dos botões do editor. HTML é recusado.
+
+**Por que a sugestão diz "A revisar pelo jurídico"?** Porque é um texto de partida. Confira com o seu advogado antes de usar com clientes.

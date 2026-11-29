@@ -23,3 +23,10 @@ O orçamento novo já nasce com os modelos padrão de Configurações → Termos
 - Só dá para mudar o texto no rascunho. Depois de enviado, a aba fica só para consulta; para mudar, crie uma nova revisão (ela leva os textos).
 - Na aprovação, os dois textos são montados com os dados daquele dia e **congelados**. Mudar o modelo ou o cadastro do cliente depois não muda nada. Mudança no contrato só por aditivo.
 - Editar pede **Orçamentos: editar**.
+
+## Perguntas frequentes
+**A prévia mostra "—" num campo. Por quê?** O orçamento não tem esse dado (por exemplo, sem plano de assinatura não há mensalidade). Complete o orçamento ou tire o campo do texto.
+
+**Posso mudar as cláusulas depois de aprovado?** Não. O texto fica congelado no contrato; mudança só por aditivo.
+
+**Trocar o modelo apaga meus ajustes?** Sim, o texto da seção é substituído pelo do modelo. Por isso a troca pede confirmação.
