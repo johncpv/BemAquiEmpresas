@@ -48,4 +48,5 @@ export interface ContractDetail {
   /** @nullable */
   currentValue?: number | null;
   executionKind?: ExecutionKind;
+  subscriptions?: number;
 }

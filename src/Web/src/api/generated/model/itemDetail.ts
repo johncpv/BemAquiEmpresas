@@ -32,4 +32,5 @@ export interface ItemDetail {
   /** @nullable */
   importSource: string | null;
   createdAt: string;
+  isRecurring?: boolean;
 }
