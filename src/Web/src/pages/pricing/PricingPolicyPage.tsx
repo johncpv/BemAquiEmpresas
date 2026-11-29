@@ -124,7 +124,7 @@ function PolicyScreen({ view }: { view: PricingPolicyView }) {
               </Field>
               <Field label="Arredondamento" size="lg">
                 {(p) => (
-                  <select {...p} value={draft.rounding} onChange={(e) => set({ rounding: e.target.value as PolicyDraft['rounding'] })} className={inputClass}>
+                  <select {...p} value={draft.rounding ?? ""} onChange={(e) => set({ rounding: e.target.value as PolicyDraft['rounding'] })} className={inputClass}>
                     {ROUNDINGS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                   </select>
                 )}
