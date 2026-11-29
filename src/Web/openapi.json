@@ -63655,6 +63655,13 @@
           "version": {
             "type": "integer",
             "format": "uint32"
+          },
+          "expectedEffectiveCompetence": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
           }
         }
       },

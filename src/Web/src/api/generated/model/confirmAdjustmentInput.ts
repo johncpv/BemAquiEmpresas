@@ -13,4 +13,6 @@ export interface ConfirmAdjustmentInput {
   /** @nullable */
   confirmation: string | null;
   version: number;
+  /** @nullable */
+  expectedEffectiveCompetence?: string | null;
 }
