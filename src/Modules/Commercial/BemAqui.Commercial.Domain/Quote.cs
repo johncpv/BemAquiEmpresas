@@ -119,6 +119,15 @@ public sealed class Quote : Entity, IAuditable, IConcurrencyVersioned, ISoftDele
 
     public Guid? ApprovedBy { get; set; }
 
+    /// <summary>
+    /// Modelo de etapas escolhido no orçamento de serviço (EXE-05b CA 1): gravado ao trocar o modelo ou ao amarrar algo às letras dele (marco por
+    /// etapa, mão de obra pelas etapas). Nulo = segue o sugerido pelos itens. A aprovação copia este modelo.
+    /// </summary>
+    public Guid? StageTemplateId { get; set; }
+
+    /// <summary>Revisão do modelo no momento da escolha (EXE-05b CA 4): a aprovação confere se as letras dos marcos ainda existem.</summary>
+    public int? StageTemplateRevision { get; set; }
+
     public DateTimeOffset CreatedAt { get; init; }
 
     public Guid? CreatedBy { get; init; }

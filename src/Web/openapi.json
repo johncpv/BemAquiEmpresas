@@ -13487,6 +13487,168 @@
         }
       }
     },
+    "/api/v1/quotes/{id}/execution": {
+      "get": {
+        "tags": [
+          "Or\u00E7amentos"
+        ],
+        "operationId": "GetQuoteExecution",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteExecutionView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/quotes/{id}/execution/template-change/{templateId}": {
+      "get": {
+        "tags": [
+          "Or\u00E7amentos"
+        ],
+        "operationId": "PreviewQuoteTemplateChange",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "templateId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteTemplateChangePreview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/quotes/{id}/execution/template": {
+      "put": {
+        "tags": [
+          "Or\u00E7amentos"
+        ],
+        "operationId": "ChangeQuoteTemplate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteTemplateChangeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteExecutionView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/quotes/{id}/items/{itemId}/labor-from-stages": {
+      "post": {
+        "tags": [
+          "Or\u00E7amentos"
+        ],
+        "operationId": "FillQuoteLaborFromStages",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteLaborFromStagesInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteCostDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/quotes/{id}/lose": {
       "post": {
         "tags": [
@@ -82016,6 +82178,15 @@
           }
         }
       },
+      "MilestoneRemapAction": {
+        "enum": [
+          "Stage",
+          "Delivered",
+          "TechnicalAcceptance",
+          "Date",
+          "Remove"
+        ]
+      },
       "MilestoneStageOption": {
         "required": [
           "code",
@@ -107206,6 +107377,43 @@
           }
         }
       },
+      "QuoteAffectedMilestone": {
+        "required": [
+          "id",
+          "sequence",
+          "description",
+          "percent",
+          "stageCode",
+          "stageName"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sequence": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "description": {
+            "type": "string"
+          },
+          "percent": {
+            "type": "number",
+            "format": "double"
+          },
+          "stageCode": {
+            "type": "string"
+          },
+          "stageName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "QuoteConditions": {
         "required": [
           "milestones",
@@ -107983,6 +108191,159 @@
           }
         }
       },
+      "QuoteExecutionStep": {
+        "required": [
+          "code",
+          "name",
+          "role",
+          "standardHoursPerUnit",
+          "positionId",
+          "positionName"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/StageRole"
+          },
+          "standardHoursPerUnit": {
+            "type": "number",
+            "format": "double"
+          },
+          "positionId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "positionName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "QuoteExecutionTemplate": {
+        "required": [
+          "id",
+          "name",
+          "revision",
+          "isActive",
+          "steps",
+          "suggestedMilestones"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuoteExecutionStep"
+            }
+          },
+          "suggestedMilestones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuoteMilestoneInput"
+            }
+          }
+        }
+      },
+      "QuoteExecutionView": {
+        "required": [
+          "released",
+          "kind",
+          "kindReason",
+          "hasProject",
+          "template",
+          "chosen",
+          "revisionChanged",
+          "suggested",
+          "templates",
+          "laborBlockers",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "released": {
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ExecutionKind"
+          },
+          "kindReason": {
+            "type": "string"
+          },
+          "hasProject": {
+            "type": "boolean"
+          },
+          "template": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/QuoteExecutionTemplate"
+              }
+            ]
+          },
+          "chosen": {
+            "type": "boolean"
+          },
+          "revisionChanged": {
+            "type": "boolean"
+          },
+          "suggested": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/StageTemplateOption"
+              }
+            ]
+          },
+          "templates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StageTemplateOption"
+            }
+          },
+          "laborBlockers": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/QuoteLaborBlocker"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
+      },
       "QuoteFunnel": {
         "required": [
           "from",
@@ -108360,6 +108721,56 @@
           }
         }
       },
+      "QuoteLaborBlocker": {
+        "required": [
+          "message",
+          "stageCode",
+          "templateId",
+          "positionId"
+        ],
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "stageCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "templateId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "positionId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "QuoteLaborFromStagesInput": {
+        "required": [
+          "replace",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "replace": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
+      },
       "QuoteLoseInput": {
         "required": [
           "reason",
@@ -108451,6 +108862,37 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "QuoteMilestoneRemap": {
+        "required": [
+          "milestoneId",
+          "action",
+          "stageCode",
+          "dueDate"
+        ],
+        "type": "object",
+        "properties": {
+          "milestoneId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "action": {
+            "$ref": "#/components/schemas/MilestoneRemapAction"
+          },
+          "stageCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "dueDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
           }
         }
       },
@@ -109152,6 +109594,58 @@
             "type": "integer",
             "format": "int32",
             "default": 1
+          }
+        }
+      },
+      "QuoteTemplateChangeInput": {
+        "required": [
+          "templateId",
+          "choices",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "templateId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "choices": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/QuoteMilestoneRemap"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
+      },
+      "QuoteTemplateChangePreview": {
+        "required": [
+          "template",
+          "affected",
+          "blockedPlans"
+        ],
+        "type": "object",
+        "properties": {
+          "template": {
+            "$ref": "#/components/schemas/QuoteExecutionTemplate"
+          },
+          "affected": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuoteAffectedMilestone"
+            }
+          },
+          "blockedPlans": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },

@@ -78,6 +78,15 @@ public sealed partial class QuoteService
         }).ToList();
         db.QuoteMilestones.AddRange(created);
         quote.ValidUntil = input.ValidUntil ?? quote.ValidUntil;
+        // EXE-05b CA 1 e 4: marco amarrado a uma letra grava o modelo e a revisão contra os quais foi validado (o escolhido ou, até aqui, o sugerido);
+        // depois disso, mudar os itens não troca o modelo sozinho e a aprovação confere a revisão.
+        if (kind == ExecutionKind.Service && (quote.StageTemplateId is not null || created.Any(m => m.TriggerEvent == TriggerEvent.StageCompleted))
+            && (await milestoneStages.TemplateForQuoteAsync(id, cancellationToken)).Template is { } template)
+        {
+            quote.StageTemplateId = template.Id;
+            quote.StageTemplateRevision = template.Revision;
+        }
+
         await db.SaveChangesAsync(cancellationToken);
         var party = await parties.FindAsync(quote.PartyId, cancellationToken);
         return Conditions(quote, created, party?.DefaultPaymentTermId, stages);

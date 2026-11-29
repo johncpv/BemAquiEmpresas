@@ -24,11 +24,39 @@ public sealed class MilestoneStages(ICommercialDb db, IStageTemplates templates,
             return [];
         }
 
-        var items = (await db.QuoteItems.AsNoTracking().Where(i => i.QuoteId == quoteId && i.ItemId != null).OrderBy(i => i.Sequence).Select(i => i.ItemId!.Value)
-            .ToListAsync(cancellationToken)).Distinct().ToList();
-        var template = await templates.SuggestAsync(items, ProjectStageService.SegmentOf(tenant), cancellationToken);
-        return template?.Steps.Select(s => new MilestoneStageOption(s.Code, s.Name, s.Role)).ToList() ?? [];
+        return Options((await TemplateForQuoteAsync(quoteId, cancellationToken)).Template);
     }
+
+    /// <summary>
+    /// Modelo do orçamento (EXE-05b CA 1): o escolhido (<c>quotes.stage_template_id</c>) enquanto existir; senão, o sugerido pelos itens. <c>Chosen</c> diz
+    /// qual dos dois.
+    /// </summary>
+    public async Task<(StageTemplateInfo? Template, bool Chosen)> TemplateForQuoteAsync(Guid quoteId, CancellationToken cancellationToken = default)
+    {
+        var chosenId = await db.Quotes.AsNoTracking().Where(q => q.Id == quoteId).Select(q => q.StageTemplateId).FirstOrDefaultAsync(cancellationToken);
+        if (chosenId is { } id && await templates.GetAsync(id, cancellationToken) is { } chosen)
+        {
+            return (chosen, true);
+        }
+
+        return (await SuggestedForQuoteAsync(quoteId, cancellationToken), false);
+    }
+
+    /// <summary>
+    /// Modelo sugerido pelos itens agora (item → segmento → padrão do tenant), sem as linhas de plano de assinatura (REC-01a: o plano não vai para o
+    /// projeto, a mesma regra da aprovação).
+    /// </summary>
+    public async Task<StageTemplateInfo?> SuggestedForQuoteAsync(Guid quoteId, CancellationToken cancellationToken = default)
+    {
+        var items = (await db.QuoteItems.AsNoTracking()
+            .Where(i => i.QuoteId == quoteId && i.ItemId != null && !db.QuoteSubscriptions.Any(s => s.QuoteItemId == i.Id)).OrderBy(i => i.Sequence).Select(i => i.ItemId!.Value)
+            .ToListAsync(cancellationToken)).Distinct().ToList();
+        return await templates.SuggestAsync(items, ProjectStageService.SegmentOf(tenant), cancellationToken);
+    }
+
+    /// <summary>Etapas de referência de um modelo (vazio sem modelo).</summary>
+    public static IReadOnlyList<MilestoneStageOption> Options(StageTemplateInfo? template) =>
+        template?.Steps.Select(s => new MilestoneStageOption(s.Code, s.Name, s.Role)).ToList() ?? [];
 
     /// <summary>Etapas do projeto do contrato, na ordem (vazio sem projeto ou sem etapas).</summary>
     public async Task<IReadOnlyList<MilestoneStageOption>> ForContractAsync(Guid contractId, CancellationToken cancellationToken = default)

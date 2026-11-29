@@ -24,7 +24,7 @@ public sealed partial class QuoteApprovalService
         // EXE-01a CA 2 e 3: o tipo do projeto pela regra única, recalculado na aprovação.
         var kind = ExecutionKindRule.For(ServiceExecutionReleased, items.Select(i => i.Kind).ToList());
         // EXE-03a CA 2: no projeto de serviço, as etapas do modelo sugerido (item → segmento → padrão do tenant) são copiadas e congeladas no snapshot.
-        var stagePlan = kind == ExecutionKind.Service ? await stages.ForApprovalAsync(items.Select(i => (i.ItemId, i.Quantity)).ToList(), ct) : null;
+        var stagePlan = kind == ExecutionKind.Service ? await stages.ForApprovalAsync(items.Select(i => (i.ItemId, i.Quantity)).ToList(), quote.StageTemplateId, ct) : null;
 
         var contract = new Contract
         {

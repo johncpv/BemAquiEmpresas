@@ -37,7 +37,7 @@ public sealed partial class QuoteApprovalService
         if (kind == ExecutionKind.Service && plans.Any(p => p.Subscription.TriggerEvent == SharedKernel.TriggerEvent.StageCompleted))
         {
             var items = await db.QuoteItems.AsNoTracking().Where(i => i.QuoteId == quoteId && !ids.Contains(i.Id)).OrderBy(i => i.Sequence).Select(i => new { i.ItemId, i.Quantity }).ToListAsync(ct);
-            var plan = await stages.ForApprovalAsync(items.Select(i => (i.ItemId, i.Quantity)).ToList(), ct);
+            var plan = await stages.ForApprovalAsync(items.Select(i => (i.ItemId, i.Quantity)).ToList(), await ChosenTemplateAsync(quoteId, ct), ct);
             execution = plan is { } copied ? copied.Stages.Where(s => s.Role == StageRole.Execution).Select(s => s.Code).ToHashSet(StringComparer.Ordinal) : [];
         }
 

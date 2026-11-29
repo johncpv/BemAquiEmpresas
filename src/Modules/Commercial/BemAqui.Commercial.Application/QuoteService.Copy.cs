@@ -39,6 +39,8 @@ public sealed partial class QuoteService
         {
             PartyId = partyId, ContactId = contact, SiteAddressId = site, DeliveryDays = source.DeliveryDays, Notes = source.Notes, PricingMode = source.PricingMode,
             ValidUntil = BusinessTime.Today(clock).AddDays(await commercialParameters.ValidityDaysAsync(cancellationToken)), CopiedFromQuoteId = source.Id,
+            // EXE-05b CA 1: a cópia leva o modelo de etapas escolhido e a revisão (a aprovação confere de novo).
+            StageTemplateId = source.StageTemplateId, StageTemplateRevision = source.StageTemplateRevision,
             CreatedAt = clock.GetUtcNow(), CreatedBy = currentUser.UserId,
         };
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);

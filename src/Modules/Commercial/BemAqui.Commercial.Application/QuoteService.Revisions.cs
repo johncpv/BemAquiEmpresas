@@ -66,6 +66,7 @@ public sealed partial class QuoteService
         {
             Number = previous.Number, Revision = previous.Revision + 1, ParentQuoteId = previous.Id, PartyId = previous.PartyId, ContactId = previous.ContactId,
             SiteAddressId = previous.SiteAddressId, DeliveryDays = previous.DeliveryDays, Notes = previous.Notes, PricingMode = previous.PricingMode,
+            StageTemplateId = previous.StageTemplateId, StageTemplateRevision = previous.StageTemplateRevision,
             ValidUntil = BusinessTime.Today(clock).AddDays(await commercialParameters.ValidityDaysAsync(cancellationToken)), CreatedAt = clock.GetUtcNow(), CreatedBy = currentUser.UserId,
         };
         db.Quotes.Add(quote);
