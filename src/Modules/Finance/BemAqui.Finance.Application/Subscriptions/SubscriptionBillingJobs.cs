@@ -74,16 +74,17 @@ public sealed class SubscriptionBillingRecurringJob(ITenantDirectory directory, 
 }
 
 /// <summary>
-/// Reações do Finance à cobrança da assinatura (CA 7): o título gerado aciona a emissão do boleto (fora da transação do título); o boleto emitido pelo banco
-/// marca a cobrança como <c>Billed</c>. Idempotentes: reentrega não emite outro boleto (o título já tem o boleto em andamento).
+/// Reações do Finance à cobrança da assinatura (CA 7): o título gerado enfileira a emissão do boleto num job (fora da transação do título e da do outbox,
+/// porque a BNK-01b abre a sua); o boleto emitido pelo banco marca a cobrança como <c>Billed</c>. Idempotentes: reentrega não emite outro boleto (o título
+/// já tem o boleto em andamento).
 /// </summary>
-public sealed class SubscriptionBillingConsumer(SubscriptionBillingService billing)
+public sealed class SubscriptionBillingConsumer(SubscriptionBillingService billing, ISubscriptionBillingJobs jobs)
     : IIntegrationEventConsumer<SubscriptionInvoiceIssued>, IIntegrationEventConsumer<BillingSlipIssued>
 {
     public Task HandleAsync(SubscriptionInvoiceIssued integrationEvent, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(integrationEvent);
-        return billing.BillAsync(integrationEvent.InvoiceId, manual: false, cancellationToken);
+        return jobs.ScheduleAsync(integrationEvent.InvoiceId, TimeSpan.Zero, cancellationToken);
     }
 
     public Task HandleAsync(BillingSlipIssued integrationEvent, CancellationToken cancellationToken)

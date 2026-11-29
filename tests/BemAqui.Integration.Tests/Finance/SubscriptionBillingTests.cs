@@ -34,6 +34,15 @@ public sealed class SubscriptionBillingTests(SubscriptionBillingFixture fixture)
     private static int Expected(BillableSubscriptionShape s) =>
         SubscriptionSchedule.DueUntil(s.Monthly, s.DueDay, s.StartedOn, s.FreeMonths, s.Prorated, Today, SubscriptionSchedule.DefaultLeadDays).Count();
 
+    /// <summary>O job da emissão (o consumidor só enfileira), rodado à mão no escopo do tenant.</summary>
+    private Task<Result> BillJobAsync(BemAqui.Platform.Domain.Tenant tenant, Guid invoiceId) =>
+        fixture.RunAsync<SubscriptionBillingService, Result>(tenant, s => s.BillAsync(invoiceId, manual: false));
+
+    /// <summary>Espera os jobs da cobrança capturados (o outbox roda em paralelo e agenda depois do commit).</summary>
+    private Task WaitJobsAsync(Guid invoiceId, int count) => WaitAsync(() => Task.FromResult(fixture.Jobs.Created.ToList()
+        .Where(c => c.Job.Type == typeof(SubscriptionInvoiceBillingJob)).Select(c => c.Job.Args[1]).OfType<SubscriptionInvoiceJobArgs>().Count(a => a.InvoiceId == invoiceId) >= count),
+        "Os jobs da cobrança não foram agendados.");
+
     private sealed record BillableSubscriptionShape(decimal Monthly, int DueDay, DateOnly StartedOn, int FreeMonths, bool Prorated);
 
     [Fact]
@@ -117,22 +126,23 @@ public sealed class SubscriptionBillingTests(SubscriptionBillingFixture fixture)
         await GenerateAsync(fixture.TenantB);
         var invoice = (await InvoicesAsync(fixture.TenantB, sub.Id))[0];
 
-        // CA 8: o consumidor tenta, o boleto fica pendente com o motivo e o recuo agendado; o título não muda.
-        await WaitAsync(async () => (await InvoicesAsync(fixture.TenantB, sub.Id))[0].Status == SubscriptionInvoiceStatus.BillingPending, "A cobrança não foi a BillingPending.");
+        // CA 8: o consumidor enfileira a emissão; o job tenta, o boleto fica pendente com o motivo e o recuo agendado; o título não muda.
+        await WaitJobsAsync(invoice.Id, 1);
+        await BillJobAsync(fixture.TenantB, invoice.Id);
         var pending = (await InvoicesAsync(fixture.TenantB, sub.Id))[0];
+        pending.Status.Should().Be(SubscriptionInvoiceStatus.BillingPending);
         pending.BillingError.Should().Be(SubscriptionBillingService.InterPendingMessage);
         pending.Attempts.Should().Be(1);
-        fixture.Jobs.Created.Where(c => c.Job.Type == typeof(SubscriptionInvoiceBillingJob)).Select(c => c.Job.Args[1]).OfType<SubscriptionInvoiceJobArgs>()
-            .Should().Contain(a => a.InvoiceId == invoice.Id);
+        await WaitJobsAsync(invoice.Id, 2);
         var receivable = await fixture.QueryAsync(fixture.TenantB, db => db.Receivables.AsNoTracking().SingleAsync(r => r.Id == invoice.ReceivableId));
         receivable.Status.Should().Be(ReceivableStatus.Open);
         receivable.Amount.Should().Be(321.45m);
         receivable.BillingSlipId.Should().BeNull();
 
         // Esgota as 3 tentativas (job de reenvio): aviso aos de finance.edit, alerta no resumo e nenhum e-mail ao cliente.
-        await fixture.RunAsync<SubscriptionBillingService, Result>(fixture.TenantB, s => s.BillAsync(invoice.Id, manual: false));
-        await fixture.RunAsync<SubscriptionBillingService, Result>(fixture.TenantB, s => s.BillAsync(invoice.Id, manual: false));
-        await fixture.RunAsync<SubscriptionBillingService, Result>(fixture.TenantB, s => s.BillAsync(invoice.Id, manual: false));
+        await BillJobAsync(fixture.TenantB, invoice.Id);
+        await BillJobAsync(fixture.TenantB, invoice.Id);
+        await BillJobAsync(fixture.TenantB, invoice.Id);
         var exhausted = (await InvoicesAsync(fixture.TenantB, sub.Id))[0];
         exhausted.Attempts.Should().Be(SubscriptionInvoice.MaxAttempts);
         (await fixture.QueryAsync(fixture.TenantB, db => db.Notifications.CountAsync(n => n.Type == SubscriptionBillingService.NotificationType))).Should().BeGreaterThan(0);
@@ -170,8 +180,9 @@ public sealed class SubscriptionBillingTests(SubscriptionBillingFixture fixture)
         await GenerateAsync(fixture.TenantA);
         var invoice = (await InvoicesAsync(fixture.TenantA, sub.Id))[0];
 
-        // CA 7: o consumidor pede o boleto pela BNK-01b (o mesmo seu número e o envio ao contato de cobrança quando o banco emite).
-        await WaitAsync(async () => await fixture.QueryAsync(fixture.TenantA, db => db.BillingSlips.AnyAsync(s => s.ReceivableId == invoice.ReceivableId)), "O boleto não foi pedido.");
+        // CA 7: o consumidor enfileira e o job pede o boleto pela BNK-01b (o envio ao contato de cobrança sai quando o banco emite).
+        await WaitJobsAsync(invoice.Id, 1);
+        await BillJobAsync(fixture.TenantA, invoice.Id);
         var slip = await fixture.QueryAsync(fixture.TenantA, db => db.BillingSlips.AsNoTracking().SingleAsync(s => s.ReceivableId == invoice.ReceivableId));
         slip.SendOnIssue.Should().BeTrue();
         slip.ClientRequestId.Should().Be(invoice.Id);
@@ -187,7 +198,7 @@ public sealed class SubscriptionBillingTests(SubscriptionBillingFixture fixture)
         log.AttachmentIds.Should().ContainSingle();
 
         // Reentrega do evento não pede outro boleto.
-        await fixture.RunAsync<SubscriptionBillingService, Result>(fixture.TenantA, s => s.BillAsync(invoice.Id, manual: false));
+        await BillJobAsync(fixture.TenantA, invoice.Id);
         (await fixture.QueryAsync(fixture.TenantA, db => db.BillingSlips.CountAsync(s => s.ReceivableId == invoice.ReceivableId))).Should().Be(1);
 
         // A tela lista com o chip "Boleto enviado".
@@ -221,11 +232,11 @@ public sealed class SubscriptionBillingTests(SubscriptionBillingFixture fixture)
         var invoice = (await InvoicesAsync(fixture.TenantA, sub.Id)).First(i => i.ReceivableId != null);
         var receivable = await fixture.QueryAsync(fixture.TenantA, db => db.Receivables.AsNoTracking().SingleAsync(r => r.Id == invoice.ReceivableId));
         var monthEnd = invoice.Competence.AddMonths(1).AddDays(-1);
-        var recognized = await fixture.RunAsync<TitleRevenueRecognition, RevenueRecognitionResult>(fixture.TenantA, s => s.RecognizeAsync(invoice.Competence, monthEnd, null));
+        var recognized = await fixture.RunAsync<IEnumerable<IRevenueRecognition>, RevenueRecognitionResult>(fixture.TenantA, s => s.First(r => r.Basis == RevenueBasis.Title).RecognizeAsync(invoice.Competence, monthEnd, null));
         recognized.Amounts.Should().Contain(a => a.AccountId == receivable.AccountId && a.Date == invoice.Competence && a.Amount >= 777.77m);
         if (receivable.IssueDate < invoice.Competence)
         {
-            var before = await fixture.RunAsync<TitleRevenueRecognition, RevenueRecognitionResult>(fixture.TenantA, s => s.RecognizeAsync(receivable.IssueDate, invoice.Competence.AddDays(-1), null));
+            var before = await fixture.RunAsync<IEnumerable<IRevenueRecognition>, RevenueRecognitionResult>(fixture.TenantA, s => s.First(r => r.Basis == RevenueBasis.Title).RecognizeAsync(receivable.IssueDate, invoice.Competence.AddDays(-1), null));
             before.Amounts.Should().NotContain(a => a.AccountId == receivable.AccountId && a.Date == receivable.IssueDate && a.Amount == 777.77m);
         }
     }
