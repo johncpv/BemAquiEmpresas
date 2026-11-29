@@ -75,6 +75,12 @@ public sealed partial class AttachmentService
         }
 
         var head = buffer.GetBuffer().AsSpan(0, (int)Math.Min(HeadSize, buffer.Length));
+        // Revisão de segurança da UX-01: SVG não é aceito em dono nenhum (a tela converte).
+        if (AttachmentPolicy.LooksLikeSvg(fileName, head))
+        {
+            return Error.Validation("attachment.svg_not_accepted", AttachmentPolicy.SvgRefusedMessage);
+        }
+
         var type = AttachmentPolicy.Match(fileName, head, rules.ExtraTypes);
         if (type is null)
         {
