@@ -24,7 +24,8 @@ public sealed partial class QuoteService(
     ICommercialDb db, IParties parties, IItems items, IHourlyCost hourlyCost, IPositions positions, IWorkCenters workCenters, ITenantParameters tenantParameters,
     ICommercialParameters commercialParameters, INumberSequence numbers, IPermissionChecker permissions, ICurrentUser currentUser, IPaymentTerms paymentTerms, IEventPublisher events,
     IUserDirectory users, TimeProvider clock, BemAqui.BuildingBlocks.Tenancy.TenantContextHolder tenant, BemAqui.Pricing.Contracts.IPricingPolicy pricingPolicy, MilestoneStages milestoneStages,
-    QuotePricingSource pricingSource, QuoteSubscriptionPlans plans, IStageTemplates stageTemplates, BemAqui.BuildingBlocks.Persistence.Auditing.AuditOrigin auditOrigin)
+    QuotePricingSource pricingSource, QuoteSubscriptionPlans plans, IStageTemplates stageTemplates, BemAqui.BuildingBlocks.Persistence.Auditing.AuditOrigin auditOrigin,
+    BemAqui.BuildingBlocks.Terms.TermsTemplateService termsTemplates)
 {
     public const string DocType = "ORC";
 
@@ -104,7 +105,7 @@ public sealed partial class QuoteService(
     }
 
     /// <summary>Rascunho editável, na versão que o usuário abriu (CA 17 e 21).</summary>
-    private async Task<Result<Quote>> EditableAsync(Guid id, uint version, CancellationToken ct)
+    internal async Task<Result<Quote>> EditableAsync(Guid id, uint version, CancellationToken ct)
     {
         var quote = await db.Quotes.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (quote is null)

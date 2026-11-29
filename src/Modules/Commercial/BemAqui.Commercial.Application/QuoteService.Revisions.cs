@@ -67,6 +67,9 @@ public sealed partial class QuoteService
             Number = previous.Number, Revision = previous.Revision + 1, ParentQuoteId = previous.Id, PartyId = previous.PartyId, ContactId = previous.ContactId,
             SiteAddressId = previous.SiteAddressId, DeliveryDays = previous.DeliveryDays, Notes = previous.Notes, PricingMode = previous.PricingMode,
             StageTemplateId = previous.StageTemplateId, StageTemplateRevision = previous.StageTemplateRevision,
+            // COM-10a CA 13: os termos e as cláusulas vão junto (cópia do texto, com o modelo de origem).
+            TermsTemplateId = previous.TermsTemplateId, TermsTemplateRevision = previous.TermsTemplateRevision, TermsText = previous.TermsText,
+            ContractTermsTemplateId = previous.ContractTermsTemplateId, ContractTermsTemplateRevision = previous.ContractTermsTemplateRevision, ContractTermsText = previous.ContractTermsText,
             ValidUntil = BusinessTime.Today(clock).AddDays(await commercialParameters.ValidityDaysAsync(cancellationToken)), CreatedAt = clock.GetUtcNow(), CreatedBy = currentUser.UserId,
         };
         db.Quotes.Add(quote);

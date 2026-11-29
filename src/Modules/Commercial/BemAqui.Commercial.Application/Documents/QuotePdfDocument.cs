@@ -87,6 +87,12 @@ public sealed class QuotePdfDocument : PdfDocumentFrame
             col.Item().Text(model.Notes);
         }
 
+        // COM-10a CA 14: termos do orçamento depois das observações; sem termos, nada muda.
+        if (model.Terms is { Count: > 0 } terms)
+        {
+            col.Item().PaddingTop(4).Element(c => BemAqui.BuildingBlocks.Terms.TermsPdf.Compose(c, "Termos e condições", terms));
+        }
+
         col.Item().PaddingTop(6).Text(ClosingText(model.ValidUntil)).FontSize(PdfTheme.SmallFontSize).FontColor(PdfTheme.Muted);
     });
 

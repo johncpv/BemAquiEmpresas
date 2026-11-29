@@ -5,6 +5,7 @@ using BemAqui.BuildingBlocks.Messaging;
 using BemAqui.BuildingBlocks.Notifications;
 using BemAqui.BuildingBlocks.Persistence.Auditing;
 using BemAqui.BuildingBlocks.Persistence.Numbering;
+using BemAqui.BuildingBlocks.Terms;
 using BemAqui.BuildingBlocks.Webhooks;
 using BemAqui.BuildingBlocks.WhatsApp;
 using BemAqui.SharedKernel;
@@ -56,6 +57,8 @@ public abstract class BemAquiDbContext(DbContextOptions options) : DbContext(opt
     public DbSet<WhatsAppOptOut> WhatsAppOptOuts => Set<WhatsAppOptOut>();
 
     public DbSet<WhatsAppSettings> WhatsAppSettingsRows => Set<WhatsAppSettings>();
+
+    public DbSet<TermsTemplate> TermsTemplates => Set<TermsTemplate>();
 
     /// <summary>Todo <see cref="DateTimeOffset"/> vai ao banco em UTC, venha com o offset que vier (<see cref="UtcDateTimeOffsetConverter"/>).</summary>
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
@@ -274,6 +277,19 @@ public abstract class BemAquiDbContext(DbContextOptions options) : DbContext(opt
         {
             b.ToTable("whatsapp_settings", SharedSchema);
             b.HasKey(e => e.Id);
+        });
+
+        // COM-10a: modelos de termos e condições, usados pelos documentos de vários módulos (cada documento guarda a própria cópia do texto).
+        modelBuilder.Entity<TermsTemplate>(b =>
+        {
+            b.ToTable("terms_templates", SharedSchema);
+            b.HasKey(e => e.Id);
+            b.Property(e => e.DocumentType).HasMaxLength(32);
+            b.Property(e => e.Name).HasMaxLength(TermsTemplateService.NameMaxLength);
+            b.Property(e => e.Profile).HasMaxLength(32);
+            b.Property(e => e.Text).HasMaxLength(TermsMarkup.MaxLength);
+            b.HasIndex(e => e.DocumentType).IsUnique().HasFilter("is_default AND NOT is_deleted").HasDatabaseName(TermsTemplateService.DefaultIndex);
+            b.HasIndex(e => new { e.DocumentType, e.Name });
         });
 
         ConfigureModules(modelBuilder);

@@ -33,6 +33,14 @@ internal static partial class CommercialEndpoints
             .RequirePermission("quotes.edit").WithName("MarkQuoteSent").Produces<QuoteDetail>();
         quotes.MapDelete("/{id:guid}", async (Guid id, uint version, QuoteService service, CancellationToken ct) => (await service.DeleteAsync(id, version, ct)).ToHttpResult())
             .RequirePermission("quotes.delete").WithName("DeleteQuote");
+        // COM-10a: termos do orçamento e cláusulas do contrato (ver e prévia com quotes.view; trocar modelo e salvar com quotes.edit, só no rascunho).
+        quotes.MapGet("/{id:guid}/terms", async (Guid id, QuoteTermsService service, CancellationToken ct) => (await service.GetAsync(id, ct)).ToHttpResult())
+            .RequirePermission("quotes.view").WithName("GetQuoteTerms").Produces<QuoteTermsView>();
+        quotes.MapPut("/{id:guid}/terms", async (Guid id, QuoteTermsInput input, QuoteTermsService service, CancellationToken ct) => (await service.UpdateAsync(id, input, ct)).ToHttpResult())
+            .RequirePermission("quotes.edit").WithName("UpdateQuoteTerms").Produces<QuoteTermsView>();
+        quotes.MapPost("/{id:guid}/terms/preview", async (Guid id, QuoteTermsPreviewInput input, QuoteTermsService service, CancellationToken ct) =>
+                (await service.PreviewAsync(id, input, ct)).ToHttpResult())
+            .RequirePermission("quotes.view").WithName("PreviewQuoteTerms").Produces<BemAqui.BuildingBlocks.Terms.TermsPreview>();
         MapItems(quotes);
         MapConditions(quotes);
         MapRevisions(quotes);

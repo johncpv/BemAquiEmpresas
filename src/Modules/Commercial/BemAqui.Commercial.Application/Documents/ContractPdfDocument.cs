@@ -113,6 +113,12 @@ public sealed class ContractPdfDocument : PdfDocumentFrame
             });
         }
 
+        // COM-10a CA 16: cláusulas congeladas antes das assinaturas; sem cláusulas, nada muda.
+        if (m.Terms is { Count: > 0 } terms)
+        {
+            col.Item().PaddingTop(6).Element(c => BemAqui.BuildingBlocks.Terms.TermsPdf.Compose(c, "Cláusulas", terms));
+        }
+
         col.Item().PaddingTop(28).Row(row =>
         {
             row.RelativeItem().Element(e => Signature(e, "Contratante: " + m.PartyLegalName));

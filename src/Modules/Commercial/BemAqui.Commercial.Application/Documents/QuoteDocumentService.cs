@@ -21,7 +21,7 @@ namespace BemAqui.Commercial.Application.Documents;
 public sealed partial class QuoteDocumentService(
     ICommercialDb db, QuoteService quotes, IParties parties, IItems items, ICompanyIdentity company, PdfFrameFactory frames, IPdfRenderer renderer, AttachmentService attachments,
     IEmailSender email, EmailLogReader emailLogs, EmailDispatchLimiter limiter, ITenantParameters tenantParameters, IUserDirectory users, ICurrentUser currentUser,
-    IEventPublisher events, IAuditWriter audit, TimeProvider clock)
+    IEventPublisher events, IAuditWriter audit, TimeProvider clock, QuoteTermsService terms)
 {
     public const string OwnerType = "Quote";
     public const int MaxItems = 300;
@@ -104,11 +104,12 @@ public sealed partial class QuoteDocumentService(
         var plans = await db.QuoteSubscriptions.AsNoTracking().Where(s => s.QuoteId == id).ToListAsync(ct);
         var blocks = plans.Count == 0 ? null : detail.Items.Where(i => i.IsSubscription).Join(plans, i => i.Id, p => p.QuoteItemId, (i, p) =>
             SubscriptionPdf.Block(i.Description, p.Terms, detail.ExecutionKind, MilestoneStages.NameOf(conditions.Stages ?? [], p.TriggerStageCode))).ToList();
-        return (quote, model with { Mark = mark, Notice = notice, Subscriptions = blocks });
+        // COM-10a CA 14: termos do orçamento (congelados no aprovado); sem termos, nada muda.
+        return (quote, model with { Mark = mark, Notice = notice, Subscriptions = blocks, Terms = await terms.QuoteBlocksAsync(quote, ct) });
     }
 
     // EXE-01b CA 15: no serviço, "aceite do cliente" e "conclusão da execução (antes: fabricação concluída)".
-    private static string When(QuoteMilestoneView m, ExecutionKind kind) => m.Trigger == MilestoneTrigger.Date
+    internal static string When(QuoteMilestoneView m, ExecutionKind kind) => m.Trigger == MilestoneTrigger.Date
         ? $"em {m.DueDate:dd/MM/yyyy}"
         : $"{(m.DaysAfterEvent is > 0 ? $"{m.DaysAfterEvent} dias após " : "na ")}{(kind == ExecutionKind.Service ? MilestoneEventLabels.Lower(m.TriggerEvent, kind, m.TriggerStageCode, m.TriggerStageName) : m.TriggerEvent switch
         {

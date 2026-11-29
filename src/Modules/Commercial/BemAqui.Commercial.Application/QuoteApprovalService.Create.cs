@@ -26,8 +26,12 @@ public sealed partial class QuoteApprovalService
         // EXE-03a CA 2: no projeto de serviço, as etapas do modelo sugerido (item → segmento → padrão do tenant) são copiadas e congeladas no snapshot.
         var stagePlan = kind == ExecutionKind.Service ? await stages.ForApprovalAsync(items.Select(i => (i.ItemId, i.Quantity)).ToList(), quote.StageTemplateId, ct) : null;
 
+        // COM-10a CA 15: os termos e as cláusulas são montados com os dados de agora e congelados (sem texto, nada muda).
+        var contractTerms = await terms.FreezeAsync(quote, ct);
         var contract = new Contract
         {
+            Terms = contractTerms, TermsTemplateId = contractTerms is null ? null : quote.ContractTermsTemplateId,
+            TermsTemplateRevision = contractTerms is null ? null : quote.ContractTermsTemplateRevision,
             Number = await numbers.NextAsync(ContractDocType, ct), QuoteId = quote.Id, PartyId = quote.PartyId, SignedAt = input.SignedAt, TotalValue = quote.TotalPrice,
             RevenueAccountId = input.RevenueAccountId, Snapshot = ContractSnapshots.Serialize(quote, partyName, items, costs, milestones, input.IsOnboarding, onboarding, kind,
                 stagePlan is { } frozen ? ProjectStageService.Snapshot(frozen.Stages) : null, await SnapshotPlansAsync(quote.Id, ct)), CreatedAt = now, CreatedBy = currentUser.UserId,

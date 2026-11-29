@@ -39,6 +39,15 @@ public sealed class Contract : Entity, IAuditable, IConcurrencyVersioned
     /// <summary>Contrato que já estava em andamento antes do sistema (COM-04c).</summary>
     public bool IsOnboarding { get; init; }
 
+    /// <summary>Cláusulas montadas e congeladas na aprovação (JSON dos blocos, COM-10a CA 15); nulo = sem cláusulas. Muda só por aditivo.</summary>
+    [AuditOnCreateOnly]
+    public string? Terms { get; init; }
+
+    /// <summary>Modelo e revisão de origem das cláusulas (rastro; o texto não depende mais do modelo).</summary>
+    public Guid? TermsTemplateId { get; init; }
+
+    public int? TermsTemplateRevision { get; init; }
+
     /// <summary>Motivo do cancelamento (COM-04b CA 12), até 500 caracteres; não vai no evento.</summary>
     public string? CancelReason { get; set; }
 

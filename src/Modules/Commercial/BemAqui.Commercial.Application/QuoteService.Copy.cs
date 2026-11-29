@@ -41,6 +41,9 @@ public sealed partial class QuoteService
             ValidUntil = BusinessTime.Today(clock).AddDays(await commercialParameters.ValidityDaysAsync(cancellationToken)), CopiedFromQuoteId = source.Id,
             // EXE-05b CA 1: a cópia leva o modelo de etapas escolhido e a revisão (a aprovação confere de novo).
             StageTemplateId = source.StageTemplateId, StageTemplateRevision = source.StageTemplateRevision,
+            // COM-10a CA 13: os termos e as cláusulas vão junto (cópia do texto, com o modelo de origem).
+            TermsTemplateId = source.TermsTemplateId, TermsTemplateRevision = source.TermsTemplateRevision, TermsText = source.TermsText,
+            ContractTermsTemplateId = source.ContractTermsTemplateId, ContractTermsTemplateRevision = source.ContractTermsTemplateRevision, ContractTermsText = source.ContractTermsText,
             CreatedAt = clock.GetUtcNow(), CreatedBy = currentUser.UserId,
         };
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);

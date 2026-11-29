@@ -9,6 +9,7 @@ import type { ContractSnapshot } from './contractSnapshot';
 import type { ContractStatus } from './contractStatus';
 import type { ExecutionKind } from './executionKind';
 import type { ProjectStatus } from './projectStatus';
+import type { TermsBlock } from './termsBlock';
 
 export interface ContractDetail {
   id: string;
@@ -49,4 +50,6 @@ export interface ContractDetail {
   currentValue?: number | null;
   executionKind?: ExecutionKind;
   subscriptions?: number;
+  /** @nullable */
+  terms?: TermsBlock[] | null;
 }

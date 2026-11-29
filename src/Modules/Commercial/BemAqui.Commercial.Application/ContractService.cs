@@ -87,7 +87,9 @@ public sealed partial class ContractService(
             contract.TotalValue + await db.ContractAmendments.Where(a => a.ContractId == id && a.Status == AmendmentStatus.Approved).SumAsync(a => a.ValueDelta, cancellationToken),
             // EXE-01b CA 15: vale o tipo do projeto (EXE-01a CA 4); sem projeto, o do snapshot.
             project?.ExecutionKind ?? (ContractSnapshots.Read(contract.Snapshot, false).ExecutionKind == nameof(ExecutionKind.Service) ? ExecutionKind.Service : ExecutionKind.Fabrication),
-            subscriptions);
+            subscriptions,
+            // COM-10a CA 16: as cláusulas congeladas na aprovação; nulo sem cláusulas.
+            BemAqui.BuildingBlocks.Terms.TermsMarkup.Deserialize(contract.Terms) is { Count: > 0 } terms ? terms : null);
     }
 
     /// <summary>Contrato do orçamento aprovado, para o link do 409 "já foi aprovado" e do orçamento (CA 9).</summary>

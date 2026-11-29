@@ -128,6 +128,25 @@ public sealed class Quote : Entity, IAuditable, IConcurrencyVersioned, ISoftDele
     /// <summary>Revisão do modelo no momento da escolha (EXE-05b CA 4): a aprovação confere se as letras dos marcos ainda existem.</summary>
     public int? StageTemplateRevision { get; set; }
 
+    /// <summary>Modelo de termos do orçamento escolhido (COM-10a); nulo = texto sem modelo ou nenhum texto. O texto é a cópia do documento.</summary>
+    public Guid? TermsTemplateId { get; set; }
+
+    public int? TermsTemplateRevision { get; set; }
+
+    /// <summary>Termos do orçamento na marcação do <c>TermsMarkup</c> (com os campos); vão no PDF do orçamento. Nulo = sem termos (como antes).</summary>
+    public string? TermsText { get; set; }
+
+    /// <summary>Modelo das cláusulas do contrato (COM-10a CA 12): o contrato nasce na aprovação, então as cláusulas são ajustadas aqui.</summary>
+    public Guid? ContractTermsTemplateId { get; set; }
+
+    public int? ContractTermsTemplateRevision { get; set; }
+
+    public string? ContractTermsText { get; set; }
+
+    /// <summary>Termos do orçamento montados e congelados na aprovação (JSON dos blocos, COM-10a CA 15); o PDF do aprovado usa este.</summary>
+    [AuditOnCreateOnly]
+    public string? TermsFrozen { get; set; }
+
     public DateTimeOffset CreatedAt { get; init; }
 
     public Guid? CreatedBy { get; init; }
