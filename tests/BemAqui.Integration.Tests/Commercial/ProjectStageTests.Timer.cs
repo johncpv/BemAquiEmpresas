@@ -21,7 +21,7 @@ public partial class ProjectStageTests
 {
     private const string MyTimer = "/api/v1/me/timer";
 
-    private Task ShiftTimerAsync(Guid employeeId, TimeSpan back) => WithDbAsync(db =>
+    private Task<int> ShiftTimerAsync(Guid employeeId, TimeSpan back) => WithDbAsync(db =>
         db.Database.ExecuteSqlAsync($"UPDATE commercial.project_timers SET started_at = started_at - {back} WHERE employee_id = {employeeId}"));
 
     private async Task<int> HandleAsync(Func<ProjectTimeConsumers, Task> handle)
