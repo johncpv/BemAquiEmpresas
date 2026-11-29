@@ -36,5 +36,6 @@ export interface SubscriptionInvoiceRow {
   exhausted: boolean;
   /** @nullable */
   noticeSentAt: string | null;
+  manualBilling: boolean;
   version: number;
 }

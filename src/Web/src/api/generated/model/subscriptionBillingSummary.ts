@@ -8,5 +8,6 @@
 export interface SubscriptionBillingSummary {
   pending: number;
   exhausted: number;
+  awaitingManual: number;
   hasInvoices: boolean;
 }

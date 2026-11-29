@@ -123449,6 +123449,7 @@
         "required": [
           "pending",
           "exhausted",
+          "awaitingManual",
           "hasInvoices"
         ],
         "type": "object",
@@ -123458,6 +123459,10 @@
             "format": "int32"
           },
           "exhausted": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "awaitingManual": {
             "type": "integer",
             "format": "int32"
           },
@@ -123521,6 +123526,7 @@
           "attempts",
           "exhausted",
           "noticeSentAt",
+          "manualBilling",
           "version"
         ],
         "type": "object",
@@ -123619,6 +123625,9 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "manualBilling": {
+            "type": "boolean"
           },
           "version": {
             "type": "integer",
