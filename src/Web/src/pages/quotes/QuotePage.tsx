@@ -22,6 +22,7 @@ import { CopyQuoteDialog } from './CopyQuoteDialog'
 import { ItemsTab } from './ItemsTab'
 import { LoseDialog } from './LoseDialog'
 import { QuoteHeaderTab } from './QuoteHeaderTab'
+import { QuoteTermsTab } from './QuoteTermsTab'
 import { QUOTE_STATUS } from './quotes'
 import { QuoteTotals } from './QuoteTotals'
 import { RefreshCostsDialog } from './RefreshCostsDialog'
@@ -139,6 +140,8 @@ export function QuotePage() {
         { id: 'dados', label: 'Dados', content: <QuoteHeaderTab key={quote.version} quote={quote} editable={editable} refresh={refresh} proposedDays={proposal} onSaved={proposalSaved} /> },
         { id: 'itens', label: 'Itens', content: <ItemsTab quote={quote} costs={costs.data} editable={editable} refresh={refresh} /> },
         { id: 'condicoes', label: 'Condições', content: <ConditionsTab quote={quote} editable={editable} refresh={refresh} /> },
+        // COM-10a: termos do orçamento e cláusulas do contrato (editáveis no rascunho, congelados na aprovação).
+        { id: 'termos', label: 'Termos', content: <QuoteTermsTab quoteId={id} onSaved={refresh} /> },
         { id: 'documentos', label: 'Documentos', content: <DocumentsTab quote={quote} refresh={refresh} /> },
         { id: 'revisoes', label: 'Revisões', content: <RevisionsTab quoteId={id} /> },
         { id: 'historico', label: 'Histórico de alterações', content: <RecordHistory entity="Quote" id={id} /> },

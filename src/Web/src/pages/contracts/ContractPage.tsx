@@ -19,6 +19,7 @@ import { ContractItems } from './ContractItems'
 import { ContractSubscriptionsTab } from './ContractSubscriptionsTab'
 import { useCanMigrateSubscription } from './use-can-migrate'
 import { CONTRACT_DICAS, CONTRACT_STATUS, receivablesState } from './contracts'
+import { ContractTermsTab } from './ContractTermsTab'
 
 /** Contrato (COM-04a CA 11, 16): resumo, itens e marcos do snapshot, contrato assinado e histórico. Só leitura. */
 export function ContractPage() {
@@ -76,6 +77,8 @@ export function ContractPage() {
         // "Transformar em assinatura" (perfil Serviços ou Assinaturas já em uso); na fábrica sem assinatura, nada muda.
         ...(c.subscriptions || (canMigrate && c.status === 'Active')
           ? [{ id: 'assinatura', label: 'Assinatura', content: <ContractSubscriptionsTab contractId={id} active={c.status === 'Active'} /> }] : []),
+        // COM-10a CA 16: a aba só existe no contrato com cláusulas (congeladas na aprovação).
+        ...(c.terms?.length ? [{ id: 'termos', label: 'Termos', content: <ContractTermsTab blocks={c.terms} /> }] : []),
         { id: 'aditivos', label: 'Aditivos', content: <AmendmentsTab contractId={id} active={c.status === 'Active'} /> },
         { id: 'documentos', label: 'Documentos', content: <ContractDocuments contractId={id} /> },
         { id: 'historico', label: 'Histórico de alterações', content: <RecordHistory entity="Contract" id={id} /> },

@@ -6,7 +6,7 @@ import {
   List, ListTree, Lock, type LucideIcon, MapPin, MessagesSquare, MonitorPlay, MonitorSmartphone, Network, OctagonAlert,
   PackageCheck, PackageMinus, PackageSearch, PackageX, Percent, Plug, Receipt, Repeat, Rocket, Route, Ruler, Scale, ScanSearch, Settings, Settings2, ShieldCheck,
   ShieldPlus, ShoppingCart, SlidersHorizontal, Sparkles, Store, SquareKanban, SquarePen, Table, Tag, Tags, Tally5, Target, Timer, TreePalm, Truck,
-  UserCog, Users, UsersRound, Wallet, Warehouse, Wrench,
+  ScrollText, UserCog, Users, UsersRound, Wallet, Warehouse, Wrench,
 } from 'lucide-react'
 
 /** As áreas do dock, na ordem do CLAUDE.md (ADR 0005 D8) e do ModuleAreas (a "Loja" entrou com a PERF-03). */
@@ -158,7 +158,7 @@ export const MODULE_UI: Readonly<Record<string, ModuleUi>> = {
   // REC-01a (ADR 0056): Assinaturas fora do menu (o painel é da REC-01f); as telas ficam no orçamento e no contrato.
   subscriptions: { slug: 'assinaturas', icon: Repeat, href: '/app/contratos', menu: false },
   identity: { slug: 'acessos', icon: ShieldCheck, tabs: [{ slug: 'usuarios', label: 'Usuários', icon: UserCog }, { slug: 'grupos', label: 'Grupos', icon: UsersRound }] },
-  settings: { slug: 'configuracoes', icon: Settings, tabs: [{ slug: 'empresa', label: 'Empresa', icon: Building }, { slug: 'numeracao', label: 'Numeração', icon: Hash }, { slug: 'parametros', label: 'Parâmetros', icon: SlidersHorizontal }, { slug: 'seguranca', label: 'Segurança', icon: Lock }, { slug: 'ia', label: 'Inteligência artificial', icon: Sparkles }, { slug: 'importacao', label: 'Importação do Dolibarr', icon: Import }, { slug: 'integracoes', label: 'Integrações', icon: Plug, requiresAny: ['finance.view', 'fiscal.view'] }, { slug: 'cobranca', label: 'Cobrança', icon: Coins, requiresAny: ['finance.view', 'settings.view'] }, { slug: 'fiscal', label: 'Fiscal', icon: Receipt, requiresAny: ['fiscal.view', 'settings.view'] }, { slug: 'privacidade', label: 'Privacidade (LGPD)', icon: EyeOff, ownerOnly: true }] },
+  settings: { slug: 'configuracoes', icon: Settings, tabs: [{ slug: 'empresa', label: 'Empresa', icon: Building }, { slug: 'numeracao', label: 'Numeração', icon: Hash }, { slug: 'parametros', label: 'Parâmetros', icon: SlidersHorizontal }, { slug: 'seguranca', label: 'Segurança', icon: Lock }, { slug: 'ia', label: 'Inteligência artificial', icon: Sparkles }, { slug: 'importacao', label: 'Importação do Dolibarr', icon: Import }, { slug: 'integracoes', label: 'Integrações', icon: Plug, requiresAny: ['finance.view', 'fiscal.view'] }, { slug: 'termos', label: 'Termos e condições', icon: ScrollText }, { slug: 'cobranca', label: 'Cobrança', icon: Coins, requiresAny: ['finance.view', 'settings.view'] }, { slug: 'fiscal', label: 'Fiscal', icon: Receipt, requiresAny: ['fiscal.view', 'settings.view'] }, { slug: 'privacidade', label: 'Privacidade (LGPD)', icon: EyeOff, ownerOnly: true }] },
 }
 
 /** Mesmo formato de MyModule em GET /api/v1/me/permissions (FND-06c/06d). */
