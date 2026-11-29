@@ -37,6 +37,12 @@ public partial class FiscalTests
     private const string RecipientCanary = "CLIENTE CANARIO NOTA LTDA";
     private const string RecipientMailCanary = "canario.nota@cliente.com.br";
 
+    /// <summary>
+    /// NCM único por venda: o rascunho herda a alíquota do IPI da última nota com o mesmo NCM e o tenant é da classe. Com o NCM sorteado, uma
+    /// colisão com a nota de outro teste preenchia o IPI e o rascunho nascia sem o <c>calculationError</c> esperado.
+    /// </summary>
+    private static int _ncmSequence = 2000;
+
     private sealed record Sale(Guid Shipment, Guid Project, Guid Party, Guid Item, Guid ShipmentLine);
 
     /// <summary>Configuração, regras do seed ativas, certificado válido e integração testada, no tenant A.</summary>
@@ -78,7 +84,7 @@ public partial class FiscalTests
         db.Parties.Add(party);
         var unit = await db.Units.Where(u => u.Code == "UN").Select(u => u.Id).SingleAsync();
         var item = new BemAqui.Inventory.Domain.Item { Type = BemAqui.Inventory.Contracts.ItemType.Finished, Code = "ELEV-" + Guid.NewGuid().ToString("N")[..6], Name = "Elevador de carga 2 paradas",
-            UnitId = unit, Ncm = "8428" + Random.Shared.Next(1000, 9999).ToString(System.Globalization.CultureInfo.InvariantCulture), IsActive = true, CreatedAt = now };
+            UnitId = unit, Ncm = "8428" + Interlocked.Increment(ref _ncmSequence).ToString(System.Globalization.CultureInfo.InvariantCulture), IsActive = true, CreatedAt = now };
         db.Items.Add(item);
         var quote = new Quote { Number = "ORC-T-" + Guid.NewGuid().ToString("N")[..8], PartyId = party.Id, Status = QuoteStatus.Approved, TotalPrice = price + 10_000m, CreatedAt = now };
         var equipment = new QuoteItem { QuoteId = quote.Id, Sequence = 1, Kind = QuoteItemKind.Equipment, ItemId = item.Id, Description = "Elevador de carga", Quantity = 1, UnitPrice = price };
