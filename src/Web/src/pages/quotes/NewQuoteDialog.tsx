@@ -3,7 +3,7 @@ import { createQuote, listQuoteCustomers } from '@/api/generated/bemaqui'
 import { useIdempotencyKey } from '@/api/idempotency'
 import { type ComboOption, Combobox } from '@/components/form/combobox'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
-import { useQuickCreate } from '@/pages/quick-create/QuickCreate'
+import { useQuickCreate } from '@/pages/quick-create/use-quick-create'
 
 const searchCustomers = async (term: string): Promise<ComboOption[]> => (await listQuoteCustomers({ q: term })).map((c) => ({ id: c.id, label: c.name, hint: c.document ?? undefined }))
 

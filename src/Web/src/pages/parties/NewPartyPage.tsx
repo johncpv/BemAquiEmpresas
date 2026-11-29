@@ -1,5 +1,5 @@
 import { useNavigate, useSearch } from '@tanstack/react-router'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { Controller } from 'react-hook-form'
 import { checkPartyDocument, createParty, restoreParty } from '@/api/generated/bemaqui'
 import type { PartyRoleKind } from '@/api/generated/model'
@@ -8,7 +8,7 @@ import { ChipGroup, ToggleGroup } from '@/components/form/choice'
 import { Field, FormActions, FormError, FormGridItem, FormSection } from '@/components/form/form'
 import { applyServerErrors, inputClass, useZodForm } from '@/components/form/form-utils'
 import { CepInput, DocumentInput, PhoneInput } from '@/components/form/inputs'
-import { type EmbeddedForm, useEmbeddedForm } from '@/components/form/quick-create'
+import { type EmbeddedForm, useEmbeddedForm } from '@/components/form/use-embedded-form'
 import { UnsavedChangesGuard } from '@/components/form/UnsavedChangesGuard'
 import { FormLayout } from '@/components/layout/form-layout'
 import { notifySuccess } from '@/components/ui/messages'
@@ -20,7 +20,7 @@ import { STATES } from './labels'
 import { useRoleOptions } from './role-options'
 import { addRoles } from './party-actions'
 import { emptyOnly, useCepLookup, useCnpjLookup } from './lookups'
-import { emptyParty, newPartySchema, toCreateRequest } from './party-form'
+import { emptyParty, newPartySchema, type NewPartyValues, toCreateRequest } from './party-form'
 import { ReceitaPanel } from './ReceitaPanel'
 
 /** Terceiro que o formulário devolve: o criado, o existente escolhido ("Usar este cadastro"), o restaurado ou o que ganhou papel. */
@@ -75,7 +75,6 @@ export function NewPartyForm({ role, suggestedName = '', onDone, embedded }: New
   const [existing, setExisting] = useState<ExistingParty | null>(null)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
-  const created = useRef(false)
   const errors = form.formState.errors
   const kind = form.watch('kind')
   const document = form.watch('document')
@@ -107,21 +106,27 @@ export function NewPartyForm({ role, suggestedName = '', onDone, embedded }: New
     if (!check.exists && cnpj.state.status === 'idle') consult()
   }
 
-  const submit = form.handleSubmit(async (values) => {
+  const create = async (values: NewPartyValues) => {
     try {
       const party = await createParty(toCreateRequest(values))
       setSaved(true)
-      created.current = true
       notifySuccess('Terceiro salvo')
       await onDone({ id: party.id, name: party.legalName, document: party.document, created: true })
+      return true
     } catch (e) {
       if (e instanceof ApiError && (e.code === 'party_exists' || e.code === 'party_deleted')) {
         setExisting({ id: String(e.data.existingId), name: String(e.data.existingName ?? ''), deleted: e.code === 'party_deleted', roles: [] })
       } else applyServerErrors(form, e)
+      return false
     }
-  })
+  }
+  const submit = form.handleSubmit(async (values) => { await create(values) })
   // O "Salvar" da guarda do painel: true só quando gravou (com erro, o painel fica aberto com as mensagens).
-  const save = async () => { created.current = false; await submit(); return created.current }
+  const save = async () => {
+    let ok = false
+    await form.handleSubmit(async (values) => { ok = await create(values) })()
+    return ok
+  }
   useEmbeddedForm(embedded, form.formState.isDirty && !saved, save)
 
   const act = async (run: () => Promise<{ id: string }>, done: string, name: string) => {

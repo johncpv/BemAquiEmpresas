@@ -10,7 +10,8 @@ import { Field } from '@/components/form/form'
 import type { NavModule } from '@/navigation/modules'
 import { NavigationContext, type NavigationValue } from '@/navigation/navigation-context'
 import { renderWithRouter } from '@/test-utils'
-import { QuickCreate, useQuickCreate } from './QuickCreate'
+import { QuickCreate } from './QuickCreate'
+import { useQuickCreate } from './use-quick-create'
 
 vi.mock('@/api/generated/bemaqui', async (original) => ({
   ...(await original<typeof import('@/api/generated/bemaqui')>()),

@@ -16,7 +16,7 @@ import { InlineError } from '@/components/ui/states'
 import { Tag } from '@/components/ui/tag'
 import { Dica } from '@/help/Dica'
 import { formatQuantity } from '@/pages/inventory/stock/stock'
-import { useQuickCreate } from '@/pages/quick-create/QuickCreate'
+import { useQuickCreate } from '@/pages/quick-create/use-quick-create'
 import { todayIso } from '../purchasing'
 import { lineTotal, ORDER_DICAS, orderTotals } from './purchase-orders'
 
