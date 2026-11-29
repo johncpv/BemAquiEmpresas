@@ -95,6 +95,7 @@ Fases 4 a 8 (decisões do PO de 21/10/2026, revisão pré-Fases 4 a 8 e ADRs 002
 - As condições de pagamento pertencem ao Finance (`finance.payment_terms`, ADR 0016)
 - **party_contacts**, Fase 8: + whatsapp_opt_in_phone, whatsapp_opt_in_at, whatsapp_opt_in_text_version, whatsapp_opt_in_ip, whatsapp_opt_in_user_agent, whatsapp_opt_out_at, whatsapp_opt_out_reason (WPP-01; trocar o número derruba o opt-in pelo `PartyContactChanged`, POR-01a)
 - **parties**, Fase 6: anonymized_at e anonymization_request (LGPD-01b: terceiro anonimizado fica inativo e só leitura, 409 `party_anonymized`)
+- **parties**, CAD-07: logo_attachment_id (uuid null; logo atual = anexo `PartyLogo` em `shared.attachments`, imutável; trocar cria outro, remover zera; auditado). Os documentos guardam o id congelado na aprovação: `commercial.quotes.party_logo_id`, `commercial.contracts.party_logo_id`, `commercial.contract_amendments.party_logo_id` e `purchasing.purchase_orders.party_logo_id` (null = sem logo ou aprovado antes da CAD-07).
 
 ## hr
 - **job_positions** (CAD-04a): name, cbo, salary_min, salary_max, reference_salary (padrão na média da faixa), monthly_hours (semanais × 5, editável), hourly_cost (numeric(18,6), calculado/ajustável), hourly_cost_manual, default_work_center_id (padrão, só o id de `production.work_centers`), work_schedule_id, is_active; nome único entre os não excluídos; soft delete. Faixa e salário de referência são `[PersonalData]` e só saem em `/sensitive`
