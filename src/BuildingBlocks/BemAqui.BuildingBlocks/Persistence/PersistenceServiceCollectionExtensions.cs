@@ -45,6 +45,7 @@ public static class PersistenceServiceCollectionExtensions
         services.TryAddSingleton<IVirusScanner, ClamAvScanner>();
         services.TryAddScoped<AttachmentService>();
         services.TryAddScoped<NotificationService>();
+        services.TryAddScoped<BemAqui.BuildingBlocks.Terms.TermsTemplateService>(); // COM-10a
         services.TryAddScoped<INotificationService>(sp => sp.GetRequiredService<NotificationService>());
         return services;
     }

@@ -208,6 +208,7 @@ builder.Services.AddDeviceAuthentication();
     api.MapWebhookSettingsEndpoints();
     api.MapOutboundWebhookEndpoints();
     api.MapWhatsAppEndpoints();
+    BemAqui.BuildingBlocks.Terms.TermsTemplateEndpoints.MapTermsTemplateEndpoints(api); // COM-10a
     api.MapModuleEndpoints();
     foreach (var module in ModuleRegistry.All)
     {
