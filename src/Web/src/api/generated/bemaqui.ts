@@ -500,6 +500,7 @@ import type {
   IntegrationIdentityVerifyInput,
   IntegrationInvoice,
   IntegrationListProductsParams,
+  IntegrationListWhatsAppMessagesParams,
   IntegrationOrder,
   IntegrationOrderCancelInput,
   IntegrationOrderChargeInput,
@@ -511,6 +512,11 @@ import type {
   IntegrationProjectStatus,
   IntegrationSearchCustomersParams,
   IntegrationWebhookSubscriptionView,
+  IntegrationWhatsAppMessage,
+  IntegrationWhatsAppOptOutInput,
+  IntegrationWhatsAppOptOutResult,
+  IntegrationWhatsAppStatusInput,
+  IntegrationWhatsAppStatusResult,
   InvalidateNumbersRequest,
   InvalidationResultView,
   InventoryCountDetail,
@@ -796,6 +802,7 @@ import type {
   PagedListOfGoodsReceiptSummary,
   PagedListOfImportPendingItem,
   PagedListOfImportRunRow,
+  PagedListOfIntegrationWhatsAppMessageRef,
   PagedListOfInventoryCountSummary,
   PagedListOfItemListItem,
   PagedListOfItemSerialRow,
@@ -1398,6 +1405,8 @@ import type {
   WebhookEventContent,
   WebhookEventList,
   WebhookRotation,
+  WhatsAppSettingsInput,
+  WhatsAppSettingsView,
   WorkCenterChoice,
   WorkCenterDetail,
   WorkCenterDowntimeView,
@@ -3775,6 +3784,545 @@ export function useGetIntegrationWebhookSubscription<TData = Awaited<ReturnType<
 
 
 
+
+export const getIntegrationGetWhatsAppMessageUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/integration/whatsapp-messages/${id}`
+}
+
+export const integrationGetWhatsAppMessage = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<IntegrationWhatsAppMessage> => {
+
+  return apiFetch<IntegrationWhatsAppMessage>(getIntegrationGetWhatsAppMessageUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getIntegrationGetWhatsAppMessageQueryKey = (id: string,) => {
+    return [
+    `/api/v1/integration/whatsapp-messages/${id}`
+    ] as const;
+    }
+
+
+export const getIntegrationGetWhatsAppMessageQueryOptions = <TData = Awaited<ReturnType<typeof integrationGetWhatsAppMessage>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetWhatsAppMessage>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getIntegrationGetWhatsAppMessageQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof integrationGetWhatsAppMessage>>> = ({ signal }) => integrationGetWhatsAppMessage(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof integrationGetWhatsAppMessage>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type IntegrationGetWhatsAppMessageQueryResult = NonNullable<Awaited<ReturnType<typeof integrationGetWhatsAppMessage>>>
+export type IntegrationGetWhatsAppMessageQueryError = unknown
+
+
+export function useIntegrationGetWhatsAppMessage<TData = Awaited<ReturnType<typeof integrationGetWhatsAppMessage>>, TError = unknown>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetWhatsAppMessage>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof integrationGetWhatsAppMessage>>,
+          TError,
+          Awaited<ReturnType<typeof integrationGetWhatsAppMessage>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useIntegrationGetWhatsAppMessage<TData = Awaited<ReturnType<typeof integrationGetWhatsAppMessage>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetWhatsAppMessage>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof integrationGetWhatsAppMessage>>,
+          TError,
+          Awaited<ReturnType<typeof integrationGetWhatsAppMessage>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useIntegrationGetWhatsAppMessage<TData = Awaited<ReturnType<typeof integrationGetWhatsAppMessage>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetWhatsAppMessage>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useIntegrationGetWhatsAppMessage<TData = Awaited<ReturnType<typeof integrationGetWhatsAppMessage>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetWhatsAppMessage>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getIntegrationGetWhatsAppMessageQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getIntegrationListWhatsAppMessagesUrl = (params?: IntegrationListWhatsAppMessagesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/integration/whatsapp-messages?${stringifiedParams}` : `/api/v1/integration/whatsapp-messages`
+}
+
+export const integrationListWhatsAppMessages = async (params?: IntegrationListWhatsAppMessagesParams, options?: Parameters<typeof apiFetch>[1]): Promise<PagedListOfIntegrationWhatsAppMessageRef> => {
+
+  return apiFetch<PagedListOfIntegrationWhatsAppMessageRef>(getIntegrationListWhatsAppMessagesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getIntegrationListWhatsAppMessagesQueryKey = (params?: IntegrationListWhatsAppMessagesParams,) => {
+    return [
+    `/api/v1/integration/whatsapp-messages`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getIntegrationListWhatsAppMessagesQueryOptions = <TData = Awaited<ReturnType<typeof integrationListWhatsAppMessages>>, TError = unknown>(params?: IntegrationListWhatsAppMessagesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationListWhatsAppMessages>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getIntegrationListWhatsAppMessagesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof integrationListWhatsAppMessages>>> = ({ signal }) => integrationListWhatsAppMessages(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof integrationListWhatsAppMessages>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type IntegrationListWhatsAppMessagesQueryResult = NonNullable<Awaited<ReturnType<typeof integrationListWhatsAppMessages>>>
+export type IntegrationListWhatsAppMessagesQueryError = unknown
+
+
+export function useIntegrationListWhatsAppMessages<TData = Awaited<ReturnType<typeof integrationListWhatsAppMessages>>, TError = unknown>(
+ params: undefined |  IntegrationListWhatsAppMessagesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationListWhatsAppMessages>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof integrationListWhatsAppMessages>>,
+          TError,
+          Awaited<ReturnType<typeof integrationListWhatsAppMessages>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useIntegrationListWhatsAppMessages<TData = Awaited<ReturnType<typeof integrationListWhatsAppMessages>>, TError = unknown>(
+ params?: IntegrationListWhatsAppMessagesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationListWhatsAppMessages>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof integrationListWhatsAppMessages>>,
+          TError,
+          Awaited<ReturnType<typeof integrationListWhatsAppMessages>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useIntegrationListWhatsAppMessages<TData = Awaited<ReturnType<typeof integrationListWhatsAppMessages>>, TError = unknown>(
+ params?: IntegrationListWhatsAppMessagesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationListWhatsAppMessages>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useIntegrationListWhatsAppMessages<TData = Awaited<ReturnType<typeof integrationListWhatsAppMessages>>, TError = unknown>(
+ params?: IntegrationListWhatsAppMessagesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationListWhatsAppMessages>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getIntegrationListWhatsAppMessagesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getIntegrationUpdateWhatsAppMessageStatusUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/integration/whatsapp-messages/${id}/status`
+}
+
+export const integrationUpdateWhatsAppMessageStatus = async (id: string,
+    integrationWhatsAppStatusInput: IntegrationWhatsAppStatusInput, options?: Parameters<typeof apiFetch>[1]): Promise<IntegrationWhatsAppStatusResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<IntegrationWhatsAppStatusResult>(getIntegrationUpdateWhatsAppMessageStatusUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(integrationWhatsAppStatusInput)
+  }
+);}
+
+
+
+
+
+export const getIntegrationUpdateWhatsAppMessageStatusMutationKey = () => ['integrationUpdateWhatsAppMessageStatus'] as const;
+
+export const getIntegrationUpdateWhatsAppMessageStatusMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof integrationUpdateWhatsAppMessageStatus>>, TError,IntegrationUpdateWhatsAppMessageStatusMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof integrationUpdateWhatsAppMessageStatus>>, TError,IntegrationUpdateWhatsAppMessageStatusMutationVariables, TContext> => {
+
+const mutationKey = getIntegrationUpdateWhatsAppMessageStatusMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof integrationUpdateWhatsAppMessageStatus>>, IntegrationUpdateWhatsAppMessageStatusMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  integrationUpdateWhatsAppMessageStatus(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type IntegrationUpdateWhatsAppMessageStatusMutationResult = NonNullable<Awaited<ReturnType<typeof integrationUpdateWhatsAppMessageStatus>>>
+    export type IntegrationUpdateWhatsAppMessageStatusMutationBody = IntegrationWhatsAppStatusInput
+    export type IntegrationUpdateWhatsAppMessageStatusMutationError = unknown
+    export type IntegrationUpdateWhatsAppMessageStatusMutationVariables = {id: string;data: IntegrationWhatsAppStatusInput}
+
+    export const useIntegrationUpdateWhatsAppMessageStatus = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof integrationUpdateWhatsAppMessageStatus>>, TError,IntegrationUpdateWhatsAppMessageStatusMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof integrationUpdateWhatsAppMessageStatus>>,
+        TError,
+        IntegrationUpdateWhatsAppMessageStatusMutationVariables,
+        TContext
+      > => {
+      return useMutation(getIntegrationUpdateWhatsAppMessageStatusMutationOptions(options), queryClient);
+    }
+
+export const getIntegrationReportWhatsAppOptOutUrl = () => {
+
+
+
+
+  return `/api/v1/integration/whatsapp-opt-outs`
+}
+
+export const integrationReportWhatsAppOptOut = async (integrationWhatsAppOptOutInput: IntegrationWhatsAppOptOutInput, options?: Parameters<typeof apiFetch>[1]): Promise<IntegrationWhatsAppOptOutResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<IntegrationWhatsAppOptOutResult>(getIntegrationReportWhatsAppOptOutUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(integrationWhatsAppOptOutInput)
+  }
+);}
+
+
+
+
+
+export const getIntegrationReportWhatsAppOptOutMutationKey = () => ['integrationReportWhatsAppOptOut'] as const;
+
+export const getIntegrationReportWhatsAppOptOutMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof integrationReportWhatsAppOptOut>>, TError,IntegrationReportWhatsAppOptOutMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof integrationReportWhatsAppOptOut>>, TError,IntegrationReportWhatsAppOptOutMutationVariables, TContext> => {
+
+const mutationKey = getIntegrationReportWhatsAppOptOutMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof integrationReportWhatsAppOptOut>>, IntegrationReportWhatsAppOptOutMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  integrationReportWhatsAppOptOut(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type IntegrationReportWhatsAppOptOutMutationResult = NonNullable<Awaited<ReturnType<typeof integrationReportWhatsAppOptOut>>>
+    export type IntegrationReportWhatsAppOptOutMutationBody = IntegrationWhatsAppOptOutInput
+    export type IntegrationReportWhatsAppOptOutMutationError = unknown
+    export type IntegrationReportWhatsAppOptOutMutationVariables = {data: IntegrationWhatsAppOptOutInput}
+
+    export const useIntegrationReportWhatsAppOptOut = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof integrationReportWhatsAppOptOut>>, TError,IntegrationReportWhatsAppOptOutMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof integrationReportWhatsAppOptOut>>,
+        TError,
+        IntegrationReportWhatsAppOptOutMutationVariables,
+        TContext
+      > => {
+      return useMutation(getIntegrationReportWhatsAppOptOutMutationOptions(options), queryClient);
+    }
+
+export const getGetWhatsAppSettingsUrl = () => {
+
+
+
+
+  return `/api/v1/whatsapp-settings`
+}
+
+export const getWhatsAppSettings = async ( options?: Parameters<typeof apiFetch>[1]): Promise<WhatsAppSettingsView> => {
+
+  return apiFetch<WhatsAppSettingsView>(getGetWhatsAppSettingsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetWhatsAppSettingsQueryKey = () => {
+    return [
+    `/api/v1/whatsapp-settings`
+    ] as const;
+    }
+
+
+export const getGetWhatsAppSettingsQueryOptions = <TData = Awaited<ReturnType<typeof getWhatsAppSettings>>, TError = unknown>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWhatsAppSettings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetWhatsAppSettingsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getWhatsAppSettings>>> = ({ signal }) => getWhatsAppSettings({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getWhatsAppSettings>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetWhatsAppSettingsQueryResult = NonNullable<Awaited<ReturnType<typeof getWhatsAppSettings>>>
+export type GetWhatsAppSettingsQueryError = unknown
+
+
+export function useGetWhatsAppSettings<TData = Awaited<ReturnType<typeof getWhatsAppSettings>>, TError = unknown>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWhatsAppSettings>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getWhatsAppSettings>>,
+          TError,
+          Awaited<ReturnType<typeof getWhatsAppSettings>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetWhatsAppSettings<TData = Awaited<ReturnType<typeof getWhatsAppSettings>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWhatsAppSettings>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getWhatsAppSettings>>,
+          TError,
+          Awaited<ReturnType<typeof getWhatsAppSettings>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetWhatsAppSettings<TData = Awaited<ReturnType<typeof getWhatsAppSettings>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWhatsAppSettings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetWhatsAppSettings<TData = Awaited<ReturnType<typeof getWhatsAppSettings>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getWhatsAppSettings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetWhatsAppSettingsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateWhatsAppSettingsUrl = () => {
+
+
+
+
+  return `/api/v1/whatsapp-settings`
+}
+
+export const updateWhatsAppSettings = async (whatsAppSettingsInput: WhatsAppSettingsInput, options?: Parameters<typeof apiFetch>[1]): Promise<WhatsAppSettingsView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<WhatsAppSettingsView>(getUpdateWhatsAppSettingsUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(whatsAppSettingsInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateWhatsAppSettingsMutationKey = () => ['updateWhatsAppSettings'] as const;
+
+export const getUpdateWhatsAppSettingsMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateWhatsAppSettings>>, TError,UpdateWhatsAppSettingsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateWhatsAppSettings>>, TError,UpdateWhatsAppSettingsMutationVariables, TContext> => {
+
+const mutationKey = getUpdateWhatsAppSettingsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateWhatsAppSettings>>, UpdateWhatsAppSettingsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateWhatsAppSettings(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateWhatsAppSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof updateWhatsAppSettings>>>
+    export type UpdateWhatsAppSettingsMutationBody = WhatsAppSettingsInput
+    export type UpdateWhatsAppSettingsMutationError = unknown
+    export type UpdateWhatsAppSettingsMutationVariables = {data: WhatsAppSettingsInput}
+
+    export const useUpdateWhatsAppSettings = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateWhatsAppSettings>>, TError,UpdateWhatsAppSettingsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateWhatsAppSettings>>,
+        TError,
+        UpdateWhatsAppSettingsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateWhatsAppSettingsMutationOptions(options), queryClient);
+    }
 
 export const getPlatformLoginUrl = () => {
 
