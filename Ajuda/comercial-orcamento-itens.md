@@ -19,6 +19,7 @@ Listar o que o cliente vai comprar, com a quantidade e o preço, e montar o cust
 - O preço vem da **tabela de preços** do produto quando ela tem preço (marca **Da tabela**); senão, é o **Sugerido** pelo custo, pelo % e pelas despesas. Quem vê custo tem o sugerido ao lado do preço da tabela, com **Usar sugerido**.
 - Digite outro preço para fixar à mão. A marca **Digitado à mão** aparece, com **Voltar ao sugerido**. Salvar o item sem mudar o preço mantém a marca.
 - **Atualizar custos** traz o custo-hora atual dos cargos e, com a Precificação, o custo atual do material copiado da ficha, com o antes e o depois. Preço digitado à mão ou da tabela não muda; custo fixado na ficha também não.
+- Item marcado como plano (**Cobrança recorrente**) entra como **Assinatura**: quantidade 1, preço = mensalidade e o bloco **Condições da assinatura** logo abaixo. A mensalidade fica fora do total à vista/marcos. Veja a ajuda "Orçamento — plano de assinatura".
 
 ## Perguntas frequentes
 **Por que o item que procuro não aparece?** A busca mostra só itens ativos, até 20 por vez. Digite mais do código ou do nome. Item inativo não pode ser escolhido; a linha que já estava ligada a ele continua editável.

@@ -54,6 +54,12 @@ public sealed partial class ContractService
             project.Status = ProjectStatus.Cancelled;
         }
 
+        // REC-01a: a assinatura que não acabou é cancelada com o contrato (sem multa nem título; a cobrança é da REC-01b e a rescisão com multa, da REC-01e).
+        foreach (var subscription in await db.ContractSubscriptions.Where(s => s.ContractId == id).ToListAsync(cancellationToken))
+        {
+            subscription.CancelWithContract();
+        }
+
         events.Publish(new ContractCancelled(contract.Id, project?.Id ?? Guid.Empty));
         await db.SaveChangesAsync(cancellationToken);
         return await GetAsync(id, cancellationToken);

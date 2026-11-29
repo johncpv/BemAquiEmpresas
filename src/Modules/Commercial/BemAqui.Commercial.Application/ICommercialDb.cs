@@ -61,6 +61,10 @@ public interface ICommercialDb
 
     /// <summary>Horas lançadas nas etapas do projeto de serviço (EXE-04a).</summary>
     DbSet<ProjectTimeEntry> ProjectTimeEntries { get; }
+    /// <summary>Condições da assinatura no orçamento e assinaturas do contrato (REC-01a).</summary>
+    DbSet<QuoteSubscription> QuoteSubscriptions { get; }
+
+    DbSet<ContractSubscription> ContractSubscriptions { get; }
 
     DatabaseFacade Database { get; }
 

@@ -5,7 +5,7 @@
 | ID | REC-01a |
 | Título | Plano = item de Serviço marcado recorrente (`IItems`); condições da assinatura no item do orçamento (mensalidade, dia de vencimento, início por data ou evento, fidelidade, meses de carência, 1º mês cheio ou proporcional, índice de reajuste, multa de rescisão, aviso prévio); aprovação que gera contrato + assinatura (`Scheduled`/`Active`), sem projeto quando só há itens recorrentes; ativação por evento (entrega, aceite, etapa); PDF do orçamento e do contrato com plano e mensalidade; conclusão do contrato olhando a assinatura |
 | Tamanho | M |
-| Status | Draft (revisão combinada de 28/11/2026) |
+| Status | Done (28/11/2026) |
 | Requisitos | [Proposta](../produto/execucao-pos-contrato.md) §4.3 e §7.1 · [Custo e preço](../produto/produto-custo-preco.md) §8 (assinatura) · PRD COML-1, COML-6, PRJ-6 · COM-01a/b, COM-04a/b · PRC-00 · EXE-05a · R-SEC-5 · decisões do PO de 27/11/2026 (backlog, "Pós-go-live") |
 | Dependências | PRC-00 (busca de item, `IItems`), EXE-05a (`TriggerEvent.StageCompleted`, `IProjectMilestoneReached.StageCode`), COM-04a/b (contrato e snapshot), COM-01b (editor de condições) |
 | Bloqueia | REC-01b a REC-01f; EXE-07 (parte da assinatura) |
@@ -59,10 +59,10 @@ Como **vendedor de serviço**, quero **vender um plano mensal no orçamento e, a
 - **Front (Vitest):** bloco de condições, totais separados, estados vazio/erro.
 
 ## Tarefas
-- [ ] `items.is_recurring` + `IItems`; migration `SubscriptionsRec01a`; seed `subscriptions.*` no `ModuleCatalog`.
-- [ ] `SubscriptionTerms` (domínio, validações) e `QuoteSubscriptionService`; aprovação do orçamento (só recorrente, mista); consumidores de evento de início.
-- [ ] Condição de conclusão do contrato; PDFs (`QuotePdfModel`, `ContractPdfModel`); OpenAPI e Orval.
-- [ ] Front, ajuda, `03-modelo-dados`, `04-fluxos-estados` (máquina da assinatura); ADR da assinatura (número livre na hora de escrever).
+- [x] `items.is_recurring` + `IItems`; migration `SubscriptionsRec01a`; seed `subscriptions.*` no `ModuleCatalog`.
+- [x] `SubscriptionTerms` (domínio, validações) e `QuoteSubscriptionService`; aprovação do orçamento (só recorrente, mista); consumidores de evento de início.
+- [x] Condição de conclusão do contrato; PDFs (`QuotePdfModel`, `ContractPdfModel`); OpenAPI e Orval.
+- [x] Front, ajuda, `03-modelo-dados`, `04-fluxos-estados` (máquina da assinatura); ADR da assinatura (número livre na hora de escrever).
 
 ## Dev Notes
 - Reaproveitar `MilestoneTriggerPolicy` e os rótulos por tipo da EXE-05a para o início por evento; consumidor no mesmo estilo do `ContractSignedConsumer`. `ContractPdfModel` e o snapshot ficam em `Commercial.Application`.
@@ -75,3 +75,4 @@ Como **vendedor de serviço**, quero **vender um plano mensal no orçamento e, a
 |---|---|---|---|
 | 28/11/2026 | 0.1 | Story escrita a partir do item REC-01 do backlog e das decisões do PO de 27/11/2026; REC-01 dividida em seis (a a f). | Claude |
 | 28/11/2026 | 0.2 | **Revisão (arquitetura, segurança, UX, benchmark).** *Arquitetura:* Commercial é dono da assinatura; Finance só cobra, pelo contrato `Commercial.Contracts` (REC-01b); evento sem dado pessoal; consumidores idempotentes por tenant. *Segurança:* `subscriptions.*` no padrão `modulo.acao` (`cancel` específica para segregação); IDOR por contrato; sem `view` não vê valor. *UX:* condições já preenchidas, totais separados, alerta que leva ao cadastro. *Benchmark (Conta Azul, Omie, Nibo, Vindi, Asaas, Iugu):* o piso tem plano, vencimento fixo, período de teste/carência, pró-rata no 1º ciclo, reajuste e multa; entram aqui carência e pró-rata; cartão/retentativa ficam de fora (só boleto/Pix do Inter). **Decisões do maintainer (confirmar com o PO):** dia de vencimento de 1 a 28; um título por plano; multa sugerida de 30% "a confirmar com o jurídico"; módulo `subscriptions` dentro de Commercial. | Claude |
+| 28/11/2026 | 1.0 | **Implementada.** Migrations `SubscriptionsRec01a` (tenant: `quote_subscriptions`, `contract_subscriptions`, `items.is_recurring`; só acréscimo) e `SubscriptionsModuleInPlans` (catálogo: módulo em todos os planos, liberado nos tenants Fábrica/Serviços). ADR 0056. **Decisões tomadas sem o PO (opção mais segura):** (1) mensalidade sugerida pela tabela padrão do Catálogo, porque não existe tabela de preço por cliente; (2) início "na aprovação" = data em que se aprova no sistema (não a data de assinatura informada), para não gerar cobrança retroativa; (3) contrato só de planos não publica `ContractSigned` (nada para o Finance gerar); (4) cancelar o contrato cancela a assinatura que não acabou, sem multa nem título (multa é da REC-01e); (5) módulo `subscriptions` nos perfis Fábrica e Serviços, sempre fora do menu nesta story (`menu: false`; o painel é da REC-01f) e "aguardando configuração" até a primeira assinatura; (6) dia padrão de vencimento no parâmetro `subscriptions.default_due_day` (`commercial.parameters`, 10 sem valor), sem tela nesta story; (7) a mensalidade da linha aparece para quem tem `quotes.view` (é o preço da linha); as condições e as assinaturas do contrato exigem `subscriptions.view`, e sem ela os planos saem do snapshot e do PDF do contrato; (8) salvar condições exige também `quotes.edit`; (9) linha cujo item deixou de ser recorrente perde as condições no rascunho; (10) alerta "Cadastre o e-mail de cobrança" pelo contato de cobrança do cadastro (`IParties.BillingContactAsync`). **Fica para depois:** conclusão automática do contrato só de assinatura (o gatilho de `Ended`/`Cancelled` é da REC-01e; a regra já está no domínio e no consumidor de conclusão); a edição das etapas do projeto não confere assinaturas com início "ao concluir a etapa" (área da EXE-03c). | Claude |

@@ -38,7 +38,15 @@ public class BusinessProfileCatalogTests
     public void Fabrica_lista_exatamente_os_modulos_que_a_Konebras_tem_hoje() =>
         BusinessProfileCatalog.Find(BusinessProfileCatalog.Factory)!.Modules.Should().BeEquivalentTo(
             ["dashboard", "quotes", "projects", "parties", "engineering", "production", "inventory", "purchasing", "assets", "finance", "fiscal", "hr", "kiosk", "shopfloor", "identity", "settings",
-                "pricing"], "os 16 da Konebras e a Precificação, que fica aguardando configuração (PRC-01, decisão do PO de 27/11/2026)");
+                "pricing", "subscriptions"], "os 16 da Konebras, a Precificação (PRC-01) e as Assinaturas (REC-01a), as duas fora do menu até serem usadas");
+
+    /// <summary>REC-01a (ADR 0056, CA 12 e 14): Assinaturas nos perfis com orçamento; cancel é a ação específica.</summary>
+    [Fact]
+    public void Assinaturas_nos_perfis_com_orcamento()
+    {
+        BusinessProfileCatalog.All.Where(p => p.Modules.Contains("subscriptions")).Select(p => p.Code).Should().Equal("factory", "services");
+        ModuleCatalog.Find("subscriptions")!.Actions.Should().Equal("view", "edit", "approve", "cancel");
+    }
 
     /// <summary>PRC-01 (ADR 0055): a Precificação está em todos os perfis; nenhum tenant com perfil a tem oculta.</summary>
     [Fact]

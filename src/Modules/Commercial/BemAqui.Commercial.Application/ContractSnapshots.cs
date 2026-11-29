@@ -25,7 +25,28 @@ public sealed record SnapshotStage(string Code, string Name, string Role);
 public sealed record ContractSnapshot(
     string Schema, string QuoteNumber, int QuoteRevision, SnapshotParty Party, int? DeliveryDays, string? Notes, string PricingMode, IReadOnlyList<SnapshotItem> Items,
     IReadOnlyList<SnapshotMilestone> Milestones, decimal TotalPrice, decimal? TotalCost, decimal? MarginPct, bool IsOnboarding = false, string ExecutionKind = "Fabrication",
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<SnapshotStage>? Stages = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<SnapshotStage>? Stages = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<SnapshotSubscription>? Subscriptions = null);
+
+/// <summary>
+/// Plano de assinatura congelado (REC-01a, aditivo ao v1, ausente sem plano): a linha do orçamento, o item recorrente e as condições. Os valores só saem com
+/// <c>subscriptions.view</c> (CA 13).
+/// </summary>
+public sealed record SnapshotSubscription(
+    int Sequence, Guid? ItemId, string PlanName, decimal MonthlyAmount, int DueDay, string StartMode, DateOnly? StartDate, string? TriggerEvent, string? TriggerStageCode,
+    int FidelityMonths, int FreeMonths, string FirstMonthMode, string AdjustmentIndex, decimal? AdjustmentFixedPct, decimal? EarlyCancelFeePct, int NoticeDays)
+{
+    public static SnapshotSubscription From(int sequence, Guid? itemId, string planName, SubscriptionTerms t)
+    {
+        ArgumentNullException.ThrowIfNull(t);
+        return new(sequence, itemId, planName, t.MonthlyAmount, t.DueDay, t.StartMode.ToString(), t.StartDate, t.TriggerEvent?.ToString(), t.TriggerStageCode, t.FidelityMonths,
+            t.FreeMonths, t.FirstMonthMode.ToString(), t.AdjustmentIndex.ToString(), t.AdjustmentFixedPct, t.EarlyCancelFeePct, t.NoticeDays);
+    }
+
+    public SubscriptionTerms Terms => new(MonthlyAmount, DueDay, Enum.Parse<SubscriptionStartMode>(StartMode), StartDate,
+        TriggerEvent is null ? null : Enum.Parse<SharedKernel.TriggerEvent>(TriggerEvent), TriggerStageCode, FidelityMonths, FreeMonths, Enum.Parse<FirstMonthMode>(FirstMonthMode),
+        Enum.Parse<AdjustmentIndex>(AdjustmentIndex), AdjustmentFixedPct, EarlyCancelFeePct, NoticeDays);
+}
 
 public static class ContractSnapshots
 {
@@ -34,7 +55,7 @@ public static class ContractSnapshots
     public static string Serialize(
         Quote quote, string partyName, IReadOnlyList<QuoteItem> items, IReadOnlyList<QuoteItemCost> costs, IReadOnlyList<QuoteMilestone> milestones, bool isOnboarding = false,
         IReadOnlyDictionary<Guid, OnboardingMilestoneInput>? onboarding = null, ExecutionKind executionKind = ExecutionKind.Fabrication,
-        IReadOnlyList<SnapshotStage>? stages = null)
+        IReadOnlyList<SnapshotStage>? stages = null, IReadOnlyList<SnapshotSubscription>? subscriptions = null)
     {
         ArgumentNullException.ThrowIfNull(quote);
         return JsonSerializer.Serialize(new ContractSnapshot(
@@ -43,7 +64,8 @@ public static class ContractSnapshots
                 costs.Where(c => c.QuoteItemId == i.Id).Select(c => new SnapshotCost(c.CostType.ToString(), c.Description, c.ItemId, c.Quantity, c.UnitCost, c.Total)).ToList())).ToList(),
             milestones.Select(m => new SnapshotMilestone(m.Sequence, m.Description, m.Percent, m.Amount, m.Trigger.ToString(), m.TriggerEvent?.ToString(),
                 onboarding?.GetValueOrDefault(m.Id)?.DueDate ?? m.DueDate, m.DaysAfterEvent, onboarding?.GetValueOrDefault(m.Id)?.ReceivedBefore ?? false, m.TriggerStageCode)).ToList(),
-            quote.TotalPrice, quote.TotalCost, quote.MarginPct, isOnboarding, executionKind.ToString(), stages is { Count: > 0 } ? stages : null), Json);
+            quote.TotalPrice, quote.TotalCost, quote.MarginPct, isOnboarding, executionKind.ToString(), stages is { Count: > 0 } ? stages : null,
+            subscriptions is { Count: > 0 } ? subscriptions : null), Json);
     }
 
     /// <summary>Lê o snapshot; sem <c>projects.view_cost</c>, tira composições, custo e margem (D7).</summary>
@@ -54,5 +76,12 @@ public static class ContractSnapshots
         {
             Items = snapshot.Items.Select(i => i with { UnitCost = null, Costs = null }).ToList(), TotalCost = null, MarginPct = null,
         };
+    }
+
+    /// <summary>Sem <c>subscriptions.view</c>, os planos (valores) saem do snapshot (REC-01a CA 13).</summary>
+    public static ContractSnapshot WithoutSubscriptions(ContractSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        return snapshot with { Subscriptions = null };
     }
 }

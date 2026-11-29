@@ -154,7 +154,7 @@ public sealed partial class ItemService
         var unit = await db.Units.IgnoreQueryFilters().Where(u => u.Id == i.UnitId).Select(u => u.Code).FirstOrDefaultAsync(cancellationToken) ?? string.Empty;
         var category = i.CategoryId is { } c ? await db.ItemCategories.IgnoreQueryFilters().Where(x => x.Id == c).Select(x => x.Name).FirstOrDefaultAsync(cancellationToken) : null;
         return new ItemDetail(i.Id, i.Type, i.Code, i.Name, i.UnitId, unit, i.CategoryId, category, i.Ncm, i.Cest, i.Origin, i.MinStock, i.TracksLot, i.TracksSerial,
-            i.WarrantyMonths, i.AverageCost, i.IsActive, i.ImportSource, i.CreatedAt);
+            i.WarrantyMonths, i.AverageCost, i.IsActive, i.ImportSource, i.CreatedAt, i.IsRecurring);
     }
 
     private static Error Duplicate(string code) => Error.Conflict("item_code_taken", $"Já existe o item {code}.");

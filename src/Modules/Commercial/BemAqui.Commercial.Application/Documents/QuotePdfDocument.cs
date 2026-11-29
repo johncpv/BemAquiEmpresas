@@ -57,11 +57,23 @@ public sealed class QuotePdfDocument : PdfDocumentFrame
                 cust.Item().Text("Contato: " + contact);
             }
         });
-        col.Item().Element(Items);
-        col.Item().AlignRight().Text("Total: " + Money(model.Total)).FontSize(12).Bold();
+        // REC-01a CA 4 e 11: com plano de assinatura, o total é só o à vista/marcos e a mensalidade vem no bloco "Assinatura"; sem plano, nada muda.
+        var plans = model.Subscriptions is { Count: > 0 } list ? list : null;
+        if (plans is null || model.Items.Count > 0)
+        {
+            col.Item().Element(Items);
+            col.Item().AlignRight().Text((plans is null ? "Total: " : "Total à vista/marcos: ") + Money(model.Total)).FontSize(12).Bold();
+        }
+
         if (model.Milestones.Count > 0)
         {
             col.Item().Element(Milestones);
+        }
+
+        if (plans is not null)
+        {
+            col.Item().Text("Assinatura").SemiBold();
+            col.Item().Element(c => SubscriptionPdf.Compose(c, plans));
         }
 
         col.Item().Text(t =>

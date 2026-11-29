@@ -69,6 +69,11 @@ public static class HostEvents
             .AddHandler<BemAqui.Commercial.Contracts.ProjectStageReopened, BemAqui.Finance.Application.MilestoneRevertedConsumer>()
             // EXE-03c CA 5: entrega desfeita pela etapa (sem parcela ligada): o Finance tira o gatilho Delivered do registro.
             .AddHandler<BemAqui.Commercial.Contracts.ProjectDeliveryReverted, BemAqui.Finance.Application.MilestoneRevertedConsumer>()
+            // REC-01a CA 8: a assinatura com início por evento ativa na entrega, no aceite ou na conclusão da etapa do projeto do contrato (uma vez só).
+            .AddHandler<BemAqui.Commercial.Contracts.ProjectDelivered, BemAqui.Commercial.Application.SubscriptionActivationConsumer>()
+            .AddHandler<BemAqui.Commercial.Contracts.TechnicalAcceptance, BemAqui.Commercial.Application.SubscriptionActivationConsumer>()
+            .AddHandler<BemAqui.Commercial.Contracts.ProjectStageCompleted, BemAqui.Commercial.Application.SubscriptionActivationConsumer>()
+            .AddEvent<BemAqui.Commercial.Contracts.SubscriptionActivated>()
             .AddHandler<BemAqui.Commercial.Contracts.ContractCancelled, BemAqui.Finance.Application.ContractCancelledConsumer>()
             .AddHandler<BemAqui.Commercial.Contracts.ContractAmended, BemAqui.Finance.Application.ContractAmendedConsumer>()
             .AddHandler<BemAqui.Commercial.Contracts.ContractCancelled, BemAqui.Production.Application.InstallationContractCancelledConsumer>()

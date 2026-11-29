@@ -150,6 +150,8 @@ export const MODULE_UI: Readonly<Record<string, ModuleUi>> = {
   shopfloor: { slug: 'operador', icon: HardHat, href: '/fab' },
   // INT-01: o Conecta não entra no menu; a página fica em Configurações → Integrações → Conecta.
   conecta: { slug: 'conecta', icon: Plug, href: '/app/configuracoes/integracoes/conecta', menu: false },
+  // REC-01a (ADR 0056): Assinaturas fora do menu (o painel é da REC-01f); as telas ficam no orçamento e no contrato.
+  subscriptions: { slug: 'assinaturas', icon: Repeat, href: '/app/contratos', menu: false },
   identity: { slug: 'acessos', icon: ShieldCheck, tabs: [{ slug: 'usuarios', label: 'Usuários', icon: UserCog }, { slug: 'grupos', label: 'Grupos', icon: UsersRound }] },
   settings: { slug: 'configuracoes', icon: Settings, tabs: [{ slug: 'empresa', label: 'Empresa', icon: Building }, { slug: 'numeracao', label: 'Numeração', icon: Hash }, { slug: 'parametros', label: 'Parâmetros', icon: SlidersHorizontal }, { slug: 'seguranca', label: 'Segurança', icon: Lock }, { slug: 'ia', label: 'Inteligência artificial', icon: Sparkles }, { slug: 'importacao', label: 'Importação do Dolibarr', icon: Import }, { slug: 'integracoes', label: 'Integrações', icon: Plug, requiresAny: ['finance.view', 'fiscal.view'] }, { slug: 'cobranca', label: 'Cobrança', icon: Coins, requiresAny: ['finance.view', 'settings.view'] }, { slug: 'fiscal', label: 'Fiscal', icon: Receipt, requiresAny: ['fiscal.view', 'settings.view'] }, { slug: 'privacidade', label: 'Privacidade (LGPD)', icon: EyeOff, ownerOnly: true }] },
 }

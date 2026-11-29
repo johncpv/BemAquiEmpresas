@@ -202,6 +202,9 @@ PaymentOrder: Pending → (todas as alçadas aprovam) Approved → Paid (baixa c
 
 Regra dura: **nenhum pagamento é baixado sem OP aprovada**. Exceção: tarifas, IOF, juros e rendimentos lançados no extrato como **lançamento bancário sem OP** (FIN-04, D4 de 20/10/2026), com `finance.pay`, conta do plano e motivo obrigatórios, aviso ao Proprietário e a lista "Movimentos sem OP"; a conciliação (BNK-03) passa a sugerir esses lançamentos a partir do extrato do banco.
 
+### Assinatura (REC-01a, ADR 0056)
+`Scheduled → Active` na aprovação (início "na aprovação" ou data que já chegou), no job diário da data (REC-01b) ou no evento do projeto do contrato (`ProjectDelivered`, `TechnicalAcceptance`, `ProjectStageCompleted` com a letra), uma vez só: `started_on` = data do evento; evento repetido ou fora de ordem não muda. Publica `SubscriptionActivated { subscriptionId, contractId, partyId, startedOn }`. `Active ⇄ Suspended`, `→ Cancelled` e `→ Ended` são das REC-01b a 01e; o cancelamento do contrato cancela a assinatura que não acabou. Contrato: orçamento só com planos gera contrato sem projeto; o contrato conclui sem projeto aberto e com todas as assinaturas `Ended`/`Cancelled` (com projeto, as duas condições).
+
 ### Título a receber
 `Planned (marco por evento ainda não ocorrido) → Open (data definida/evento ocorrido) → PartiallyPaid → Paid`; `Overdue` calculado (vencido e não pago); `Cancelled`.
 - "Quitar o saldo com desconto" (FIN-01) grava uma baixa de total 0, sem transação bancária. Desconto acima de 5% ou de R$ 500,00 e cancelamento de título com saldo acima de R$ 1.000,00 exigem `finance.approve`; baixa com data mais de 7 dias no passado exige motivo (parâmetros do Finance, D8).

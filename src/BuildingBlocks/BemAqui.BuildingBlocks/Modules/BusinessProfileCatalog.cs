@@ -41,7 +41,8 @@ public static class BusinessProfileCatalog
     [
         // CA 3: exatamente os módulos que a Konebras tem hoje (os 16 da ADR 0010) e a Precificação do núcleo (PRC-01). Módulo novo só entra aqui por decisão explícita.
         new(Factory, "Fábrica", "Indústria sob encomenda: orçamento, projeto, engenharia, produção e chão de fábrica.",
-            [.. Core, "quotes", "projects", "engineering", "production", "kiosk", "shopfloor"], [])
+            // REC-01a (ADR 0056, CA 14): Assinaturas nos perfis com orçamento, fora do menu até existir a primeira assinatura; sem item recorrente, nada muda.
+            [.. Core, "quotes", "projects", "engineering", "production", "kiosk", "shopfloor", "subscriptions"], [])
         {
             Vocabulary = BusinessVocabulary.Defaults, // a Fábrica fala como o sistema fala hoje: com ela, nenhum termo muda (PERF-03 CA 3)
         },
@@ -59,7 +60,7 @@ public static class BusinessProfileCatalog
             Vocabulary = BusinessVocabulary.Backoffice,
         },
         new(Services, "Prestação de serviços", "Serviço com orçamento e ordem de serviço.",
-            [.. Core, "quotes", "projects", "catalog", "sales"],
+            [.. Core, "quotes", "projects", "catalog", "sales", "subscriptions"],
             [new("workshop", "Oficina")])
         {
             Vocabulary = BusinessVocabulary.Backoffice,

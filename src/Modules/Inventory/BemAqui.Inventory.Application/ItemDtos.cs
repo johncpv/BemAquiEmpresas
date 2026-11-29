@@ -54,7 +54,11 @@ public sealed record ItemDetail(
     decimal AverageCost,
     bool IsActive,
     string? ImportSource,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    bool IsRecurring = false);
+
+/// <summary>"Cobrança recorrente (assinatura)" do item de Serviço (REC-01a CA 1).</summary>
+public sealed record ItemRecurringInput(bool IsRecurring);
 
 public sealed record ItemListItem(Guid Id, string Code, string Name, ItemType Type, string? CategoryName, string UnitCode, string? Ncm, bool TracksLot, bool TracksSerial, decimal MinStock, bool IsActive);
 

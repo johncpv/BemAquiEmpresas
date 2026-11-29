@@ -34,11 +34,14 @@ public sealed partial class QuoteApprovalService(
         var detail = (await quotes.GetAsync(id, cancellationToken)).Value;
         var accounts = await chart.PostableAsync(AccountType.Revenue, cancellationToken);
         var suggested = SuggestedAccounts.Select(code => accounts.FirstOrDefault(a => a.Code == code && a.IsActive)).FirstOrDefault(a => a is not null);
+        var plans = await PlansAsync(id, cancellationToken);
         return new ApprovalPreview(
             await PreconditionsAsync(quote, conditions, cancellationToken), quote.TotalPrice, detail.Items.Count, quote.DeliveryDays,
             conditions.Milestones.Select(m => new ApprovalMilestone(m.Description, m.Percent, m.Amount, When(m, detail.ExecutionKind), m.Id, m.Trigger, m.TriggerEvent, m.DueDate, m.DaysAfterEvent)).ToList(),
             accounts.Where(a => a.IsActive).Select(a => new ApprovalAccount(a.Id, $"{a.Code} {a.Name}")).ToList(), suggested?.Id, await ProjectNameAsync(quote, detail, cancellationToken),
-            await opening.StatusAsync(cancellationToken) is var status ? new ApprovalOnboarding(status.CutoverDate, status.CompletedAt) : null);
+            await opening.StatusAsync(cancellationToken) is var status ? new ApprovalOnboarding(status.CutoverDate, status.CompletedAt) : null,
+            plans.Count == 0 ? null : plans.Select(p => new ApprovalSubscription(p.Plan, p.Subscription.MonthlyAmount, SubscriptionTexts.Summary(p.Subscription.Terms, detail.ExecutionKind))).ToList(),
+            detail.Items.Count > plans.Count);
     }
 
     /// <summary>Itens de atenção para quem vê custo (CA 3): margem negativa e preço digitado à mão; não bloqueia.</summary>
@@ -55,7 +58,9 @@ public sealed partial class QuoteApprovalService(
             return QuoteService.NotFound();
         }
 
-        var items = await db.QuoteItems.AsNoTracking().Where(i => i.QuoteId == id).OrderBy(i => i.Sequence).ToListAsync(cancellationToken);
+        // REC-01a: a mensalidade é digitada por natureza; a linha de assinatura não entra nos destaques de preço.
+        var plans = (await PlansAsync(id, cancellationToken)).Select(p => p.Subscription.QuoteItemId).ToHashSet();
+        var items = (await db.QuoteItems.AsNoTracking().Where(i => i.QuoteId == id).OrderBy(i => i.Sequence).ToListAsync(cancellationToken)).Where(i => !plans.Contains(i.Id)).ToList();
         return new ApprovalCostView(quote.MarginPct, items.Where(i => i.UnitPrice < i.UnitCost || i.PriceOverridden)
             .Select(i => new ApprovalAlert(i.Sequence, i.Description, i.UnitPrice < i.UnitCost, i.PriceOverridden)).ToList());
     }
@@ -66,13 +71,18 @@ public sealed partial class QuoteApprovalService(
         var party = await parties.FindAsync(quote.PartyId, ct);
         var hasPrice = await db.QuoteItems.AnyAsync(i => i.QuoteId == quote.Id && i.UnitPrice > 0 && i.Quantity > 0, ct);
         var sum = conditions.Milestones.Sum(m => m.Percent);
+        // REC-01a CA 4 e 6: só com planos de assinatura não há valor à vista nem marcos; com itens além dos planos, os marcos como sempre.
+        var plans = await PlansAsync(quote.Id, ct);
+        var oneTime = await db.QuoteItems.CountAsync(i => i.QuoteId == quote.Id, ct) > plans.Count;
+        List<ApprovalPrecondition> subscriptionChecks = plans.Count == 0 ? [] : await SubscriptionPreconditionsAsync(quote.Id, plans, oneTime, ct);
         return
         [
+            .. subscriptionChecks,
             new(quote.IsCurrent, "Só a revisão mais recente pode ser aprovada.", "revisoes"),
             new(quote.Status == QuoteStatus.Sent, quote.Status == QuoteStatus.Approved ? "O orçamento já foi aprovado." : "Só o orçamento enviado pode ser aprovado.", "dados"),
             new(quote.ValidUntil is null || quote.ValidUntil >= today, $"A validade venceu em {quote.ValidUntil:dd/MM/yyyy}. Reabra com nova revisão.", "condicoes"),
             new(hasPrice, "Orçamento sem item com preço.", "itens"),
-            new(conditions.Milestones.Count > 0, "Defina ao menos um marco de pagamento.", "condicoes"),
+            new(!oneTime || conditions.Milestones.Count > 0, "Defina ao menos um marco de pagamento.", "condicoes"),
             new(conditions.Milestones.Count == 0 || sum == 100m, $"Os marcos somam {sum.ToString("0.####", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))}%. Precisam somar 100%.", "condicoes"),
             new(party is { IsActive: true, IsDeleted: false } && party.Roles.Contains(PartyRoleKind.Customer), "O cliente precisa estar ativo, com o papel Cliente.", "dados"),
         ];

@@ -16697,6 +16697,168 @@
         }
       }
     },
+    "/api/v1/quotes/{id}/items/{itemId}/subscription": {
+      "get": {
+        "tags": [
+          "Assinaturas"
+        ],
+        "operationId": "GetQuoteSubscription",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteSubscriptionView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Assinaturas"
+        ],
+        "operationId": "SaveQuoteSubscription",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteSubscriptionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteSubscriptionView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contracts/{id}/subscriptions": {
+      "get": {
+        "tags": [
+          "Assinaturas"
+        ],
+        "operationId": "ListContractSubscriptions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ContractSubscriptionView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contracts/{id}/subscriptions/{subscriptionId}": {
+      "get": {
+        "tags": [
+          "Assinaturas"
+        ],
+        "operationId": "GetContractSubscription",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "subscriptionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractSubscriptionView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/stage-templates": {
       "get": {
         "tags": [
@@ -23976,6 +24138,47 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/inventory/items/{id}/recurring": {
+      "put": {
+        "tags": [
+          "Estoque"
+        ],
+        "operationId": "SetItemRecurring",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ItemRecurringInput"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -50068,6 +50271,14 @@
           }
         }
       },
+      "AdjustmentIndex": {
+        "enum": [
+          "Ipca",
+          "IgpM",
+          "Fixed",
+          "None"
+        ]
+      },
       "AgendaEntry": {
         "required": [
           "title",
@@ -51508,6 +51719,19 @@
                 "$ref": "#/components/schemas/ApprovalOnboarding"
               }
             ]
+          },
+          "subscriptions": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ApprovalSubscription"
+            }
+          },
+          "createsProject": {
+            "type": "boolean",
+            "default": true
           }
         }
       },
@@ -51528,11 +51752,33 @@
             "type": "string"
           },
           "projectId": {
-            "type": "string",
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "uuid"
           },
           "projectNumber": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "subscriptions": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "partyId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "billingEmailMissing": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -51687,6 +51933,26 @@
             "items": {
               "$ref": "#/components/schemas/ApprovalLevelView"
             }
+          }
+        }
+      },
+      "ApprovalSubscription": {
+        "required": [
+          "planName",
+          "monthlyAmount",
+          "summary"
+        ],
+        "type": "object",
+        "properties": {
+          "planName": {
+            "type": "string"
+          },
+          "monthlyAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "summary": {
+            "type": "string"
           }
         }
       },
@@ -61637,6 +61903,11 @@
           },
           "executionKind": {
             "$ref": "#/components/schemas/ExecutionKind"
+          },
+          "subscriptions": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
           }
         }
       },
@@ -61893,6 +62164,15 @@
             "items": {
               "$ref": "#/components/schemas/SnapshotStage"
             }
+          },
+          "subscriptions": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/SnapshotSubscription"
+            }
           }
         }
       },
@@ -61902,6 +62182,143 @@
           "Completed",
           "Cancelled"
         ]
+      },
+      "ContractSubscriptionView": {
+        "required": [
+          "id",
+          "contractId",
+          "itemId",
+          "planName",
+          "monthlyAmount",
+          "dueDay",
+          "startMode",
+          "startDate",
+          "triggerEvent",
+          "triggerStageCode",
+          "fidelityMonths",
+          "freeMonths",
+          "firstMonthMode",
+          "adjustmentIndex",
+          "adjustmentFixedPct",
+          "earlyCancelFeePct",
+          "noticeDays",
+          "status",
+          "startedOn",
+          "startRule",
+          "summary",
+          "source",
+          "createdAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "contractId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "planName": {
+            "type": "string"
+          },
+          "monthlyAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "dueDay": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "startMode": {
+            "$ref": "#/components/schemas/SubscriptionStartMode"
+          },
+          "startDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "triggerEvent": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TriggerEvent"
+              }
+            ]
+          },
+          "triggerStageCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fidelityMonths": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "freeMonths": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "firstMonthMode": {
+            "$ref": "#/components/schemas/FirstMonthMode"
+          },
+          "adjustmentIndex": {
+            "$ref": "#/components/schemas/AdjustmentIndex"
+          },
+          "adjustmentFixedPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "earlyCancelFeePct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "noticeDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SubscriptionStatus"
+          },
+          "startedOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "startRule": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SubscriptionSource"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
       },
       "ContractSummary": {
         "required": [
@@ -67004,6 +67421,12 @@
             "type": "boolean"
           }
         }
+      },
+      "FirstMonthMode": {
+        "enum": [
+          "Full",
+          "Prorated"
+        ]
       },
       "FirstStep": {
         "required": [
@@ -76364,6 +76787,10 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "isRecurring": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -76601,6 +77028,17 @@
           "Manual",
           null
         ]
+      },
+      "ItemRecurringInput": {
+        "required": [
+          "isRecurring"
+        ],
+        "type": "object",
+        "properties": {
+          "isRecurring": {
+            "type": "boolean"
+          }
+        }
       },
       "ItemSearchHit": {
         "required": [
@@ -107015,6 +107453,11 @@
           },
           "executionKind": {
             "$ref": "#/components/schemas/ExecutionKind"
+          },
+          "monthlyTotal": {
+            "type": "number",
+            "format": "double",
+            "default": 0
           }
         }
       },
@@ -107471,6 +107914,10 @@
                 "$ref": "#/components/schemas/QuotePriceSource"
               }
             ]
+          },
+          "isSubscription": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -107972,6 +108419,219 @@
           "Superseded",
           "Approved"
         ]
+      },
+      "QuoteSubscriptionInput": {
+        "required": [
+          "monthlyAmount",
+          "dueDay",
+          "startMode",
+          "startDate",
+          "triggerEvent",
+          "triggerStageCode",
+          "fidelityMonths",
+          "freeMonths",
+          "firstMonthMode",
+          "adjustmentIndex",
+          "adjustmentFixedPct",
+          "earlyCancelFeePct",
+          "noticeDays",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "monthlyAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "dueDay": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "startMode": {
+            "$ref": "#/components/schemas/SubscriptionStartMode"
+          },
+          "startDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "triggerEvent": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TriggerEvent"
+              }
+            ]
+          },
+          "triggerStageCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fidelityMonths": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "freeMonths": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "firstMonthMode": {
+            "$ref": "#/components/schemas/FirstMonthMode"
+          },
+          "adjustmentIndex": {
+            "$ref": "#/components/schemas/AdjustmentIndex"
+          },
+          "adjustmentFixedPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "earlyCancelFeePct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "noticeDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "terms": {
+            "$ref": "#/components/schemas/SubscriptionTerms"
+          }
+        }
+      },
+      "QuoteSubscriptionView": {
+        "required": [
+          "quoteItemId",
+          "planName",
+          "monthlyAmount",
+          "dueDay",
+          "startMode",
+          "startDate",
+          "triggerEvent",
+          "triggerStageCode",
+          "fidelityMonths",
+          "freeMonths",
+          "firstMonthMode",
+          "adjustmentIndex",
+          "adjustmentFixedPct",
+          "earlyCancelFeePct",
+          "noticeDays",
+          "summary",
+          "hasProject",
+          "executionKind",
+          "stages",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "quoteItemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "planName": {
+            "type": "string"
+          },
+          "monthlyAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "dueDay": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "startMode": {
+            "$ref": "#/components/schemas/SubscriptionStartMode"
+          },
+          "startDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "triggerEvent": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TriggerEvent"
+              }
+            ]
+          },
+          "triggerStageCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fidelityMonths": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "freeMonths": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "firstMonthMode": {
+            "$ref": "#/components/schemas/FirstMonthMode"
+          },
+          "adjustmentIndex": {
+            "$ref": "#/components/schemas/AdjustmentIndex"
+          },
+          "adjustmentFixedPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "earlyCancelFeePct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "noticeDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "hasProject": {
+            "type": "boolean"
+          },
+          "executionKind": {
+            "$ref": "#/components/schemas/ExecutionKind"
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MilestoneStageOption"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
       },
       "QuoteSummary": {
         "required": [
@@ -119017,6 +119677,108 @@
           }
         }
       },
+      "SnapshotSubscription": {
+        "required": [
+          "sequence",
+          "itemId",
+          "planName",
+          "monthlyAmount",
+          "dueDay",
+          "startMode",
+          "startDate",
+          "triggerEvent",
+          "triggerStageCode",
+          "fidelityMonths",
+          "freeMonths",
+          "firstMonthMode",
+          "adjustmentIndex",
+          "adjustmentFixedPct",
+          "earlyCancelFeePct",
+          "noticeDays"
+        ],
+        "type": "object",
+        "properties": {
+          "sequence": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "itemId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "planName": {
+            "type": "string"
+          },
+          "monthlyAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "dueDay": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "startMode": {
+            "type": "string"
+          },
+          "startDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "triggerEvent": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "triggerStageCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fidelityMonths": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "freeMonths": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "firstMonthMode": {
+            "type": "string"
+          },
+          "adjustmentIndex": {
+            "type": "string"
+          },
+          "adjustmentFixedPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "earlyCancelFeePct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "noticeDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "terms": {
+            "$ref": "#/components/schemas/SubscriptionTerms"
+          }
+        }
+      },
       "SplitPreviewInput": {
         "required": [
           "paymentTermId",
@@ -121516,6 +122278,114 @@
             "type": "number",
             "format": "double",
             "default": 3
+          }
+        }
+      },
+      "SubscriptionSource": {
+        "enum": [
+          "Quote",
+          "Migration"
+        ]
+      },
+      "SubscriptionStartMode": {
+        "enum": [
+          "Approval",
+          "Date",
+          "Event"
+        ]
+      },
+      "SubscriptionStatus": {
+        "enum": [
+          "Scheduled",
+          "Active",
+          "Suspended",
+          "Cancelled",
+          "Ended"
+        ]
+      },
+      "SubscriptionTerms": {
+        "required": [
+          "monthlyAmount",
+          "dueDay",
+          "startMode",
+          "startDate",
+          "triggerEvent",
+          "triggerStageCode",
+          "fidelityMonths",
+          "freeMonths",
+          "firstMonthMode",
+          "adjustmentIndex",
+          "adjustmentFixedPct",
+          "earlyCancelFeePct",
+          "noticeDays"
+        ],
+        "type": "object",
+        "properties": {
+          "monthlyAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "dueDay": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "startMode": {
+            "$ref": "#/components/schemas/SubscriptionStartMode"
+          },
+          "startDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "triggerEvent": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TriggerEvent"
+              }
+            ]
+          },
+          "triggerStageCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fidelityMonths": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "freeMonths": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "firstMonthMode": {
+            "$ref": "#/components/schemas/FirstMonthMode"
+          },
+          "adjustmentIndex": {
+            "$ref": "#/components/schemas/AdjustmentIndex"
+          },
+          "adjustmentFixedPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "earlyCancelFeePct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "noticeDays": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -128805,6 +129675,9 @@
     },
     {
       "name": "Contratos e projetos"
+    },
+    {
+      "name": "Assinaturas"
     },
     {
       "name": "Modelos de etapas"

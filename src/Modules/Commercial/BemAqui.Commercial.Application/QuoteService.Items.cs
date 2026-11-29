@@ -36,9 +36,16 @@ public sealed partial class QuoteService
         var item = new QuoteItem { QuoteId = quote.Id, Sequence = sequence };
         Apply(item, input with { Kind = check.Kind });
         db.QuoteItems.Add(item);
-        if (await CopySheetAsync(quote, item, input.ResetPrice ? null : input.UnitPrice, cancellationToken) is { } copyError)
+        // PRC-03: a ficha é copiada só para item comum; REC-01a: a assinatura fica fora do custo e da margem.
+        if (!check.Recurring && await CopySheetAsync(quote, item, input.ResetPrice ? null : input.UnitPrice, cancellationToken) is { } copyError)
         {
             return copyError;
+        }
+
+        // REC-01a CA 2: item recorrente vira "Assinatura" com as condições padrão.
+        if (await SyncSubscriptionAsync(quote, item, check.Recurring, cancellationToken) is { } planError)
+        {
+            return planError;
         }
 
         await RecalculateAsync(quote, cancellationToken);
@@ -81,6 +88,11 @@ public sealed partial class QuoteService
             }
         }
 
+        if (await SyncSubscriptionAsync(quote, item, check.Recurring, cancellationToken) is { } planError)
+        {
+            return planError;
+        }
+
         await RecalculateAsync(quote, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         return await DetailAsync(quote, cancellationToken);
@@ -112,21 +124,22 @@ public sealed partial class QuoteService
     /// Valida a linha (CA 7) e o vínculo (PRC-00 CA 5 e 6): o item tem de existir no banco do tenant, ativo e não excluído; o vínculo que a
     /// linha já tinha (<paramref name="linked"/>) é aceito mesmo inativado. Com item, o tipo da linha sai do tipo do item.
     /// </summary>
-    private async Task<(Error? Error, QuoteItemKind Kind)> CheckItemAsync(QuoteItemInput input, Guid? linked, CancellationToken ct)
+    private async Task<(Error? Error, QuoteItemKind Kind, bool Recurring)> CheckItemAsync(QuoteItemInput input, Guid? linked, CancellationToken ct)
     {
         if (FieldError(input) is { } error)
         {
-            return (error, input.Kind);
+            return (error, input.Kind, false);
         }
 
         if (input.ItemId is not { } itemId)
         {
-            return (null, input.Kind);
+            return (null, input.Kind, false);
         }
 
         var found = First(await items.FindAsync([itemId], ct));
         var accepted = found is not null && (found is { IsActive: true, IsDeleted: false } || itemId == linked);
-        return accepted ? (null, KindFor(found!.Type)) : (Invalid("itemId", "Escolha um item ativo do estoque."), input.Kind);
+        // REC-01a CA 2: o item recorrente (plano de assinatura, sempre Serviço) faz da linha uma assinatura.
+        return accepted ? (null, KindFor(found!.Type), found!.IsRecurring) : (Invalid("itemId", "Escolha um item ativo do estoque."), input.Kind, false);
     }
 
     /// <summary>PRC-00 CA 3: Serviço → Serviço, Produto acabado → Equipamento, os demais → Produto.</summary>

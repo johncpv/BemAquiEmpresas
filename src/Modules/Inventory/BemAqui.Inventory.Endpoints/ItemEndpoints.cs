@@ -52,5 +52,9 @@ internal static partial class ItemEndpoints
             .RequirePermission("inventory.edit").WithName("ReactivateItem").Produces<ItemDetail>();
         items.MapDelete("/{id:guid}", async (Guid id, ItemService service, CancellationToken ct) => (await service.DeleteAsync(id, ct)).ToHttpResult())
             .RequirePermission("inventory.delete").WithName("DeleteItem");
+        // REC-01a CA 1: marcar o item de Serviço como plano de assinatura.
+        items.MapPut("/{id:guid}/recurring", async (Guid id, ItemRecurringInput input, ItemService service, CancellationToken ct) =>
+                (await service.SetRecurringAsync(id, input, ct)).ToHttpResult())
+            .RequirePermission("inventory.edit").WithName("SetItemRecurring").Produces<ItemDetail>();
     }
 }

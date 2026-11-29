@@ -37,7 +37,8 @@ public sealed record ItemSummary(
     bool IsActive,
     bool IsDeleted,
     string? Cest = null,
-    int Origin = 0);
+    int Origin = 0,
+    bool IsRecurring = false);
 
 /// <summary>
 /// Itens para Commercial, Engineering, Purchasing, Production e Fiscal (CA 21): busca só com ativos; resolução por id inclusive

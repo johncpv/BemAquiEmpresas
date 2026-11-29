@@ -111,8 +111,17 @@ export function QuotePage() {
       ]} /></div> : null}
       {costs.data?.staleLaborCosts && quote.copiedFromNumber ? <p role="note" className="mb-4 rounded-md border border-warn-soft bg-warn-soft px-3 py-2 text-sm text-warn-ink">Custos copiados de {quote.copiedFromNumber}. Confira com 'Atualizar custos'.</p> : null}
       {approved ? (
-        <div className="mb-4"><NextSteps onDismiss={() => setApproved(null)} steps={[
-          { label: 'Ver projeto criado', onSelect: () => void navigate({ to: '/app/projetos/$id', params: { id: approved.projectId } } as never) },
+        <div className="mb-4 space-y-2">
+        {/* REC-01a: com assinatura, o e-mail de cobrança do cliente é o que leva os boletos; o alerta leva direto ao cadastro. */}
+        {approved.billingEmailMissing && approved.partyId ? (
+          <p role="alert" className="rounded-md border border-warn-soft bg-warn-soft px-3 py-2 text-sm text-warn-ink">
+            Cadastre o e-mail de cobrança de {quote.partyName} para enviar os boletos.{' '}
+            <button type="button" className="font-semibold underline" onClick={() => void navigate({ to: '/app/cadastros/terceiros/$id', params: { id: approved.partyId! } } as never)}>Abrir o cadastro</button>
+          </p>
+        ) : null}
+        <NextSteps onDismiss={() => setApproved(null)} steps={[
+          ...(approved.projectId ? [{ label: 'Ver projeto criado', onSelect: () => void navigate({ to: '/app/projetos/$id', params: { id: approved.projectId! } } as never) }] : []),
+          ...(approved.subscriptions ? [{ label: 'Ver assinatura', onSelect: () => void navigate({ to: '/app/contratos/$id', params: { id: approved.contractId }, search: { aba: 'assinatura' } } as never) }] : []),
           { label: 'Ver contrato', onSelect: () => void navigate({ to: '/app/contratos/$id', params: { id: approved.contractId } } as never) },
           { label: 'Anexar contrato assinado', onSelect: () => void navigate({ to: '/app/contratos/$id', params: { id: approved.contractId }, search: { aba: 'documentos' } } as never) },
         ]} /></div>

@@ -66,6 +66,14 @@ public sealed partial class ContractService(
         var withCost = await permissions.HasPermissionAsync("projects", "view_cost", cancellationToken);
         var parcels = await receivables.ForContractAsync(id, cancellationToken);
         var withFinance = await permissions.HasPermissionAsync("finance", "view", cancellationToken);
+        // REC-01a CA 10 e 13: quantas assinaturas (sem valor); os planos do snapshot só com subscriptions.view.
+        var subscriptions = await db.ContractSubscriptions.CountAsync(s => s.ContractId == id, cancellationToken);
+        var snapshot = ContractSnapshots.Read(contract.Snapshot, withCost);
+        if (snapshot.Subscriptions is not null && !await permissions.HasPermissionAsync(QuoteSubscriptionPlans.ModuleCode, "view", cancellationToken))
+        {
+            snapshot = ContractSnapshots.WithoutSubscriptions(snapshot);
+        }
+
         var byMilestone = parcels.GroupBy(p => p.MilestoneId).ToDictionary(g => g.Key, g => g.First());
         var milestoneViews = milestones.Select(m => byMilestone.TryGetValue(m.Id, out var p)
             ? m with { Receivable = withFinance ? new MilestoneReceivable(p.Id, p.Number, p.Status.ToString(), p.DueDate, p.Amount, p.Balance) : null, HasReceivable = true }
@@ -73,11 +81,12 @@ public sealed partial class ContractService(
         return new ContractDetail(
             contract.Id, contract.Number, contract.Status, contract.PartyId, party is null ? string.Empty : party.TradeName ?? party.LegalName, party?.Document, contract.TotalValue,
             contract.SignedAt, contract.RevenueAccountId, account is null ? null : $"{account.Code} {account.Name}", contract.QuoteId, quote.Number, quote.Revision, project?.Id,
-            project?.Number, project?.Name, contract.CreatedAt, milestoneViews, ContractSnapshots.Read(contract.Snapshot, withCost),
+            project?.Number, project?.Name, contract.CreatedAt, milestoneViews, snapshot,
             parcels.Count, contract.Version, contract.CancelReason, contract.CancelledAt, contract.CompletedAt, project?.Status, contract.IsOnboarding,
             contract.TotalValue + await db.ContractAmendments.Where(a => a.ContractId == id && a.Status == AmendmentStatus.Approved).SumAsync(a => a.ValueDelta, cancellationToken),
             // EXE-01b CA 15: vale o tipo do projeto (EXE-01a CA 4); sem projeto, o do snapshot.
-            project?.ExecutionKind ?? (ContractSnapshots.Read(contract.Snapshot, false).ExecutionKind == nameof(ExecutionKind.Service) ? ExecutionKind.Service : ExecutionKind.Fabrication));
+            project?.ExecutionKind ?? (ContractSnapshots.Read(contract.Snapshot, false).ExecutionKind == nameof(ExecutionKind.Service) ? ExecutionKind.Service : ExecutionKind.Fabrication),
+            subscriptions);
     }
 
     /// <summary>Contrato do orçamento aprovado, para o link do 409 "já foi aprovado" e do orçamento (CA 9).</summary>

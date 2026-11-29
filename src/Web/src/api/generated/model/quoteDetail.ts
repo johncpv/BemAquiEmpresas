@@ -43,4 +43,5 @@ export interface QuoteDetail {
   copiedFromNumber: string | null;
   version: number;
   executionKind?: ExecutionKind;
+  monthlyTotal?: number;
 }

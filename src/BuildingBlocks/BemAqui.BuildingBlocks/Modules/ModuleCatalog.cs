@@ -93,6 +93,12 @@ public static partial class ModuleCatalog
         // os perfis, aguardando configuração (fora do menu) até alguém com pricing.edit gravar a política.
         new("pricing", "Precificação", ModuleAreas.Commercial, 12, 35, "Política de preço: markup ou margem, impostos, comissão e despesas no preço, arredondamento e margem mínima.",
             [StandardActions.View, StandardActions.Edit], []),
+        // REC-01a (ADR 0056): planos mensais vendidos no orçamento; o Commercial é dono da assinatura e o Finance cobra (REC-01b). Nos perfis com orçamento
+        // (Fábrica e Serviços), fora do menu até existir a primeira assinatura. cancel é específica (segregação: quem cancela não é quem vende; REC-01e).
+        new("subscriptions", "Assinaturas", ModuleAreas.Commercial, 12, 36, "Planos mensais vendidos no orçamento: condições, contrato e situação da assinatura.",
+            [StandardActions.View, StandardActions.Edit, StandardActions.Approve],
+            [new("cancel", "Cancelar assinatura", "Cancelar assinatura: encerrar a assinatura antes do fim, com a multa de rescisão do contrato.")],
+            "reajuste e aditivo da assinatura"),
         new("parties", "Cadastros", ModuleAreas.Commercial, 1, 40, "Clientes, fornecedores e instaladores.", Crud, []),
         // CAT-01 (PDV, ADR 0046 e 0047): área Loja, só nos perfis de comércio; para a fábrica (Konebras) fica oculto. edit_price separa quem
         // cadastra de quem muda preço; view_cost guarda custo e margem.

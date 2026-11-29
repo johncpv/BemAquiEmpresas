@@ -8,6 +8,7 @@ import type { SnapshotItem } from './snapshotItem';
 import type { SnapshotMilestone } from './snapshotMilestone';
 import type { SnapshotParty } from './snapshotParty';
 import type { SnapshotStage } from './snapshotStage';
+import type { SnapshotSubscription } from './snapshotSubscription';
 
 export interface ContractSnapshot {
   schema: string;
@@ -30,4 +31,6 @@ export interface ContractSnapshot {
   executionKind?: string;
   /** @nullable */
   stages?: SnapshotStage[] | null;
+  /** @nullable */
+  subscriptions?: SnapshotSubscription[] | null;
 }

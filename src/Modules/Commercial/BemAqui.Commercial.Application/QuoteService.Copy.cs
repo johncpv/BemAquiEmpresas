@@ -106,6 +106,7 @@ public sealed partial class QuoteService
         var ids = sourceItems.Select(i => i.Id).ToList();
         var costs = await db.QuoteItemCosts.AsNoTracking().Where(c => ids.Contains(c.QuoteItemId)).ToListAsync(ct);
         var next = (await db.QuoteItems.Where(i => i.QuoteId == target.Id).Select(i => (int?)i.Sequence).MaxAsync(ct) ?? 0) + 1;
+        var copies = new Dictionary<Guid, QuoteItem>();
         foreach (var s in sourceItems)
         {
             var item = new QuoteItem
@@ -117,6 +118,7 @@ public sealed partial class QuoteService
                 ExpensesPct = s.ExpensesPct,
             };
             db.QuoteItems.Add(item);
+            copies[s.Id] = item;
             db.QuoteItemCosts.AddRange(costs.Where(c => c.QuoteItemId == s.Id).Select(c => new QuoteItemCost
             {
                 QuoteItemId = item.Id, CostType = c.CostType, Description = c.Description, ItemId = c.ItemId, WorkCenterId = c.WorkCenterId, PositionId = c.PositionId, PartyId = c.PartyId,
@@ -128,6 +130,8 @@ public sealed partial class QuoteService
             }
         }
 
+        // REC-01a: as condições do plano de assinatura vão com a linha.
+        await CopySubscriptionsAsync(target, copies, ct);
         return null;
     }
 }
