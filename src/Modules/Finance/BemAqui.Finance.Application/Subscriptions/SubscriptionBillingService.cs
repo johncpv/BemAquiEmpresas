@@ -105,6 +105,13 @@ public sealed class SubscriptionBillingService(
         var due = receivable.DueDate!.Value >= Today ? receivable.DueDate.Value : Today.AddDays(SubscriptionSchedule.FirstDueMinDays);
         var issued = await billing.IssueAsync(receivable.Id, new BillingSlipInput(account, due, defaults.FinePct, defaults.InterestMonthPct, 0m, null, null, true, receivable.Version),
             first ? invoice.Id : null, cancellationToken);
+        if (issued.IsFailure && issued.Error!.Code is BillingSlipService.ExistsCode or BemAqui.BuildingBlocks.Web.ConcurrencyExceptionHandler.Code)
+        {
+            // Outra tentativa (reentrega do evento, job ou clique) pediu o boleto ao mesmo tempo: não é falha; a consulta confirma depois.
+            await jobs.ScheduleAsync(invoice.Id, CheckDelay, cancellationToken);
+            return Result.Success();
+        }
+
         if (issued.IsFailure)
         {
             var reason = issued.Error!.Code == BillingSlipService.MissingIntegrationCode ? InterPendingMessage : issued.Error.Message;

@@ -126,3 +126,20 @@ describe('recurso por perfil dentro do Financeiro (PAG-01, decisão do PO de 17/
     expect(tabs(['factory'])).toContain('condicoes-de-pagamento')
   })
 })
+
+describe('Cobranças de assinaturas no Financeiro (REC-01b)', () => {
+  const tabs = (subscriptions: Partial<PermissionModule> | null) => buildNavigation([
+    m('finance', 'Financeiro', true, true),
+    ...(subscriptions ? [{ ...m('subscriptions', 'Comercial', true, true), ...subscriptions }] : []),
+  ]).all.find((x) => x.code === 'finance')!.tabs.map((t) => t.slug)
+
+  it('aparece com o módulo liberado e a primeira assinatura', () => {
+    expect(tabs({})).toContain('assinaturas')
+  })
+
+  it('some sem assinatura ainda (fábrica) ou com o módulo fora da versão', () => {
+    expect(tabs({ setupPending: true })).not.toContain('assinaturas')
+    expect(tabs({ released: false })).not.toContain('assinaturas')
+    expect(tabs(null)).not.toContain('assinaturas')
+  })
+})

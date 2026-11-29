@@ -80,6 +80,8 @@ public sealed partial class CashFlowService : ICashForecast
     {
         var rows = await db.Receivables.AsNoTracking().Where(r => OpenReceivable.Contains(r.Status) && r.DueDate != null && r.DueDate <= to)
             .Select(r => new { r.Id, r.PartyId, Due = r.DueDate!.Value, Balance = r.Amount - r.PaidAmount }).ToListAsync(ct);
+        // REC-01b CA 11: as assinaturas previstas deslocam pelo atraso médio do cliente como os demais recebíveis.
+        rows.AddRange((await SubscriptionForecastsAsync(today, to, ct)).Select(f => new { f.Id, f.PartyId, Due = f.DueDate, Balance = f.Amount }));
         var stats = await paymentStats.ForPartiesAsync(rows.Select(r => r.PartyId).Distinct().ToList(), ct);
         var threshold = (await parameters.LimitsAsync(ct)).AdjustedDefaultThresholdPct;
         var any = stats.Values.FirstOrDefault();
@@ -126,12 +128,19 @@ public sealed partial class CashFlowService : ICashForecast
         var leaving = flow.Receivables.Where(r => r.BaseDate == date && r.AdjustedDate != date).ToList();
         var ids = landing.Concat(leaving).Select(r => r.Id).ToList();
         var docs = await db.Receivables.AsNoTracking().Where(r => ids.Contains(r.Id)).Select(r => new { r.Id, r.Number, r.Description }).ToDictionaryAsync(r => r.Id, ct);
+        var forecasts = docs.Count == ids.Count ? new Dictionary<Guid, SubscriptionForecast>() : (await SubscriptionForecastsAsync(today, date.AddDays(MaxDays), ct)).ToDictionary(f => f.Id);
         var names = await NamesAsync(landing.Concat(leaving).Select(r => r.PartyId), ct);
         CashFlowItem Item(AdjustedReceivable r, bool shifted)
         {
-            var doc = docs[r.Id];
             var name = names.GetValueOrDefault(r.PartyId);
             var reason = Reason(r, name);
+            if (!docs.TryGetValue(r.Id, out var doc))
+            {
+                var f = forecasts[r.Id];
+                return ForecastItem(f, name) with { Amount = shifted ? r.Balance : r.AdjustedAmount, AdjustedDate = r.AdjustedDate,
+                    Reason = shifted ? $"Vai para {r.AdjustedDate.ToString("dd/MM/yyyy", PtBr)}. {reason}" : reason, ShiftedOut = shifted, OriginalAmount = r.Weighted ? r.Balance : null };
+            }
+
             return new CashFlowItem("Receivable", r.Id, doc.Number, doc.Description, name, shifted ? r.Balance : r.AdjustedAmount, r.DueDate, r.DueDate < today, false,
                 "/app/financeiro/receber/" + r.Id, r.AdjustedDate, shifted ? $"Vai para {r.AdjustedDate.ToString("dd/MM/yyyy", PtBr)}. {reason}" : reason, shifted, r.Weighted ? r.Balance : null);
         }

@@ -5,6 +5,7 @@ using BemAqui.Commercial.Application;
 using BemAqui.Commercial.Contracts;
 using BemAqui.Commercial.Domain;
 using BemAqui.Identity.Domain;
+using Microsoft.Extensions.DependencyInjection;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using UglyToad.PdfPig;
@@ -132,6 +133,11 @@ public partial class QuoteTests
         row.MonthlyAmount.Should().Be(500m);
         row.DueDay.Should().Be(5);
         row.ItemId.Should().Be(plan);
+
+        // REC-01b: o Finance lê a assinatura ativa pelo contrato público, só com os campos da cobrança.
+        var billable = await WithDbAsync(db => new SubscriptionReader(db).ListDueAsync(Today));
+        billable.Should().ContainSingle(b => b.Id == row.Id).Which.Should().Be(new BillableSubscription(row.Id, contractId, row.PartyId, row.PlanName, 500m, 5, Today, 0, false));
+        (await WithDbAsync(db => new SubscriptionReader(db).ListDueAsync(Today.AddDays(-1)))).Should().NotContain(b => b.Id == row.Id);
         var activated = (await ActivatedPayloadsAsync()).Where(p => p.Contains(row.Id.ToString(), StringComparison.OrdinalIgnoreCase)).ToList();
         activated.Should().ContainSingle().Which.Should().NotContain("Cliente ", "o evento não leva nome");
 
@@ -167,6 +173,21 @@ public partial class QuoteTests
         var cancelled = await owner.PostAsJsonAsync($"/api/v1/contracts/{contractId}/cancel", new { reason = "Cliente desistiu", version = Version(contract) });
         cancelled.StatusCode.Should().Be(HttpStatusCode.OK, await cancelled.Content.ReadAsStringAsync());
         (await WithDbAsync(db => db.ContractSubscriptions.AsNoTracking().SingleAsync(s => s.Id == row.Id))).Status.Should().Be(SubscriptionStatus.Cancelled);
+
+        // REC-01b: a assinatura agendada por data ativa no job diário, uma vez, com o evento.
+        var scheduled = ContractSubscription.From(contractId, row.PartyId, plan, null, row.PlanName,
+            SubscriptionTerms.Defaults(300m, 10) with { StartMode = SubscriptionStartMode.Date, StartDate = Today }, DateTimeOffset.UtcNow);
+        await WithDbAsync(async db => { db.ContractSubscriptions.Add(scheduled); return await db.SaveChangesAsync(); });
+        var info = (await tenancy.Factory.Services.GetRequiredService<BemAqui.BuildingBlocks.Tenancy.ITenantDirectory>().FindAsync(tenancy.TenantA.Id))!;
+        await using (var scope = await tenancy.Factory.Services.GetRequiredService<BemAqui.BuildingBlocks.Tenancy.ITenantScopeFactory>().CreateScopeAsync(info))
+        {
+            (await scope.ServiceProvider.GetRequiredService<SubscriptionStartService>().ActivateDueAsync()).Should().BeGreaterThanOrEqualTo(1);
+        }
+
+        var started = await WithDbAsync(db => db.ContractSubscriptions.AsNoTracking().SingleAsync(s => s.Id == scheduled.Id));
+        started.Status.Should().Be(SubscriptionStatus.Active);
+        started.StartedOn.Should().Be(Today);
+        (await ActivatedPayloadsAsync()).Should().Contain(p => p.Contains(scheduled.Id.ToString(), StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

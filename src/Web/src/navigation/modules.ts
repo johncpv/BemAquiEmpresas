@@ -43,6 +43,8 @@ export interface Tab {
   action?: string
   /** A aba só aparece com uma destas permissões (ex.: Integrações em Configurações, FND-16 CA 16: sem ver o módulo dono, a aba some). */
   requiresAny?: readonly string[]
+  /** A aba só aparece com este módulo liberado e já configurado (sem setupPending), ex.: Cobranças de assinaturas (REC-01b) depois da 1ª assinatura. */
+  requiresConfigured?: string
   /** Só membro do Proprietário vê a aba (Privacidade, LGPD-01a CA 2). */
   ownerOnly?: boolean
   /** Recurso por perfil (adendo da ADR 0046): a aba só aparece para tenant com algum destes perfis de negócio. */
@@ -128,6 +130,8 @@ export const MODULE_UI: Readonly<Record<string, ModuleUi>> = {
   finance: { slug: 'financeiro', icon: Wallet, tabs: [
     { slug: 'receber', label: 'A receber', icon: ArrowDownLeft, group: CASH },
     { slug: 'pagar', label: 'A pagar', icon: ArrowUpRight, group: CASH },
+    // REC-01b: só com o módulo de assinaturas liberado e com a primeira assinatura (a fábrica sem plano mensal não vê).
+    { slug: 'assinaturas', label: 'Cobranças de assinaturas', icon: Repeat, group: CASH, requiresConfigured: 'subscriptions' },
     { slug: 'fluxo-de-caixa', label: 'Fluxo de caixa', icon: ChartLine, group: CASH },
     { slug: 'dre', label: 'DRE', icon: FileChartColumn, group: CASH },
     { slug: 'inadimplencia', label: 'Inadimplência', icon: CalendarX, group: CASH },
@@ -212,7 +216,8 @@ const toNav = (m: PermissionModule, modules: readonly PermissionModule[], isOwne
   const partial = !m.released && !!m.partial && !!ui?.partialTabs
   const allowed = (ui?.tabs ?? []).filter(
     (t) => (!t.action || m.actions.includes(t.action)) && (!t.requiresAny || t.requiresAny.some((p) => grants(modules, p))) && (!t.ownerOnly || isOwner)
-      && (!t.profiles || t.profiles.some((p) => profiles.includes(p))) && (!partial || ui!.partialTabs!.includes(t.slug)),
+      && (!t.profiles || t.profiles.some((p) => profiles.includes(p))) && (!partial || ui!.partialTabs!.includes(t.slug))
+      && (!t.requiresConfigured || modules.some((x) => x.code === t.requiresConfigured && x.released && !x.setupPending)),
   )
   const first = (t: Tab) => !!t.firstFor?.some((a) => m.actions.includes(a))
   const tabs = [...allowed.filter(first), ...allowed.filter((t) => !first(t))]

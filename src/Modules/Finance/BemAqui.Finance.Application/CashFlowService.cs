@@ -13,7 +13,7 @@ namespace BemAqui.Finance.Application;
 /// </summary>
 public sealed partial class CashFlowService(
     IFinanceDb db, IParties parties, ICustomerPaymentStats paymentStats, IFinanceParameters parameters, BemAqui.BuildingBlocks.Authorization.IPermissionChecker permissions,
-    IEnumerable<BemAqui.HR.Contracts.IEmployees> employees, TimeProvider clock)
+    IEnumerable<BemAqui.HR.Contracts.IEmployees> employees, BemAqui.Commercial.Contracts.ISubscriptionReader subscriptions, TimeProvider clock)
 {
     public const int MaxDays = 365;
 
@@ -120,6 +120,12 @@ public sealed partial class CashFlowService(
         foreach (var (_, amount, due) in await OccurrencesAsync(today, to, ct))
         {
             Add(due, 0, amount);
+        }
+
+        // REC-01b CA 11: competências futuras das assinaturas, sem título ainda.
+        foreach (var forecast in await SubscriptionForecastsAsync(today, to, ct))
+        {
+            Add(forecast.DueDate, forecast.Amount, 0);
         }
     }
 
