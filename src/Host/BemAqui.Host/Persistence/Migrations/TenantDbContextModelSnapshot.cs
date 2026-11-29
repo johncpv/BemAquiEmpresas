@@ -3671,6 +3671,14 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("site_address_id");
 
+                    b.Property<Guid?>("StageTemplateId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("stage_template_id");
+
+                    b.Property<int?>("StageTemplateRevision")
+                        .HasColumnType("integer")
+                        .HasColumnName("stage_template_revision");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(16)
