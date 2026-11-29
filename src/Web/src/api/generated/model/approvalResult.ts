@@ -8,12 +8,6 @@
 export interface ApprovalResult {
   contractId: string;
   contractNumber: string;
-  /** @nullable */
-  projectId: string | null;
-  /** @nullable */
-  projectNumber: string | null;
-  subscriptions?: number;
-  /** @nullable */
-  partyId?: string | null;
-  billingEmailMissing?: boolean;
+  projectId: string;
+  projectNumber: string;
 }
