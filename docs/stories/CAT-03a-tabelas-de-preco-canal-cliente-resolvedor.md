@@ -5,7 +5,7 @@
 | ID | CAT-03a |
 | Título | Tabelas de preço por canal (PDV, loja virtual, delivery, Venda direta, aplicativo conectado), por cliente e de promoção, com vigência; tabela derivada (base ± x% ou custo de referência com margem y%) com arredondamento e exceção por item; `IPriceResolver` usado pelo orçamento, pelo pedido de venda e pela API de integração |
 | Tamanho | M |
-| Status | Draft |
+| Status | Done (29/11/2026) |
 | Requisitos | [Proposta](../produto/produto-custo-preco.md) §6.2, §7, §9, §10 e §11 · ADR 0047 §4 (tabela versionada, `PriceChanged`, histórico) · ADR 0055 (motor `PriceFormation`) · ADR 0006 (só por contratos) · ADR 0003 (ações) · VND-02a CA 1 e 7 · INT-03 CA 4 · PRC-03 CA 5 · CAT-08 |
 | Dependências | CAT-08 (formação no produto), PRC-03 (origem do preço no orçamento), PDV-01 (tabela da loja), OFF-01 (feed do caixa), INT-03 (vitrine da API) |
 | Bloqueia | PRC-04 (mínimo e alçada usam a tabela e a versão resolvidas), PRC-05 (aplicar sugerido em qualquer tabela), CAT-09 (kit), CAT-03b, MKT-00 |
@@ -57,18 +57,18 @@ Como **dono da loja ou da indústria que vende por tabela**, quero **ter tabelas
 - Varreduras: `EndpointAuthorizationTests`, `OpenApiDocumentTests`. Sem E2E (por feature).
 
 ## Tarefas
-- [ ] Domain: `PriceListKind`, `PriceRuleKind`, canais novos, colunas da regra, `CustomerPriceList`, `PriceListRules` (puro).
-- [ ] Application: `PriceListPrices` (preço efetivo com derivação), `PriceListService` (CRUD, itens, exceção, clientes, geração pelo custo), `PriceResolver`; `PriceService` propaga para as derivadas; leitores (`CatalogReadContract`, `PosCatalogFeed`, `PriceListsContract`) pelo preço efetivo.
-- [ ] Infrastructure: configurações EF, auditoria, registro; migration aditiva.
-- [ ] Endpoints de tabelas, itens, clientes, geração e simulação.
-- [ ] Commercial: `QuotePricingSource` pelo resolvedor; colunas na linha; chip.
-- [ ] Sales: `SalesOrderService` pelo resolvedor (ERP, aplicativo, confirmação, busca); colunas na linha.
-- [ ] INT-03: vitrine pelo resolvedor do aplicativo.
-- [ ] Pos: loja só aceita tabela de loja.
-- [ ] Identity: `AppsAsync`.
-- [ ] OpenAPI e cliente gerado.
-- [ ] Front: tela de tabelas, detalhe, simulação, chip do orçamento, ajuda.
-- [ ] Testes.
+- [x] Domain: `PriceListKind`, `PriceRuleKind`, canais novos, colunas da regra, `CustomerPriceList`, `PriceListRules` (puro).
+- [x] Application: `PriceListPrices` (preço efetivo com derivação), `PriceListService` (CRUD, itens, exceção, clientes, geração pelo custo), `PriceResolver`; `PriceService` propaga para as derivadas; leitores (`CatalogReadContract`, `PosCatalogFeed`, `PriceListsContract`) pelo preço efetivo.
+- [x] Infrastructure: configurações EF, auditoria, registro; migration aditiva.
+- [x] Endpoints de tabelas, itens, clientes, geração e simulação.
+- [x] Commercial: `QuotePricingSource` pelo resolvedor; colunas na linha; chip.
+- [x] Sales: `SalesOrderService` pelo resolvedor (ERP, aplicativo, confirmação, busca); colunas na linha.
+- [x] INT-03: vitrine pelo resolvedor do aplicativo.
+- [x] Pos: loja só aceita tabela de loja.
+- [x] Identity: `AppsAsync`.
+- [x] OpenAPI e cliente gerado.
+- [x] Front: tela de tabelas, detalhe, simulação, chip do orçamento, ajuda.
+- [x] Testes.
 
 ## Dev Notes
 - **Dono:** o Catálogo é dono das tabelas e do resolvedor (`IPriceResolver` no `Catalog.Contracts`); Commercial, Sales, PDV e o futuro marketplace só consomem o contrato. A Precificação continua dona do custo de referência e do sugerido (lido por `IItemPricing`); o Catálogo só aplica `PriceFormation` com os números do contrato.
