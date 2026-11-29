@@ -35,7 +35,8 @@ public sealed record ProjectTimeView(
     IReadOnlyList<ProjectTimeEntryView> Entries,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? Amount = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ProjectTimePersonView>? People = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<TimeEmployeeOption>? Employees = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<TimeEmployeeOption>? Employees = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<OpenTimerView>? OpenTimers = null);
 
 /// <summary>Etapa na aba Horas: previsto, lançado e o percentual (barra âmbar acima de 90%, vermelha acima de 100%).</summary>
 public sealed record ProjectTimeStageView(

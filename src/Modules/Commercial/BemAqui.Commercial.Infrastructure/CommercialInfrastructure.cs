@@ -69,6 +69,9 @@ public static class CommercialInfrastructure
         services.AddAuditableEntity<ProjectServiceStageCheck>("projects");
         // EXE-04a: horas por etapa com o custo na razão; descrição mascarada e custo fora do diff da auditoria.
         services.TryAddScoped<ProjectTimeService>();
+        // EXE-04b: cronômetro (parada manual e automática) e a fonte da Minha pauta das horas.
+        services.TryAddScoped<ProjectTimeTimers>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Agenda.IAgendaSource, ProjectTimeAgendaSource>());
         services.AddAuditableEntity<ProjectTimeEntry>("projects");
         // REC-01a: plano de assinatura no orçamento e assinaturas do contrato; o módulo fica fora do menu até a primeira assinatura (IModuleSetupState).
         services.TryAddScoped<QuoteSubscriptionPlans>();

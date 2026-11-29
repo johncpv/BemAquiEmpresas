@@ -12,7 +12,8 @@ namespace BemAqui.Commercial.Application;
 
 /// <summary>Contratos (COM-04a CA 12 e 16): só leitura; o contrato muda por aditivo (COM-07) e o cancelamento é da COM-04b.</summary>
 public sealed partial class ContractService(
-    ICommercialDb db, IParties parties, IChartOfAccounts chart, IReceivables receivables, IPermissionChecker permissions, IEventPublisher events, ICurrentUser currentUser, TimeProvider clock)
+    ICommercialDb db, IParties parties, IChartOfAccounts chart, IReceivables receivables, IPermissionChecker permissions, IEventPublisher events, ICurrentUser currentUser, ProjectTimeTimers timers,
+    TimeProvider clock)
 {
     public const string AttachmentOwner = "Contract";
 

@@ -40,7 +40,7 @@ public sealed class ProjectTimeEntry : Entity, IAuditable, IConcurrencyVersioned
 
     /// <summary>Custo-hora do cargo no lançamento (<c>numeric(18,6)</c>); nulo sem custo-hora. Fora do diff da auditoria.</summary>
     [ProtectedSecret]
-    public decimal? HourlyCostSnapshot { get; init; }
+    public decimal? HourlyCostSnapshot { get; set; }
 
     /// <summary>
     /// Custo = minutos × custo-hora ÷ 60, 2 casas (<c>numeric(18,2)</c>); enquanto vigente, é a soma das linhas dele na razão (excluído, a razão soma 0 e
@@ -49,10 +49,19 @@ public sealed class ProjectTimeEntry : Entity, IAuditable, IConcurrencyVersioned
     [ProtectedSecret]
     public decimal Amount { get; set; }
 
-    /// <summary>"Sem custo-hora" (CA 8): o cargo não tinha custo-hora no lançamento; a recomposição é da EXE-04b.</summary>
-    public bool CostMissing { get; init; }
+    /// <summary>
+    /// "Sem custo-hora" (CA 8): o cargo não tinha custo-hora no lançamento. A recomposição da EXE-04b (<c>HourlyCostChanged</c>) grava o custo-hora
+    /// novo, o valor e a linha n+1 da razão e desliga a marca; o antes e o depois ficam em <see cref="TimeEntryCostHistory"/>.
+    /// </summary>
+    public bool CostMissing { get; set; }
 
     public TimeEntryOrigin Origin { get; init; } = TimeEntryOrigin.Manual;
+
+    /// <summary>Início do cronômetro pelo relógio do servidor (EXE-04b CA 1); nulo no lançamento à mão.</summary>
+    public DateTimeOffset? StartedAt { get; init; }
+
+    /// <summary>Fim do cronômetro pelo relógio do servidor (EXE-04b CA 1); nulo no lançamento à mão.</summary>
+    public DateTimeOffset? EndedAt { get; init; }
 
     /// <summary>Usuário que lançou (o próprio funcionário ou alguém com <c>projects.edit</c>, CA 3).</summary>
     public Guid? RecordedBy { get; init; }

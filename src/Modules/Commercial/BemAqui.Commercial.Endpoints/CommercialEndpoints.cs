@@ -42,6 +42,7 @@ internal static partial class CommercialEndpoints
         MapQuoteExports(quotes);
         MapContracts(api);
         MapSubscriptions(api);
+        MapMyTime(api);
         MapStageTemplates(api);
         MapLookups(quotes.MapGroup("/lookups"));
         var commercial = api.MapGroup("/commercial").WithTags("Orçamentos").RequireModule("settings");

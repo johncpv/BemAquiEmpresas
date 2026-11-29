@@ -11,7 +11,7 @@ namespace BemAqui.Commercial.Application;
 /// Conclusão do contrato (COM-04b CA 14 e 15): com o projeto entregue e todas as parcelas pagas ou canceladas, o contrato
 /// passa a concluído e o projeto a encerrado, no último dos dois eventos; o estorno de uma baixa reabre os dois.
 /// </summary>
-public sealed class ContractCompletionConsumer(ICommercialDb db, IReceivables receivables, AuditOrigin origin, TimeProvider clock)
+public sealed class ContractCompletionConsumer(ICommercialDb db, IReceivables receivables, AuditOrigin origin, ProjectTimeTimers timers, TimeProvider clock)
     : IIntegrationEventConsumer<ReceivableSettled>, IIntegrationEventConsumer<ProjectDelivered>, IIntegrationEventConsumer<TechnicalAcceptance>,
         IIntegrationEventConsumer<TechnicalAcceptanceReverted>
 {
@@ -118,6 +118,8 @@ public sealed class ContractCompletionConsumer(ICommercialDb db, IReceivables re
         }
 
         var now = clock.GetUtcNow();
+        // EXE-04b CA 3: os cronômetros abertos param agora, com custo, antes de o projeto encerrar (mesma gravação).
+        await timers.StopForProjectAsync(project.Id, ProjectTimeTimers.ReasonClosed, ct);
         contract.Status = ContractStatus.Completed;
         contract.CompletedAt = now;
         project.Status = ProjectStatus.Closed;

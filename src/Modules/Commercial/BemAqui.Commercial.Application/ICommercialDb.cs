@@ -66,6 +66,12 @@ public interface ICommercialDb
 
     DbSet<ContractSubscription> ContractSubscriptions { get; }
 
+    /// <summary>Cronômetros abertos, um por funcionário (EXE-04b).</summary>
+    DbSet<ProjectTimer> ProjectTimers { get; }
+
+    /// <summary>Histórico do custo dos lançamentos de horas, só inserção (EXE-04b).</summary>
+    DbSet<TimeEntryCostHistory> TimeEntryCostHistory { get; }
+
     DatabaseFacade Database { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
