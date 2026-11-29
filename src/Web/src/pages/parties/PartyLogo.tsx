@@ -1,22 +1,11 @@
-import { useQuery } from '@tanstack/react-query'
-import { getDownloadPartyLogoUrl, removePartyLogo, uploadPartyLogo } from '@/api/generated/bemaqui'
+import { removePartyLogo, uploadPartyLogo } from '@/api/generated/bemaqui'
 import type { PartyDetail } from '@/api/generated/model'
-import { apiBlobUrl } from '@/api/http'
 import { FormSection } from '@/components/form/form'
 import { ImageUpload } from '@/components/ui/image-upload'
 import { notifySuccess } from '@/components/ui/messages'
 import { Dica } from '@/help/Dica'
 import { cn } from '@/lib/utils'
-
-/** Imagem do logo do terceiro (só a limpa, pela rota do terceiro), como endereço local; o mesmo id nunca muda, então fica em cache na sessão. */
-export function usePartyLogo(partyId: string, logoId?: string | null) {
-  return useQuery({
-    queryKey: ['party-logo', partyId, logoId],
-    queryFn: () => apiBlobUrl(getDownloadPartyLogoUrl(partyId, logoId!)),
-    enabled: !!logoId,
-    staleTime: Infinity,
-  })
-}
+import { usePartyLogo } from './party-logo'
 
 /** Miniatura do logo na lista de terceiros (CAD-07 CA 2): só quando há logo limpo; sem logo, nada (a lista fica como antes). */
 export function PartyLogoThumb({ partyId, logoId, className }: { partyId: string; logoId?: string | null; className?: string }) {
