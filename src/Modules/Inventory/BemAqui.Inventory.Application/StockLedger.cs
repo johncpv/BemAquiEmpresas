@@ -26,6 +26,9 @@ public sealed class StockLedger(
 
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
 
+    /// <summary>PRC-05 (M4): itens que já publicaram <see cref="ItemAverageCostChanged"/> na transação corrente (um evento por item por transação).</summary>
+    private readonly HashSet<(Guid Transaction, Guid Item)> _costChanged = [];
+
     public async Task<Result<StockMovementResult>> PostAsync(StockPosting posting, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(posting);
@@ -438,13 +441,23 @@ public sealed class StockLedger(
         return reserved > 0 ? Reserved(available, reserved, unit) : Insufficient(available, unit, item.Name, location);
     }
 
-    /// <summary>PRC-05: o custo médio mudou → <see cref="ItemAverageCostChanged"/> no outbox, na mesma transação do movimento.</summary>
+    /// <summary>
+    /// PRC-05: o custo médio mudou → <see cref="ItemAverageCostChanged"/> no outbox, na mesma transação do movimento. Coalescido (M4): um evento
+    /// por item por transação (a nota com o mesmo item em várias linhas sai com um só); transação nova (ou refeita) publica de novo.
+    /// </summary>
     private void PublishCostChange(Item item, decimal average)
     {
-        if (average != item.AverageCost)
+        if (average == item.AverageCost)
         {
-            events.Publish(new ItemAverageCostChanged(item.Id));
+            return;
         }
+
+        if (db.Database.CurrentTransaction is { } transaction && !_costChanged.Add((transaction.TransactionId, item.Id)))
+        {
+            return;
+        }
+
+        events.Publish(new ItemAverageCostChanged(item.Id));
     }
 
     /// <summary>Saída ou devolução com projeto (CA 25, ADR 0025 §2): valor anterior e novo da fonte, no outbox da transação.</summary>

@@ -27,6 +27,8 @@ Avisar quando o custo de um item mudou a ponto de o preço da tabela pedir aten�
 
 **Por que o orçamento já enviado não mudou?** Orçamento enviado, contrato, pedido confirmado, venda e assinatura nunca mudam por causa do custo. Só a tabela muda, e só quando você aplica.
 
-**Quem vê e quem decide?** Ver exige Precificação → Ver (que inclui custo e margem). Aplicar e manter exigem também Catálogo → Alterar preço.
+**Quem vê e quem decide?** Ver a lista exige Precificação → Ver. O custo de referência e as margens só aparecem para quem também tem "Ver custo e margem" no Catálogo ou nos Orçamentos; sem isso, essas colunas ficam vazias. Aplicar e manter exigem Catálogo → Alterar preço (sem ela, os botões não aparecem).
+
+**Uma revisão de "sugerido mudou" não some sozinha?** Não some no recálculo seguinte só porque o custo parou de mudar. Ela fecha quando o preço da tabela chega perto do sugerido (dentro do "Aviso de custo") ou quando o sugerido volta para perto do que era quando ela abriu; senão, decida com Aplicar ou Manter.
 
 **Quero revisar outra tabela (canal, cliente).** Por enquanto a lista compara com a tabela padrão. As tabelas derivadas de outra acompanham sozinhas; a tabela "pelo custo" tem o botão "Gerar pelo custo" no Catálogo.

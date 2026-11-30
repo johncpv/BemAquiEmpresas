@@ -36,7 +36,8 @@ public sealed record PriceReviewDecided(int Count);
 /// <summary>
 /// "Preços a revisar" (PRC-05 CA 10 a 16): listar com <c>pricing.view</c>; aplicar e manter exigem <c>catalog.edit_price</c> (conferida aqui, antes de
 /// ler qualquer revisão). Aplicar grava pelo Catálogo (<see cref="IItemListPrices"/>), numa transação com a decisão; o que a pessoa viu é
-/// conferido sob a trava da tabela e a revisão pelo <c>xmin</c> (409 <c>price_review_changed</c>, nada gravado).
+/// conferido sob a trava da tabela e a revisão pelo <c>xmin</c> (409 <c>price_review_changed</c>, nada gravado). Custo de referência e margens
+/// só saem com <c>catalog.view_cost</c> ou <c>quotes.view_cost</c> (M6); <c>CanApply</c> considera o <c>catalog.edit_price</c> de quem pede (B5).
 /// </summary>
 public sealed class PriceReviewService(
     IPricingDb db, IItems items, IItemListPrices listPrices, IPermissionChecker permissions, ICurrentUser currentUser, TimeProvider clock)
@@ -68,6 +69,9 @@ public sealed class PriceReviewService(
         var itemIds = rows.Select(x => x.ItemId).Distinct().ToList();
         var names = (await items.FindAsync(itemIds, cancellationToken)).ToDictionary(i => i.Id);
         var prices = await listPrices.DefaultListPricesAsync(itemIds, cancellationToken);
+        var canEdit = await permissions.HasPermissionAsync("catalog", "edit_price", cancellationToken);
+        var seesCost = await permissions.HasPermissionAsync("catalog", "view_cost", cancellationToken)
+            || await permissions.HasPermissionAsync("quotes", "view_cost", cancellationToken);
         var views = rows.Select(x =>
         {
             names.TryGetValue(x.ItemId, out var item);
@@ -75,8 +79,9 @@ public sealed class PriceReviewService(
             var current = listed?.Price;
             return new PriceReviewView(
                 x.Id, x.ItemId, item?.Code ?? "—", item?.Name ?? "Item não encontrado", x.Reason, listed?.ProductId, listed?.PriceListName, current,
-                x.PreviousSuggestedPrice, x.SuggestedPrice, x.MinimumPrice, x.ReferenceCost, MarginOf(current, x), MarginOf(x.SuggestedPrice, x),
-                listed is not null && x.SuggestedPrice is > 0m, x.OpenedAt, x.UpdatedAt);
+                x.PreviousSuggestedPrice, x.SuggestedPrice, x.MinimumPrice, seesCost ? x.ReferenceCost : null,
+                seesCost ? MarginOf(current, x) : null, seesCost ? MarginOf(x.SuggestedPrice, x) : null,
+                canEdit && listed is not null && x.SuggestedPrice is > 0m, x.OpenedAt, x.UpdatedAt);
         }).ToList();
         return new PriceReviewPage(views, page, pageSize, total, counts);
     }
@@ -85,6 +90,17 @@ public sealed class PriceReviewService(
     public async Task<Result<PriceReviewDecided>> ApplyAsync(PriceReviewApplyInput input, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
+        if (!await permissions.HasPermissionAsync("catalog", "edit_price", cancellationToken))
+        {
+            return Forbidden();
+        }
+
+        // B2: elemento nulo ou valor negativo no lote é 422, não 500.
+        if (input.Items is { } given && given.Any(i => i is null || i.ExpectedSuggestedPrice < 0m || i.ExpectedListPrice < 0m))
+        {
+            return InvalidBatch("Cada preço do lote precisa da revisão e de valores não negativos.");
+        }
+
         if (await GuardAsync(input.Items?.Select(i => i.ReviewId).ToList(), cancellationToken) is { } denied)
         {
             return denied;
@@ -171,17 +187,22 @@ public sealed class PriceReviewService(
     {
         if (!await permissions.HasPermissionAsync("catalog", "edit_price", ct))
         {
-            return Error.Forbidden(Error.Codes.Forbidden, "Aplicar ou manter preço exige a permissão de alterar preço no Catálogo. Fale com o administrador.");
+            return Forbidden();
         }
 
         if (ids is null || ids.Count == 0 || ids.Count > PriceReviewRules.MaxBatch || ids.Distinct().Count() != ids.Count || ids.Contains(Guid.Empty))
         {
-            var message = $"Escolha de 1 a {PriceReviewRules.MaxBatch} preços, sem repetir.";
-            return Error.Validation("validation", message, new Dictionary<string, string[]> { ["items"] = [message] });
+            return InvalidBatch($"Escolha de 1 a {PriceReviewRules.MaxBatch} preços, sem repetir.");
         }
 
         return await db.PricingPolicies.AsNoTracking().AnyAsync(ct) ? null : NotConfigured();
     }
+
+    private static Error Forbidden() =>
+        Error.Forbidden(Error.Codes.Forbidden, "Aplicar ou manter preço exige a permissão de alterar preço no Catálogo. Fale com o administrador.");
+
+    private static Error InvalidBatch(string message) =>
+        Error.Validation("validation", message, new Dictionary<string, string[]> { ["items"] = [message] });
 
     private void Decide(PriceReview review, DateTimeOffset now)
     {

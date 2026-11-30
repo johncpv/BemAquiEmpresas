@@ -7,9 +7,12 @@ namespace BemAqui.Catalog.Application;
 
 /// <summary>
 /// <see cref="IItemListPrices"/> (PRC-05): o preço efetivo na tabela padrão (o mesmo do <see cref="PriceListPrices"/>) e a gravação em lote pelo
-/// <see cref="PriceService"/> (versão, histórico, evento), conferindo o preço que a pessoa viu sob a trava da tabela.
+/// <see cref="PriceService"/> (versão, histórico, evento), conferindo o preço que a pessoa viu sob a trava da tabela. Com usuário no escopo, a
+/// gravação confere <c>catalog.edit_price</c> aqui também (defesa em profundidade, revisão de segurança M5).
 /// </summary>
-public sealed class ItemListPricesContract(ICatalogDb db, PriceListPrices listPrices, PriceService prices) : IItemListPrices
+public sealed class ItemListPricesContract(
+    ICatalogDb db, PriceListPrices listPrices, PriceService prices, BemAqui.BuildingBlocks.Authorization.IPermissionChecker permissions,
+    BemAqui.BuildingBlocks.Identity.ICurrentUser currentUser) : IItemListPrices
 {
     public async Task<IReadOnlyDictionary<Guid, ItemListPrice>> DefaultListPricesAsync(IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken = default)
     {
@@ -46,6 +49,11 @@ public sealed class ItemListPricesContract(ICatalogDb db, PriceListPrices listPr
         if (db.Database.CurrentTransaction is null)
         {
             throw new InvalidOperationException("ApplyToDefaultAsync exige a transação de quem chama.");
+        }
+
+        if (currentUser.UserId is not null && !await permissions.HasPermissionAsync("catalog", "edit_price", cancellationToken))
+        {
+            return Error.Forbidden(Error.Codes.Forbidden, "Alterar preço exige a permissão de alterar preço no Catálogo. Fale com o administrador.");
         }
 
         if (updates.Count == 0)

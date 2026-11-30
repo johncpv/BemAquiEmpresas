@@ -119,6 +119,24 @@ public static class PriceReviewRules
         return ChangedBeyond(input.PreviousSuggestedPrice, input.SuggestedPrice, input.CostAlertPct) ? PriceReviewReason.SuggestedChanged : null;
     }
 
+    /// <summary>
+    /// Motivo de uma revisão já aberta (revisão de segurança M1): o "sugerido mudou" compara com o sugerido de quando a revisão abriu
+    /// (<paramref name="openingSuggested"/>), não com o do recálculo anterior, para não fechar sozinha no recálculo seguinte sem mudança. Ela só
+    /// resolve quando o preço da tabela alcança o sugerido (diferença dentro do limite) ou quando o sugerido volta para perto do da abertura.
+    /// </summary>
+    public static PriceReviewReason? ReasonOfOpen(PriceReviewInput input, decimal? openingSuggested)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        var reason = ReasonOf(input with { PreviousSuggestedPrice = openingSuggested });
+        if (reason == PriceReviewReason.SuggestedChanged && input.ListPrice is { } list && input.SuggestedPrice is { } suggested
+            && !ChangedBeyond(suggested, list, input.CostAlertPct))
+        {
+            return null;
+        }
+
+        return reason;
+    }
+
     /// <summary>O sugerido mudou mais que o limite (%) em relação ao anterior; sem anterior ou sem novo, não.</summary>
     public static bool ChangedBeyond(decimal? previous, decimal? current, decimal limitPct) =>
         previous is { } p && p > 0m && current is { } c && Math.Abs(c - p) / p * 100m > limitPct;

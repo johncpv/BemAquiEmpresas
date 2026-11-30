@@ -26,6 +26,9 @@ public interface IPricingDb
     /// <summary>Transação e SQL da fila (PRC-05: <c>ON CONFLICT</c> e <c>FOR UPDATE SKIP LOCKED</c>), sempre no schema <c>pricing</c>.</summary>
     Microsoft.EntityFrameworkCore.Infrastructure.DatabaseFacade Database { get; }
 
+    /// <summary>Para refazer o lote do recálculo depois de um conflito de versão (revisão de segurança B1).</summary>
+    ChangeTracker ChangeTracker { get; }
+
     EntityEntry<TEntity> Entry<TEntity>(TEntity entity)
         where TEntity : class;
 

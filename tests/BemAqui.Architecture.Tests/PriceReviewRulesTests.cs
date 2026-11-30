@@ -53,4 +53,45 @@ public class PriceReviewRulesTests
         PriceReviewRules.Reopens(PriceReviewReason.BelowMinimum, kept with { Reason = PriceReviewReason.BelowMinimum }, 201m, 5m).Should().BeFalse();
         PriceReviewRules.Reopens(PriceReviewReason.SuggestedChanged, null, 201m, 5m).Should().BeTrue();
     }
+
+    /// <summary>M1: aberta por "sugerido mudou", compara com o sugerido da abertura e só resolve quando a tabela alcança o sugerido.</summary>
+    [Fact]
+    public void Revisao_aberta_por_sugerido_mudou_compara_com_o_da_abertura()
+    {
+        // Recalculado de novo sem mudança (anterior = atual = 300): continua aberta, porque abriu com 200.
+        var again = new PriceReviewInput(ListPrice: 400m, PreviousSuggestedPrice: 300m, SuggestedPrice: 300m, MinimumPrice: 200m, CostAlertPct: 5m);
+        PriceReviewRules.ReasonOf(again).Should().BeNull("sem o sugerido da abertura, a revisão fecharia sozinha");
+        PriceReviewRules.ReasonOfOpen(again, openingSuggested: 200m).Should().Be(PriceReviewReason.SuggestedChanged);
+        // A tabela alcançou o sugerido (305 está a menos de 5% de 300): resolve.
+        PriceReviewRules.ReasonOfOpen(again with { ListPrice = 305m }, 200m).Should().BeNull();
+        // O sugerido voltou para perto do da abertura: resolve.
+        PriceReviewRules.ReasonOfOpen(again with { SuggestedPrice = 204m }, 200m).Should().BeNull();
+        // Abaixo do mínimo ou do sugerido continua valendo primeiro.
+        PriceReviewRules.ReasonOfOpen(again with { ListPrice = 250m }, 200m).Should().Be(PriceReviewReason.BelowTarget);
+    }
+
+    /// <summary>M5: só o <c>PriceReviewService</c> injeta (ou pede ao contêiner) o contrato que grava preço na tabela padrão.</summary>
+    [Fact]
+    public void So_o_PriceReviewService_injeta_IItemListPrices()
+    {
+        var src = Path.Combine(Solution.RootDirectory, "src");
+        var pattern = new System.Text.RegularExpressions.Regex(@"\bIItemListPrices\s+[a-z_]\w*|Service<IItemListPrices>");
+        Directory.GetFiles(src, "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .Where(f => pattern.IsMatch(File.ReadAllText(f)))
+            .Select(Path.GetFileName)
+            .Should().BeEquivalentTo(["PriceReviewService.cs"]);
+        typeof(BemAqui.Pricing.Application.PriceRecalcProcessor).GetConstructors().Single().GetParameters().Select(p => p.ParameterType.Name)
+            .Should().Contain("IItemListPriceReader").And.NotContain("IItemListPrices");
+    }
+
+    /// <summary>M2: a varredura da fila está registrada como recorrente (a cada 10 min).</summary>
+    [Fact]
+    public void Varredura_da_fila_do_recalculo_esta_registrada()
+    {
+        BemAqui.Pricing.Application.PriceRecalcSweepRecurringJob.Cron.Should().Be("*/10 * * * *");
+        File.ReadAllText(Path.Combine(Solution.RootDirectory, "src", "Host", "BemAqui.Host", "RecurringJobsRegistrar.cs"))
+            .Should().Contain("PriceRecalcSweepRecurringJob.Id").And.Contain("PriceRecalcSweepRecurringJob.Cron");
+    }
 }

@@ -12,6 +12,7 @@ using BemAqui.Identity.Domain;
 using BemAqui.Integration.Tests.Tenancy;
 using BemAqui.Inventory.Contracts;
 using BemAqui.Pricing.Application;
+using BemAqui.Pricing.Contracts;
 using BemAqui.Pricing.Domain;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
@@ -368,6 +369,266 @@ public class PricingPriceReviewTests(TenancyFixture tenancy) : IClassFixture<Ten
         (await ListPriceOfAsync(product)).Should().Be(200m);
         var page = await owner.GetFromJsonAsync<JsonElement>(Reviews);
         page.GetProperty("items").EnumerateArray().Any(r => r.GetProperty("itemId").GetGuid() == itemId).Should().BeFalse();
+    }
+
+    private Task<int> RequestAsync(params Guid[] itemIds) =>
+        WithAsync(async sp => { await sp.GetRequiredService<PriceRecalcTrigger>().RequestAsync(itemIds); return 0; });
+
+    private Task<int> SetAverageCostAsync(Guid itemId, decimal cost) => WithAsync(async sp =>
+    {
+        var db = sp.GetRequiredService<TenantDbContext>();
+        (await db.Items.SingleAsync(i => i.Id == itemId)).ApplyAverageCost(cost);
+        return await db.SaveChangesAsync();
+    });
+
+    /// <summary>Processador com um gancho depois de cada cálculo de item (o lote ainda não fez commit).</summary>
+    private async Task<int> RecalculateWithHookAsync(Func<Guid, Task> afterItem)
+    {
+        await using var scope = await ScopeAsync();
+        var sp = scope.ServiceProvider;
+        var hooked = new HookedPricing(sp.GetRequiredService<IItemPricing>(), afterItem);
+        return await ActivatorUtilities.CreateInstance<PriceRecalcProcessor>(sp, hooked).RunAsync();
+    }
+
+    [Fact]
+    public async Task A1_gatilho_durante_o_lote_entra_como_linha_nova_e_o_item_e_recalculado_de_novo()
+    {
+        await ResetAsync();
+        var owner = await ActorAsync("owner");
+        await ConfigureAsync(owner);
+        var (_, itemId) = await ProductAsync(owner, 200m, 100m);
+        await RequestAsync(itemId);
+
+        Task? concurrent = null;
+        await RecalculateWithHookAsync(async id =>
+        {
+            if (concurrent is not null || id != itemId)
+            {
+                return;
+            }
+
+            // O custo muda e o gatilho chega por outra conexão, enquanto o lote (que já calculou com 100) ainda não fez commit.
+            await SetAverageCostAsync(itemId, 150m);
+            concurrent = RequestAsync(itemId);
+            await Task.WhenAny(concurrent, Task.Delay(1000));
+        });
+        concurrent.Should().NotBeNull();
+        await concurrent!;
+
+        await RecalculateAsync();
+        (await ItemPriceOfAsync(itemId))!.ReferenceCost.Should().Be(150m, "o gatilho que chegou durante o lote não pode se perder");
+        (await WithAsync(sp => sp.GetRequiredService<TenantDbContext>().PriceRecalcRequests.CountAsync())).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task M1_revisao_por_sugerido_mudou_continua_aberta_em_recalculos_sem_mudanca()
+    {
+        await ResetAsync();
+        var owner = await ActorAsync("owner");
+        await ConfigureAsync(owner);
+        // Preço 400 acima do sugerido: o custo 100 → 150 muda o sugerido de 200 para 300 (motivo "sugerido mudou").
+        var (_, itemId) = await ProductAsync(owner, 400m, 100m);
+        await RequestAsync(itemId);
+        await RecalculateAsync();
+        await ReceiveAsync(itemId, 150m);
+        await DrainOutboxAsync();
+        await RecalculateAsync();
+        (await ReviewsOfAsync(itemId)).Should().ContainSingle(r => r.Reason == PriceReviewReason.SuggestedChanged && r.Status == PriceReviewStatus.Open);
+
+        for (var round = 0; round < 2; round++)
+        {
+            await RequestAsync(itemId);
+            await RecalculateAsync();
+        }
+
+        var review = (await ReviewsOfAsync(itemId)).Single();
+        review.Status.Should().Be(PriceReviewStatus.Open);
+        review.Reason.Should().Be(PriceReviewReason.SuggestedChanged);
+        review.PreviousSuggestedPrice.Should().Be(200m);
+    }
+
+    [Fact]
+    public async Task B1_conflito_de_versao_no_lote_refaz_o_lote_uma_vez()
+    {
+        await ResetAsync();
+        var owner = await ActorAsync("owner");
+        await ConfigureAsync(owner);
+        var (_, itemId) = await ProductAsync(owner, 200m, 100m);
+        await ReceiveAsync(itemId, 150m);
+        await DrainOutboxAsync();
+        await RecalculateAsync();
+        var before = (await ReviewsOfAsync(itemId)).Single();
+
+        await SetAverageCostAsync(itemId, 160m);
+        await RequestAsync(itemId);
+        var touched = false;
+        var run = () => RecalculateWithHookAsync(async id =>
+        {
+            if (touched || id != itemId)
+            {
+                return;
+            }
+
+            touched = true;
+            // Outra gravação muda a revisão (xmin) depois que o lote a leu.
+            await WithAsync(sp => sp.GetRequiredService<TenantDbContext>().PriceReviews.Where(r => r.Id == before.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(r => r.UpdatedAt, DateTimeOffset.UtcNow)));
+        });
+        await run.Should().NotThrowAsync();
+
+        touched.Should().BeTrue();
+        (await ReviewsOfAsync(itemId)).Single().SuggestedPrice.Should().Be(320m);
+        (await WithAsync(sp => sp.GetRequiredService<TenantDbContext>().PriceRecalcRequests.CountAsync())).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task M2_varredura_agenda_a_fila_parada_e_nao_faz_nada_com_a_fila_vazia()
+    {
+        await ResetAsync();
+        var owner = await ActorAsync("owner");
+        await ConfigureAsync(owner);
+        var now = DateTimeOffset.UtcNow;
+        await WithAsync(async sp =>
+        {
+            var db = sp.GetRequiredService<TenantDbContext>();
+            db.PriceRecalcRequests.Add(new PriceRecalcRequest { ItemId = Guid.NewGuid(), RequestedAt = now.AddHours(-1) });
+            db.PriceRecalcSchedules.Add(new PriceRecalcSchedule { ScheduledFor = now.AddHours(-1) });
+            return await db.SaveChangesAsync();
+        });
+
+        (await WithAsync(sp => sp.GetRequiredService<PriceRecalcTrigger>().SweepAsync())).Should().BeTrue();
+        (await WithAsync(sp => sp.GetRequiredService<TenantDbContext>().PriceRecalcSchedules.AsNoTracking().SingleAsync())).ScheduledFor
+            .Should().BeAfter(now.AddMinutes(-1), "o job perdido é agendado de novo");
+
+        await WithAsync(sp => sp.GetRequiredService<TenantDbContext>().PriceRecalcRequests.ExecuteDeleteAsync());
+        (await WithAsync(sp => sp.GetRequiredService<PriceRecalcTrigger>().SweepAsync())).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task M4_custo_medio_coalescido_um_evento_por_item_por_transacao()
+    {
+        var owner = await ActorAsync("owner");
+        var (_, itemId) = await ProductAsync(owner, 200m, 100m);
+        await WithAsync(async sp =>
+        {
+            var db = sp.GetRequiredService<TenantDbContext>();
+            var location = await db.Locations.Select(l => l.Id).FirstAsync();
+            var movements = sp.GetRequiredService<IStockMovements>();
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            foreach (var cost in new[] { 120m, 180m, 90m })
+            {
+                (await movements.PostAsync(new StockPosting(StockMovementType.Receipt, itemId, location, null, 5m, cost, StockSources.GoodsReceipt, Guid.NewGuid())))
+                    .IsSuccess.Should().BeTrue();
+            }
+
+            await transaction.CommitAsync();
+            return 0;
+        });
+
+        (await WithAsync(sp => sp.GetRequiredService<BemAquiDbContext>().OutboxMessages.AsNoTracking()
+                .Where(m => m.Type.Contains("ItemAverageCostChanged")).Select(m => m.Payload).ToListAsync()))
+            .Count(payload => payload.Contains(itemId.ToString(), StringComparison.OrdinalIgnoreCase)).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task M5_contrato_do_catalogo_recusa_gravar_preco_sem_catalog_edit_price()
+    {
+        var result = await WithAsync(async sp =>
+        {
+            var db = sp.GetRequiredService<TenantDbContext>();
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            var contract = ActivatorUtilities.CreateInstance<BemAqui.Catalog.Application.ItemListPricesContract>(
+                sp, new FixedUser(Guid.NewGuid()), new BemAqui.BuildingBlocks.Authorization.DenyAllPermissionChecker());
+            return await contract.ApplyToDefaultAsync([new BemAqui.Catalog.Contracts.ListPriceUpdate(Guid.NewGuid(), null, 10m)]);
+        });
+
+        result.IsFailure.Should().BeTrue();
+        result.Error!.Code.Should().Be(BemAqui.SharedKernel.Error.Codes.Forbidden);
+    }
+
+    [Fact]
+    public async Task M6_B5_B2_lista_sem_ver_custo_esconde_custo_e_margem_e_lote_invalido_da_422()
+    {
+        await ResetAsync();
+        var owner = await ActorAsync("owner");
+        await ConfigureAsync(owner);
+        var (_, itemId) = await ProductAsync(owner, 200m, 100m);
+        await ReceiveAsync(itemId, 150m);
+        await DrainOutboxAsync();
+        await RecalculateAsync();
+
+        // M6 e B5: só pricing.view → sem custo, sem margem e sem "Aplicar".
+        var viewer = await ReviewRowAsync(await ActorAsync("pricing.view"), itemId);
+        viewer.GetProperty("referenceCost").ValueKind.Should().Be(JsonValueKind.Null);
+        viewer.GetProperty("marginAtListPrice").ValueKind.Should().Be(JsonValueKind.Null);
+        viewer.GetProperty("marginAtSuggestedPrice").ValueKind.Should().Be(JsonValueKind.Null);
+        viewer.GetProperty("canApply").GetBoolean().Should().BeFalse();
+        viewer.GetProperty("suggestedPrice").GetDecimal().Should().Be(300m);
+
+        var costViewer = await ReviewRowAsync(await ActorAsync("pricing.view,catalog.view_cost"), itemId);
+        costViewer.GetProperty("referenceCost").GetDecimal().Should().Be(150m);
+        costViewer.GetProperty("marginAtListPrice").GetDecimal().Should().Be(15m);
+        costViewer.GetProperty("canApply").GetBoolean().Should().BeFalse("sem catalog.edit_price");
+        (await ReviewRowAsync(owner, itemId)).GetProperty("canApply").GetBoolean().Should().BeTrue();
+
+        // B2: elemento nulo ou valor negativo no lote → 422.
+        var reviewId = (await ReviewsOfAsync(itemId)).Single().Id;
+        (await owner.PostAsJsonAsync($"{Reviews}/apply", new { items = new object?[] { null } })).StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        (await owner.PostAsJsonAsync($"{Reviews}/apply", new { items = new[] { new { reviewId, expectedSuggestedPrice = -1m, expectedListPrice = (decimal?)200m } } }))
+            .StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        (await owner.PostAsJsonAsync($"{Reviews}/apply", new { items = new[] { new { reviewId, expectedSuggestedPrice = 300m, expectedListPrice = (decimal?)-5m } } }))
+            .StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        (await ReviewsOfAsync(itemId)).Single().Status.Should().Be(PriceReviewStatus.Open);
+    }
+
+    [Fact]
+    public async Task B6_M4_consumidor_sai_cedo_sem_o_modulo_liberado_e_custo_hora_sem_politica_nao_enfileira()
+    {
+        await ResetAsync();
+        var owner = await ActorAsync("owner");
+        await ConfigureAsync(owner);
+        var itemId = Guid.NewGuid();
+        await WithAsync(async sp =>
+        {
+            var holder = new TenantContextHolder();
+            holder.Set(sp.GetRequiredService<TenantContextHolder>().Resolved! with { ReleasedModules = new HashSet<string>(StringComparer.Ordinal) });
+            var consumers = ActivatorUtilities.CreateInstance<PriceRecalcConsumers>(sp, holder);
+            await consumers.HandleAsync(new ItemAverageCostChanged(itemId), CancellationToken.None);
+            await consumers.HandleAsync(new BemAqui.HR.Contracts.HourlyCostChanged(Guid.NewGuid()), CancellationToken.None);
+            return 0;
+        });
+        (await WithAsync(sp => sp.GetRequiredService<TenantDbContext>().PriceRecalcRequests.AnyAsync())).Should().BeFalse("módulo não liberado: nada na fila");
+
+        // Com o módulo liberado e a política, o mesmo evento enfileira; sem política, o custo-hora sai antes de consultar.
+        await WithAsync(async sp => { await sp.GetRequiredService<PriceRecalcConsumers>().HandleAsync(new ItemAverageCostChanged(itemId), CancellationToken.None); return 0; });
+        (await WithAsync(sp => sp.GetRequiredService<TenantDbContext>().PriceRecalcRequests.AnyAsync(r => r.ItemId == itemId))).Should().BeTrue();
+        await ResetAsync();
+        await WithAsync(async sp => { await sp.GetRequiredService<PriceRecalcConsumers>().HandleAsync(new BemAqui.HR.Contracts.HourlyCostChanged(Guid.NewGuid()), CancellationToken.None); return 0; });
+        (await WithAsync(sp => sp.GetRequiredService<TenantDbContext>().PriceRecalcRequests.AnyAsync())).Should().BeFalse();
+    }
+
+    private sealed class FixedUser(Guid id) : BemAqui.BuildingBlocks.Identity.ICurrentUser
+    {
+        public Guid? UserId => id;
+
+        public string? IpAddress => null;
+    }
+
+    /// <summary><see cref="IItemPricing"/> real, com um gancho depois de cada <see cref="IItemPricing.ResultForItemAsync"/>.</summary>
+    private sealed class HookedPricing(IItemPricing inner, Func<Guid, Task> afterItem) : IItemPricing
+    {
+        public Task<BemAqui.Pricing.Contracts.ItemPricingSnapshot?> ForItemAsync(Guid itemId, CancellationToken cancellationToken = default) =>
+            inner.ForItemAsync(itemId, cancellationToken);
+
+        public async Task<BemAqui.Pricing.Contracts.ItemPriceResult?> ResultForItemAsync(Guid itemId, CancellationToken cancellationToken = default)
+        {
+            var result = await inner.ResultForItemAsync(itemId, cancellationToken);
+            await afterItem(itemId);
+            return result;
+        }
+
+        public Task<IReadOnlyList<BemAqui.Pricing.Contracts.LiveUnitCost>> LiveUnitCostsAsync(IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken = default) =>
+            inner.LiveUnitCostsAsync(itemIds, cancellationToken);
     }
 }
 
