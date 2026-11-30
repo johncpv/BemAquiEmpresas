@@ -17,4 +17,6 @@ export interface FinanceLimits {
   adjustedDefaultThresholdPct?: number;
   ofxBankEntryCap?: number;
   selfApprovalMode?: SelfApprovalMode;
+  reconciliationSelfConfirm?: SelfApprovalMode;
+  reconciliationSelfConfirmCap?: number;
 }

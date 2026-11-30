@@ -70887,6 +70887,14 @@
           },
           "selfApprovalMode": {
             "$ref": "#/components/schemas/SelfApprovalMode"
+          },
+          "reconciliationSelfConfirm": {
+            "$ref": "#/components/schemas/SelfApprovalMode"
+          },
+          "reconciliationSelfConfirmCap": {
+            "type": "number",
+            "format": "double",
+            "default": 1000
           }
         }
       },
@@ -70970,6 +70978,33 @@
               "null",
               "string"
             ]
+          },
+          "reconciliationSelfConfirm": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SelfApprovalMode"
+              }
+            ]
+          },
+          "reconciliationSelfConfirmSeen": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SelfApprovalMode"
+              }
+            ]
+          },
+          "reconciliationSelfConfirmCap": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         },
         "additionalProperties": false
@@ -115614,6 +115649,14 @@
           },
           "counterpartyMasked": {
             "type": "boolean"
+          },
+          "selfConfirmMode": {
+            "$ref": "#/components/schemas/SelfApprovalMode"
+          },
+          "selfConfirmCap": {
+            "type": "number",
+            "format": "double",
+            "default": 0
           }
         }
       },
@@ -115683,6 +115726,10 @@
           "version": {
             "type": "integer",
             "format": "uint32"
+          },
+          "selfConfirmed": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -115812,6 +115859,10 @@
             "items": {
               "$ref": "#/components/schemas/ReconTransaction"
             }
+          },
+          "selfConfirmed": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -115914,6 +115965,10 @@
           },
           "reason": {
             "type": "string"
+          },
+          "selfConfirm": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
