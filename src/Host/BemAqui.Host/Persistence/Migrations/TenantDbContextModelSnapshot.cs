@@ -3233,6 +3233,77 @@ namespace BemAqui.Host.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("BemAqui.Commercial.Domain.MrrSnapshot", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("ActiveCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("active_count");
+
+                    b.Property<decimal>("ChurnMrr")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("churn_mrr");
+
+                    b.Property<DateOnly>("Competence")
+                        .HasColumnType("date")
+                        .HasColumnName("competence");
+
+                    b.Property<decimal>("ContractionMrr")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("contraction_mrr");
+
+                    b.Property<decimal>("ExpansionMrr")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("expansion_mrr");
+
+                    b.Property<decimal>("Mrr")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("mrr");
+
+                    b.Property<decimal>("NewMrr")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("new_mrr");
+
+                    b.Property<decimal>("PausedMrr")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("paused_mrr");
+
+                    b.Property<decimal>("ReactivationMrr")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("reactivation_mrr");
+
+                    b.Property<DateOnly>("SnapshotDate")
+                        .HasColumnType("date")
+                        .HasColumnName("snapshot_date");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_mrr_snapshots");
+
+                    b.HasIndex("SnapshotDate")
+                        .IsUnique()
+                        .HasDatabaseName("ux_mrr_snapshots_snapshot_date");
+
+                    b.ToTable("mrr_snapshots", "commercial", t =>
+                        {
+                            t.HasCheckConstraint("ck_mrr_snapshots_competence", "EXTRACT(DAY FROM competence) = 1");
+                        });
+                });
+
             modelBuilder.Entity("BemAqui.Commercial.Domain.Project", b =>
                 {
                     b.Property<Guid>("Id")
