@@ -38084,6 +38084,172 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getMarkQuoteSentMutationOptions(options), queryClient);
     }
 
+export const getRequestQuotePriceFloorApprovalUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/quotes/${id}/price-floor/request`
+}
+
+export const requestQuotePriceFloorApproval = async (id: string,
+    versionInput: VersionInput, options?: Parameters<typeof apiFetch>[1]): Promise<QuoteDetail> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<QuoteDetail>(getRequestQuotePriceFloorApprovalUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(versionInput)
+  }
+);}
+
+
+
+
+
+export const getRequestQuotePriceFloorApprovalMutationKey = () => ['requestQuotePriceFloorApproval'] as const;
+
+export const getRequestQuotePriceFloorApprovalMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestQuotePriceFloorApproval>>, TError,RequestQuotePriceFloorApprovalMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof requestQuotePriceFloorApproval>>, TError,RequestQuotePriceFloorApprovalMutationVariables, TContext> => {
+
+const mutationKey = getRequestQuotePriceFloorApprovalMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof requestQuotePriceFloorApproval>>, RequestQuotePriceFloorApprovalMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  requestQuotePriceFloorApproval(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RequestQuotePriceFloorApprovalMutationResult = NonNullable<Awaited<ReturnType<typeof requestQuotePriceFloorApproval>>>
+    export type RequestQuotePriceFloorApprovalMutationBody = VersionInput
+    export type RequestQuotePriceFloorApprovalMutationError = unknown
+    export type RequestQuotePriceFloorApprovalMutationVariables = {id: string;data: VersionInput}
+
+    export const useRequestQuotePriceFloorApproval = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestQuotePriceFloorApproval>>, TError,RequestQuotePriceFloorApprovalMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof requestQuotePriceFloorApproval>>,
+        TError,
+        RequestQuotePriceFloorApprovalMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRequestQuotePriceFloorApprovalMutationOptions(options), queryClient);
+    }
+
+export const getApproveQuotePriceFloorUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/quotes/${id}/price-floor/approve`
+}
+
+export const approveQuotePriceFloor = async (id: string,
+    versionInput: VersionInput, options?: Parameters<typeof apiFetch>[1]): Promise<QuoteDetail> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<QuoteDetail>(getApproveQuotePriceFloorUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(versionInput)
+  }
+);}
+
+
+
+
+
+export const getApproveQuotePriceFloorMutationKey = () => ['approveQuotePriceFloor'] as const;
+
+export const getApproveQuotePriceFloorMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approveQuotePriceFloor>>, TError,ApproveQuotePriceFloorMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof approveQuotePriceFloor>>, TError,ApproveQuotePriceFloorMutationVariables, TContext> => {
+
+const mutationKey = getApproveQuotePriceFloorMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof approveQuotePriceFloor>>, ApproveQuotePriceFloorMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  approveQuotePriceFloor(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ApproveQuotePriceFloorMutationResult = NonNullable<Awaited<ReturnType<typeof approveQuotePriceFloor>>>
+    export type ApproveQuotePriceFloorMutationBody = VersionInput
+    export type ApproveQuotePriceFloorMutationError = unknown
+    export type ApproveQuotePriceFloorMutationVariables = {id: string;data: VersionInput}
+
+    export const useApproveQuotePriceFloor = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approveQuotePriceFloor>>, TError,ApproveQuotePriceFloorMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof approveQuotePriceFloor>>,
+        TError,
+        ApproveQuotePriceFloorMutationVariables,
+        TContext
+      > => {
+      return useMutation(getApproveQuotePriceFloorMutationOptions(options), queryClient);
+    }
+
 export const getGetQuoteTermsUrl = (id: string,) => {
 
 
@@ -107154,6 +107320,172 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getConfirmSalesOrderMutationOptions(options), queryClient);
+    }
+
+export const getRequestSalesOrderPriceFloorApprovalUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/sales/orders/${id}/price-floor/request`
+}
+
+export const requestSalesOrderPriceFloorApproval = async (id: string,
+    salesOrderVersionInput: SalesOrderVersionInput, options?: Parameters<typeof apiFetch>[1]): Promise<SalesOrderDetail> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<SalesOrderDetail>(getRequestSalesOrderPriceFloorApprovalUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(salesOrderVersionInput)
+  }
+);}
+
+
+
+
+
+export const getRequestSalesOrderPriceFloorApprovalMutationKey = () => ['requestSalesOrderPriceFloorApproval'] as const;
+
+export const getRequestSalesOrderPriceFloorApprovalMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestSalesOrderPriceFloorApproval>>, TError,RequestSalesOrderPriceFloorApprovalMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof requestSalesOrderPriceFloorApproval>>, TError,RequestSalesOrderPriceFloorApprovalMutationVariables, TContext> => {
+
+const mutationKey = getRequestSalesOrderPriceFloorApprovalMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof requestSalesOrderPriceFloorApproval>>, RequestSalesOrderPriceFloorApprovalMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  requestSalesOrderPriceFloorApproval(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RequestSalesOrderPriceFloorApprovalMutationResult = NonNullable<Awaited<ReturnType<typeof requestSalesOrderPriceFloorApproval>>>
+    export type RequestSalesOrderPriceFloorApprovalMutationBody = SalesOrderVersionInput
+    export type RequestSalesOrderPriceFloorApprovalMutationError = unknown
+    export type RequestSalesOrderPriceFloorApprovalMutationVariables = {id: string;data: SalesOrderVersionInput}
+
+    export const useRequestSalesOrderPriceFloorApproval = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestSalesOrderPriceFloorApproval>>, TError,RequestSalesOrderPriceFloorApprovalMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof requestSalesOrderPriceFloorApproval>>,
+        TError,
+        RequestSalesOrderPriceFloorApprovalMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRequestSalesOrderPriceFloorApprovalMutationOptions(options), queryClient);
+    }
+
+export const getApproveSalesOrderPriceFloorUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/sales/orders/${id}/price-floor/approve`
+}
+
+export const approveSalesOrderPriceFloor = async (id: string,
+    salesOrderVersionInput: SalesOrderVersionInput, options?: Parameters<typeof apiFetch>[1]): Promise<SalesOrderDetail> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<SalesOrderDetail>(getApproveSalesOrderPriceFloorUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(salesOrderVersionInput)
+  }
+);}
+
+
+
+
+
+export const getApproveSalesOrderPriceFloorMutationKey = () => ['approveSalesOrderPriceFloor'] as const;
+
+export const getApproveSalesOrderPriceFloorMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approveSalesOrderPriceFloor>>, TError,ApproveSalesOrderPriceFloorMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof approveSalesOrderPriceFloor>>, TError,ApproveSalesOrderPriceFloorMutationVariables, TContext> => {
+
+const mutationKey = getApproveSalesOrderPriceFloorMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof approveSalesOrderPriceFloor>>, ApproveSalesOrderPriceFloorMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  approveSalesOrderPriceFloor(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ApproveSalesOrderPriceFloorMutationResult = NonNullable<Awaited<ReturnType<typeof approveSalesOrderPriceFloor>>>
+    export type ApproveSalesOrderPriceFloorMutationBody = SalesOrderVersionInput
+    export type ApproveSalesOrderPriceFloorMutationError = unknown
+    export type ApproveSalesOrderPriceFloorMutationVariables = {id: string;data: SalesOrderVersionInput}
+
+    export const useApproveSalesOrderPriceFloor = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approveSalesOrderPriceFloor>>, TError,ApproveSalesOrderPriceFloorMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof approveSalesOrderPriceFloor>>,
+        TError,
+        ApproveSalesOrderPriceFloorMutationVariables,
+        TContext
+      > => {
+      return useMutation(getApproveSalesOrderPriceFloorMutationOptions(options), queryClient);
     }
 
 export const getGetSalesOrderChargeDraftUrl = (id: string,) => {

@@ -20,4 +20,7 @@ export interface SalesOrderLineView {
   priceListVersion: number;
   /** @nullable */
   priceListName?: string | null;
+  /** @nullable */
+  minimumPrice?: number | null;
+  belowMinimum?: boolean;
 }

@@ -21,4 +21,5 @@ export const SyncDivergenceKind = {
   CashSession: 'CashSession',
   FiscalDocument: 'FiscalDocument',
   OfflineAccess: 'OfflineAccess',
+  BelowMinimum: 'BelowMinimum',
 } as const;
