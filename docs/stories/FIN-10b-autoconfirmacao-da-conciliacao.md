@@ -5,7 +5,7 @@
 | ID | FIN-10b |
 | Título | Parâmetro do Financeiro com três opções (Nunca / Só o Proprietário / Qualquer aprovador) para quem importou o OFX confirmar a própria conciliação, **desligado por padrão em todos os tenants**, só para o par exato e único até um valor máximo; selo "Confirmada por quem importou o extrato", auditoria, aviso aos outros Proprietários e desfazer |
 | Tamanho | P |
-| Status | Ready (29/11/2026) |
+| Status | Done (29/11/2026) |
 | Requisitos | PRD R-FIN-8 (conciliação) · R-FIN-5 (nenhum pagamento sem OP) · R-SEC-5 · BNK-03b D13 (CA 5 e 6) · regra do produto "regras de controle de terceiros sempre configuráveis" · CLAUDE.md "o sistema sugere, mas não decide" · ADR 0008 (step-up) · ADR 0054 (modo de autoaprovação) |
 | Dependências | FIN-10a (codificação do modo, step-up, concorrência e tela do parâmetro), BNK-03b |
 | Bloqueia | — |
@@ -89,14 +89,15 @@ Como **dono de uma empresa pequena**, quero **escolher se quem importou o extrat
 - **Sem E2E** (por feature).
 
 ## Definition of Done
-- [ ] Critérios de aceite atendidos.
-- [ ] Testes de unidade, integração e front passando.
-- [ ] Migration aditiva; nenhum dado existente alterado; Konebras em "Nunca".
-- [ ] Ajudas, `docs/03`, `docs/04` e ADR 0054 (adendo) atualizados.
-- [ ] OpenAPI e cliente regenerados.
+- [x] Critérios de aceite atendidos.
+- [x] Testes de unidade, integração e front passando.
+- [x] Migration aditiva; nenhum dado existente alterado; Konebras em "Nunca".
+- [x] Ajudas, `docs/03`, `docs/04` e ADR 0054 (adendo) atualizados.
+- [x] OpenAPI e cliente regenerados.
 
 ## Change Log
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
 | 27/11/2026 | 0.1 | Criada na revisão de 27/11/2026 da FIN-10, que foi dividida: a parte da conciliação veio para cá (Draft), com os achados 1 (cinco chamadas de `SegregationAsync`: `ReconcileAsync`, `BankEntryAsync`, `SettleAsync`/`SettleFromLine`, `SettleCardsAsync` e `AcceptHighAsync` em lote; selo/modo em todas e confirmação individual ou selo por par) e 2 ("Qualquer aprovador" exige `finance.approve`, mantém o teto `ofx_bank_entry_cap` e ganha CA de segurança contra fraude de extrato). Revisar antes de Ready | @po |
 | 29/11/2026 | 0.2 | **Revisão de 29/11/2026 → Ready.** Arquitetura: Finance é o dono, regra pura, sem contrato novo além do `FinanceLimits`, sem provisionamento. Segurança (opção mais segura em cada ponto): **desligado por padrão em todos os tenants** (inclusive os novos, diferente da FIN-10a); ligar/trocar/mudar o máximo só pelo Proprietário com código do autenticador, concorrência, auditoria e aviso; `finance.approve` obrigatório nos dois modos; limites: só vincular (os três caminhos que criam lançamento ou baixa continuam bloqueados para quem importou, em todos os modos — resolve o achado 1 sem selo nesses caminhos), par 1×1, sugestão Alta vigente, único na janela, valor máximo (padrão R$ 1.000,00) e saída só com OP paga, lançamento sem OP ou transferência (achado 2 e R-FIN-5); selo por par no lote; aviso aos outros Proprietários a cada autoconfirmação; desfazer pelo fluxo existente. UX: rádios e valor máximo em Parâmetros, "Conciliar" ativo com aviso no par autoconfirmável, motivo exato na linha bloqueada, atalho para o Proprietário, selo na tela e no histórico, ajudas. Benchmark: Conta Azul, Omie e Nibo (piso atendido para a empresa de uma pessoa; lançar/baixar a partir da linha fica abaixo, por segurança, com caminho em dois passos). Decisões tomadas sem o PO registradas como recomendação aceita (PO 24/10). | @po |
+| 29/11/2026 | 1.0 | **Done.** Implementada: chaves `finance.reconciliation_self_confirm` (0) e `finance.reconciliation_self_confirm_cap` (1000) pelo seeder (Konebras e tenants novos em "Nunca"); troca pelo Proprietário com código único, modo visto, `xmin`, auditoria e aviso (um código para as duas regras); regra pura `SelfConfirmRules`; `ReconcileAsync` e `AcceptHighAsync` gravam selo e modo por par; `BankEntryAsync`, `SettleAsync` e `SettleCardsAsync` seguem bloqueados para quem importou; aviso aos outros Proprietários por operação; view com `ReconPair.SelfConfirm`, motivo exato na linha, `ReconDone`/`ReconHistoryEntry.SelfConfirmed` e o modo; migration aditiva `FinanceReconciliationSelfConfirm` (escrita à mão porque o Docker caiu durante o `dotnet ef`: snapshot e Designer derivados do snapshot; conferir `has-pending-model-changes` no CI); telas (rádios e valor máximo em Parâmetros, "Conciliar" ativo com aviso, selo, atalho do Proprietário), ajudas, docs 03/04 e adendo da ADR 0054. **Desvio:** a `<Dica>` dos limites fica numa linha abaixo da pergunta (dentro da `legend` ela quebrava o nome acessível do grupo). Testes: SelfConfirmRulesTests, ReconciliationTests, ReconciliationUnitTests e PaymentOrderTests (47/47); OpenAPIDocumentTests e EndpointAuthorizationTests (11/11); Vitest de settings e finance (113/113); lint, tsc e build ok. | @dev |
