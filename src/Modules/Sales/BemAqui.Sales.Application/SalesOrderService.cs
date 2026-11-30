@@ -29,6 +29,7 @@ public sealed partial class SalesOrderService(
     ISalesDb db,
     SaleService sales,
     ISellableProducts products,
+    IPriceResolver resolver,
     ICatalogLookup lookup,
     IStockBalances balances,
     ISalesReservations reservations,
@@ -98,7 +99,7 @@ public sealed partial class SalesOrderService(
         }
 
         var id = Guid.CreateVersion7();
-        var built = await BuildLinesAsync(id, input.Lines, input.OrderDiscount, [], cancellationToken);
+        var built = await BuildLinesAsync(id, input.Lines, input.OrderDiscount, [], PriceContextOf(actor.SourceAppId, input.CustomerId), cancellationToken);
         if (built.IsFailure)
         {
             return built.Error!;
@@ -169,7 +170,8 @@ public sealed partial class SalesOrderService(
 
         var current = await db.SalesOrderLines.Where(l => l.OrderId == order.Id).OrderBy(l => l.LineNumber).ToListAsync(cancellationToken);
         // No aberto, o preço já foi congelado na confirmação: as linhas do mesmo produto mantêm o preço; produto novo entra pelo preço da tabela.
-        var built = await BuildLinesAsync(order.Id, input.Lines, input.OrderDiscount, order.Status == SalesOrderStatus.Open ? current : [], cancellationToken);
+        var built = await BuildLinesAsync(order.Id, input.Lines, input.OrderDiscount, order.Status == SalesOrderStatus.Open ? current : [], PriceContextOf(order.SourceAppId, input.CustomerId),
+            cancellationToken);
         if (built.IsFailure)
         {
             return built.Error!;
@@ -246,23 +248,24 @@ public sealed partial class SalesOrderService(
         }
 
         // Preço congelado na confirmação (ECM-02 CA 5): relido agora; mudou, a tela mostra o novo e pede confirmação.
-        var current = (await products.FindManyAsync(lines.Select(l => l.ProductId).Distinct().ToList(), cancellationToken)).ToDictionary(p => p.ProductId);
-        var changed = lines.Where(l => current.TryGetValue(l.ProductId, out var p) && p.Price is { } price && SaleRules.Money(price) != l.UnitPrice).ToList();
+        // CAT-03a CA 9: relido pelo mesmo resolvedor da criação (cliente e canal do pedido); sem tabela nova, a padrão de antes.
+        var current = await resolver.ResolveAsync(lines.Select(l => l.ProductId).Distinct().ToList(), PriceContextOf(order.SourceAppId, order.CustomerId), cancellationToken);
+        var changed = lines.Where(l => current.TryGetValue(l.ProductId, out var p) && SaleRules.Money(p.Price) != l.UnitPrice).ToList();
         if (changed.Count > 0 && !input.AcceptNewPrices)
         {
             return Error.Conflict("price_changed", string.Join(" ", changed.Select(l =>
-                $"O preço de {l.Description} mudou de {Money(l.UnitPrice)} para {Money(current[l.ProductId].Price!.Value)}.")) + " Confirme com o preço novo.");
+                $"O preço de {l.Description} mudou de {Money(l.UnitPrice)} para {Money(current[l.ProductId].Price)}.")) + " Confirme com o preço novo.");
         }
 
         foreach (var line in changed)
         {
             var product = current[line.ProductId];
-            if (line.Discount > SaleRules.Money(line.Quantity * product.Price!.Value))
+            if (line.Discount > SaleRules.Money(line.Quantity * product.Price))
             {
                 return Field("lines", $"O desconto de {line.Description} passa do valor da linha com o preço novo. Ajuste o desconto.");
             }
 
-            line.Reprice(product.Price!.Value, product.PriceListVersion);
+            line.Reprice(product.Price, product.PriceListVersion, product.PriceListId, ListName(product));
         }
 
         if (changed.Count > 0)
@@ -321,7 +324,7 @@ public sealed partial class SalesOrderService(
         {
             var reserved = Math.Min(l.Quantity, left.GetValueOrDefault(l.ItemId));
             left[l.ItemId] = left.GetValueOrDefault(l.ItemId) - reserved;
-            return new SalesOrderLineView(l.Id, l.LineNumber, l.ProductId, l.ItemId, l.Description, l.UnitCode, l.Quantity, l.UnitPrice, l.Discount, l.Total, reserved, l.PriceListVersion);
+            return new SalesOrderLineView(l.Id, l.LineNumber, l.ProductId, l.ItemId, l.Description, l.UnitCode, l.Quantity, l.UnitPrice, l.Discount, l.Total, reserved, l.PriceListVersion, l.PriceListName);
         }).ToList();
         var problems = Problems(order, lineViews, charge);
         return new SalesOrderDetail(order.Id, order.Number, order.Status, order.Origin, order.SourceAppName, order.ExternalId,
@@ -409,7 +412,7 @@ public sealed partial class SalesOrderService(
     }
 
     /// <summary>Consulta rápida de produto (GTIN ou nome) com o preço e o disponível do local padrão.</summary>
-    public async Task<IReadOnlyList<SalesOrderProductOption>> ProductOptionsAsync(string? q, Guid? locationId, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<SalesOrderProductOption>> ProductOptionsAsync(string? q, Guid? locationId, Guid? customerId = null, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(q) || q.Trim().Length < 2)
         {
@@ -430,7 +433,9 @@ public sealed partial class SalesOrderService(
         var location = locationId ?? (await locations.DefaultAsync(cancellationToken))?.Id;
         var available = (await balances.GetAsync(hits.Select(h => h.Product.ItemId).Distinct().ToList(), location, cancellationToken))
             .GroupBy(a => a.ItemId).ToDictionary(g => g.Key, g => g.Sum(a => a.Available));
-        return hits.Select(h => new SalesOrderProductOption(h.Product.ProductId, h.Product.Description, h.Product.UnitCode, h.Product.Price,
+        // CAT-03a CA 9: o preço do cliente escolhido (o mesmo que o pedido vai gravar).
+        var resolved = await resolver.ResolveAsync(hits.Select(h => h.Product.ProductId).Distinct().ToList(), PriceContextOf(null, customerId), cancellationToken);
+        return hits.Select(h => new SalesOrderProductOption(h.Product.ProductId, h.Product.Description, h.Product.UnitCode, resolved.TryGetValue(h.Product.ProductId, out var r) ? r.Price : h.Product.Price,
             available.GetValueOrDefault(h.Product.ItemId), h.Gtin)).ToList();
     }
 
@@ -439,6 +444,14 @@ public sealed partial class SalesOrderService(
         (await parties.SearchAsync(q, PartyRoleKind.Customer, 20, cancellationToken)).Select(p => new SalesOrderCustomerOption(p.Id, PartyName(p), Mask(p.Document))).ToList();
 
     // ---------- apoio ----------
+
+    /// <summary>Contexto do resolvedor (CAT-03a CA 9): pedido do aplicativo pelo canal Aplicativo conectado do aplicativo; do ERP, Venda direta; com o cliente.</summary>
+    private static PriceContext PriceContextOf(Guid? sourceAppId, Guid? customerId) => sourceAppId is { } app
+        ? new PriceContext(SalesChannel.ConnectedApp, customerId, AppId: app)
+        : new PriceContext(SalesChannel.DirectSale, customerId);
+
+    /// <summary>Nome da tabela para a linha: nulo na padrão.</summary>
+    private static string? ListName(ResolvedPrice price) => price.IsDefaultList ? null : Cut(price.PriceListName, 80);
 
     private async Task<SalesOrderDetail?> ReplayExternalAsync(SalesOrderActor actor, string external, string hash, CancellationToken ct)
     {
@@ -517,7 +530,7 @@ public sealed partial class SalesOrderService(
     }
 
     private async Task<Result<List<SalesOrderLine>>> BuildLinesAsync(Guid orderId, IReadOnlyList<SalesOrderLineInput> inputs, decimal orderDiscount, IReadOnlyList<SalesOrderLine> keepPrice,
-        CancellationToken ct)
+        PriceContext priceContext, CancellationToken ct)
     {
         if (inputs is null || inputs.Count == 0 || inputs.Count > SalesOrderRules.MaxLines)
         {
@@ -540,6 +553,8 @@ public sealed partial class SalesOrderService(
             return Field("lines", "Produto inativo: " + byId[inactive.ProductId].Description + ".");
         }
 
+        // CAT-03a CA 9: o preço pelo resolvedor (promoção > cliente > canal > padrão); sem tabela nova, o da padrão de antes.
+        var resolved = await resolver.ResolveAsync(byId.Keys.ToList(), priceContext, ct);
         var kept = keepPrice.GroupBy(l => l.ProductId).ToDictionary(g => g.Key, g => g.First());
         var lines = new List<SalesOrderLine>();
         for (var i = 0; i < inputs.Count; i++)
@@ -548,13 +563,15 @@ public sealed partial class SalesOrderService(
             var product = byId[input.ProductId];
             decimal price;
             long version;
+            Guid? listId;
+            string? listName;
             if (kept.TryGetValue(input.ProductId, out var old))
             {
-                (price, version) = (old.UnitPrice, old.PriceListVersion);
+                (price, version, listId, listName) = (old.UnitPrice, old.PriceListVersion, old.PriceListId, old.PriceListName);
             }
-            else if (product.Price is { } listed)
+            else if (resolved.TryGetValue(product.ProductId, out var listed))
             {
-                (price, version) = (listed, product.PriceListVersion);
+                (price, version, listId, listName) = (listed.Price, listed.PriceListVersion, listed.PriceListId, ListName(listed));
             }
             else
             {
@@ -562,7 +579,7 @@ public sealed partial class SalesOrderService(
             }
 
             var line = SalesOrderLine.Create(orderId, i + 1, product.ProductId, product.ItemId, Cut(product.Description, 200)!, Cut(product.UnitCode, 10)!, input.Quantity, price,
-                input.Discount, version);
+                input.Discount, version, listId, listName);
             if (line.Discount > line.Gross)
             {
                 return Field("lines", $"O desconto de {product.Description} passa do valor da linha.");

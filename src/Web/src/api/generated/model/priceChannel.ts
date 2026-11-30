@@ -12,4 +12,7 @@ export const PriceChannel = {
   Pos: 'Pos',
   Online: 'Online',
   Delivery: 'Delivery',
+  DirectSale: 'DirectSale',
+  Marketplace: 'Marketplace',
+  ConnectedApp: 'ConnectedApp',
 } as const;

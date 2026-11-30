@@ -120,7 +120,7 @@ public sealed partial class QuoteService
                 UnitPrice = s.UnitPrice, PriceOverridden = s.PriceOverridden, RoutingTemplateId = s.RoutingTemplateId,
                 // PRC-03 CA 10: a cópia e a revisão levam as origens e as despesas.
                 PriceSource = s.PriceSource, CostOrigin = s.CostOrigin, CostSheetRevision = s.CostSheetRevision, TaxPct = s.TaxPct, CommissionPct = s.CommissionPct,
-                ExpensesPct = s.ExpensesPct,
+                ExpensesPct = s.ExpensesPct, PriceListId = s.PriceListId, PriceListVersion = s.PriceListVersion, PriceListName = s.PriceListName,
             };
             db.QuoteItems.Add(item);
             copies[s.Id] = item;

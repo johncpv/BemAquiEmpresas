@@ -196,6 +196,15 @@ public sealed class QuoteItem : Entity, IAuditable
     /// <summary>Origem do preço (PRC-03); nula sem Precificação. Da tabela também grava <see cref="PriceOverridden"/> (não acompanha o custo).</summary>
     public QuotePriceSource? PriceSource { get; set; }
 
+    /// <summary>Tabela de onde veio o preço (CAT-03a CA 8, pelo resolvedor do Catálogo); nula fora de "Da tabela".</summary>
+    public Guid? PriceListId { get; set; }
+
+    /// <summary>Versão da tabela quando o preço foi copiado (CAT-03a; a PRC-04 grava o mínimo junto).</summary>
+    public long? PriceListVersion { get; set; }
+
+    /// <summary>Nome da tabela no momento (snapshot para o chip "Da tabela X"); nulo na padrão (o chip continua "Da tabela").</summary>
+    public string? PriceListName { get; set; }
+
     /// <summary>Composição copiada da ficha (com <see cref="CostSheetRevision"/>) ou do próprio item; nula = montada no orçamento.</summary>
     public QuoteCostOrigin? CostOrigin { get; set; }
 

@@ -13,7 +13,7 @@ namespace BemAqui.Catalog.Application;
 /// <c>PriceChanged</c>), só se o sugerido for o mesmo que a pessoa viu. Tudo exige <c>pricing.view</c> (custo e margem são da Precificação, §9);
 /// sem política, 409 e nada muda (Konebras e PDV seguem como antes).
 /// </summary>
-public sealed class ProductPricingService(ICatalogDb db, CatalogDefaults defaults, PriceService prices, IItemPricing pricing, IPricingPolicy policy, IPermissionChecker permissions)
+public sealed class ProductPricingService(ICatalogDb db, CatalogDefaults defaults, PriceService prices, PriceListPrices listPrices, IItemPricing pricing, IPricingPolicy policy, IPermissionChecker permissions)
 {
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
 
@@ -28,8 +28,8 @@ public sealed class ProductPricingService(ICatalogDb db, CatalogDefaults default
 
         var (product, list) = context.Value!;
         var result = await pricing.ResultForItemAsync(product.ItemId, cancellationToken);
-        var current = await db.PriceListItems.AsNoTracking().Where(i => i.PriceListId == list.Id && i.ProductId == product.Id && i.MinQuantity == 1m)
-            .Select(i => (decimal?)i.Price).FirstOrDefaultAsync(cancellationToken);
+        // CAT-03a: o preço efetivo da tabela (na derivada, o da base com a regra).
+        var current = (await listPrices.ForAsync([list], [product.Id], cancellationToken)).TryGetValue((list.Id, product.Id), out var effective) ? effective : (decimal?)null;
         var variable = result?.VariablePct ?? 0m;
         return new ProductPriceSuggestionView(
             product.Id, product.ItemId, list.Id, list.Name, list.Version, current, result?.SheetRevision, result?.ReferenceCost, result?.SuggestedPrice, result?.MinimumPrice,

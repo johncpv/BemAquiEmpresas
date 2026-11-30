@@ -41385,6 +41385,14 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "customerId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -50211,6 +50219,604 @@
                   "items": {
                     "$ref": "#/components/schemas/PriceListView"
                   }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Cat\u00E1logo"
+        ],
+        "operationId": "CreatePriceList",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceListInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceListView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalog/price-lists/options": {
+      "get": {
+        "tags": [
+          "Cat\u00E1logo"
+        ],
+        "operationId": "GetPriceListOptions",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceListFormOptions"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalog/price-lists/customer-options": {
+      "get": {
+        "tags": [
+          "Cat\u00E1logo"
+        ],
+        "operationId": "SearchPriceListCustomers",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PriceListCustomerView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalog/price-lists/{id}": {
+      "get": {
+        "tags": [
+          "Cat\u00E1logo"
+        ],
+        "operationId": "GetPriceList",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceListView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Cat\u00E1logo"
+        ],
+        "operationId": "UpdatePriceList",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceListInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceListView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalog/price-lists/{id}/inactivate": {
+      "post": {
+        "tags": [
+          "Cat\u00E1logo"
+        ],
+        "operationId": "InactivatePriceList",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceListView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalog/price-lists/{id}/reactivate": {
+      "post": {
+        "tags": [
+          "Cat\u00E1logo"
+        ],
+        "operationId": "ReactivatePriceList",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceListView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalog/price-lists/{id}/items": {
+      "get": {
+        "tags": [
+          "Cat\u00E1logo"
+        ],
+        "operationId": "ListPriceListItems",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedListOfPriceListItemView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalog/price-lists/{id}/items/{productId}": {
+      "put": {
+        "tags": [
+          "Cat\u00E1logo"
+        ],
+        "operationId": "SetPriceListItem",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "productId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceListItemInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Cat\u00E1logo"
+        ],
+        "operationId": "RemovePriceListItem",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "productId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/catalog/price-lists/{id}/customers": {
+      "get": {
+        "tags": [
+          "Cat\u00E1logo"
+        ],
+        "operationId": "ListPriceListCustomers",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PriceListCustomerView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Cat\u00E1logo"
+        ],
+        "operationId": "AddPriceListCustomer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceListCustomerInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PriceListCustomerView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalog/price-lists/{id}/customers/{partyId}": {
+      "delete": {
+        "tags": [
+          "Cat\u00E1logo"
+        ],
+        "operationId": "RemovePriceListCustomer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "partyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/catalog/price-lists/{id}/cost-preview": {
+      "get": {
+        "tags": [
+          "Cat\u00E1logo"
+        ],
+        "operationId": "PreviewPriceListCostPrices",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostPricePreview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalog/price-lists/{id}/cost-apply": {
+      "post": {
+        "tags": [
+          "Cat\u00E1logo"
+        ],
+        "operationId": "ApplyPriceListCostPrices",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CostPriceApplyInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostPriceApplyResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/catalog/price-resolution": {
+      "get": {
+        "tags": [
+          "Cat\u00E1logo"
+        ],
+        "operationId": "ResolveProductPrice",
+        "parameters": [
+          {
+            "name": "productId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "channel",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/SalesChannel"
+            }
+          },
+          {
+            "name": "customerId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "appId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceResolutionView"
                 }
               }
             }
@@ -64803,6 +65409,163 @@
         "type": "object",
         "properties": {
           "code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "CostPriceApplyInput": {
+        "required": [
+          "lines",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CostPriceApplyLine"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "CostPriceApplyLine": {
+        "required": [
+          "productId",
+          "expectedPrice"
+        ],
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedPrice": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "CostPriceApplyResult": {
+        "required": [
+          "changed",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "changed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "CostPricePreview": {
+        "required": [
+          "priceListId",
+          "marginPct",
+          "rounding",
+          "rows",
+          "changes",
+          "version",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "priceListId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "marginPct": {
+            "type": "number",
+            "format": "double"
+          },
+          "rounding": {
+            "$ref": "#/components/schemas/PriceRounding"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CostPriceRow"
+            }
+          },
+          "changes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CostPriceRow": {
+        "required": [
+          "productId",
+          "description",
+          "currentPrice",
+          "newPrice",
+          "referenceCost",
+          "isException",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": {
+            "type": "string"
+          },
+          "currentPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "newPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "referenceCost": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "isException": {
+            "type": "boolean"
+          },
+          "reason": {
             "type": [
               "null",
               "string"
@@ -91250,6 +92013,35 @@
           }
         }
       },
+      "PagedListOfPriceListItemView": {
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PriceListItemView"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "PagedListOfPrivacyRequestRow": {
         "required": [
           "items",
@@ -101022,7 +101814,10 @@
         "enum": [
           "Pos",
           "Online",
-          "Delivery"
+          "Delivery",
+          "DirectSale",
+          "Marketplace",
+          "ConnectedApp"
         ]
       },
       "PriceCorrectionRequestResult": {
@@ -101075,6 +101870,264 @@
           }
         }
       },
+      "PriceListAppOption": {
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "PriceListBaseOption": {
+        "required": [
+          "id",
+          "name",
+          "isDefault"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "isDefault": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PriceListCustomerInput": {
+        "required": [
+          "partyId",
+          "replace"
+        ],
+        "type": "object",
+        "properties": {
+          "partyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "replace": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PriceListCustomerView": {
+        "required": [
+          "partyId",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "partyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "PriceListFormOptions": {
+        "required": [
+          "apps",
+          "baseLists",
+          "defaultRounding"
+        ],
+        "type": "object",
+        "properties": {
+          "apps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PriceListAppOption"
+            }
+          },
+          "baseLists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PriceListBaseOption"
+            }
+          },
+          "defaultRounding": {
+            "$ref": "#/components/schemas/PriceRounding"
+          }
+        }
+      },
+      "PriceListInput": {
+        "required": [
+          "name",
+          "kind",
+          "channel",
+          "allChannels",
+          "appId",
+          "validFrom",
+          "validTo",
+          "ruleKind",
+          "baseListId",
+          "adjustPct",
+          "adjustAmount",
+          "marginPct",
+          "rounding"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PriceListKind"
+          },
+          "channel": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PriceChannel"
+              }
+            ]
+          },
+          "allChannels": {
+            "type": "boolean"
+          },
+          "appId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "validFrom": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "validTo": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "ruleKind": {
+            "$ref": "#/components/schemas/PriceRuleKind"
+          },
+          "baseListId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "adjustPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "adjustAmount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "marginPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "rounding": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PriceRounding"
+              }
+            ]
+          }
+        }
+      },
+      "PriceListItemInput": {
+        "required": [
+          "price"
+        ],
+        "type": "object",
+        "properties": {
+          "price": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "PriceListItemView": {
+        "required": [
+          "productId",
+          "description",
+          "isActive",
+          "price",
+          "basePrice",
+          "hasOwnPrice",
+          "isException"
+        ],
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "price": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "basePrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "hasOwnPrice": {
+            "type": "boolean"
+          },
+          "isException": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PriceListKind": {
+        "enum": [
+          "Default",
+          "Channel",
+          "Customer",
+          "Promotion"
+        ]
+      },
       "PriceListView": {
         "required": [
           "id",
@@ -101083,7 +102136,23 @@
           "storeId",
           "isDefault",
           "version",
-          "productCount"
+          "productCount",
+          "kind",
+          "isActive",
+          "allChannels",
+          "appId",
+          "appName",
+          "validFrom",
+          "validTo",
+          "ruleKind",
+          "baseListId",
+          "baseListName",
+          "adjustPct",
+          "adjustAmount",
+          "marginPct",
+          "rounding",
+          "customerCount",
+          "inForce"
         ],
         "type": "object",
         "properties": {
@@ -101114,6 +102183,89 @@
           "productCount": {
             "type": "integer",
             "format": "int32"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PriceListKind"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "allChannels": {
+            "type": "boolean"
+          },
+          "appId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "appName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "validFrom": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "validTo": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "ruleKind": {
+            "$ref": "#/components/schemas/PriceRuleKind"
+          },
+          "baseListId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "baseListName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "adjustPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "adjustAmount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "marginPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "rounding": {
+            "$ref": "#/components/schemas/PriceRounding"
+          },
+          "customerCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "inForce": {
+            "type": "boolean"
           }
         }
       },
@@ -101125,6 +102277,69 @@
           "Crit"
         ]
       },
+      "PriceOrigin": {
+        "enum": [
+          "Default",
+          "Channel",
+          "Customer",
+          "Promotion",
+          null
+        ]
+      },
+      "PriceResolutionView": {
+        "required": [
+          "productId",
+          "price",
+          "priceListId",
+          "priceListName",
+          "priceListVersion",
+          "origin"
+        ],
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "price": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "priceListId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "priceListName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "priceListVersion": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "origin": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PriceOrigin"
+              }
+            ]
+          }
+        }
+      },
       "PriceRounding": {
         "enum": [
           "Cent",
@@ -101134,6 +102349,13 @@
           "End90",
           "End99",
           null
+        ]
+      },
+      "PriceRuleKind": {
+        "enum": [
+          "Fixed",
+          "BaseList",
+          "ReferenceCost"
         ]
       },
       "PricingCategoryOption": {
@@ -111451,6 +112673,12 @@
           "isSubscription": {
             "type": "boolean",
             "default": false
+          },
+          "priceListName": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -119377,6 +120605,17 @@
           }
         }
       },
+      "SalesChannel": {
+        "enum": [
+          "Pos",
+          "Online",
+          "Delivery",
+          "DirectSale",
+          "Marketplace",
+          "ConnectedApp",
+          null
+        ]
+      },
       "SalesOrderCancelInput": {
         "required": [
           "reason",
@@ -119879,6 +121118,12 @@
           "priceListVersion": {
             "type": "integer",
             "format": "int64"
+          },
+          "priceListName": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

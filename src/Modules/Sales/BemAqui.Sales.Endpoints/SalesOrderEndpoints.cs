@@ -32,8 +32,8 @@ internal static class SalesOrderEndpoints
             .RequirePermission("sales.view").WithName("ListSalesOrders").Produces<SalesOrderListPage>();
         orders.MapGet("/summary", async (SalesOrderService service, CancellationToken ct) => Results.Ok(await service.SummaryAsync(ct)))
             .RequirePermission("sales.view").WithName("GetSalesOrderSummary").Produces<SalesOrderSummaryView>();
-        orders.MapGet("/product-options", async (string? q, Guid? locationId, SalesOrderService service, CancellationToken ct) =>
-                Results.Ok(await service.ProductOptionsAsync(q, locationId, ct)))
+        orders.MapGet("/product-options", async (string? q, Guid? locationId, Guid? customerId, SalesOrderService service, CancellationToken ct) =>
+                Results.Ok(await service.ProductOptionsAsync(q, locationId, customerId, ct)))
             .RequireAnyPermissionOf("sales.create", "sales.edit").WithName("ListSalesOrderProductOptions").Produces<IReadOnlyList<SalesOrderProductOption>>();
         orders.MapGet("/customer-options", async (string? q, SalesOrderService service, CancellationToken ct) => Results.Ok(await service.CustomerOptionsAsync(q, ct)))
             .RequireAnyPermissionOf("sales.create", "sales.edit").WithName("ListSalesOrderCustomerOptions").Produces<IReadOnlyList<SalesOrderCustomerOption>>();

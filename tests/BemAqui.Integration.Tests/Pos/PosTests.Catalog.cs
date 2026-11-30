@@ -63,6 +63,25 @@ public partial class PosTests
     }
 
     [Fact]
+    public async Task Tabela_reprecificada_inteira_o_caixa_rele_os_produtos_da_loja()
+    {
+        // CAT-03a (A1): um PriceListRepriced pela tabela, em vez de um PriceChanged por produto; o caixa das lojas dela relê da fonte.
+        await CommerceAsync(true);
+        var (owner, store, device) = await RegisterAsync();
+        using var registered = device;
+        var product = await ProductAsync(owner, Unique("Arroz "), 10m);
+        await DrainOutboxAsync();
+        var listId = await WithDbAsync(db => db.Stores.Where(s => s.Id == store).Select(s => s.DefaultPriceListId).SingleAsync());
+        await WithDbAsync(db => db.PriceListItems.Where(i => i.PriceListId == listId && i.ProductId == product).ExecuteUpdateAsync(s => s.SetProperty(i => i.Price, 11m)));
+        await using (var scope = await ScopeAsync())
+        {
+            await scope.ServiceProvider.GetRequiredService<PosCatalogProjector>().HandleAsync(new PriceListRepriced(listId, 1), CancellationToken.None);
+        }
+
+        Item((await SnapshotAsync(device)).GetProperty("items"), product)!.Value.GetProperty("priceCents").GetInt64().Should().Be(1100);
+    }
+
+    [Fact]
     public async Task Foto_e_delta_por_cursor_com_consumidor_idempotente_e_produto_desativado_como_removido()
     {
         await CommerceAsync(true);

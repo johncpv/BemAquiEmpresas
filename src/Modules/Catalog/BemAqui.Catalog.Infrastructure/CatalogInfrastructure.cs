@@ -24,7 +24,10 @@ public static class CatalogInfrastructure
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddScoped<CatalogDefaults>();
         services.TryAddScoped<CategoryService>();
+        services.TryAddScoped<PriceListPrices>(); // CAT-03a: preço efetivo (derivada)
         services.TryAddScoped<PriceService>();
+        services.TryAddScoped<PriceListService>(); // CAT-03a: tabelas por canal, cliente e promoção
+        services.TryAddScoped<IPriceResolver, PriceResolver>(); // CAT-03a: resolvedor para os outros módulos
         services.TryAddScoped<ProductPricingService>(); // CAT-08: formação de preço no produto
         services.TryAddScoped<ProductPhotoService>();
         services.TryAddScoped<ProductService>();
@@ -45,6 +48,7 @@ public static class CatalogInfrastructure
         services.AddAuditableEntity<ProductBarcode>(ProductService.Module);
         services.AddAuditableEntity<PriceList>(ProductService.Module);
         services.AddAuditableEntity<PriceListItem>(ProductService.Module);
+        services.AddAuditableEntity<CustomerPriceList>(ProductService.Module);
         services.AddAttachmentOwner(ProductPhotoService.Owner, new AttachmentOwnerRules(ProductService.Module, ["image/png", "image/jpeg", "image/webp"], 5 * 1024 * 1024,
             AttachmentImageLimits.PhotoMaxSide, OwnerExists: ProductExists, CanAttach: ByProductOnly, StripImageMetadata: true, MaxImagePixels: AttachmentImageLimits.PhotoMaxPixels));
         return services;

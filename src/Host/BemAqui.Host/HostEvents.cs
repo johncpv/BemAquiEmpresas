@@ -143,6 +143,8 @@ public static class HostEvents
             // CAT-01: produto e preço mudaram; o modelo de leitura do caixa (pos.catalog_items) relê a fonte pelo IPosCatalogFeed (OFF-01).
             .AddHandler<BemAqui.Catalog.Contracts.ProductChanged, BemAqui.Pos.Application.PosCatalogProjector>()
             .AddHandler<BemAqui.Catalog.Contracts.PriceChanged, BemAqui.Pos.Application.PosCatalogProjector>()
+            // CAT-03a (A1): a tabela inteira foi reprecificada; o caixa das lojas dela relê todos os produtos vendáveis.
+            .AddHandler<BemAqui.Catalog.Contracts.PriceListRepriced, BemAqui.Pos.Application.PosCatalogProjector>()
             // CX-01 CA 9: abertura, sangria e suprimento do caixa viram transferência Cofre <-> Caixa do PDV no Financeiro, uma por movimento.
             .AddHandler<BemAqui.Pos.Contracts.CashMovementRecorded, BemAqui.Finance.Application.PosCashMovementConsumer>()
             // CX-03: o caixa fechado vira os títulos da sessão (cartão contra a adquirente, Pix a conciliar, dinheiro baixado na gaveta) e a quebra; a

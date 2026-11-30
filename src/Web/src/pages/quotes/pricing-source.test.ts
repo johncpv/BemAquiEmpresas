@@ -8,6 +8,10 @@ describe('PRC-03: origem do preço e sugerido com despesas', () => {
     expect(priceSourceLabel('Manual', true)).toBe('Digitado à mão')
     expect(priceSourceLabel(null, true)).toBe('Digitado à mão')
     expect(priceSourceLabel(undefined, false)).toBeNull()
+    // CAT-03a CA 1 e 8: na padrão (sem nome) o chip é o de hoje; fora dela, o nome da tabela.
+    expect(priceSourceLabel('PriceList', true, null)).toBe('Da tabela')
+    expect(priceSourceLabel('PriceList', true, 'Construtora X')).toBe('Da tabela Construtora X')
+    expect(priceSourceLabel('Suggested', false, 'Construtora X')).toBe('Sugerido')
   })
 
   it('sugerido como o servidor: despesas por dentro e arredondamento; sem despesas, o de antes', () => {

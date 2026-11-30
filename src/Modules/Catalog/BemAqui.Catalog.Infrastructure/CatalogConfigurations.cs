@@ -84,6 +84,28 @@ internal sealed class PriceListConfiguration : IEntityTypeConfiguration<PriceLis
         b.Property(e => e.Channel).HasConversion<string>().HasMaxLength(20);
         b.Property(e => e.SeedKey).HasMaxLength(50);
         b.HasIndex(e => e.SeedKey).IsUnique().HasFilter("seed_key IS NOT NULL").HasDatabaseName("ix_price_lists_seed_key");
+
+        // CAT-03a: tipo, regra derivada e aplicativo. A migration grava "Default"/"Fixed"/"Cent" na "Balcão" existente.
+        b.Property(e => e.Kind).HasConversion<string>().HasMaxLength(20);
+        b.Property(e => e.RuleKind).HasConversion<string>().HasMaxLength(20);
+        b.Property(e => e.Rounding).HasConversion<string>().HasMaxLength(10);
+        b.Property(e => e.AdjustPct).HasPrecision(9, 4);
+        b.Property(e => e.AdjustAmount).HasPrecision(18, 2);
+        b.Property(e => e.MarginPct).HasPrecision(9, 4);
+        b.HasOne<PriceList>().WithMany().HasForeignKey(e => e.BaseListId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => e.BaseListId).HasDatabaseName("ix_price_lists_base_list_id");
+    }
+}
+
+/// <summary><c>catalog_products.customer_price_lists</c> (CAT-03a CA 6): uma tabela por cliente (<c>party_id</c> único).</summary>
+internal sealed class CustomerPriceListConfiguration : IEntityTypeConfiguration<CustomerPriceList>
+{
+    public void Configure(EntityTypeBuilder<CustomerPriceList> b)
+    {
+        b.ToTable("customer_price_lists", CatalogSchema.Name);
+        b.HasOne<PriceList>().WithMany().HasForeignKey(e => e.PriceListId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => e.PartyId).IsUnique().HasDatabaseName("ix_customer_price_lists_party_id");
+        b.HasIndex(e => e.PriceListId).HasDatabaseName("ix_customer_price_lists_price_list_id");
     }
 }
 

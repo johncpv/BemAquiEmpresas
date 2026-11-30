@@ -51,9 +51,10 @@ function CustomerPicker({ value, onChange }: { value: SalesOrderCustomerOption |
   )
 }
 
-function ProductSearch({ onPick }: { onPick: (p: SalesOrderProductOption) => void }) {
+function ProductSearch({ onPick, customerId }: { onPick: (p: SalesOrderProductOption) => void; customerId?: string }) {
   const [q, setQ] = useState('')
-  const options = useListSalesOrderProductOptions({ q }, { query: { enabled: q.trim().length >= 2 } })
+  // CAT-03a CA 9: com o cliente escolhido, o preço da tabela dele (o mesmo que o pedido grava).
+  const options = useListSalesOrderProductOptions({ q, customerId }, { query: { enabled: q.trim().length >= 2 } })
   return (
     <Field label="Adicionar produto" hint="Código de barras ou nome. Mostra o preço da tabela e o disponível no local.">
       {(p) => (
@@ -134,7 +135,7 @@ export function NewOrderPage() {
       <Link to={'/app/loja/pedidos' as never} className="mb-4 inline-flex items-center gap-1 text-sm font-semibold text-primary"><ArrowLeft aria-hidden="true" className="size-4" />Pedidos</Link>
       <div className="max-w-3xl space-y-4">
         <CustomerPicker value={customer} onChange={setCustomer} />
-        <ProductSearch onPick={add} />
+        <ProductSearch onPick={add} customerId={customer?.id} />
         {lines.length === 0 ? <p className="rounded-md border border-dashed border-border p-4 text-center text-sm text-muted-foreground">Nenhum item ainda. Busque o produto acima.</p> : (
           <ul className="divide-y divide-border rounded-md border border-border bg-card" aria-label="Itens do pedido">
             {lines.map((l, i) => (

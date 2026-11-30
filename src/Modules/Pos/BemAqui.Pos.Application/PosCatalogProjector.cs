@@ -64,7 +64,8 @@ public static class PosCardTerms
 /// </para>
 /// </summary>
 public sealed class PosCatalogProjector(IPosDb db, IPosCatalogFeed feed, IPaymentMethods paymentMethods, TimeProvider clock)
-    : IIntegrationEventConsumer<ProductChanged>, IIntegrationEventConsumer<PriceChanged>, IIntegrationEventConsumer<PaymentMethodChanged>
+    : IIntegrationEventConsumer<ProductChanged>, IIntegrationEventConsumer<PriceChanged>, IIntegrationEventConsumer<PriceListRepriced>,
+      IIntegrationEventConsumer<PaymentMethodChanged>
 {
     public const string LockKey = "pos.catalog";
     private const int Page = 1000;
@@ -91,6 +92,36 @@ public sealed class PosCatalogProjector(IPosDb db, IPosCatalogFeed feed, IPaymen
             if (stores.Count > 0)
             {
                 await RefreshProductsAsync([integrationEvent.ProductId], stores, cancellationToken);
+            }
+        }, cancellationToken);
+    }
+
+    /// <summary>
+    /// CAT-03a (A1): a tabela inteira mudou (regra, cascata, geração pelo custo, desativação ou reativação). As lojas dela relêem da fonte todos os
+    /// produtos vendáveis, em páginas; como no <see cref="PriceChanged"/>, só a linha cujo conteúdo mudou ganha <c>change_seq</c> novo.
+    /// </summary>
+    public async Task HandleAsync(PriceListRepriced integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        await InTransactionAsync(async () =>
+        {
+            var stores = await StoresAsync(integrationEvent.PriceListId, cancellationToken);
+            if (stores.Count == 0)
+            {
+                return;
+            }
+
+            Guid? after = null;
+            while (true)
+            {
+                var ids = await feed.SellableIdsAsync(after, Page, cancellationToken);
+                if (ids.Count == 0)
+                {
+                    break;
+                }
+
+                await RefreshProductsAsync(ids, stores, cancellationToken);
+                after = ids[^1];
             }
         }, cancellationToken);
     }

@@ -54,6 +54,7 @@ internal sealed class SalesOrderLineConfiguration : IEntityTypeConfiguration<Sal
         b.Property(e => e.Discount).HasPrecision(18, 2);
         b.Property(e => e.Total).HasPrecision(18, 2);
         b.Ignore(e => e.Gross);
+        b.Property(e => e.PriceListName).HasMaxLength(80); // CAT-03a: snapshot do nome da tabela
         b.HasOne<SalesOrder>().WithMany().HasForeignKey(e => e.OrderId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => new { e.OrderId, e.LineNumber });
         b.HasIndex(e => e.ProductId);

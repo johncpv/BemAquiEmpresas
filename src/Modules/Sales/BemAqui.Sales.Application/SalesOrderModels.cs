@@ -76,7 +76,7 @@ public enum SalesOrderProblem
 
 public sealed record SalesOrderLineView(
     Guid Id, int LineNumber, Guid ProductId, Guid ItemId, string Description, string UnitCode, decimal Quantity, decimal UnitPrice, decimal Discount, decimal Total, decimal Reserved,
-    long PriceListVersion);
+    long PriceListVersion, string? PriceListName = null);
 
 /// <summary>Uma linha do tempo em linguagem simples (CA 29): estado de chegada, ação, quem, quando e o motivo.</summary>
 public sealed record SalesOrderTimelineEntry(DateTimeOffset At, SalesOrderStatus? FromStatus, SalesOrderStatus ToStatus, string Action, string Actor, string? Reason);

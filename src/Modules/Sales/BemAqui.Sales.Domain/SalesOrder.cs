@@ -192,24 +192,33 @@ public sealed class SalesOrderLine : Entity, IAuditable
 
     public long PriceListVersion { get; set; }
 
+    /// <summary>Tabela de onde veio o preço (CAT-03a CA 9, pelo resolvedor do Catálogo); nula nos pedidos de antes (a padrão).</summary>
+    public Guid? PriceListId { get; set; }
+
+    /// <summary>Nome da tabela no momento (snapshot); nulo na padrão.</summary>
+    public string? PriceListName { get; set; }
+
     public decimal Gross => SaleRules.Money(Quantity * UnitPrice);
 
     public static SalesOrderLine Create(Guid orderId, int lineNumber, Guid productId, Guid itemId, string description, string unitCode, decimal quantity, decimal unitPrice, decimal discount,
-        long priceListVersion)
+        long priceListVersion, Guid? priceListId = null, string? priceListName = null)
     {
         var line = new SalesOrderLine
         {
             OrderId = orderId, LineNumber = lineNumber, ProductId = productId, ItemId = itemId, Description = description, UnitCode = unitCode,
             Quantity = SaleRules.Quantity(quantity), UnitPrice = SaleRules.Money(unitPrice), Discount = SaleRules.Money(discount), PriceListVersion = priceListVersion,
+            PriceListId = priceListId, PriceListName = priceListName,
         };
         line.Total = SaleRules.Money(line.Gross - line.Discount);
         return line;
     }
 
-    public void Reprice(decimal unitPrice, long version)
+    public void Reprice(decimal unitPrice, long version, Guid? priceListId = null, string? priceListName = null)
     {
         UnitPrice = SaleRules.Money(unitPrice);
         PriceListVersion = version;
+        PriceListId = priceListId ?? PriceListId;
+        PriceListName = priceListId is null ? PriceListName : priceListName;
         Total = SaleRules.Money(Gross - Discount);
     }
 }

@@ -18,4 +18,6 @@ export interface SalesOrderLineView {
   total: number;
   reserved: number;
   priceListVersion: number;
+  /** @nullable */
+  priceListName?: string | null;
 }

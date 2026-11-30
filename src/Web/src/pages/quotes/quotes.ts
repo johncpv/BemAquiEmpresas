@@ -51,7 +51,7 @@ export const QUOTE_DICAS = {
   digitado: 'Você digitou o preço. Ele não muda quando o custo muda, até voltar ao sugerido.',
   impostos: 'Valor estimado digitado, enquanto o regime tributário não está configurado.',
   despesas: 'Impostos, comissão e despesas variáveis em % do preço, "por dentro": o preço sugerido já os cobre. Na aprovação viram o orçado do projeto (impostos em Impostos, o resto em Outros).',
-  tabela: 'Preço da tabela de preços do produto. Ele não muda quando o custo muda; o sugerido aparece ao lado para comparar.',
+  tabela: 'Preço da tabela de preços do produto (uma promoção vigente, a do cliente, a de Venda direta ou a padrão, nessa ordem). Ele não muda quando o custo muda; o sugerido aparece ao lado para comparar.',
   sugerido: 'Preço calculado pelo custo, pela margem e pelas despesas da política de preço. Acompanha o custo enquanto ninguém digitar outro preço.',
   origemFicha: 'A composição foi copiada da ficha de custo do item. Mudar aqui não muda a ficha, e mudar a ficha depois não muda este orçamento.',
   padrao: 'Defina o % que a empresa costuma aplicar em Configurações → Parâmetros.',
@@ -97,9 +97,9 @@ export function suggested(cost: number, mode: QuotePricingMode, pct: number, var
 /** Margem de contribuição do orçamento em %: (preço − custo − despesas) ÷ preço. */
 export const contributionMargin = (price: number, cost: number, expenses: number) => ((price - cost - expenses) / price) * 100
 
-/** Chip de origem do preço (PRC-03 CA 5); nulo = linha sem Precificação (só o "Digitado à mão" de antes). */
-export function priceSourceLabel(source: QuotePriceSource | null | undefined, overridden: boolean): string | null {
-  if (source === 'PriceList') return 'Da tabela'
+/** Chip de origem do preço (PRC-03 CA 5); nulo = linha sem Precificação (só o "Digitado à mão" de antes). Fora da padrão, o nome da tabela (CAT-03a CA 8). */
+export function priceSourceLabel(source: QuotePriceSource | null | undefined, overridden: boolean, listName?: string | null): string | null {
+  if (source === 'PriceList') return listName ? `Da tabela ${listName}` : 'Da tabela'
   if (source === 'Suggested') return 'Sugerido'
   return source === 'Manual' || overridden ? 'Digitado à mão' : null
 }
