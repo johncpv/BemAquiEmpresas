@@ -465,6 +465,47 @@
         "x-scope": "projects.view"
       }
     },
+    "/api/v1/integration/quote-requests": {
+      "post": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationCreateQuoteRequest",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IntegrationQuoteRequestInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationQuoteRequest"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationQuoteRequest"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "quotes.create"
+      }
+    },
     "/api/v1/integration/customers/{id}/charges": {
       "get": {
         "tags": [
@@ -2044,6 +2085,58 @@
           }
         }
       },
+      "IntegrationQuoteRequest": {
+        "required": [
+          "id",
+          "number",
+          "status",
+          "createdAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/QuoteStatus"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "IntegrationQuoteRequestInput": {
+        "required": [
+          "customerId",
+          "externalId",
+          "request"
+        ],
+        "type": "object",
+        "properties": {
+          "customerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "externalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "request": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "IntegrationSlipSummary": {
         "required": [
           "id",
@@ -2350,6 +2443,16 @@
           "PF",
           "PJ",
           null
+        ]
+      },
+      "QuoteStatus": {
+        "enum": [
+          "Draft",
+          "Sent",
+          "Rejected",
+          "Expired",
+          "Superseded",
+          "Approved"
         ]
       },
       "ReceivableStatus": {
