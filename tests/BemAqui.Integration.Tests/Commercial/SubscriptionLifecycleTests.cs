@@ -452,9 +452,9 @@ public sealed class SubscriptionLifecycleTests(SubscriptionAdjustmentFixture fix
         (await PostAsync(s.Owner, url + "/suspend", new { reason = "Pausa" })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
         // Revisão B5: motivo livre até 200 caracteres.
-        var longReason = await PostAsync(s.Owner, url + "/suspend", new { reason = new string(a, 201), version });
+        var longReason = await PostAsync(s.Owner, url + "/suspend", new { reason = new string('a', 201), version });
         longReason.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
-        (await PostAsync(s.Owner, url + "/suspend", new { reason = new string(a, 200), version })).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await PostAsync(s.Owner, url + "/suspend", new { reason = new string('a', 200), version })).StatusCode.Should().Be(HttpStatusCode.OK);
 
         // Revisão B6: a suspensa com prazo final vencido é encerrada pela rodada diária.
         await fixture.QueryAsync(s.Tenant, db => db.Database.ExecuteSqlAsync(
