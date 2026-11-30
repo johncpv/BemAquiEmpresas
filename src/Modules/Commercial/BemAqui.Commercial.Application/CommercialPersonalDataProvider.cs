@@ -15,6 +15,9 @@ namespace BemAqui.Commercial.Application;
 /// EXE-04a: descrição das horas lançadas nas etapas (<c>commercial.project_time_entries</c>) do funcionário titular. Finalidade: apropriar o custo do
 /// trabalho ao projeto e provar o esforço; retenção: a dos dados trabalhistas (grupo <c>labor</c>); na anonimização a descrição fica vazia, o nome do
 /// funcionário vira o marcador no RH e as horas e o custo ficam.
+/// ATD-03b: o texto do pedido de orçamento enviado por aplicativo (observações dos orçamentos com origem fora do backoffice) sai na exportação e, na
+/// anonimização, vira o marcador em todos os orçamentos do terceiro, revisões e cópias incluídas (grupo contato). O snapshot do contrato não copia esse
+/// texto. O histórico da auditoria (<c>audit_log</c>, antes/depois) não é reescrito: pendência registrada na story.
 [PersonalDataCovers(typeof(QuoteDispatch), typeof(ProjectAcceptance), typeof(ProjectTimeEntry))]
 public sealed class CommercialPersonalDataProvider(ICommercialDb db) : IPersonalDataProvider
 {
@@ -40,6 +43,17 @@ public sealed class CommercialPersonalDataProvider(ICommercialDb db) : IPersonal
         {
             documents.AddRange((await db.Quotes.IgnoreQueryFilters().AsNoTracking().Where(q => q.ContactId == subject.Id).OrderBy(q => q.CreatedAt).Select(q => new { q.Number, q.Status, q.CreatedAt }).ToListAsync(cancellationToken))
                 .Select(q => Document("Orçamento (como contato)", q.Number, q.Status.ToString(), q.CreatedAt)));
+        }
+
+        // ATD-03b (M1): o texto que o cliente mandou pelo aplicativo, nas observações dos pedidos de orçamento dele.
+        var requests = new List<PersonalDataRecord>();
+        if (subject.Kind == PersonalDataSubjectKind.Party && subject.PartyId is { } requester)
+        {
+            requests.AddRange((await db.Quotes.IgnoreQueryFilters().AsNoTracking()
+                    .Where(q => q.PartyId == requester && q.Origin != QuoteOrigin.Backoffice).OrderBy(q => q.CreatedAt)
+                    .Select(q => new { q.Number, q.Origin, q.Notes, q.CreatedAt }).ToListAsync(cancellationToken))
+                .Select(q => PersonalDataRecord.Of(q.CreatedAt, ("Orçamento", q.Number), ("Origem", q.Origin == QuoteOrigin.Conecta ? "Conecta" : "Aplicativo"),
+                    ("Pedido", QuoteRequestRules.RequestTextOf(q.Notes) ?? q.Notes ?? "—"), ("Recebido em", PersonalDataMask.At(q.CreatedAt)))));
         }
 
         var dispatches = new List<PersonalDataRecord>();
@@ -72,6 +86,7 @@ public sealed class CommercialPersonalDataProvider(ICommercialDb db) : IPersonal
         [
             new PersonalDataBlock("Horas lançadas nos projetos", "commercial.project_time_entries", hours),
             new PersonalDataBlock("Documentos em que aparece", "commercial.quotes, commercial.contracts, commercial.projects", documents),
+            new PersonalDataBlock("Pedidos de orçamento enviados pelo aplicativo", "commercial.quotes", requests),
             new PersonalDataBlock("Orçamentos enviados por e-mail", "commercial.quote_dispatches", dispatches),
             new PersonalDataBlock("Aceites de serviço registrados em seu nome", "commercial.project_acceptances", acceptances),
         ]);
@@ -168,6 +183,29 @@ public sealed class CommercialPersonalDataProvider(ICommercialDb db) : IPersonal
             await db.SaveChangesAsync(ct);
         }
 
+        // ATD-03b (M1): o texto que o cliente mandou pelo aplicativo vira o marcador em todos os orçamentos dele (original, revisões e cópias);
+        // o prefixo e o resto do orçamento ficam. Grupo "contato" do terceiro (telefone, e-mail e observações).
+        var requested = new List<Quote>();
+        if (subject.Kind == PersonalDataSubjectKind.Party && subject.PartyId is { } owner)
+        {
+            requested = (await db.Quotes.IgnoreQueryFilters()
+                    .Where(q => q.PartyId == owner && q.Notes != null
+                        && (q.Notes.StartsWith(QuoteRequestRules.NotesPrefix) || q.Notes.StartsWith(QuoteRequestRules.ApiNotesPrefix)))
+                    .ToListAsync(ct))
+                .Where(q => QuoteRequestRules.HasRequestText(q.Notes) && QuoteRequestRules.RedactRequest(q.Notes, context.Marker) != q.Notes).ToList();
+        }
+
+        if (apply && !decision.Retained && requested.Count > 0)
+        {
+            foreach (var q in requested)
+            {
+                q.Notes = QuoteRequestRules.RedactRequest(q.Notes, context.Marker);
+            }
+
+            await db.SaveChangesAsync(ct);
+        }
+
+        plan.Fields(decision, "Texto do pedido de orçamento enviado pelo aplicativo", "commercial.quotes", requested.Count);
         plan.Fields(timeDecision, "Descrição das horas lançadas nos projetos", "commercial.project_time_entries", described.Count);
         plan.Fields(decision, "Nome de quem aceitou o serviço", "commercial.project_acceptances", acceptances.Count);
         var built = plan.Fields(decision, "Destinatário dos orçamentos enviados por e-mail", "commercial.quote_dispatches", dispatches.Count).Build();

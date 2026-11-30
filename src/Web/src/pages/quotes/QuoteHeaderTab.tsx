@@ -7,6 +7,9 @@ import { inputClass } from '@/components/form/form-utils'
 import { FormLayout } from '@/components/layout/form-layout'
 import { notifySuccess } from '@/components/ui/messages'
 
+/** ATD-03b (LGPD): o texto veio do cliente pelo aplicativo; não acrescente documento nem dado sensível. */
+export const REQUEST_NOTES_DICA = 'Não registre documento nem dado sensível aqui'
+
 /** Aba Dados (CA 4 a 6): contato e obra do cliente, prazo prometido e observações. */
 /** `proposedDays`: o prazo da simulação (PLN-05 CA 6) entra no campo, sem gravar; só "Salvar orçamento" grava. */
 export function QuoteHeaderTab({ quote, editable, refresh, proposedDays, onSaved }: {
@@ -58,7 +61,7 @@ export function QuoteHeaderTab({ quote, editable, refresh, proposedDays, onSaved
         <Field label="Prazo de entrega prometido (dias)" size="md" error={field('deliveryDays')} hint={fromSimulation ? 'Preenchido pela simulação de prazo. Salve o orçamento para gravar.' : 'Dias corridos depois da aprovação.'}>
           {(p) => <input {...p} inputMode="numeric" maxLength={4} value={days} onChange={(e) => setDays(e.target.value.replace(/\D/g, ''))} className={inputClass + ' tabular-nums'} />}
         </Field>
-        <Field label="Observações" size="full" error={field('notes')}>{(p) => <textarea {...p} rows={4} maxLength={2200} value={notes} onChange={(e) => setNotes(e.target.value)} className={inputClass} />}</Field>
+        <Field label="Observações" size="full" error={field('notes')} dica={quote.origin === 'Conecta' || quote.origin === 'Api' ? REQUEST_NOTES_DICA : undefined}>{(p) => <textarea {...p} rows={4} maxLength={2200} value={notes} onChange={(e) => setNotes(e.target.value)} className={inputClass} />}</Field>
       </FormGrid>
       {editable ? <FormActions><button type="button" onClick={() => void save()} className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground">Salvar orçamento</button></FormActions> : null}
     </fieldset>

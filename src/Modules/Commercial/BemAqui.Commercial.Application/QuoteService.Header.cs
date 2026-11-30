@@ -52,11 +52,15 @@ public sealed partial class QuoteService
         }
 
         configure?.Invoke(quote);
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        // ATD-03b: o pedido de orçamento já abriu a transação (com as travas dos limites); aqui só entra nela.
+        await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
         quote.Number = await numbers.NextAsync(DocType, cancellationToken);
         db.Quotes.Add(quote);
         await db.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
         return await DetailAsync(quote, cancellationToken);
     }
 

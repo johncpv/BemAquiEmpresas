@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
 using BemAqui.BuildingBlocks.Modules;
+using BemAqui.BuildingBlocks.Privacy;
 using BemAqui.BuildingBlocks.Security;
 using BemAqui.BuildingBlocks.Tenancy;
 using BemAqui.Commercial.Application;
@@ -12,6 +13,7 @@ using BemAqui.Identity.Application;
 using BemAqui.Identity.Domain;
 using BemAqui.Integration.Tests.Finance;
 using BemAqui.Platform.Application.Modules;
+using BemAqui.SharedKernel;
 using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
@@ -204,15 +206,85 @@ public sealed class IntegrationQuoteRequestTests(BillingSlipFixture fixture) : I
         Code(await Json(limited, HttpStatusCode.TooManyRequests)).Should().Be("rate_limited");
         limited.Headers.RetryAfter!.Delta!.Value.Should().BePositive();
 
-        // Teto da empresa: com o teto igual ao que já foi aberto hoje, o próximo pedido (de outro cliente) é recusado.
+        // M2: primeiro a cota do aplicativo no dia; depois o teto da empresa (segunda barreira). O Proprietário é avisado uma vez por dia.
         var start = BemAqui.BuildingBlocks.Time.BusinessTime.StartOfDayUtc(BemAqui.BuildingBlocks.Time.BusinessTime.Today(TimeProvider.System));
-        var today = await fixture.QueryAsync(db => db.Quotes.IgnoreQueryFilters().CountAsync(q => q.SourceAppId != null && q.CreatedAt >= start));
-        await using var capped = fixture.Factory.WithWebHostBuilder(b => b.UseSetting("Integrations:QuoteRequestDailyCap", today.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-        var other = await BillingSlipFixture.CustomerAsync(s.Owner);
-        var cappedApp = await AppAsync(s.OwnerId, Scopes, factory: capped);
-        var daily = await cappedApp.SendAsync(Request(other, Ext(), "Pedido da empresa"));
-        Code(await Json(daily, HttpStatusCode.TooManyRequests)).Should().Be("rate_limited");
-        daily.Headers.RetryAfter!.Delta!.Value.Should().BePositive();
+        var appId = await fixture.QueryAsync(db => db.Quotes.AsNoTracking().Where(q => q.PartyId == customer && q.SourceAppId != null).Select(q => q.SourceAppId!.Value).FirstAsync());
+        var ofApp = await fixture.QueryAsync(db => db.Quotes.IgnoreQueryFilters().CountAsync(q => q.SourceAppId == appId && q.CreatedAt >= start));
+        var all = await fixture.QueryAsync(db => db.Quotes.IgnoreQueryFilters().CountAsync(q => q.SourceAppId != null && q.CreatedAt >= start));
+        var invariant = System.Globalization.CultureInfo.InvariantCulture;
+
+        await using (var perApp = fixture.Factory.WithWebHostBuilder(b => b.UseSetting("Integrations:QuoteRequestDailyCapPerApp", ofApp.ToString(invariant))))
+        {
+            var cappedApp = await AppAsync(s.OwnerId, Scopes, factory: perApp);
+            for (var i = 0; i < 2; i++)
+            {
+                var hit = await cappedApp.SendAsync(Request(await BillingSlipFixture.CustomerAsync(s.Owner), Ext(), "Pedido do aplicativo"));
+                (await Json(hit, HttpStatusCode.TooManyRequests)).GetProperty("title").GetString().Should().Be(QuoteRequestService.AppLimitMessage);
+                hit.Headers.RetryAfter!.Delta!.Value.Should().BePositive();
+            }
+        }
+
+        await using (var company = fixture.Factory.WithWebHostBuilder(b => b.UseSetting("Integrations:QuoteRequestDailyCap", all.ToString(invariant))))
+        {
+            var cappedApp = await AppAsync(s.OwnerId, Scopes, factory: company);
+            var daily = await cappedApp.SendAsync(Request(await BillingSlipFixture.CustomerAsync(s.Owner), Ext(), "Pedido da empresa"));
+            (await Json(daily, HttpStatusCode.TooManyRequests)).GetProperty("title").GetString().Should().Be(QuoteRequestService.DailyLimitMessage);
+            daily.Headers.RetryAfter!.Delta!.Value.Should().BePositive();
+        }
+
+        var warnings = await fixture.QueryAsync(db => db.Notifications.AsNoTracking().Where(n => n.UserId == s.OwnerId && n.Type == QuoteRequestService.LimitNotificationType)
+            .Select(n => n.Title).ToListAsync());
+        warnings.Should().ContainSingle(t => t.StartsWith("O aplicativo ", StringComparison.Ordinal), "uma vez por dia, mesmo com dois estouros");
+        warnings.Should().ContainSingle(t => t.StartsWith("A empresa ", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Pedidos_simultaneos_do_mesmo_cliente_nao_passam_do_limite()
+    {
+        var s = await SetupAsync();
+        var customer = await BillingSlipFixture.CustomerAsync(s.Owner);
+        var app = await AppAsync(s.OwnerId, Scopes);
+        var responses = await Task.WhenAll(Enumerable.Range(0, 6).Select(i => app.SendAsync(Request(customer, Ext(), "Pedido paralelo " + i))));
+        responses.Count(r => r.StatusCode == HttpStatusCode.Created).Should().Be(3, "a trava por cliente serializa a contagem");
+        responses.Count(r => r.StatusCode == HttpStatusCode.TooManyRequests).Should().Be(3);
+        (await fixture.QueryAsync(db => db.Quotes.CountAsync(q => q.PartyId == customer && q.SourceAppId != null))).Should().Be(3);
+    }
+
+    [Fact]
+    public async Task Lgpd_exporta_o_texto_e_anonimiza_original_e_copia()
+    {
+        var s = await SetupAsync();
+        var customer = await BillingSlipFixture.CustomerAsync(s.Owner);
+        var app = await AppAsync(s.OwnerId, Scopes);
+        var id = (await Json(await app.SendAsync(Request(customer, Ext(), "Elevador para minha casa, meu CPF é 123")), HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        using var copyRequest = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/quotes/{id}/copy")
+        {
+            Content = JsonContent.Create(new { partyId = (Guid?)null, contactId = (Guid?)null, siteAddressId = (Guid?)null }),
+        };
+        copyRequest.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        var copy = await s.Owner.SendAsync(copyRequest);
+        var copyBody = await copy.Content.ReadAsStringAsync();
+        copy.IsSuccessStatusCode.Should().BeTrue(copyBody);
+        var copyId = JsonDocument.Parse(copyBody).RootElement.GetProperty("id").GetGuid();
+
+        await using (var scope = await fixture.ScopeAsync())
+        {
+            var provider = scope.ServiceProvider.GetServices<IPersonalDataProvider>().OfType<CommercialPersonalDataProvider>().Single();
+            var subject = new PersonalDataSubject(PersonalDataSubjectKind.Party, customer, "Cliente Boleto", [], PartyId: customer);
+            var export = await provider.ExportAsync(new PersonalDataExportContext(subject, "LGPD-9", new HashSet<string>()));
+            export!.Blocks.Single(b => b.Title == "Pedidos de orçamento enviados pelo aplicativo").Records.Should().ContainSingle()
+                .Which.Fields.Should().Contain(f => f.Name == "Pedido" && f.Value == "Elevador para minha casa, meu CPF é 123");
+
+            var plan = await provider.AnonymizeAsync(new PersonalDataAnonymizationContext(
+                subject, "LGPD-9", DateOnly.FromDateTime(DateTime.UtcNow), PersonalDataRetention.Defaults, new Dictionary<string, DateOnly>()));
+            plan!.Items.Should().Contain(i => i.Label == "Texto do pedido de orçamento enviado pelo aplicativo" && i.Count == 2);
+        }
+
+        var marker = PersonalDataMarker.Text("LGPD-9");
+        foreach (var quoteId in new[] { id, copyId })
+        {
+            (await QuoteAsync(quoteId)).Notes.Should().Be("Pedido de orçamento pelo Conecta:\n" + marker);
+        }
     }
 
     [Fact]
@@ -234,6 +306,7 @@ public sealed class IntegrationQuoteRequestTests(BillingSlipFixture fixture) : I
 
         Code(await Json(await app.SendAsync(Request(customer, Ext(), "<p> \u0007 </p>")), HttpStatusCode.UnprocessableEntity)).Should().Be("validation");
         Code(await Json(await app.SendAsync(Request(customer, Ext(), new string('a', 2001))), HttpStatusCode.UnprocessableEntity)).Should().Be("validation");
+        Code(await Json(await app.SendAsync(Request(customer, "atd orc/1", "Texto")), HttpStatusCode.UnprocessableEntity)).Should().Be("validation", "B2: id externo fora de [A-Za-z0-9._:-]");
         using var extra = new HttpRequestMessage(HttpMethod.Post, Route)
         {
             Content = JsonContent.Create(new { customerId = customer, externalId = Ext(), request = "Texto", origin = "Backoffice" }),

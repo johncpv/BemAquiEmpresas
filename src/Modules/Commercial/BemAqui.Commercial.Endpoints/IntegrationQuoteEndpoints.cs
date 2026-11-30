@@ -23,7 +23,7 @@ public sealed record IntegrationQuoteRequest(Guid Id, string Number, QuoteStatus
 
 /// <summary>
 /// <c>POST /api/v1/integration/quote-requests</c> com <c>quotes.create</c> (ATD-03b): orçamento em rascunho no Comercial, fino sobre o
-/// <see cref="QuoteRequestService"/>. Idempotente pela <c>Idempotency-Key</c> (por aplicativo e conexão) e pelo id externo (por aplicativo + empresa).
+/// <see cref="QuoteRequestService"/>. Idempotente por aplicativo: a <c>Idempotency-Key</c> e o id externo valem por aplicativo (reconectar não perde; o banco do tenant separa as empresas).
 /// </summary>
 public static class IntegrationQuoteEndpoints
 {

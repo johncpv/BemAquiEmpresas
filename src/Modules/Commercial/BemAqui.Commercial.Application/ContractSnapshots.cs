@@ -58,8 +58,9 @@ public static class ContractSnapshots
         IReadOnlyList<SnapshotStage>? stages = null, IReadOnlyList<SnapshotSubscription>? subscriptions = null)
     {
         ArgumentNullException.ThrowIfNull(quote);
+        // ATD-03b (LGPD M1): o texto do pedido de orçamento do aplicativo não vai para o snapshot do contrato, que não é anonimizado.
         return JsonSerializer.Serialize(new ContractSnapshot(
-            "v1", quote.Number, quote.Revision, new SnapshotParty(quote.PartyId, partyName), quote.DeliveryDays, quote.Notes, quote.PricingMode.ToString(),
+            "v1", quote.Number, quote.Revision, new SnapshotParty(quote.PartyId, partyName), quote.DeliveryDays, QuoteRequestRules.WithoutRequestText(quote.Notes), quote.PricingMode.ToString(),
             items.Select(i => new SnapshotItem(i.Sequence, i.Kind.ToString(), i.ItemId, i.Description, i.Quantity, i.UnitPrice, QuotePricing.Money(i.Quantity * i.UnitPrice), i.UnitCost,
                 costs.Where(c => c.QuoteItemId == i.Id).Select(c => new SnapshotCost(c.CostType.ToString(), c.Description, c.ItemId, c.Quantity, c.UnitCost, c.Total)).ToList())).ToList(),
             milestones.Select(m => new SnapshotMilestone(m.Sequence, m.Description, m.Percent, m.Amount, m.Trigger.ToString(), m.TriggerEvent?.ToString(),

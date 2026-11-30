@@ -25,6 +25,38 @@ public class QuoteRequestRulesTests
     }
 
     [Fact]
+    public void Sanitize_mantem_emoji_e_tira_substituto_solto_preenchimentos_e_normaliza_nfc()
+    {
+        var raw = "Obrigado \U0001F44D" + '\uD800' + "x" + '\uDC00' + "y" + 'ㅤ' + 'ᅟ' + 'ᅠ' + 'ﾠ' + '⠀' + "z" + "é";
+        QuoteRequestRules.Sanitize(raw).Should().Be("Obrigado \U0001F44Dxyzé");
+    }
+
+    [Theory]
+    [InlineData("atd-orc-0192a.b_c:1", true)]
+    [InlineData("com espaço", false)]
+    [InlineData("acentuação", false)]
+    [InlineData("a/b", false)]
+    [InlineData("", false)]
+    public void Id_externo_so_com_caracteres_seguros(string id, bool valid) => QuoteRequestRules.IsValidExternalId(id).Should().Be(valid);
+
+    [Fact]
+    public void Id_externo_ate_80() => QuoteRequestRules.IsValidExternalId(new string('a', 81)).Should().BeFalse();
+
+    [Fact]
+    public void Texto_do_aplicativo_sai_do_contrato_e_vira_marcador_na_anonimizacao()
+    {
+        var notes = QuoteRequestRules.Notes(QuoteOrigin.Conecta, "Quero um elevador\nCPF 123");
+        QuoteRequestRules.RequestTextOf(notes).Should().Be("Quero um elevador\nCPF 123");
+        QuoteRequestRules.RedactRequest(notes, "Titular anonimizado LGPD-1").Should().Be("Pedido de orçamento pelo Conecta:\nTitular anonimizado LGPD-1");
+        QuoteRequestRules.WithoutRequestText(notes).Should().BeNull();
+
+        QuoteRequestRules.RedactRequest("Observação do Comercial", "X").Should().Be("Observação do Comercial");
+        QuoteRequestRules.WithoutRequestText("Observação do Comercial").Should().Be("Observação do Comercial");
+        QuoteRequestRules.HasRequestText("Pedido de orçamento pelo Conectado").Should().BeFalse();
+        QuoteRequestRules.RequestTextOf(null).Should().BeNull();
+    }
+
+    [Fact]
     public void Notes_tem_o_prefixo_da_origem()
     {
         QuoteRequestRules.Notes(QuoteOrigin.Conecta, "Texto").Should().Be("Pedido de orçamento pelo Conecta:\nTexto");

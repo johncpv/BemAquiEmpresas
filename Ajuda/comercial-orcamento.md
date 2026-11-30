@@ -21,7 +21,9 @@ Guardar o cabeçalho do orçamento: contato, endereço da obra, prazo de entrega
 ## Pedido de orçamento pelo Conecta
 - O chip **Pelo Conecta** no cabeçalho mostra que o orçamento foi aberto pelo atendimento, a partir da conversa com o cliente no WhatsApp.
 - As observações começam com "Pedido de orçamento pelo Conecta:" e trazem o que o cliente pediu, como texto simples. O texto é editável: ajuste, complete os itens e o preço e salve.
-- Quem abriu (o aplicativo e o atendente) fica no histórico do orçamento.
+- Quem abriu (o aplicativo e o atendente) fica no histórico do orçamento. O nome do atendente é o que o aplicativo informa.
+- O texto é do cliente: não registre documento nem dado sensível nas observações. Se o cliente pedir para ser esquecido (LGPD), o texto dele vira "Titular anonimizado …" neste orçamento, nas revisões e nas cópias; o resto fica.
+- **No contrato:** enquanto as observações começarem com "Pedido de orçamento pelo Conecta:", elas não vão para o contrato gerado na aprovação. Para levar observações ao contrato, apague essa linha e o texto do cliente e escreva as suas.
 
 ## Simular prazo
 - Clique em **Simular prazo** (no rascunho ou no enviado) para saber, sem gravar nada, em que data a fábrica entrega se o cliente aprovar hoje.
