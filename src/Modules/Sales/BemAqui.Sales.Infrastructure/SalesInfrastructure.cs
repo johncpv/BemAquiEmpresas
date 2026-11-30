@@ -47,6 +47,7 @@ public static class SalesInfrastructure
         services.TryAddScoped<SalesOrderTermsHandler>(); // COM-10b
         services.TryAddScoped<SalesOrderConsumers>();
         services.TryAddScoped<ISalesOrderLookup, SalesOrderLookup>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IKitOpenOrders, KitOpenOrdersContract>()); // CAT-09 (revisão M3): kit com pedido aberto
         services.AddAuditableEntity<SalesOrder>(SaleService.Module);
         services.AddAuditableEntity<SalesOrderLine>(SaleService.Module);
         services.AddAuditableEntity<SalesOrderParameters>(SaleService.Module);

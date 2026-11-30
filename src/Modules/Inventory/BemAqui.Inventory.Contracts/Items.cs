@@ -77,6 +77,12 @@ public interface IItemUsageProvider
 
     /// <summary>Descrição curta do uso ("estruturas de produto") ou null se não usa.</summary>
     Task<string?> UsageAsync(Guid itemId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Se o item é componente de algum kit (CAT-09, revisão B1): componente não troca tipo, lote ou série nem é inativado. Só o Catálogo responde
+    /// "sim"; os demais provedores ficam com o padrão.
+    /// </summary>
+    Task<bool> IsKitComponentAsync(Guid itemId, CancellationToken cancellationToken = default) => Task.FromResult(false);
 }
 
 /// <summary>Categoria de item do Estoque para os outros módulos (PRC-01: exceção de preço por categoria).</summary>

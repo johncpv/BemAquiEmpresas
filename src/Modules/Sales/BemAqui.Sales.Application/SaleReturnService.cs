@@ -407,11 +407,10 @@ public sealed partial class SaleReturnService(
             var quantity = SaleRules.Quantity(line.Quantity * part.Quantity);
             var cost = issued.TryGetValue(part.ItemId, out var known) ? known : averages.GetValueOrDefault(part.ItemId);
             var leg = 100_000 + (index * 1_000) + (j * 2) + 1;
-            entries.Add((line, cost > 0
-                ? new StockPosting(StockMovementType.Return, part.ItemId, locationId, null, quantity, Math.Round(cost, 6), StockSources.SaleReturn, request.Id, leg, At: now,
-                    Reason: reason, SourceNumber: request.Number)
-                : new StockPosting(StockMovementType.Adjustment, part.ItemId, locationId, null, quantity, null, StockSources.SaleReturn, request.Id, leg, At: now,
-                    Reason: reason, SourceNumber: request.Number)));
+            // Revisão B3: o tipo da perna é fixo (ajuste de entrada), seja qual for o custo: a chave de idempotência do motor inclui o tipo, e uma nova
+            // tentativa com o custo conhecido não pode virar outro lançamento. Com custo, entra por ele; sem custo, pelo custo médio do item.
+            entries.Add((line, new StockPosting(StockMovementType.Adjustment, part.ItemId, locationId, null, quantity, cost > 0 ? Math.Round(cost, 6) : null,
+                StockSources.SaleReturn, request.Id, leg, At: now, Reason: reason, SourceNumber: request.Number)));
             if (line.Destination == ReturnDestination.Damaged)
             {
                 losses.Add((line, new StockPosting(StockMovementType.Adjustment, part.ItemId, locationId, null, -quantity, null, StockSources.SaleReturn, request.Id, leg + 1, At: now,

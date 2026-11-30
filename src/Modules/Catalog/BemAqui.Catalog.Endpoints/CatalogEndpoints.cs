@@ -87,13 +87,15 @@ internal static class CatalogEndpoints
             })
             .RequirePermission("catalog.edit_price").WithName("ApplyProductSuggestedPrice").Produces<ProductDetail>();
 
-        // Kit (CAT-09): composição; custo só com catalog.view_cost e disponível só com inventory.view (no serviço).
+        // Kit (CAT-09): composição; custo só com catalog.view_cost e disponível só com inventory.view (no serviço). A busca de componentes é do editor
+        // (catalog.edit) e o corpo da gravação tem teto de 16 KB (revisão B5 e B6).
         products.MapGet("/kit-components", async (string? q, KitService kits, CancellationToken ct) => Results.Ok(await kits.ComponentChoicesAsync(q, ct)))
-            .RequirePermission("catalog.view").WithName("SearchKitComponents").Produces<IReadOnlyList<ItemChoice>>();
+            .RequirePermission("catalog.edit").WithName("SearchKitComponents").Produces<IReadOnlyList<ItemChoice>>();
         products.MapGet("/{id:guid}/kit", async (Guid id, KitService kits, CancellationToken ct) => (await kits.GetAsync(id, ct)).ToHttpResult())
             .RequirePermission("catalog.view").WithName("GetProductKit").Produces<KitView>();
         products.MapPut("/{id:guid}/kit", async (Guid id, KitInput input, KitService kits, CancellationToken ct) => (await kits.SaveAsync(id, input, ct)).ToHttpResult())
-            .RequirePermission("catalog.edit").WithName("SaveProductKit").Produces<KitView>();
+            .RequirePermission("catalog.edit").WithName("SaveProductKit").Produces<KitView>()
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(KitService.MaxBodyBytes));
 
         // Códigos de barras (CA 5 a 7).
         products.MapGet("/{id:guid}/barcodes", async (Guid id, ProductService service, CancellationToken ct) => (await service.BarcodesAsync(id, ct)).ToHttpResult())

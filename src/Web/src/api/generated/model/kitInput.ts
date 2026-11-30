@@ -8,7 +8,10 @@ import type { KitComponentInput } from './kitComponentInput';
 
 export interface KitInput {
   isKit: boolean;
-  /** @nullable */
+  /**
+     * @maxItems 30
+     * @nullable
+     */
   components: KitComponentInput[] | null;
   version: number;
 }

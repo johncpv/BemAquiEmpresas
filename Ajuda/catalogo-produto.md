@@ -24,6 +24,9 @@ Ver e ajustar um produto: dados, variações (grade), códigos de barras, preço
   - **Disponível do kit**: quantos kits inteiros dá para montar com o disponível dos componentes. A seção mostra qual componente limita.
   - **Custo do kit**: a soma do custo dos componentes vezes a quantidade (para quem vê custo). Na ficha de custo, os componentes aparecem como "Do kit"; você pode somar embalagem e mão de obra nas linhas digitadas.
   - Não pode ser kit: produto com grade, vendido por peso, com lote ou série, ou que já tem saldo ou movimento no estoque. Componente com lote ou série e kit dentro de kit não são aceitos. Serviço pode ser componente: entra no custo e não baixa estoque.
+  - **Mudar a composição** não muda venda feita: cada venda guarda a composição do momento em que foi concluída e baixa, devolve e cancela por ela. Com pedido de venda aberto (reserva ativa) com o kit, a composição não muda: conclua ou cancele o pedido antes.
+  - **Caixa sem internet:** a venda feita no caixa fora do ar guarda a composição de quando chega ao servidor. Evite mudar a composição de um kit enquanto há caixa trabalhando sem conexão.
+  - O item do kit e os itens usados como componentes não trocam o tipo, o lote ou a série nem são inativados no Estoque enquanto estiverem no kit.
   - Mudar os componentes vale para as próximas vendas; a venda feita guarda os componentes que usou.
 - Para tirar de venda, **Desative**. Produto já vendido não é excluído.
 

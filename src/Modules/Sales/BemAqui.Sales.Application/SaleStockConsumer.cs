@@ -40,9 +40,11 @@ public sealed class SaleStockConsumer(
         }
 
         var lines = await db.SaleLines.Where(l => l.SaleId == sale.Id && l.ItemId != null).OrderBy(l => l.LineNumber).ToListAsync(cancellationToken);
-        // CAT-09: a linha de kit grava a composição de agora (só componentes de estoque) e baixa os componentes.
-        var kitOf = await kits.ForItemsAsync(lines.Select(l => l.ItemId!.Value).Distinct().ToList(), cancellationToken);
-        foreach (var line in lines.Where(l => kitOf.ContainsKey(l.ItemId!.Value)))
+        // CAT-09 (revisão M4): a linha de kit baixa pela composição gravada na conclusão da venda; nova tentativa usa sempre a gravada. Só linha sem
+        // composição gravada (venda anterior à gravação na conclusão) busca a de agora, e a grava.
+        var bare = lines.Where(l => l.KitComponents is null).Select(l => l.ItemId!.Value).Distinct().ToList();
+        var kitOf = bare.Count == 0 ? new Dictionary<Guid, KitComposition>() : await kits.ForItemsAsync(bare, cancellationToken);
+        foreach (var line in lines.Where(l => l.KitComponents is null && kitOf.ContainsKey(l.ItemId!.Value)))
         {
             line.KitComponents = kitOf[line.ItemId!.Value].Components.Where(c => c.Stock).Select(c => new SaleLineKitComponent(c.ItemId, c.Quantity)).ToList();
         }

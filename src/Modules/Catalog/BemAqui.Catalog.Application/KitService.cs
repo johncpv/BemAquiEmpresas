@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
 using BemAqui.BuildingBlocks.Authorization;
 using BemAqui.BuildingBlocks.Messaging;
@@ -37,7 +38,7 @@ public sealed record KitView(
 public sealed record KitComponentInput(Guid ItemId, decimal Quantity);
 
 /// <summary>Gravar a seção "Kit": ligado com 1 a 30 componentes, ou desligado (sem componentes); <c>Version</c> é a do produto.</summary>
-public sealed record KitInput(bool IsKit, IReadOnlyList<KitComponentInput>? Components, uint Version);
+public sealed record KitInput(bool IsKit, [property: MaxLength(KitRules.MaxComponents)] IReadOnlyList<KitComponentInput>? Components, uint Version);
 
 /// <summary>
 /// Kit do produto (CAT-09): ler e gravar a composição, com as regras (sem grade, sem peso, sem lote ou série, sem kit dentro de kit, item sem estoque
@@ -45,8 +46,12 @@ public sealed record KitInput(bool IsKit, IReadOnlyList<KitComponentInput>? Comp
 /// <see cref="ProductChanged"/>.
 /// </summary>
 public sealed class KitService(
-    ICatalogDb db, IItems items, IItemCosts costs, KitsContract kits, IItemRegistration registration, IPermissionChecker permissions, IEventPublisher events, TimeProvider clock)
+    ICatalogDb db, IItems items, IItemCosts costs, KitsContract kits, IItemRegistration registration, IPermissionChecker permissions, IEventPublisher events, TimeProvider clock,
+    IEnumerable<IKitOpenOrders> openOrders)
 {
+    /// <summary>Teto do corpo do <c>PUT …/kit</c> (revisão B6): 30 componentes cabem com folga em 16 KB.</summary>
+    public const long MaxBodyBytes = 16 * 1024;
+
     public async Task<Result<KitView>> GetAsync(Guid productId, CancellationToken cancellationToken = default)
     {
         var product = await db.Products.AsNoTracking().FirstOrDefaultAsync(p => p.Id == productId, cancellationToken);
@@ -64,28 +69,38 @@ public sealed class KitService(
 
         db.Entry(product).Property(p => p.Version).OriginalValue = input.Version;
         var components = input.IsKit ? input.Components ?? [] : [];
-        if (input.IsKit)
-        {
-            if (await ReasonAsync(product, cancellationToken) is { } reason)
-            {
-                return Invalid("isKit", reason);
-            }
-
-            if (await ValidateAsync(product, components, cancellationToken) is { } invalid)
-            {
-                return invalid;
-            }
-        }
-        else if (!product.IsKit)
+        if (!input.IsKit && !product.IsKit)
         {
             return await ViewAsync(product, cancellationToken);
         }
 
+        // Tudo numa transação (revisão M1): a primeira conferência dá a mensagem certa sem travar nada; a segunda, sob a trava, pega outra gravação.
         await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
-        var marked = await registration.SetKitAsync(product.ItemId, input.IsKit, cancellationToken);
+        if (input.IsKit && await CheckAsync(product, components, cancellationToken) is { } early)
+        {
+            return early;
+        }
+
+        var marked = await registration.SetKitAsync(product.ItemId, input.IsKit, components.Select(c => c.ItemId).ToList(), cancellationToken);
         if (marked.IsFailure)
         {
             return marked.Error!;
+        }
+
+        // Sob a trava do item e dos componentes: outro kit gravado no meio (este item virou componente, um componente virou kit) aparece aqui (B2).
+        var late = input.IsKit ? await CheckAsync(product, components, cancellationToken) : null;
+        // Revisão M3: o pedido reservou os componentes pela composição atual e a venda dele baixa por ela; trocar agora deixaria reserva e baixa diferentes.
+        if (late is null && product.IsKit && await HasOpenOrdersAsync(product.ItemId, cancellationToken))
+        {
+            late = Error.Conflict("kit_has_open_orders",
+                "Há pedidos abertos com este kit; conclua ou cancele esses pedidos antes de mudar a composição ou desligar o kit.");
+        }
+
+        if (late is not null)
+        {
+            // Nada foi salvo; a marca do item volta no contexto para nenhuma gravação posterior do pedido levá-la.
+            await registration.SetKitAsync(product.ItemId, product.IsKit, [], cancellationToken);
+            return late;
         }
 
         db.KitComponents.RemoveRange(await db.KitComponents.Where(k => k.ProductId == product.Id).ToListAsync(cancellationToken));
@@ -104,6 +119,22 @@ public sealed class KitService(
 
         var saved = await db.Products.AsNoTracking().FirstAsync(p => p.Id == product.Id, cancellationToken);
         return await ViewAsync(saved, cancellationToken);
+    }
+
+    private async Task<Error?> CheckAsync(Product product, IReadOnlyList<KitComponentInput> components, CancellationToken ct) =>
+        await ReasonAsync(product, ct) is { } reason ? Invalid("isKit", reason) : await ValidateAsync(product, components, ct);
+
+    private async Task<bool> HasOpenOrdersAsync(Guid kitItemId, CancellationToken ct)
+    {
+        foreach (var orders in openOrders)
+        {
+            if (await orders.HasActiveReservationsAsync(kitItemId, ct))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -175,17 +206,17 @@ public sealed class KitService(
             var field = $"components[{i}].itemId";
             if (found.GetValueOrDefault(components[i].ItemId) is not { IsActive: true, IsDeleted: false } item)
             {
-                return Invalid(field, "Componente não encontrado ou inativo. Escolha um item ativo da lista.");
+                return Invalid(field, InvalidComponent);
             }
 
             if (item.TracksLot || item.TracksSerial)
             {
-                return Invalid(field, $"{item.Name} controla lote ou série e não pode ser componente de kit.");
+                return Invalid(field, InvalidComponent);
             }
 
             if (kitItems.Contains(item.Id))
             {
-                return Invalid(field, $"{item.Name} é um kit, e kit dentro de kit não é permitido.");
+                return Invalid(field, InvalidComponent);
             }
         }
 
@@ -228,6 +259,9 @@ public sealed class KitService(
 
     private async Task<Dictionary<Guid, decimal>> ComponentAvailableAsync(List<Guid> ids, CancellationToken ct) =>
         (await kits.BalancesAsync(ids, null, ct)).GroupBy(a => a.ItemId).ToDictionary(g => g.Key, g => g.Sum(a => a.Available));
+
+    /// <summary>Revisão B4: uma mensagem só para o componente recusado (não encontrado, inativo, com lote ou série, ou kit), sem o nome do item.</summary>
+    private const string InvalidComponent = "Componente inválido para kit.";
 
     private static Error Invalid(string field, string message) =>
         Error.Validation("validation", message, new Dictionary<string, string[]> { [field] = [message] });

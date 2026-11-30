@@ -10,7 +10,7 @@ namespace BemAqui.Inventory.Application;
 /// Sem código, gera o próximo <c>MER-000001</c> (o maior <c>MER-</c> numérico + 1, inclusive dos excluídos); a gravação simultânea cai no
 /// índice único do código e responde 409, como a tela.
 /// </summary>
-public sealed class ItemRegistrationContract(IInventoryDb db, ItemService items) : IItemRegistration
+public sealed class ItemRegistrationContract(IInventoryDb db, ItemService items, ReservationAllocator allocator) : IItemRegistration
 {
     public const string GeneratedPrefix = "MER-";
 
@@ -26,12 +26,38 @@ public sealed class ItemRegistrationContract(IInventoryDb db, ItemService items)
         return created.IsFailure ? created.Error! : created.Value.Id;
     }
 
-    public async Task<Result> SetKitAsync(Guid itemId, bool isKit, CancellationToken cancellationToken = default)
+    /// <summary>Mensagem única do componente recusado (CAT-09, revisão B4): sem o nome do item.</summary>
+    public const string InvalidComponentMessage = "Componente inválido para kit.";
+
+    public async Task<Result> SetKitAsync(Guid itemId, bool isKit, IReadOnlyCollection<Guid> componentItemIds, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(componentItemIds);
+        if (db.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("SetKitAsync exige transação aberta: a trava do item vale até o commit de quem chama.");
+        }
+
+        // Revisão M1/B2: trava o item e os componentes (ordem crescente de id, a do motor) antes de qualquer leitura. Movimento do item, outra gravação
+        // do kit e um kit que usa este item ou um componente ficam em fila; a conferência abaixo vê o que a outra transação gravou.
+        foreach (var id in componentItemIds.Append(itemId).Distinct().Order())
+        {
+            await allocator.LockItemAsync(id, cancellationToken);
+        }
+
         var item = await db.Items.FirstOrDefaultAsync(i => i.Id == itemId, cancellationToken);
         if (item is null)
         {
             return Error.Validation("validation_failed", "Item não encontrado.", new Dictionary<string, string[]> { ["itemId"] = ["Item não encontrado."] });
+        }
+
+        if (db.Entry(item).State == EntityState.Unchanged)
+        {
+            await db.Entry(item).ReloadAsync(cancellationToken);
+        }
+
+        if (isKit && componentItemIds.Count > 0 && await db.Items.AsNoTracking().AnyAsync(i => componentItemIds.Contains(i.Id) && i.IsKit, cancellationToken))
+        {
+            return Error.Validation("validation", InvalidComponentMessage, new Dictionary<string, string[]> { ["components"] = [InvalidComponentMessage] });
         }
 
         if (item.IsKit == isKit)

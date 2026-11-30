@@ -1,5 +1,6 @@
 using BemAqui.BuildingBlocks.Identity;
 using BemAqui.BuildingBlocks.Persistence;
+using BemAqui.Catalog.Contracts;
 using BemAqui.Engineering.Contracts;
 using BemAqui.HR.Contracts;
 using BemAqui.Inventory.Contracts;
@@ -50,6 +51,15 @@ public sealed class CostSheetService(
         return await ViewAsync(item, policy, sheet, stored.Select(CostSheetEvaluator.ToData).ToList(), input, fixedAt, await StandardAsync(item, cancellationToken), cancellationToken);
     }
 
+    /// <summary>
+    /// CAT-09 (revisão): tira da entrada o material que repete um componente do kit sem custo digitado (o eco da linha "Do kit", que vem do Catálogo):
+    /// ele entra pela composição, nunca pela ficha gravada. Material do componente com custo digitado é linha da ficha e fica.
+    /// </summary>
+    private static IReadOnlyList<CostSheetLineInput> WithoutKitEcho(IReadOnlyList<CostSheetLineInput> lines, KitComposition? kit) =>
+        kit is null
+            ? lines
+            : lines.Where(l => !(l.CostType == CostType.Material && l.UnitCost is null && l.ItemId is { } id && kit.Components.Any(c => c.ItemId == id))).ToList();
+
     /// <summary>Prévia (CA 9): o mesmo cálculo do salvar, sem gravar; linha incompleta fica "Sem custo" em vez de dar erro.</summary>
     public async Task<Result<CostSheetView>> PreviewAsync(Guid itemId, CostSheetInput input, CancellationToken cancellationToken = default)
     {
@@ -67,7 +77,7 @@ public sealed class CostSheetService(
         }
 
         var sheet = await db.CostSheets.AsNoTracking().FirstOrDefaultAsync(s => s.ItemId == itemId, cancellationToken);
-        var lines = input.Lines.Select(Data).ToList();
+        var lines = WithoutKitEcho(input.Lines, await evaluator.KitOfAsync(item.Id, cancellationToken)).Select(Data).ToList();
         var view = await ViewAsync(item, policy, sheet, lines, input, new Dictionary<int, DateTimeOffset>(), await StandardAsync(item, cancellationToken), cancellationToken);
         if (Overrides(input, Inherited(item.Id).Snapshot, policy) is { } invalid)
         {
@@ -93,11 +103,14 @@ public sealed class CostSheetService(
             return PricingPolicyService.Field("lines", $"A ficha aceita até {CostSheetRules.MaxLines} linhas.");
         }
 
-        var referenced = (await items.FindAsync(input.Lines.Where(l => l.ItemId is not null).Select(l => l.ItemId!.Value).Distinct().ToList(), cancellationToken))
+        // CAT-09 (revisão): a linha "Do kit" nunca é gravada, nem se a tela a reenviar como material comum.
+        var kit = await evaluator.KitOfAsync(item.Id, cancellationToken);
+        var typed = WithoutKitEcho(input.Lines, kit);
+        var referenced = (await items.FindAsync(typed.Where(l => l.ItemId is not null).Select(l => l.ItemId!.Value).Distinct().ToList(), cancellationToken))
             .ToDictionary(i => i.Id);
-        for (var i = 0; i < input.Lines.Count; i++)
+        for (var i = 0; i < typed.Count; i++)
         {
-            var built = await LineAsync(i, item.Id, input.Lines[i], referenced, cancellationToken);
+            var built = await LineAsync(i, item.Id, typed[i], referenced, cancellationToken);
             if (built.IsFailure)
             {
                 return built.Error!;
@@ -115,7 +128,6 @@ public sealed class CostSheetService(
 
         var all = input.UseStandardBom ? lines.Concat(CostSheetEvaluator.StandardLines(standard!)).ToList() : lines;
         // CAT-09: no kit, os componentes entram depois de tudo, só leitura; o próprio item não tem custo (kit não tem estoque).
-        var kit = await evaluator.KitOfAsync(item.Id, cancellationToken);
         if (kit is not null)
         {
             if (lines.FindIndex(l => l.CostType == CostType.Material && l.ItemId == item.Id) is >= 0 and var own)

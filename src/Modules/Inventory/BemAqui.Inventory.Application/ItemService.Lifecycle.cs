@@ -26,6 +26,11 @@ public sealed partial class ItemService
             return Error.Conflict("item_has_balance", "O item tem saldo. Zere o saldo antes de inativar.");
         }
 
+        if (!active && item.IsActive && await InKitAsync(item, cancellationToken))
+        {
+            return KitLocked();
+        }
+
         item.IsActive = active;
         await db.SaveChangesAsync(cancellationToken);
         return await DetailAsync(item, cancellationToken);
@@ -94,6 +99,19 @@ public sealed partial class ItemService
             : lot ? Error.Conflict("item_lot_locked", "Item com movimentação não pode deixar de controlar lote.")
             : Error.Conflict("item_serial_locked", "Item com movimentação não pode deixar de controlar número de série.");
     }
+
+    /// <summary>
+    /// CAT-09 (revisão B1): item de kit ou componente de kit não troca tipo, lote ou série (o kit deixaria de valer: serviço ou rastreio não entram) nem
+    /// é inativado. Primeiro tire o item do kit (ou desligue o kit) no Catálogo.
+    /// </summary>
+    private async Task<Error?> KitLockedAsync(Item item, ItemInput input, CancellationToken cancellationToken) =>
+        (item.Type != input.Type || item.TracksLot != input.TracksLot || item.TracksSerial != input.TracksSerial) && await InKitAsync(item, cancellationToken) ? KitLocked() : null;
+
+    private async Task<bool> InKitAsync(Item item, CancellationToken cancellationToken) =>
+        item.IsKit || await AnyAsync((u, ct) => u.IsKitComponentAsync(item.Id, ct), cancellationToken);
+
+    private static Error KitLocked() => Error.Conflict(
+        "item_in_kit", "Este item é kit ou componente de kit: não troca tipo, lote ou série nem é inativado. Tire-o do kit no Catálogo antes.");
 
     private async Task<bool> AnyAsync(Func<Contracts.IItemUsageProvider, CancellationToken, Task<bool>> check, CancellationToken cancellationToken)
     {

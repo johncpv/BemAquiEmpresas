@@ -128,14 +128,15 @@ public partial class SalesTests
         var outro = await ProductAsync();
 
         // CA 2: lote, repetido, só serviço, o próprio item.
-        (await FieldErrorAsync(await SaveKitAsync(owner, kit, (lote, 1m)))).Should().Contain("lote ou s");
+        // Revisão B4: mensagem única, sem o nome do item.
+        (await FieldErrorAsync(await SaveKitAsync(owner, kit, (lote, 1m)))).Should().Contain("Componente inválido para kit.");
         (await FieldErrorAsync(await SaveKitAsync(owner, kit, (servico, 1m)))).Should().Contain("componente de estoque");
         (await FieldErrorAsync(await SaveKitAsync(owner, kit, (kit, 1m)))).Should().Contain("dele mesmo");
         (await FieldErrorAsync(await SaveKitAsync(owner, kit, (motor, 0m)))).Should().Contain("quantidade");
 
         // CA 2: kit dentro de kit, nos dois sentidos.
         (await SaveKitAsync(owner, kit, (motor, 1m))).StatusCode.Should().Be(HttpStatusCode.OK);
-        (await FieldErrorAsync(await SaveKitAsync(owner, outro, (kit, 1m)))).Should().Contain("kit dentro de kit");
+        (await FieldErrorAsync(await SaveKitAsync(owner, outro, (kit, 1m)))).Should().Contain("Componente inválido para kit.");
         (await SaveKitAsync(owner, outro, (motor, 1m))).StatusCode.Should().Be(HttpStatusCode.OK);
 
         // CA 3: item com saldo não vira kit (409).
@@ -151,7 +152,40 @@ public partial class SalesTests
         var stale = await owner.PutAsJsonAsync($"/api/v1/catalog/products/{kit}/kit", new { isKit = true, components = new[] { new { itemId = ItemOf(motor), quantity = 2m } }, version = 1u });
         stale.StatusCode.Should().Be(HttpStatusCode.Conflict);
 
+        // Revisão B1: item de kit ou componente de kit não muda de tipo nem é inativado (409).
+        var inactivate = await owner.PostAsJsonAsync($"/api/v1/inventory/items/{ItemOf(kit)}/inactivate", new { });
+        (await inactivate.Content.ReadAsStringAsync()).Should().Contain("item_in_kit");
+
         // CA 12: produto inexistente 404.
         (await owner.GetAsync($"/api/v1/catalog/products/{Guid.NewGuid()}/kit")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    /// <summary>
+    /// Revisão M1: a gravação do kit trava a linha do item antes de conferir movimento e saldo. Uma entrada em andamento (com a trava do motor) deixa a
+    /// gravação em fila; depois do commit dela, a conferência vê o movimento e recusa (409), em vez de marcar como kit um item com estoque.
+    /// </summary>
+    [Fact]
+    public async Task Kit_gravacao_espera_a_trava_do_item_e_confere_o_movimento_depois()
+    {
+        var (_, owner) = await OwnerAsync();
+        var location = await LocationAsync();
+        var motor = await ProductAsync(location, 5, 300m);
+        var kit = await ProductAsync();
+
+        await using var scope = await ScopeAsync();
+        var db = scope.ServiceProvider.GetRequiredService<BemAqui.Host.Persistence.TenantDbContext>();
+        var transaction = await db.Database.BeginTransactionAsync();
+        (await scope.ServiceProvider.GetRequiredService<IStockMovements>()
+            .PostAsync(new StockPosting(StockMovementType.Receipt, ItemOf(kit), location, null, 1m, 10m, StockSources.GoodsReceipt, Guid.NewGuid()))).IsSuccess.Should().BeTrue();
+
+        var saving = SaveKitAsync(owner, kit, (motor, 1m));
+        (await Task.WhenAny(saving, Task.Delay(1500))).Should().NotBeSameAs(saving, "a gravação espera a trava do item");
+        await transaction.CommitAsync();
+        await transaction.DisposeAsync();
+
+        var refused = await saving;
+        refused.StatusCode.Should().Be(HttpStatusCode.Conflict, await refused.Content.ReadAsStringAsync());
+        (await refused.Content.ReadAsStringAsync()).Should().Contain("kit_item_has_stock");
+        (await WithDbAsync(db => db.Items.Where(i => i.Id == ItemOf(kit)).Select(i => i.IsKit).SingleAsync())).Should().BeFalse();
     }
 }

@@ -64,3 +64,13 @@ public static class KitStock
         return components.Where(c => c.Stock).Select(c => (c.ItemId, Math.Round(kits * c.Quantity, 4, MidpointRounding.AwayFromZero))).ToList();
     }
 }
+
+/// <summary>
+/// Pedidos abertos com o kit (CAT-09, revisão M3): o pedido de venda reserva os componentes pela composição do momento, e a venda do pedido baixa
+/// por ela. Implementado pela Venda (o Catálogo não lê tabela de outro módulo, ADR 0006); sem implementação, a resposta é "não".
+/// </summary>
+public interface IKitOpenOrders
+{
+    /// <summary>Se algum pedido de venda tem reserva ativa por uma linha deste item de kit.</summary>
+    Task<bool> HasActiveReservationsAsync(Guid kitItemId, CancellationToken cancellationToken = default);
+}

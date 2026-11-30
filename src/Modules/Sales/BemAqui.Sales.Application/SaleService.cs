@@ -25,6 +25,7 @@ public sealed partial class SaleService(
     IEnumerable<IPaymentProvider> providers,
     IEventPublisher events,
     ICurrentUser currentUser,
+    IKits kits,
     TimeProvider clock) : ISaleIngestion, IOrderPayments
 {
     public const string Module = "sales";
@@ -206,6 +207,14 @@ public sealed partial class SaleService(
                 Cut(product.UnitCode, 10), SaleRules.Quantity(l.Quantity), SaleRules.Money(l.UnitPrice), SaleRules.Money(l.Discount), Clean(l.Note), Clean(l.Seat),
                 l.ListUnitPrice is { } list ? SaleRules.Money(list) : null, CutOrNull(Clean(l.DiscountReason), SaleLine.MaxReasonLength), CutOrNull(Clean(l.PriceReason), SaleLine.MaxReasonLength));
         }).ToList();
+        // CAT-09 (revisão M4): a linha de kit grava a composição de agora (só componentes de estoque), antes do SaleCompleted; a baixa, a devolução e
+        // a nota usam esta, nunca a composição vigente. A venda do caixa offline grava a composição de quando chega aqui (limitação na story).
+        var kitOf = await kits.ForItemsAsync(lines.Where(l => l.ItemId is not null).Select(l => l.ItemId!.Value).Distinct().ToList(), ct);
+        foreach (var line in lines.Where(l => l.ItemId is { } id && kitOf.ContainsKey(id)))
+        {
+            line.KitComponents = kitOf[line.ItemId!.Value].Components.Where(c => c.Stock).Select(c => new SaleLineKitComponent(c.ItemId, c.Quantity)).ToList();
+        }
+
         sale.ApplyTotals(lines, serviceFee);
         sale.BusinessDate = BusinessDateOf(clock.GetUtcNow());
         sale.StockStatus = needsStock ? SaleStockStatus.Pending : SaleStockStatus.NotRequired;

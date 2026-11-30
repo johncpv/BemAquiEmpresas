@@ -178,6 +178,9 @@ public sealed class CatalogItemUsage(ICatalogDb db) : IItemUsageProvider
 
     public async Task<string?> UsageAsync(Guid itemId, CancellationToken cancellationToken = default) =>
         await db.Products.AnyAsync(p => p.ItemId == itemId, cancellationToken) ? "produto do catálogo"
-        : await db.KitComponents.AnyAsync(k => k.ItemId == itemId && db.Products.Any(p => p.Id == k.ProductId && p.IsKit), cancellationToken) ? "componente de kit do catálogo"
+        : await IsKitComponentAsync(itemId, cancellationToken) ? "componente de kit do catálogo"
         : null;
+
+    public Task<bool> IsKitComponentAsync(Guid itemId, CancellationToken cancellationToken = default) =>
+        db.KitComponents.AnyAsync(k => k.ItemId == itemId && db.Products.Any(p => p.Id == k.ProductId && p.IsKit), cancellationToken);
 }

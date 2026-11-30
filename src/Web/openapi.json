@@ -84112,6 +84112,7 @@
             "type": "boolean"
           },
           "components": {
+            "maxItems": 30,
             "type": [
               "null",
               "array"
