@@ -183,6 +183,7 @@ Fases 4 a 8 (decisões do PO de 21/10/2026, revisão pré-Fases 4 a 8 e ADRs 002
 - **price_list_items** (CAT-01; CAT-03a): + is_exception (preço fixo na derivada ou digitado na tabela pelo custo; a geração pelo custo grava falso)
 - **customer_price_lists** (CAT-03a): party_id (único; o cliente pelo `IParties`), price_list_id (FK), created_at, created_by; auditada
 - Documentos: `commercial.quote_items` + price_list_id, price_list_version, price_list_name (snapshot, nulo na padrão); `sales.order_lines` + price_list_id, price_list_name (a versão já existia). Resolvedor: `Catalog.Contracts.IPriceResolver` (promoção > cliente > canal > padrão)
+- Preço mínimo (PRC-04): `commercial.quote_items.minimum_price` e `sales.order_lines.minimum_price` (numeric(18,2), snapshot do `Pricing.Contracts.IMinimumPrices`, nulo = sem mínimo); `commercial.quotes` e `sales.orders` + below_minimum, price_floor_requested_by/_at, price_floor_approved_by/_at, price_floor_self_approved (auditados); `pos.catalog_items.payload.minimumCents` (sem coluna nova; nunca o custo); divergência do caixa `BelowMinimum`
 
 ## engineering
 - **routing_templates** (ENG-01): name (até 100, único entre os ativos sem diferenciar maiúsculas, conferido no serviço), product_type (texto livre até 60, com sugestões), is_active, seed_key (índice único parcial; o exemplo usa `example-routing` e não volta se o tenant excluir), is_deleted, deleted_at, created_at, xmin (versão, ADR 0019 §2: toda gravação das etapas passa por ela)
