@@ -25,11 +25,24 @@ public sealed record RevenueSubscription(
     /// <summary>Primeira competência com receita: o mês do início depois da carência (os meses de cortesia "ainda vão começar").</summary>
     public DateOnly? RevenueStart => StartedOn is { } s ? RecurringRevenue.MonthOf(s).AddMonths(FreeMonths) : null;
 
-    public decimal AmountFor(DateOnly competence) => Pricing.AmountFor(competence);
+    // Sem degraus, o preço e o plano são os contratados (o mesmo resultado do BillableSubscription), sem montar o objeto a cada competência: o painel chama
+    // isto dezenas de vezes por assinatura (REC-01f CA 5, carga de 10 mil).
+    public decimal AmountFor(DateOnly competence) => Steps.Count == 0 ? ContractedAmount : Pricing.AmountFor(competence);
 
-    public string PlanNameFor(DateOnly competence) => Pricing.PlanNameFor(competence);
+    public string PlanNameFor(DateOnly competence) => Steps.Count == 0 ? PlanName : Pricing.PlanNameFor(competence);
 
-    public bool IsPausedIn(DateOnly competence) => Pauses.Any(p => competence >= p.From && (p.Until is not { } until || competence < until));
+    public bool IsPausedIn(DateOnly competence)
+    {
+        foreach (var p in Pauses)
+        {
+            if (competence >= p.From && (p.Until is not { } until || competence < until))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }
 
 /// <summary>Movimento da assinatura de uma competência para a seguinte (benchmark: ChartMogul e Baremetrics).</summary>
@@ -87,8 +100,12 @@ public static class RecurringRevenue
     {
         ArgumentNullException.ThrowIfNull(s);
         var month = MonthOf(competence);
-        var before = AmountIn(s, month.AddMonths(-1));
-        var now = AmountIn(s, month);
+        return Classify(s, month, AmountIn(s, month.AddMonths(-1)), AmountIn(s, month));
+    }
+
+    /// <summary>Movimento com as receitas do mês anterior e do mês já calculadas (a série reaproveita as contas de cada competência).</summary>
+    private static (RevenueMovement Movement, decimal Delta) Classify(RevenueSubscription s, DateOnly month, decimal before, decimal now)
+    {
         if (before == 0m && now > 0m)
         {
             return (s.RevenueStart < month ? RevenueMovement.Reactivation : RevenueMovement.New, now);
@@ -110,59 +127,55 @@ public static class RecurringRevenue
     }
 
     /// <summary>MRR e composição de uma competência.</summary>
-    public static MrrMonth Month(IReadOnlyCollection<RevenueSubscription> subscriptions, DateOnly competence)
+    public static MrrMonth Month(IReadOnlyCollection<RevenueSubscription> subscriptions, DateOnly competence) => Series(subscriptions, competence, 1)[0];
+
+    /// <summary>
+    /// Série de <paramref name="months"/> competências terminando em <paramref name="until"/> (inclusiva), da mais antiga para a mais nova. Uma passada por
+    /// assinatura: a receita de cada competência (e da anterior à primeira) é calculada uma vez só e serve ao MRR, ao MRR anterior e ao movimento.
+    /// </summary>
+    public static IReadOnlyList<MrrMonth> Series(IReadOnlyCollection<RevenueSubscription> subscriptions, DateOnly until, int months = 12)
     {
         ArgumentNullException.ThrowIfNull(subscriptions);
-        var month = MonthOf(competence);
-        decimal mrr = 0, previous = 0, added = 0, expansion = 0, contraction = 0, churn = 0, paused = 0, reactivation = 0;
-        int active = 0, newCount = 0, churnCount = 0;
+        if (months <= 0)
+        {
+            return [];
+        }
+
+        var first = MonthOf(until).AddMonths(1 - months);
+        // competences[0] é o mês anterior à primeira competência da série.
+        var competences = new DateOnly[months + 1];
+        for (var i = 0; i <= months; i++)
+        {
+            competences[i] = first.AddMonths(i - 1);
+        }
+
+        var totals = new MonthTotals[months];
+        for (var i = 0; i < months; i++)
+        {
+            totals[i] = new MonthTotals();
+        }
+
+        var amounts = new decimal[months + 1];
         foreach (var s in subscriptions)
         {
-            var now = AmountIn(s, month);
-            if (now > 0)
+            for (var i = 0; i <= months; i++)
             {
-                mrr += now;
-                active++;
+                amounts[i] = AmountIn(s, competences[i]);
             }
 
-            previous += AmountIn(s, month.AddMonths(-1));
-            var (movement, delta) = MovementOf(s, month);
-            switch (movement)
+            for (var i = 0; i < months; i++)
             {
-                case RevenueMovement.New:
-                    added += delta;
-                    newCount++;
-                    break;
-                case RevenueMovement.Expansion:
-                    expansion += delta;
-                    break;
-                case RevenueMovement.Contraction:
-                    contraction += delta;
-                    break;
-                case RevenueMovement.Churn:
-                    churn += delta;
-                    churnCount++;
-                    break;
-                case RevenueMovement.Paused:
-                    paused += delta;
-                    break;
-                case RevenueMovement.Reactivation:
-                    reactivation += delta;
-                    break;
-                case RevenueMovement.None:
-                default:
-                    break;
+                totals[i].Add(s, competences[i + 1], amounts[i], amounts[i + 1]);
             }
         }
 
-        return new MrrMonth(month, mrr, active, previous, added, newCount, expansion, contraction, churn, churnCount, paused, reactivation);
-    }
+        var series = new List<MrrMonth>(months);
+        for (var i = 0; i < months; i++)
+        {
+            series.Add(totals[i].ToMonth(competences[i + 1]));
+        }
 
-    /// <summary>Série de <paramref name="months"/> competências terminando em <paramref name="until"/> (inclusiva), da mais antiga para a mais nova.</summary>
-    public static IReadOnlyList<MrrMonth> Series(IReadOnlyCollection<RevenueSubscription> subscriptions, DateOnly until, int months = 12)
-    {
-        var last = MonthOf(until);
-        return Enumerable.Range(0, months).Select(i => Month(subscriptions, last.AddMonths(i - months + 1))).ToList();
+        return series;
     }
 
     /// <summary>
@@ -202,6 +215,54 @@ public static class RecurringRevenue
 
     /// <summary>A primeira competência com vencimento depois do dia (a mesma regra do piso da retomada da REC-01e).</summary>
     public static DateOnly Floor(DateOnly on, int dueDay) => SubscriptionLifecycleRules.ResumeFloor(on, dueDay);
+
+    /// <summary>Somatório de uma competência: MRR, MRR anterior e a composição pelo movimento de cada assinatura.</summary>
+    private sealed class MonthTotals
+    {
+        private decimal mrr, previous, added, expansion, contraction, churn, paused, reactivation;
+        private int active, newCount, churnCount;
+
+        public void Add(RevenueSubscription s, DateOnly month, decimal before, decimal now)
+        {
+            if (now > 0)
+            {
+                mrr += now;
+                active++;
+            }
+
+            previous += before;
+            var (movement, delta) = Classify(s, month, before, now);
+            switch (movement)
+            {
+                case RevenueMovement.New:
+                    added += delta;
+                    newCount++;
+                    break;
+                case RevenueMovement.Expansion:
+                    expansion += delta;
+                    break;
+                case RevenueMovement.Contraction:
+                    contraction += delta;
+                    break;
+                case RevenueMovement.Churn:
+                    churn += delta;
+                    churnCount++;
+                    break;
+                case RevenueMovement.Paused:
+                    paused += delta;
+                    break;
+                case RevenueMovement.Reactivation:
+                    reactivation += delta;
+                    break;
+                case RevenueMovement.None:
+                default:
+                    break;
+            }
+        }
+
+        public MrrMonth ToMonth(DateOnly month) =>
+            new(month, mrr, active, previous, added, newCount, expansion, contraction, churn, churnCount, paused, reactivation);
+    }
 }
 
 /// <summary>

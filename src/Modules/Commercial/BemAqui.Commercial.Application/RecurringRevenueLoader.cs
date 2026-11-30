@@ -53,15 +53,23 @@ public sealed class RecurringRevenueLoader(ICommercialDb db)
 
         return rows.Select(s =>
         {
-            var own = history[s.Id].OrderBy(x => x.CreatedAt).ToList();
-            var plans = own.Where(x => x.Kind == SubscriptionChangeKind.PlanChange).ToList();
-            // Mesma ordem do SubscriptionPricing.StepsAsync: por vigência e, na mesma vigência, a troca depois do reajuste.
-            var steps = adjustmentSteps[s.Id].Select(a => (a.Effective, Order: 0, Step: new SubscriptionPriceStep(a.Effective, a.Amount)))
-                .Concat(plans.Select(p => (Effective: p.EffectiveCompetence!.Value, Order: 1, Step: new SubscriptionPriceStep(p.EffectiveCompetence!.Value, p.ToAmount!.Value, p.ToPlanName))))
-                .OrderBy(x => x.Effective).ThenBy(x => x.Order).Select(x => x.Step).ToList();
-            var basePlan = plans.OrderBy(p => p.EffectiveCompetence).ThenBy(p => p.CreatedAt).FirstOrDefault()?.FromPlanName ?? s.PlanName;
-            var pauses = RecurringRevenue.Pauses(own.Where(x => x.Kind is SubscriptionChangeKind.Suspend or SubscriptionChangeKind.Resume)
-                .Select(x => (x.On!.Value, x.Kind == SubscriptionChangeKind.Suspend)), s.DueDay);
+            // Sem reajuste, troca nem suspensão (a maioria): sem degraus nem pausas, sem montar as listas (carga de 10 mil, REC-01f CA 5).
+            IReadOnlyList<SubscriptionPriceStep> steps = [];
+            IReadOnlyList<RevenuePause> pauses = [];
+            var basePlan = s.PlanName;
+            if (history.Contains(s.Id) || adjustmentSteps.Contains(s.Id))
+            {
+                var own = history[s.Id].OrderBy(x => x.CreatedAt).ToList();
+                var plans = own.Where(x => x.Kind == SubscriptionChangeKind.PlanChange).ToList();
+                // Mesma ordem do SubscriptionPricing.StepsAsync: por vigência e, na mesma vigência, a troca depois do reajuste.
+                steps = adjustmentSteps[s.Id].Select(a => (a.Effective, Order: 0, Step: new SubscriptionPriceStep(a.Effective, a.Amount)))
+                    .Concat(plans.Select(p => (Effective: p.EffectiveCompetence!.Value, Order: 1, Step: new SubscriptionPriceStep(p.EffectiveCompetence!.Value, p.ToAmount!.Value, p.ToPlanName))))
+                    .OrderBy(x => x.Effective).ThenBy(x => x.Order).Select(x => x.Step).ToList();
+                basePlan = plans.OrderBy(p => p.EffectiveCompetence).ThenBy(p => p.CreatedAt).FirstOrDefault()?.FromPlanName ?? s.PlanName;
+                pauses = RecurringRevenue.Pauses(own.Where(x => x.Kind is SubscriptionChangeKind.Suspend or SubscriptionChangeKind.Resume)
+                    .Select(x => (x.On!.Value, x.Kind == SubscriptionChangeKind.Suspend)), s.DueDay);
+            }
+
             // Fim da receita: a última competência cobrada (cancelada no aviso prévio, encerrada ou com prazo final). Cancelada junto com o contrato, sem fim
             // registrado (COM-04b): o mês do cancelamento, se houver; sem data nenhuma, fica fora da receita (decisão conservadora, registrada na story).
             DateOnly? last = s.EndsOn is { } end && (s.Status is SubscriptionStatus.Cancelled or SubscriptionStatus.Ended || !s.AutoRenew)

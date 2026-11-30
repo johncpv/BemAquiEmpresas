@@ -123,22 +123,27 @@ test.describe('Ocupação da fábrica (PLN-04)', () => {
     expect(recalculated).toHaveLength(1)
   })
 
-  test('sem production.edit não há "Recalcular agora"; vazio leva à fila', async ({ page }, info) => {
+  // Um cenário por teste: três carregamentos no mesmo teste passavam dos 30 s no CI (rodada completa de 30/11).
+  test('sem production.edit não há "Recalcular agora"', async ({ page }, info) => {
     test.skip(info.project.name === 'celular', 'a 400 px há teste próprio')
     await loadApi(page, { over: true, actions: ['view'] })
     await page.goto('/app/producao/planejamento?aba=ocupacao')
     await expect(page.getByRole('alert').filter({ hasText: 'Acima da capacidade' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Recalcular agora' })).toHaveCount(0)
+  })
 
-    await page.unrouteAll({ behavior: 'ignoreErrors' })
+  test('vazio leva à fila', async ({ page }, info) => {
+    test.skip(info.project.name === 'celular', 'a 400 px há teste próprio')
     await loadApi(page, { empty: true })
-    await page.reload()
+    await page.goto('/app/producao/planejamento?aba=ocupacao')
     await expect(page.getByText('Nenhuma etapa planejada no período.')).toBeVisible()
     await expect(page.getByRole('link', { name: 'Ver a fila' })).toBeVisible()
+  })
 
-    await page.unrouteAll({ behavior: 'ignoreErrors' })
+  test('sem centros de trabalho leva ao cadastro dos centros', async ({ page }, info) => {
+    test.skip(info.project.name === 'celular', 'a 400 px há teste próprio')
     await loadApi(page, { noCenters: true })
-    await page.reload()
+    await page.goto('/app/producao/planejamento?aba=ocupacao')
     await expect(page.getByText('Cadastre os centros de trabalho para ver a ocupação.')).toBeVisible()
     await expect(page.getByRole('tabpanel', { name: 'Ocupação' }).getByRole('link', { name: 'Centros de trabalho' })).toBeVisible()
   })
