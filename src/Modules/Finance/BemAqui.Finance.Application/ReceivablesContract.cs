@@ -14,7 +14,7 @@ public sealed class ReceivablesContract(IFinanceDb db) : IReceivables
             : db.Receivables.AsNoTracking().CountAsync(r => r.Origin == origin && r.OriginId == originId, cancellationToken);
 
     public async Task<IReadOnlyList<ContractReceivable>> ForContractAsync(Guid contractId, CancellationToken cancellationToken = default) =>
-        await Views(db.Receivables.Where(r => r.Origin == DocumentOrigin.Contract && r.ContractId == contractId)).ToListAsync(cancellationToken);
+        await Views(db.Receivables.Where(r => r.Origin == DocumentOrigin.Contract && r.ContractId == contractId)).Take(5_000).ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<ContractReceivable>> ByProjectAsync(Guid projectId, CancellationToken cancellationToken = default) =>
         await Views(db.Receivables.Where(r => r.ProjectId == projectId)).ToListAsync(cancellationToken);

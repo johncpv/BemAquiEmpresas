@@ -225,6 +225,7 @@ import type {
   ContractCancelInput,
   ContractDetail,
   ContractPage,
+  ContractResultView,
   ContractSubscriptionView,
   ConversionDetail,
   ConversionInput,
@@ -42918,6 +42919,101 @@ export function useDownloadAmendmentPdf<TData = Awaited<ReturnType<typeof downlo
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getDownloadAmendmentPdfQueryOptions(contractId,id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetContractResultUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/contracts/${id}/result`
+}
+
+export const getContractResult = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<ContractResultView> => {
+
+  return apiFetch<ContractResultView>(getGetContractResultUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetContractResultQueryKey = (id: string,) => {
+    return [
+    `/api/v1/contracts/${id}/result`
+    ] as const;
+    }
+
+
+export const getGetContractResultQueryOptions = <TData = Awaited<ReturnType<typeof getContractResult>>, TError = ProblemDetails>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getContractResult>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetContractResultQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getContractResult>>> = ({ signal }) => getContractResult(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getContractResult>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetContractResultQueryResult = NonNullable<Awaited<ReturnType<typeof getContractResult>>>
+export type GetContractResultQueryError = ProblemDetails
+
+
+export function useGetContractResult<TData = Awaited<ReturnType<typeof getContractResult>>, TError = ProblemDetails>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getContractResult>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getContractResult>>,
+          TError,
+          Awaited<ReturnType<typeof getContractResult>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetContractResult<TData = Awaited<ReturnType<typeof getContractResult>>, TError = ProblemDetails>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getContractResult>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getContractResult>>,
+          TError,
+          Awaited<ReturnType<typeof getContractResult>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetContractResult<TData = Awaited<ReturnType<typeof getContractResult>>, TError = ProblemDetails>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getContractResult>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetContractResult<TData = Awaited<ReturnType<typeof getContractResult>>, TError = ProblemDetails>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getContractResult>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetContractResultQueryOptions(id,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

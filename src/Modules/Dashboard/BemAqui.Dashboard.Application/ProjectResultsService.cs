@@ -21,7 +21,7 @@ public sealed class ProjectResultsService(
     ITenantScopeFactory scopes)
 {
     public async Task<Result<ProjectResultsPage>> ListAsync(
-        string? situation, Guid? partyId, string? from, string? to, string? sort, PageRequest page, CancellationToken cancellationToken = default)
+        string? situation, Guid? partyId, string? from, string? to, string? sort, PageRequest page, string? kind = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(page);
         var key = situation ?? "todos";
@@ -42,10 +42,28 @@ public sealed class ProjectResultsService(
             return Invalid("from", error);
         }
 
-        var parameters = string.Create(CultureInfo.InvariantCulture, $"s={key}&p={partyId}&f={period.From:yyyy-MM}&t={period.To:yyyy-MM}&o={sort}&pg={page.Page}&ps={page.PageSize}");
+        // EXE-07 CA 9: filtro por tipo (os mesmos valores da lista de projetos); vazio = todos, como antes.
+        string? executionKind = kind switch
+        {
+            null or "" => null,
+            "fabricacao" => "Fabrication",
+            "servico" => "Service",
+            _ => "?",
+        };
+        if (executionKind == "?")
+        {
+            return Invalid("kind", "Escolha fabricação ou serviço.");
+        }
+
+        var parameters = string.Create(CultureInfo.InvariantCulture, $"s={key}&p={partyId}&f={period.From:yyyy-MM}&t={period.To:yyyy-MM}&o={sort}&pg={page.Page}&ps={page.PageSize}&k={executionKind}");
         return await access.CachedAsync("project-results", parameters, async ct =>
         {
             var list = await projects.ListAsync(statuses, partyId, ct);
+            if (executionKind is not null)
+            {
+                list = list.Where(p => p.ExecutionKind == executionKind).ToList();
+            }
+
             var ids = list.Select(p => p.Id).ToList();
             // CA 10: a receita num escopo próprio do tenant (outra conexão), em paralelo com os custos.
             var separate = ids.Count >= 500 && tenant.Tenant is not null;

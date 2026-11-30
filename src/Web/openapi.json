@@ -15581,6 +15581,47 @@
         }
       }
     },
+    "/api/v1/contracts/{id}/result": {
+      "get": {
+        "tags": [
+          "Contratos e projetos"
+        ],
+        "operationId": "GetContractResult",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractResultView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/contracts/{contractId}/amendments": {
       "get": {
         "tags": [
@@ -53576,6 +53617,13 @@
               "type": "integer",
               "format": "int32"
             }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -67086,6 +67134,160 @@
           "total": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "ContractResultCost": {
+        "required": [
+          "budgeted",
+          "realized",
+          "projected",
+          "noCostBudget",
+          "hasProject",
+          "lines",
+          "margin"
+        ],
+        "type": "object",
+        "properties": {
+          "budgeted": {
+            "type": "number",
+            "format": "double"
+          },
+          "realized": {
+            "type": "number",
+            "format": "double"
+          },
+          "projected": {
+            "type": "number",
+            "format": "double"
+          },
+          "noCostBudget": {
+            "type": "boolean"
+          },
+          "hasProject": {
+            "type": "boolean"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectMarginLine"
+            }
+          },
+          "margin": {
+            "$ref": "#/components/schemas/ResultMargin"
+          }
+        }
+      },
+      "ContractResultMrr": {
+        "required": [
+          "competence",
+          "mrr",
+          "arr"
+        ],
+        "type": "object",
+        "properties": {
+          "competence": {
+            "type": "string",
+            "format": "date"
+          },
+          "mrr": {
+            "type": "number",
+            "format": "double"
+          },
+          "arr": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "ContractResultView": {
+        "required": [
+          "contractId",
+          "number",
+          "projectId",
+          "projectNumber",
+          "executionKind",
+          "subscriptions",
+          "titles",
+          "milestones",
+          "subscriptionRevenue",
+          "total",
+          "cost",
+          "mrr",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "contractId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "projectNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "executionKind": {
+            "$ref": "#/components/schemas/ExecutionKind"
+          },
+          "subscriptions": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "titles": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "milestones": {
+            "$ref": "#/components/schemas/ResultRevenue"
+          },
+          "subscriptionRevenue": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ResultRevenue"
+              }
+            ]
+          },
+          "total": {
+            "$ref": "#/components/schemas/ResultRevenue"
+          },
+          "cost": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ContractResultCost"
+              }
+            ]
+          },
+          "mrr": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ContractResultMrr"
+              }
+            ]
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -119975,6 +120177,82 @@
           "version": {
             "type": "integer",
             "format": "uint32"
+          }
+        }
+      },
+      "ResultMargin": {
+        "required": [
+          "planned",
+          "plannedPct",
+          "current",
+          "currentPct",
+          "deviationPp"
+        ],
+        "type": "object",
+        "properties": {
+          "planned": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "plannedPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "current": {
+            "type": "number",
+            "format": "double"
+          },
+          "currentPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "deviationPp": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "ResultRevenue": {
+        "required": [
+          "contracted",
+          "billed",
+          "received",
+          "receivable",
+          "overdue"
+        ],
+        "type": "object",
+        "properties": {
+          "contracted": {
+            "type": "number",
+            "format": "double"
+          },
+          "billed": {
+            "type": "number",
+            "format": "double"
+          },
+          "received": {
+            "type": "number",
+            "format": "double"
+          },
+          "receivable": {
+            "type": "number",
+            "format": "double"
+          },
+          "overdue": {
+            "type": "number",
+            "format": "double"
           }
         }
       },

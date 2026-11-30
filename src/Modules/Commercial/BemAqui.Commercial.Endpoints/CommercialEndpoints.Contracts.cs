@@ -32,6 +32,10 @@ internal static partial class CommercialEndpoints
             .RequirePermission("projects.view").WithName("ListContracts").Produces<ContractPage>();
         contracts.MapGet("/{id:guid}", async (Guid id, ContractService service, CancellationToken ct) => (await service.GetAsync(id, ct)).ToHttpResult())
             .RequirePermission("projects.view").WithName("GetContract").Produces<ContractDetail>();
+        // EXE-07: resultado do contrato; faturado e recebido são dado financeiro (finance.view na rota); custo com projects.view_cost e MRR com subscriptions.view no serviço.
+        contracts.MapGroup(string.Empty).RequireModule("finance").RequirePermission("finance.view")
+            .MapGet("/{id:guid}/result", async (Guid id, ContractResultService service, CancellationToken ct) => (await service.GetAsync(id, ct)).ToHttpResult())
+            .RequirePermission("projects.view").WithName("GetContractResult").Produces<ContractResultView>().ProducesProblem(StatusCodes.Status404NotFound);
         MapAmendments(contracts);
         contracts.MapPost("/{id:guid}/cancel", async (Guid id, ContractCancelInput input, ContractService service, CancellationToken ct) => (await service.CancelAsync(id, input, ct)).ToHttpResult())
             .RequirePermission("projects.approve").WithName("CancelContract").Produces<ContractDetail>();
