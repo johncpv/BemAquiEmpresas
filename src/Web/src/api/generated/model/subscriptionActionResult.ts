@@ -14,4 +14,9 @@ export interface SubscriptionActionResult {
   kept: SubscriptionChargeInfo[];
   /** @nullable */
   feeReceivableId: string | null;
+  openCount: number;
+  openTotal: number;
+  keptCount: number;
+  keptTotal: number;
+  showsCharges: boolean;
 }

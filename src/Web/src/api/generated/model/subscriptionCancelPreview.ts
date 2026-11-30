@@ -22,4 +22,12 @@ export interface SubscriptionCancelPreview {
   canWaiveFee: boolean;
   hasRevenueAccount: boolean;
   summary: string;
+  toCancelCount: number;
+  toCancelTotal: number;
+  keptCount: number;
+  keptTotal: number;
+  overdueCount: number;
+  overdueTotal: number;
+  requiresFinanceApproval: boolean;
+  showsCharges: boolean;
 }

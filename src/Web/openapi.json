@@ -55821,10 +55821,7 @@
             "format": "uint32"
           },
           "expectedEffectiveCompetence": {
-            "type": [
-              "null",
-              "string"
-            ],
+            "type": "string",
             "format": "date"
           }
         }
@@ -66213,7 +66210,8 @@
           "startRule",
           "summary",
           "source",
-          "createdAt"
+          "createdAt",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -129317,7 +129315,12 @@
           "message",
           "openCharges",
           "kept",
-          "feeReceivableId"
+          "feeReceivableId",
+          "openCount",
+          "openTotal",
+          "keptCount",
+          "keptTotal",
+          "showsCharges"
         ],
         "type": "object",
         "properties": {
@@ -129345,6 +129348,25 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "openCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "openTotal": {
+            "type": "number",
+            "format": "double"
+          },
+          "keptCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "keptTotal": {
+            "type": "number",
+            "format": "double"
+          },
+          "showsCharges": {
+            "type": "boolean"
           }
         }
       },
@@ -129566,7 +129588,15 @@
           "kept",
           "canWaiveFee",
           "hasRevenueAccount",
-          "summary"
+          "summary",
+          "toCancelCount",
+          "toCancelTotal",
+          "keptCount",
+          "keptTotal",
+          "overdueCount",
+          "overdueTotal",
+          "requiresFinanceApproval",
+          "showsCharges"
         ],
         "type": "object",
         "properties": {
@@ -129630,6 +129660,36 @@
           },
           "summary": {
             "type": "string"
+          },
+          "toCancelCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "toCancelTotal": {
+            "type": "number",
+            "format": "double"
+          },
+          "keptCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "keptTotal": {
+            "type": "number",
+            "format": "double"
+          },
+          "overdueCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "overdueTotal": {
+            "type": "number",
+            "format": "double"
+          },
+          "requiresFinanceApproval": {
+            "type": "boolean"
+          },
+          "showsCharges": {
+            "type": "boolean"
           }
         }
       },

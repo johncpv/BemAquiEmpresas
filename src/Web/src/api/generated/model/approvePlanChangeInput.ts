@@ -7,6 +7,5 @@
 
 export interface ApprovePlanChangeInput {
   version: number;
-  /** @nullable */
-  expectedEffectiveCompetence: string | null;
+  expectedEffectiveCompetence: string;
 }

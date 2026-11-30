@@ -49,6 +49,6 @@ export interface ContractSubscriptionView {
   /** @nullable */
   adjustedFrom?: string | null;
   adjustmentNoDeflation?: boolean;
-  version?: number;
+  version: number;
   lifecycle?: null | SubscriptionLifecycleView;
 }
