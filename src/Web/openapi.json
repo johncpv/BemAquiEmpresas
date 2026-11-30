@@ -13635,6 +13635,88 @@
         }
       }
     },
+    "/api/v1/quotes/{id}/price-floor/request": {
+      "post": {
+        "tags": [
+          "Or\u00E7amentos"
+        ],
+        "operationId": "RequestQuotePriceFloorApproval",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/quotes/{id}/price-floor/approve": {
+      "post": {
+        "tags": [
+          "Or\u00E7amentos"
+        ],
+        "operationId": "ApproveQuotePriceFloor",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/quotes/{id}/terms": {
       "get": {
         "tags": [
@@ -42625,6 +42707,88 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/SalesOrderConfirmInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesOrderDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sales/orders/{id}/price-floor/request": {
+      "post": {
+        "tags": [
+          "Vendas"
+        ],
+        "operationId": "RequestSalesOrderPriceFloorApproval",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesOrderVersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesOrderDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sales/orders/{id}/price-floor/approve": {
+      "post": {
+        "tags": [
+          "Vendas"
+        ],
+        "operationId": "ApproveSalesOrderPriceFloor",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesOrderVersionInput"
               }
             }
           },
@@ -78656,6 +78820,10 @@
           "version": {
             "type": "integer",
             "format": "uint32"
+          },
+          "priceNeedsApproval": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -102948,6 +103116,13 @@
           "changeSeq": {
             "type": "integer",
             "format": "int64"
+          },
+          "minimumCents": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
           }
         }
       },
@@ -113508,6 +113683,16 @@
           },
           "origin": {
             "$ref": "#/components/schemas/QuoteOrigin"
+          },
+          "priceFloor": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/QuotePriceFloor"
+              }
+            ]
           }
         }
       },
@@ -114127,6 +114312,17 @@
               "null",
               "string"
             ]
+          },
+          "minimumPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "belowMinimum": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -114436,6 +114632,56 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "QuotePriceFloor": {
+        "required": [
+          "belowCount",
+          "requestedByYou",
+          "requestedBy",
+          "requestedAt",
+          "approvedBy",
+          "approvedAt",
+          "selfApproved"
+        ],
+        "type": "object",
+        "properties": {
+          "belowCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "requestedByYou": {
+            "type": "boolean"
+          },
+          "requestedBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "requestedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "approvedBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "approvedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "selfApproved": {
+            "type": "boolean"
           }
         }
       },
@@ -122438,6 +122684,16 @@
           "replayed": {
             "type": "boolean",
             "default": false
+          },
+          "priceFloor": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SalesOrderPriceFloor"
+              }
+            ]
           }
         }
       },
@@ -122634,6 +122890,17 @@
               "null",
               "string"
             ]
+          },
+          "minimumPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "belowMinimum": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -122972,12 +123239,63 @@
           }
         }
       },
+      "SalesOrderPriceFloor": {
+        "required": [
+          "belowCount",
+          "requestedByYou",
+          "requestedBy",
+          "requestedAt",
+          "approvedBy",
+          "approvedAt",
+          "selfApproved"
+        ],
+        "type": "object",
+        "properties": {
+          "belowCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "requestedByYou": {
+            "type": "boolean"
+          },
+          "requestedBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "requestedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "approvedBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "approvedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "selfApproved": {
+            "type": "boolean"
+          }
+        }
+      },
       "SalesOrderProblem": {
         "enum": [
           "DiscountNeedsApproval",
           "ReservationShort",
           "PaymentInReview",
-          "PaidAfterCancel"
+          "PaidAfterCancel",
+          "BelowMinimum"
         ]
       },
       "SalesOrderProductOption": {
@@ -131880,7 +132198,8 @@
           "Payment",
           "CashSession",
           "FiscalDocument",
-          "OfflineAccess"
+          "OfflineAccess",
+          "BelowMinimum"
         ]
       },
       "SyncDivergenceList": {
