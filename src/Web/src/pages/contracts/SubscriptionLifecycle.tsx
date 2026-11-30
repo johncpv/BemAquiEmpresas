@@ -112,7 +112,7 @@ export function SubscriptionLifecycle({ s, contractId, onChanged }: { s: Contrac
               preconditions={[{ ok: suspendReason.trim().length > 0, text: 'Informe o motivo da suspensão.' }]}
               trigger={<button type="button" className="min-h-10 rounded-md border border-border px-3 py-2 font-semibold">{ACTION_LABEL.suspend}</button>}
               onConfirm={async () => {
-                const r = await suspendSubscription(contractId, s.id, { reason: suspendReason.trim(), version: s.version }, suspendKey.options)
+                const r = await suspendSubscription(contractId, s.id, { reason: suspendReason.trim(), version: s.version ?? 0 }, suspendKey.options)
                 suspendKey.renew()
                 setDone({ text: r.message, charges: r.openCharges, chargesTitle: 'Títulos já gerados em aberto (cancele pelo Financeiro se não for cobrar)' })
                 await refresh()
@@ -128,7 +128,7 @@ export function SubscriptionLifecycle({ s, contractId, onChanged }: { s: Contrac
               description="A cobrança volta a partir do próximo vencimento depois de hoje. Os meses suspensos não são cobrados."
               trigger={<button type="button" className="min-h-10 rounded-md bg-primary px-3 py-2 font-semibold text-primary-foreground">{ACTION_LABEL.resume}</button>}
               onConfirm={async () => {
-                const r = await resumeSubscription(contractId, s.id, { version: s.version }, resumeKey.options)
+                const r = await resumeSubscription(contractId, s.id, { version: s.version ?? 0 }, resumeKey.options)
                 resumeKey.renew()
                 setDone({ text: r.message })
                 await refresh()
@@ -140,7 +140,7 @@ export function SubscriptionLifecycle({ s, contractId, onChanged }: { s: Contrac
               description="A assinatura volta a cobrar normalmente e o título da multa (se houver e ainda sem baixa) é cancelado."
               trigger={<button type="button" className="min-h-10 rounded-md border border-border px-3 py-2 font-semibold">{ACTION_LABEL.undoCancel}</button>}
               onConfirm={async () => {
-                const r = await undoSubscriptionCancel(contractId, s.id, { version: s.version }, undoKey.options)
+                const r = await undoSubscriptionCancel(contractId, s.id, { version: s.version ?? 0 }, undoKey.options)
                 undoKey.renew()
                 setDone({ text: r.message })
                 await refresh()
@@ -173,7 +173,7 @@ function OverdueRule({ s, contractId, onChanged }: { s: ContractSubscriptionView
     const n = Number(days)
     if (!Number.isInteger(n) || n < 5 || n > 90) { setMessage({ ok: false, text: 'Os dias de atraso vão de 5 a 90.' }); return }
     try {
-      await setSubscriptionOverdueRule(contractId, s.id, { suspendOnOverdue: enabled, suspendAfterDays: n, version: s.version })
+      await setSubscriptionOverdueRule(contractId, s.id, { suspendOnOverdue: enabled, suspendAfterDays: n, version: s.version ?? 0 })
       setMessage({ ok: true, text: enabled ? 'Regra salva' : 'Regra desligada' })
       await onChanged()
     } catch (e) { setMessage({ ok: false, text: errorText(e, 'Não foi possível salvar a regra.') }) }
@@ -301,7 +301,7 @@ function PlanChangeForm({ s, contractId, onDone }: { s: ContractSubscriptionView
     try {
       const r = await proposeSubscriptionChange(contractId, s.id, {
         itemId: d.itemId || null, monthlyAmount: parseAmount(d.monthlyAmount)!, fidelityMonths: Number(d.fidelityMonths), restartFidelity: d.restartFidelity,
-        autoRenew: d.autoRenew, endsOn: d.autoRenew ? null : d.endsOn, chargeDifference: d.chargeDifference, reason: d.reason.trim(), version: s.version,
+        autoRenew: d.autoRenew, endsOn: d.autoRenew ? null : d.endsOn, chargeDifference: d.chargeDifference, reason: d.reason.trim(), version: s.version ?? 0,
       }, key.options)
       key.renew()
       await onDone(r.message)
@@ -410,7 +410,7 @@ function CancelPanel({ open, s, contractId, onClose, onDone }: {
       onConfirm={async () => {
         if (!preview) return
         const r = await cancelSubscription(contractId, s.id, {
-          requestedOn, reason: reason.trim(), confirmation: 'CANCELAR', expectedFee: preview.fee, feeAmount: waive ? charged : null, feeReason: waive ? feeReason.trim() : null, version: s.version,
+          requestedOn, reason: reason.trim(), confirmation: 'CANCELAR', expectedFee: preview.fee, feeAmount: waive ? charged : null, feeReason: waive ? feeReason.trim() : null, version: s.version ?? 0,
         }, key.options)
         key.renew()
         await onDone(r.message, r.kept)

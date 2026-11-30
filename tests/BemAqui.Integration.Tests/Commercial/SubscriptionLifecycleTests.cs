@@ -311,7 +311,7 @@ public sealed class SubscriptionLifecycleTests(SubscriptionAdjustmentFixture fix
             var row = new Contract
             {
                 Number = "CTR-K-" + Guid.NewGuid().ToString("N")[..8], QuoteId = quote.Id, PartyId = s.Party, SignedAt = Today, TotalValue = 1_000m, RevenueAccountId = Guid.CreateVersion7(),
-                CreatedAt = now,
+                CreatedAt = now, Snapshot = """{"items":[]}""",
             };
             db.AddRange(quote, row);
             await db.SaveChangesAsync();
