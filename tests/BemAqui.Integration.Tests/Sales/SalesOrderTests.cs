@@ -25,7 +25,7 @@ namespace BemAqui.Integration.Tests.Sales;
 /// última unidade, recebível sem duplicar, idempotência, pago depois de cancelado, corrida pagamento × cancelamento, cancelamento do pago com devolução,
 /// expiração e as regras do aplicativo (pelo serviço, com o principal de aplicativo; a rota é da INT-03).
 /// </summary>
-public sealed class SalesOrderTests(BillingSlipFixture fixture) : IClassFixture<BillingSlipFixture>
+public sealed partial class SalesOrderTests(BillingSlipFixture fixture) : IClassFixture<BillingSlipFixture>
 {
     private const string Orders = "/api/v1/sales/orders";
 
