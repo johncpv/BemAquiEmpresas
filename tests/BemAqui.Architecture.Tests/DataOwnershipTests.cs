@@ -16,6 +16,7 @@ public partial class DataOwnershipTests
     private static readonly Dictionary<string, string> BulkWriteAllowlist = new(StringComparer.Ordinal)
     {
         ["Platform/BemAqui.Platform.Application/Auth/PlatformAuthService.TwoFactor.cs"] = "anti-replay do TOTP e códigos de recuperação da plataforma",
+        ["Platform/BemAqui.Platform.Application/Conecta/ConectaRegistrationService.cs"] = "prova de domínio do registro no Conecta (INT-05): uso único por UPDATE condicional e expurgo das vencidas; tabela efêmera, sem dado de negócio, e a ação fica na auditoria do catálogo",
         ["Identity/BemAqui.Identity.Application/TwoFactorService.cs"] = "troca dos códigos de recuperação",
         ["Identity/BemAqui.Identity.Application/TwoFactorService.Challenge.cs"] = "anti-replay do TOTP e uso do código de recuperação",
         ["Identity/BemAqui.Identity.Application/PermissionService.cs"] = "versão do cache de permissões (ADR 0008)",

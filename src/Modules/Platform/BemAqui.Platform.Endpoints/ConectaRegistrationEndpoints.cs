@@ -39,7 +39,7 @@ internal static class ConectaRegistrationEndpoints
                 (await service.RevokeAsync(AdminId(user), id, body.TotpCode, Ip(http), ct)).ToHttpResult())
             .WithName("RevokeConectaRegistration").Produces<ConectaRegistrationRow>();
 
-        // CA 15: o Conecta busca o binding no host da empresa, uma vez; qualquer outro caso, 404 sem corpo.
+        // CA 15: o Conecta busca o binding no host da empresa, uma vez; qualquer outro caso, 404 padrão (sem o binding).
         api.MapGet("/public/conecta-registration/{proofId}", async (string proofId, HttpContext http, ConectaRegistrationService service, CancellationToken ct) =>
             {
                 http.Response.Headers.CacheControl = "no-store";

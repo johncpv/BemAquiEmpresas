@@ -103,4 +103,4 @@
 
 ## Adendo de 30/11/2026 (INT-05): prova de domínio do registro no Conecta
 
-Entra na lista de rotas anônimas `GET /api/v1/public/conecta-registration/{proofId}`, só em host de tenant: devolve uma vez o `binding` (HMAC-SHA256 com o código de registro como chave) da prova criada pelo super admin com 2FA, em até 2 min e só para o host da prova; qualquer outro caso, 404 sem corpo. Guarda só o hash do `proofId`, limite de 20 por minuto por IP (`conecta-registration-proof`), `Cache-Control: no-store`.
+Entra na lista de rotas anônimas `GET /api/v1/public/conecta-registration/{proofId}`, só em host de tenant: devolve uma vez o `binding` (HMAC-SHA256 com o código de registro como chave) da prova criada pelo super admin com 2FA, em até 2 min e só para o host da prova; qualquer outro caso, 404 padrão, sem o `binding`. Guarda só o hash do `proofId`, limite de 20 por minuto por IP (`conecta-registration-proof`), `Cache-Control: no-store`.

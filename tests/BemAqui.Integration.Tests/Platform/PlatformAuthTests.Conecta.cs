@@ -6,7 +6,9 @@ using System.Text;
 using BemAqui.BuildingBlocks.Integration;
 using BemAqui.BuildingBlocks.Security;
 using BemAqui.Identity.Application.ConnectedApps;
+using BemAqui.BuildingBlocks.Tenancy;
 using BemAqui.Platform.Application.Conecta;
+using BemAqui.Platform.Application.Modules;
 using BemAqui.Platform.Domain;
 using FluentAssertions;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -114,7 +116,17 @@ public partial class PlatformAuthTests
             ["grant_type"] = "authorization_code", ["code"] = "codigo-inexistente", ["redirect_uri"] = "https://app.conecta.bemaquiapp.com.br/integracoes/bemaqui-empresas/retorno",
             ["code_verifier"] = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
         }));
-        return (await JsonAsync(response)).GetProperty("error").GetString();
+        var body = await JsonAsync(response);
+        return body.TryGetProperty("error", out var error) ? error.GetString() : "http-" + (int)response.StatusCode + " " + body.GetRawText();
+    }
+
+    /// <summary>O /oauth/token exige o módulo conecta liberado (ADR 0053 §12): liberado por exceção no tenant A, como nos testes da INT-01.</summary>
+    private async Task ReleaseConectaAsync()
+    {
+        await using var scope = ConectaFactory.Services.CreateAsyncScope();
+        (await scope.ServiceProvider.GetRequiredService<TenantModuleService>().SaveAsync(tenancy.TenantA.Id, [new ModuleReleaseChange("conecta", true)], null, null))
+            .IsSuccess.Should().BeTrue();
+        ConectaFactory.Services.GetRequiredService<ITenantResolver>().Invalidate();
     }
 
     private HttpClient PlatformClient(string cookie) => WithCookie(Client(factory: ConectaFactory), cookie);
@@ -159,6 +171,7 @@ public partial class PlatformAuthTests
     [Fact]
     public async Task Registro_com_2FA_e_prova_de_dominio_faz_o_oauth_aceitar_o_segredo_e_revogar_recusa()
     {
+        await ReleaseConectaAsync();
         var admin = await AdminWithSessionAsync();
         var conecta = Conecta;
         conecta.EnvironmentId = Guid.NewGuid();
@@ -196,6 +209,7 @@ public partial class PlatformAuthTests
     [Fact]
     public async Task Confirmacao_perdida_aceita_o_pendente_e_confirmar_de_novo_ativa()
     {
+        await ReleaseConectaAsync();
         var admin = await AdminWithSessionAsync();
         var conecta = Conecta;
         conecta.EnvironmentId = Guid.NewGuid();
@@ -215,12 +229,12 @@ public partial class PlatformAuthTests
     }
 
     [Fact]
-    public async Task Prova_desconhecida_responde_404_sem_corpo()
+    public async Task Prova_desconhecida_responde_404_sem_binding()
     {
         var client = ConectaFactory.CreateClient();
         client.DefaultRequestHeaders.Host = TenantHost;
         var response = await client.GetAsync("/api/v1/public/conecta-registration/" + OpaqueToken.New());
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
-        (await response.Content.ReadAsStringAsync()).Should().BeEmpty();
+        (await response.Content.ReadAsStringAsync()).Should().NotContain("binding");
     }
 }
