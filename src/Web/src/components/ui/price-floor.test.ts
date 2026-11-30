@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type PriceFloorInfo, priceFloorState } from './price-floor'
+import { type PriceFloorInfo, priceFloorState } from './price-floor-state'
 
 const floor = (patch: Partial<PriceFloorInfo> = {}): PriceFloorInfo => ({ belowCount: 1, requestedByYou: false, selfApproved: false, ...patch })
 
