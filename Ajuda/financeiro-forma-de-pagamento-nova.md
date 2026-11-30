@@ -19,3 +19,5 @@ Cadastrar uma forma de pagamento da venda: o nome que aparece no caixa, o tipo, 
 
 ## Perguntas frequentes
 **Não consigo cadastrar a adquirente.** O cadastro rápido exige a permissão de criar terceiros. Peça a quem cadastra terceiros.
+
+**A conta onde o dinheiro cai ainda não existe. Preciso sair da tela?** Não. Use **+ Nova conta bancária** ao lado de "Conta de destino": o cadastro abre num painel ao lado, com o mesmo formulário da tela de cadastro. Ao salvar, o painel fecha e o novo já fica escolhido; o que você já digitou continua aqui. Enter num campo do painel também salva. O botão só aparece para quem pode cadastrar naquele módulo. Na forma Dinheiro, o painel já vem como Caixa, porque dinheiro só cai num caixa.

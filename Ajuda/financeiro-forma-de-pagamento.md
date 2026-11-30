@@ -22,3 +22,5 @@ Ver e ajustar uma forma de pagamento e a tabela de taxas e prazos da maquininha.
 **Qual taxa vale numa venda?** A da bandeira do cartão; se a bandeira não tem taxa própria, a de "Qualquer bandeira". No crédito parcelado, vale a faixa "a partir de N parcelas" mais alta que cabe no número de parcelas da venda.
 
 **Troquei a maquininha. E as taxas?** As taxas são da adquirente. Ao trocar a adquirente da forma, cadastre as taxas da nova.
+
+**A conta onde o dinheiro cai ainda não existe. Preciso sair da tela?** Não. Use **+ Nova conta bancária** ao lado de "Conta de destino": o cadastro abre num painel ao lado, com o mesmo formulário da tela de cadastro. Ao salvar, o painel fecha e o novo já fica escolhido; o que você já digitou continua aqui. Enter num campo do painel também salva. O botão só aparece para quem pode cadastrar naquele módulo. Na forma Dinheiro, o painel já vem como Caixa, porque dinheiro só cai num caixa.

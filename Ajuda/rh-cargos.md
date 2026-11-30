@@ -34,3 +34,5 @@ Sem o RH completo no plano, a empresa de serviço tem só Cargos e Funcionários
 **Quando o % de encargos muda, o que acontece?** Os cargos com custo-hora calculado são recalculados sozinhos. Os ajustados à mão não mudam. Os apontamentos já fechados mantêm o custo-hora do dia do fechamento.
 
 **O que é "apontamentos deste cargo estão sem custo"?** Funcionários deste cargo apontaram horas enquanto o cargo estava sem custo-hora. Defina o custo-hora e clique em **Recalcular apontamentos sem custo** (quem aprova na produção): só esses apontamentos recebem o custo-hora atual.
+
+**O centro de trabalho padrão ainda não existe.** Use **+ Novo centro** ao lado do campo, no painel do cargo: o cadastro abre num painel ao lado, com o mesmo formulário da tela de cadastro. Ao salvar, o painel fecha e o novo já fica escolhido; o que você já digitou continua aqui. Enter num campo do painel também salva. O botão só aparece para quem pode cadastrar naquele módulo.

@@ -18,7 +18,9 @@ Lançar o que um cliente vai pagar: um título só, ou várias parcelas pela con
 - Clique em **Salvar título a receber** (ou **Salvar títulos a receber**, no parcelamento), na barra presa no rodapé, logo acima do menu.
 
 ## Perguntas frequentes
-**Não achei o que procuro na lista. Preciso sair da tela?** Não. Use **+ Novo cliente** ou **+ Nova condição** ao lado do campo (ou **Cadastrar …** no fim da busca): o cadastro abre num painel ao lado, com o mesmo formulário da tela de cadastro. Ao salvar, o painel fecha e o novo já fica escolhido; o que você já digitou continua aqui. O botão só aparece para quem pode cadastrar naquele módulo.
+**Não achei o que procuro na lista. Preciso sair da tela?** Não. Use **+ Novo cliente**, **+ Nova conta**, **+ Novo centro de custo** ou **+ Nova condição** ao lado do campo (ou **Cadastrar …** no fim da busca): o cadastro abre num painel ao lado, com o mesmo formulário da tela de cadastro. Ao salvar, o painel fecha e o novo já fica escolhido; o que você já digitou continua aqui.
+
+**Criei a conta e ela não ficou escolhida. Por quê?** O título a receber só aceita conta de receita que receba lançamentos. O painel já vem com o tipo Receita; se você trocar o tipo, a conta fica cadastrada, mas não é escolhida, e um aviso explica o motivo. O botão só aparece para quem pode cadastrar naquele módulo.
 
 **Por que a última parcela tem um centavo a mais?** A divisão arredonda cada parcela e a última absorve a diferença, para a soma dar o valor exato.
 

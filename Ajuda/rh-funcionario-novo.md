@@ -21,3 +21,5 @@ Cadastrar um funcionário com o mínimo para começar: identificação e contrat
 **Por que não vejo o botão Novo funcionário?** Cadastrar exige a permissão Ver dados sensíveis do RH, porque o CPF e o salário são obrigatórios. Fale com o administrador.
 
 **O CPF já existe. E agora?** Cada CPF é de um só funcionário. Busque pelo CPF na lista: pode ser alguém desligado.
+
+**O cargo ainda não existe. Preciso sair da tela?** Não. Use **+ Novo cargo** ao lado do campo Cargo (ou, sem nenhum cargo cadastrado, no aviso do topo): o cadastro abre num painel ao lado, com o mesmo formulário da tela de cadastro. Ao salvar, o painel fecha e o novo já fica escolhido; o que você já digitou continua aqui. Enter num campo do painel também salva. O botão só aparece para quem pode cadastrar naquele módulo. Como na escolha manual, o cargo novo sugere a jornada e o salário de referência. A faixa salarial do cargo você completa depois, em RH → Cargos.
