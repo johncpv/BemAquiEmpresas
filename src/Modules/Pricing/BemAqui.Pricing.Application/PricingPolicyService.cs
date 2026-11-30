@@ -28,7 +28,7 @@ public sealed class PricingPolicyService(
 
     public async Task<PricingPolicyView> GetAsync(CancellationToken cancellationToken = default)
     {
-        var policy = await db.PricingPolicies.AsNoTracking().FirstOrDefaultAsync(cancellationToken);
+        var policy = await db.PricingPolicies.AsNoTracking().OrderBy(p => p.Id).FirstOrDefaultAsync(cancellationToken);
         if (policy is not null)
         {
             return View(policy);
@@ -58,7 +58,7 @@ public sealed class PricingPolicyService(
         }
 
         var now = clock.GetUtcNow();
-        var policy = await db.PricingPolicies.FirstOrDefaultAsync(cancellationToken);
+        var policy = await db.PricingPolicies.OrderBy(p => p.Id).FirstOrDefaultAsync(cancellationToken);
         var first = policy is null;
         if (policy is null)
         {

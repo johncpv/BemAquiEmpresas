@@ -17,7 +17,7 @@ public sealed class PricingCategoryRuleService(IPricingDb db, IItemCategories ca
 
     public async Task<IReadOnlyList<PricingCategoryRuleView>> ListAsync(CancellationToken cancellationToken = default)
     {
-        var policy = await db.PricingPolicies.AsNoTracking().FirstOrDefaultAsync(cancellationToken);
+        var policy = await db.PricingPolicies.AsNoTracking().OrderBy(p => p.Id).FirstOrDefaultAsync(cancellationToken);
         if (policy is null)
         {
             return [];
@@ -38,7 +38,7 @@ public sealed class PricingCategoryRuleService(IPricingDb db, IItemCategories ca
     public async Task<Result<PricingCategoryRuleView>> SaveAsync(Guid categoryId, PricingCategoryRuleInput input, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
-        var policy = await db.PricingPolicies.AsNoTracking().FirstOrDefaultAsync(cancellationToken);
+        var policy = await db.PricingPolicies.AsNoTracking().OrderBy(p => p.Id).FirstOrDefaultAsync(cancellationToken);
         if (policy is null)
         {
             return NotConfigured();
@@ -105,7 +105,7 @@ public sealed class PricingCategoryRuleService(IPricingDb db, IItemCategories ca
             return Error.NotFound("pricing_rule_not_found", "Esta categoria não tem exceção.");
         }
 
-        var policy = await db.PricingPolicies.AsNoTracking().FirstOrDefaultAsync(cancellationToken);
+        var policy = await db.PricingPolicies.AsNoTracking().OrderBy(p => p.Id).FirstOrDefaultAsync(cancellationToken);
         var minBefore = rule.MinMarginPct ?? policy?.MinMarginPct;
         rule.MarkDeleted(clock.GetUtcNow());
         await db.SaveChangesAsync(cancellationToken);

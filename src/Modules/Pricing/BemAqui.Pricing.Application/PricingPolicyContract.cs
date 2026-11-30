@@ -15,7 +15,7 @@ public sealed class PricingPolicyContract(IPricingDb db) : IPricingPolicy, IModu
     public string ModuleCode => Module;
 
     public async Task<PricingPolicySnapshot?> CurrentAsync(CancellationToken cancellationToken = default) =>
-        (await db.PricingPolicies.AsNoTracking().FirstOrDefaultAsync(cancellationToken))?.ToSnapshot();
+        (await db.PricingPolicies.AsNoTracking().OrderBy(p => p.Id).FirstOrDefaultAsync(cancellationToken))?.ToSnapshot();
 
     public Task<bool> IsConfiguredAsync(CancellationToken cancellationToken = default) => db.PricingPolicies.AnyAsync(cancellationToken);
 }
