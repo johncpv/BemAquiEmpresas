@@ -24,3 +24,5 @@ Dar entrada no material que chegou, conferindo com o pedido. Ao confirmar, o est
 **Como o custo de entrada é calculado?** Valor da linha (quantidade × preço do pedido) mais a parte do frete e do IPI dela, dividido pela quantidade. O frete e o IPI são divididos pelo valor de cada linha.
 
 **O botão está desabilitado.** A mensagem ao lado diz o motivo: você pediu ou aprovou o pedido, ou o pedido está em reaprovação depois de uma correção de preço.
+
+**O local onde vou guardar ainda não existe. Preciso sair da tela?** Não. Use **+ Novo local** ao lado do campo Local da linha: o cadastro abre num painel ao lado, com o mesmo formulário da tela de cadastro. Ao salvar, o painel fecha e o novo já fica escolhido; o que você já digitou continua aqui. Enter num campo do painel também salva. O botão só aparece para quem pode cadastrar naquele módulo. O novo local fica escolhido só naquela linha; as outras continuam como estavam.

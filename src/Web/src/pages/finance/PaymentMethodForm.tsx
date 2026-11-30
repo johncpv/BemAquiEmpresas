@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { createParty, searchPaymentMethodAcquirers, useListBankAccounts } from '@/api/generated/bemaqui'
-import type { PaymentMethodDetail, PaymentMethodRequest, PaymentMethodType } from '@/api/generated/model'
+import type { BankAccountDetail, PaymentMethodDetail, PaymentMethodRequest, PaymentMethodType } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
 import { type ComboOption, Combobox } from '@/components/form/combobox'
 import { Field, FormError, FormGrid } from '@/components/form/form'
@@ -8,7 +8,9 @@ import { inputClass } from '@/components/form/form-utils'
 import { type EmbeddedForm, useEmbeddedForm } from '@/components/form/use-embedded-form'
 import { UnsavedChangesGuard } from '@/components/form/UnsavedChangesGuard'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { notifyError } from '@/components/ui/messages'
 import { useNavigation } from '@/navigation/navigation-context'
+import { useQuickCreate } from '@/pages/quick-create/use-quick-create'
 import { acceptsAcquirer, defaultNfeCode, NFE_CODES, requiresAcquirer, TYPE_LABELS } from './payment-methods'
 
 const TYPES = Object.keys(TYPE_LABELS) as PaymentMethodType[]
@@ -81,6 +83,16 @@ export function PaymentMethodForm({ method, canEdit, onSubmit, defaultName = '',
   }
   useEmbeddedForm(embedded, dirty && canEdit, save)
 
+  // Cadastro rápido da conta de destino (UX-02b): já como caixa quando a forma é Dinheiro; caixa criado noutra forma não é escolhido (CA 4).
+  const quickAccount = useQuickCreate('bankAccount', (o) => {
+    const account = o.raw as BankAccountDetail
+    if (cashOnly && account.kind !== 'Cash') {
+      notifyError(`A conta ${o.label} foi cadastrada, mas Dinheiro só cai numa conta do tipo Caixa.`)
+      return
+    }
+    setDraft((d) => ({ ...d, accountId: account.id }))
+  }, { params: { bankKind: cashOnly ? 'Cash' : 'Bank' } })
+
   const changeType = (type: PaymentMethodType) =>
     setDraft((d) => ({ ...d, type, nfeCode: d.nfeCode === defaultNfeCode(d.type) ? defaultNfeCode(type) : d.nfeCode, accountId: '' }))
 
@@ -88,6 +100,7 @@ export function PaymentMethodForm({ method, canEdit, onSubmit, defaultName = '',
     // stopPropagation: no cadastro rápido, o formulário fica num portal dentro de outro formulário.
     <form id={embedded?.formId ?? 'forma-de-pagamento'} onSubmit={(e) => { e.preventDefault(); e.stopPropagation(); void save() }} noValidate>
       {embedded ? null : <UnsavedChangesGuard when={dirty && canEdit} onSave={save} />}
+      {quickAccount.panel}
       <fieldset disabled={!canEdit} className="space-y-5">
         <FormError message={error ?? undefined} />
         <FormGrid>
@@ -101,7 +114,7 @@ export function PaymentMethodForm({ method, canEdit, onSubmit, defaultName = '',
               </select>
             )}
           </Field>
-          <Field label="Conta de destino" required size="lg" error={tried ? errors.account : undefined}
+          <Field label="Conta de destino" required size="lg" error={tried ? errors.account : undefined} action={canEdit ? quickAccount.button : undefined}
             hint={cashOnly ? 'Dinheiro cai num caixa.' : 'Onde o dinheiro cai. Vem a conta bancária padrão.'}>
             {(p) => (
               <select {...p} value={accountId} onChange={(e) => setDraft({ ...draft, accountId: e.target.value })} className={inputClass}>

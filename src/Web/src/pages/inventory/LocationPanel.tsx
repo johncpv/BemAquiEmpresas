@@ -1,10 +1,12 @@
 import { Link } from '@tanstack/react-router'
+import * as Dialog from '@radix-ui/react-dialog'
 import { useState } from 'react'
 import { createLocation, deleteLocation, inactivateLocation, reactivateLocation, updateLocation, useListInventoryCounts } from '@/api/generated/bemaqui'
 import type { LocationDetail } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
 import { Field, FormError } from '@/components/form/form'
 import { inputClass } from '@/components/form/form-utils'
+import { saveOnEnter } from '@/components/form/save-on-enter'
 import { RecordHistory } from '@/components/history/RecordHistory'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { SidePanel } from '@/components/ui/side-panel'
@@ -28,21 +30,31 @@ function CountingBanner({ locationId, onClose }: { locationId: string; onClose: 
   )
 }
 
-/** Painel do local (CAD-03 CA 2 a 7): código e nome, "tornar padrão", inativar e excluir com a alternativa "Inativar". */
-export function LocationPanel({ location, onClose, onSaved }: { location: LocationDetail | null; onClose: () => void; onSaved: (created: boolean) => void }) {
-  const [draft, setDraft] = useState<Draft>(() => toDraft(location))
+/**
+ * Painel do local (CAD-03 CA 2 a 7): código e nome, "tornar padrão", inativar e excluir com a alternativa "Inativar". O mesmo painel serve
+ * ao cadastro rápido (UX-02b): `defaultName` vem do termo e `onCreated` recebe o local criado (sem ele, `onSaved(true)`, como antes).
+ */
+export function LocationPanel({ location, onClose, onSaved, onCreated, defaultName = '' }: {
+  location: LocationDetail | null
+  onClose: () => void
+  onSaved: (created: boolean) => void
+  onCreated?: (created: LocationDetail) => void
+  defaultName?: string
+}) {
+  const [initial] = useState<Draft>(() => (location ? toDraft(location) : { ...toDraft(null), name: defaultName.slice(0, 100) }))
+  const [draft, setDraft] = useState<Draft>(initial)
   const [error, setError] = useState<{ message: string; fields: Record<string, string[]> } | null>(null)
   const canWrite = useCan(location ? 'inventory.edit' : 'inventory.create')
-  const dirty = JSON.stringify(draft) !== JSON.stringify(toDraft(location))
+  const dirty = JSON.stringify(draft) !== JSON.stringify(initial)
   const field = (name: string) => error?.fields[name]?.[0]
 
   const save = async () => {
     const input = { code: draft.code.trim().toUpperCase(), name: draft.name.trim(), isDefault: draft.isDefault }
     try {
-      if (location) await updateLocation(location.id, input)
-      else await createLocation(input)
+      const created = location ? (await updateLocation(location.id, input), undefined) : await createLocation(input)
       notifySuccess('Local salvo')
-      onSaved(!location)
+      if (created && onCreated) onCreated(created)
+      else onSaved(!location)
       return true
     } catch (e) {
       setError(e instanceof ApiError ? { message: e.message, fields: e.fields } : { message: 'Não foi possível salvar o local.', fields: {} })
@@ -51,17 +63,18 @@ export function LocationPanel({ location, onClose, onSaved }: { location: Locati
   }
 
   return (
-    <SidePanel open onOpenChange={(o) => !o && onClose()} title={location ? `Local ${location.code}` : 'Novo local'} dirty={dirty && canWrite} onSave={save}
+    <SidePanel open onOpenChange={(o) => !o && onClose()} title={location ? `Local ${location.code}` : 'Novo local'} dirty={dirty && canWrite} onSave={save} initialFocus="first-field"
       footer={(
         <>
           {location ? <LocationActions location={location} onDone={() => onSaved(false)} /> : null}
-          <button type="button" onClick={onClose} className="rounded-md border border-border px-3 py-2 text-sm font-semibold">Voltar</button>
+          {/* Dialog.Close: o "Voltar" passa pela guarda de alteração, como o Esc (UX-02b CA 6). */}
+          <Dialog.Close asChild><button type="button" className="rounded-md border border-border px-3 py-2 text-sm font-semibold">Voltar</button></Dialog.Close>
           {canWrite ? <button type="button" onClick={() => void save()} className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground">Salvar local</button> : null}
         </>
       )}
     >
       {location ? <CountingBanner locationId={location.id} onClose={onClose} /> : null}
-      <fieldset disabled={!canWrite} className="space-y-3">
+      <fieldset disabled={!canWrite} onKeyDown={saveOnEnter(save)} className="space-y-3">
         <FormError message={error && Object.keys(error.fields).length === 0 ? error.message : undefined} />
         <Field label="Código" required error={field('code')} hint="Curto e único, como ALM ou EXP. Até 20 letras, números ou hífen.">
           {(p) => <input {...p} value={draft.code} maxLength={20} onChange={(e) => setDraft({ ...draft, code: e.target.value.toUpperCase() })} className={inputClass + ' font-mono uppercase'} />}

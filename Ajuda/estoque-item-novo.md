@@ -17,7 +17,7 @@ Cadastrar um item novo, com os dados que estoque, compras, produção e nota fis
 - Para um item parecido com outro, abra o outro e clique em **Duplicar item**: tudo vem copiado, menos o código.
 
 ## Perguntas frequentes
-**Não achei o que procuro na lista. Preciso sair da tela?** Não. Use **+ Nova categoria** ao lado do campo (ou **Cadastrar …** no fim da busca): o cadastro abre num painel ao lado, com o mesmo formulário da tela de cadastro. Ao salvar, o painel fecha e o novo já fica escolhido; o que você já digitou continua aqui. O botão só aparece para quem pode cadastrar naquele módulo.
+**Não achei o que procuro na lista. Preciso sair da tela?** Não. Use **+ Nova unidade** ou **+ Nova categoria** ao lado do campo (ou **Cadastrar …** no fim da busca): o cadastro abre num painel ao lado, com o mesmo formulário da tela de cadastro. Ao salvar, o painel fecha e o novo já fica escolhido; o que você já digitou continua aqui. O botão só aparece para quem pode cadastrar naquele módulo.
 
 **Não sei o NCM. E agora?** Confira na nota fiscal de compra do item ou pergunte à contadora. Material de consumo e serviço podem ficar sem NCM.
 
