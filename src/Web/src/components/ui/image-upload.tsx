@@ -63,18 +63,20 @@ export function ImageUpload(props: ImageUploadProps) {
     }
   }
 
-  const box = frame === 'wide' ? 'h-24 w-48' : 'size-24'
+  // shrink-0: a moldura nunca encolhe; a imagem fica contida nela (size-full + object-contain), sem vazar.
+  const box = cn('shrink-0 overflow-hidden', frame === 'wide' ? 'h-24 w-48 max-w-full' : 'size-24')
   let shown: ReactNode
   if (loading) shown = <span aria-hidden="true" className={cn('block animate-pulse rounded-md bg-muted', box)} />
   else if (loadError) shown = <span className={cn('grid place-items-center rounded-md border border-border bg-muted text-muted-foreground', box)}><ImageOff aria-hidden="true" className="size-6" /><span className="sr-only">Não foi possível carregar a imagem.</span></span>
-  else if (currentUrl) shown = <span className={cn('grid place-items-center rounded-md border border-border bg-card p-1', box)}><img src={currentUrl} alt={currentAlt} className="max-h-full max-w-full object-contain" /></span>
+  else if (currentUrl) shown = <span className={cn('grid place-items-center rounded-md border border-border bg-card p-1', box)}><img src={currentUrl} alt={currentAlt} className="size-full object-contain" /></span>
   else shown = <span className={cn('grid place-items-center rounded-md border border-dashed border-border bg-muted px-2 text-center text-xs text-muted-foreground', box)}>{emptyText ?? `Sem ${noun}`}</span>
 
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-start gap-4">
         {showCurrent ? shown : null}
-        <div className="min-w-0 flex-1 space-y-2">
+        {/* basis-56: em coluna estreita (cartão do logo) o texto desce para baixo da imagem, em vez de espremer ao lado. */}
+        <div className="min-w-0 flex-1 basis-56 space-y-2">
           {pending ? <StatusChip tone="info">Aguardando verificação</StatusChip> : null}
           {hint ? <p className="text-sm text-muted-foreground">{hint}</p> : null}
           {canEdit ? (
@@ -137,11 +139,11 @@ function ImagePreview({ fitted, noun, onCancel, onChooseAnother, onSave }: Previ
             </Dialog.Description>
             <div className="grid gap-3 sm:grid-cols-2">
               <figure className="space-y-1">
-                <div className={cn(tile, 'bg-preview-light')}><img src={fitted.url} alt={`Prévia no tema claro`} className="max-h-full max-w-full object-contain" /></div>
+                <div className={cn(tile, 'bg-preview-light')}><img src={fitted.url} alt={`Prévia no tema claro`} className="size-full object-contain" /></div>
                 <figcaption className="text-xs text-muted-foreground">Tema claro</figcaption>
               </figure>
               <figure className="space-y-1">
-                <div className={cn(tile, 'bg-preview-dark')}><img src={fitted.url} alt={`Prévia no tema escuro`} className="max-h-full max-w-full object-contain" /></div>
+                <div className={cn(tile, 'bg-preview-dark')}><img src={fitted.url} alt={`Prévia no tema escuro`} className="size-full object-contain" /></div>
                 <figcaption className="text-xs text-muted-foreground">Tema escuro</figcaption>
               </figure>
             </div>
