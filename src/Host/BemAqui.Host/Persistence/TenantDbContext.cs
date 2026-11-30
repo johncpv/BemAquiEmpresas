@@ -440,6 +440,12 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
 
     public DbSet<BemAqui.Pricing.Domain.ItemPrice> ItemPrices => Set<BemAqui.Pricing.Domain.ItemPrice>();
 
+    public DbSet<BemAqui.Pricing.Domain.PriceReview> PriceReviews => Set<BemAqui.Pricing.Domain.PriceReview>();
+
+    public DbSet<BemAqui.Pricing.Domain.PriceRecalcRequest> PriceRecalcRequests => Set<BemAqui.Pricing.Domain.PriceRecalcRequest>();
+
+    public DbSet<BemAqui.Pricing.Domain.PriceRecalcSchedule> PriceRecalcSchedules => Set<BemAqui.Pricing.Domain.PriceRecalcSchedule>();
+
     public DbSet<BemAqui.Pos.Domain.Store> Stores => Set<BemAqui.Pos.Domain.Store>();
 
     public DbSet<BemAqui.Pos.Domain.Register> Registers => Set<BemAqui.Pos.Domain.Register>();

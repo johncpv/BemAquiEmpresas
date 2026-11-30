@@ -152,6 +152,12 @@ public sealed record StockReturned(
     decimal PreviousAmount, decimal NewAmount, DateTimeOffset At) : IIntegrationEvent;
 
 /// <summary>
+/// O custo médio do item mudou (PRC-05, proposta §8): o motor de estoque publica no outbox, na transação do movimento, só quando o valor muda.
+/// Só o id: quem consome (a Precificação) lê o custo atual pelos contratos.
+/// </summary>
+public sealed record ItemAverageCostChanged(Guid ItemId) : IIntegrationEvent;
+
+/// <summary>
 /// Custo médio atual por item (<c>numeric(18,6)</c>, ADR 0023 §3), para o custo previsto da BOM (ENG-02), que só aparece para quem tem
 /// <c>projects.view_cost</c> e nunca é gravado. Item que não existe fica fora do dicionário.
 /// </summary>

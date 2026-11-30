@@ -5,7 +5,7 @@ import {
   FileText, Filter, FolderKanban, FolderTree, Gauge, Hammer, HandCoins, HardHat, Hash, Home, Hourglass, Import, Landmark, LayoutDashboard,
   List, ListTree, Lock, type LucideIcon, MapPin, MessagesSquare, MonitorPlay, MonitorSmartphone, Network, OctagonAlert,
   PackageCheck, PackageMinus, PackageSearch, PackageX, Percent, Plug, Receipt, Repeat, Rocket, Route, Ruler, Scale, ScanSearch, Settings, Settings2, ShieldCheck,
-  ShieldPlus, ShoppingCart, SlidersHorizontal, Sparkles, Store, SquareKanban, SquarePen, Table, Tag, Tags, Tally5, Target, Timer, TreePalm, Truck,
+  ShieldPlus, ShoppingCart, SlidersHorizontal, Sparkles, Store, SquareKanban, SquarePen, Table, Tag, Tags, Tally5, Target, Timer, TreePalm, TrendingUp, Truck,
   ScrollText, UserCog, Users, UsersRound, Wallet, Warehouse, Wrench,
 } from 'lucide-react'
 
@@ -95,7 +95,7 @@ export const MODULE_UI: Readonly<Record<string, ModuleUi>> = {
   // EXE-04b: "Minhas horas" (/app/projetos/minhas-horas), só no perfil Serviços e para quem lança horas.
   projects: { slug: 'projetos', aliases: ['contratos'], icon: FolderKanban, tabs: [{ slug: 'margens', label: 'Orçado × realizado', icon: Target, action: 'view_cost' }, { slug: 'minhas-horas', label: 'Minhas horas', icon: Clock, requiresAny: ['projects.log_time', 'projects.edit'], profiles: SERVICE_PROFILES }] },
   // PRC-01: Precificação (política de preço); fora do menu até a política ser gravada (setupPending), com a entrada em Configurações → Parâmetros.
-  pricing: { slug: 'precificacao', icon: Percent, tabs: [{ slug: 'politica', label: 'Política de preço', icon: SlidersHorizontal }] },
+  pricing: { slug: 'precificacao', icon: Percent, tabs: [{ slug: 'politica', label: 'Política de preço', icon: SlidersHorizontal }, { slug: 'revisar', label: 'Preços a revisar', icon: TrendingUp }] },
   parties: { slug: 'cadastros', icon: Contact, tabs: [{ slug: 'terceiros', label: 'Terceiros', icon: Contact }] },
   // CAT-01: catálogo do PDV, na área Loja (oculto para a fábrica pelo perfil, ADR 0046 e 0047).
   catalog: { slug: 'catalogo', icon: Barcode, tabs: [{ slug: 'produtos', label: 'Produtos', icon: Barcode }, { slug: 'categorias', label: 'Categorias', icon: FolderTree }, { slug: 'tabelas-de-preco', label: 'Tabelas de preço', icon: Tags }] },

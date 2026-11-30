@@ -1,5 +1,6 @@
 using BemAqui.BuildingBlocks.Web;
 using BemAqui.Pricing.Application;
+using BemAqui.Pricing.Domain;
 using BemAqui.SharedKernel;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -50,6 +51,17 @@ internal static class PricingEndpoints
         root.MapPost("/items/{itemId:guid}/cost-sheet/preview", async (Guid itemId, CostSheetInput input, CostSheetService service, CancellationToken ct) =>
                 (await service.PreviewAsync(itemId, input, ct)).ToHttpResult())
             .RequirePermission("pricing.view").WithName("PreviewItemCostSheet").Produces<CostSheetView>();
+
+        // PRC-05: "Preços a revisar". Ver com pricing.view; aplicar e manter conferem catalog.edit_price no serviço (decisão de preço do Catálogo).
+        root.MapGet("/price-reviews", async (PriceReviewReason? reason, int? page, int? pageSize, PriceReviewService service, CancellationToken ct) =>
+                (await service.ListAsync(reason, page ?? 1, pageSize ?? 50, ct)).ToHttpResult())
+            .RequirePermission("pricing.view").WithName("ListPriceReviews").Produces<PriceReviewPage>();
+        root.MapPost("/price-reviews/apply", async (PriceReviewApplyInput input, PriceReviewService service, CancellationToken ct) =>
+                (await service.ApplyAsync(input, ct)).ToHttpResult())
+            .RequirePermission("pricing.view").WithName("ApplyPriceReviews").Produces<PriceReviewDecided>();
+        root.MapPost("/price-reviews/keep", async (PriceReviewKeepInput input, PriceReviewService service, CancellationToken ct) =>
+                (await service.KeepAsync(input, ct)).ToHttpResult())
+            .RequirePermission("pricing.view").WithName("KeepPriceReviews").Produces<PriceReviewDecided>();
 
         var options = root.MapGroup("/options");
         options.MapGet("/items", async (string? q, PricingLookups service, CancellationToken ct) => Results.Ok(await service.ItemsAsync(q, ct)))

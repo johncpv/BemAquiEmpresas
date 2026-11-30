@@ -122,6 +122,7 @@ public sealed class StockLedger(
         var average = AverageCostCalculator.Next(original.Type, onHand, item.AverageCost, quantity, original.UnitCost, reversesEntry);
         position.ApplyOnHand(quantity);
         balance.ApplyOnHand(quantity);
+        PublishCostChange(item, average);
         item.ApplyAverageCost(average);
         var now = clock.GetUtcNow();
         var movement = StockMovement.Create(
@@ -309,6 +310,7 @@ public sealed class StockLedger(
         var average = AverageCostCalculator.Next(posting.Type, onHand, item.AverageCost, posting.Quantity, unitCost, reversesEntry: false);
         position.ApplyOnHand(posting.Quantity);
         balance.ApplyOnHand(posting.Quantity);
+        PublishCostChange(item, average);
         item.ApplyAverageCost(average);
         var now = clock.GetUtcNow();
         var movement = StockMovement.Create(
@@ -434,6 +436,15 @@ public sealed class StockLedger(
         var available = Math.Max(Math.Min(Allowance(position, sourceType), balance.QuantityOnHand), 0);
         var reserved = sourceType == StockSources.Requisition ? 0m : position.QuantityReserved;
         return reserved > 0 ? Reserved(available, reserved, unit) : Insufficient(available, unit, item.Name, location);
+    }
+
+    /// <summary>PRC-05: o custo médio mudou → <see cref="ItemAverageCostChanged"/> no outbox, na mesma transação do movimento.</summary>
+    private void PublishCostChange(Item item, decimal average)
+    {
+        if (average != item.AverageCost)
+        {
+            events.Publish(new ItemAverageCostChanged(item.Id));
+        }
     }
 
     /// <summary>Saída ou devolução com projeto (CA 25, ADR 0025 §2): valor anterior e novo da fonte, no outbox da transação.</summary>
