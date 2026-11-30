@@ -59,6 +59,7 @@ import { ProjectResultsPage } from '@/pages/dashboard/results/ProjectResultsPage
 import { ModulePage, NotFound } from '@/pages/ModulePage'
 import { getPlatformCurrentAdmin } from '@/api/generated/bemaqui'
 import { PlatformLayout } from '@/platform/PlatformLayout'
+import { PlatformConectaPage } from '@/platform/PlatformConectaPage'
 import { PlatformLoginPage } from '@/platform/PlatformLoginPage'
 import { PlatformSetPasswordPage } from '@/platform/PlatformSetPasswordPage'
 import { TenantDetailPage } from '@/platform/TenantDetailPage'
@@ -606,6 +607,7 @@ const platformRoute = createRoute({
 })
 const platformIndexRoute = createRoute({ getParentRoute: () => platformRoute, path: '/', beforeLoad: () => { throw redirect({ to: '/plataforma/tenants' }) } })
 const tenantsRoute = createRoute({ getParentRoute: () => platformRoute, path: 'tenants', component: TenantsPage })
+const platformConectaRoute = createRoute({ getParentRoute: () => platformRoute, path: 'conecta', component: PlatformConectaPage })
 const tenantRoute = createRoute({ getParentRoute: () => platformRoute, path: 'tenants/$key', component: TenantDetailPage, validateSearch: (s: Record<string, unknown>): { aba?: string } => ({ aba: text(s.aba) }) })
 
 // Superfícies com layout próprio (02-arquitetura §4): /fab operador, /tv painel. /portal reservado.
@@ -666,7 +668,7 @@ export const routeTree = rootRoute.addChildren([
     recurringRevenueRoute, ...devRoutes, moduleRoute, moduleTabRoute]),
   platformLoginRoute,
   platformPasswordRoute,
-  platformRoute.addChildren([platformIndexRoute, tenantsRoute, tenantRoute]),
+  platformRoute.addChildren([platformIndexRoute, tenantsRoute, tenantRoute, platformConectaRoute]),
   fabEntryRoute,
   fabRoute.addChildren([fabQueueRoute, fabStepRoute, fabQualityRoute, fabQualityStepRoute, fabTimeClockRoute, fabAssetRoute, fabMaintenanceRoute]),
   countingRoute.addChildren([countingIndexRoute]),

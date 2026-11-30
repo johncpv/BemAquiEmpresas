@@ -57,3 +57,5 @@ As buscas de cliente por CPF, CNPJ ou telefone têm limite por minuto e um teto 
 **Telefone ou e-mail que veio do Conecta vale como prova de quem é o cliente?** Não. O contato gravado pelo Conecta fica marcado "Informado pelo Conecta" no cadastro até uma pessoa clicar em **Confirmar contato**. Quando o atendente precisa confirmar quem é o cliente, o ERP manda um código de 6 dígitos ao e-mail que já estava no cadastro (nunca a um que veio do Conecta); o código vale 10 minutos e aceita 5 tentativas. O pedido e a conferência ficam no histórico do cliente, sem o código.
 
 **O 2FA de quem autorizou foi zerado. E agora?** A conexão continua, mas os Proprietários recebem o aviso. Confira se foi esperado; se não, desconecte.
+
+**A tela diz que a integração não está configurada.** Este ambiente do BemAqui Empresas ainda não foi registrado no Conecta. Quem opera a plataforma faz isso em **Plataforma → Conecta**, com um código do Conecta e o 2FA. Depois disso, o botão **Conectar** aparece aqui.

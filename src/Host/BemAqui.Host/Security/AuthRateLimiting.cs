@@ -154,6 +154,10 @@ public static class AuthRateLimiting
             o.AddPolicy(BemAqui.Commercial.Application.RecurringRevenueService.ExportRateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
                 "revenue-export|" + TenantKey(http) + "|" + (http.RequestServices.GetService<ICurrentUser>()?.UserId?.ToString() ?? http.Connection.RemoteIpAddress?.ToString() ?? "-"),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = BemAqui.Commercial.Application.RecurringRevenueService.ExportPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+            // Prova de domínio do registro no Conecta (INT-05 CA 15): rota anônima, por IP real.
+            o.AddPolicy(BemAqui.Platform.Application.Conecta.ConectaRegistrationService.ProofRateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
+                "conecta-proof|" + (http.Connection.RemoteIpAddress?.ToString() ?? "-"),
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = BemAqui.Platform.Application.Conecta.ConectaRegistrationService.ProofPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
             // Webhooks (FND-16 CA 8, §4.3): política nomeada, por IP real (KnownProxies, D19) e provedor, antes de ler o corpo e de abrir o
             // banco do tenant. Provedor fora do registro conta como "-" (o código da URL não cria partição nova).
             var webhooks = configuration.GetSection(BemAqui.BuildingBlocks.Webhooks.WebhookOptions.Section).Get<BemAqui.BuildingBlocks.Webhooks.WebhookOptions>()

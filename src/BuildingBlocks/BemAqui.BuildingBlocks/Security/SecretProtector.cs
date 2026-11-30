@@ -76,6 +76,7 @@ public sealed class SecretProtector(IDataProtectionProvider provider) : ISecretP
         SecretKind.CustomerDocument => "customer-document",
         SecretKind.BlindIndexKey => "blind-index-key",
         SecretKind.OutboundWebhookSecret => "outbound-webhook-secret",
+        SecretKind.ConectaConfirmToken => "conecta-confirm-token",
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Tipo de segredo sem propósito definido."),
     };
 

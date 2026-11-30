@@ -31,4 +31,7 @@ public enum SecretKind
 
     /// <summary>Segredo de assinatura dos avisos de saída por inscrição (INT-02, ADR 0007 adendo de 26/11/2026, ADR 0053).</summary>
     OutboundWebhookSecret,
+
+    /// <summary>Token de confirmação do registro do ambiente no Conecta (INT-05 CA 20), só até a confirmação, no escopo da plataforma.</summary>
+    ConectaConfirmToken,
 }

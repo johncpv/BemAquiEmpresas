@@ -1,5 +1,6 @@
 using BemAqui.BuildingBlocks.Persistence.Auditing;
 using BemAqui.Platform.Application.Auth;
+using BemAqui.Platform.Application.Conecta;
 using BemAqui.Platform.Application.Modules;
 using BemAqui.Platform.Application.Tenants;
 using BemAqui.Platform.Domain;
@@ -8,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 namespace BemAqui.Platform.Infrastructure.Catalog;
 
 /// <summary>Banco de catálogo (schema <c>catalog</c>): tenants, domínios e planos (ADRs 0001 e 0004).</summary>
-public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options) : DbContext(options), IPlatformAuthDb, ITenantModulesDb, IPlatformTenantsDb
+public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options) : DbContext(options), IPlatformAuthDb, ITenantModulesDb, IPlatformTenantsDb, IConectaRegistrationDb
 {
     public const string Schema = "catalog";
     public const string ChangeChannel = "tenant_changed";
@@ -36,6 +37,11 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
     public DbSet<PlatformRecoveryCode> PlatformRecoveryCodes => Set<PlatformRecoveryCode>();
 
     public DbSet<PlatformSession> PlatformSessions => Set<PlatformSession>();
+
+    /// <summary>Registro deste ambiente no Conecta (INT-05): só o SHA-256 do segredo.</summary>
+    public DbSet<ConectaRegistration> ConectaRegistrations => Set<ConectaRegistration>();
+
+    public DbSet<ConectaRegistrationProof> ConectaRegistrationProofs => Set<ConectaRegistrationProof>();
 
     /// <summary>Auditoria das alterações do catálogo (ex.: suspensão de tenant), imutável como a dos tenants.</summary>
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
@@ -174,6 +180,32 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             b.Property(e => e.CreatedByIp).HasMaxLength(64);
             b.HasIndex(e => e.AdminId);
             b.HasOne<PlatformAdmin>().WithMany().HasForeignKey(e => e.AdminId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // INT-05: registro no Conecta e prova de domínio.
+        modelBuilder.Entity<ConectaRegistration>(b =>
+        {
+            b.ToTable("conecta_registrations");
+            b.HasIndex(e => e.ConectaEnvironmentId).IsUnique();
+            b.Property(e => e.Host).HasMaxLength(253);
+            b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
+            b.Property(e => e.SecretHash).HasMaxLength(64);
+            b.Property(e => e.PendingSecretHash).HasMaxLength(64);
+            b.Property(e => e.PreviousSecretHash).HasMaxLength(64);
+            b.Property(e => e.ConfirmTokenCipher).HasMaxLength(1024);
+            b.Property(e => e.StartUrl).HasMaxLength(500);
+            b.Property(e => e.RedirectUri).HasMaxLength(500);
+            b.Property(e => e.WebhookUrl).HasMaxLength(500);
+        });
+
+        modelBuilder.Entity<ConectaRegistrationProof>(b =>
+        {
+            b.ToTable("conecta_registration_proofs");
+            b.Property(e => e.ProofHash).HasMaxLength(64);
+            b.HasIndex(e => e.ProofHash).IsUnique();
+            b.Property(e => e.Host).HasMaxLength(253);
+            b.Property(e => e.Binding).HasMaxLength(64);
+            b.HasIndex(e => e.ExpiresAt);
         });
 
         modelBuilder.Entity<TenantDomain>(b =>
