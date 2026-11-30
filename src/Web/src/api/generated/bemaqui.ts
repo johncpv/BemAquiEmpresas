@@ -49980,7 +49980,7 @@ export const getExportRecurringRevenueQueryKey = (params?: ExportRecurringRevenu
     }
 
 
-export const getExportRecurringRevenueQueryOptions = <TData = Awaited<ReturnType<typeof exportRecurringRevenue>>, TError = HttpValidationProblemDetails>(params?: ExportRecurringRevenueParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportRecurringRevenue>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+export const getExportRecurringRevenueQueryOptions = <TData = Awaited<ReturnType<typeof exportRecurringRevenue>>, TError = HttpValidationProblemDetails | ProblemDetails>(params?: ExportRecurringRevenueParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportRecurringRevenue>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -49999,10 +49999,10 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type ExportRecurringRevenueQueryResult = NonNullable<Awaited<ReturnType<typeof exportRecurringRevenue>>>
-export type ExportRecurringRevenueQueryError = HttpValidationProblemDetails
+export type ExportRecurringRevenueQueryError = HttpValidationProblemDetails | ProblemDetails
 
 
-export function useExportRecurringRevenue<TData = Awaited<ReturnType<typeof exportRecurringRevenue>>, TError = HttpValidationProblemDetails>(
+export function useExportRecurringRevenue<TData = Awaited<ReturnType<typeof exportRecurringRevenue>>, TError = HttpValidationProblemDetails | ProblemDetails>(
  params: undefined |  ExportRecurringRevenueParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportRecurringRevenue>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof exportRecurringRevenue>>,
@@ -50012,7 +50012,7 @@ export function useExportRecurringRevenue<TData = Awaited<ReturnType<typeof expo
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useExportRecurringRevenue<TData = Awaited<ReturnType<typeof exportRecurringRevenue>>, TError = HttpValidationProblemDetails>(
+export function useExportRecurringRevenue<TData = Awaited<ReturnType<typeof exportRecurringRevenue>>, TError = HttpValidationProblemDetails | ProblemDetails>(
  params?: ExportRecurringRevenueParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportRecurringRevenue>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof exportRecurringRevenue>>,
@@ -50022,12 +50022,12 @@ export function useExportRecurringRevenue<TData = Awaited<ReturnType<typeof expo
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useExportRecurringRevenue<TData = Awaited<ReturnType<typeof exportRecurringRevenue>>, TError = HttpValidationProblemDetails>(
+export function useExportRecurringRevenue<TData = Awaited<ReturnType<typeof exportRecurringRevenue>>, TError = HttpValidationProblemDetails | ProblemDetails>(
  params?: ExportRecurringRevenueParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportRecurringRevenue>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 
-export function useExportRecurringRevenue<TData = Awaited<ReturnType<typeof exportRecurringRevenue>>, TError = HttpValidationProblemDetails>(
+export function useExportRecurringRevenue<TData = Awaited<ReturnType<typeof exportRecurringRevenue>>, TError = HttpValidationProblemDetails | ProblemDetails>(
  params?: ExportRecurringRevenueParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportRecurringRevenue>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
