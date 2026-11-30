@@ -20,7 +20,7 @@ export interface ContractResultView {
   subscriptions: number;
   titles: number;
   milestones: ResultRevenue;
-  subscriptionRevenue: ResultRevenue;
+  subscriptionRevenue: null | ResultRevenue;
   total: ResultRevenue;
   cost: null | ContractResultCost;
   mrr: null | ContractResultMrr;

@@ -16,12 +16,17 @@ export interface ResultRow {
   revenue: ResultRevenue
 }
 
-/** Linhas da tabela por origem: Marcos sempre; Assinatura só no contrato com assinatura ou com título dela; Total quando há as duas. */
+/**
+ * Linhas da tabela por origem: Marcos sempre; Assinatura só no contrato com assinatura ou com título dela; Total quando há as duas. Sem subscriptions.view a
+ * API manda `subscriptionRevenue` nulo: a linha Assinatura some e o Total (que soma tudo) fica.
+ */
 export function resultRows(view: Pick<ContractResultView, 'milestones' | 'subscriptionRevenue' | 'total' | 'subscriptions'>): ResultRow[] {
-  const withSubscription = view.subscriptions > 0 || view.subscriptionRevenue.contracted !== 0 || view.subscriptionRevenue.billed !== 0
+  const sub = view.subscriptionRevenue
+  const withSubscription = view.subscriptions > 0 || (!!sub && (sub.contracted !== 0 || sub.billed !== 0))
   return [
     { key: 'milestones', label: 'Marcos', revenue: view.milestones },
-    ...(withSubscription ? [{ key: 'subscription' as const, label: 'Assinatura', revenue: view.subscriptionRevenue }, { key: 'total' as const, label: 'Total', revenue: view.total }] : []),
+    ...(withSubscription && sub ? [{ key: 'subscription' as const, label: 'Assinatura', revenue: sub }] : []),
+    ...(withSubscription ? [{ key: 'total' as const, label: 'Total', revenue: view.total }] : []),
   ]
 }
 

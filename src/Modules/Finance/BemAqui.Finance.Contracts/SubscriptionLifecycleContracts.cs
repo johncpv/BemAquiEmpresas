@@ -76,6 +76,9 @@ public sealed record SubscriptionTitle(
 /// <summary>Títulos das assinaturas (EXE-07), pelo contrato público: o Commercial nunca lê <c>finance.*</c>. Uma consulta para todas as assinaturas pedidas.</summary>
 public interface ISubscriptionTitles
 {
-    /// <summary>Todas as cobranças com título das assinaturas (mensal, proporcional, migrada, multa e diferença), inclusive as canceladas; quem chama decide.</summary>
-    Task<IReadOnlyList<SubscriptionTitle>> TitlesAsync(IReadOnlyCollection<Guid> subscriptionIds, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Todas as cobranças com título das assinaturas (mensal, proporcional, migrada, multa e diferença), inclusive as canceladas; quem chama decide. Só as do
+    /// cliente <paramref name="partyId"/>: id de assinatura de outro cliente volta vazio. No máximo 5.000 ids distintos e 5.000 títulos.
+    /// </summary>
+    Task<IReadOnlyList<SubscriptionTitle>> TitlesAsync(Guid partyId, IReadOnlyCollection<Guid> subscriptionIds, CancellationToken cancellationToken = default);
 }

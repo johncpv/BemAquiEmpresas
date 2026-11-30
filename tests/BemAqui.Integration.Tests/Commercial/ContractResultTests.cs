@@ -146,6 +146,9 @@ public sealed class ContractResultTests(SubscriptionAdjustmentFixture fixture) :
         var limited = await OkAsync(finance, url);
         limited.GetProperty("cost").ValueKind.Should().Be(JsonValueKind.Null);
         limited.GetProperty("mrr").ValueKind.Should().Be(JsonValueKind.Null);
+        // Revisão de segurança (M1): sem subscriptions.view, da assinatura só a contagem; o total soma tudo (finance.view).
+        limited.GetProperty("subscriptionRevenue").ValueKind.Should().Be(JsonValueKind.Null);
+        limited.GetProperty("subscriptions").GetInt32().Should().Be(1);
         Revenue(limited.GetProperty("total"), 112_000m, 82_000m, 61_000m, 21_000m, 21_000m);
 
         // CA 8 e 10: sem finance.view, 403; contrato de outro tenant (IDOR) ou inexistente, 404.

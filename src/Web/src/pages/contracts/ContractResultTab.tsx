@@ -13,7 +13,7 @@ const link = 'inline-flex min-h-[44px] items-center text-sm font-semibold text-p
 
 /**
  * Aba "Resultado" do contrato (EXE-07): projeto e assinatura juntos. Receita contratada, faturada, recebida, a receber e vencida por origem; custo e margem
- * prevista × atual só com projects.view_cost (a API manda `cost` nulo sem ela); MRR só com subscriptions.view. Vencido leva ao contas a receber do cliente e
+ * prevista × atual só com projects.view_cost (a API manda `cost` nulo sem ela); MRR e a linha Assinatura só com subscriptions.view. Vencido leva ao contas a receber do cliente e
  * a margem abaixo da prevista leva aos custos do projeto.
  */
 export function ContractResultTab({ contractId, partyId }: { contractId: string; partyId: string }) {
@@ -90,6 +90,9 @@ export function ContractResultTab({ contractId, partyId }: { contractId: string;
           ))}
         </tbody>
       </table>
+      {!r.subscriptionRevenue && r.subscriptions > 0 ? (
+        <p role="note" className="text-sm text-muted-foreground">Assinatura: sem acesso. O total inclui a assinatura; o detalhe exige a permissão de ver assinaturas.</p>
+      ) : null}
       <p className="text-xs text-muted-foreground">Calculado em {formatDateTime(r.updatedAt)}.</p>
     </div>
   )

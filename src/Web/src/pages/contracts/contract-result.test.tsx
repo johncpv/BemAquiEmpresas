@@ -34,6 +34,15 @@ describe('resultado do contrato (EXE-07)', () => {
     expect(resultRows(view({ subscriptions: 1, subscriptionRevenue: rev(2_000) })).map((r) => r.key)).toEqual(['milestones', 'subscription', 'total'])
   })
 
+  it('sem a permissão de assinatura: sem a linha Assinatura, com o Total e o aviso', async () => {
+    const limited = view({ subscriptions: 1, subscriptionRevenue: null, total: rev(112_000, 82_000, 61_000, 21_000) })
+    expect(resultRows(limited).map((r) => r.key)).toEqual(['milestones', 'total'])
+    mock(limited)
+    renderWithRouter(() => <ContractResultTab contractId="k1" partyId="c1" />)
+    expect(await screen.findByText(/Assinatura: sem acesso/)).toBeTruthy()
+    expect(screen.queryByRole('rowheader', { name: 'Assinatura' })).toBeNull()
+  })
+
   it('alerta da margem: abaixo da prevista é alerta, prejuízo é crítico, sem custo nada', () => {
     expect(marginAlert(view())).toBeNull()
     expect(marginAlert(view({ cost: cost(-4.46) }))).toBe('warn')

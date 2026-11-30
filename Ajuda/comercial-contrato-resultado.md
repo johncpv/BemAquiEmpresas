@@ -15,7 +15,7 @@ Ver num lugar só se o contrato dá dinheiro: quanto ele vale, quanto já foi fa
 - **Recebida:** a soma das baixas. **A receber** é a faturada menos a recebida. **Vencida** é o saldo dos títulos com vencimento antes de hoje: o link **cobrar** abre o contas a receber do cliente só com os vencidos.
 - **Custo e margem** (só para quem tem a permissão de ver o custo dos projetos): o custo orçado, o realizado e o projetado do projeto do contrato, pela mesma conta da aba Custos do projeto. A **margem prevista** é a contratada menos o custo orçado; a **margem atual** é a contratada menos o custo projetado (o que já foi gasto mais o que ainda falta). Quando a atual fica abaixo da prevista, aparece o desvio e o link **Ver custos do projeto**.
 - **MRR do contrato** (só para quem vê Assinaturas): a receita recorrente do contrato neste mês, pela mesma conta do painel Receita recorrente, e o ARR (MRR × 12).
-- A tabela mostra cada número por origem (Marcos, Assinatura e Total). No celular, cada origem vira um cartão.
+- A tabela mostra cada número por origem (Marcos, Assinatura e Total). No celular, cada origem vira um cartão. Quem não vê Assinaturas não vê a linha **Assinatura** (aparece "Assinatura: sem acesso"), mas o **Total** continua somando tudo.
 
 ## Perguntas frequentes
 **Por que não vejo a aba Resultado?** Ela mostra faturado e recebido, que são dados do financeiro: precisa da permissão de ver o financeiro. Fale com o administrador.

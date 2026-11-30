@@ -20,11 +20,13 @@ public sealed record ContractResultMrr(DateOnly Competence, decimal Mrr, decimal
 
 /// <summary>
 /// Aba "Resultado" do contrato (EXE-07): a receita por origem (Marcos e Assinatura) e no total, o custo e a margem (nulo sem <c>projects.view_cost</c>) e o MRR
-/// (nulo sem <c>subscriptions.view</c> ou sem assinatura). Só números: sem documento, e-mail nem nome de pessoa.
+/// (nulo sem <c>subscriptions.view</c> ou sem assinatura). Sem <c>subscriptions.view</c>, a receita da assinatura também vem nula e <c>Subscriptions</c> é só a
+/// contagem, como no <c>ContractService.GetAsync</c>; o total segue somando tudo, porque a rota já exige <c>finance.view</c>. Só números: sem documento, e-mail
+/// nem nome de pessoa.
 /// </summary>
 public sealed record ContractResultView(
     Guid ContractId, string Number, Guid? ProjectId, string? ProjectNumber, ExecutionKind ExecutionKind, int Subscriptions, int Titles, ResultRevenue Milestones,
-    ResultRevenue SubscriptionRevenue, ResultRevenue Total, ContractResultCost? Cost, ContractResultMrr? Mrr, DateTimeOffset UpdatedAt);
+    ResultRevenue? SubscriptionRevenue, ResultRevenue Total, ContractResultCost? Cost, ContractResultMrr? Mrr, DateTimeOffset UpdatedAt);
 
 /// <summary>
 /// Resultado do contrato (EXE-07 CA 1 a 11). A rota exige <c>projects.view</c> e <c>finance.view</c>; o custo é conferido aqui (<c>projects.view_cost</c>) e
@@ -39,7 +41,7 @@ public sealed class ContractResultService(
     public async Task<Result<ContractResultView>> GetAsync(Guid id, CancellationToken cancellationToken = default)
     {
         var contract = await db.Contracts.AsNoTracking().Where(c => c.Id == id)
-            .Select(c => new { c.Id, c.Number, c.TotalValue }).FirstOrDefaultAsync(cancellationToken);
+            .Select(c => new { c.Id, c.Number, c.TotalValue, c.PartyId }).FirstOrDefaultAsync(cancellationToken);
         if (contract is null)
         {
             return ContractService.NotFound();
@@ -51,7 +53,7 @@ public sealed class ContractResultService(
         var subscriptionIds = await db.ContractSubscriptions.Where(s => s.ContractId == id).Select(s => s.Id).ToListAsync(cancellationToken);
 
         var parcels = await receivables.ForContractAsync(id, cancellationToken);
-        var monthly = await subscriptionTitles.TitlesAsync(subscriptionIds, cancellationToken);
+        var monthly = await subscriptionTitles.TitlesAsync(contract.PartyId, subscriptionIds, cancellationToken);
         var titles = parcels.Select(p => new ResultTitle(p.Id, false, State(p.Status), p.DueDate, p.Amount, p.Amount - p.Balance))
             .Concat(monthly.Select(t => new ResultTitle(t.ReceivableId, true, State(t.Status), t.DueDate, t.Amount, t.PaidAmount)))
             .ToList();
@@ -67,10 +69,12 @@ public sealed class ContractResultService(
         var costView = cost.Value is { } c
             ? new ContractResultCost(c.Cost.Budgeted, c.Cost.Realized, c.Cost.Projected, c.Cost.NoCostBudget, project is not null, c.Lines, figures.Margin!)
             : null;
-        var mrr = await MrrAsync(id, subscriptionIds.Count, today, cancellationToken);
+        // Revisão de segurança EXE-07 (M1): sem subscriptions.view, da assinatura só sai a contagem (mesma regra do ContractService.GetAsync).
+        var withSubscriptions = await permissions.HasPermissionAsync(QuoteSubscriptionPlans.ModuleCode, "view", cancellationToken);
+        var mrr = withSubscriptions ? await MrrAsync(id, subscriptionIds.Count, today, cancellationToken) : null;
         return new ContractResultView(
             contract.Id, contract.Number, project?.Id, project?.Number, project?.ExecutionKind ?? ExecutionKind.Fabrication, subscriptionIds.Count,
-            titles.Select(t => t.Id).Distinct().Count(), figures.Milestones, figures.Subscriptions, figures.Total, costView, mrr, clock.GetUtcNow());
+            titles.Select(t => t.Id).Distinct().Count(), figures.Milestones, withSubscriptions ? figures.Subscriptions : null, figures.Total, costView, mrr, clock.GetUtcNow());
     }
 
     /// <summary>Custo do projeto (DSH-02) só com <c>projects.view_cost</c>; sem ela, nulo (nenhum número de custo sai, nem zero). Sem projeto, custo 0.</summary>
@@ -97,10 +101,10 @@ public sealed class ContractResultService(
         return Result.Success<(ResultCost, IReadOnlyList<ProjectMarginLine>)?>((new ResultCost(f.Total.Budgeted, f.Total.Realized, f.Total.Projected, f.NoCostBudget), lines));
     }
 
-    /// <summary>MRR do contrato na competência do mês de hoje, pela função única da REC-01f; nulo sem assinatura ou sem <c>subscriptions.view</c>.</summary>
+    /// <summary>MRR do contrato na competência do mês de hoje, pela função única da REC-01f; nulo sem assinatura. Quem chama já conferiu <c>subscriptions.view</c>.</summary>
     private async Task<ContractResultMrr?> MrrAsync(Guid contractId, int subscriptions, DateOnly today, CancellationToken ct)
     {
-        if (subscriptions == 0 || !await permissions.HasPermissionAsync(QuoteSubscriptionPlans.ModuleCode, "view", ct))
+        if (subscriptions == 0)
         {
             return null;
         }

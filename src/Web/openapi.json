@@ -66396,7 +66396,14 @@
             "$ref": "#/components/schemas/ResultRevenue"
           },
           "subscriptionRevenue": {
-            "$ref": "#/components/schemas/ResultRevenue"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ResultRevenue"
+              }
+            ]
           },
           "total": {
             "$ref": "#/components/schemas/ResultRevenue"

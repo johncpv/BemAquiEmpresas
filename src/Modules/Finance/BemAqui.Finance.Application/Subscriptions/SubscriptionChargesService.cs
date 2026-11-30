@@ -145,7 +145,7 @@ public sealed class SubscriptionChargesService(
         return rows.GroupBy(r => r.SubscriptionId).Select(g => new SubscriptionOverdue(g.Key, g.Min(r => r.Due), g.Count(), g.Sum(r => r.Balance))).ToList();
     }
 
-    public async Task<IReadOnlyList<SubscriptionTitle>> TitlesAsync(IReadOnlyCollection<Guid> subscriptionIds, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<SubscriptionTitle>> TitlesAsync(Guid partyId, IReadOnlyCollection<Guid> subscriptionIds, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(subscriptionIds);
         if (subscriptionIds.Count == 0)
@@ -153,10 +153,10 @@ public sealed class SubscriptionChargesService(
             return [];
         }
 
-        var ids = subscriptionIds.Distinct().ToArray();
-        var rows = await db.SubscriptionInvoices.AsNoTracking().Where(i => EF.Parameter(ids).Contains(i.SubscriptionId) && i.ReceivableId != null)
+        var ids = subscriptionIds.Distinct().Take(5_000).ToArray();
+        var rows = await db.SubscriptionInvoices.AsNoTracking().Where(i => i.PartyId == partyId && EF.Parameter(ids).Contains(i.SubscriptionId) && i.ReceivableId != null)
             .Join(db.Receivables.AsNoTracking(), i => i.ReceivableId, r => r.Id, (i, r) => new { r.Id, i.SubscriptionId, i.Competence, i.Kind, r.Status, r.DueDate, r.Amount, r.PaidAmount })
-            .OrderBy(x => x.Competence).ToListAsync(cancellationToken);
+            .OrderBy(x => x.Competence).ThenBy(x => x.Id).Take(5_000).ToListAsync(cancellationToken);
         return rows.Select(r => new SubscriptionTitle(r.Id, r.SubscriptionId, r.Competence, r.Kind.ToString(), r.Status, r.DueDate, r.Amount, r.PaidAmount)).ToList();
     }
 
