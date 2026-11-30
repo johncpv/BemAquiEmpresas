@@ -984,6 +984,7 @@ import type {
   PositionSummary,
   PreferencesDto,
   PreviewPayrollImportBody,
+  PreviewPriceListCostPricesParams,
   PreviewProductImportBody,
   PriceChangeView,
   PriceCorrectionRequestResult,
@@ -127104,17 +127105,26 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getRemovePriceListCustomerMutationOptions(options), queryClient);
     }
 
-export const getPreviewPriceListCostPricesUrl = (id: string,) => {
+export const getPreviewPriceListCostPricesUrl = (id: string,
+    params?: PreviewPriceListCostPricesParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/v1/catalog/price-lists/${id}/cost-preview`
+  return stringifiedParams.length > 0 ? `/api/v1/catalog/price-lists/${id}/cost-preview?${stringifiedParams}` : `/api/v1/catalog/price-lists/${id}/cost-preview`
 }
 
-export const previewPriceListCostPrices = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<CostPricePreview> => {
+export const previewPriceListCostPrices = async (id: string,
+    params?: PreviewPriceListCostPricesParams, options?: Parameters<typeof apiFetch>[1]): Promise<CostPricePreview> => {
 
-  return apiFetch<CostPricePreview>(getPreviewPriceListCostPricesUrl(id),
+  return apiFetch<CostPricePreview>(getPreviewPriceListCostPricesUrl(id,params),
   {
     ...options,
     method: 'GET'
@@ -127127,23 +127137,25 @@ export const previewPriceListCostPrices = async (id: string, options?: Parameter
 
 
 
-export const getPreviewPriceListCostPricesQueryKey = (id: string,) => {
+export const getPreviewPriceListCostPricesQueryKey = (id: string,
+    params?: PreviewPriceListCostPricesParams,) => {
     return [
-    `/api/v1/catalog/price-lists/${id}/cost-preview`
+    `/api/v1/catalog/price-lists/${id}/cost-preview`, ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getPreviewPriceListCostPricesQueryOptions = <TData = Awaited<ReturnType<typeof previewPriceListCostPrices>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewPriceListCostPrices>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+export const getPreviewPriceListCostPricesQueryOptions = <TData = Awaited<ReturnType<typeof previewPriceListCostPrices>>, TError = unknown>(id: string,
+    params?: PreviewPriceListCostPricesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewPriceListCostPrices>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getPreviewPriceListCostPricesQueryKey(id);
+  const queryKey =  queryOptions?.queryKey ?? getPreviewPriceListCostPricesQueryKey(id,params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof previewPriceListCostPrices>>> = ({ signal }) => previewPriceListCostPrices(id, { signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof previewPriceListCostPrices>>> = ({ signal }) => previewPriceListCostPrices(id,params, { signal, ...requestOptions });
 
 
 
@@ -127157,7 +127169,8 @@ export type PreviewPriceListCostPricesQueryError = unknown
 
 
 export function usePreviewPriceListCostPrices<TData = Awaited<ReturnType<typeof previewPriceListCostPrices>>, TError = unknown>(
- id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewPriceListCostPrices>>, TError, TData>> & Pick<
+ id: string,
+    params: undefined |  PreviewPriceListCostPricesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewPriceListCostPrices>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof previewPriceListCostPrices>>,
           TError,
@@ -127167,7 +127180,8 @@ export function usePreviewPriceListCostPrices<TData = Awaited<ReturnType<typeof 
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 export function usePreviewPriceListCostPrices<TData = Awaited<ReturnType<typeof previewPriceListCostPrices>>, TError = unknown>(
- id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewPriceListCostPrices>>, TError, TData>> & Pick<
+ id: string,
+    params?: PreviewPriceListCostPricesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewPriceListCostPrices>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof previewPriceListCostPrices>>,
           TError,
@@ -127177,16 +127191,18 @@ export function usePreviewPriceListCostPrices<TData = Awaited<ReturnType<typeof 
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 export function usePreviewPriceListCostPrices<TData = Awaited<ReturnType<typeof previewPriceListCostPrices>>, TError = unknown>(
- id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewPriceListCostPrices>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ id: string,
+    params?: PreviewPriceListCostPricesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewPriceListCostPrices>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 
 export function usePreviewPriceListCostPrices<TData = Awaited<ReturnType<typeof previewPriceListCostPrices>>, TError = unknown>(
- id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewPriceListCostPrices>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ id: string,
+    params?: PreviewPriceListCostPricesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewPriceListCostPrices>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
-  const queryOptions = getPreviewPriceListCostPricesQueryOptions(id,options)
+  const queryOptions = getPreviewPriceListCostPricesQueryOptions(id,params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

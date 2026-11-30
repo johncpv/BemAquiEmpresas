@@ -13,4 +13,8 @@ export interface CostPricePreview {
   rounding: PriceRounding;
   rows: CostPriceRow[];
   changes: number;
+  version: number;
+  page: number;
+  pageSize: number;
+  total: number;
 }

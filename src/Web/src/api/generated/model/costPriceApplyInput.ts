@@ -8,4 +8,5 @@ import type { CostPriceApplyLine } from './costPriceApplyLine';
 
 export interface CostPriceApplyInput {
   lines: CostPriceApplyLine[];
+  version: number;
 }

@@ -1509,6 +1509,7 @@ export * from './posSyncPrinters';
 export * from './posSyncStore';
 export * from './preferencesDto';
 export * from './previewPayrollImportBody';
+export * from './previewPriceListCostPricesParams';
 export * from './previewProductImportBody';
 export * from './priceChangeView';
 export * from './priceChannel';

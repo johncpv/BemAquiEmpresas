@@ -50579,6 +50579,29 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
           }
         ],
         "responses": {
@@ -65284,7 +65307,8 @@
       },
       "CostPriceApplyInput": {
         "required": [
-          "lines"
+          "lines",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -65293,6 +65317,10 @@
             "items": {
               "$ref": "#/components/schemas/CostPriceApplyLine"
             }
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -65336,7 +65364,11 @@
           "marginPct",
           "rounding",
           "rows",
-          "changes"
+          "changes",
+          "version",
+          "page",
+          "pageSize",
+          "total"
         ],
         "type": "object",
         "properties": {
@@ -65358,6 +65390,22 @@
             }
           },
           "changes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
             "type": "integer",
             "format": "int32"
           }
