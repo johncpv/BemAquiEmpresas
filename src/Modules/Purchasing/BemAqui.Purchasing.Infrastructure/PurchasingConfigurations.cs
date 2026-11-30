@@ -1,3 +1,4 @@
+using BemAqui.BuildingBlocks.Terms;
 using BemAqui.Purchasing.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -80,6 +81,7 @@ internal sealed class PurchaseOrderConfiguration : IEntityTypeConfiguration<Purc
 {
     public void Configure(EntityTypeBuilder<PurchaseOrder> b)
     {
+        b.HasTermsColumns(); // COM-10b: termos e condições
         b.ToTable("purchase_orders", PurchasingSchema.Name);
         b.Property(e => e.Number).HasMaxLength(30);
         b.Property(e => e.Status).HasConversion<string>().HasMaxLength(20);

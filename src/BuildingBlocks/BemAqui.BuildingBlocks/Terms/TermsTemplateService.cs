@@ -52,7 +52,7 @@ public sealed class TermsTemplateService(BemAquiDbContext db, TenantContextHolde
     private IReadOnlySet<string> Profiles => tenant.Resolved?.Profiles ?? new HashSet<string>(StringComparer.Ordinal);
 
     public TermsCatalogView Catalog() => new(
-        TermsDocumentTypes.All.Select(t => new TermsDocumentTypeView(t.Code, t.Label, t.Section, t.Fields.Select(f => new TermsFieldView(f.Code, f.Label, f.Example)).ToList())).ToList(),
+        TermsDocumentTypes.All.Where(t => t.Module is null || tenant.Resolved?.IsHidden(t.Module) != true).Select(t => new TermsDocumentTypeView(t.Code, t.Label, t.Section, t.Fields.Select(f => new TermsFieldView(f.Code, f.Label, f.Example)).ToList())).ToList(),
         BusinessProfileCatalog.All.Where(p => Profiles.Contains(p.Code)).Select(p => new TermsProfileOption(p.Code, p.Name)).ToList());
 
     public async Task<IReadOnlyList<TermsTemplateSummary>> ListAsync(string? documentType, CancellationToken cancellationToken = default)

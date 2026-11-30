@@ -1,5 +1,6 @@
 using BemAqui.BuildingBlocks.Paging;
 using BemAqui.BuildingBlocks.Persistence.Auditing;
+using BemAqui.BuildingBlocks.Terms;
 using BemAqui.BuildingBlocks.Web;
 using BemAqui.Purchasing.Application;
 using BemAqui.Purchasing.Contracts;
@@ -31,6 +32,8 @@ internal static partial class PurchasingEndpoints
             .RequirePermission("purchasing.create").WithName("GetPurchaseOrderDefaults").Produces<PurchaseOrderDefaults>();
         orders.MapGet("/{id:guid}", async (Guid id, PurchaseOrderService service, CancellationToken ct) => (await service.DetailAsync(id, ct)).ToHttpResult())
             .RequirePermission("purchasing.view").WithName("GetPurchaseOrder").Produces<PurchaseOrderDetail>();
+        // COM-10b: condições gerais de compra (ver com purchasing.view; mudar com purchasing.edit, só no rascunho nunca aprovado).
+        orders.MapDocumentTerms<PurchaseOrderTermsHandler, PurchaseOrder>("PurchaseOrder", "purchasing.view", "purchasing.edit");
         orders.MapGet("/{id:guid}/history", async (Guid id, int? page, int? pageSize, AuditHistory history, CancellationToken ct) =>
                 (await history.GetWithChildrenAsync(nameof(PurchaseOrder), id.ToString(), OrderChildren, "orderId", Page(page, pageSize), ct)).ToHttpResult())
             .RequirePermission("purchasing.view").WithName("GetPurchaseOrderHistory").Produces<PagedList<RelatedAuditEntryDto>>();

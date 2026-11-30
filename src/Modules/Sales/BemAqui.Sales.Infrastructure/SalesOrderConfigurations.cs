@@ -1,3 +1,4 @@
+using BemAqui.BuildingBlocks.Terms;
 using BemAqui.Sales.Application;
 using BemAqui.Sales.Domain;
 using Microsoft.EntityFrameworkCore;
@@ -13,6 +14,7 @@ internal sealed class SalesOrderConfiguration : IEntityTypeConfiguration<SalesOr
 {
     public void Configure(EntityTypeBuilder<SalesOrder> b)
     {
+        b.HasTermsColumns(); // COM-10b: termos e condições
         b.ToTable("orders", SalesSchema.Name, t => t.HasCheckConstraint("ck_orders_totals", "subtotal >= 0 AND discount_total >= 0 AND order_discount >= 0 AND total >= 0"));
         b.Property(e => e.Id).ValueGeneratedNever();
         b.Property(e => e.Number).HasMaxLength(40);

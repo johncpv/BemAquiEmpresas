@@ -101,7 +101,7 @@ public sealed partial class PurchaseOrderDispatchService
         var model = PurchaseOrderPdfBuilder.Build(
             order, lines, found, codes, new PurchaseOrderPdfCompany(c.Name, c.LegalName, c.Document, c.Address, c.Contact, null),
             new PurchaseOrderPdfSupplier(party?.TradeName ?? party?.LegalName ?? "Fornecedor removido", party?.LegalName ?? "Fornecedor removido", party?.Document), term?.Name,
-            BusinessTime.Today(clock));
+            BusinessTime.Today(clock)) with { Terms = await orderTerms.BlocksAsync(order, ct) };
         return (frame, model);
     }
 

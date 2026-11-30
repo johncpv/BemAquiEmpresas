@@ -26,7 +26,7 @@ public sealed partial class PurchaseOrderDispatchService(
     IPurchasingDb db, PurchaseOrderService orders, IItems items, IItemSupplierCodes supplierCodes, IParties parties, IPaymentTerms terms, ICompanyIdentity company,
     PdfFrameFactory frames, IPdfRenderer renderer, AttachmentService attachments, IEmailSender email, EmailLogReader emailLogs, EmailDispatchLimiter limiter,
     ITenantParameters tenantParameters, IUserDirectory users, ICurrentUser currentUser, IPermissionChecker permissions, IAuditWriter audit, TimeProvider clock,
-    IPartyLogos partyLogos)
+    IPartyLogos partyLogos, PurchaseOrderTermsHandler orderTerms)
 {
     public const string NotApprovedCode = "purchase_order_not_approved";
     public const string NotDispatchableCode = "purchase_order_not_dispatchable";

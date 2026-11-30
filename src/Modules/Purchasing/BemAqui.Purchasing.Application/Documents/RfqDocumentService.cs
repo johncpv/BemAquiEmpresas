@@ -16,7 +16,8 @@ namespace BemAqui.Purchasing.Application.Documents;
 /// </summary>
 public sealed class RfqDocumentService(
     IPurchasingDb db, RfqService rfqs, IItems items, IItemSupplierCodes supplierCodes, IParties parties, IUserDirectory users, ICurrentUser currentUser,
-    PdfFrameFactory frames, IPdfRenderer renderer, IAuditWriter audit, TimeProvider clock, IPartyLogos partyLogos)
+    PdfFrameFactory frames, IPdfRenderer renderer, IAuditWriter audit, TimeProvider clock, IPartyLogos partyLogos,
+    RfqTermsHandler rfqTerms)
 {
     public const string AuditEntity = "Rfq";
 
@@ -66,7 +67,7 @@ public sealed class RfqDocumentService(
             rfq, lines, found, codes,
             new RfqRequestPdfSupplier(name, party?.LegalName ?? name, party?.Document,
                 contact is null ? null : string.Join(" · ", new[] { contact.Name, contact.Email, contact.Phone }.Where(x => !string.IsNullOrWhiteSpace(x)))),
-            frame.Company.Address, buyerName ?? "Compras", buyerEmail, BusinessTime.Today(clock));
+            frame.Company.Address, buyerName ?? "Compras", buyerEmail, BusinessTime.Today(clock)) with { Terms = await rfqTerms.BlocksAsync(rfq, cancellationToken) };
         var bytes = await renderer.RenderAsync(new RfqRequestPdfDocument(frame, model), cancellationToken);
         await audit.RecordExportAsync(AuditEntity, id.ToString(), "pdf", 1, cancellationToken);
         return (bytes, RfqPdf.RequestFileName(rfq.Number, name));
