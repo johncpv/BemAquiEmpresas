@@ -19,7 +19,8 @@ namespace BemAqui.Production.Application;
 /// </summary>
 public sealed partial class InstallationOrderService(
     IProductionDb db, IProjects projects, IPayables payables, IParties parties, IPaymentTerms terms, INumberSequence numbers, IPermissionChecker permissions,
-    ICurrentUser currentUser, IUserDirectory users, INotificationService notifications, IEventPublisher events, InstallationTemplateService template, TimeProvider clock)
+    ICurrentUser currentUser, IUserDirectory users, INotificationService notifications, IEventPublisher events, InstallationTemplateService template, TimeProvider clock,
+    InstallationTermsHandler installationTerms)
 {
     public const string DocType = "OS";
     public const string AttachmentOwner = "ProductionOrder";

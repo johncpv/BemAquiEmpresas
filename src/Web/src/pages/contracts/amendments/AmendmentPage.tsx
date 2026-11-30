@@ -14,6 +14,7 @@ import { COST_SECTIONS } from '../../quotes/quotes'
 import { AmendmentActions } from './AmendmentActions'
 import { AmendmentForm } from './AmendmentForm'
 import { AMENDMENT_STATUS } from './amendments'
+import { AmendmentTermsSection } from '@/components/terms/DocumentTermsTabs'
 
 /** Aditivo (COM-07): novo, rascunho editável, enviado para aprovação, aprovado ou reprovado (modo leitura). */
 export function AmendmentPage() {
@@ -42,6 +43,8 @@ export function AmendmentPage() {
           </>
         } />
       {a.status === 'Draft' && canEdit ? <AmendmentForm key={a.version} contractId={id} amendment={a} /> : <AmendmentReadOnly amendment={a} />}
+      {/* COM-10b: termos do aditivo (editáveis no rascunho; congelados na aprovação). O reajuste anual não leva termos. */}
+      {a.kind !== 'Adjustment' ? <div className="mt-6"><AmendmentTermsSection contractId={id} amendmentId={a.id} onSaved={() => void query.refetch()} /></div> : null}
     </>
   )
 }

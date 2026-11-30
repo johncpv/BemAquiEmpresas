@@ -24,6 +24,7 @@ import { RfqComparisonPdf, RfqRequestMenu } from './RfqPdf'
 import { RfqResponses } from './RfqResponses'
 import { RfqDocuments, RfqHistory } from './RfqTabs'
 import { RFQ_DICAS, RFQ_STATUS } from './rfqs'
+import { RfqTermsTab } from '@/components/terms/DocumentTermsTabs'
 
 const secondary = 'inline-flex min-h-11 items-center rounded-md border border-border px-3 text-sm font-semibold'
 
@@ -147,6 +148,8 @@ export function RfqPage() {
       <UrlTabs label="Seções da cotação" fallback="respostas" tabs={[
         { id: 'respostas', label: 'Respostas', content: <RfqResponses rfq={rfq} set={set} /> },
         { id: 'comparativo', label: 'Comparativo', content: <RfqComparison key={`${rfq.version}`} rfq={rfq} set={set} /> },
+        // COM-10b: condições da cotação (editáveis até a primeira resposta).
+        { id: 'termos', label: 'Termos', content: <RfqTermsTab rfqId={rfq.id} onSaved={refresh} /> },
         { id: 'documentos', label: 'Documentos', content: <RfqDocuments rfq={rfq} /> },
         { id: 'historico', label: 'Histórico de alterações', content: <RfqHistory rfqId={rfq.id} /> },
       ]} />

@@ -27,6 +27,7 @@ import { COST_DICAS, formatHours } from './maintenance-cost'
 import { useOrderActions } from './maintenance-hooks'
 import { CostTab, ProtectedCost, ScheduleDialog } from './MaintenanceCost'
 import { FormLayout } from '@/components/layout/form-layout'
+import { MaintenanceOrderTermsTab } from '@/components/terms/DocumentTermsTabs'
 
 const button = 'inline-flex min-h-11 items-center rounded-md border border-border px-3 py-2 text-sm font-semibold'
 
@@ -126,6 +127,8 @@ export function MaintenanceOrderPage() {
         { id: 'resumo', label: 'Resumo', content: <OrderSummary order={o} canFinance={canFinance} /> },
         { id: 'checklist', label: `Checklist${o.checklist.length ? ` (${o.checklist.length - missing}/${o.checklist.length})` : ''}`, content: <ChecklistTab order={o} canEdit={canEdit} onMark={actions.mark} /> },
         { id: 'custo', label: 'Custo', content: canEdit ? <CostTab order={o} canEdit={canEdit} /> : <ProtectedCost /> },
+        // COM-10b: termos do serviço (editáveis na OS aberta; congelados no início).
+        { id: 'termos', label: 'Termos', content: <MaintenanceOrderTermsTab orderId={o.id} onSaved={() => void query.refetch()} /> },
         { id: 'documentos', label: 'Documentos', content: <OrderFiles order={o} canEdit={canEdit} /> },
         { id: 'historico', label: 'Histórico', content: <RecordHistory entity="MaintenanceOrder" id={o.id} /> },
       ]} />

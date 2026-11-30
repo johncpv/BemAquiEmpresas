@@ -117,6 +117,7 @@ public sealed partial class MaintenanceService
             Number = await numbers.NextAsync(DocType, ct), AssetId = asset.Id, PlanId = plan?.Id, DueKey = dueKey, Type = type, Problem = problem, MachineStopped = machineStopped,
             ScheduledOn = scheduledOn, SupplierPartyId = supplier, CreatedBy = by, CreatedAt = clock.GetUtcNow(), ContractValue = planning?.ContractValue,
         };
+        await maintenanceTerms.PrefillAsync(order, ct); // COM-10b: nasce com o modelo padrão; sem padrão, sem termos
         db.MaintenanceOrders.Add(order);
         for (var i = 0; i < checklist.Count; i++)
         {
@@ -160,6 +161,7 @@ public sealed partial class MaintenanceService
         }
 
         order.Start(currentUser.UserId, clock.GetUtcNow());
+        await maintenanceTerms.FreezeAsync(order, cancellationToken); // COM-10b: termos congelados no início da OS
         asset!.Status = MaintenanceRules.AssetStatusAfter(asset.Status, true);
 
         // PAT-03b CA 8: em andamento, a parada segue até a conclusão (e começa no início real, se for antes do agendado).

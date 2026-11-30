@@ -15,7 +15,7 @@ namespace BemAqui.Assets.Application;
 /// </summary>
 public sealed class MaintenanceOrderDocumentService(
     MaintenanceService maintenance, MaintenanceCostService costs, AssetService assets, IPermissionChecker permissions, PdfFrameFactory frames, IPdfRenderer renderer,
-    IAuditWriter audit, TimeProvider clock)
+    IAuditWriter audit, TimeProvider clock, MaintenanceTermsHandler maintenanceTerms)
 {
     public const string AuditEntity = "MaintenanceOrder";
 
@@ -60,7 +60,7 @@ public sealed class MaintenanceOrderDocumentService(
             o.StartedAt is { } started ? Who(started, o.StartedByName) : null, o.DoneAt is { } done ? Who(done, o.DoneByName) : null, o.WorkDone,
             o.CancelledAt is { } cancelled ? PdfTheme.DateTime(cancelled) : null, o.CancelReason,
             o.Checklist.OrderBy(i => i.Sequence).Select(i => new MaintenancePdfCheck(i.Sequence, i.Text, i.Result, i.MarkedByName)).ToList(),
-            canEdit ? o.ContractValue : null, costLines, costTotal);
+            canEdit ? o.ContractValue : null, costLines, costTotal, await maintenanceTerms.BlocksForAsync(id, cancellationToken));
         var frame = await frames.CreateAsync(cancellationToken);
         var bytes = await renderer.RenderAsync(new MaintenanceOrderPdfDocument(frame, model, BusinessTime.Today(clock)), cancellationToken);
         await audit.RecordExportAsync(AuditEntity, id.ToString(), "pdf", 1, cancellationToken);

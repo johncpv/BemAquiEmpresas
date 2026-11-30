@@ -34,6 +34,7 @@ public static class ProductionInfrastructure
         // OS de instalação (COM-06).
         services.TryAddScoped<InstallationTemplateService>();
         services.TryAddScoped<InstallationOrderService>();
+        services.TryAddScoped<InstallationTermsHandler>(); // COM-10b
         services.TryAddScoped<IInstallationOrders, InstallationOrdersContract>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ITenantSeeder, InstallationTemplateSeeder>());
         services.AddAuditableEntity<ProductionOrder>("production");

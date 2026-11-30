@@ -1,4 +1,5 @@
 using BemAqui.BuildingBlocks.Paging;
+using BemAqui.BuildingBlocks.Terms;
 using BemAqui.BuildingBlocks.Web;
 using BemAqui.Production.Application;
 using Microsoft.AspNetCore.Builder;
@@ -21,6 +22,8 @@ internal static partial class ProductionEndpoints
             .RequirePermission("production.create").WithName("ListInstallers").Produces<IReadOnlyList<InstallerOption>>();
         installations.MapGet("/{id:guid}", async (Guid id, InstallationOrderService service, CancellationToken ct) => (await service.GetAsync(id, ct)).ToHttpResult())
             .RequirePermission("production.view").WithName("GetInstallation").Produces<InstallationDetail>();
+        // COM-10b: termos da OS de instalação (ver com production.view; mudar com production.edit, só na OS aberta).
+        installations.MapDocumentTerms<InstallationTermsHandler, BemAqui.Production.Domain.ProductionOrder>("Installation", "production.view", "production.edit");
         installations.MapPost(string.Empty, async (InstallationCreateInput input, InstallationOrderService service, CancellationToken ct) =>
                 (await service.CreateAsync(input, ct)).ToHttpResult(saved => Results.Created("/api/v1/production/installations/" + saved.Id, saved)))
             .RequirePermission("production.create").RequireIdempotencyKey().WithName("CreateInstallation").Produces<InstallationDetail>(StatusCodes.Status201Created);

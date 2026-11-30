@@ -82,17 +82,18 @@ public static class TermsDocumentTypes
         new("data_cotacao", "Data da cotação", "30/11/2026"),
     ];
 
+    // Sem o valor combinado: o PDF da OS de instalação não mostra o valor do instalador (EXP-04), e o termo sai nele.
     private static readonly TermsField[] InstallationFields =
     [
         new("instalador", "Instalador (razão social)", "Instaladora Exemplo Ltda."),
         new("cnpj", "CNPJ/CPF do instalador", "11.222.333/0001-44"),
         Company,
         new("os", "Número da OS", "OS-2026-0031"),
-        new("valor", "Valor combinado", "R$ 4.500,00"),
         new("inicio_previsto", "Início previsto", "05/01/2027"),
         new("fim_previsto", "Fim previsto", "20/01/2027"),
     ];
 
+    // Sem o valor combinado: na OS de manutenção o valor só aparece para quem vê custo, e o texto congelado é igual para todos.
     private static readonly TermsField[] MaintenanceFields =
     [
         new("prestador", "Prestador (razão social)", "Manutenção Exemplo Ltda."),
@@ -100,7 +101,6 @@ public static class TermsDocumentTypes
         Company,
         new("os", "Número da OS", "MAN-2026-0012"),
         new("bem", "Bem", "Prensa hidráulica 40 t"),
-        new("valor", "Valor combinado", "R$ 1.200,00"),
         new("data_agendada", "Data agendada", "10/12/2026"),
     ];
 

@@ -74,6 +74,12 @@ public sealed class AmendmentPdfDocument : PdfDocumentFrame
             });
         }
 
+        // COM-10b: termos do aditivo antes da aprovação; sem termos, nada muda.
+        if (m.Terms is { Count: > 0 } terms)
+        {
+            col.Item().PaddingTop(4).Element(c => BemAqui.BuildingBlocks.Terms.TermsPdf.Compose(c, "Termos do aditivo", terms));
+        }
+
         col.Item().Element(c => Section(c, "Aprovação"));
         col.Item().Text(m.ApprovedAt is { } at
             ? $"Aprovado por {m.ApprovedBy ?? "—"} em {PdfTheme.DateTime(at)}{(m.SelfApproved ? " (pelo próprio autor)" : string.Empty)}."

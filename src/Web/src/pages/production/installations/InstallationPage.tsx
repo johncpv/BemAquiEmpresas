@@ -18,6 +18,7 @@ import { InstallationActions } from './InstallationActions'
 import { InstallationDocuments } from './InstallationDocuments'
 import { currentStep, INSTALLATION_DICAS, INSTALLATION_STATUS } from './installations'
 import { InstallationChecklist, InstallationSteps } from './InstallationWork'
+import { InstallationTermsTab } from '@/components/terms/DocumentTermsTabs'
 
 /** OS de instalação (COM-06): cabeçalho com a etapa e as ações; abas Etapas, Checklist, Documentos e Histórico. */
 export function InstallationPage() {
@@ -73,6 +74,8 @@ export function InstallationPage() {
       <UrlTabs label="Seções da OS" fallback="etapas" tabs={[
         { id: 'etapas', label: 'Etapas', content: <InstallationSteps order={o} onChange={refresh} /> },
         { id: 'checklist', label: 'Checklist de entrega técnica', content: <InstallationChecklist order={o} onChange={refresh} /> },
+        // COM-10b: termos da instalação (editáveis na OS aberta; congelados no início).
+        { id: 'termos', label: 'Termos', content: <InstallationTermsTab orderId={id} onSaved={refresh} /> },
         { id: 'documentos', label: 'Documentos', content: <InstallationDocuments orderId={id} number={o.number} status={o.status} /> },
         { id: 'historico', label: 'Histórico de alterações', content: <RecordHistory entity="ProductionOrder" id={id} /> },
       ]} />

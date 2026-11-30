@@ -31,7 +31,8 @@ public sealed record ContractPdfAmendment(int Number, DateOnly? ApprovedOn, stri
 public sealed record AmendmentPdfModel(
     string ContractNumber, int Number, AmendmentStatus Status, string StatusLabel, string PartyLegalName, string? PartyDocument, string? ProjectNumber, string Description,
     decimal ValueBefore, decimal ValueAfter, DateOnly? PromisedBefore, DateOnly? PromisedAfter, int DaysDelta, IReadOnlyList<ContractPdfMilestone> Milestones,
-    IReadOnlyList<AmendmentPdfReduction> Reductions, string? CreatedBy, string? ApprovedBy, DateTimeOffset? ApprovedAt, bool SelfApproved, string? RejectionComment, DateOnly IssueDate);
+    IReadOnlyList<AmendmentPdfReduction> Reductions, string? CreatedBy, string? ApprovedBy, DateTimeOffset? ApprovedAt, bool SelfApproved, string? RejectionComment, DateOnly IssueDate,
+    IReadOnlyList<BemAqui.BuildingBlocks.Terms.TermsBlock>? Terms = null);
 
 public sealed record AmendmentPdfReduction(string Number, decimal? CurrentAmount, decimal NewAmount);
 

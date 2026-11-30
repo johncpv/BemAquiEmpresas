@@ -16,6 +16,11 @@ Mudar valor e prazo do contrato com aprovação, sem mexer no contrato original.
 - A prévia **Antes e depois** mostra o contratado e a data prometida antes e depois do aditivo. Em tela larga ela fica no painel à direita do formulário; em tela menor, logo depois dele.
 - **Salvar aditivo**, depois **Enviar para aprovação**. Quem aprova vê o impacto e clica em **Aprovar aditivo** ou **Reprovar aditivo** (com o motivo).
 
+## Termos do aditivo
+- A seção **Termos do aditivo**, no fim da tela, define o texto que sai no PDF do aditivo, antes da aprovação. O aditivo novo já nasce com o modelo padrão de Configurações → Termos e condições; sem padrão, sem texto.
+- Escolha o modelo (**Trocar modelo** pede confirmação), ajuste o texto e clique em **Salvar texto**. A prévia usa os dados reais: cliente, contrato, número do aditivo e as variações de valor e prazo.
+- Só dá para mudar no rascunho. Na aprovação, o texto é montado e **congelado**.
+
 ## Imprimir e exportar
 - **Baixar PDF** e **Imprimir**, no cabeçalho do aditivo, geram o aditivo para assinar: contrato de origem, cliente, motivo, o **antes e depois** do valor e da data prometida, os recebíveis a acrescentar (marcos), os títulos futuros ajustados, a aprovação (quem e quando) e as assinaturas **Contratante** e **Contratada**.
 - Rascunho e aguardando aprovação saem com a marca **Rascunho**; reprovado, com **Cancelado** e o motivo; aprovado, sem marca.
@@ -26,3 +31,5 @@ Mudar valor e prazo do contrato com aprovação, sem mexer no contrato original.
 **O que muda no orçado do projeto?** A variação é distribuída pelas naturezas na proporção do orçado atual.
 
 **Posso mudar um aditivo aprovado?** Não. Registre outro aditivo.
+
+**Os termos do aditivo mudam se eu trocar o modelo depois?** Não. O texto fica congelado na aprovação.

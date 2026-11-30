@@ -18,7 +18,7 @@ namespace BemAqui.Production.Application;
 /// </summary>
 public sealed class InstallationDocumentService(
     InstallationOrderService orders, IProductionDb db, IProjects projects, IParties parties, IItems items, PdfFrameFactory frames, IPdfRenderer renderer, IAuditWriter audit,
-    TimeProvider clock)
+    TimeProvider clock, InstallationTermsHandler installationTerms)
 {
     public const string AuditEntity = "ProductionOrder";
     public const string TermAuditEntity = "InstallationAcceptanceTerm";
@@ -46,6 +46,9 @@ public sealed class InstallationDocumentService(
             o.StartedOn, o.AcceptedOn, o.AcceptedByName, o.CancelReason, InstallationPdf.Letters(o.Steps.Select(s => s.Name)), InstallationPdf.CurrentIndex(done),
             o.Steps.Select(s => new InstallationPdfStep(s.Sequence, s.Name, s.CompletedAt is null ? "Pendente" : "Concluída", s.CompletedAt is { } at ? Day(at) : null)).ToList(),
             o.Checklist.Select(c => new InstallationPdfCheck(c.Text, InstallationPdf.ResultLabel(c.Result))).ToList(), BusinessTime.Today(clock));
+        // COM-10b: termos da instalação (os congelados no início); sem termos, o PDF não muda.
+        model = model with { Terms = await installationTerms.BlocksForAsync(id, cancellationToken) };
+
         var frame = await frames.CreateAsync(cancellationToken);
         var bytes = await renderer.RenderAsync(new InstallationOrderPdfDocument(frame, model), cancellationToken);
         await audit.RecordExportAsync(AuditEntity, id.ToString(), "pdf", 1, cancellationToken);

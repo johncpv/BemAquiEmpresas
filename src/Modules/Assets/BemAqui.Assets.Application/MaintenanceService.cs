@@ -38,7 +38,8 @@ public sealed partial class MaintenanceService(
     IBusinessCalendar calendar,
     IPermissionChecker permissions,
     INotificationService notifications,
-    TenantContextHolder tenantHolder)
+    TenantContextHolder tenantHolder,
+    MaintenanceTermsHandler maintenanceTerms)
 {
     public const string DocType = "MAN";
     public const string DueIndex = "ux_maintenance_orders_plan_due_key";

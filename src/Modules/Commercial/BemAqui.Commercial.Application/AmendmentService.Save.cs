@@ -29,6 +29,7 @@ public sealed partial class AmendmentService
             return validated.Error!;
         }
 
+        await amendmentTerms.PrefillAsync(amendment, cancellationToken); // COM-10b: nasce com o modelo padrão; sem padrão, sem termos
         db.ContractAmendments.Add(amendment);
         Apply(amendment, input, validated.Value);
         await db.SaveChangesAsync(cancellationToken);

@@ -14,7 +14,7 @@ namespace BemAqui.Commercial.Application.Documents;
 /// </summary>
 public sealed class ContractDocumentService(
     ContractService contracts, AmendmentService amendments, ProjectService projects, IParties parties, PdfFrameFactory frames, IPdfRenderer renderer, IAuditWriter audit,
-    TimeProvider clock, ICommercialDb db, IPartyLogos partyLogos)
+    TimeProvider clock, ICommercialDb db, IPartyLogos partyLogos, AmendmentTermsHandler amendmentTerms)
 {
     public const string ContractEntity = "Contract";
     public const string AmendmentEntity = "ContractAmendment";
@@ -63,6 +63,9 @@ public sealed class ContractDocumentService(
         var contract = (await contracts.GetAsync(contractId, cancellationToken)).Value;
         var party = await parties.FindAsync(contract.PartyId, cancellationToken);
         var model = ContractPdf.Build(amendment, party?.LegalName ?? contract.PartyName, contract.PartyDocument, contract.ProjectNumber, BusinessTime.Today(clock), contract.ExecutionKind);
+        // COM-10b: termos do aditivo (os congelados na aprovação); sem termos, o PDF não muda.
+        model = model with { Terms = await amendmentTerms.BlocksForAsync(new AmendmentKey(contractId, id), cancellationToken) };
+
         // CAD-07 CA 7: aditivo aprovado com o logo congelado; em rascunho ou enviado, o atual.
         var frozenLogo = await db.ContractAmendments.AsNoTracking().Where(a => a.Id == id).Select(a => new { a.ApprovedAt, a.PartyLogoId }).FirstAsync(cancellationToken);
         var frame = await frames.CreateAsync(cancellationToken) with

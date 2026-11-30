@@ -85,6 +85,7 @@ public sealed partial class InstallationOrderService
 
         order.Status = ProductionOrderStatus.InProgress;
         order.StartedOn = input.Date;
+        await installationTerms.FreezeAsync(order, cancellationToken); // COM-10b: termos congelados no início da OS
         events.Publish(new InstallationStarted(order.Id, order.ProjectId, input.Date));
         await db.SaveChangesAsync(cancellationToken);
         return await GetAsync(id, cancellationToken);

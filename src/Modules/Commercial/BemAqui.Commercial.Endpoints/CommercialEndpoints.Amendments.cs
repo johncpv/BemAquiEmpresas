@@ -1,3 +1,4 @@
+using BemAqui.BuildingBlocks.Terms;
 using BemAqui.BuildingBlocks.Web;
 using BemAqui.Commercial.Application;
 using Microsoft.AspNetCore.Builder;
@@ -29,5 +30,16 @@ internal static partial class CommercialEndpoints
             .RequirePermission("projects.approve").WithName("ApproveAmendment").Produces<AmendmentDetail>();
         amendments.MapPost("/{id:guid}/reject", async (Guid contractId, Guid id, AmendmentCommentInput input, AmendmentService service, CancellationToken ct) => (await service.RejectAsync(contractId, id, input, ct)).ToHttpResult())
             .RequirePermission("projects.approve").WithName("RejectAmendment").Produces<AmendmentDetail>();
+
+        // COM-10b: termos do aditivo (ver e prévia com projects.view; mudar com projects.edit, só no rascunho). O aditivo é sempre o do contrato da URL.
+        amendments.MapGet("/{id:guid}/terms", async (Guid contractId, Guid id, AmendmentTermsHandler handler, CancellationToken ct) =>
+                (await handler.GetAsync(new AmendmentKey(contractId, id), ct)).ToHttpResult())
+            .RequirePermission("projects.view").WithName("GetAmendmentTerms").Produces<DocumentTermsView>();
+        amendments.MapPut("/{id:guid}/terms", async (Guid contractId, Guid id, DocumentTermsInput input, AmendmentTermsHandler handler, CancellationToken ct) =>
+                (await handler.UpdateAsync(new AmendmentKey(contractId, id), input, ct)).ToHttpResult())
+            .RequirePermission("projects.edit").WithName("UpdateAmendmentTerms").Produces<DocumentTermsView>();
+        amendments.MapPost("/{id:guid}/terms/preview", async (Guid contractId, Guid id, DocumentTermsPreviewInput input, AmendmentTermsHandler handler, CancellationToken ct) =>
+                (await handler.PreviewAsync(new AmendmentKey(contractId, id), input, ct)).ToHttpResult())
+            .RequirePermission("projects.view").WithName("PreviewAmendmentTerms").Produces<TermsPreview>();
     }
 }

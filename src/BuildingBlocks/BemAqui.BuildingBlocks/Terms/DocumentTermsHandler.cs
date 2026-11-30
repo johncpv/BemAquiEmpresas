@@ -127,6 +127,10 @@ public abstract class DocumentTermsHandler<TDoc, TKey>(TermsTemplateService temp
         return TermsMarkup.Render(doc.TermsText, Type.FieldCodes, await AllValuesAsync(doc, cancellationToken)).Blocks is { Count: > 0 } blocks ? blocks : null;
     }
 
+    /// <summary>Blocos para o PDF pela chave (o documento lido sem rastreio); nulo sem termos ou sem documento.</summary>
+    public async Task<IReadOnlyList<TermsBlock>?> BlocksForAsync(TKey key, CancellationToken cancellationToken = default) =>
+        await LoadAsync(key, false, cancellationToken) is { } doc ? await BlocksAsync(doc, cancellationToken) : null;
+
     /// <summary>Título da seção do PDF e da aba.</summary>
     public string Section => Type.Section;
 
