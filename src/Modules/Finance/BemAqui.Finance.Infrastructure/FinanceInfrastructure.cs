@@ -196,6 +196,7 @@ public static class FinanceInfrastructure
         services.TryAddScoped<SubscriptionChargesService>();
         services.TryAddScoped<ISubscriptionCharges>(sp => sp.GetRequiredService<SubscriptionChargesService>());
         services.TryAddScoped<IOverdueReader>(sp => sp.GetRequiredService<SubscriptionChargesService>());
+        services.TryAddScoped<ISubscriptionTitles>(sp => sp.GetRequiredService<SubscriptionChargesService>());
         services.TryAddScoped<ISubscriptionMigrationLedger, SubscriptionMigrationLedger>();
         services.TryAddScoped<ISubscriptionBillingJobs, HangfireSubscriptionBillingJobs>();
         services.AddAuditableEntity<SubscriptionInvoice>("finance");

@@ -65,3 +65,17 @@ public interface IOverdueReader
     /// <summary>As assinaturas com título de mensalidade em aberto vencido antes de <paramref name="dueBefore"/>.</summary>
     Task<IReadOnlyList<SubscriptionOverdue>> OverdueAsync(IReadOnlyCollection<Guid> subscriptionIds, DateOnly dueBefore, CancellationToken cancellationToken = default);
 }
+
+/// <summary>
+/// Título da assinatura para o resultado do contrato (EXE-07): id do título, assinatura, competência, tipo da cobrança (nome de <c>SubscriptionInvoiceKind</c>),
+/// situação, vencimento, valor e pago. Sem cliente nem dado pessoal.
+/// </summary>
+public sealed record SubscriptionTitle(
+    Guid ReceivableId, Guid SubscriptionId, DateOnly Competence, string Kind, ReceivableStatus Status, DateOnly? DueDate, decimal Amount, decimal PaidAmount);
+
+/// <summary>Títulos das assinaturas (EXE-07), pelo contrato público: o Commercial nunca lê <c>finance.*</c>. Uma consulta para todas as assinaturas pedidas.</summary>
+public interface ISubscriptionTitles
+{
+    /// <summary>Todas as cobranças com título das assinaturas (mensal, proporcional, migrada, multa e diferença), inclusive as canceladas; quem chama decide.</summary>
+    Task<IReadOnlyList<SubscriptionTitle>> TitlesAsync(IReadOnlyCollection<Guid> subscriptionIds, CancellationToken cancellationToken = default);
+}

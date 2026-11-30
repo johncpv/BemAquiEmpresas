@@ -54,8 +54,8 @@ internal static class OwnerEndpoints
         var cost = dashboard.MapGroup("/project-results").RequireModule("projects").RequirePermission(DashboardCards.CostPermission);
         var results = cost.MapGroup(string.Empty).RequireModule("finance").RequirePermission("finance.view");
         results.MapGet(string.Empty, async (
-                    string? situation, Guid? partyId, string? from, string? to, string? sort, int? page, int? pageSize, ProjectResultsService service, CancellationToken ct) =>
-                (await service.ListAsync(situation, partyId, from, to, sort, new PageRequest(page ?? 1, pageSize ?? PageRequest.DefaultPageSize).Normalize(), ct)).ToHttpResult())
+                    string? situation, Guid? partyId, string? from, string? to, string? sort, int? page, int? pageSize, string? kind, ProjectResultsService service, CancellationToken ct) =>
+                (await service.ListAsync(situation, partyId, from, to, sort, new PageRequest(page ?? 1, pageSize ?? PageRequest.DefaultPageSize).Normalize(), kind, ct)).ToHttpResult())
             .WithName("ListDashboardProjectResults").Produces<ProjectResultsPage>().ProducesValidationProblem();
         results.MapGet("/{projectId:guid}", async (Guid projectId, string? from, string? to, ProjectResultsService service, CancellationToken ct) =>
                 (await service.DetailAsync(projectId, from, to, ct)).ToHttpResult())

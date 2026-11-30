@@ -73,6 +73,13 @@ public partial class OwnerPanelTests
         (totals.GetProperty("revenue").GetDecimal(), totals.GetProperty("directCosts").GetDecimal(), totals.GetProperty("result").GetDecimal())
             .Should().Be((115_500.50m, 69_931.05m, 45_569.45m));
 
+        // EXE-07 CA 9 e 12: filtro por tipo; os dois são de fabricação (sem o filtro, a mesma lista de antes).
+        var fabrication = await OkAsync(owner, $"{Base}/project-results?partyId={party}&{period}&kind=fabricacao");
+        fabrication.GetProperty("total").GetInt32().Should().Be(2);
+        fabrication.GetProperty("totals").GetProperty("result").GetDecimal().Should().Be(45_569.45m);
+        (await OkAsync(owner, $"{Base}/project-results?partyId={party}&{period}&kind=servico")).GetProperty("total").GetInt32().Should().Be(0);
+        (await StatusAsync(owner, $"{Base}/project-results?kind=outro")).Status.Should().Be(HttpStatusCode.UnprocessableEntity);
+
         // CA 9: a receita somada dos projetos = a parte com projeto da Receita bruta do DRE nos mesmos meses (o que estes títulos somaram ao DRE).
         var dreAfter = await DreGrossAsync(m1, m3);
         dreAfter.Zip(dreBefore, (a, b) => a - b).Should().Equal(30_000m, 40_000m, 45_500.50m);

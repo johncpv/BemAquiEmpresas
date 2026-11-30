@@ -53,6 +53,7 @@ public static class CommercialInfrastructure
         services.TryAddScoped<ICommercialParameters>(sp => sp.GetRequiredService<CommercialParametersService>());
         services.TryAddScoped<QuoteApprovalService>();
         services.TryAddScoped<ContractService>();
+        services.TryAddScoped<ContractResultService>();
         services.TryAddScoped<ProjectService>();
         // COM-09: edição direta do custo orçado, com motivo e trilha.
         services.TryAddScoped<ProjectBudgetService>();

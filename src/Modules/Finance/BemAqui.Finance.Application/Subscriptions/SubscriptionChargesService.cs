@@ -15,7 +15,7 @@ namespace BemAqui.Finance.Application;
 /// </summary>
 public sealed class SubscriptionChargesService(
     IFinanceDb db, SubscriptionSettingsService settings, BillingSlipReactions slips, INumberSequence numbers, IEventPublisher events, ICurrentUser currentUser,
-    TimeProvider clock) : ISubscriptionCharges, IOverdueReader
+    TimeProvider clock) : ISubscriptionCharges, IOverdueReader, ISubscriptionTitles
 {
     public const string HasSettlementMessage = "Tem baixa: não é cancelado. Fale com o financeiro.";
     public const string SlipPaidMessage = "O boleto foi pago: não é cancelado. Fale com o financeiro.";
@@ -143,6 +143,21 @@ public sealed class SubscriptionChargesService(
                 i => i.ReceivableId, r => r.Id, (i, r) => new { i.SubscriptionId, Due = r.DueDate!.Value, Balance = r.Amount - r.PaidAmount })
             .ToListAsync(cancellationToken);
         return rows.GroupBy(r => r.SubscriptionId).Select(g => new SubscriptionOverdue(g.Key, g.Min(r => r.Due), g.Count(), g.Sum(r => r.Balance))).ToList();
+    }
+
+    public async Task<IReadOnlyList<SubscriptionTitle>> TitlesAsync(IReadOnlyCollection<Guid> subscriptionIds, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(subscriptionIds);
+        if (subscriptionIds.Count == 0)
+        {
+            return [];
+        }
+
+        var ids = subscriptionIds.Distinct().ToArray();
+        var rows = await db.SubscriptionInvoices.AsNoTracking().Where(i => EF.Parameter(ids).Contains(i.SubscriptionId) && i.ReceivableId != null)
+            .Join(db.Receivables.AsNoTracking(), i => i.ReceivableId, r => r.Id, (i, r) => new { r.Id, i.SubscriptionId, i.Competence, i.Kind, r.Status, r.DueDate, r.Amount, r.PaidAmount })
+            .OrderBy(x => x.Competence).ToListAsync(cancellationToken);
+        return rows.Select(r => new SubscriptionTitle(r.Id, r.SubscriptionId, r.Competence, r.Kind.ToString(), r.Status, r.DueDate, r.Amount, r.PaidAmount)).ToList();
     }
 
     /// <summary>FIN-01: o título vira cancelado com motivo, quem e quando; o boleto aberto ganha o pedido de cancelamento (BNK-01b, job).</summary>

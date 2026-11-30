@@ -872,7 +872,7 @@ Ordem dentro do bloco: PRC-00 → REC-01a → REC-01b → REC-01c → REC-01d �
 - **EXE-06 [ ] Termo de aceite e recusa do cliente (M)** — depende de EXE-03c
   - termo de aceite em PDF gerado pelo sistema (etapas, checklist, entregáveis, observações), enviado por e-mail; "Registrar recusa" com motivo volta o projeto à etapa escolhida (padrão da reprovação de qualidade, PRD-05);
   - aceite por link com código por e-mail (reaproveita a POR-02) **só depois**, quando o Portal estiver no plano do tenant (decisão do PO de 27/11/2026).
-- **EXE-07 [ ] Resultado do contrato (M)** — depende de EXE-04a; a parte da assinatura, de REC-01a e REC-01f
+- **EXE-07 [x] Resultado do contrato (M)** — `Done` — [story](stories/EXE-07-resultado-do-contrato.md) — depende de EXE-04a; a parte da assinatura, de REC-01a e REC-01f
   - aba "Resultado" no contrato: receita contratada (marcos + mensalidades emitidas), faturada, recebida, custo (projeto + custos lançados no contrato), margem prevista × atual e MRR do contrato; filtro por tipo (Fabricação/Serviço) no Resultado por projeto do Painel do proprietário.
 - **EXE-08 [ ] Projeto de serviço na fábrica (P)** — opcional; depende de EXE-03b e de um caso real da Konebras (decisão do PO de 27/11/2026: não usa agora)
   - liberar o recurso `projects.service_execution` para `factory` (ex.: modernização ou conserto sob contrato), com teste de regressão da Konebras.
