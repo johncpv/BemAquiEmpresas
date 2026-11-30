@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import * as api from '@/api/generated/bemaqui'
 import type { PaymentTermDetail } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
@@ -18,6 +18,11 @@ vi.mock('@/api/generated/bemaqui', async (original) => ({
   createPaymentTerm: vi.fn(),
   previewPaymentTerm: vi.fn(),
 }))
+
+// O corpo é lazy e a primeira importação (com o cliente gerado) é lenta com a máquina carregada: carrega antes, fora do tempo de cada teste.
+beforeAll(async () => {
+  await import('./bodies/QuickPaymentTerm')
+}, 120_000)
 
 afterEach(() => {
   cleanup()

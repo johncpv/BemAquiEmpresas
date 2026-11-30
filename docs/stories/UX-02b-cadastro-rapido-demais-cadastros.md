@@ -5,7 +5,7 @@
 | ID | UX-02b (continuação da UX-02a, em `UX-02-cadastro-rapido.md`) |
 | Título | "+ Nova …" ao lado do campo também para os 7 cadastros que já têm painel próprio |
 | Tamanho | P |
-| Status | Ready |
+| Status | **Done (30/11/2026)** |
 | Requisitos | Backlog "Pós-go-live: melhorias" (UX-02, primeira leva) · UX-02a (componente, registro e padrão) · FND-09d CA 2, 7 e 21 · ADR 0003 |
 | Dependências | UX-02a (Done, em produção), CAD-02a, CAD-03, CAD-04a, CAD-05a, CAD-05b (Done) |
 | Decisão do PO | Painel lateral sobre a tela, componente único (a mesma da UX-02a) |
@@ -36,12 +36,12 @@ Como **quem lança um título, cadastra um item, um funcionário, um bem ou regi
 | Centro de trabalho | `production.create` | Painel do cargo ("Centro de trabalho padrão"); Novo bem e aba Dados do bem (Patrimônio, enquanto o lugar não está travado pela movimentação) |
 
 ## Tarefas
-- [ ] Os 7 painéis aceitam `onCreated?(criado)` e `defaultName?` (o padrão da UX-02a). Com `onCreated`, a criação chama só ele (o painel de origem fecha); sem ele, tudo igual (CA 8).
-- [ ] `saveOnEnter` (Enter salva) nos 7 painéis e no da categoria; "Voltar" pela guarda (`Dialog.Close`); foco no primeiro campo.
-- [ ] Registro: 7 entradas em `QUICK_KINDS` e os corpos em `pages/quick-create/bodies/`.
-- [ ] Ligar nas telas da tabela, com a checagem do CA 4.
-- [ ] Vitest: abrir, salvar e selecionar; tipo que não serve; Enter salva sem submeter o formulário de baixo; regressão do CA 8.
-- [ ] Ajuda das telas tocadas.
+- [x] Os 7 painéis aceitam `onCreated?(criado)` e `defaultName?` (o padrão da UX-02a). Com `onCreated`, a criação chama só ele (o painel de origem fecha); sem ele, tudo igual (CA 8).
+- [x] `saveOnEnter` (Enter salva) nos 7 painéis e no da categoria; "Voltar" pela guarda (`Dialog.Close`); foco no primeiro campo.
+- [x] Registro: 7 entradas em `QUICK_KINDS` e os corpos em `pages/quick-create/bodies/`.
+- [x] Ligar nas telas da tabela, com a checagem do CA 4.
+- [x] Vitest: abrir, salvar e selecionar; tipo que não serve; Enter salva sem submeter o formulário de baixo; regressão do CA 8.
+- [x] Ajuda das telas tocadas.
 
 ## Dev Notes
 - Segue o "Como ligar um cadastro novo" da UX-02a. Estes 7 já são `SidePanel` próprios: basta o `onCreated` e o nome sugerido.
@@ -85,3 +85,15 @@ Fonte: ajuda pública e uso conhecido dos produtos até 2026; não conferido num
 |---|---|---|---|
 | 30/11/2026 | 0.1 | Story escrita a partir da divisão da UX-02 (Draft) | Claude (dev) |
 | 30/11/2026 | 0.2 | Revisão de arquitetura, segurança (permissão do módulo dono, IDOR, validação igual), UX (estados, ajuda, celular, próximo passo) e benchmark; telas definidas; Ready | Claude (dev) |
+| 30/11/2026 | 1.0 | UX-02b implementada. Verificações: Vitest de quick-create, finance, hr, inventory, purchasing, assets, production e components/form (61 arquivos, 308 testes; o novo `quick-create-ux02b.test.tsx` com 5: unidade com Enter salvando sem submeter o formulário de baixo, conta já com o tipo Receita pelo mesmo painel do Plano de contas, nenhum dos 7 botões sem a ação de criar, e a regressão do CA 8 nas telas Locais e Cargos); `rtk proxy pnpm lint`, `tsc -b` e `pnpm build` limpos. Sem back, sem migration, sem permissão nova, sem mudança de contrato (OpenAPI não regenerado); sem E2E (por feature) | Claude (dev) |
+
+### Desvios e decisões (registrados na implementação, sem o PO)
+- **Story criada nesta entrega:** não havia `UX-02b-*.md`; a UX-02b estava descrita só na divisão da `UX-02-cadastro-rapido.md`. O arquivo foi criado com a revisão e as telas.
+- **Telas escolhidas (opção mais segura):** só formulários de cadastro ou de documento ainda não gravado; nenhum diálogo com efeito financeiro ou de estoque (baixa, pagamento, ajuste, devolução, boleto) e nada no PDV, como na UX-02a. Edição de título existente, despesa recorrente, regras de aprovação e conciliação ficam para quando houver pedido.
+- **`onCreated` em vez de mudar o `onSaved`:** as telas de cadastro ficam iguais. Na tela Cargos, o cargo novo continua aberto depois de salvar; no cadastro rápido ele fecha e fica escolhido (a faixa salarial fica para a tela de Cargos).
+- **Para todos os usuários dos 8 painéis (não só no cadastro rápido):** Enter num campo de texto salva, "Voltar" passa pela guarda de alteração e o foco vai para o primeiro campo. É a pendência registrada na UX-02a (painel da categoria) e o comportamento da FND-09d CA 21; quem não altera nada fecha direto, como antes (coberto no teste de regressão).
+- **Conta que não serve ao campo (CA 4):** fica cadastrada e não é escolhida; o aviso usa a faixa de erro (`notifyError`), que não some sozinha, porque não há tom de alerta nas mensagens (ADR 0021).
+- **Recebimento:** um botão "+ Novo local" por linha, com nome acessível "Novo local para {código do item}"; o local novo vai só para a linha que pediu.
+- **Novo funcionário sem nenhum cargo:** o aviso vazio também oferece "+ Novo cargo"; o criado volta escolhido pelo `?cargo=` (o mesmo caminho do atalho do painel do cargo).
+- **Centro de trabalho no Patrimônio:** exige `production.create` (permissão do módulo dono), mesmo aberto do Novo bem; some quando o lugar do bem está travado pela movimentação.
+- **Testes:** os corpos lazy são importados num `beforeAll` (também no teste da UX-02a): com a máquina carregada, a primeira importação do cliente gerado passava dos 5 s do teste.
