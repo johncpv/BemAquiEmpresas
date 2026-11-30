@@ -44,6 +44,9 @@ internal sealed class FakeSubscriptionReader(FakeSubscriptions store, TenantCont
 
     public Task<BillableSubscription?> FindActiveAsync(Guid id, CancellationToken cancellationToken = default) =>
         Task.FromResult(store.For(tenant.Tenant!.Id).FirstOrDefault(s => s.Id == id));
+
+    /// <summary>REC-01e: a releitura do job dentro da trava devolve a mesma assinatura falsa.</summary>
+    public Task<BillableSubscription?> FindBillableAsync(Guid id, CancellationToken cancellationToken = default) => FindActiveAsync(id, cancellationToken);
 }
 
 /// <summary>

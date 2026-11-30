@@ -18,6 +18,9 @@ public enum AmendmentKind
 {
     Change,
     Adjustment,
+
+    /// <summary>Troca de plano ou de valor da assinatura (REC-01e), nasce aprovado na aprovação da troca.</summary>
+    Subscription,
 }
 
 /// <summary>

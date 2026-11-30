@@ -28,6 +28,12 @@ internal sealed class RecurringJobsRegistrar(IRecurringJobManager recurring, ICo
         // REC-01b: assinaturas que começam numa data (05:50) e a cobrança mensal das assinaturas (06:00), um job por tenant.
         recurring.AddOrUpdate<BemAqui.Commercial.Application.SubscriptionStartRecurringJob>(BemAqui.Commercial.Application.SubscriptionStartRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
             BemAqui.Commercial.Application.SubscriptionStartRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
+        // REC-01e: ciclo de vida das assinaturas (05:30): encerramento por prazo, sugestão de suspensão por atraso e conclusão do contrato.
+        recurring.AddOrUpdate<BemAqui.Commercial.Application.SubscriptionLifecycleRecurringJob>(BemAqui.Commercial.Application.SubscriptionLifecycleRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
+            BemAqui.Commercial.Application.SubscriptionLifecycleRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
+        // REC-01f: fotografia diária da receita recorrente (06:30), um job por tenant, depois da cobrança.
+        recurring.AddOrUpdate<BemAqui.Commercial.Application.MrrSnapshotRecurringJob>(BemAqui.Commercial.Application.MrrSnapshotRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
+            BemAqui.Commercial.Application.MrrSnapshotRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
         // REC-01d: propostas de reajuste anual (05:40, todo dia) e variações dos índices do BCB (dia 12, 05:20), um job por tenant.
         recurring.AddOrUpdate<BemAqui.Commercial.Application.SubscriptionAdjustmentRecurringJob>(BemAqui.Commercial.Application.SubscriptionAdjustmentRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
             BemAqui.Commercial.Application.SubscriptionAdjustmentRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });

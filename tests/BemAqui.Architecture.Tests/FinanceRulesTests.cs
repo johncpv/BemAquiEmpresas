@@ -55,7 +55,8 @@ public class FinanceRulesTests
         foreach (var file in files)
         {
             var text = File.ReadAllText(file);
-            text.Should().NotContainAny(new[] { "PaymentOrderService", "PayAsync(", "new FinancialTransaction", "TransactionType.Payment", "BankTransfer" }, $"{Path.GetFileName(file)} não paga nem cria transação");
+            // FIN-10b A1: ler db.BankTransfers (autor da transferência, só leitura) é permitido; criar transferência, não.
+            text.Should().NotContainAny(new[] { "PaymentOrderService", "PayAsync(", "new FinancialTransaction", "TransactionType.Payment", "new BankTransfer", "BankTransfers.Add" }, $"{Path.GetFileName(file)} não paga nem cria transação");
         }
     }
 

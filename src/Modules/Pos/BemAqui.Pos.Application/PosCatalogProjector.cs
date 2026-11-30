@@ -10,7 +10,10 @@ namespace BemAqui.Pos.Application;
 /// <summary>Código de barras como desce para o caixa.</summary>
 public sealed record PosSyncBarcode(string Gtin, decimal PackQuantity);
 
-/// <summary>Conteúdo da linha de produto em <c>pos.catalog_items.payload</c> (OFF-01): já com o preço da tabela da loja, em centavos.</summary>
+/// <summary>
+/// Conteúdo da linha de produto em <c>pos.catalog_items.payload</c> (OFF-01): já com o preço da tabela da loja, em centavos. PRC-04: <c>MinimumCents</c> é o
+/// preço mínimo da Precificação por unidade (nulo = sem mínimo); nunca o custo.
+/// </summary>
 public sealed record PosItemPayload(
     Guid ProductId,
     Guid? ParentProductId,
@@ -21,7 +24,8 @@ public sealed record PosItemPayload(
     IReadOnlyList<PosSyncBarcode> Barcodes,
     long? PriceCents,
     Guid PriceListId,
-    long? PriceListVersion);
+    long? PriceListVersion,
+    long? MinimumCents = null);
 
 /// <summary>
 /// Conteúdo da linha de forma de pagamento em <c>pos.catalog_items.payload</c> (OFF-01). Sem taxa da adquirente (é custo). <c>CardBrands</c> e
@@ -63,7 +67,8 @@ public static class PosCardTerms
 /// leu até N não perde uma mudança N-1 que ainda estava em andamento.
 /// </para>
 /// </summary>
-public sealed class PosCatalogProjector(IPosDb db, IPosCatalogFeed feed, IPaymentMethods paymentMethods, TimeProvider clock)
+public sealed class PosCatalogProjector(
+    IPosDb db, IPosCatalogFeed feed, IPaymentMethods paymentMethods, TimeProvider clock, BemAqui.Pricing.Contracts.IMinimumPrices minimums)
     : IIntegrationEventConsumer<ProductChanged>, IIntegrationEventConsumer<PriceChanged>, IIntegrationEventConsumer<PriceListRepriced>,
       IIntegrationEventConsumer<PaymentMethodChanged>
 {
@@ -212,6 +217,8 @@ public sealed class PosCatalogProjector(IPosDb db, IPosCatalogFeed feed, IPaymen
         }
 
         var products = (await feed.FindAsync(productIds, stores.Select(s => s.PriceListId).Distinct().ToList(), cancellationToken)).ToDictionary(p => p.ProductId);
+        // PRC-04 CA 11: o mínimo por item (vazio sem política ou sem mínimo configurado: nada muda no feed).
+        var floors = await minimums.ForItemsAsync(products.Values.Where(p => p.SellableAtPos).Select(p => p.ItemId).Distinct().ToList(), cancellationToken);
         var upserts = new List<Row>();
         var removals = new List<(Guid StoreId, Guid EntityId)>();
         foreach (var (storeId, priceListId) in stores)
@@ -228,7 +235,8 @@ public sealed class PosCatalogProjector(IPosDb db, IPosCatalogFeed feed, IPaymen
                 var payload = new PosItemPayload(
                     product.ProductId, product.ParentProductId, product.Description, product.UnitCode, product.IsWeighable, product.Plu,
                     product.Barcodes.Select(b => new PosSyncBarcode(b.Gtin, b.PackQuantity)).ToList(),
-                    price is null ? null : ToCents(price.Price), priceListId, price?.PriceListVersion);
+                    price is null ? null : ToCents(price.Price), priceListId, price?.PriceListVersion,
+                    floors.TryGetValue(product.ItemId, out var floor) ? ToCents(floor) : null);
                 upserts.Add(new Row(storeId, CatalogItemKind.Product, id, JsonSerializer.Serialize(payload, Json), price?.PriceListVersion));
             }
         }

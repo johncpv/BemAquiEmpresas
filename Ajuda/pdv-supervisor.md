@@ -31,3 +31,5 @@ Algumas ações do caixa pedem a senha de um supervisor para ninguém fazer sozi
 **Sem internet.** A aprovação do supervisor precisa de rede nesta versão. Remova o último item lançado (sai sem supervisor) ou espere a conexão.
 
 **O supervisor não aparece na lista.** Ele precisa ter o PIN do caixa (Meu perfil → Segurança) e a permissão da ação no grupo dele.
+
+**Desconto ou troca de preço pediu supervisor por causa do preço mínimo.** Abaixo do preço mínimo do produto (já com o desconto), só o supervisor autoriza, por PIN, mesmo que você tenha a permissão de desconto ou de troca de preço. O mínimo desce para o caixa com o catálogo; o custo nunca desce.

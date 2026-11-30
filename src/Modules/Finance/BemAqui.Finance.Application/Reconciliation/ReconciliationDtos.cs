@@ -17,7 +17,8 @@ public sealed record ReconTransaction(
     Guid Id, DateOnly Date, decimal Amount, string Description, TransactionType Type, string? Origin, string? Link, bool PendingReview, bool Reconciled, uint Version);
 
 /// <summary>Uma linha por par (§4.4): o banco à esquerda, o sistema à direita, motivo e confiança no meio.</summary>
-public sealed record ReconPair(ReconLine Line, ReconTransaction Transaction, ReconciliationConfidence Confidence, string Reason);
+/// <remarks>FIN-10b: <see cref="SelfConfirm"/> diz que a linha é minha (importei o OFX) e o par pode ser confirmado por mim, com o selo.</remarks>
+public sealed record ReconPair(ReconLine Line, ReconTransaction Transaction, ReconciliationConfidence Confidence, string Reason, bool SelfConfirm = false);
 
 /// <summary>O que fazer com a linha sem par.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<LineActionKind>))]
@@ -50,7 +51,7 @@ public sealed record ReconUnpairedTransaction(ReconTransaction Transaction, int 
 /// <summary>Conciliação feita (para ver e desfazer): as linhas, as transações e quem fez.</summary>
 public sealed record ReconDone(
     Guid Id, ReconciliationKind Kind, ReconciliationConfidence? Confidence, string? Reason, IReadOnlyList<ReconLine> Lines, IReadOnlyList<ReconTransaction> Transactions,
-    string? CreatedByName, DateTimeOffset CreatedAt, bool InClosedPeriod, uint Version);
+    string? CreatedByName, DateTimeOffset CreatedAt, bool InClosedPeriod, uint Version, bool SelfConfirmed = false);
 
 /// <summary>Barra de totais: pendentes, conciliadas, ignoradas e o saldo do banco contra o do sistema no último dia com saldo do banco.</summary>
 public sealed record ReconTotals(int Pending, int Reconciled, int Ignored, DateOnly? BalanceDate, decimal? BankBalance, decimal? SystemBalance, decimal? Difference);
@@ -62,7 +63,7 @@ public sealed record ReconTotals(int Pending, int Reconciled, int Ignored, DateO
 public sealed record ReconciliationView(
     Guid AccountId, string AccountName, DateOnly From, DateOnly To, bool HasStatement, IReadOnlyList<ReconPair> Pairs, IReadOnlyList<ReconUnpairedLine> BankOnly,
     IReadOnlyList<ReconUnpairedTransaction> SystemOnly, IReadOnlyList<ReconDone> Done, ReconTotals Totals, DateOnly? ReconciledUntil, DateOnly? ClosedUntil,
-    decimal OfxBankEntryCap, bool CounterpartyMasked);
+    decimal OfxBankEntryCap, bool CounterpartyMasked, SelfApprovalMode SelfConfirmMode = SelfApprovalMode.Never, decimal SelfConfirmCap = 0);
 
 public sealed record VersionedRef(Guid Id, uint Version);
 
@@ -109,7 +110,7 @@ public sealed record ClosingPreview(
 /// <summary>Uma entrada do histórico da linha ou da transação (CA 15).</summary>
 public sealed record ReconHistoryEntry(
     Guid ReconciliationId, ReconciliationKind Kind, ReconciliationConfidence? Confidence, string? Reason, string? ClosedPeriodReason, string? CreatedByName, DateTimeOffset CreatedAt,
-    string? UndoneByName, DateTimeOffset? UndoneAt, string? UndoReason, IReadOnlyList<ReconLine> Lines, IReadOnlyList<ReconTransaction> Transactions);
+    string? UndoneByName, DateTimeOffset? UndoneAt, string? UndoReason, IReadOnlyList<ReconLine> Lines, IReadOnlyList<ReconTransaction> Transactions, bool SelfConfirmed = false);
 
 /// <summary>Histórico: quem importou a linha (quando é de linha) e as conciliações, a mais recente primeiro.</summary>
 public sealed record ReconHistory(string? ImportedByName, DateTimeOffset? ImportedAt, StatementSource? Source, IReadOnlyList<ReconHistoryEntry> Entries);

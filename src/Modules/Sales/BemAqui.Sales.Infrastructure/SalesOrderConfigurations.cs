@@ -53,6 +53,8 @@ internal sealed class SalesOrderLineConfiguration : IEntityTypeConfiguration<Sal
         b.Property(e => e.UnitCode).HasMaxLength(10);
         b.Property(e => e.Quantity).HasPrecision(18, 4);
         b.Property(e => e.UnitPrice).HasPrecision(18, 2);
+        b.Property(e => e.MinimumPrice).HasPrecision(18, 2);
+        b.Property(e => e.ApprovedNetPrice).HasPrecision(18, 6);
         b.Property(e => e.Discount).HasPrecision(18, 2);
         b.Property(e => e.Total).HasPrecision(18, 2);
         b.Ignore(e => e.Gross);

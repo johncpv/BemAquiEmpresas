@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import {
-  useGetDashboardActiveProjects, useGetDashboardBacklog, useGetDashboardDeliveries, useGetDashboardMargin, useGetDashboardProduction, useListDashboardActiveProjectMargins,
+  useGetDashboardActiveProjects, useGetDashboardBacklog, useGetDashboardDeliveries, useGetDashboardMargin, useGetDashboardMrr, useGetDashboardProduction, useListDashboardActiveProjectMargins,
   useListDashboardActiveProjectsReceived,
 } from '@/api/generated/bemaqui'
 import type { ActiveProjectItem } from '@/api/generated/model'
@@ -244,6 +244,21 @@ export function DeliveriesPanel({ className }: { className?: string }) {
             </Link>
           ) : <p className="text-sm text-muted-foreground">Nenhuma entrega prevista depois da data prometida.</p>}
         </div>
+      )}
+    </PanelCard>
+  )
+}
+
+/** MRR das assinaturas (REC-01f): a fotografia diária da receita recorrente; o número leva ao painel "Receita recorrente". */
+export function MrrKpi({ className }: { className?: string }) {
+  const query = useGetDashboardMrr()
+  const go = useGo()
+  return (
+    <PanelCard code="mrr" title="Receita recorrente (MRR)" howWeCalculate={HOW.mrr} origin="/app/assinaturas" query={query} className={className}>
+      {(card) => (
+        <Kpi label={`MRR de ${formatDate(card.competence).slice(3)}`} value={<Money value={card.mrr} cents={false} />} onClick={() => go('/app/assinaturas')}
+          actionLabel="Abrir a receita recorrente"
+          context={<>ARR {formatMoney(card.arr, false)} · {card.activeCount} assinaturas · {formatMoney(card.churnMrr, false)} perdidos no mês</>} />
       )}
     </PanelCard>
   )

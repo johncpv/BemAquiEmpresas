@@ -31,6 +31,13 @@ internal static partial class CommercialEndpoints
             .RequirePermission("quotes.edit").WithName("UpdateQuote").Produces<QuoteDetail>();
         quotes.MapPost("/{id:guid}/send", async (Guid id, VersionInput input, QuoteService service, CancellationToken ct) => (await service.SendAsync(id, input, ct)).ToHttpResult())
             .RequirePermission("quotes.edit").WithName("MarkQuoteSent").Produces<QuoteDetail>();
+        // PRC-04 CA 7 e 8: pedir aprovação do preço abaixo do mínimo (quem edita) e aprovar (quotes.approve; quem pediu não aprova, no serviço).
+        quotes.MapPost("/{id:guid}/price-floor/request", async (Guid id, VersionInput input, QuoteService service, CancellationToken ct) =>
+                (await service.RequestPriceFloorApprovalAsync(id, input, ct)).ToHttpResult())
+            .RequirePermission("quotes.edit").WithName("RequestQuotePriceFloorApproval").Produces<QuoteDetail>();
+        quotes.MapPost("/{id:guid}/price-floor/approve", async (Guid id, VersionInput input, QuoteService service, CancellationToken ct) =>
+                (await service.ApprovePriceFloorAsync(id, input, ct)).ToHttpResult())
+            .RequirePermission("quotes.approve").WithName("ApproveQuotePriceFloor").Produces<QuoteDetail>();
         quotes.MapDelete("/{id:guid}", async (Guid id, uint version, QuoteService service, CancellationToken ct) => (await service.DeleteAsync(id, version, ct)).ToHttpResult())
             .RequirePermission("quotes.delete").WithName("DeleteQuote");
         // COM-10a: termos do orçamento e cláusulas do contrato (ver e prévia com quotes.view; trocar modelo e salvar com quotes.edit, só no rascunho).
@@ -50,6 +57,7 @@ internal static partial class CommercialEndpoints
         MapQuoteExports(quotes);
         MapContracts(api);
         MapSubscriptions(api);
+        MapRecurringRevenue(api);
         MapMyTime(api);
         MapStageTemplates(api);
         MapLookups(quotes.MapGroup("/lookups"));

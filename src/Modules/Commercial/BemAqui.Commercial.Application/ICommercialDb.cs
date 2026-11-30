@@ -74,6 +74,12 @@ public interface ICommercialDb
 
     DbSet<SubscriptionAdjustment> SubscriptionAdjustments { get; }
 
+    /// <summary>REC-01e: histórico da assinatura (troca de plano, suspensão, cancelamento, multa dispensada, encerramento).</summary>
+    DbSet<SubscriptionChange> SubscriptionChanges { get; }
+
+    /// <summary>REC-01f: projeção diária da receita recorrente (uma linha por dia).</summary>
+    DbSet<MrrSnapshot> MrrSnapshots { get; }
+
     /// <summary>Cronômetros abertos, um por funcionário (EXE-04b).</summary>
     DbSet<ProjectTimer> ProjectTimers { get; }
 

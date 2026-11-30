@@ -74,6 +74,15 @@ public sealed class ContractCompletionConsumer(ICommercialDb db, IReceivables re
         return TryCompleteAsync(integrationEvent.ProjectId, cancellationToken);
     }
 
+    /// <summary>REC-01e CA 11: a última assinatura do contrato acabou (job diário): tenta concluir pelo projeto do contrato.</summary>
+    public async Task TryCompleteContractAsync(Guid contractId, CancellationToken cancellationToken = default)
+    {
+        if (await db.Projects.Where(p => p.ContractId == contractId).Select(p => (Guid?)p.Id).FirstOrDefaultAsync(cancellationToken) is { } projectId)
+        {
+            await TryCompleteAsync(projectId, cancellationToken);
+        }
+    }
+
     private async Task TryCompleteAsync(Guid projectId, CancellationToken ct)
     {
         var project = await db.Projects.FirstOrDefaultAsync(p => p.Id == projectId, ct);
@@ -110,9 +119,11 @@ public sealed class ContractCompletionConsumer(ICommercialDb db, IReceivables re
             return;
         }
 
-        // REC-01a CA 10: contrato com projeto e assinatura só conclui quando as assinaturas também acabaram (encerradas ou canceladas).
-        var subscriptions = await db.ContractSubscriptions.Where(s => s.ContractId == contract.Id).Select(s => s.Status).ToListAsync(ct);
-        if (!SubscriptionCompletion.AllFinished(subscriptions))
+        // REC-01a CA 10: contrato com projeto e assinatura só conclui quando as assinaturas também acabaram (encerradas ou canceladas). REC-01e: a
+        // cancelada no aviso prévio ainda cobra até o fim; só conta como acabada depois dele.
+        var today = BemAqui.BuildingBlocks.Time.BusinessTime.Today(clock);
+        var subscriptions = await db.ContractSubscriptions.AsNoTracking().Where(s => s.ContractId == contract.Id).ToListAsync(ct);
+        if (!subscriptions.All(s => s.IsOver(today)))
         {
             return;
         }

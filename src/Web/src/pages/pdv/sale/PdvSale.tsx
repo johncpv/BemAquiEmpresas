@@ -461,7 +461,9 @@ function SaleScreen({ store, register, operator, online, settings, onSettings, s
   const saveDiscount = async (lineId: string | null, cents: number, reason: string): Promise<string | null> => {
     if (!sale) return null
     const needs = register.discountNeedsAuthorization(lineId, cents)
-    if (!needs || operator.canDiscount) {
+    // PRC-04: abaixo do preço mínimo, só o supervisor (outra pessoa) autoriza, mesmo com o operador tendo pos.discount.
+    const floor = register.discountBelowMinimum(lineId, cents)
+    if (!floor && (!needs || operator.canDiscount)) {
       const result = await guard(() => register.applyDiscount(lineId, cents, reason, needs ? true : null))
       if (result && !result.ok) return result.message
       closeSheet()
@@ -471,7 +473,7 @@ function SaleScreen({ store, register, operator, online, settings, onSettings, s
     const line = lineId ? lines.find((l) => l.lineId === lineId) ?? null : null
     const before = line ? lineGross(line) : saleSubtotal(sale)
     callSupervisor({
-      action: 'Discount', title: 'Desconto acima do limite da loja', summary: `${line ? line.name : 'Total da venda'}: de ${formatCents(before)} para ${formatCents(before - cents)}`,
+      action: 'Discount', title: floor ? 'Desconto abaixo do preço mínimo' : 'Desconto acima do limite da loja', summary: `${line ? line.name : 'Total da venda'}: de ${formatCents(before)} para ${formatCents(before - cents)}`,
       saleId: sale.id, lineId, beforeCents: before, afterCents: before - cents, reason,
     }, async (a) => {
       const result = await guard(() => register.applyDiscount(lineId, cents, reason, authOf(a)))
@@ -482,7 +484,7 @@ function SaleScreen({ store, register, operator, online, settings, onSettings, s
 
   const savePrice = async (line: SaleLine, unitCents: number, reason: string): Promise<string | null> => {
     if (!sale) return null
-    if (operator.canChangePrice) {
+    if (operator.canChangePrice && !register.priceBelowMinimum(line.lineId, unitCents)) {
       const result = await guard(() => register.overridePrice(line.lineId, unitCents, reason, true))
       if (result && !result.ok) return result.message
       closeSheet()
@@ -490,7 +492,7 @@ function SaleScreen({ store, register, operator, online, settings, onSettings, s
     }
 
     callSupervisor({
-      action: 'ChangePrice', title: 'Trocar preço', summary: `${line.name}: preço de ${formatCents(line.unitCents)} para ${formatCents(unitCents)}`,
+      action: 'ChangePrice', title: register.priceBelowMinimum(line.lineId, unitCents) ? 'Preço abaixo do mínimo' : 'Trocar preço', summary: `${line.name}: preço de ${formatCents(line.unitCents)} para ${formatCents(unitCents)}`,
       saleId: sale.id, lineId: line.lineId, beforeCents: line.unitCents, afterCents: unitCents, reason,
     }, async (a) => {
       const result = await guard(() => register.overridePrice(line.lineId, unitCents, reason, authOf(a)))

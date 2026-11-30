@@ -30,9 +30,10 @@ internal sealed class SubscriptionInvoiceConfiguration : IEntityTypeConfiguratio
         b.HasIndex(e => new { e.SubscriptionId, e.Competence }).IsUnique().HasFilter("kind IN ('Regular', 'Prorated')")
             .HasDatabaseName(SubscriptionInvoiceService.BilledCompetenceIndex);
         // REC-01c CA 4: no máximo uma cobrança que cubra a competência, qualquer que seja o tipo (inclusive a migrada); multa (Fee) fica fora e o vínculo
-        // desfeito também. O job grava com ON CONFLICT DO NOTHING sem alvo, então a competência migrada nunca ganha título do ERP.
+        // desfeito também. O job grava com ON CONFLICT DO NOTHING sem alvo, então a competência migrada nunca ganha título do ERP. REC-01e: a diferença da
+        // troca de plano (Difference) também fica fora: é avulsa, sobre a competência que já tem a mensalidade.
         b.HasIndex(e => new { e.SubscriptionId, e.Competence }, SubscriptionMigrationLedger.CoveredCompetenceIndex).IsUnique()
-            .HasFilter("kind <> 'Fee' AND status <> 'Unlinked'").HasDatabaseName(SubscriptionMigrationLedger.CoveredCompetenceIndex);
+            .HasFilter("kind NOT IN ('Fee', 'Difference') AND status <> 'Unlinked'").HasDatabaseName(SubscriptionMigrationLedger.CoveredCompetenceIndex);
         // REC-01c CA 7: um título cobre no máximo uma competência de uma assinatura (dois usuários migrando ao mesmo tempo: um para aqui).
         b.HasIndex(e => e.ReceivableId, SubscriptionMigrationLedger.MigratedReceivableIndex).IsUnique()
             .HasFilter("kind = 'Migrated' AND status = 'Migrated'").HasDatabaseName(SubscriptionMigrationLedger.MigratedReceivableIndex);

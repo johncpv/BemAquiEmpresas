@@ -18,10 +18,13 @@ export const MOBILE_ORDER: Record<string, string> = {
   production: 'order-9',
   backlog: 'order-10',
   deliveries: 'order-11',
+  // REC-01f: MRR das assinaturas, por último (só no tenant com assinatura).
+  mrr: 'order-12',
 }
 
 /** "Como calculamos" de cada card (CA 8): a regra em uma ou duas frases. */
 export const HOW = {
+  mrr: 'Soma das mensalidades do mês (por competência) das assinaturas com receita nele, da fotografia diária das 06:30. ARR = MRR × 12. Perdidos: o MRR das assinaturas que acabaram no mês.',
   balances: 'Saldo inicial de cada conta ativa mais tudo o que entrou e saiu até hoje, o mesmo número de Contas e extrato.',
   cash: 'Base: cada título no vencimento combinado. Ajustado: cada recebível deslocado pelo atraso médio do cliente nos últimos 12 meses; clientes com mais de 20% vencido há mais de 30 dias entram com o valor reduzido.',
   revenue: 'Receita bruta do mês e acumulada no ano, a mesma linha do DRE, contra a meta definida em Configurações → Parâmetros.',

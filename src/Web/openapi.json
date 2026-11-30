@@ -13635,6 +13635,88 @@
         }
       }
     },
+    "/api/v1/quotes/{id}/price-floor/request": {
+      "post": {
+        "tags": [
+          "Or\u00E7amentos"
+        ],
+        "operationId": "RequestQuotePriceFloorApproval",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/quotes/{id}/price-floor/approve": {
+      "post": {
+        "tags": [
+          "Or\u00E7amentos"
+        ],
+        "operationId": "ApproveQuotePriceFloor",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/quotes/{id}/terms": {
       "get": {
         "tags": [
@@ -18537,6 +18619,660 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AdjustmentActionResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contracts/{id}/subscriptions/{subscriptionId}/history": {
+      "get": {
+        "tags": [
+          "Assinaturas"
+        ],
+        "operationId": "ListSubscriptionHistory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "subscriptionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SubscriptionChangeView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contracts/{id}/subscriptions/{subscriptionId}/suspend": {
+      "post": {
+        "tags": [
+          "Assinaturas"
+        ],
+        "operationId": "SuspendSubscription",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "subscriptionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuspendSubscriptionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionActionResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contracts/{id}/subscriptions/{subscriptionId}/resume": {
+      "post": {
+        "tags": [
+          "Assinaturas"
+        ],
+        "operationId": "ResumeSubscription",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "subscriptionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResumeSubscriptionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionActionResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contracts/{id}/subscriptions/{subscriptionId}/overdue-rule": {
+      "put": {
+        "tags": [
+          "Assinaturas"
+        ],
+        "operationId": "SetSubscriptionOverdueRule",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "subscriptionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OverdueRuleInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractSubscriptionView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contracts/{id}/subscriptions/{subscriptionId}/cancel/preview": {
+      "post": {
+        "tags": [
+          "Assinaturas"
+        ],
+        "operationId": "PreviewSubscriptionCancel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "subscriptionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelPreviewInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionCancelPreview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contracts/{id}/subscriptions/{subscriptionId}/cancel": {
+      "post": {
+        "tags": [
+          "Assinaturas"
+        ],
+        "operationId": "CancelSubscription",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "subscriptionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelSubscriptionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionActionResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contracts/{id}/subscriptions/{subscriptionId}/cancel/undo": {
+      "post": {
+        "tags": [
+          "Assinaturas"
+        ],
+        "operationId": "UndoSubscriptionCancel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "subscriptionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UndoCancelInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionActionResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contracts/{id}/subscriptions/plans": {
+      "get": {
+        "tags": [
+          "Assinaturas"
+        ],
+        "operationId": "ListSubscriptionPlans",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MigrationPlanOption"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contracts/{id}/subscriptions/{subscriptionId}/changes": {
+      "post": {
+        "tags": [
+          "Assinaturas"
+        ],
+        "operationId": "ProposeSubscriptionChange",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "subscriptionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanChangeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanChangeResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contracts/{id}/subscriptions/changes/{changeId}/approve": {
+      "post": {
+        "tags": [
+          "Assinaturas"
+        ],
+        "operationId": "ApproveSubscriptionChange",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "changeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovePlanChangeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanChangeResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contracts/{id}/subscriptions/changes/{changeId}/reject": {
+      "post": {
+        "tags": [
+          "Assinaturas"
+        ],
+        "operationId": "RejectSubscriptionChange",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "changeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectPlanChangeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanChangeResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/subscriptions/revenue": {
+      "get": {
+        "tags": [
+          "Assinaturas"
+        ],
+        "operationId": "GetRecurringRevenue",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "plan",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "partyId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecurringRevenueView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/subscriptions/revenue/export": {
+      "get": {
+        "tags": [
+          "Assinaturas"
+        ],
+        "operationId": "ExportRecurringRevenue",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "plan",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "partyId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -42699,6 +43435,88 @@
         }
       }
     },
+    "/api/v1/sales/orders/{id}/price-floor/request": {
+      "post": {
+        "tags": [
+          "Vendas"
+        ],
+        "operationId": "RequestSalesOrderPriceFloorApproval",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesOrderVersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesOrderDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sales/orders/{id}/price-floor/approve": {
+      "post": {
+        "tags": [
+          "Vendas"
+        ],
+        "operationId": "ApproveSalesOrderPriceFloor",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesOrderVersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesOrderDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/sales/orders/{id}/charge": {
       "get": {
         "tags": [
@@ -52670,6 +53488,36 @@
         }
       }
     },
+    "/api/v1/dashboard/cards/mrr": {
+      "get": {
+        "tags": [
+          "Painel do propriet\u00E1rio"
+        ],
+        "operationId": "GetDashboardMrr",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MrrCard"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/dashboard/project-results": {
       "get": {
         "tags": [
@@ -54972,7 +55820,8 @@
       "AmendmentKind": {
         "enum": [
           "Change",
-          "Adjustment"
+          "Adjustment",
+          "Subscription"
         ],
         "default": "Change"
       },
@@ -55971,6 +56820,23 @@
             "items": {
               "$ref": "#/components/schemas/OnboardingMilestoneInput"
             }
+          }
+        }
+      },
+      "ApprovePlanChangeInput": {
+        "required": [
+          "version",
+          "expectedEffectiveCompetence"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "expectedEffectiveCompetence": {
+            "type": "string",
+            "format": "date"
           }
         }
       },
@@ -62284,6 +63150,75 @@
           }
         }
       },
+      "CancelPreviewInput": {
+        "required": [
+          "requestedOn"
+        ],
+        "type": "object",
+        "properties": {
+          "requestedOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          }
+        }
+      },
+      "CancelSubscriptionInput": {
+        "required": [
+          "requestedOn",
+          "reason",
+          "confirmation",
+          "expectedFee",
+          "feeAmount",
+          "feeReason",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "requestedOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "confirmation": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "expectedFee": {
+            "type": "number",
+            "format": "double"
+          },
+          "feeAmount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "feeReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
+      },
       "CapacityLine": {
         "required": [
           "bomLineId",
@@ -66289,7 +67224,8 @@
           "startRule",
           "summary",
           "source",
-          "createdAt"
+          "createdAt",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -66424,6 +67360,20 @@
           "adjustmentNoDeflation": {
             "type": "boolean",
             "default": true
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "lifecycle": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SubscriptionLifecycleView"
+              }
+            ]
           }
         }
       },
@@ -71707,6 +72657,19 @@
           },
           "selfApprovalMode": {
             "$ref": "#/components/schemas/SelfApprovalMode"
+          },
+          "reconciliationSelfConfirm": {
+            "$ref": "#/components/schemas/SelfApprovalMode"
+          },
+          "reconciliationSelfConfirmCap": {
+            "type": "number",
+            "format": "double",
+            "default": 1000
+          },
+          "reconciliationSelfConfirmDailyCap": {
+            "type": "number",
+            "format": "double",
+            "default": 5000
           }
         }
       },
@@ -71790,6 +72753,40 @@
               "null",
               "string"
             ]
+          },
+          "reconciliationSelfConfirm": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SelfApprovalMode"
+              }
+            ]
+          },
+          "reconciliationSelfConfirmSeen": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SelfApprovalMode"
+              }
+            ]
+          },
+          "reconciliationSelfConfirmCap": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "reconciliationSelfConfirmDailyCap": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         },
         "additionalProperties": false
@@ -78800,6 +79797,10 @@
           "version": {
             "type": "integer",
             "format": "uint32"
+          },
+          "priceNeedsApproval": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -87217,6 +88218,108 @@
           }
         }
       },
+      "MrrCard": {
+        "required": [
+          "snapshotDate",
+          "competence",
+          "mrr",
+          "arr",
+          "activeCount",
+          "churnMrr",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "snapshotDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "competence": {
+            "type": "string",
+            "format": "date"
+          },
+          "mrr": {
+            "type": "number",
+            "format": "double"
+          },
+          "arr": {
+            "type": "number",
+            "format": "double"
+          },
+          "activeCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "churnMrr": {
+            "type": "number",
+            "format": "double"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "MrrMonthView": {
+        "required": [
+          "competence",
+          "mrr",
+          "activeCount",
+          "new",
+          "expansion",
+          "contraction",
+          "churn",
+          "paused",
+          "reactivation",
+          "churnPct"
+        ],
+        "type": "object",
+        "properties": {
+          "competence": {
+            "type": "string",
+            "format": "date"
+          },
+          "mrr": {
+            "type": "number",
+            "format": "double"
+          },
+          "activeCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "new": {
+            "type": "number",
+            "format": "double"
+          },
+          "expansion": {
+            "type": "number",
+            "format": "double"
+          },
+          "contraction": {
+            "type": "number",
+            "format": "double"
+          },
+          "churn": {
+            "type": "number",
+            "format": "double"
+          },
+          "paused": {
+            "type": "number",
+            "format": "double"
+          },
+          "reactivation": {
+            "type": "number",
+            "format": "double"
+          },
+          "churnPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
       "MyDayView": {
         "required": [
           "date",
@@ -92778,6 +93881,27 @@
               "number"
             ],
             "format": "double"
+          }
+        }
+      },
+      "OverdueRuleInput": {
+        "required": [
+          "suspendOnOverdue",
+          "suspendAfterDays",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "suspendOnOverdue": {
+            "type": "boolean"
+          },
+          "suspendAfterDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
           }
         }
       },
@@ -101239,6 +102363,81 @@
           null
         ]
       },
+      "PlanChangeInput": {
+        "required": [
+          "itemId",
+          "monthlyAmount",
+          "fidelityMonths",
+          "restartFidelity",
+          "autoRenew",
+          "endsOn",
+          "chargeDifference",
+          "reason",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "monthlyAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "fidelityMonths": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "restartFidelity": {
+            "type": "boolean"
+          },
+          "autoRenew": {
+            "type": "boolean"
+          },
+          "endsOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "chargeDifference": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
+      },
+      "PlanChangeResult": {
+        "required": [
+          "change",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "change": {
+            "$ref": "#/components/schemas/SubscriptionChangeView"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
       "PlanModulesView": {
         "required": [
           "name",
@@ -102995,6 +104194,13 @@
           },
           "changeSeq": {
             "type": "integer",
+            "format": "int64"
+          },
+          "minimumCents": {
+            "type": [
+              "null",
+              "integer"
+            ],
             "format": "int64"
           }
         }
@@ -113556,6 +114762,16 @@
           },
           "origin": {
             "$ref": "#/components/schemas/QuoteOrigin"
+          },
+          "priceFloor": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/QuotePriceFloor"
+              }
+            ]
           }
         }
       },
@@ -114175,6 +115391,17 @@
               "null",
               "string"
             ]
+          },
+          "minimumPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "belowMinimum": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -114484,6 +115711,56 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "QuotePriceFloor": {
+        "required": [
+          "belowCount",
+          "requestedByYou",
+          "requestedBy",
+          "requestedAt",
+          "approvedBy",
+          "approvedAt",
+          "selfApproved"
+        ],
+        "type": "object",
+        "properties": {
+          "belowCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "requestedByYou": {
+            "type": "boolean"
+          },
+          "requestedBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "requestedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "approvedBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "approvedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "selfApproved": {
+            "type": "boolean"
           }
         }
       },
@@ -116434,6 +117711,14 @@
           },
           "counterpartyMasked": {
             "type": "boolean"
+          },
+          "selfConfirmMode": {
+            "$ref": "#/components/schemas/SelfApprovalMode"
+          },
+          "selfConfirmCap": {
+            "type": "number",
+            "format": "double",
+            "default": 0
           }
         }
       },
@@ -116503,6 +117788,10 @@
           "version": {
             "type": "integer",
             "format": "uint32"
+          },
+          "selfConfirmed": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -116632,6 +117921,10 @@
             "items": {
               "$ref": "#/components/schemas/ReconTransaction"
             }
+          },
+          "selfConfirmed": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -116734,6 +118027,10 @@
           },
           "reason": {
             "type": "string"
+          },
+          "selfConfirm": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -117087,6 +118384,90 @@
         },
         "additionalProperties": false
       },
+      "RecurringRevenueView": {
+        "required": [
+          "hasSubscriptions",
+          "competence",
+          "cards",
+          "series",
+          "byPlan",
+          "upcoming",
+          "rows",
+          "page",
+          "pageSize",
+          "total",
+          "totalMrr",
+          "plans",
+          "canSeeOverdue",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "hasSubscriptions": {
+            "type": "boolean"
+          },
+          "competence": {
+            "type": "string",
+            "format": "date"
+          },
+          "cards": {
+            "$ref": "#/components/schemas/RevenueCards"
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MrrMonthView"
+            }
+          },
+          "byPlan": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RevenuePlanView"
+            }
+          },
+          "upcoming": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RevenueUpcomingView"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RevenueRowView"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalMrr": {
+            "type": "number",
+            "format": "double"
+          },
+          "plans": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "canSeeOverdue": {
+            "type": "boolean"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "ReducibleReceivable": {
         "required": [
           "id",
@@ -117423,6 +118804,25 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "RejectPlanChangeInput": {
+        "required": [
+          "reason",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
           }
         }
       },
@@ -118578,6 +119978,18 @@
           }
         }
       },
+      "ResumeSubscriptionInput": {
+        "required": [
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
+      },
       "RetentionBase": {
         "enum": [
           "None",
@@ -119096,6 +120508,259 @@
           }
         }
       },
+      "RevenueCards": {
+        "required": [
+          "mrr",
+          "arr",
+          "activeCount",
+          "averageTicket",
+          "newCount",
+          "newMrr",
+          "expansionMrr",
+          "contractionMrr",
+          "churnCount",
+          "churnMrr",
+          "churnPct",
+          "reactivationMrr",
+          "pausedMrr",
+          "netNewMrr",
+          "previousMrr",
+          "suspendedCount",
+          "suspendedMrr",
+          "startingCount",
+          "startingMrr",
+          "overdueCount",
+          "overdueBalance",
+          "delinquencyPct"
+        ],
+        "type": "object",
+        "properties": {
+          "mrr": {
+            "type": "number",
+            "format": "double"
+          },
+          "arr": {
+            "type": "number",
+            "format": "double"
+          },
+          "activeCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "averageTicket": {
+            "type": "number",
+            "format": "double"
+          },
+          "newCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "newMrr": {
+            "type": "number",
+            "format": "double"
+          },
+          "expansionMrr": {
+            "type": "number",
+            "format": "double"
+          },
+          "contractionMrr": {
+            "type": "number",
+            "format": "double"
+          },
+          "churnCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "churnMrr": {
+            "type": "number",
+            "format": "double"
+          },
+          "churnPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "reactivationMrr": {
+            "type": "number",
+            "format": "double"
+          },
+          "pausedMrr": {
+            "type": "number",
+            "format": "double"
+          },
+          "netNewMrr": {
+            "type": "number",
+            "format": "double"
+          },
+          "previousMrr": {
+            "type": "number",
+            "format": "double"
+          },
+          "suspendedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "suspendedMrr": {
+            "type": "number",
+            "format": "double"
+          },
+          "startingCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "startingMrr": {
+            "type": "number",
+            "format": "double"
+          },
+          "overdueCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "overdueBalance": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "delinquencyPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "RevenuePlanView": {
+        "required": [
+          "planName",
+          "activeCount",
+          "mrr"
+        ],
+        "type": "object",
+        "properties": {
+          "planName": {
+            "type": "string"
+          },
+          "activeCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "mrr": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "RevenueRowView": {
+        "required": [
+          "subscriptionId",
+          "contractId",
+          "partyId",
+          "customerName",
+          "planName",
+          "monthlyAmount",
+          "mrr",
+          "startedOn",
+          "fidelityEndsOn",
+          "endsOn",
+          "situation",
+          "nextCompetence",
+          "overdueCount",
+          "overdueBalance"
+        ],
+        "type": "object",
+        "properties": {
+          "subscriptionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "contractId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "partyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "customerName": {
+            "type": "string"
+          },
+          "planName": {
+            "type": "string"
+          },
+          "monthlyAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "mrr": {
+            "type": "number",
+            "format": "double"
+          },
+          "startedOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "fidelityEndsOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "endsOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "situation": {
+            "$ref": "#/components/schemas/RevenueSituation"
+          },
+          "nextCompetence": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "overdueCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "overdueBalance": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "RevenueSituation": {
+        "enum": [
+          "Active",
+          "Grace",
+          "Scheduled",
+          "Suspended",
+          "Cancelling",
+          "Cancelled",
+          "Ended"
+        ]
+      },
       "RevenueTargetMonth": {
         "required": [
           "month",
@@ -119158,6 +120823,69 @@
               "number"
             ],
             "format": "double"
+          }
+        }
+      },
+      "RevenueUpcomingKind": {
+        "enum": [
+          "Adjustment",
+          "PlanChange",
+          "FidelityEnd",
+          "Ending",
+          "Overdue"
+        ]
+      },
+      "RevenueUpcomingView": {
+        "required": [
+          "kind",
+          "date",
+          "subscriptionId",
+          "contractId",
+          "customerName",
+          "planName",
+          "amount",
+          "detail",
+          "actionLabel",
+          "url"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/RevenueUpcomingKind"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "subscriptionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "contractId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "customerName": {
+            "type": "string"
+          },
+          "planName": {
+            "type": "string"
+          },
+          "amount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "actionLabel": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
           }
         }
       },
@@ -122435,6 +124163,16 @@
           "replayed": {
             "type": "boolean",
             "default": false
+          },
+          "priceFloor": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SalesOrderPriceFloor"
+              }
+            ]
           }
         }
       },
@@ -122631,6 +124369,17 @@
               "null",
               "string"
             ]
+          },
+          "minimumPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "belowMinimum": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -122969,12 +124718,63 @@
           }
         }
       },
+      "SalesOrderPriceFloor": {
+        "required": [
+          "belowCount",
+          "requestedByYou",
+          "requestedBy",
+          "requestedAt",
+          "approvedBy",
+          "approvedAt",
+          "selfApproved"
+        ],
+        "type": "object",
+        "properties": {
+          "belowCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "requestedByYou": {
+            "type": "boolean"
+          },
+          "requestedBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "requestedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "approvedBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "approvedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "selfApproved": {
+            "type": "boolean"
+          }
+        }
+      },
       "SalesOrderProblem": {
         "enum": [
           "DiscountNeedsApproval",
           "ReservationShort",
           "PaymentInReview",
-          "PaidAfterCancel"
+          "PaidAfterCancel",
+          "BelowMinimum"
         ]
       },
       "SalesOrderProductOption": {
@@ -129306,6 +131106,67 @@
           }
         }
       },
+      "SubscriptionActionResult": {
+        "required": [
+          "subscription",
+          "message",
+          "openCharges",
+          "kept",
+          "feeReceivableId",
+          "openCount",
+          "openTotal",
+          "keptCount",
+          "keptTotal",
+          "showsCharges"
+        ],
+        "type": "object",
+        "properties": {
+          "subscription": {
+            "$ref": "#/components/schemas/ContractSubscriptionView"
+          },
+          "message": {
+            "type": "string"
+          },
+          "openCharges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubscriptionChargeInfo"
+            }
+          },
+          "kept": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubscriptionChargeInfo"
+            }
+          },
+          "feeReceivableId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "openCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "openTotal": {
+            "type": "number",
+            "format": "double"
+          },
+          "keptCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "keptTotal": {
+            "type": "number",
+            "format": "double"
+          },
+          "showsCharges": {
+            "type": "boolean"
+          }
+        }
+      },
       "SubscriptionAdjustmentView": {
         "required": [
           "id",
@@ -129508,6 +131369,401 @@
           }
         }
       },
+      "SubscriptionCancelPreview": {
+        "required": [
+          "requestedOn",
+          "noticeUntil",
+          "noticeDays",
+          "lastBilledCompetence",
+          "endsOn",
+          "remainingFidelityMonths",
+          "monthlyAmount",
+          "feePct",
+          "fee",
+          "feeDueDate",
+          "toCancel",
+          "kept",
+          "canWaiveFee",
+          "hasRevenueAccount",
+          "summary",
+          "toCancelCount",
+          "toCancelTotal",
+          "keptCount",
+          "keptTotal",
+          "overdueCount",
+          "overdueTotal",
+          "requiresFinanceApproval",
+          "showsCharges"
+        ],
+        "type": "object",
+        "properties": {
+          "requestedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "noticeUntil": {
+            "type": "string",
+            "format": "date"
+          },
+          "noticeDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lastBilledCompetence": {
+            "type": "string",
+            "format": "date"
+          },
+          "endsOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "remainingFidelityMonths": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "monthlyAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "feePct": {
+            "type": "number",
+            "format": "double"
+          },
+          "fee": {
+            "type": "number",
+            "format": "double"
+          },
+          "feeDueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "toCancel": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubscriptionChargeInfo"
+            }
+          },
+          "kept": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubscriptionChargeInfo"
+            }
+          },
+          "canWaiveFee": {
+            "type": "boolean"
+          },
+          "hasRevenueAccount": {
+            "type": "boolean"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "toCancelCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "toCancelTotal": {
+            "type": "number",
+            "format": "double"
+          },
+          "keptCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "keptTotal": {
+            "type": "number",
+            "format": "double"
+          },
+          "overdueCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "overdueTotal": {
+            "type": "number",
+            "format": "double"
+          },
+          "requiresFinanceApproval": {
+            "type": "boolean"
+          },
+          "showsCharges": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SubscriptionChangeKind": {
+        "enum": [
+          "PlanChange",
+          "Suspend",
+          "Resume",
+          "Cancel",
+          "CancelUndone",
+          "FeeWaived",
+          "End",
+          "OverdueRule"
+        ]
+      },
+      "SubscriptionChangeStatus": {
+        "enum": [
+          "Pending",
+          "Approved",
+          "Rejected",
+          "Applied"
+        ]
+      },
+      "SubscriptionChangeView": {
+        "required": [
+          "id",
+          "subscriptionId",
+          "kind",
+          "status",
+          "on",
+          "fromPlanName",
+          "toPlanName",
+          "fromAmount",
+          "toAmount",
+          "toFidelityMonths",
+          "restartFidelity",
+          "toAutoRenew",
+          "toEndsOn",
+          "chargeDifference",
+          "effectiveCompetence",
+          "effectiveIfApprovedToday",
+          "currentAmount",
+          "differenceAmount",
+          "differenceIfApprovedToday",
+          "computedFee",
+          "feeAmount",
+          "reason",
+          "decisionReason",
+          "requestedByName",
+          "decidedByName",
+          "createdAt",
+          "decidedAt",
+          "summary",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "subscriptionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SubscriptionChangeKind"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SubscriptionChangeStatus"
+          },
+          "on": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "fromPlanName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "toPlanName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fromAmount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "toAmount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "toFidelityMonths": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "restartFidelity": {
+            "type": "boolean"
+          },
+          "toAutoRenew": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "toEndsOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "chargeDifference": {
+            "type": "boolean"
+          },
+          "effectiveCompetence": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "effectiveIfApprovedToday": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "currentAmount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "differenceAmount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "differenceIfApprovedToday": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "computedFee": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "feeAmount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "decisionReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "requestedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "decidedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
+      },
+      "SubscriptionChargeInfo": {
+        "required": [
+          "receivableId",
+          "number",
+          "competence",
+          "amount",
+          "balance",
+          "dueDate",
+          "status",
+          "hasBillingSlip",
+          "blocker"
+        ],
+        "type": "object",
+        "properties": {
+          "receivableId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "competence": {
+            "type": "string",
+            "format": "date"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "balance": {
+            "type": "number",
+            "format": "double"
+          },
+          "dueDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ReceivableStatus"
+          },
+          "hasBillingSlip": {
+            "type": "boolean"
+          },
+          "blocker": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "SubscriptionInvoiceActionResult": {
         "required": [
           "invoice",
@@ -129540,7 +131796,8 @@
           "Prorated",
           "Waived",
           "Fee",
-          "Migrated"
+          "Migrated",
+          "Difference"
         ]
       },
       "SubscriptionInvoiceRow": {
@@ -129682,6 +131939,138 @@
           "Migrated",
           "Unlinked"
         ]
+      },
+      "SubscriptionLifecycleView": {
+        "required": [
+          "currentAmount",
+          "endsOn",
+          "autoRenew",
+          "suspendedAt",
+          "suspendReason",
+          "cancelRequestedOn",
+          "cancelReason",
+          "feeAmount",
+          "feeWaived",
+          "suspendOnOverdue",
+          "suspendAfterDays",
+          "fidelityStart",
+          "fidelityUntil",
+          "overdueDays",
+          "overdueCount",
+          "pendingChangeId",
+          "canSuspend",
+          "canResume",
+          "canChangePlan",
+          "canCancel",
+          "canUndoCancel"
+        ],
+        "type": "object",
+        "properties": {
+          "currentAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "endsOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "autoRenew": {
+            "type": "boolean"
+          },
+          "suspendedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "suspendReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "cancelRequestedOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "cancelReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "feeAmount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "feeWaived": {
+            "type": "boolean"
+          },
+          "suspendOnOverdue": {
+            "type": "boolean"
+          },
+          "suspendAfterDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "fidelityStart": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "fidelityUntil": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "overdueDays": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "overdueCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pendingChangeId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "canSuspend": {
+            "type": "boolean"
+          },
+          "canResume": {
+            "type": "boolean"
+          },
+          "canChangePlan": {
+            "type": "boolean"
+          },
+          "canCancel": {
+            "type": "boolean"
+          },
+          "canUndoCancel": {
+            "type": "boolean"
+          }
+        }
       },
       "SubscriptionMigrationInput": {
         "required": [
@@ -131245,6 +133634,25 @@
           }
         }
       },
+      "SuspendSubscriptionInput": {
+        "required": [
+          "reason",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
+      },
       "SuspendTenantRequest": {
         "required": [
           "reason"
@@ -131269,7 +133677,8 @@
           "Payment",
           "CashSession",
           "FiscalDocument",
-          "OfflineAccess"
+          "OfflineAccess",
+          "BelowMinimum"
         ]
       },
       "SyncDivergenceList": {
@@ -136286,6 +138695,18 @@
           "KeepSystem",
           null
         ]
+      },
+      "UndoCancelInput": {
+        "required": [
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
       },
       "UndoReconciliationInput": {
         "required": [

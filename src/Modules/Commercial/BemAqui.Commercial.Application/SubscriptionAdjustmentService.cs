@@ -59,10 +59,11 @@ public sealed partial class SubscriptionAdjustmentService(
         return stored is { } v ? (int)Math.Clamp(v, AdjustmentRules.MinLeadDays, AdjustmentRules.MaxLeadDays) : AdjustmentRules.DefaultLeadDays;
     }
 
-    /// <summary>Valor vigente para o próximo reajuste: o do último reajuste confirmado; sem nenhum, o contratado.</summary>
-    private async Task<decimal> CurrentAmountAsync(ContractSubscription subscription, CancellationToken ct) =>
-        await db.SubscriptionAdjustments.AsNoTracking().Where(a => a.SubscriptionId == subscription.Id && a.Status == AdjustmentStatus.Confirmed)
-            .OrderByDescending(a => a.EffectiveCompetence).Select(a => a.NewAmount).FirstOrDefaultAsync(ct) ?? subscription.MonthlyAmount;
+    /// <summary>
+    /// Valor vigente para o próximo reajuste: o do degrau mais recente (reajuste confirmado ou, REC-01e, troca de plano aprovada); sem nenhum, o contratado.
+    /// Assim o reajuste depois de uma troca incide sobre o preço do plano novo.
+    /// </summary>
+    private Task<decimal> CurrentAmountAsync(ContractSubscription subscription, CancellationToken ct) => SubscriptionPricing.CurrentAmountAsync(db, subscription, ct);
 
     /// <summary>
     /// Job diário (CA 1, 3 e 10): marca as vencidas, completa as que estavam "a informar" e cria a proposta das assinaturas ativas com aniversário dentro da

@@ -166,6 +166,15 @@ public sealed partial class PosEventIngestion
             }
         }
 
+        // PRC-04 CA 11: abaixo do mínimo sem supervisor: a venda entra (aconteceu) e a pendência fica para o gerente.
+        var minimums = await LiveMinimumsAsync(replay.Lines.Select(l => l.ProductId).Distinct().ToList(), ct);
+        foreach (var below in PosSaleReplay.BelowMinimumUnapproved(replay, minimums))
+        {
+            projection.Divergences.Add(new Finding(SyncDivergenceKind.BelowMinimum,
+                $"{Cut(below.Name, 80)}: vendido abaixo do mínimo de {PosSaleReplay.Money(minimums[below.ProductId])} sem aprovação do supervisor.",
+                new { productId = below.ProductId, minimumCents = minimums[below.ProductId], unitCents = below.UnitCents, discountCents = below.DiscountCents }));
+        }
+
         // CA 10: com o relógio fora da tolerância, o financeiro do MVP usa a hora do servidor (o instante do aparelho corrigido pelo desvio medido).
         var completedAt = context.ClockOff ? completedAtDevice - context.ClockSkew : completedAtDevice;
         var now = clock.GetUtcNow();
@@ -512,6 +521,22 @@ public sealed partial class PosEventIngestion
     private static SalePaymentStatus ToStatus(string status) => Enum.TryParse<SalePaymentStatus>(status, out var parsed) ? parsed : SalePaymentStatus.Unknown;
 
     private static string? NormalizeBrand(string? brand) => string.IsNullOrWhiteSpace(brand) ? null : Cut(brand.Trim(), 20);
+
+    /// <summary>
+    /// Revisão de segurança M3 da PRC-04: o mínimo da conferência é o do servidor agora (Precificação), não o do feed nem o do aparelho, que podem estar
+    /// nulos ou desatualizados (política ou ficha que mudou depois da última carga). Em centavos por unidade, por produto; sem mínimo, fora.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<Guid, long>> LiveMinimumsAsync(IReadOnlyCollection<Guid> productIds, CancellationToken ct)
+    {
+        var links = await sellable.ItemLinksAsync(productIds, null, ct);
+        if (links.Count == 0)
+        {
+            return new Dictionary<Guid, long>();
+        }
+
+        var floors = await minimumPrices.ForItemsAsync(links.Select(l => l.ItemId).Distinct().ToList(), ct);
+        return links.Where(l => floors.ContainsKey(l.ItemId)).ToDictionary(l => l.ProductId, l => PosCatalogProjector.ToCents(floors[l.ItemId]));
+    }
 
     private static string Capital(string text) => text.Length == 0 ? text : char.ToUpper(text[0], CultureInfo.GetCultureInfo("pt-BR")) + text[1..];
 }

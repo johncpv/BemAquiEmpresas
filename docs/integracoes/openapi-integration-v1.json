@@ -1638,6 +1638,10 @@
           "version": {
             "type": "integer",
             "format": "uint32"
+          },
+          "priceNeedsApproval": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

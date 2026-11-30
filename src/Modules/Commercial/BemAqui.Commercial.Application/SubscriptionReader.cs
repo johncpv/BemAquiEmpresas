@@ -11,22 +11,39 @@ using Microsoft.Extensions.Logging;
 
 namespace BemAqui.Commercial.Application;
 
-/// <summary>Contrato público das assinaturas para a cobrança (REC-01b CA 2): só as ativas, só os campos da cobrança.</summary>
+/// <summary>
+/// Contrato público das assinaturas para a cobrança (REC-01b CA 2): só as que cobram, só os campos da cobrança. REC-01e: a cancelada no aviso prévio segue
+/// cobrando até o fim (<c>BillUntil</c>); a suspensa não cobra; a troca de plano e o reajuste viram degraus de preço.
+/// </summary>
 public sealed class SubscriptionReader(ICommercialDb db) : ISubscriptionReader
 {
-    public async Task<IReadOnlyList<BillableSubscription>> ListDueAsync(DateOnly until, CancellationToken cancellationToken = default) =>
-        await WithStepsAsync(await Billable(db.ContractSubscriptions.AsNoTracking().Where(s => s.Status == SubscriptionStatus.Active && s.StartedOn != null && s.StartedOn <= until)
-            .OrderBy(s => s.StartedOn).ThenBy(s => s.Id))
-            .ToListAsync(cancellationToken), cancellationToken);
+    /// <summary>Folga para a cancelada: a rodada que falhou alguns dias ainda alcança as competências até o fim.</summary>
+    private const int CancelledGraceDays = 45;
+
+    public async Task<IReadOnlyList<BillableSubscription>> ListDueAsync(DateOnly until, CancellationToken cancellationToken = default)
+    {
+        var graceFrom = until.AddDays(-CancelledGraceDays);
+        return await WithStepsAsync(await Billable(db.ContractSubscriptions.AsNoTracking()
+                .Where(s => s.StartedOn != null && s.StartedOn <= until
+                    && (s.Status == SubscriptionStatus.Active || (s.Status == SubscriptionStatus.Cancelled && s.EndsOn != null && s.CancelledAt != null && s.EndsOn >= graceFrom)))
+                .OrderBy(s => s.StartedOn).ThenBy(s => s.Id), cancellationToken),
+            cancellationToken);
+    }
 
     public async Task<BillableSubscription?> FindActiveAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var row = await Billable(db.ContractSubscriptions.AsNoTracking().Where(s => s.Id == id && s.Status == SubscriptionStatus.Active && s.StartedOn != null))
-            .FirstOrDefaultAsync(cancellationToken);
-        return row is null ? null : (await WithStepsAsync([row], cancellationToken))[0];
+        var rows = await Billable(db.ContractSubscriptions.AsNoTracking().Where(s => s.Id == id && s.Status == SubscriptionStatus.Active && s.StartedOn != null), cancellationToken);
+        return rows.Count == 0 ? null : (await WithStepsAsync(rows, cancellationToken))[0];
     }
 
-    /// <summary>REC-01d: os reajustes confirmados viram degraus de preço (novo valor a partir da competência de vigência).</summary>
+    public async Task<BillableSubscription?> FindBillableAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var rows = await Billable(db.ContractSubscriptions.AsNoTracking().Where(s => s.Id == id && s.StartedOn != null
+            && (s.Status == SubscriptionStatus.Active || (s.Status == SubscriptionStatus.Cancelled && s.EndsOn != null && s.CancelledAt != null))), cancellationToken);
+        return rows.Count == 0 ? null : (await WithStepsAsync(rows, cancellationToken))[0];
+    }
+
+    /// <summary>REC-01d/e: os reajustes confirmados e as trocas aprovadas viram degraus de preço; o nome do plano antes da 1ª troca é o de origem.</summary>
     private async Task<IReadOnlyList<BillableSubscription>> WithStepsAsync(List<BillableSubscription> rows, CancellationToken ct)
     {
         if (rows.Count == 0)
@@ -34,20 +51,68 @@ public sealed class SubscriptionReader(ICommercialDb db) : ISubscriptionReader
             return rows;
         }
 
-        var ids = rows.Select(r => r.Id).ToList();
-        var steps = (await db.SubscriptionAdjustments.AsNoTracking()
-                .Where(a => ids.Contains(a.SubscriptionId) && a.Status == AdjustmentStatus.Confirmed && a.NewAmount != null && a.EffectiveCompetence != null)
-                .Select(a => new { a.SubscriptionId, Effective = a.EffectiveCompetence!.Value, Amount = a.NewAmount!.Value }).ToListAsync(ct))
-            .ToLookup(a => a.SubscriptionId);
-        return rows.Select(r => steps.Contains(r.Id)
-            ? r with { PriceSteps = steps[r.Id].OrderBy(x => x.Effective).Select(x => new SubscriptionPriceStep(x.Effective, x.Amount)).ToList() }
+        var steps = await SubscriptionPricing.StepsAsync(db, rows.Select(r => r.Id).ToList(), ct);
+        return rows.Select(r => steps.TryGetValue(r.Id, out var list)
+            ? r with { PriceSteps = list.Steps, PlanName = list.BasePlanName ?? r.PlanName }
             : r).ToList();
     }
 
-    /// <summary>REC-01c: o piso da cobrança (<c>billing_start_competence</c>) vai como <c>BillFrom</c>.</summary>
-    private static IQueryable<BillableSubscription> Billable(IQueryable<ContractSubscription> rows) =>
-        rows.Select(s => new BillableSubscription(s.Id, s.ContractId, s.PartyId, s.PlanName, s.MonthlyAmount, s.DueDay, s.StartedOn!.Value, s.FreeMonths,
-            s.FirstMonthMode == FirstMonthMode.Prorated, s.BillingStartCompetence));
+    /// <summary>REC-01c: o piso da cobrança (<c>billing_start_competence</c>) vai como <c>BillFrom</c>; REC-01e: o fim, como <c>BillUntil</c>.</summary>
+    private static async Task<List<BillableSubscription>> Billable(IQueryable<ContractSubscription> rows, CancellationToken ct) =>
+        (await rows.Select(s => new
+            {
+                s.Id, s.ContractId, s.PartyId, s.PlanName, s.MonthlyAmount, s.DueDay, StartedOn = s.StartedOn!.Value, s.FreeMonths,
+                Prorated = s.FirstMonthMode == FirstMonthMode.Prorated, s.BillingStartCompetence,
+                Until = s.Status == SubscriptionStatus.Cancelled || !s.AutoRenew ? s.EndsOn : null,
+            }).ToListAsync(ct))
+        .Select(s => new BillableSubscription(s.Id, s.ContractId, s.PartyId, s.PlanName, s.MonthlyAmount, s.DueDay, s.StartedOn, s.FreeMonths, s.Prorated,
+            s.BillingStartCompetence, null, s.Until is { } u ? SubscriptionLifecycleRules.MonthOf(u) : null)).ToList();
+}
+
+/// <summary>Degraus de preço da assinatura (REC-01d e REC-01e), para a cobrança, o reajuste e a tela.</summary>
+public static class SubscriptionPricing
+{
+    public sealed record PriceSteps(IReadOnlyList<SubscriptionPriceStep> Steps, string? BasePlanName);
+
+    /// <summary>
+    /// Reajustes confirmados e trocas de plano aprovadas, em ordem de vigência (na mesma vigência, a troca vale por último: o preço novo é o negociado).
+    /// <c>BasePlanName</c>: o plano antes da primeira troca.
+    /// </summary>
+    public static async Task<Dictionary<Guid, PriceSteps>> StepsAsync(ICommercialDb db, List<Guid> ids, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        var adjustments = await db.SubscriptionAdjustments.AsNoTracking()
+            .Where(a => ids.Contains(a.SubscriptionId) && a.Status == AdjustmentStatus.Confirmed && a.NewAmount != null && a.EffectiveCompetence != null)
+            .Select(a => new { a.SubscriptionId, Effective = a.EffectiveCompetence!.Value, Amount = a.NewAmount!.Value }).ToListAsync(ct);
+        var changes = await db.SubscriptionChanges.AsNoTracking()
+            .Where(c => ids.Contains(c.SubscriptionId) && c.Kind == SubscriptionChangeKind.PlanChange && c.Status == SubscriptionChangeStatus.Approved
+                && c.EffectiveCompetence != null && c.ToAmount != null)
+            .Select(c => new { c.SubscriptionId, Effective = c.EffectiveCompetence!.Value, Amount = c.ToAmount!.Value, c.ToPlanName, c.FromPlanName, c.CreatedAt })
+            .ToListAsync(ct);
+        var result = new Dictionary<Guid, PriceSteps>();
+        foreach (var id in adjustments.Select(a => a.SubscriptionId).Concat(changes.Select(c => c.SubscriptionId)).Distinct())
+        {
+            var steps = adjustments.Where(a => a.SubscriptionId == id).Select(a => (a.Effective, Order: 0, Step: new SubscriptionPriceStep(a.Effective, a.Amount)))
+                .Concat(changes.Where(c => c.SubscriptionId == id).Select(c => (c.Effective, Order: 1, Step: new SubscriptionPriceStep(c.Effective, c.Amount, c.ToPlanName))))
+                .OrderBy(x => x.Effective).ThenBy(x => x.Order).Select(x => x.Step).ToList();
+            var first = changes.Where(c => c.SubscriptionId == id).OrderBy(c => c.Effective).ThenBy(c => c.CreatedAt).FirstOrDefault();
+            result[id] = new PriceSteps(steps, first?.FromPlanName);
+        }
+
+        return result;
+    }
+
+    /// <summary>Valor da competência pelos degraus (o mesmo cálculo do <see cref="BillableSubscription.AmountFor"/>).</summary>
+    public static decimal AmountFor(decimal contracted, IReadOnlyList<SubscriptionPriceStep>? steps, DateOnly competence) =>
+        new BillableSubscription(Guid.Empty, Guid.Empty, Guid.Empty, string.Empty, contracted, 1, competence, 0, false, PriceSteps: steps).AmountFor(competence);
+
+    /// <summary>Valor vigente para a próxima mudança (reajuste ou troca): o do degrau de vigência mais tarde; sem degrau, o contratado.</summary>
+    public static async Task<decimal> CurrentAmountAsync(ICommercialDb db, ContractSubscription subscription, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(subscription);
+        var steps = await StepsAsync(db, [subscription.Id], ct);
+        return steps.TryGetValue(subscription.Id, out var s) && s.Steps.Count > 0 ? s.Steps[^1].MonthlyAmount : subscription.MonthlyAmount;
+    }
 }
 
 /// <summary>

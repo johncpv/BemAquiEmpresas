@@ -22,4 +22,5 @@ export interface ReconDone {
   createdAt: string;
   inClosedPeriod: boolean;
   version: number;
+  selfConfirmed?: boolean;
 }

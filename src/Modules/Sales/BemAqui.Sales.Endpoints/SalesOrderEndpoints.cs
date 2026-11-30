@@ -61,6 +61,13 @@ internal static class SalesOrderEndpoints
         orders.MapPost("/{id:guid}/confirm", async (Guid id, SalesOrderConfirmInput input, ICurrentUser user, SalesOrderService service, CancellationToken ct) =>
                 (await service.ConfirmAsync(id, input, SalesOrderActor.Person(user.UserId), ct)).ToHttpResult())
             .RequirePermission("sales.create").WithName("ConfirmSalesOrder").Produces<SalesOrderDetail>();
+        // PRC-04 CA 7 e 8: pedir aprovação do preço abaixo do mínimo (quem edita) e aprovar (sales.approve; quem pediu não aprova, no serviço).
+        orders.MapPost("/{id:guid}/price-floor/request", async (Guid id, SalesOrderVersionInput input, ICurrentUser user, SalesOrderService service, CancellationToken ct) =>
+                (await service.RequestPriceFloorApprovalAsync(id, input, SalesOrderActor.Person(user.UserId), ct)).ToHttpResult())
+            .RequirePermission("sales.edit").WithName("RequestSalesOrderPriceFloorApproval").Produces<SalesOrderDetail>();
+        orders.MapPost("/{id:guid}/price-floor/approve", async (Guid id, SalesOrderVersionInput input, ICurrentUser user, SalesOrderService service, CancellationToken ct) =>
+                (await service.ApprovePriceFloorAsync(id, input, SalesOrderActor.Person(user.UserId), ct)).ToHttpResult())
+            .RequirePermission("sales.approve").WithName("ApproveSalesOrderPriceFloor").Produces<SalesOrderDetail>();
         orders.MapGet("/{id:guid}/charge", async (Guid id, ICurrentUser user, SalesOrderService service, CancellationToken ct) =>
                 (await service.ChargeDraftAsync(id, SalesOrderActor.Person(user.UserId), ct)).ToHttpResult())
             .RequirePermission("sales.edit").WithName("GetSalesOrderChargeDraft").Produces<SalesOrderChargeDraft>();

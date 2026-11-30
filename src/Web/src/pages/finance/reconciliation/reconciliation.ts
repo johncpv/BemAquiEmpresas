@@ -85,3 +85,13 @@ export function cardDeposit(items: CardOption[], chosen: string[], amount: numbe
   }
   return { count: picked.length, expected, difference: cents(amount - expected), sameParty: new Set(picked.map((i) => i.partyId)).size <= 1, suggested }
 }
+
+/** FIN-10b: selo da conciliação confirmada por quem importou o OFX. */
+export const SELF_CONFIRMED = 'Confirmada por quem importou o extrato'
+
+export const SELF_CONFIRM_WARNING = 'Você importou este extrato. A conciliação ficará registrada como confirmada por quem importou.'
+
+export const SELF_CONFIRM_SHORTCUT = 'Permitir que eu confirme o que importei'
+
+/** FIN-10b CA 11: o par pode ser conciliado por mim? Linha de outra pessoa, ou minha com a autoconfirmação liberada pelo servidor. */
+export const canConfirm = (pair: { line: { blocked: boolean }; selfConfirm?: boolean }) => !pair.line.blocked || !!pair.selfConfirm

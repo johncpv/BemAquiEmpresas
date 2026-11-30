@@ -5,6 +5,7 @@ import type { CategoryDetail } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
 import { Field, FormError } from '@/components/form/form'
 import { inputClass } from '@/components/form/form-utils'
+import { saveOnEnter } from '@/components/form/save-on-enter'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { SidePanel } from '@/components/ui/side-panel'
 import { notifySuccess } from '@/components/ui/messages'
@@ -84,7 +85,7 @@ export function CategoryPanel({ category, all, onClose, onSaved, defaultName = '
         </>
       )}
     >
-      <fieldset disabled={!canWrite} className="space-y-3">
+      <fieldset disabled={!canWrite} onKeyDown={saveOnEnter(save)} className="space-y-3">
         <FormError message={error && Object.keys(error.fields).length === 0 ? error.message : undefined} />
         <Field label="Nome" required error={error?.fields.name?.[0]}>
           {(p) => <input {...p} value={draft.name} maxLength={80} onChange={(e) => setDraft({ ...draft, name: e.target.value })} className={inputClass} />}

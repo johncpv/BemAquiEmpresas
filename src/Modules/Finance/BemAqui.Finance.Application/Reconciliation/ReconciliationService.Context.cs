@@ -133,7 +133,7 @@ public sealed partial class ReconciliationService
             var ownLines = own.Select(k => k.StatementLineId).Distinct().Select(id => lineViews[id]).ToList();
             var ownTransactions = own.Select(k => k.TransactionId).Distinct().Select(id => context.View(byId[id])).ToList();
             var closed = closedUntil is { } until && ownLines.Any(l => l.Date <= until);
-            return new ReconDone(r.Id, r.Kind, r.Confidence, r.Reason, ownLines, ownTransactions, r.CreatedBy is { } by ? names.GetValueOrDefault(by) : null, r.CreatedAt, closed, r.Version);
+            return new ReconDone(r.Id, r.Kind, r.Confidence, r.Reason, ownLines, ownTransactions, r.CreatedBy is { } by ? names.GetValueOrDefault(by) : null, r.CreatedAt, closed, r.Version, r.SelfConfirmed);
         }).ToList();
     }
 }

@@ -1,9 +1,11 @@
+import * as Dialog from '@radix-ui/react-dialog'
 import { useState } from 'react'
 import { createAccount, updateAccount, useSuggestAccount } from '@/api/generated/bemaqui'
 import { type AccountDetail, AccountType, DreGroup } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
 import { Field, FormError } from '@/components/form/form'
 import { inputClass } from '@/components/form/form-utils'
+import { saveOnEnter } from '@/components/form/save-on-enter'
 import { RecordHistory } from '@/components/history/RecordHistory'
 import { SidePanel } from '@/components/ui/side-panel'
 import { notifySuccess } from '@/components/ui/messages'
@@ -15,12 +17,23 @@ type Draft = { code: string; name: string; type: AccountType; dreGroup: DreGroup
 
 /**
  * Painel da conta (CAD-05a CA 5 a 14). Conta filha nova vem com o próximo código do nível e o tipo e o grupo da DRE do pai
- * (R-PRP-1), sugeridos pelo servidor.
+ * (R-PRP-1), sugeridos pelo servidor. O mesmo painel serve ao cadastro rápido (UX-02b): nome e tipo sugeridos pela tela de origem e
+ * `onCreated` com a conta criada (sem ele, a criação chama `onSaved`, como antes).
  */
-export function AccountPanel({ account, parent, all, onClose, onSaved }: { account: AccountDetail | null; parent: AccountDetail | null; all: AccountDetail[]; onClose: () => void; onSaved: () => void }) {
+export function AccountPanel({ account, parent, all, onClose, onSaved, onCreated, defaultName = '', defaultType }: {
+  account: AccountDetail | null
+  parent: AccountDetail | null
+  all: AccountDetail[]
+  onClose: () => void
+  onSaved: () => void
+  onCreated?: (created: AccountDetail) => void
+  defaultName?: string
+  defaultType?: AccountType
+}) {
+  const type = parent?.type ?? defaultType ?? AccountType.Expense
   const start: Draft = account
     ? { code: account.code, name: account.name, type: account.type, dreGroup: account.dreGroup, parentId: account.parentId ?? '' }
-    : { code: '', name: '', type: parent?.type ?? AccountType.Expense, dreGroup: parent?.dreGroup ?? DreGroup.OperatingExpenses, parentId: parent?.id ?? '' }
+    : { code: '', name: defaultName.slice(0, 100), type, dreGroup: parent?.dreGroup ?? (type === AccountType.Revenue ? DreGroup.GrossRevenue : DreGroup.OperatingExpenses), parentId: parent?.id ?? '' }
   const [draft, setDraft] = useState<Draft>(start)
   const [initial, setInitial] = useState<Draft>(start)
   const [applied, setApplied] = useState(!!account)
@@ -41,10 +54,10 @@ export function AccountPanel({ account, parent, all, onClose, onSaved }: { accou
   const save = async () => {
     const input = { code: draft.code.trim(), name: draft.name.trim(), type: draft.type, dreGroup: draft.dreGroup, parentId: draft.parentId || null }
     try {
-      if (account) await updateAccount(account.id, input)
-      else await createAccount(input)
+      const created = account ? (await updateAccount(account.id, input), undefined) : await createAccount(input)
       notifySuccess('Conta contábil salva')
-      onSaved()
+      if (created && onCreated) onCreated(created)
+      else onSaved()
       return true
     } catch (e) {
       setError(e instanceof ApiError ? { message: e.message, fields: e.fields } : { message: 'Não foi possível salvar a conta.', fields: {} })
@@ -53,16 +66,17 @@ export function AccountPanel({ account, parent, all, onClose, onSaved }: { accou
   }
 
   return (
-    <SidePanel open onOpenChange={(o) => !o && onClose()} title={account ? `Conta ${account.code}` : parent ? `Nova conta filha de ${parent.code}` : 'Nova conta contábil'} dirty={dirty && canWrite} onSave={save}
+    <SidePanel open onOpenChange={(o) => !o && onClose()} title={account ? `Conta ${account.code}` : parent ? `Nova conta filha de ${parent.code}` : 'Nova conta contábil'} dirty={dirty && canWrite} onSave={save} initialFocus="first-field"
       footer={(
         <>
           {account ? <AccountActions account={account} onDone={onSaved} /> : null}
-          <button type="button" onClick={onClose} className="rounded-md border border-border px-3 py-2 text-sm font-semibold">Voltar</button>
+          {/* Dialog.Close: o "Voltar" passa pela guarda de alteração, como o Esc (UX-02b CA 6). */}
+          <Dialog.Close asChild><button type="button" className="rounded-md border border-border px-3 py-2 text-sm font-semibold">Voltar</button></Dialog.Close>
           {canWrite ? <button type="button" onClick={() => void save()} className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground">Salvar conta contábil</button> : null}
         </>
       )}
     >
-      <fieldset disabled={!canWrite} className="space-y-3">
+      <fieldset disabled={!canWrite} onKeyDown={saveOnEnter(save)} className="space-y-3">
         <FormError message={error && Object.keys(error.fields).length === 0 ? error.message : undefined} />
         <Field label="Conta pai" error={field('parentId')} hint="Vazio = conta de primeiro nível.">
           {(p) => (

@@ -168,11 +168,12 @@ public partial class QuoteTests
             text.Should().Contain("Assinatura").And.Contain("Manutenção mensal").And.Contain("todo dia 5").And.Contain("anual pelo IPCA");
         }
 
-        // Contrato cancelado leva a assinatura junto.
+        // REC-01e: contrato com assinatura ativa não é cancelado inteiro (a assinatura é cancelada na aba, com prévia e multa); nada muda.
         contract = await JsonAsync(await owner.GetAsync($"/api/v1/contracts/{contractId}"));
         var cancelled = await owner.PostAsJsonAsync($"/api/v1/contracts/{contractId}/cancel", new { reason = "Cliente desistiu", version = Version(contract) });
-        cancelled.StatusCode.Should().Be(HttpStatusCode.OK, await cancelled.Content.ReadAsStringAsync());
-        (await WithDbAsync(db => db.ContractSubscriptions.AsNoTracking().SingleAsync(s => s.Id == row.Id))).Status.Should().Be(SubscriptionStatus.Cancelled);
+        cancelled.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await JsonAsync(cancelled)).GetProperty("code").GetString().Should().Be(ContractService.LiveSubscriptionCode);
+        (await WithDbAsync(db => db.ContractSubscriptions.AsNoTracking().SingleAsync(s => s.Id == row.Id))).Status.Should().Be(SubscriptionStatus.Active);
 
         // REC-01b: a assinatura agendada por data ativa no job diário, uma vez, com o evento.
         var scheduled = ContractSubscription.From(contractId, row.PartyId, plan, null, row.PlanName,

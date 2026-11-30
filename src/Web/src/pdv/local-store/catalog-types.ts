@@ -40,6 +40,8 @@ export interface CatalogPrice {
   itemId: string
   priceCents: Cents
   tableVersion: number
+  /** PRC-04: preço mínimo por unidade (nunca o custo); ausente/nulo = sem mínimo. Abaixo dele, só com o supervisor. */
+  minimumCents?: Cents | null
 }
 
 export interface CatalogPaymentMethod {

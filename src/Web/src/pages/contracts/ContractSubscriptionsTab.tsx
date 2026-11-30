@@ -16,11 +16,15 @@ import { useCan } from '@/pages/use-can'
 import { ADJUSTMENTS, SUBSCRIPTION_DICAS, SUBSCRIPTION_STATUS } from '../quotes/subscriptions'
 import { MIGRATION_DICAS, monthLabel, toMonth } from './subscription-migration'
 import { SubscriptionAdjustments } from './SubscriptionAdjustments'
+import { SubscriptionLifecycle } from './SubscriptionLifecycle'
 import { adjustmentMonth } from './subscription-adjustments'
 import { SubscriptionMigrationPanel } from './SubscriptionMigrationPanel'
 import { useCanMigrateSubscription } from './use-can-migrate'
 
-/** Aba "Assinatura" do contrato (REC-01a CA 10): só leitura, com a situação e a regra de início. REC-01c: "Transformar em assinatura" e a migrada. */
+/**
+ * Aba "Assinatura" do contrato (REC-01a CA 10): a situação e a regra de início. REC-01c: "Transformar em assinatura" e a migrada. REC-01e: trocar plano,
+ * suspender, retomar, cancelar com multa e o histórico, no cartão de cada assinatura.
+ */
 export function ContractSubscriptionsTab({ contractId, active = false }: { contractId: string; active?: boolean }) {
   const canView = useCan('subscriptions.view')
   const canMigrate = useCanMigrateSubscription()
@@ -97,6 +101,7 @@ function SubscriptionCard({ s, contractId, onChanged }: { s: ContractSubscriptio
         <div><dt className="text-xs text-muted-foreground">Aviso prévio</dt><dd className="tabular-nums">{s.noticeDays} dias</dd></div>
       </dl>
       {migrated && s.status === 'Active' ? <MigratedActions s={s} contractId={contractId} onChanged={onChanged} /> : null}
+      <SubscriptionLifecycle s={s} contractId={contractId} onChanged={onChanged} />
     </li>
   )
 }

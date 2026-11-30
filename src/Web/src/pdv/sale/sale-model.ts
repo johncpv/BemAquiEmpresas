@@ -56,6 +56,8 @@ export interface SaleLine {
   discountReason?: string | null
   /** PDV-04: o desconto da linha passou do limite e foi autorizado (fica fora da conta do acumulado, como no servidor). */
   discountApproved?: boolean
+  /** PRC-04: preço mínimo por unidade quando a linha entrou (do catálogo da loja); nulo = sem mínimo. */
+  minimumCents?: Cents | null
   /** PDV-04: motivo da troca de preço. */
   priceReason?: string | null
 }
@@ -229,6 +231,27 @@ export const discountStacksAboveLimit = (lines: readonly SaleLine[], saleDiscoun
   const discount = sumCents(lines.map((l) => (l.discountApproved ? 0 : l.discountCents ?? 0))) + saleDiscountCents
   const gross = sumCents(lines.map((l) => (l.discountApproved ? lineTotal(l) : lineGross(l))))
   return discountAboveLimit(discount, gross, limitPercent)
+}
+
+/**
+ * PRC-04: a redução feita no caixa leva a linha para baixo do mínimo? O mesmo critério do servidor (`PosSaleReplay.BelowMinimumUnapproved`): só
+ * conta desconto ou troca de preço para menos; preço da própria tabela abaixo do mínimo não conta (é cadastro).
+ */
+export const lineBelowMinimum = (line: SaleLine): boolean => {
+  if (line.minimumCents == null) return false
+  const reduced = (line.discountCents ?? 0) > 0 || (line.listUnitCents != null && line.unitCents < line.listUnitCents)
+  return reduced && lineTotal(line) < lineTotalCents(line.minimumCents, line.quantity)
+}
+
+/** PRC-04: o desconto no total leva alguma linha (que estava no mínimo ou acima) para baixo dele? */
+export const saleDiscountBelowMinimum = (lines: readonly SaleLine[], saleDiscountCents: Cents): boolean => {
+  const shares = prorateCents(lines.map(lineTotal), saleDiscountCents)
+  return lines.some((l, i) => {
+    if (l.minimumCents == null || shares[i] <= 0) return false
+    const floor = lineTotalCents(l.minimumCents, l.quantity)
+    const own = lineTotal(l)
+    return own >= floor && own - shares[i] < floor
+  })
 }
 
 /** Desconto em % sobre a base, em centavos (meio centavo para cima), o mesmo arredondamento do servidor. */

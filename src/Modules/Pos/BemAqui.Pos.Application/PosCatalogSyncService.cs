@@ -43,7 +43,8 @@ public sealed record PosSyncPriceList(Guid Id, long Version);
 
 /// <summary>
 /// Produto vendável no caixa da loja (CA 10): nome, unidade, pesável e PLU, códigos de barras e o preço da tabela da loja em centavos (null = sem
-/// preço: não vende). Sem custo e sem margem (CA 12). <c>ChangeSeq</c> é a posição da linha no cursor.
+/// preço: não vende). Sem custo e sem margem (CA 12). <c>ChangeSeq</c> é a posição da linha no cursor. PRC-04: <c>MinimumCents</c>, o preço mínimo por unidade
+/// (nulo = sem mínimo): abaixo dele, o caixa chama o supervisor.
 /// </summary>
 public sealed record PosSyncItem(
     Guid ProductId,
@@ -55,7 +56,8 @@ public sealed record PosSyncItem(
     IReadOnlyList<PosSyncBarcode> Barcodes,
     long? PriceCents,
     long? PriceListVersion,
-    long ChangeSeq);
+    long ChangeSeq,
+    long? MinimumCents = null);
 
 /// <summary>
 /// Forma de pagamento ativa (CA 10): sem taxa da adquirente. <c>CardBrands</c> e <c>MaxInstallments</c> (PDV-03 CA 4): as bandeiras que o caixa
@@ -224,7 +226,7 @@ public sealed class PosCatalogSyncService(
     private static PosSyncItem ToItem(CatalogItem row)
     {
         var p = JsonSerializer.Deserialize<PosItemPayload>(row.Payload, PosCatalogProjector.Json)!;
-        return new PosSyncItem(p.ProductId, p.ParentProductId, p.Description, p.UnitCode, p.IsWeighable, p.Plu, p.Barcodes, p.PriceCents, p.PriceListVersion, row.ChangeSeq);
+        return new PosSyncItem(p.ProductId, p.ParentProductId, p.Description, p.UnitCode, p.IsWeighable, p.Plu, p.Barcodes, p.PriceCents, p.PriceListVersion, row.ChangeSeq, p.MinimumCents);
     }
 
     private static PosSyncPaymentMethod ToPaymentMethod(CatalogItem row)

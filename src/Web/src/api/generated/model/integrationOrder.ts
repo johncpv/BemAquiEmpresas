@@ -30,4 +30,5 @@ export interface IntegrationOrder {
   invoice: null | IntegrationOrderInvoice;
   dates: IntegrationOrderDates;
   version: number;
+  priceNeedsApproval?: boolean;
 }

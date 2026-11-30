@@ -8,6 +8,7 @@ import type { OrderChargeView } from './orderChargeView';
 import type { SalesOrderLineView } from './salesOrderLineView';
 import type { SalesOrderNextStep } from './salesOrderNextStep';
 import type { SalesOrderOrigin } from './salesOrderOrigin';
+import type { SalesOrderPriceFloor } from './salesOrderPriceFloor';
 import type { SalesOrderProblem } from './salesOrderProblem';
 import type { SalesOrderStatus } from './salesOrderStatus';
 import type { SalesOrderTimelineEntry } from './salesOrderTimelineEntry';
@@ -51,4 +52,5 @@ export interface SalesOrderDetail {
   timeline: SalesOrderTimelineEntry[];
   version: number;
   replayed?: boolean;
+  priceFloor?: null | SalesOrderPriceFloor;
 }
