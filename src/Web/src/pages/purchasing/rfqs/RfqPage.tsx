@@ -149,7 +149,7 @@ export function RfqPage() {
         { id: 'respostas', label: 'Respostas', content: <RfqResponses rfq={rfq} set={set} /> },
         { id: 'comparativo', label: 'Comparativo', content: <RfqComparison key={`${rfq.version}`} rfq={rfq} set={set} /> },
         // COM-10b: condições da cotação (editáveis até a primeira resposta).
-        { id: 'termos', label: 'Termos', content: <RfqTermsTab rfqId={rfq.id} onSaved={refresh} /> },
+        { id: 'termos', label: 'Termos', content: <RfqTermsTab rfqId={rfq.id} onSaved={async () => { await refresh() }} /> },
         { id: 'documentos', label: 'Documentos', content: <RfqDocuments rfq={rfq} /> },
         { id: 'historico', label: 'Histórico de alterações', content: <RfqHistory rfqId={rfq.id} /> },
       ]} />

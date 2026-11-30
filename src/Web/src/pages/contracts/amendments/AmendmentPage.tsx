@@ -43,8 +43,8 @@ export function AmendmentPage() {
           </>
         } />
       {a.status === 'Draft' && canEdit ? <AmendmentForm key={a.version} contractId={id} amendment={a} /> : <AmendmentReadOnly amendment={a} />}
-      {/* COM-10b: termos do aditivo (editáveis no rascunho; congelados na aprovação). O reajuste anual não leva termos. */}
-      {a.kind !== 'Adjustment' ? <div className="mt-6"><AmendmentTermsSection contractId={id} amendmentId={a.id} onSaved={() => void query.refetch()} /></div> : null}
+      {/* COM-10b: termos do aditivo (editáveis no rascunho; congelados na aprovação). O reajuste anual não leva termos (fica só leitura, vazio). */}
+      <div className="mt-6"><AmendmentTermsSection contractId={id} amendmentId={a.id} onSaved={() => void query.refetch()} /></div>
     </>
   )
 }
