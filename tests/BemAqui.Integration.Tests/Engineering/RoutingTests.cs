@@ -110,7 +110,7 @@ public partial class RoutingTests(TenancyFixture tenancy) : IClassFixture<Tenanc
         await using var scope = await ScopeAsync();
         var db = scope.ServiceProvider.GetRequiredService<IInventoryDb>();
         var unit = await db.Units.Where(u => u.Code == "UN").Select(u => u.Id).SingleAsync();
-        var item = new BemAqui.Inventory.Domain.Item { Type = type, Code = "PA-" + Guid.NewGuid().ToString("N")[..6], Name = "Cabine padrão", UnitId = unit, Ncm = "84313110", IsActive = active, CreatedAt = DateTimeOffset.UtcNow };
+        var item = new BemAqui.Inventory.Domain.Item { Type = type, Code = "PA-" + Guid.NewGuid().ToString("N")[..10], Name = "Cabine padrão", UnitId = unit, Ncm = "84313110", IsActive = active, CreatedAt = DateTimeOffset.UtcNow };
         db.Items.Add(item);
         await db.SaveChangesAsync();
         return (item.Id, item.Code);

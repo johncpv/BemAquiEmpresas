@@ -48,7 +48,7 @@ public partial class StockAdjustmentTests(TenancyFixture tenancy) : IClassFixtur
         s.AddScoped<IReleasedBomSource, FakeBoms>();
     }));
 
-    private static string Unique(string prefix) => prefix + "-" + Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+    private static string Unique(string prefix) => prefix + "-" + Guid.NewGuid().ToString("N")[..10].ToUpperInvariant();
 
     private static async Task<JsonElement> JsonAsync(HttpResponseMessage response) => await response.Content.ReadFromJsonAsync<JsonElement>();
 

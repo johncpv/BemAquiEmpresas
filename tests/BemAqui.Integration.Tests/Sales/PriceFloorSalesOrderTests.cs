@@ -49,7 +49,7 @@ public sealed class PriceFloorSalesOrderTests(BillingSlipFixture fixture) : ICla
         }), HttpStatusCode.Created);
         var location = await fixture.QueryAsync(async db =>
         {
-            var l = new Location { Code = "PF-" + Guid.NewGuid().ToString("N")[..5], Name = "Loja PRC-04", CreatedAt = DateTimeOffset.UtcNow };
+            var l = new Location { Code = "PF-" + Guid.NewGuid().ToString("N")[..10], Name = "Loja PRC-04", CreatedAt = DateTimeOffset.UtcNow };
             db.Locations.Add(l);
             await db.SaveChangesAsync();
             return l.Id;
@@ -82,7 +82,7 @@ public sealed class PriceFloorSalesOrderTests(BillingSlipFixture fixture) : ICla
         await using var scope = await fixture.ScopeAsync();
         var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
         var unit = await db.Units.Where(u => u.Code == "UN").Select(u => u.Id).SingleAsync();
-        var item = new Item { Type = ItemType.Merchandise, Code = "PF-" + Guid.NewGuid().ToString("N")[..6], Name = "Peça PF " + Guid.NewGuid().ToString("N")[..4], UnitId = unit, Ncm = "84313110", CreatedAt = DateTimeOffset.UtcNow };
+        var item = new Item { Type = ItemType.Merchandise, Code = "PF-" + Guid.NewGuid().ToString("N")[..10], Name = "Peça PF " + Guid.NewGuid().ToString("N")[..4], UnitId = unit, Ncm = "84313110", CreatedAt = DateTimeOffset.UtcNow };
         db.Items.Add(item);
         await db.SaveChangesAsync();
         var defaults = scope.ServiceProvider.GetRequiredService<BemAqui.Catalog.Application.CatalogDefaults>();

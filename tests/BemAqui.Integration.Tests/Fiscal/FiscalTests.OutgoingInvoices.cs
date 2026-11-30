@@ -83,7 +83,7 @@ public partial class FiscalTests
             City = state == "SP" ? "São Paulo" : "Belo Horizonte", IbgeCode = state == "SP" ? "3550308" : "3106200", State = state, IsDefault = true });
         db.Parties.Add(party);
         var unit = await db.Units.Where(u => u.Code == "UN").Select(u => u.Id).SingleAsync();
-        var item = new BemAqui.Inventory.Domain.Item { Type = BemAqui.Inventory.Contracts.ItemType.Finished, Code = "ELEV-" + Guid.NewGuid().ToString("N")[..6], Name = "Elevador de carga 2 paradas",
+        var item = new BemAqui.Inventory.Domain.Item { Type = BemAqui.Inventory.Contracts.ItemType.Finished, Code = "ELEV-" + Guid.NewGuid().ToString("N")[..10], Name = "Elevador de carga 2 paradas",
             UnitId = unit, Ncm = "8428" + Interlocked.Increment(ref _ncmSequence).ToString(System.Globalization.CultureInfo.InvariantCulture), IsActive = true, CreatedAt = now };
         db.Items.Add(item);
         var quote = new Quote { Number = "ORC-T-" + Guid.NewGuid().ToString("N")[..8], PartyId = party.Id, Status = QuoteStatus.Approved, TotalPrice = price + 10_000m, CreatedAt = now };

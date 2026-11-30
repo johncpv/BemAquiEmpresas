@@ -94,7 +94,7 @@ public class PriceFloorQuoteTests(TenancyFixture tenancy) : IClassFixture<Tenanc
         var unit = await db.Units.Select(u => u.Id).FirstAsync();
         var item = new BemAqui.Inventory.Domain.Item
         {
-            Type = ItemType.Merchandise, Code = "PRC4-" + Guid.NewGuid().ToString("N")[..6], Name = "Item mínimo " + Guid.NewGuid().ToString("N")[..4], UnitId = unit, Ncm = "84313110",
+            Type = ItemType.Merchandise, Code = "PRC4-" + Guid.NewGuid().ToString("N")[..10], Name = "Item mínimo " + Guid.NewGuid().ToString("N")[..4], UnitId = unit, Ncm = "84313110",
             IsActive = true, CreatedAt = DateTimeOffset.UtcNow,
         };
         item.ApplyAverageCost(averageCost);

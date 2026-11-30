@@ -83,7 +83,7 @@ public sealed class IntegrationApiTests(BillingSlipFixture fixture) : IClassFixt
             return id;
         }
 
-        var l = new Location { Code = "API-" + Guid.NewGuid().ToString("N")[..5], Name = "Loja API", IsDefault = true, CreatedAt = DateTimeOffset.UtcNow };
+        var l = new Location { Code = "API-" + Guid.NewGuid().ToString("N")[..10], Name = "Loja API", IsDefault = true, CreatedAt = DateTimeOffset.UtcNow };
         db.Locations.Add(l);
         await db.SaveChangesAsync();
         return l.Id;
@@ -186,7 +186,7 @@ public sealed class IntegrationApiTests(BillingSlipFixture fixture) : IClassFixt
         await using var scope = await fixture.ScopeAsync();
         var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
         var unit = await db.Units.Where(u => u.Code == "UN").Select(u => u.Id).SingleAsync();
-        var item = new Item { Type = ItemType.Finished, Code = "API-" + Guid.NewGuid().ToString("N")[..6], Name = "Peça API " + Guid.NewGuid().ToString("N")[..4], UnitId = unit, Ncm = "84313110", CreatedAt = DateTimeOffset.UtcNow };
+        var item = new Item { Type = ItemType.Finished, Code = "API-" + Guid.NewGuid().ToString("N")[..10], Name = "Peça API " + Guid.NewGuid().ToString("N")[..4], UnitId = unit, Ncm = "84313110", CreatedAt = DateTimeOffset.UtcNow };
         db.Items.Add(item);
         await db.SaveChangesAsync();
         var defaults = scope.ServiceProvider.GetRequiredService<BemAqui.Catalog.Application.CatalogDefaults>();

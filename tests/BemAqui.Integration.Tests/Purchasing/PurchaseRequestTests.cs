@@ -57,7 +57,7 @@ public partial class PurchaseRequestTests(TenancyFixture tenancy) : IClassFixtur
 
     private static DateOnly Today => BemAqui.BuildingBlocks.Time.BusinessTime.Today(TimeProvider.System);
 
-    private static string Unique(string prefix) => prefix + "-" + Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+    private static string Unique(string prefix) => prefix + "-" + Guid.NewGuid().ToString("N")[..10].ToUpperInvariant();
 
     private static async Task<JsonElement> JsonAsync(HttpResponseMessage response) => await response.Content.ReadFromJsonAsync<JsonElement>();
 

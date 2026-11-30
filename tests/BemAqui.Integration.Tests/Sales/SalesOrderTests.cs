@@ -54,7 +54,7 @@ public sealed partial class SalesOrderTests(BillingSlipFixture fixture) : IClass
         var customer = await CustomerAsync(owner);
         var location = await fixture.QueryAsync(async db =>
         {
-            var l = new Location { Code = "PV-" + Guid.NewGuid().ToString("N")[..5], Name = "Loja pedidos", CreatedAt = DateTimeOffset.UtcNow };
+            var l = new Location { Code = "PV-" + Guid.NewGuid().ToString("N")[..10], Name = "Loja pedidos", CreatedAt = DateTimeOffset.UtcNow };
             db.Locations.Add(l);
             await db.SaveChangesAsync();
             return l.Id;
@@ -86,7 +86,7 @@ public sealed partial class SalesOrderTests(BillingSlipFixture fixture) : IClass
         await using var scope = await fixture.ScopeAsync();
         var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
         var unit = await db.Units.Where(u => u.Code == "UN").Select(u => u.Id).SingleAsync();
-        var item = new Item { Type = ItemType.Finished, Code = "PVI-" + Guid.NewGuid().ToString("N")[..6], Name = "Peça " + Guid.NewGuid().ToString("N")[..4], UnitId = unit, Ncm = "84313110", CreatedAt = DateTimeOffset.UtcNow };
+        var item = new Item { Type = ItemType.Finished, Code = "PVI-" + Guid.NewGuid().ToString("N")[..10], Name = "Peça " + Guid.NewGuid().ToString("N")[..4], UnitId = unit, Ncm = "84313110", CreatedAt = DateTimeOffset.UtcNow };
         db.Items.Add(item);
         await db.SaveChangesAsync();
         var defaults = scope.ServiceProvider.GetRequiredService<BemAqui.Catalog.Application.CatalogDefaults>();

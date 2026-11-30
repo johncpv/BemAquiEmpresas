@@ -131,7 +131,7 @@ public partial class StageTemplateTests(TenancyFixture tenancy) : IClassFixture<
     private Task<Guid> ItemAsync(BemAqui.Inventory.Contracts.ItemType type) => WithDbAsync(async db =>
     {
         var unit = await db.Units.Select(u => u.Id).FirstAsync();
-        var item = new BemAqui.Inventory.Domain.Item { Type = type, Code = "SRV-" + Guid.NewGuid().ToString("N")[..5], Name = "Implantação", UnitId = unit, IsActive = true, CreatedAt = DateTimeOffset.UtcNow };
+        var item = new BemAqui.Inventory.Domain.Item { Type = type, Code = "SRV-" + Guid.NewGuid().ToString("N")[..10], Name = "Implantação", UnitId = unit, IsActive = true, CreatedAt = DateTimeOffset.UtcNow };
         db.Items.Add(item);
         await db.SaveChangesAsync();
         return item.Id;
