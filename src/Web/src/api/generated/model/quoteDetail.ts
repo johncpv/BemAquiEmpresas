@@ -7,6 +7,7 @@
 import type { ExecutionKind } from './executionKind';
 import type { QuoteItemView } from './quoteItemView';
 import type { QuoteLostReason } from './quoteLostReason';
+import type { QuoteOrigin } from './quoteOrigin';
 import type { QuotePricingMode } from './quotePricingMode';
 import type { QuoteStatus } from './quoteStatus';
 
@@ -44,4 +45,5 @@ export interface QuoteDetail {
   version: number;
   executionKind?: ExecutionKind;
   monthlyTotal?: number;
+  origin?: QuoteOrigin;
 }
