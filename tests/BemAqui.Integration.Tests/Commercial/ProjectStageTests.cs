@@ -300,7 +300,7 @@ public partial class ProjectStageTests(TenancyFixture tenancy) : IClassFixture<T
         var unit = await db.Units.Select(u => u.Id).FirstAsync();
         var item = new BemAqui.Inventory.Domain.Item
         {
-            Type = BemAqui.Inventory.Contracts.ItemType.Service, Code = "SRV-" + Guid.NewGuid().ToString("N")[..5], Name = "Implantação", UnitId = unit, IsActive = true, CreatedAt = DateTimeOffset.UtcNow,
+            Type = BemAqui.Inventory.Contracts.ItemType.Service, Code = "SRV-" + Guid.NewGuid().ToString("N")[..10], Name = "Implantação", UnitId = unit, IsActive = true, CreatedAt = DateTimeOffset.UtcNow,
         };
         db.Items.Add(item);
         await db.SaveChangesAsync();

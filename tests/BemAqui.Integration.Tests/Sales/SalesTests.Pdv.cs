@@ -40,8 +40,9 @@ public partial class SalesTests
         var location = await LocationAsync();
         var product = await ProductAsync(location, 1, 2.5m);
         var request = Register(Today.AddDays(-31), location, [Line(product, 3, 10m)], [Paid(methods.Cash, 30m)]);
-        (await IngestAsync(request)).IsSuccess.Should().BeTrue("a venda do caixa entra sem olhar o saldo");
-        (await WithDbAsync(db => db.StockMovements.CountAsync(m => m.SourceId == request.SaleId))).Should().Be(0, "a baixa não roda na transação da venda (CA 2)");
+        // CA 2: conferido dentro da transação da venda, antes do commit (depois dele o dispatcher do outbox pode baixar a qualquer momento).
+        (await IngestAsync(request, async db => (await db.StockMovements.CountAsync(m => m.SourceId == request.SaleId)).Should().Be(0, "a baixa não roda na transação da venda (CA 2)")))
+            .IsSuccess.Should().BeTrue("a venda do caixa entra sem olhar o saldo");
         await DrainAsync();
 
         // CA 1, 5 e 6B: sai o que há, o saldo nunca fica negativo e o restante fica aberto, com a venda válida e em falta.

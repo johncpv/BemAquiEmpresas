@@ -90,6 +90,10 @@ public sealed partial class SubscriptionInvoiceService(
                         created++;
                     }
                 }
+
+                // Carga noturna (5 mil assinaturas passava de 7 min): cada título e cobrança gravados ficavam rastreados no contexto, e todo
+                // SaveChanges seguinte (DetectChanges e auditoria) varria a lista inteira, custo quadrático. Gravado e confirmado, nada é relido daqui.
+                db.ChangeTracker.Clear();
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

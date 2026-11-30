@@ -30,21 +30,7 @@ public class ThirteenthPayrollTests(TenancyFixture tenancy) : IClassFixture<Tena
     private const string Runs = "/api/v1/hr/payroll-runs";
     private const string Rh = "hr:view,create,edit,approve,view_sensitive";
 
-    private sealed class Authenticator(byte[] secret)
-    {
-        private long _last = long.MinValue;
-
-        public string Next()
-        {
-            // Intervalo atual, não o anterior: o servidor aceita de -1 a +1 e confere o código instantes depois. Gerado no limite (-1), a
-            // virada do intervalo no caminho o deixava fora da janela (403 mfa_step_up_required). O código seguinte vale +1 (ainda aceito).
-            var step = Math.Max(_last + 1, Totp.StepAt(DateTimeOffset.UtcNow));
-            _last = step;
-            return Totp.Code(secret, step);
-        }
-    }
-
-    private sealed record Actor(Guid Id, HttpClient Client, Authenticator Codes);
+    private sealed record Actor(Guid Id, HttpClient Client, TestAuthenticator Codes);
 
     private static async Task<JsonElement> JsonAsync(HttpResponseMessage response) => await response.Content.ReadFromJsonAsync<JsonElement>();
 
@@ -101,7 +87,7 @@ public class ThirteenthPayrollTests(TenancyFixture tenancy) : IClassFixture<Tena
         var client = tenancy.Factory.CreateClient();
         client.DefaultRequestHeaders.Host = host;
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(tenant.Id, host, userId: id, stamp: stamp, otpAt: DateTimeOffset.UtcNow));
-        return new Actor(id, client, new Authenticator(secret));
+        return new Actor(id, client, new TestAuthenticator(secret));
     }
 
     private static HttpRequestMessage Post(string url, object body)

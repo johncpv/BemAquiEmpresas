@@ -58,7 +58,7 @@ public abstract partial class FabricationTestBase
         await using var scope = await ScopeAsync();
         var db = scope.ServiceProvider.GetRequiredService<IInventoryDb>();
         var unitId = await db.Units.Where(u => u.Code == unit).Select(u => u.Id).SingleAsync();
-        var item = new BemAqui.Inventory.Domain.Item { Type = type, Code = "MP-" + Guid.NewGuid().ToString("N")[..6], Name = name, UnitId = unitId, Ncm = "72085100", IsActive = active, CreatedAt = DateTimeOffset.UtcNow };
+        var item = new BemAqui.Inventory.Domain.Item { Type = type, Code = "MP-" + Guid.NewGuid().ToString("N")[..10], Name = name, UnitId = unitId, Ncm = "72085100", IsActive = active, CreatedAt = DateTimeOffset.UtcNow };
         db.Items.Add(item);
         await db.SaveChangesAsync();
         return item.Id;

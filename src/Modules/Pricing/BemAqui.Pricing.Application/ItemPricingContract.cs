@@ -39,7 +39,7 @@ public sealed class ItemPricingContract(IPricingDb db, IItems items, CostSheetEv
 
     private async Task<bool> AnyMinimumAsync(CancellationToken ct)
     {
-        var policy = await db.PricingPolicies.AsNoTracking().FirstOrDefaultAsync(ct);
+        var policy = await db.PricingPolicies.AsNoTracking().OrderBy(p => p.Id).FirstOrDefaultAsync(ct);
         return policy is not null && (policy.MinMarginPct is not null
             || await db.PricingCategoryRules.AsNoTracking().AnyAsync(r => r.MinMarginPct != null, ct)
             || await db.CostSheets.AsNoTracking().AnyAsync(s => s.MinMarginPct != null || s.MinPrice != null, ct));
@@ -67,7 +67,7 @@ public sealed class ItemPricingContract(IPricingDb db, IItems items, CostSheetEv
     /// <summary>A ficha gravada (ou "o próprio item" sem ficha) avaliada viva; nula sem política ou com o item inexistente/excluído.</summary>
     private async Task<Evaluation?> EvaluateAsync(Guid itemId, CancellationToken cancellationToken)
     {
-        var policy = await db.PricingPolicies.AsNoTracking().FirstOrDefaultAsync(cancellationToken);
+        var policy = await db.PricingPolicies.AsNoTracking().OrderBy(p => p.Id).FirstOrDefaultAsync(cancellationToken);
         if (policy is null)
         {
             return null;
@@ -107,7 +107,7 @@ public sealed class ItemPricingContract(IPricingDb db, IItems items, CostSheetEv
     {
         ArgumentNullException.ThrowIfNull(itemIds);
         var ids = itemIds.Distinct().ToList();
-        var policy = ids.Count == 0 ? null : await db.PricingPolicies.AsNoTracking().FirstOrDefaultAsync(cancellationToken);
+        var policy = ids.Count == 0 ? null : await db.PricingPolicies.AsNoTracking().OrderBy(p => p.Id).FirstOrDefaultAsync(cancellationToken);
         if (policy is null)
         {
             return [];

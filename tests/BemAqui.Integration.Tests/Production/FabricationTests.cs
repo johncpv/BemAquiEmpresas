@@ -177,7 +177,7 @@ public abstract partial class FabricationTestBase(TenancyFixture tenancy) : IDis
         await using var scope = await ScopeAsync();
         var db = scope.ServiceProvider.GetRequiredService<IInventoryDb>();
         var unit = await db.Units.Where(u => u.Code == "UN").Select(u => u.Id).SingleAsync();
-        var item = new BemAqui.Inventory.Domain.Item { Type = ItemType.Finished, Code = "PA-" + Guid.NewGuid().ToString("N")[..6], Name = name, UnitId = unit, Ncm = "84281000", IsActive = true, CreatedAt = DateTimeOffset.UtcNow };
+        var item = new BemAqui.Inventory.Domain.Item { Type = ItemType.Finished, Code = "PA-" + Guid.NewGuid().ToString("N")[..10], Name = name, UnitId = unit, Ncm = "84281000", IsActive = true, CreatedAt = DateTimeOffset.UtcNow };
         db.Items.Add(item);
         await db.SaveChangesAsync();
         return item.Id;

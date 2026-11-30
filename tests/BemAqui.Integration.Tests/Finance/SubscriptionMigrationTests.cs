@@ -54,7 +54,7 @@ public sealed class SubscriptionMigrationTests(SubscriptionMigrationFixture fixt
             var unit = await db.Units.Select(u => u.Id).FirstAsync();
             var plan = new BemAqui.Inventory.Domain.Item
             {
-                Type = BemAqui.Inventory.Contracts.ItemType.Service, Code = "PLN-" + Guid.NewGuid().ToString("N")[..5], Name = "Suporte mensal", UnitId = unit, IsActive = true, CreatedAt = now,
+                Type = BemAqui.Inventory.Contracts.ItemType.Service, Code = "PLN-" + Guid.NewGuid().ToString("N")[..10], Name = "Suporte mensal", UnitId = unit, IsActive = true, CreatedAt = now,
             };
             db.AddRange(quote, row, plan);
             await db.SaveChangesAsync();

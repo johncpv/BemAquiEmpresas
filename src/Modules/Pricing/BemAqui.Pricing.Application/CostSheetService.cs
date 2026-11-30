@@ -222,7 +222,7 @@ public sealed class CostSheetService(
     /// <summary>Política configurada (409 antes) e item do Estoque do tenant não excluído (404, IDOR).</summary>
     private async Task<Result<(PricingPolicy Policy, ItemSummary Item)>> ContextAsync(Guid itemId, CancellationToken ct)
     {
-        var policy = await db.PricingPolicies.AsNoTracking().FirstOrDefaultAsync(ct);
+        var policy = await db.PricingPolicies.AsNoTracking().OrderBy(p => p.Id).FirstOrDefaultAsync(ct);
         if (policy is null)
         {
             return PricingCategoryRuleService.NotConfigured();

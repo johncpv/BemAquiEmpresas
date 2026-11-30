@@ -83,7 +83,7 @@ public class QuoteCostSheetTests(TenancyFixture tenancy) : IClassFixture<Tenancy
         var unit = await db.Units.Select(u => u.Id).FirstAsync();
         var item = new BemAqui.Inventory.Domain.Item
         {
-            Type = type, Code = "PRC3-" + Guid.NewGuid().ToString("N")[..6], Name = "Item orçamento " + Guid.NewGuid().ToString("N")[..4], UnitId = unit, Ncm = "84313110",
+            Type = type, Code = "PRC3-" + Guid.NewGuid().ToString("N")[..10], Name = "Item orçamento " + Guid.NewGuid().ToString("N")[..4], UnitId = unit, Ncm = "84313110",
             IsActive = true, CreatedAt = DateTimeOffset.UtcNow,
         };
         item.ApplyAverageCost(averageCost);
