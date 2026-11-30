@@ -214,6 +214,7 @@ public sealed class SubscriptionLifecycleTests(SubscriptionAdjustmentFixture fix
         await BillAsync(s.Tenant, new AdjustmentClock(TimeSpan.FromDays(60)));
         (await InvoicesAsync(s)).Should().HaveCount(before);
 
+        var beforeIds = (await InvoicesAsync(s)).Select(i => i.Id).ToHashSet();
         sub = await SubscriptionAsync(s);
         var resumed = await PostAsync(s.Owner, url + "/resume", new { version = sub.Version });
         resumed.StatusCode.Should().Be(HttpStatusCode.OK, await resumed.Content.ReadAsStringAsync());
@@ -221,7 +222,9 @@ public sealed class SubscriptionLifecycleTests(SubscriptionAdjustmentFixture fix
         sub.Status.Should().Be(SubscriptionStatus.Active);
         sub.BillingStartCompetence.Should().Be(SubscriptionLifecycleRules.ResumeFloor(Today, DueDay));
         await BillAsync(s.Tenant, new AdjustmentClock(TimeSpan.FromDays(40)));
-        (await InvoicesAsync(s)).Where(i => i.Competence > Month(Today.AddMonths(-1))).Should().OnlyContain(i => i.Competence >= sub.BillingStartCompetence!.Value);
+        var generated = (await InvoicesAsync(s)).Where(i => !beforeIds.Contains(i.Id)).ToList();
+        generated.Should().NotBeEmpty();
+        generated.Should().OnlyContain(i => i.Competence >= sub.BillingStartCompetence!.Value, "os meses suspensos não são cobrados depois");
     }
 
     [Fact]

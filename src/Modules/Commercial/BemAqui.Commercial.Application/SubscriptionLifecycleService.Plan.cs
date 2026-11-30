@@ -204,6 +204,18 @@ public sealed partial class SubscriptionLifecycleService
         return new PlanChangeResult(await ChangeViewAsync(change, s, cancellationToken), "Troca recusada. A assinatura continua como estava.");
     }
 
+    /// <summary>Planos para a troca (CA 1): os itens de serviço recorrentes ativos. O contrato da rota precisa existir (outro = 404).</summary>
+    public async Task<Result<IReadOnlyList<MigrationPlanOption>>> PlansAsync(Guid contractId, CancellationToken cancellationToken = default)
+    {
+        if (!await db.Contracts.AnyAsync(c => c.Id == contractId, cancellationToken))
+        {
+            return ContractService.NotFound();
+        }
+
+        return (await items.SearchAsync(BemAqui.Inventory.Contracts.ItemType.Service, null, 200, cancellationToken)).Where(i => i.IsRecurring && i.IsActive && !i.IsDeleted)
+            .Select(i => new MigrationPlanOption(i.Id, i.Code, i.Name)).ToList();
+    }
+
     /// <summary>Plano (item recorrente ativo, ou o mesmo), mensalidade, fidelidade, prazo e motivo.</summary>
     private async Task<Result<(string PlanName, int Fidelity)>> PlanInputAsync(ContractSubscription s, PlanChangeInput input, CancellationToken ct)
     {

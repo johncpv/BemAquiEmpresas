@@ -83,6 +83,8 @@ internal static partial class CommercialEndpoints
         contracts.MapPost("/{subscriptionId:guid}/cancel/undo", async (Guid id, Guid subscriptionId, UndoCancelInput input, SubscriptionLifecycleService service,
                 CancellationToken ct) => (await service.UndoCancelAsync(id, subscriptionId, input, ct)).ToHttpResult())
             .RequirePermission("subscriptions.approve").RequireRecentTwoFactor().RequireIdempotencyKey().WithName("UndoSubscriptionCancel").Produces<SubscriptionActionResult>();
+        contracts.MapGet("/plans", async (Guid id, SubscriptionLifecycleService service, CancellationToken ct) => (await service.PlansAsync(id, ct)).ToHttpResult())
+            .RequirePermission("subscriptions.edit").WithName("ListSubscriptionPlans").Produces<IReadOnlyList<MigrationPlanOption>>();
         contracts.MapPost("/{subscriptionId:guid}/changes", async (Guid id, Guid subscriptionId, PlanChangeInput input, SubscriptionLifecycleService service,
                 CancellationToken ct) => (await service.ProposeChangeAsync(id, subscriptionId, input, ct)).ToHttpResult())
             .RequirePermission("subscriptions.edit").RequireIdempotencyKey().WithName("ProposeSubscriptionChange").Produces<PlanChangeResult>();
