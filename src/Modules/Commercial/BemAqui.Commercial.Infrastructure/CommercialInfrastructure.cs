@@ -111,6 +111,12 @@ public static class CommercialInfrastructure
         services.TryAddScoped<ContractCompletionConsumer>();
         services.AddAuditableEntity<SubscriptionChange>("subscriptions");
         services.AddAuditableEntity<IndexValue>("subscriptions");
+        // REC-01f: painel de receita recorrente (função única RecurringRevenue), a projeção diária e a leitura pública para o painel do proprietário e a EXE-07.
+        services.TryAddScoped<RecurringRevenueLoader>();
+        services.TryAddScoped<RecurringRevenueService>();
+        services.AddOptions<RecurringRevenueCacheOptions>().BindConfiguration(RecurringRevenueCacheOptions.Section);
+        services.TryAddScoped<MrrSnapshotService>();
+        services.TryAddScoped<BemAqui.Commercial.Contracts.IRecurringRevenueReader, MrrSnapshotService>();
         services.TryAddScoped<AmendmentService>();
         // Minha pauta (DSH-04): aditivo aguardando aprovação (projects) e orçamentos vencendo (quotes).
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Agenda.IAgendaSource, ProjectsAgendaSource>());

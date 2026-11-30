@@ -42,6 +42,10 @@ internal static class OwnerEndpoints
         var production = cards.MapGroup("/production").RequireModule("production").RequirePermission("production.view");
         production.MapGet(string.Empty, async (OwnerProjectsService service, CancellationToken ct) => Results.Ok(await service.ProductionAsync(ct)))
             .WithName("GetDashboardProduction").Produces<ProductionCard>();
+        // REC-01f: MRR das assinaturas (subscriptions.view); sem a fotografia (tenant sem assinatura), 404.
+        var mrr = cards.MapGroup("/mrr").RequireModule("subscriptions").RequirePermission("subscriptions.view");
+        mrr.MapGet(string.Empty, async (DashboardService service, CancellationToken ct) => (await service.MrrAsync(ct)).ToHttpResult())
+            .WithName("GetDashboardMrr").Produces<MrrCard>().ProducesProblem(StatusCodes.Status404NotFound);
         return cards;
     }
 

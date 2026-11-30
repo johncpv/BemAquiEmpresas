@@ -18933,6 +18933,133 @@
         }
       }
     },
+    "/api/v1/subscriptions/revenue": {
+      "get": {
+        "tags": [
+          "Assinaturas"
+        ],
+        "operationId": "GetRecurringRevenue",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "plan",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "partyId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecurringRevenueView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/subscriptions/revenue/export": {
+      "get": {
+        "tags": [
+          "Assinaturas"
+        ],
+        "operationId": "ExportRecurringRevenue",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "plan",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "partyId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/me/timer": {
       "get": {
         "tags": [
@@ -52497,6 +52624,36 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProductionCard"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dashboard/cards/mrr": {
+      "get": {
+        "tags": [
+          "Painel do propriet\u00E1rio"
+        ],
+        "operationId": "GetDashboardMrr",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MrrCard"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -87073,6 +87230,108 @@
           }
         }
       },
+      "MrrCard": {
+        "required": [
+          "snapshotDate",
+          "competence",
+          "mrr",
+          "arr",
+          "activeCount",
+          "churnMrr",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "snapshotDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "competence": {
+            "type": "string",
+            "format": "date"
+          },
+          "mrr": {
+            "type": "number",
+            "format": "double"
+          },
+          "arr": {
+            "type": "number",
+            "format": "double"
+          },
+          "activeCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "churnMrr": {
+            "type": "number",
+            "format": "double"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "MrrMonthView": {
+        "required": [
+          "competence",
+          "mrr",
+          "activeCount",
+          "new",
+          "expansion",
+          "contraction",
+          "churn",
+          "paused",
+          "reactivation",
+          "churnPct"
+        ],
+        "type": "object",
+        "properties": {
+          "competence": {
+            "type": "string",
+            "format": "date"
+          },
+          "mrr": {
+            "type": "number",
+            "format": "double"
+          },
+          "activeCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "new": {
+            "type": "number",
+            "format": "double"
+          },
+          "expansion": {
+            "type": "number",
+            "format": "double"
+          },
+          "contraction": {
+            "type": "number",
+            "format": "double"
+          },
+          "churn": {
+            "type": "number",
+            "format": "double"
+          },
+          "paused": {
+            "type": "number",
+            "format": "double"
+          },
+          "reactivation": {
+            "type": "number",
+            "format": "double"
+          },
+          "churnPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
       "MyDayView": {
         "required": [
           "date",
@@ -117059,6 +117318,90 @@
         },
         "additionalProperties": false
       },
+      "RecurringRevenueView": {
+        "required": [
+          "hasSubscriptions",
+          "competence",
+          "cards",
+          "series",
+          "byPlan",
+          "upcoming",
+          "rows",
+          "page",
+          "pageSize",
+          "total",
+          "totalMrr",
+          "plans",
+          "canSeeOverdue",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "hasSubscriptions": {
+            "type": "boolean"
+          },
+          "competence": {
+            "type": "string",
+            "format": "date"
+          },
+          "cards": {
+            "$ref": "#/components/schemas/RevenueCards"
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MrrMonthView"
+            }
+          },
+          "byPlan": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RevenuePlanView"
+            }
+          },
+          "upcoming": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RevenueUpcomingView"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RevenueRowView"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalMrr": {
+            "type": "number",
+            "format": "double"
+          },
+          "plans": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "canSeeOverdue": {
+            "type": "boolean"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "ReducibleReceivable": {
         "required": [
           "id",
@@ -119099,6 +119442,259 @@
           }
         }
       },
+      "RevenueCards": {
+        "required": [
+          "mrr",
+          "arr",
+          "activeCount",
+          "averageTicket",
+          "newCount",
+          "newMrr",
+          "expansionMrr",
+          "contractionMrr",
+          "churnCount",
+          "churnMrr",
+          "churnPct",
+          "reactivationMrr",
+          "pausedMrr",
+          "netNewMrr",
+          "previousMrr",
+          "suspendedCount",
+          "suspendedMrr",
+          "startingCount",
+          "startingMrr",
+          "overdueCount",
+          "overdueBalance",
+          "delinquencyPct"
+        ],
+        "type": "object",
+        "properties": {
+          "mrr": {
+            "type": "number",
+            "format": "double"
+          },
+          "arr": {
+            "type": "number",
+            "format": "double"
+          },
+          "activeCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "averageTicket": {
+            "type": "number",
+            "format": "double"
+          },
+          "newCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "newMrr": {
+            "type": "number",
+            "format": "double"
+          },
+          "expansionMrr": {
+            "type": "number",
+            "format": "double"
+          },
+          "contractionMrr": {
+            "type": "number",
+            "format": "double"
+          },
+          "churnCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "churnMrr": {
+            "type": "number",
+            "format": "double"
+          },
+          "churnPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "reactivationMrr": {
+            "type": "number",
+            "format": "double"
+          },
+          "pausedMrr": {
+            "type": "number",
+            "format": "double"
+          },
+          "netNewMrr": {
+            "type": "number",
+            "format": "double"
+          },
+          "previousMrr": {
+            "type": "number",
+            "format": "double"
+          },
+          "suspendedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "suspendedMrr": {
+            "type": "number",
+            "format": "double"
+          },
+          "startingCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "startingMrr": {
+            "type": "number",
+            "format": "double"
+          },
+          "overdueCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "overdueBalance": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "delinquencyPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "RevenuePlanView": {
+        "required": [
+          "planName",
+          "activeCount",
+          "mrr"
+        ],
+        "type": "object",
+        "properties": {
+          "planName": {
+            "type": "string"
+          },
+          "activeCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "mrr": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "RevenueRowView": {
+        "required": [
+          "subscriptionId",
+          "contractId",
+          "partyId",
+          "customerName",
+          "planName",
+          "monthlyAmount",
+          "mrr",
+          "startedOn",
+          "fidelityEndsOn",
+          "endsOn",
+          "situation",
+          "nextCompetence",
+          "overdueCount",
+          "overdueBalance"
+        ],
+        "type": "object",
+        "properties": {
+          "subscriptionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "contractId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "partyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "customerName": {
+            "type": "string"
+          },
+          "planName": {
+            "type": "string"
+          },
+          "monthlyAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "mrr": {
+            "type": "number",
+            "format": "double"
+          },
+          "startedOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "fidelityEndsOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "endsOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "situation": {
+            "$ref": "#/components/schemas/RevenueSituation"
+          },
+          "nextCompetence": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "overdueCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "overdueBalance": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "RevenueSituation": {
+        "enum": [
+          "Active",
+          "Grace",
+          "Scheduled",
+          "Suspended",
+          "Cancelling",
+          "Cancelled",
+          "Ended"
+        ]
+      },
       "RevenueTargetMonth": {
         "required": [
           "month",
@@ -119161,6 +119757,69 @@
               "number"
             ],
             "format": "double"
+          }
+        }
+      },
+      "RevenueUpcomingKind": {
+        "enum": [
+          "Adjustment",
+          "PlanChange",
+          "FidelityEnd",
+          "Ending",
+          "Overdue"
+        ]
+      },
+      "RevenueUpcomingView": {
+        "required": [
+          "kind",
+          "date",
+          "subscriptionId",
+          "contractId",
+          "customerName",
+          "planName",
+          "amount",
+          "detail",
+          "actionLabel",
+          "url"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/RevenueUpcomingKind"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "subscriptionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "contractId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "customerName": {
+            "type": "string"
+          },
+          "planName": {
+            "type": "string"
+          },
+          "amount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "actionLabel": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
           }
         }
       },

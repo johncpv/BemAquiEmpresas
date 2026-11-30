@@ -39,6 +39,8 @@ interface ChartProps<T extends Record<string, unknown>> {
   state?: ChartFrameState
   onRetry?: () => void
   emptyTitle?: string
+  /** A tabela já aberta (no celular, REC-01f CA 8). */
+  defaultTableOpen?: boolean
 }
 
 /** Traço de cada tipo de série. */
@@ -56,7 +58,7 @@ const color = (s: ChartSeries, i: number) => `var(--chart-${s.color ?? (i % 6) +
  * --chart-1 a --chart-6, tipo de série pelo traço, rótulo direto no último ponto, referências em x e em y e a tabela
  * equivalente, acessível por teclado, ligada ao gráfico por aria-describedby.
  */
-export function Chart<T extends Record<string, unknown>>({ title, data, xKey, series, format = (v) => v.toLocaleString('pt-BR'), height = 260, xLabel = 'Período', references = [], yReferences = [], valueLabels = false, summary, state = 'ready', onRetry, emptyTitle }: ChartProps<T>) {
+export function Chart<T extends Record<string, unknown>>({ title, data, xKey, series, format = (v) => v.toLocaleString('pt-BR'), height = 260, xLabel = 'Período', references = [], yReferences = [], valueLabels = false, summary, state = 'ready', onRetry, emptyTitle, defaultTableOpen }: ChartProps<T>) {
   const value = (v: unknown) => (typeof v === 'number' ? format(v) : '—')
   const last = Object.fromEntries(series.map((s) => [s.key, data.reduce((at, row, i) => (typeof row[s.key] === 'number' ? i : at), -1)]))
   const legend: ChartLegendItem[] = series.map((s, i): ChartLegendItem => {
@@ -65,7 +67,7 @@ export function Chart<T extends Record<string, unknown>>({ title, data, xKey, se
   }).concat(yReferences.filter((r) => r.legend).map((r) => ({ key: `ref-${r.label}`, label: r.label, color: 'var(--muted-foreground)', width: 1.5 })))
   const table = { xLabel, columns: series.map((s) => ({ key: s.key, label: s.label })), rows: data.map((row) => ({ x: String(row[xKey]), values: Object.fromEntries(series.map((s) => [s.key, value(row[s.key])])) })) }
   return (
-    <ChartFrame title={title} summary={summary} legend={legend} table={table} state={state === 'ready' && data.length === 0 ? 'empty' : state} onRetry={onRetry} emptyTitle={emptyTitle} height={height}>
+    <ChartFrame title={title} summary={summary} legend={legend} table={table} state={state === 'ready' && data.length === 0 ? 'empty' : state} onRetry={onRetry} emptyTitle={emptyTitle} height={height} defaultTableOpen={defaultTableOpen}>
       {() => (
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={data} margin={{ top: 8, right: 76, bottom: 0, left: 8 }}>

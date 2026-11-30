@@ -74,7 +74,8 @@ public sealed class SubscriptionAdjustmentFixture : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         await Tenancy.InitializeAsync();
-        Factory = Tenancy.Factory.WithWebHostBuilder(b => b.ConfigureTestServices(s =>
+        // Sem o cache de 60 s do painel de receita (REC-01f M2): cada teste semeia e lê na hora.
+        Factory = Tenancy.Factory.WithWebHostBuilder(b => b.UseSetting("Commercial:RecurringRevenueCache:Seconds", "0").ConfigureTestServices(s =>
         {
             s.RemoveAll<IBackgroundJobClient>();
             s.AddSingleton<IBackgroundJobClient>(Jobs);

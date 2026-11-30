@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils'
 import { PageHeading } from '@/shell/PageHeading'
 import { BalancesKpi, CashForecastPanel, CommercialPanel, DecisionsPanel, OverdueKpi, RevenueKpi } from './cards'
 import { greetingOf, longDateOf, MOBILE_ORDER } from './dashboard'
-import { ActiveProjectsPanel, BacklogPanel, DeliveriesPanel, MarginKpi, ProductionPanel } from './owner-cards'
+import { ActiveProjectsPanel, BacklogPanel, DeliveriesPanel, MarginKpi, MrrKpi, ProductionPanel } from './owner-cards'
 
 const TITLE = 'Painel do proprietário'
 export const NO_CARDS_MESSAGE = 'Você ainda não tem acesso aos indicadores. Fale com o administrador.'
@@ -32,10 +32,11 @@ const LAYOUT: Record<string, { Card: (p: { className?: string }) => ReactNode; s
   production: { Card: ProductionPanel, span: 'lg:col-span-6' },
   backlog: { Card: BacklogPanel, span: 'lg:col-span-3' },
   deliveries: { Card: DeliveriesPanel, span: 'lg:col-span-3' },
+  mrr: { Card: MrrKpi, span: 'lg:col-span-6' },
 }
 
 /** Ordem no HTML (= desktop): linha de KPIs (com a margem), caixa e decisões, projetos em andamento, produção, carteira e entregas, comercial. */
-const DESKTOP = ['balances', 'revenue', 'overdue', 'margin', 'cash-forecast', 'decisions', 'active-projects', 'production', 'backlog', 'deliveries', 'commercial']
+const DESKTOP = ['balances', 'revenue', 'overdue', 'margin', 'cash-forecast', 'decisions', 'active-projects', 'production', 'backlog', 'deliveries', 'commercial', 'mrr']
 
 /**
  * Visão geral → Painel do proprietário (DSH-01a): cabeçalho com saudação, data e frase-resumo, "Atualizar", faixa "Atenção"

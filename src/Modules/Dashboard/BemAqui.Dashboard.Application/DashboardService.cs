@@ -27,6 +27,7 @@ public sealed class DashboardService(
     IRevenueSource revenue,
     IDecisionAgenda agenda,
     OwnerProjectsService ownerProjects,
+    IRecurringRevenueReader recurring,
     TimeProvider clock)
 {
     private EffectivePermissions? _effective;
@@ -52,10 +53,23 @@ public sealed class DashboardService(
     public async Task<IReadOnlyList<string>> VisibleCardsAsync(CancellationToken cancellationToken = default)
     {
         var effective = await EffectiveAsync(cancellationToken);
-        return DashboardCards.All
+        var cards = DashboardCards.All
             .Where(c => c.Permissions.Any(p => IsReleased(CardRule.ModuleOf(p)) && effective.Has(p)))
             .Select(c => c.Code).ToList();
+        // REC-01f CA 7: o card MRR só aparece com a fotografia diária (tenant com assinatura); a Konebras não vê nada novo.
+        if (cards.Contains(DashboardCards.Mrr, StringComparer.Ordinal) && await recurring.LatestAsync(cancellationToken) is null)
+        {
+            cards.Remove(DashboardCards.Mrr);
+        }
+
+        return cards;
     }
+
+    /// <summary>Card MRR (REC-01f): a fotografia diária mais recente; sem ela (tenant sem assinatura), 404.</summary>
+    public async Task<BemAqui.SharedKernel.Result<MrrCard>> MrrAsync(CancellationToken cancellationToken = default) =>
+        await recurring.LatestAsync(cancellationToken) is { } s
+            ? new MrrCard(s.SnapshotDate, s.Competence, s.Mrr, s.Mrr * 12m, s.ActiveCount, s.ChurnMrr, s.UpdatedAt)
+            : BemAqui.SharedKernel.Error.NotFound("mrr_not_found", "Ainda não há assinatura com receita.");
 
     public Task<BalancesCard> BalancesAsync(CancellationToken cancellationToken = default) =>
         CachedAsync(DashboardCards.Balances, string.Empty, async ct =>

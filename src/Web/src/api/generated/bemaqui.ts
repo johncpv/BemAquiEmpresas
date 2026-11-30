@@ -338,6 +338,7 @@ import type {
   ExportQuotesParams,
   ExportReceivablesParams,
   ExportReconciliationParams,
+  ExportRecurringRevenueParams,
   ExportRfqsParams,
   ExportSaleReturnsParams,
   ExportSalesParams,
@@ -442,6 +443,7 @@ import type {
   GetQuoteFunnelParams,
   GetReconciliationClosingPreviewParams,
   GetReconciliationParams,
+  GetRecurringRevenueParams,
   GetRfqDefaultsParams,
   GetRfqHistoryParams,
   GetRoutingTemplateHistoryParams,
@@ -756,6 +758,7 @@ import type {
   ModuleRelease,
   ModuleSummary,
   MovementDetail,
+  MrrCard,
   MyEmployeeLink,
   MyPayslip,
   MyPermissionsResponse,
@@ -1181,6 +1184,7 @@ import type {
   RecountInput,
   RecurringExpenseDetail,
   RecurringExpenseInput,
+  RecurringRevenueView,
   RefusePrivacyRequestInput,
   RegisterDeviceInput,
   RegisterNfseCancellationRequest,
@@ -49836,6 +49840,210 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getRejectSubscriptionChangeMutationOptions(options), queryClient);
     }
+
+export const getGetRecurringRevenueUrl = (params?: GetRecurringRevenueParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/subscriptions/revenue?${stringifiedParams}` : `/api/v1/subscriptions/revenue`
+}
+
+export const getRecurringRevenue = async (params?: GetRecurringRevenueParams, options?: Parameters<typeof apiFetch>[1]): Promise<RecurringRevenueView> => {
+
+  return apiFetch<RecurringRevenueView>(getGetRecurringRevenueUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetRecurringRevenueQueryKey = (params?: GetRecurringRevenueParams,) => {
+    return [
+    `/api/v1/subscriptions/revenue`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetRecurringRevenueQueryOptions = <TData = Awaited<ReturnType<typeof getRecurringRevenue>>, TError = HttpValidationProblemDetails>(params?: GetRecurringRevenueParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRecurringRevenue>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetRecurringRevenueQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getRecurringRevenue>>> = ({ signal }) => getRecurringRevenue(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getRecurringRevenue>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetRecurringRevenueQueryResult = NonNullable<Awaited<ReturnType<typeof getRecurringRevenue>>>
+export type GetRecurringRevenueQueryError = HttpValidationProblemDetails
+
+
+export function useGetRecurringRevenue<TData = Awaited<ReturnType<typeof getRecurringRevenue>>, TError = HttpValidationProblemDetails>(
+ params: undefined |  GetRecurringRevenueParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRecurringRevenue>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getRecurringRevenue>>,
+          TError,
+          Awaited<ReturnType<typeof getRecurringRevenue>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetRecurringRevenue<TData = Awaited<ReturnType<typeof getRecurringRevenue>>, TError = HttpValidationProblemDetails>(
+ params?: GetRecurringRevenueParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRecurringRevenue>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getRecurringRevenue>>,
+          TError,
+          Awaited<ReturnType<typeof getRecurringRevenue>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetRecurringRevenue<TData = Awaited<ReturnType<typeof getRecurringRevenue>>, TError = HttpValidationProblemDetails>(
+ params?: GetRecurringRevenueParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRecurringRevenue>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetRecurringRevenue<TData = Awaited<ReturnType<typeof getRecurringRevenue>>, TError = HttpValidationProblemDetails>(
+ params?: GetRecurringRevenueParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRecurringRevenue>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetRecurringRevenueQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getExportRecurringRevenueUrl = (params?: ExportRecurringRevenueParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/subscriptions/revenue/export?${stringifiedParams}` : `/api/v1/subscriptions/revenue/export`
+}
+
+export const exportRecurringRevenue = async (params?: ExportRecurringRevenueParams, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getExportRecurringRevenueUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getExportRecurringRevenueQueryKey = (params?: ExportRecurringRevenueParams,) => {
+    return [
+    `/api/v1/subscriptions/revenue/export`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getExportRecurringRevenueQueryOptions = <TData = Awaited<ReturnType<typeof exportRecurringRevenue>>, TError = HttpValidationProblemDetails | ProblemDetails>(params?: ExportRecurringRevenueParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportRecurringRevenue>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getExportRecurringRevenueQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof exportRecurringRevenue>>> = ({ signal }) => exportRecurringRevenue(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof exportRecurringRevenue>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ExportRecurringRevenueQueryResult = NonNullable<Awaited<ReturnType<typeof exportRecurringRevenue>>>
+export type ExportRecurringRevenueQueryError = HttpValidationProblemDetails | ProblemDetails
+
+
+export function useExportRecurringRevenue<TData = Awaited<ReturnType<typeof exportRecurringRevenue>>, TError = HttpValidationProblemDetails | ProblemDetails>(
+ params: undefined |  ExportRecurringRevenueParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportRecurringRevenue>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof exportRecurringRevenue>>,
+          TError,
+          Awaited<ReturnType<typeof exportRecurringRevenue>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useExportRecurringRevenue<TData = Awaited<ReturnType<typeof exportRecurringRevenue>>, TError = HttpValidationProblemDetails | ProblemDetails>(
+ params?: ExportRecurringRevenueParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportRecurringRevenue>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof exportRecurringRevenue>>,
+          TError,
+          Awaited<ReturnType<typeof exportRecurringRevenue>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useExportRecurringRevenue<TData = Awaited<ReturnType<typeof exportRecurringRevenue>>, TError = HttpValidationProblemDetails | ProblemDetails>(
+ params?: ExportRecurringRevenueParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportRecurringRevenue>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useExportRecurringRevenue<TData = Awaited<ReturnType<typeof exportRecurringRevenue>>, TError = HttpValidationProblemDetails | ProblemDetails>(
+ params?: ExportRecurringRevenueParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportRecurringRevenue>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getExportRecurringRevenueQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetMyTimerUrl = () => {
 
@@ -132301,6 +132509,101 @@ export function useGetDashboardProduction<TData = Awaited<ReturnType<typeof getD
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetDashboardProductionQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetDashboardMrrUrl = () => {
+
+
+
+
+  return `/api/v1/dashboard/cards/mrr`
+}
+
+export const getDashboardMrr = async ( options?: Parameters<typeof apiFetch>[1]): Promise<MrrCard> => {
+
+  return apiFetch<MrrCard>(getGetDashboardMrrUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDashboardMrrQueryKey = () => {
+    return [
+    `/api/v1/dashboard/cards/mrr`
+    ] as const;
+    }
+
+
+export const getGetDashboardMrrQueryOptions = <TData = Awaited<ReturnType<typeof getDashboardMrr>>, TError = ProblemDetails>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDashboardMrr>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDashboardMrrQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDashboardMrr>>> = ({ signal }) => getDashboardMrr({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDashboardMrr>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetDashboardMrrQueryResult = NonNullable<Awaited<ReturnType<typeof getDashboardMrr>>>
+export type GetDashboardMrrQueryError = ProblemDetails
+
+
+export function useGetDashboardMrr<TData = Awaited<ReturnType<typeof getDashboardMrr>>, TError = ProblemDetails>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDashboardMrr>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getDashboardMrr>>,
+          TError,
+          Awaited<ReturnType<typeof getDashboardMrr>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetDashboardMrr<TData = Awaited<ReturnType<typeof getDashboardMrr>>, TError = ProblemDetails>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDashboardMrr>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getDashboardMrr>>,
+          TError,
+          Awaited<ReturnType<typeof getDashboardMrr>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetDashboardMrr<TData = Awaited<ReturnType<typeof getDashboardMrr>>, TError = ProblemDetails>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDashboardMrr>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetDashboardMrr<TData = Awaited<ReturnType<typeof getDashboardMrr>>, TError = ProblemDetails>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDashboardMrr>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetDashboardMrrQueryOptions(options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
