@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import {
@@ -364,8 +364,6 @@ function CancelPanel({ open, s, contractId, onClose, onDone }: {
   const [waive, setWaive] = useState(false)
   const [fee, setFee] = useState('')
   const [feeReason, setFeeReason] = useState('')
-  const [preview, setPreview] = useState<SubscriptionCancelPreview>()
-  const [previewError, setPreviewError] = useState<string>()
   const key = useIdempotencyKey()
   const { setTab } = useHelp()
   useEffect(() => {
@@ -373,16 +371,16 @@ function CancelPanel({ open, s, contractId, onClose, onDone }: {
     setTab('ciclo-de-vida')
     return () => setTab('assinatura')
   }, [open, setTab])
-  useEffect(() => {
-    if (!open) return
-    let alive = true
-    setPreview(undefined)
-    setPreviewError(undefined)
-    previewSubscriptionCancel(contractId, s.id, { requestedOn })
-      .then((p) => { if (alive) setPreview(p) })
-      .catch((e: unknown) => { if (alive) setPreviewError(errorText(e, 'Não foi possível calcular a prévia.')) })
-    return () => { alive = false }
-  }, [open, requestedOn, contractId, s.id])
+  // Prévia do servidor (CA 5): recalculada a cada data do pedido; nada é gravado.
+  const previewQuery = useQuery({
+    queryKey: ['subscription-cancel-preview', contractId, s.id, requestedOn],
+    queryFn: () => previewSubscriptionCancel(contractId, s.id, { requestedOn }),
+    enabled: open,
+    retry: false,
+    staleTime: 0,
+  })
+  const preview: SubscriptionCancelPreview | undefined = previewQuery.data
+  const previewError = previewQuery.isError ? errorText(previewQuery.error, 'Não foi possível calcular a prévia.') : undefined
 
   const charged = waive ? parseAmount(fee) ?? (fee.trim() === '0' ? 0 : null) : preview?.fee ?? null
   return (
