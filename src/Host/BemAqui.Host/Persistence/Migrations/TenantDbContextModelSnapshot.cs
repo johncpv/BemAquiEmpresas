@@ -4282,6 +4282,11 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("price_floor_approved_by");
 
+                    b.PrimitiveCollection<List<Guid>>("PriceFloorInvolved")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("price_floor_involved");
+
                     b.Property<DateTimeOffset?>("PriceFloorRequestedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("price_floor_requested_at");
@@ -4361,6 +4366,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("total_price");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
 
                     b.Property<DateOnly?>("ValidUntil")
                         .HasColumnType("date")
@@ -24181,6 +24190,11 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<decimal?>("ApprovedNetPrice")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("approved_net_price");
 
                     b.Property<string>("Description")
                         .IsRequired()
