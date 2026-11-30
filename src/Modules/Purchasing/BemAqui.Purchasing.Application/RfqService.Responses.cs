@@ -159,6 +159,8 @@ public sealed partial class RfqService
         supplier.Declined = false;
         supplier.RespondedBy = currentUser.UserId;
         supplier.RespondedAt = now;
+        // COM-10b: a primeira resposta congela as condições da cotação (quem respondeu cotou sob aquele texto).
+        await rfqTerms.FreezeAsync(rfq, cancellationToken);
         return await SavedAsync(id, cancellationToken);
     }
 

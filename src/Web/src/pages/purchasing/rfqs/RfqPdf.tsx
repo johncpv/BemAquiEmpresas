@@ -1,5 +1,6 @@
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import { ChevronDown, FileDown } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useId, useState } from 'react'
 import { getDownloadRfqComparisonPdfUrl } from '@/api/generated/bemaqui'
 import type { RfqDetail, RfqSupplierView } from '@/api/generated/model'
@@ -14,13 +15,14 @@ const button = 'inline-flex min-h-10 items-center gap-1.5 rounded-md border bord
  * fornecedor, sem preço de ninguém. Só na cotação aberta.
  */
 export function RfqRequestMenu({ rfq }: { rfq: RfqDetail }) {
+  const client = useQueryClient()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const errorId = useId()
   const run = async (supplier: RfqSupplierView) => {
     setError(null)
     setBusy(true)
-    setError(await downloadRfqRequest(rfq, supplier))
+    setError(await downloadRfqRequest(rfq, supplier, client))
     setBusy(false)
   }
   const item = 'flex cursor-pointer justify-between gap-3 rounded-sm px-2 py-1.5 text-sm outline-none data-[highlighted]:bg-muted'
@@ -50,6 +52,7 @@ export function RfqRequestMenu({ rfq }: { rfq: RfqDetail }) {
 
 /** "Baixar PDF" na linha do fornecedor (aba Respostas): o pedido de cotação só dele. */
 export function RfqSupplierPdf({ rfq, supplier }: { rfq: RfqDetail; supplier: RfqSupplierView }) {
+  const client = useQueryClient()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const errorId = useId()
@@ -57,7 +60,7 @@ export function RfqSupplierPdf({ rfq, supplier }: { rfq: RfqDetail; supplier: Rf
     <span className="flex flex-col items-start gap-1">
       <button type="button" className={button} disabled={busy} aria-busy={busy} aria-describedby={error ? errorId : undefined}
         aria-label={`Baixar PDF do pedido de cotação para ${supplier.partyName}`}
-        onClick={async () => { setError(null); setBusy(true); setError(await downloadRfqRequest(rfq, supplier)); setBusy(false) }}>
+        onClick={async () => { setError(null); setBusy(true); setError(await downloadRfqRequest(rfq, supplier, client)); setBusy(false) }}>
         <FileDown aria-hidden="true" className="size-4" />
         {busy ? 'Gerando PDF…' : 'Baixar PDF'}
       </button>

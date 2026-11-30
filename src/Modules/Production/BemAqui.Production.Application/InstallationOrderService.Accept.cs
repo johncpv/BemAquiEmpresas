@@ -118,6 +118,7 @@ public sealed partial class InstallationOrderService
         order.CancelReason = reason;
         order.CancelledAt = clock.GetUtcNow();
         order.CancelledBy = currentUser.UserId;
+        await installationTerms.FreezeAsync(order, ct); // COM-10b (revisão B2): a cancelada guarda o texto daquele momento
         if (!started)
         {
             await payables.CancelFromOriginAsync(DocumentOrigin.Installer, order.Id, $"OS {order.Number} cancelada", ct);

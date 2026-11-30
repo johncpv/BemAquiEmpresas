@@ -44,6 +44,7 @@ public static class SalesInfrastructure
         // VND-02a: pedido de venda (núcleo), parâmetros, cobrança por boleto e reações à baixa do título.
         services.TryAddScoped<SalesOrderParametersService>();
         services.TryAddScoped<SalesOrderService>();
+        services.TryAddScoped<SalesOrderTermsHandler>(); // COM-10b
         services.TryAddScoped<SalesOrderConsumers>();
         services.TryAddScoped<ISalesOrderLookup, SalesOrderLookup>();
         services.AddAuditableEntity<SalesOrder>(SaleService.Module);

@@ -118,6 +118,7 @@ public static class CommercialInfrastructure
         services.TryAddScoped<MrrSnapshotService>();
         services.TryAddScoped<BemAqui.Commercial.Contracts.IRecurringRevenueReader, MrrSnapshotService>();
         services.TryAddScoped<AmendmentService>();
+        services.TryAddScoped<AmendmentTermsHandler>(); // COM-10b
         // Minha pauta (DSH-04): aditivo aguardando aprovação (projects) e orçamentos vencendo (quotes).
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Agenda.IAgendaSource, ProjectsAgendaSource>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Agenda.IAgendaSource, QuotesAgendaSource>());

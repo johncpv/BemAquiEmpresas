@@ -35,6 +35,8 @@ public static class PurchasingInfrastructure
         services.TryAddScoped<MinStockPurchaseRequests>();
         services.TryAddScoped<IPurchaseRequests, PurchaseRequestsContract>();
         services.TryAddScoped<PurchaseOrderService>();
+        services.TryAddScoped<PurchaseOrderTermsHandler>(); // COM-10b
+        services.TryAddScoped<RfqTermsHandler>(); // COM-10b
         // Minha pauta (DSH-04): pedido aguardando a aprovação da pessoa e falta da OS sem solicitação.
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Agenda.IAgendaSource, PurchasingAgendaSource>());
         services.TryAddScoped<PurchaseOrdersContract>();

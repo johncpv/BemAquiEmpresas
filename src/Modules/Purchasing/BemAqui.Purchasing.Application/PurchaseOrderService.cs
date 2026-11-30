@@ -25,7 +25,8 @@ namespace BemAqui.Purchasing.Application;
 public sealed partial class PurchaseOrderService(
     IPurchasingDb db, IItems items, IItemUnits itemUnits, IUnitConversion conversion, IItemCosts costs, IParties parties, IProjects projects, IPaymentTerms terms,
     IChartOfAccounts chart, IPayables payables, IApprovalRouting routing, INumberSequence numbers, PurchasingParametersService parameters, IPermissionChecker permissions,
-    ICurrentUser currentUser, IUserDirectory users, INotificationService notifications, IEventPublisher events, IEmailSender email, TenantLinks links, TimeProvider clock, IPartyLogos partyLogos)
+    ICurrentUser currentUser, IUserDirectory users, INotificationService notifications, IEventPublisher events, IEmailSender email, TenantLinks links, TimeProvider clock, IPartyLogos partyLogos,
+    PurchaseOrderTermsHandler orderTerms)
 {
     public const string NotificationType = "purchasing.purchase_order";
     public const string EmailTemplate = "purchase-order-pending";
@@ -116,6 +117,7 @@ public sealed partial class PurchaseOrderService(
             RequestedBy = currentUser.UserId, CreatedAt = now, UpdatedAt = now,
         };
         Apply(order, p, now);
+        await orderTerms.PrefillAsync(order, ct); // COM-10b: nasce com o modelo padrão; sem padrão, sem termos
         db.PurchaseOrders.Add(order);
         var sequence = 0;
         foreach (var line in p.Lines)
@@ -269,6 +271,7 @@ public sealed partial class PurchaseOrderService(
         order.CancelReason = reason;
         order.CancelledAt = now;
         order.CancelledBy = currentUser.UserId;
+        await orderTerms.FreezeAsync(order, cancellationToken); // COM-10b (revisão B2): o cancelado guarda o texto daquele momento
         order.UpdatedAt = now;
         var touched = await UnlinkRequestsAsync(lines.SelectMany(l => l.RequestLineIds).ToList(), now, cancellationToken);
         // A situação da SC é derivada das linhas gravadas: grava as linhas antes de recalcular (a mesma transação).

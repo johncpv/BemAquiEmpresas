@@ -173,6 +173,8 @@ public sealed partial class PurchaseOrderService
         if (order.ApprovedAt is null)
         {
             order.PartyLogoId = await partyLogos.CurrentAsync(order.PartyId, ct);
+            // COM-10b: termos congelados na primeira aprovação, como o logo; sem texto, nada muda.
+            await orderTerms.FreezeAsync(order, ct);
         }
 
         order.ApprovedAt = now;

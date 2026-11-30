@@ -62,6 +62,8 @@ public sealed partial class AmendmentService
         amendment.ApprovedAt = clock.GetUtcNow();
         // CAD-07 CA 7: logo do cliente congelado no aditivo aprovado.
         amendment.PartyLogoId = await partyLogos.CurrentAsync(contract.PartyId, cancellationToken);
+        // COM-10b: termos congelados na aprovação, com os dados deste momento; sem texto, nada muda.
+        await amendmentTerms.FreezeAsync(amendment, cancellationToken);
         amendment.ApprovedBy = currentUser.UserId;
         amendment.SelfApproved = rule.Self;
         if (project is not null)
@@ -119,6 +121,7 @@ public sealed partial class AmendmentService
         var (amendment, contract) = loaded.Value;
         amendment.Status = AmendmentStatus.Rejected;
         amendment.RejectionComment = comment;
+        await amendmentTerms.FreezeAsync(amendment, cancellationToken); // COM-10b (revisão B2): o reprovado guarda o texto daquele momento
         if (amendment.CreatedBy is { } author)
         {
             notifications.Notify(author, NotificationType, $"Aditivo {amendment.Number} do {contract.Number} reprovado: {comment}", Link(amendment));

@@ -77,6 +77,7 @@ public sealed partial class InstallationOrderService
             InstallerId = installer.Id, ContractValue = input.ContractValue, PlannedStart = input.PlannedStart, PlannedEnd = input.PlannedEnd, CreatedAt = clock.GetUtcNow(),
             CreatedBy = currentUser.UserId,
         };
+        await installationTerms.PrefillAsync(order, cancellationToken); // COM-10b: nasce com o modelo padrão; sem padrão, sem termos
         db.ProductionOrders.Add(order);
         var model = await template.GetAsync(cancellationToken);
         for (var i = 0; i < model.Steps.Count; i++)

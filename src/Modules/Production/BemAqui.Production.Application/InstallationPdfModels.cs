@@ -10,7 +10,8 @@ namespace BemAqui.Production.Application;
 public sealed record InstallationPdfModel(
     string Number, ProductionOrderStatus Status, string StatusLabel, string ProjectNumber, string ProjectName, string CustomerName, string? CustomerDocument, string? SiteAddress,
     string InstallerName, DateOnly PlannedStart, DateOnly PlannedEnd, DateOnly? StartedOn, DateOnly? AcceptedOn, string? AcceptedByName, string? CancelReason,
-    IReadOnlyList<string> Letters, int CurrentIndex, IReadOnlyList<InstallationPdfStep> Steps, IReadOnlyList<InstallationPdfCheck> Checklist, DateOnly IssueDate);
+    IReadOnlyList<string> Letters, int CurrentIndex, IReadOnlyList<InstallationPdfStep> Steps, IReadOnlyList<InstallationPdfCheck> Checklist, DateOnly IssueDate,
+    IReadOnlyList<BemAqui.BuildingBlocks.Terms.TermsBlock>? Terms = null);
 
 public sealed record InstallationPdfStep(int Sequence, string Name, string StatusLabel, DateOnly? CompletedOn);
 

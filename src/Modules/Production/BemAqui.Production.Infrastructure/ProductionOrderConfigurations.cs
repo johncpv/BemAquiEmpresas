@@ -1,3 +1,4 @@
+using BemAqui.BuildingBlocks.Terms;
 using BemAqui.Production.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -8,6 +9,7 @@ internal sealed class ProductionOrderConfiguration : IEntityTypeConfiguration<Pr
 {
     public void Configure(EntityTypeBuilder<ProductionOrder> b)
     {
+        b.HasTermsColumns(); // COM-10b: termos e condições
         // PRD-01 CA 19: mesma tabela para os dois tipos, com CHECK por tipo. A versão anterior só lê linhas de instalação.
         b.ToTable("production_orders", ProductionSchema.Name, t =>
         {

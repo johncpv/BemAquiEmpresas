@@ -16,7 +16,7 @@ public enum SalesOrderPaymentKind
 /// quem criou vêm do principal autenticado (CA 2). Toda transição passa pelo <c>xmin</c> (<see cref="Version"/>).
 /// </summary>
 [DocumentName("O pedido")]
-public sealed class SalesOrder : Entity, IAuditable, IConcurrencyVersioned
+public sealed class SalesOrder : Entity, IAuditable, IConcurrencyVersioned, ITermsDocument
 {
     public string Number { get; init; } = string.Empty;
 
@@ -119,6 +119,18 @@ public sealed class SalesOrder : Entity, IAuditable, IConcurrencyVersioned
     public DateTimeOffset? PaidAt { get; private set; }
 
     public DateTimeOffset? CancelledAt { get; private set; }
+
+    /// <summary>Modelo de termos escolhido (COM-10b); nulo = texto sem modelo ou nenhum texto. O texto é a cópia do documento.</summary>
+    public Guid? TermsTemplateId { get; set; }
+
+    public int? TermsTemplateRevision { get; set; }
+
+    /// <summary>Termos na marcação do <c>TermsMarkup</c> (com os campos). Nulo = sem termos (o documento sai como antes).</summary>
+    public string? TermsText { get; set; }
+
+    /// <summary>Termos montados e congelados na confirmação do pedido (JSON dos blocos); depois disso o texto não muda.</summary>
+    [AuditOnCreateOnly]
+    public string? TermsFrozen { get; set; }
 
     public uint Version { get; set; }
 

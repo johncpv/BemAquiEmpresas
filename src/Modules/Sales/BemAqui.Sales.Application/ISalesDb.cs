@@ -43,6 +43,9 @@ public interface ISalesDb
     /// <summary>Para conferir se a ingestão roda na transação de quem chama (CA 3).</summary>
     DatabaseFacade Database { get; }
 
+    Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry<TEntity> Entry<TEntity>(TEntity entity)
+        where TEntity : class;
+
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }
 

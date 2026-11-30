@@ -18,6 +18,7 @@ import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
 import { CancelOrderDialog, ChargeDialog, ConfirmOrderDialog, PaymentDialog, RefundDialog, ReopenDialog, SaleLink } from './OrderDialogs'
 import { nextStepLabel, ORDER_DICAS, ORIGIN_LABEL, PROBLEMS, statusChip, timelineLabel } from './orders'
+import { SalesOrderTermsTab } from '@/components/terms/DocumentTermsTabs'
 
 const STAGES = ['Rascunho', 'Aberto', 'Aguardando pagamento', 'Pago']
 const STAGE_INDEX: Record<string, number> = { Draft: 0, Open: 1, AwaitingPayment: 2, Paid: 3, Cancelled: 0 }
@@ -205,6 +206,8 @@ export function OrderPage() {
       <UrlTabs label="Seções do pedido" fallback="itens" tabs={[
         { id: 'itens', label: 'Itens', content: <Items order={o} /> },
         { id: 'cobranca', label: 'Cobrança', content: <Charge order={o} /> },
+        // COM-10b: termos do pedido (editáveis no rascunho; congelados na confirmação).
+        { id: 'termos', label: 'Termos', content: <SalesOrderTermsTab orderId={o.id} onSaved={() => client.invalidateQueries({ queryKey: getGetSalesOrderQueryKey(o.id) })} /> },
         { id: 'linha-do-tempo', label: 'Linha do tempo', content: <Timeline order={o} /> },
         { id: 'trilha', label: 'Trilha', content: <RecordHistory entity="SalesOrder" id={o.id} /> },
       ]} />

@@ -94,6 +94,12 @@ public sealed class InstallationOrderPdfDocument : PdfDocumentFrame
                 });
             }
         });
+        // COM-10b: termos da instalação antes das assinaturas; sem termos, nada muda.
+        if (m.Terms is { Count: > 0 } terms)
+        {
+            col.Item().PaddingTop(4).Element(c => BemAqui.BuildingBlocks.Terms.TermsPdf.Compose(c, "Termos da instalação", terms));
+        }
+
         col.Item().PaddingTop(24).Row(row =>
         {
             row.RelativeItem().Element(e => Signature(e, "Instalador (nome e assinatura)"));

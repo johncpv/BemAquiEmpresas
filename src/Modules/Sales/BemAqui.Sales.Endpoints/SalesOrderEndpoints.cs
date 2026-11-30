@@ -1,5 +1,6 @@
 using BemAqui.BuildingBlocks.Authorization;
 using BemAqui.BuildingBlocks.Identity;
+using BemAqui.BuildingBlocks.Terms;
 using BemAqui.BuildingBlocks.Web;
 using BemAqui.Sales.Application;
 using BemAqui.Sales.Contracts;
@@ -52,6 +53,8 @@ internal static class SalesOrderEndpoints
         orders.MapGet("/{id:guid}", async (Guid id, SalesOrderService service, CancellationToken ct) =>
                 await service.DetailAsync(id, ct) is { } detail ? Results.Ok(detail) : Error.NotFound(Error.Codes.NotFound, "Pedido não encontrado.").ToProblem())
             .RequirePermission("sales.view").WithName("GetSalesOrder").Produces<SalesOrderDetail>();
+        // COM-10b: termos do pedido (ver com sales.view; mudar com sales.edit, só no rascunho).
+        orders.MapDocumentTerms<SalesOrderTermsHandler, BemAqui.Sales.Domain.SalesOrder>("SalesOrder", "sales.view", "sales.edit");
         orders.MapPut("/{id:guid}", async (Guid id, SalesOrderEditInput input, ICurrentUser user, SalesOrderService service, CancellationToken ct) =>
                 (await service.UpdateAsync(id, input, SalesOrderActor.Person(user.UserId), ct)).ToHttpResult())
             .RequirePermission("sales.edit").WithName("UpdateSalesOrder").Produces<SalesOrderDetail>();

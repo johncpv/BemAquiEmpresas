@@ -51,6 +51,12 @@ public sealed class RfqRequestPdfDocument : PdfDocumentFrame
             col.Item().Text(notes);
         }
 
+        // COM-10b: condições da cotação (as mesmas para todos os fornecedores); sem termos, nada muda.
+        if (m.Terms is { Count: > 0 } terms)
+        {
+            col.Item().PaddingTop(4).Element(c => BemAqui.BuildingBlocks.Terms.TermsPdf.Compose(c, "Condições da cotação", terms));
+        }
+
         col.Item().PaddingTop(24).Row(row =>
         {
             row.RelativeItem().Element(e => Signature(e, "Fornecedor (nome e assinatura)"));

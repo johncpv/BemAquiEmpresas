@@ -1,3 +1,4 @@
+using BemAqui.BuildingBlocks.Terms;
 using BemAqui.Commercial.Application;
 using BemAqui.Commercial.Domain;
 using Microsoft.EntityFrameworkCore;
@@ -181,6 +182,7 @@ internal sealed class ContractAmendmentConfiguration : IEntityTypeConfiguration<
 {
     public void Configure(EntityTypeBuilder<ContractAmendment> b)
     {
+        b.HasTermsColumns(); // COM-10b: termos e condições
         b.ToTable("contract_amendments", CommercialSchema.Name);
         b.Property(e => e.Description).HasMaxLength(500);
         b.Property(e => e.ValueDelta).HasPrecision(18, 2);

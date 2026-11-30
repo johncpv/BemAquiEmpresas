@@ -22,7 +22,7 @@ namespace BemAqui.Purchasing.Application;
 public sealed partial class RfqService(
     IPurchasingDb db, IItems items, IItemUnits itemUnits, IUnitConversion conversion, IItemSupplierCodes supplierCodes, IParties parties, IPaymentTerms terms,
     INumberSequence numbers, PurchasingParametersService parameters, PurchaseOrderService orders, AttachmentService attachments, IPermissionChecker permissions,
-    ICurrentUser currentUser, IUserDirectory users, TimeProvider clock)
+    ICurrentUser currentUser, IUserDirectory users, TimeProvider clock, RfqTermsHandler rfqTerms)
 {
     /// <summary>Dono dos anexos da proposta (ADR 0019 §7, adendo de 21/10/2026): o id é o do fornecedor na cotação (<c>rfq_suppliers.id</c>).</summary>
     public const string AttachmentOwner = "Rfq";
@@ -109,6 +109,7 @@ public sealed partial class RfqService(
         var now = clock.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var rfq = new Rfq { Number = await numbers.NextAsync(RfqRules.DocType, cancellationToken), Notes = notes, CreatedBy = currentUser.UserId, CreatedAt = now, UpdatedAt = now };
+        await rfqTerms.PrefillAsync(rfq, cancellationToken); // COM-10b
         db.Rfqs.Add(rfq);
         var sequence = 0;
         var touched = new HashSet<Guid>();
@@ -313,6 +314,7 @@ public sealed partial class RfqService(
         rfq.CancelReason = reason;
         rfq.CancelledAt = now;
         rfq.CancelledBy = currentUser.UserId;
+        await rfqTerms.FreezeAsync(rfq, cancellationToken); // COM-10b (revisão B2): a cancelada guarda o texto daquele momento
         var lineIds = await db.RfqLines.Where(l => l.RfqId == id).Select(l => l.Id).ToListAsync(cancellationToken);
         var touched = await ReleaseRequestsAsync(lineIds, now, cancellationToken);
         await PurchaseRequestUpdates.RefreshStatusAsync(db, touched, now, cancellationToken, currentUser.UserId);

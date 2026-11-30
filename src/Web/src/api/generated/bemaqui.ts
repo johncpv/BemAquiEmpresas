@@ -263,6 +263,9 @@ import type {
   DiscountsAndCancellations,
   DismissAdjustmentInput,
   DocumentCheck,
+  DocumentTermsInput,
+  DocumentTermsPreviewInput,
+  DocumentTermsView,
   DownloadAccountantExportParams,
   DownloadBankStatementPdfParams,
   DownloadCashSessionReportParams,
@@ -43643,6 +43646,279 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getRejectAmendmentMutationOptions(options), queryClient);
     }
 
+export const getGetAmendmentTermsUrl = (contractId: string,
+    id: string,) => {
+
+
+
+
+  return `/api/v1/contracts/${contractId}/amendments/${id}/terms`
+}
+
+export const getAmendmentTerms = async (contractId: string,
+    id: string, options?: Parameters<typeof apiFetch>[1]): Promise<DocumentTermsView> => {
+
+  return apiFetch<DocumentTermsView>(getGetAmendmentTermsUrl(contractId,id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAmendmentTermsQueryKey = (contractId: string,
+    id: string,) => {
+    return [
+    `/api/v1/contracts/${contractId}/amendments/${id}/terms`
+    ] as const;
+    }
+
+
+export const getGetAmendmentTermsQueryOptions = <TData = Awaited<ReturnType<typeof getAmendmentTerms>>, TError = unknown>(contractId: string,
+    id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAmendmentTerms>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAmendmentTermsQueryKey(contractId,id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAmendmentTerms>>> = ({ signal }) => getAmendmentTerms(contractId,id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: contractId !== null && contractId !== undefined && id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAmendmentTerms>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAmendmentTermsQueryResult = NonNullable<Awaited<ReturnType<typeof getAmendmentTerms>>>
+export type GetAmendmentTermsQueryError = unknown
+
+
+export function useGetAmendmentTerms<TData = Awaited<ReturnType<typeof getAmendmentTerms>>, TError = unknown>(
+ contractId: string,
+    id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAmendmentTerms>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAmendmentTerms>>,
+          TError,
+          Awaited<ReturnType<typeof getAmendmentTerms>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAmendmentTerms<TData = Awaited<ReturnType<typeof getAmendmentTerms>>, TError = unknown>(
+ contractId: string,
+    id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAmendmentTerms>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAmendmentTerms>>,
+          TError,
+          Awaited<ReturnType<typeof getAmendmentTerms>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAmendmentTerms<TData = Awaited<ReturnType<typeof getAmendmentTerms>>, TError = unknown>(
+ contractId: string,
+    id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAmendmentTerms>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetAmendmentTerms<TData = Awaited<ReturnType<typeof getAmendmentTerms>>, TError = unknown>(
+ contractId: string,
+    id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAmendmentTerms>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAmendmentTermsQueryOptions(contractId,id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateAmendmentTermsUrl = (contractId: string,
+    id: string,) => {
+
+
+
+
+  return `/api/v1/contracts/${contractId}/amendments/${id}/terms`
+}
+
+export const updateAmendmentTerms = async (contractId: string,
+    id: string,
+    documentTermsInput: DocumentTermsInput, options?: Parameters<typeof apiFetch>[1]): Promise<DocumentTermsView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<DocumentTermsView>(getUpdateAmendmentTermsUrl(contractId,id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(documentTermsInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateAmendmentTermsMutationKey = () => ['updateAmendmentTerms'] as const;
+
+export const getUpdateAmendmentTermsMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAmendmentTerms>>, TError,UpdateAmendmentTermsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAmendmentTerms>>, TError,UpdateAmendmentTermsMutationVariables, TContext> => {
+
+const mutationKey = getUpdateAmendmentTermsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAmendmentTerms>>, UpdateAmendmentTermsMutationVariables> = (props) => {
+          const {contractId,id,data} = props ?? {};
+
+          return  updateAmendmentTerms(contractId,id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAmendmentTermsMutationResult = NonNullable<Awaited<ReturnType<typeof updateAmendmentTerms>>>
+    export type UpdateAmendmentTermsMutationBody = DocumentTermsInput
+    export type UpdateAmendmentTermsMutationError = unknown
+    export type UpdateAmendmentTermsMutationVariables = {contractId: string;id: string;data: DocumentTermsInput}
+
+    export const useUpdateAmendmentTerms = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAmendmentTerms>>, TError,UpdateAmendmentTermsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateAmendmentTerms>>,
+        TError,
+        UpdateAmendmentTermsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateAmendmentTermsMutationOptions(options), queryClient);
+    }
+
+export const getPreviewAmendmentTermsUrl = (contractId: string,
+    id: string,) => {
+
+
+
+
+  return `/api/v1/contracts/${contractId}/amendments/${id}/terms/preview`
+}
+
+export const previewAmendmentTerms = async (contractId: string,
+    id: string,
+    documentTermsPreviewInput: DocumentTermsPreviewInput, options?: Parameters<typeof apiFetch>[1]): Promise<TermsPreview> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<TermsPreview>(getPreviewAmendmentTermsUrl(contractId,id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(documentTermsPreviewInput)
+  }
+);}
+
+
+
+
+
+export const getPreviewAmendmentTermsMutationKey = () => ['previewAmendmentTerms'] as const;
+
+export const getPreviewAmendmentTermsMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewAmendmentTerms>>, TError,PreviewAmendmentTermsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof previewAmendmentTerms>>, TError,PreviewAmendmentTermsMutationVariables, TContext> => {
+
+const mutationKey = getPreviewAmendmentTermsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof previewAmendmentTerms>>, PreviewAmendmentTermsMutationVariables> = (props) => {
+          const {contractId,id,data} = props ?? {};
+
+          return  previewAmendmentTerms(contractId,id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PreviewAmendmentTermsMutationResult = NonNullable<Awaited<ReturnType<typeof previewAmendmentTerms>>>
+    export type PreviewAmendmentTermsMutationBody = DocumentTermsPreviewInput
+    export type PreviewAmendmentTermsMutationError = unknown
+    export type PreviewAmendmentTermsMutationVariables = {contractId: string;id: string;data: DocumentTermsPreviewInput}
+
+    export const usePreviewAmendmentTerms = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewAmendmentTerms>>, TError,PreviewAmendmentTermsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof previewAmendmentTerms>>,
+        TError,
+        PreviewAmendmentTermsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPreviewAmendmentTermsMutationOptions(options), queryClient);
+    }
+
 export const getExportProjectsUrl = (params?: ExportProjectsParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -64848,6 +65124,267 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getUpdateInstallationMutationOptions(options), queryClient);
     }
 
+export const getGetInstallationTermsUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/production/installations/${id}/terms`
+}
+
+export const getInstallationTerms = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<DocumentTermsView> => {
+
+  return apiFetch<DocumentTermsView>(getGetInstallationTermsUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetInstallationTermsQueryKey = (id: string,) => {
+    return [
+    `/api/v1/production/installations/${id}/terms`
+    ] as const;
+    }
+
+
+export const getGetInstallationTermsQueryOptions = <TData = Awaited<ReturnType<typeof getInstallationTerms>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInstallationTerms>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetInstallationTermsQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getInstallationTerms>>> = ({ signal }) => getInstallationTerms(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getInstallationTerms>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetInstallationTermsQueryResult = NonNullable<Awaited<ReturnType<typeof getInstallationTerms>>>
+export type GetInstallationTermsQueryError = unknown
+
+
+export function useGetInstallationTerms<TData = Awaited<ReturnType<typeof getInstallationTerms>>, TError = unknown>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInstallationTerms>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getInstallationTerms>>,
+          TError,
+          Awaited<ReturnType<typeof getInstallationTerms>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetInstallationTerms<TData = Awaited<ReturnType<typeof getInstallationTerms>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInstallationTerms>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getInstallationTerms>>,
+          TError,
+          Awaited<ReturnType<typeof getInstallationTerms>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetInstallationTerms<TData = Awaited<ReturnType<typeof getInstallationTerms>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInstallationTerms>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetInstallationTerms<TData = Awaited<ReturnType<typeof getInstallationTerms>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getInstallationTerms>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetInstallationTermsQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateInstallationTermsUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/production/installations/${id}/terms`
+}
+
+export const updateInstallationTerms = async (id: string,
+    documentTermsInput: DocumentTermsInput, options?: Parameters<typeof apiFetch>[1]): Promise<DocumentTermsView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<DocumentTermsView>(getUpdateInstallationTermsUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(documentTermsInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateInstallationTermsMutationKey = () => ['updateInstallationTerms'] as const;
+
+export const getUpdateInstallationTermsMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateInstallationTerms>>, TError,UpdateInstallationTermsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateInstallationTerms>>, TError,UpdateInstallationTermsMutationVariables, TContext> => {
+
+const mutationKey = getUpdateInstallationTermsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateInstallationTerms>>, UpdateInstallationTermsMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateInstallationTerms(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateInstallationTermsMutationResult = NonNullable<Awaited<ReturnType<typeof updateInstallationTerms>>>
+    export type UpdateInstallationTermsMutationBody = DocumentTermsInput
+    export type UpdateInstallationTermsMutationError = unknown
+    export type UpdateInstallationTermsMutationVariables = {id: string;data: DocumentTermsInput}
+
+    export const useUpdateInstallationTerms = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateInstallationTerms>>, TError,UpdateInstallationTermsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateInstallationTerms>>,
+        TError,
+        UpdateInstallationTermsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateInstallationTermsMutationOptions(options), queryClient);
+    }
+
+export const getPreviewInstallationTermsUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/production/installations/${id}/terms/preview`
+}
+
+export const previewInstallationTerms = async (id: string,
+    documentTermsPreviewInput: DocumentTermsPreviewInput, options?: Parameters<typeof apiFetch>[1]): Promise<TermsPreview> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<TermsPreview>(getPreviewInstallationTermsUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(documentTermsPreviewInput)
+  }
+);}
+
+
+
+
+
+export const getPreviewInstallationTermsMutationKey = () => ['previewInstallationTerms'] as const;
+
+export const getPreviewInstallationTermsMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewInstallationTerms>>, TError,PreviewInstallationTermsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof previewInstallationTerms>>, TError,PreviewInstallationTermsMutationVariables, TContext> => {
+
+const mutationKey = getPreviewInstallationTermsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof previewInstallationTerms>>, PreviewInstallationTermsMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  previewInstallationTerms(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PreviewInstallationTermsMutationResult = NonNullable<Awaited<ReturnType<typeof previewInstallationTerms>>>
+    export type PreviewInstallationTermsMutationBody = DocumentTermsPreviewInput
+    export type PreviewInstallationTermsMutationError = unknown
+    export type PreviewInstallationTermsMutationVariables = {id: string;data: DocumentTermsPreviewInput}
+
+    export const usePreviewInstallationTerms = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewInstallationTerms>>, TError,PreviewInstallationTermsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof previewInstallationTerms>>,
+        TError,
+        PreviewInstallationTermsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPreviewInstallationTermsMutationOptions(options), queryClient);
+    }
+
 export const getStartInstallationUrl = (id: string,) => {
 
 
@@ -81698,6 +82235,267 @@ export function useGetRfq<TData = Awaited<ReturnType<typeof getRfq>>, TError = u
 
 
 
+export const getGetRfqTermsUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/purchasing/rfqs/${id}/terms`
+}
+
+export const getRfqTerms = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<DocumentTermsView> => {
+
+  return apiFetch<DocumentTermsView>(getGetRfqTermsUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetRfqTermsQueryKey = (id: string,) => {
+    return [
+    `/api/v1/purchasing/rfqs/${id}/terms`
+    ] as const;
+    }
+
+
+export const getGetRfqTermsQueryOptions = <TData = Awaited<ReturnType<typeof getRfqTerms>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRfqTerms>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetRfqTermsQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getRfqTerms>>> = ({ signal }) => getRfqTerms(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getRfqTerms>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetRfqTermsQueryResult = NonNullable<Awaited<ReturnType<typeof getRfqTerms>>>
+export type GetRfqTermsQueryError = unknown
+
+
+export function useGetRfqTerms<TData = Awaited<ReturnType<typeof getRfqTerms>>, TError = unknown>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRfqTerms>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getRfqTerms>>,
+          TError,
+          Awaited<ReturnType<typeof getRfqTerms>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetRfqTerms<TData = Awaited<ReturnType<typeof getRfqTerms>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRfqTerms>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getRfqTerms>>,
+          TError,
+          Awaited<ReturnType<typeof getRfqTerms>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetRfqTerms<TData = Awaited<ReturnType<typeof getRfqTerms>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRfqTerms>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetRfqTerms<TData = Awaited<ReturnType<typeof getRfqTerms>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRfqTerms>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetRfqTermsQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateRfqTermsUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/purchasing/rfqs/${id}/terms`
+}
+
+export const updateRfqTerms = async (id: string,
+    documentTermsInput: DocumentTermsInput, options?: Parameters<typeof apiFetch>[1]): Promise<DocumentTermsView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<DocumentTermsView>(getUpdateRfqTermsUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(documentTermsInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateRfqTermsMutationKey = () => ['updateRfqTerms'] as const;
+
+export const getUpdateRfqTermsMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateRfqTerms>>, TError,UpdateRfqTermsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateRfqTerms>>, TError,UpdateRfqTermsMutationVariables, TContext> => {
+
+const mutationKey = getUpdateRfqTermsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateRfqTerms>>, UpdateRfqTermsMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateRfqTerms(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateRfqTermsMutationResult = NonNullable<Awaited<ReturnType<typeof updateRfqTerms>>>
+    export type UpdateRfqTermsMutationBody = DocumentTermsInput
+    export type UpdateRfqTermsMutationError = unknown
+    export type UpdateRfqTermsMutationVariables = {id: string;data: DocumentTermsInput}
+
+    export const useUpdateRfqTerms = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateRfqTerms>>, TError,UpdateRfqTermsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateRfqTerms>>,
+        TError,
+        UpdateRfqTermsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateRfqTermsMutationOptions(options), queryClient);
+    }
+
+export const getPreviewRfqTermsUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/purchasing/rfqs/${id}/terms/preview`
+}
+
+export const previewRfqTerms = async (id: string,
+    documentTermsPreviewInput: DocumentTermsPreviewInput, options?: Parameters<typeof apiFetch>[1]): Promise<TermsPreview> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<TermsPreview>(getPreviewRfqTermsUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(documentTermsPreviewInput)
+  }
+);}
+
+
+
+
+
+export const getPreviewRfqTermsMutationKey = () => ['previewRfqTerms'] as const;
+
+export const getPreviewRfqTermsMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewRfqTerms>>, TError,PreviewRfqTermsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof previewRfqTerms>>, TError,PreviewRfqTermsMutationVariables, TContext> => {
+
+const mutationKey = getPreviewRfqTermsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof previewRfqTerms>>, PreviewRfqTermsMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  previewRfqTerms(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PreviewRfqTermsMutationResult = NonNullable<Awaited<ReturnType<typeof previewRfqTerms>>>
+    export type PreviewRfqTermsMutationBody = DocumentTermsPreviewInput
+    export type PreviewRfqTermsMutationError = unknown
+    export type PreviewRfqTermsMutationVariables = {id: string;data: DocumentTermsPreviewInput}
+
+    export const usePreviewRfqTerms = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewRfqTerms>>, TError,PreviewRfqTermsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof previewRfqTerms>>,
+        TError,
+        PreviewRfqTermsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPreviewRfqTermsMutationOptions(options), queryClient);
+    }
+
 export const getGetRfqHistoryUrl = (id: string,
     params?: GetRfqHistoryParams,) => {
   const normalizedParams = new URLSearchParams();
@@ -83131,6 +83929,267 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getUpdatePurchaseOrderMutationOptions(options), queryClient);
+    }
+
+export const getGetPurchaseOrderTermsUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/purchasing/purchase-orders/${id}/terms`
+}
+
+export const getPurchaseOrderTerms = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<DocumentTermsView> => {
+
+  return apiFetch<DocumentTermsView>(getGetPurchaseOrderTermsUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPurchaseOrderTermsQueryKey = (id: string,) => {
+    return [
+    `/api/v1/purchasing/purchase-orders/${id}/terms`
+    ] as const;
+    }
+
+
+export const getGetPurchaseOrderTermsQueryOptions = <TData = Awaited<ReturnType<typeof getPurchaseOrderTerms>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPurchaseOrderTerms>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPurchaseOrderTermsQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPurchaseOrderTerms>>> = ({ signal }) => getPurchaseOrderTerms(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPurchaseOrderTerms>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPurchaseOrderTermsQueryResult = NonNullable<Awaited<ReturnType<typeof getPurchaseOrderTerms>>>
+export type GetPurchaseOrderTermsQueryError = unknown
+
+
+export function useGetPurchaseOrderTerms<TData = Awaited<ReturnType<typeof getPurchaseOrderTerms>>, TError = unknown>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPurchaseOrderTerms>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPurchaseOrderTerms>>,
+          TError,
+          Awaited<ReturnType<typeof getPurchaseOrderTerms>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPurchaseOrderTerms<TData = Awaited<ReturnType<typeof getPurchaseOrderTerms>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPurchaseOrderTerms>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPurchaseOrderTerms>>,
+          TError,
+          Awaited<ReturnType<typeof getPurchaseOrderTerms>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPurchaseOrderTerms<TData = Awaited<ReturnType<typeof getPurchaseOrderTerms>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPurchaseOrderTerms>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetPurchaseOrderTerms<TData = Awaited<ReturnType<typeof getPurchaseOrderTerms>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPurchaseOrderTerms>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPurchaseOrderTermsQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdatePurchaseOrderTermsUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/purchasing/purchase-orders/${id}/terms`
+}
+
+export const updatePurchaseOrderTerms = async (id: string,
+    documentTermsInput: DocumentTermsInput, options?: Parameters<typeof apiFetch>[1]): Promise<DocumentTermsView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<DocumentTermsView>(getUpdatePurchaseOrderTermsUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(documentTermsInput)
+  }
+);}
+
+
+
+
+
+export const getUpdatePurchaseOrderTermsMutationKey = () => ['updatePurchaseOrderTerms'] as const;
+
+export const getUpdatePurchaseOrderTermsMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePurchaseOrderTerms>>, TError,UpdatePurchaseOrderTermsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updatePurchaseOrderTerms>>, TError,UpdatePurchaseOrderTermsMutationVariables, TContext> => {
+
+const mutationKey = getUpdatePurchaseOrderTermsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updatePurchaseOrderTerms>>, UpdatePurchaseOrderTermsMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updatePurchaseOrderTerms(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdatePurchaseOrderTermsMutationResult = NonNullable<Awaited<ReturnType<typeof updatePurchaseOrderTerms>>>
+    export type UpdatePurchaseOrderTermsMutationBody = DocumentTermsInput
+    export type UpdatePurchaseOrderTermsMutationError = unknown
+    export type UpdatePurchaseOrderTermsMutationVariables = {id: string;data: DocumentTermsInput}
+
+    export const useUpdatePurchaseOrderTerms = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePurchaseOrderTerms>>, TError,UpdatePurchaseOrderTermsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updatePurchaseOrderTerms>>,
+        TError,
+        UpdatePurchaseOrderTermsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdatePurchaseOrderTermsMutationOptions(options), queryClient);
+    }
+
+export const getPreviewPurchaseOrderTermsUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/purchasing/purchase-orders/${id}/terms/preview`
+}
+
+export const previewPurchaseOrderTerms = async (id: string,
+    documentTermsPreviewInput: DocumentTermsPreviewInput, options?: Parameters<typeof apiFetch>[1]): Promise<TermsPreview> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<TermsPreview>(getPreviewPurchaseOrderTermsUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(documentTermsPreviewInput)
+  }
+);}
+
+
+
+
+
+export const getPreviewPurchaseOrderTermsMutationKey = () => ['previewPurchaseOrderTerms'] as const;
+
+export const getPreviewPurchaseOrderTermsMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewPurchaseOrderTerms>>, TError,PreviewPurchaseOrderTermsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof previewPurchaseOrderTerms>>, TError,PreviewPurchaseOrderTermsMutationVariables, TContext> => {
+
+const mutationKey = getPreviewPurchaseOrderTermsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof previewPurchaseOrderTerms>>, PreviewPurchaseOrderTermsMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  previewPurchaseOrderTerms(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PreviewPurchaseOrderTermsMutationResult = NonNullable<Awaited<ReturnType<typeof previewPurchaseOrderTerms>>>
+    export type PreviewPurchaseOrderTermsMutationBody = DocumentTermsPreviewInput
+    export type PreviewPurchaseOrderTermsMutationError = unknown
+    export type PreviewPurchaseOrderTermsMutationVariables = {id: string;data: DocumentTermsPreviewInput}
+
+    export const usePreviewPurchaseOrderTerms = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewPurchaseOrderTerms>>, TError,PreviewPurchaseOrderTermsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof previewPurchaseOrderTerms>>,
+        TError,
+        PreviewPurchaseOrderTermsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPreviewPurchaseOrderTermsMutationOptions(options), queryClient);
     }
 
 export const getGetPurchaseOrderHistoryUrl = (id: string,
@@ -107447,6 +108506,267 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getUpdateSalesOrderMutationOptions(options), queryClient);
     }
 
+export const getGetSalesOrderTermsUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/sales/orders/${id}/terms`
+}
+
+export const getSalesOrderTerms = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<DocumentTermsView> => {
+
+  return apiFetch<DocumentTermsView>(getGetSalesOrderTermsUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetSalesOrderTermsQueryKey = (id: string,) => {
+    return [
+    `/api/v1/sales/orders/${id}/terms`
+    ] as const;
+    }
+
+
+export const getGetSalesOrderTermsQueryOptions = <TData = Awaited<ReturnType<typeof getSalesOrderTerms>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSalesOrderTerms>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetSalesOrderTermsQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSalesOrderTerms>>> = ({ signal }) => getSalesOrderTerms(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getSalesOrderTerms>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetSalesOrderTermsQueryResult = NonNullable<Awaited<ReturnType<typeof getSalesOrderTerms>>>
+export type GetSalesOrderTermsQueryError = unknown
+
+
+export function useGetSalesOrderTerms<TData = Awaited<ReturnType<typeof getSalesOrderTerms>>, TError = unknown>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSalesOrderTerms>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSalesOrderTerms>>,
+          TError,
+          Awaited<ReturnType<typeof getSalesOrderTerms>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetSalesOrderTerms<TData = Awaited<ReturnType<typeof getSalesOrderTerms>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSalesOrderTerms>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSalesOrderTerms>>,
+          TError,
+          Awaited<ReturnType<typeof getSalesOrderTerms>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetSalesOrderTerms<TData = Awaited<ReturnType<typeof getSalesOrderTerms>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSalesOrderTerms>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetSalesOrderTerms<TData = Awaited<ReturnType<typeof getSalesOrderTerms>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSalesOrderTerms>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetSalesOrderTermsQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateSalesOrderTermsUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/sales/orders/${id}/terms`
+}
+
+export const updateSalesOrderTerms = async (id: string,
+    documentTermsInput: DocumentTermsInput, options?: Parameters<typeof apiFetch>[1]): Promise<DocumentTermsView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<DocumentTermsView>(getUpdateSalesOrderTermsUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(documentTermsInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateSalesOrderTermsMutationKey = () => ['updateSalesOrderTerms'] as const;
+
+export const getUpdateSalesOrderTermsMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateSalesOrderTerms>>, TError,UpdateSalesOrderTermsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateSalesOrderTerms>>, TError,UpdateSalesOrderTermsMutationVariables, TContext> => {
+
+const mutationKey = getUpdateSalesOrderTermsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateSalesOrderTerms>>, UpdateSalesOrderTermsMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateSalesOrderTerms(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateSalesOrderTermsMutationResult = NonNullable<Awaited<ReturnType<typeof updateSalesOrderTerms>>>
+    export type UpdateSalesOrderTermsMutationBody = DocumentTermsInput
+    export type UpdateSalesOrderTermsMutationError = unknown
+    export type UpdateSalesOrderTermsMutationVariables = {id: string;data: DocumentTermsInput}
+
+    export const useUpdateSalesOrderTerms = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateSalesOrderTerms>>, TError,UpdateSalesOrderTermsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateSalesOrderTerms>>,
+        TError,
+        UpdateSalesOrderTermsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateSalesOrderTermsMutationOptions(options), queryClient);
+    }
+
+export const getPreviewSalesOrderTermsUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/sales/orders/${id}/terms/preview`
+}
+
+export const previewSalesOrderTerms = async (id: string,
+    documentTermsPreviewInput: DocumentTermsPreviewInput, options?: Parameters<typeof apiFetch>[1]): Promise<TermsPreview> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<TermsPreview>(getPreviewSalesOrderTermsUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(documentTermsPreviewInput)
+  }
+);}
+
+
+
+
+
+export const getPreviewSalesOrderTermsMutationKey = () => ['previewSalesOrderTerms'] as const;
+
+export const getPreviewSalesOrderTermsMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewSalesOrderTerms>>, TError,PreviewSalesOrderTermsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof previewSalesOrderTerms>>, TError,PreviewSalesOrderTermsMutationVariables, TContext> => {
+
+const mutationKey = getPreviewSalesOrderTermsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof previewSalesOrderTerms>>, PreviewSalesOrderTermsMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  previewSalesOrderTerms(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PreviewSalesOrderTermsMutationResult = NonNullable<Awaited<ReturnType<typeof previewSalesOrderTerms>>>
+    export type PreviewSalesOrderTermsMutationBody = DocumentTermsPreviewInput
+    export type PreviewSalesOrderTermsMutationError = unknown
+    export type PreviewSalesOrderTermsMutationVariables = {id: string;data: DocumentTermsPreviewInput}
+
+    export const usePreviewSalesOrderTerms = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewSalesOrderTerms>>, TError,PreviewSalesOrderTermsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof previewSalesOrderTerms>>,
+        TError,
+        PreviewSalesOrderTermsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPreviewSalesOrderTermsMutationOptions(options), queryClient);
+    }
+
 export const getConfirmSalesOrderUrl = (id: string,) => {
 
 
@@ -123140,6 +124460,267 @@ export function useGetMaintenanceOrder<TData = Awaited<ReturnType<typeof getMain
 
 
 
+
+export const getGetMaintenanceOrderTermsUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/assets/maintenance-orders/${id}/terms`
+}
+
+export const getMaintenanceOrderTerms = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<DocumentTermsView> => {
+
+  return apiFetch<DocumentTermsView>(getGetMaintenanceOrderTermsUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetMaintenanceOrderTermsQueryKey = (id: string,) => {
+    return [
+    `/api/v1/assets/maintenance-orders/${id}/terms`
+    ] as const;
+    }
+
+
+export const getGetMaintenanceOrderTermsQueryOptions = <TData = Awaited<ReturnType<typeof getMaintenanceOrderTerms>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMaintenanceOrderTerms>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetMaintenanceOrderTermsQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMaintenanceOrderTerms>>> = ({ signal }) => getMaintenanceOrderTerms(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMaintenanceOrderTerms>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetMaintenanceOrderTermsQueryResult = NonNullable<Awaited<ReturnType<typeof getMaintenanceOrderTerms>>>
+export type GetMaintenanceOrderTermsQueryError = unknown
+
+
+export function useGetMaintenanceOrderTerms<TData = Awaited<ReturnType<typeof getMaintenanceOrderTerms>>, TError = unknown>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMaintenanceOrderTerms>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMaintenanceOrderTerms>>,
+          TError,
+          Awaited<ReturnType<typeof getMaintenanceOrderTerms>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetMaintenanceOrderTerms<TData = Awaited<ReturnType<typeof getMaintenanceOrderTerms>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMaintenanceOrderTerms>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMaintenanceOrderTerms>>,
+          TError,
+          Awaited<ReturnType<typeof getMaintenanceOrderTerms>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetMaintenanceOrderTerms<TData = Awaited<ReturnType<typeof getMaintenanceOrderTerms>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMaintenanceOrderTerms>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetMaintenanceOrderTerms<TData = Awaited<ReturnType<typeof getMaintenanceOrderTerms>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMaintenanceOrderTerms>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetMaintenanceOrderTermsQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateMaintenanceOrderTermsUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/assets/maintenance-orders/${id}/terms`
+}
+
+export const updateMaintenanceOrderTerms = async (id: string,
+    documentTermsInput: DocumentTermsInput, options?: Parameters<typeof apiFetch>[1]): Promise<DocumentTermsView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<DocumentTermsView>(getUpdateMaintenanceOrderTermsUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(documentTermsInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateMaintenanceOrderTermsMutationKey = () => ['updateMaintenanceOrderTerms'] as const;
+
+export const getUpdateMaintenanceOrderTermsMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateMaintenanceOrderTerms>>, TError,UpdateMaintenanceOrderTermsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateMaintenanceOrderTerms>>, TError,UpdateMaintenanceOrderTermsMutationVariables, TContext> => {
+
+const mutationKey = getUpdateMaintenanceOrderTermsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateMaintenanceOrderTerms>>, UpdateMaintenanceOrderTermsMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateMaintenanceOrderTerms(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateMaintenanceOrderTermsMutationResult = NonNullable<Awaited<ReturnType<typeof updateMaintenanceOrderTerms>>>
+    export type UpdateMaintenanceOrderTermsMutationBody = DocumentTermsInput
+    export type UpdateMaintenanceOrderTermsMutationError = unknown
+    export type UpdateMaintenanceOrderTermsMutationVariables = {id: string;data: DocumentTermsInput}
+
+    export const useUpdateMaintenanceOrderTerms = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateMaintenanceOrderTerms>>, TError,UpdateMaintenanceOrderTermsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateMaintenanceOrderTerms>>,
+        TError,
+        UpdateMaintenanceOrderTermsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateMaintenanceOrderTermsMutationOptions(options), queryClient);
+    }
+
+export const getPreviewMaintenanceOrderTermsUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/assets/maintenance-orders/${id}/terms/preview`
+}
+
+export const previewMaintenanceOrderTerms = async (id: string,
+    documentTermsPreviewInput: DocumentTermsPreviewInput, options?: Parameters<typeof apiFetch>[1]): Promise<TermsPreview> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<TermsPreview>(getPreviewMaintenanceOrderTermsUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(documentTermsPreviewInput)
+  }
+);}
+
+
+
+
+
+export const getPreviewMaintenanceOrderTermsMutationKey = () => ['previewMaintenanceOrderTerms'] as const;
+
+export const getPreviewMaintenanceOrderTermsMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewMaintenanceOrderTerms>>, TError,PreviewMaintenanceOrderTermsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof previewMaintenanceOrderTerms>>, TError,PreviewMaintenanceOrderTermsMutationVariables, TContext> => {
+
+const mutationKey = getPreviewMaintenanceOrderTermsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof previewMaintenanceOrderTerms>>, PreviewMaintenanceOrderTermsMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  previewMaintenanceOrderTerms(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PreviewMaintenanceOrderTermsMutationResult = NonNullable<Awaited<ReturnType<typeof previewMaintenanceOrderTerms>>>
+    export type PreviewMaintenanceOrderTermsMutationBody = DocumentTermsPreviewInput
+    export type PreviewMaintenanceOrderTermsMutationError = unknown
+    export type PreviewMaintenanceOrderTermsMutationVariables = {id: string;data: DocumentTermsPreviewInput}
+
+    export const usePreviewMaintenanceOrderTerms = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewMaintenanceOrderTerms>>, TError,PreviewMaintenanceOrderTermsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof previewMaintenanceOrderTerms>>,
+        TError,
+        PreviewMaintenanceOrderTermsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPreviewMaintenanceOrderTermsMutationOptions(options), queryClient);
+    }
 
 export const getDownloadMaintenanceOrderPdfUrl = (id: string,) => {
 

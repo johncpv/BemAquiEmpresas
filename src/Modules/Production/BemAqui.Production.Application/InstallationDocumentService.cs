@@ -18,7 +18,7 @@ namespace BemAqui.Production.Application;
 /// </summary>
 public sealed class InstallationDocumentService(
     InstallationOrderService orders, IProductionDb db, IProjects projects, IParties parties, IItems items, PdfFrameFactory frames, IPdfRenderer renderer, IAuditWriter audit,
-    TimeProvider clock)
+    TimeProvider clock, InstallationTermsHandler installationTerms)
 {
     public const string AuditEntity = "ProductionOrder";
     public const string TermAuditEntity = "InstallationAcceptanceTerm";
@@ -46,9 +46,19 @@ public sealed class InstallationDocumentService(
             o.StartedOn, o.AcceptedOn, o.AcceptedByName, o.CancelReason, InstallationPdf.Letters(o.Steps.Select(s => s.Name)), InstallationPdf.CurrentIndex(done),
             o.Steps.Select(s => new InstallationPdfStep(s.Sequence, s.Name, s.CompletedAt is null ? "Pendente" : "Concluída", s.CompletedAt is { } at ? Day(at) : null)).ToList(),
             o.Checklist.Select(c => new InstallationPdfCheck(c.Text, InstallationPdf.ResultLabel(c.Result))).ToList(), BusinessTime.Today(clock));
+        // COM-10b: termos da instalação; sem termos, o PDF não muda. Revisão de segurança M2: a OS impressa vai ao instalador, então o primeiro PDF
+        // congela o texto (se o início ainda não congelou), na mesma transação; a aba Termos passa a só leitura.
         var frame = await frames.CreateAsync(cancellationToken);
-        var bytes = await renderer.RenderAsync(new InstallationOrderPdfDocument(frame, model), cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var terms = await installationTerms.FreezeForPdfAsync(id, cancellationToken);
+        if (terms.IsFailure)
+        {
+            return terms.Error!;
+        }
+
+        var bytes = await renderer.RenderAsync(new InstallationOrderPdfDocument(frame, model with { Terms = terms.Value.Blocks }), cancellationToken);
         await audit.RecordExportAsync(AuditEntity, id.ToString(), "pdf", 1, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return (bytes, o.Number + ".pdf");
     }
 

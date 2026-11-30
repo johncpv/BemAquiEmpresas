@@ -45,7 +45,8 @@ public sealed partial class SalesOrderService(
     IUserDirectory users,
     TimeProvider clock,
     BemAqui.Pricing.Contracts.IMinimumPrices minimums,
-    ICurrentUser currentUser)
+    ICurrentUser currentUser,
+    SalesOrderTermsHandler orderTerms)
 {
     public const string NumberIndex = "ux_orders_number";
     public const string ExternalIndex = "ux_orders_origin_app_external";
@@ -111,6 +112,7 @@ public sealed partial class SalesOrderService(
         var order = SalesOrder.Create(id, await numbers.NextAsync(SalesOrderRules.DocType, cancellationToken), actor.Origin, actor.SourceAppId, Cut(actor.AppName, 80), external, hash,
             actor.UserId, input.CustomerId, input.StoreId, location.Value, Clean(input.Note), now, actor.ConnectionId);
         order.ApplyTotals(built.Value, input.OrderDiscount);
+        await orderTerms.PrefillAsync(order, cancellationToken); // COM-10b: nasce com o modelo padrão; sem padrão, sem termos
         // CA 5: acima do limite do aplicativo, só rascunho com "Desconto para aprovar".
         order.DiscountNeedsApproval = actor.IsApp && AboveLimit(order, built.Value, settings.AppDiscountLimitPct);
         // PRC-04 CA 2, 8 e 10: o mínimo do momento na linha; abaixo, o rascunho fica "para aprovar".
@@ -321,6 +323,7 @@ public sealed partial class SalesOrderService(
             var hold = now.AddHours(order.FromApp ? settings.AppHoldHours : settings.HoldHours);
             order.Confirm(Guid.CreateVersion7(), hold, now);
             order.DiscountNeedsApproval = false;
+            await orderTerms.FreezeAsync(order, cancellationToken); // COM-10b: termos congelados na confirmação
             var reserved = await ReserveAsync(order, lines, cancellationToken);
             if (reserved is not null)
             {

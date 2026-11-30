@@ -12,7 +12,7 @@ namespace BemAqui.Purchasing.Application.Documents;
 public sealed record PurchaseOrderPdfModel(
     PurchaseOrderPdfCompany Company, string Number, DateOnly IssueDate, PurchaseOrderPdfSupplier Supplier, string? PaymentTerm, DateOnly ExpectedDate, string? DeliveryAddress,
     IReadOnlyList<PurchaseOrderPdfLine> Lines, decimal Subtotal, decimal Freight, decimal IpiPct, decimal IpiAmount, decimal Total, string? Notes,
-    PurchaseOrderStatus Status = PurchaseOrderStatus.Approved);
+    PurchaseOrderStatus Status = PurchaseOrderStatus.Approved, IReadOnlyList<BemAqui.BuildingBlocks.Terms.TermsBlock>? Terms = null);
 
 public sealed record PurchaseOrderPdfCompany(string Name, string LegalName, string? Document, string? Address, string? Contact, byte[]? Logo);
 
