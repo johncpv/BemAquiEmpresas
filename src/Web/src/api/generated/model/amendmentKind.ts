@@ -11,4 +11,5 @@ export type AmendmentKind = typeof AmendmentKind[keyof typeof AmendmentKind];
 export const AmendmentKind = {
   Change: 'Change',
   Adjustment: 'Adjustment',
+  Subscription: 'Subscription',
 } as const;

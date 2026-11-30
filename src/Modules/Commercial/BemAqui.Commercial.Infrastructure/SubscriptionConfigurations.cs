@@ -52,10 +52,52 @@ internal sealed class ContractSubscriptionConfiguration : IEntityTypeConfigurati
         b.Property(e => e.EarlyCancelFeePct).HasPrecision(7, 4);
         b.Property(e => e.Status).HasConversion<string>().HasMaxLength(12);
         b.Property(e => e.Source).HasConversion<string>().HasMaxLength(12);
+        // REC-01e: ciclo de vida (fim, suspensão, cancelamento e multa, regra de atraso, prazo e fidelidade reiniciada). Colunas novas com padrão: nada muda
+        // nas assinaturas existentes (renovação automática, sem fim, sem sugestão por atraso).
+        b.Property(e => e.AutoRenew).HasDefaultValue(true).HasSentinel(true);
+        b.Property(e => e.SuspendAfterDays).HasDefaultValue(SubscriptionLifecycleRules.DefaultOverdueDays).HasSentinel(SubscriptionLifecycleRules.DefaultOverdueDays);
+        b.Property(e => e.SuspendReason).HasMaxLength(SubscriptionChange.ReasonMaxLength);
+        b.Property(e => e.CancelReason).HasMaxLength(SubscriptionChange.ReasonMaxLength);
+        b.Property(e => e.FeeAmount).HasPrecision(18, 2);
+        b.Ignore(e => e.FidelityStart);
+        b.Ignore(e => e.BillUntil);
         b.HasOne<Contract>().WithMany().HasForeignKey(e => e.ContractId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => e.ContractId);
         b.HasIndex(e => e.PartyId);
         b.HasIndex(e => e.Status);
+    }
+}
+
+/// <summary>
+/// REC-01e: histórico append-only da assinatura. No máximo uma troca de plano pendente por assinatura (índice parcial); versão otimista pelo xmin.
+/// </summary>
+internal sealed class SubscriptionChangeConfiguration : IEntityTypeConfiguration<SubscriptionChange>
+{
+    public const string PendingIndex = BemAqui.Commercial.Application.SubscriptionLifecycleService.PendingIndex;
+
+    public void Configure(EntityTypeBuilder<SubscriptionChange> b)
+    {
+        b.ToTable("subscription_changes", CommercialSchema.Name, t =>
+            t.HasCheckConstraint("ck_subscription_changes_effective", "effective_competence IS NULL OR EXTRACT(DAY FROM effective_competence) = 1"));
+        b.Property(e => e.Kind).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.Status).HasConversion<string>().HasMaxLength(10);
+        b.Property(e => e.FromStatus).HasConversion<string>().HasMaxLength(12);
+        b.Property(e => e.FromPlanName).HasMaxLength(300);
+        b.Property(e => e.ToPlanName).HasMaxLength(300);
+        b.Property(e => e.FromAmount).HasPrecision(18, 2);
+        b.Property(e => e.ToAmount).HasPrecision(18, 2);
+        b.Property(e => e.DifferenceAmount).HasPrecision(18, 2);
+        b.Property(e => e.ComputedFee).HasPrecision(18, 2);
+        b.Property(e => e.FeeAmount).HasPrecision(18, 2);
+        b.Property(e => e.Reason).HasMaxLength(SubscriptionChange.ReasonMaxLength);
+        b.Property(e => e.DecisionReason).HasMaxLength(SubscriptionChange.ReasonMaxLength);
+        b.Ignore(e => e.IsPending);
+        b.HasOne<ContractSubscription>().WithMany().HasForeignKey(e => e.SubscriptionId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<Contract>().WithMany().HasForeignKey(e => e.ContractId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<ContractAmendment>().WithMany().HasForeignKey(e => e.AmendmentId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => e.SubscriptionId).IsUnique().HasFilter("status = 'Pending'").HasDatabaseName(PendingIndex);
+        b.HasIndex(e => new { e.SubscriptionId, e.CreatedAt });
+        b.HasIndex(e => e.ContractId);
     }
 }
 

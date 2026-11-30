@@ -9,6 +9,8 @@ public sealed record ContractCancelInput(string? Reason, uint Version);
 
 public sealed partial class ContractService
 {
+    public const string LiveSubscriptionCode = "contract_has_live_subscription";
+
     /// <summary>
     /// Cancelar contrato (COM-04b CA 12 e 13): só o ativo, com motivo; o projeto ainda não entregue é cancelado junto e o
     /// Finance cancela as parcelas sem baixa pelo <see cref="ContractCancelled"/>.
@@ -36,6 +38,15 @@ public sealed partial class ContractService
         if (project?.Status is ProjectStatus.Delivered or ProjectStatus.Closed)
         {
             return Error.Conflict("project_delivered", "Projeto entregue: o contrato não é cancelado. Use um aditivo.");
+        }
+
+        // REC-01e (decisão sem o PO, a mais segura): assinatura viva passa pela prévia, pelo aviso prévio e pela multa na aba Assinatura antes de cancelar o
+        // contrato inteiro. Contrato sem assinatura (Konebras) não muda.
+        if (await db.ContractSubscriptions.AnyAsync(s => s.ContractId == id && (s.Status == SubscriptionStatus.Active || s.Status == SubscriptionStatus.Suspended
+                || s.Status == SubscriptionStatus.Scheduled), cancellationToken))
+        {
+            return Error.Conflict(LiveSubscriptionCode,
+                "Este contrato tem assinatura ativa. Cancele a assinatura na aba Assinatura (com a prévia do aviso prévio e da multa) e depois cancele o contrato.");
         }
 
         var reason = input.Reason?.Trim();

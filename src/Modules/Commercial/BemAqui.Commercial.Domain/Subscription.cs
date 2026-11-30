@@ -247,11 +247,12 @@ public sealed class ContractSubscription : Entity, IAuditable, IConcurrencyVersi
 
     public Guid PartyId { get; init; }
 
-    public Guid? ItemId { get; init; }
+    /// <summary>Plano vigente (REC-01e: muda pela troca de plano aprovada; o histórico fica em <c>subscription_changes</c>).</summary>
+    public Guid? ItemId { get; private set; }
 
     public Guid? QuoteItemId { get; init; }
 
-    public string PlanName { get; init; } = string.Empty;
+    public string PlanName { get; private set; } = string.Empty;
 
     public decimal MonthlyAmount { get; init; }
 
@@ -265,7 +266,7 @@ public sealed class ContractSubscription : Entity, IAuditable, IConcurrencyVersi
 
     public string? TriggerStageCode { get; init; }
 
-    public int FidelityMonths { get; init; }
+    public int FidelityMonths { get; private set; }
 
     public int FreeMonths { get; init; }
 
@@ -300,6 +301,181 @@ public sealed class ContractSubscription : Entity, IAuditable, IConcurrencyVersi
     public DateTimeOffset CreatedAt { get; init; }
 
     public uint Version { get; set; }
+
+    /// <summary>
+    /// REC-01e: fim da assinatura. No cancelamento, o último dia da última competência cobrada (pedido + aviso prévio); com prazo final (sem renovação
+    /// automática), o fim do prazo. Nenhuma competência depois dele gera título.
+    /// </summary>
+    public DateOnly? EndsOn { get; private set; }
+
+    /// <summary>REC-01e CA 10: renovação automática (padrão). Desligada pelo aditivo com prazo final: ao passar do <c>EndsOn</c>, vai a <c>Ended</c>.</summary>
+    public bool AutoRenew { get; private set; } = true;
+
+    public DateTimeOffset? SuspendedAt { get; private set; }
+
+    public string? SuspendReason { get; private set; }
+
+    public DateOnly? CancelRequestedOn { get; private set; }
+
+    public string? CancelReason { get; private set; }
+
+    public DateTimeOffset? CancelledAt { get; private set; }
+
+    public Guid? CancelledBy { get; private set; }
+
+    /// <summary>Multa cobrada no cancelamento (0 = sem multa ou dispensada).</summary>
+    public decimal? FeeAmount { get; private set; }
+
+    /// <summary>Quem dispensou ou reduziu a multa (<c>subscriptions.approve</c>); nulo quando cobrada inteira.</summary>
+    public Guid? FeeWaivedBy { get; private set; }
+
+    /// <summary>REC-01e CA 4: sugerir a suspensão quando um título da assinatura passa de <c>SuspendAfterDays</c> dias em atraso (padrão desligado).</summary>
+    public bool SuspendOnOverdue { get; private set; }
+
+    public int SuspendAfterDays { get; private set; } = SubscriptionLifecycleRules.DefaultOverdueDays;
+
+    /// <summary>Início da fidelidade quando a troca de plano a reinicia (REC-01e CA 2); nulo = desde o início da assinatura.</summary>
+    public DateOnly? FidelityFrom { get; private set; }
+
+    /// <summary>Início da contagem da fidelidade (a troca pode reiniciar).</summary>
+    public DateOnly? FidelityStart => FidelityFrom ?? StartedOn;
+
+    /// <summary>Última competência que a cobrança pode gerar (dia 1): a do fim (cancelada ou com prazo); nulo = sem fim.</summary>
+    public DateOnly? BillUntil => EndsOn is { } end && (Status == SubscriptionStatus.Cancelled || !AutoRenew) ? SubscriptionLifecycleRules.MonthOf(end) : null;
+
+    /// <summary>
+    /// Acabou de fato (conclusão do contrato, REC-01e CA 11): encerrada, ou cancelada cujo fim já passou (a cancelada no aviso prévio ainda cobra até o fim).
+    /// </summary>
+    public bool IsOver(DateOnly today) => Status == SubscriptionStatus.Ended || (Status == SubscriptionStatus.Cancelled && (EndsOn is null || EndsOn < today));
+
+    /// <summary><c>Active → Suspended</c> (CA 3): o job para de gerar títulos; os já gerados seguem.</summary>
+    public bool Suspend(string reason, DateTimeOffset now)
+    {
+        if (Status != SubscriptionStatus.Active)
+        {
+            return false;
+        }
+
+        Status = SubscriptionStatus.Suspended;
+        SuspendedAt = now;
+        SuspendReason = reason;
+        return true;
+    }
+
+    /// <summary><c>Suspended → Active</c> (CA 3): sem retroativo, o piso da cobrança sobe para <paramref name="floor"/> (a competência seguinte ao dia da retomada).</summary>
+    public bool Resume(DateOnly floor)
+    {
+        if (Status != SubscriptionStatus.Suspended)
+        {
+            return false;
+        }
+
+        Status = SubscriptionStatus.Active;
+        SuspendedAt = null;
+        SuspendReason = null;
+        RaiseFloor(floor);
+        return true;
+    }
+
+    /// <summary>
+    /// Cancelamento (CA 5 a 7): vai a <c>Cancelled</c> com o fim no último dia da última competência cobrada. Da suspensa, nada mais é cobrado (o piso passa
+    /// do fim). Agendada (sem início): cancela sem cobrança.
+    /// </summary>
+    public bool Cancel(DateOnly requestedOn, DateOnly endsOn, string reason, decimal fee, Guid? feeWaivedBy, Guid? by, DateTimeOffset now)
+    {
+        if (Status is not (SubscriptionStatus.Active or SubscriptionStatus.Suspended or SubscriptionStatus.Scheduled))
+        {
+            return false;
+        }
+
+        if (Status == SubscriptionStatus.Suspended)
+        {
+            RaiseFloor(SubscriptionLifecycleRules.MonthOf(endsOn).AddMonths(1));
+        }
+
+        Status = SubscriptionStatus.Cancelled;
+        EndsOn = endsOn;
+        CancelRequestedOn = requestedOn;
+        CancelReason = reason;
+        CancelledAt = now;
+        CancelledBy = by;
+        FeeAmount = fee;
+        FeeWaivedBy = feeWaivedBy;
+        return true;
+    }
+
+    /// <summary>
+    /// Desfazer o cancelamento (CA 9): volta à situação anterior com o fim (prazo) e o piso da cobrança de antes (revisão M2: o cancelamento da suspensa
+    /// subiu o piso); o histórico fica em <c>subscription_changes</c>.
+    /// </summary>
+    public bool UndoCancel(SubscriptionStatus restore, DateOnly? previousEndsOn, DateOnly? previousFloor)
+    {
+        if (Status != SubscriptionStatus.Cancelled || CancelledAt is null
+            || restore is not (SubscriptionStatus.Active or SubscriptionStatus.Suspended or SubscriptionStatus.Scheduled))
+        {
+            return false;
+        }
+
+        Status = restore;
+        EndsOn = previousEndsOn;
+        BillingStartCompetence = previousFloor;
+        CancelRequestedOn = null;
+        CancelReason = null;
+        CancelledAt = null;
+        CancelledBy = null;
+        FeeAmount = null;
+        FeeWaivedBy = null;
+        return true;
+    }
+
+    /// <summary>
+    /// Encerramento ao fim do prazo (CA 10): a ativa ou a suspensa (revisão B6) com prazo final (sem renovação automática) cujo fim já passou.
+    /// </summary>
+    public bool End(DateOnly today)
+    {
+        if (Status is not (SubscriptionStatus.Active or SubscriptionStatus.Suspended) || AutoRenew || EndsOn is not { } end || end >= today)
+        {
+            return false;
+        }
+
+        Status = SubscriptionStatus.Ended;
+        return true;
+    }
+
+    /// <summary>
+    /// Troca de plano aprovada (CA 1 e 2): plano, fidelidade e prazo novos; a data-base do reajuste passa a ser a vigência (o índice nunca incide sobre o
+    /// preço recém-negociado). O valor novo vale pelo degrau de preço a partir de <paramref name="effective"/>.
+    /// </summary>
+    public void ChangePlan(Guid? itemId, string planName, int fidelityMonths, bool restartFidelity, bool autoRenew, DateOnly? endsOn, DateOnly effective)
+    {
+        ItemId = itemId;
+        PlanName = planName;
+        FidelityMonths = fidelityMonths;
+        if (restartFidelity)
+        {
+            FidelityFrom = effective;
+        }
+
+        AutoRenew = autoRenew;
+        EndsOn = autoRenew ? null : endsOn;
+        AdjustmentBaseDate = effective;
+    }
+
+    /// <summary>Regra "Suspender por inadimplência" (CA 4): só sugere; dias de 5 a 90.</summary>
+    public void ConfigureOverdue(bool enabled, int days)
+    {
+        SuspendOnOverdue = enabled;
+        SuspendAfterDays = days;
+    }
+
+    private void RaiseFloor(DateOnly floor)
+    {
+        var month = SubscriptionLifecycleRules.MonthOf(floor);
+        if (BillingStartCompetence is null || BillingStartCompetence < month)
+        {
+            BillingStartCompetence = month;
+        }
+    }
 
     public static ContractSubscription From(Guid contractId, Guid partyId, Guid? itemId, Guid? quoteItemId, string planName, SubscriptionTerms terms, DateTimeOffset now)
     {

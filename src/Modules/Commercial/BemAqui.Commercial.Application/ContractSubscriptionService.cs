@@ -9,7 +9,7 @@ namespace BemAqui.Commercial.Application;
 /// Assinaturas do contrato (REC-01a CA 10 e 13), só leitura nesta story: a rota confere o contrato e a assinatura do contrato (outro contrato ou outro
 /// tenant = 404). Também é o estado "aguardando configuração" do menu: o módulo <c>subscriptions</c> fica fora do menu até a primeira assinatura (CA 14).
 /// </summary>
-public sealed class ContractSubscriptionService(ICommercialDb db, MilestoneStages stages) : IModuleSetupState
+public sealed class ContractSubscriptionService(ICommercialDb db, MilestoneStages stages, IServiceProvider services) : IModuleSetupState
 {
     public string ModuleCode => QuoteSubscriptionPlans.ModuleCode;
 
@@ -25,7 +25,8 @@ public sealed class ContractSubscriptionService(ICommercialDb db, MilestoneStage
         var rows = await db.ContractSubscriptions.AsNoTracking().Where(s => s.ContractId == contractId).OrderBy(s => s.CreatedAt).ToListAsync(cancellationToken);
         var context = await ContextAsync(contractId, cancellationToken);
         var adjusted = await LatestAdjustmentsAsync(rows.Select(r => r.Id).ToList(), cancellationToken);
-        return rows.Select(s => WithAdjustment(View(s, context.Kind, context.Stages), adjusted)).ToList();
+        var views = rows.Select(s => WithAdjustment(View(s, context.Kind, context.Stages), adjusted)).ToList();
+        return (await Lifecycle().LifecycleAsync(views, rows, cancellationToken)).ToList();
     }
 
     public async Task<Result<ContractSubscriptionView>> GetAsync(Guid contractId, Guid id, CancellationToken cancellationToken = default)
@@ -37,8 +38,12 @@ public sealed class ContractSubscriptionService(ICommercialDb db, MilestoneStage
         }
 
         var context = await ContextAsync(contractId, cancellationToken);
-        return WithAdjustment(View(row, context.Kind, context.Stages), await LatestAdjustmentsAsync([row.Id], cancellationToken));
+        var view = WithAdjustment(View(row, context.Kind, context.Stages), await LatestAdjustmentsAsync([row.Id], cancellationToken));
+        return (await Lifecycle().LifecycleAsync([view], [row], cancellationToken))[0];
     }
+
+    /// <summary>REC-01e: o ciclo de vida (resolvido sob demanda: o estado do menu não precisa do Finance).</summary>
+    private SubscriptionLifecycleService Lifecycle() => (SubscriptionLifecycleService)services.GetService(typeof(SubscriptionLifecycleService))!;
 
     /// <summary>REC-01d: o último reajuste confirmado de cada assinatura (novo valor e a competência em que passa a valer).</summary>
     private async Task<Dictionary<Guid, (decimal Amount, DateOnly From)>> LatestAdjustmentsAsync(List<Guid> ids, CancellationToken ct)

@@ -16,7 +16,7 @@ public sealed partial class CashFlowService
 
     /// <summary>
     /// "Assinaturas previstas" (CA 11): as competências das assinaturas <c>Active</c> com vencimento de hoje até <paramref name="to"/> (no máximo 12 meses),
-    /// pelo valor vigente, sem as já tituladas (qualquer tipo) nem as cortesias; nada é gravado.
+    /// pelo valor vigente, sem as já cobertas (mensal, proporcional, cortesia ou migrada; a multa e a diferença não cobrem) nem as cortesias; nada é gravado.
     /// </summary>
     public async Task<IReadOnlyList<SubscriptionForecast>> SubscriptionForecastsAsync(DateOnly today, DateOnly to, CancellationToken cancellationToken = default)
     {
@@ -29,20 +29,20 @@ public sealed partial class CashFlowService
         }
 
         var ids = active.Select(s => s.Id).ToList();
-        var titled = (await db.SubscriptionInvoices.AsNoTracking().Where(i => ids.Contains(i.SubscriptionId)).Select(i => new { i.SubscriptionId, i.Competence }).ToListAsync(cancellationToken))
+        var titled = (await db.SubscriptionInvoices.AsNoTracking().Where(i => ids.Contains(i.SubscriptionId) && SubscriptionInvoice.CoveringKinds.Contains(i.Kind)).Select(i => new { i.SubscriptionId, i.Competence }).ToListAsync(cancellationToken))
             .Select(i => (i.SubscriptionId, i.Competence)).ToHashSet();
         var result = new List<SubscriptionForecast>();
         foreach (var s in active)
         {
             var leadDays = (until.DayNumber - today.DayNumber) + 31;
-            foreach (var charge in SubscriptionSchedule.DueUntil(s.AmountFor, s.DueDay, s.StartedOn, s.FreeMonths, s.ProratedFirstMonth, today, leadDays, s.BillFrom))
+            foreach (var charge in SubscriptionSchedule.DueUntil(s.AmountFor, s.DueDay, s.StartedOn, s.FreeMonths, s.ProratedFirstMonth, today, leadDays, s.BillFrom, s.BillUntil))
             {
                 if (charge.DueDate < today || charge.DueDate > until || charge.Kind == SubscriptionInvoiceKind.Waived || titled.Contains((s.Id, charge.Competence)))
                 {
                     continue;
                 }
 
-                result.Add(new SubscriptionForecast(ForecastId(s.Id, charge.Competence), s.Id, s.PartyId, s.PlanName, charge.Competence, charge.Amount, charge.DueDate));
+                result.Add(new SubscriptionForecast(ForecastId(s.Id, charge.Competence), s.Id, s.PartyId, s.PlanNameFor(charge.Competence), charge.Competence, charge.Amount, charge.DueDate));
             }
         }
 

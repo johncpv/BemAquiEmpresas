@@ -16,7 +16,8 @@ public sealed class SubscriptionBillingCalendar(IFinanceDb db, SubscriptionSetti
     {
         var today = BusinessTime.Today(clock);
         var lead = (await settings.GetAsync(cancellationToken)).LeadDays;
-        var last = await db.SubscriptionInvoices.AsNoTracking().Where(i => i.SubscriptionId == subscriptionId && i.Status != SubscriptionInvoiceStatus.Unlinked)
+        var last = await db.SubscriptionInvoices.AsNoTracking()
+            .Where(i => i.SubscriptionId == subscriptionId && i.Status != SubscriptionInvoiceStatus.Unlinked && SubscriptionInvoice.CoveringKinds.Contains(i.Kind))
             .MaxAsync(i => (DateOnly?)i.Competence, cancellationToken);
         var competence = last is { } l && l >= SubscriptionSchedule.CompetenceOf(today) ? l.AddMonths(1) : SubscriptionSchedule.CompetenceOf(today);
         while (Due(competence, dueDay).AddDays(-lead) <= today)
@@ -29,7 +30,8 @@ public sealed class SubscriptionBillingCalendar(IFinanceDb db, SubscriptionSetti
 
     public Task<bool> HasChargeAsync(Guid subscriptionId, DateOnly competence, CancellationToken cancellationToken = default) =>
         db.SubscriptionInvoices.AsNoTracking()
-            .AnyAsync(i => i.SubscriptionId == subscriptionId && i.Competence == competence && i.Status != SubscriptionInvoiceStatus.Unlinked, cancellationToken);
+            .AnyAsync(i => i.SubscriptionId == subscriptionId && i.Competence == competence && i.Status != SubscriptionInvoiceStatus.Unlinked
+                && SubscriptionInvoice.CoveringKinds.Contains(i.Kind), cancellationToken);
 
     private static DateOnly Due(DateOnly competence, int dueDay) =>
         new(competence.Year, competence.Month, Math.Min(dueDay, DateTime.DaysInMonth(competence.Year, competence.Month)));
