@@ -1983,6 +1983,42 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.ToTable("whatsapp_settings", "shared");
                 });
 
+            modelBuilder.Entity("BemAqui.Catalog.Domain.CustomerPriceList", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<Guid>("PartyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("party_id");
+
+                    b.Property<Guid>("PriceListId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("price_list_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_customer_price_lists");
+
+                    b.HasIndex("PartyId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_customer_price_lists_party_id");
+
+                    b.HasIndex("PriceListId")
+                        .HasDatabaseName("ix_customer_price_lists_price_list_id");
+
+                    b.ToTable("customer_price_lists", "catalog_products");
+                });
+
             modelBuilder.Entity("BemAqui.Catalog.Domain.PriceChange", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2039,6 +2075,28 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<decimal?>("AdjustAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("adjust_amount");
+
+                    b.Property<decimal?>("AdjustPct")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("numeric(9,4)")
+                        .HasColumnName("adjust_pct");
+
+                    b.Property<bool>("AllChannels")
+                        .HasColumnType("boolean")
+                        .HasColumnName("all_channels");
+
+                    b.Property<Guid?>("AppId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("app_id");
+
+                    b.Property<Guid?>("BaseListId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("base_list_id");
+
                     b.Property<string>("Channel")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -2057,11 +2115,34 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("is_default");
 
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<decimal?>("MarginPct")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("numeric(9,4)")
+                        .HasColumnName("margin_pct");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)")
                         .HasColumnName("name");
+
+                    b.Property<string>("Rounding")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("rounding");
+
+                    b.Property<string>("RuleKind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("rule_kind");
 
                     b.Property<string>("SeedKey")
                         .HasMaxLength(50)
@@ -2087,6 +2168,9 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_price_lists");
 
+                    b.HasIndex("BaseListId")
+                        .HasDatabaseName("ix_price_lists_base_list_id");
+
                     b.HasIndex("SeedKey")
                         .IsUnique()
                         .HasDatabaseName("ix_price_lists_seed_key")
@@ -2101,6 +2185,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<bool>("IsException")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_exception");
 
                     b.Property<decimal>("MinQuantity")
                         .HasPrecision(18, 4)
@@ -2558,6 +2646,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("party_id");
 
+                    b.Property<Guid?>("PartyLogoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("party_logo_id");
+
                     b.Property<Guid>("QuoteId")
                         .HasColumnType("uuid")
                         .HasColumnName("quote_id");
@@ -2672,6 +2764,10 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.Property<int>("Number")
                         .HasColumnType("integer")
                         .HasColumnName("number");
+
+                    b.Property<Guid?>("PartyLogoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("party_logo_id");
 
                     b.Property<string>("RejectionComment")
                         .HasMaxLength(500)
@@ -4096,6 +4192,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("party_id");
 
+                    b.Property<Guid?>("PartyLogoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("party_logo_id");
+
                     b.Property<string>("PricingMode")
                         .IsRequired()
                         .HasMaxLength(10)
@@ -4283,6 +4383,19 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasPrecision(7, 4)
                         .HasColumnType("numeric(7,4)")
                         .HasColumnName("pct");
+
+                    b.Property<Guid?>("PriceListId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("price_list_id");
+
+                    b.Property<string>("PriceListName")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("price_list_name");
+
+                    b.Property<long?>("PriceListVersion")
+                        .HasColumnType("bigint")
+                        .HasColumnName("price_list_version");
 
                     b.Property<bool>("PriceOverridden")
                         .HasColumnType("boolean")
@@ -17760,6 +17873,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("legal_name");
 
+                    b.Property<Guid?>("LogoAttachmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("logo_attachment_id");
+
                     b.Property<string>("MunicipalRegistration")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
@@ -21641,6 +21758,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("party_id");
 
+                    b.Property<Guid?>("PartyLogoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("party_logo_id");
+
                     b.Property<Guid>("PaymentTermId")
                         .HasColumnType("uuid")
                         .HasColumnName("payment_term_id");
@@ -23634,6 +23755,15 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("order_id");
 
+                    b.Property<Guid?>("PriceListId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("price_list_id");
+
+                    b.Property<string>("PriceListName")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("price_list_name");
+
                     b.Property<long>("PriceListVersion")
                         .HasColumnType("bigint")
                         .HasColumnName("price_list_version");
@@ -24007,6 +24137,16 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasConstraintName("fk_maintenance_plans_assets_asset_id");
                 });
 
+            modelBuilder.Entity("BemAqui.Catalog.Domain.CustomerPriceList", b =>
+                {
+                    b.HasOne("BemAqui.Catalog.Domain.PriceList", null)
+                        .WithMany()
+                        .HasForeignKey("PriceListId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_customer_price_lists_price_lists_price_list_id");
+                });
+
             modelBuilder.Entity("BemAqui.Catalog.Domain.PriceChange", b =>
                 {
                     b.HasOne("BemAqui.Catalog.Domain.PriceList", null)
@@ -24022,6 +24162,15 @@ namespace BemAqui.Host.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_price_changes_products_product_id");
+                });
+
+            modelBuilder.Entity("BemAqui.Catalog.Domain.PriceList", b =>
+                {
+                    b.HasOne("BemAqui.Catalog.Domain.PriceList", null)
+                        .WithMany()
+                        .HasForeignKey("BaseListId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_price_lists_price_lists_base_list_id");
                 });
 
             modelBuilder.Entity("BemAqui.Catalog.Domain.PriceListItem", b =>
