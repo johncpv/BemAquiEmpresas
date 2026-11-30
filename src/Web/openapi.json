@@ -45788,6 +45788,111 @@
         }
       }
     },
+    "/api/v1/pricing/price-reviews": {
+      "get": {
+        "tags": [
+          "Precifica\u00E7\u00E3o"
+        ],
+        "operationId": "ListPriceReviews",
+        "parameters": [
+          {
+            "name": "reason",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/PriceReviewReason"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceReviewPage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pricing/price-reviews/apply": {
+      "post": {
+        "tags": [
+          "Precifica\u00E7\u00E3o"
+        ],
+        "operationId": "ApplyPriceReviews",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceReviewApplyInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceReviewDecided"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pricing/price-reviews/keep": {
+      "post": {
+        "tags": [
+          "Precifica\u00E7\u00E3o"
+        ],
+        "operationId": "KeepPriceReviews",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceReviewKeepInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceReviewDecided"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/pricing/options/items": {
       "get": {
         "tags": [
@@ -105238,6 +105343,252 @@
                 "$ref": "#/components/schemas/PriceOrigin"
               }
             ]
+          }
+        }
+      },
+      "PriceReviewApplyInput": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PriceReviewApplyItem"
+            }
+          }
+        }
+      },
+      "PriceReviewApplyItem": {
+        "required": [
+          "reviewId",
+          "expectedSuggestedPrice",
+          "expectedListPrice"
+        ],
+        "type": "object",
+        "properties": {
+          "reviewId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedSuggestedPrice": {
+            "type": "number",
+            "format": "double"
+          },
+          "expectedListPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "PriceReviewCounts": {
+        "required": [
+          "belowMinimum",
+          "belowTarget",
+          "suggestedChanged"
+        ],
+        "type": "object",
+        "properties": {
+          "belowMinimum": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "belowTarget": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "suggestedChanged": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PriceReviewDecided": {
+        "required": [
+          "count"
+        ],
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PriceReviewKeepInput": {
+        "required": [
+          "reviewIds"
+        ],
+        "type": "object",
+        "properties": {
+          "reviewIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "PriceReviewPage": {
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total",
+          "counts"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PriceReviewView"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/PriceReviewCounts"
+          }
+        }
+      },
+      "PriceReviewReason": {
+        "enum": [
+          "BelowMinimum",
+          "BelowTarget",
+          "SuggestedChanged"
+        ]
+      },
+      "PriceReviewView": {
+        "required": [
+          "id",
+          "itemId",
+          "itemCode",
+          "itemName",
+          "reason",
+          "productId",
+          "priceListName",
+          "listPrice",
+          "previousSuggestedPrice",
+          "suggestedPrice",
+          "minimumPrice",
+          "referenceCost",
+          "marginAtListPrice",
+          "marginAtSuggestedPrice",
+          "canApply",
+          "openedAt",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemCode": {
+            "type": "string"
+          },
+          "itemName": {
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/PriceReviewReason"
+          },
+          "productId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "priceListName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "listPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "previousSuggestedPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "suggestedPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "minimumPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "referenceCost": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "marginAtListPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "marginAtSuggestedPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "canApply": {
+            "type": "boolean"
+          },
+          "openedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },

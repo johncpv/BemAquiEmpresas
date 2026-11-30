@@ -29,6 +29,13 @@ public static class PricingInfrastructure
         services.TryAddScoped<IItemPricing>(sp => sp.GetRequiredService<ItemPricingContract>());
         services.TryAddScoped<IMinimumPrices>(sp => sp.GetRequiredService<ItemPricingContract>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IModuleSetupState, PricingPolicyContract>());
+        // PRC-05: fila e job do recálculo, consumidores dos gatilhos e "Preços a revisar".
+        services.TryAddScoped<IPriceRecalcJobs, HangfirePriceRecalcJobs>();
+        services.TryAddScoped<PriceRecalcTrigger>();
+        services.TryAddScoped<PriceRecalcProcessor>();
+        services.TryAddScoped<PriceRecalcConsumers>();
+        services.TryAddScoped<PriceReviewService>();
+        services.AddAuditableEntity<PriceReview>("pricing");
         services.AddAuditableEntity<PricingPolicy>("pricing");
         services.AddAuditableEntity<PricingCategoryRule>("pricing");
         services.AddAuditableEntity<CostSheet>("pricing");

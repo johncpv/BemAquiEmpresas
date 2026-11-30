@@ -17,7 +17,7 @@ describe('Precificação aguardando configuração (PRC-01 CA 2, ADR 0055 §2)',
   it('configurada, aparece no Comercial com a aba Política de preço', () => {
     const nav = buildNavigation([pricing(false)])
     const module = nav.areas.find((a) => a.key === 'Comercial')!.modules.find((m) => m.code === 'pricing')!
-    expect(module.tabs.map((t) => t.slug)).toEqual(['politica'])
+    expect(module.tabs.map((t) => t.slug)).toEqual(['politica', 'revisar'])
   })
 })
 

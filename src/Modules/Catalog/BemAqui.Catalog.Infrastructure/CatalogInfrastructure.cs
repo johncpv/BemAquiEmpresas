@@ -29,6 +29,8 @@ public static class CatalogInfrastructure
         services.TryAddScoped<PriceListService>(); // CAT-03a: tabelas por canal, cliente e promoção
         services.TryAddScoped<IPriceResolver, PriceResolver>(); // CAT-03a: resolvedor para os outros módulos
         services.TryAddScoped<ProductPricingService>(); // CAT-08: formação de preço no produto
+        services.TryAddScoped<IItemListPrices, ItemListPricesContract>(); // PRC-05: "Preços a revisar" lê e aplica na tabela padrão
+        services.TryAddScoped<IItemListPriceReader, ItemListPricesContract>(); // PRC-05 (M5): o recálculo só lê
         services.TryAddScoped<ProductPhotoService>();
         services.TryAddScoped<ProductService>();
         services.TryAddScoped<ProductExportService>();

@@ -26,6 +26,9 @@ public sealed class StockLedger(
 
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
 
+    /// <summary>PRC-05 (M4): itens que já publicaram <see cref="ItemAverageCostChanged"/> na transação corrente (um evento por item por transação).</summary>
+    private readonly HashSet<(Guid Transaction, Guid Item)> _costChanged = [];
+
     public async Task<Result<StockMovementResult>> PostAsync(StockPosting posting, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(posting);
@@ -122,6 +125,7 @@ public sealed class StockLedger(
         var average = AverageCostCalculator.Next(original.Type, onHand, item.AverageCost, quantity, original.UnitCost, reversesEntry);
         position.ApplyOnHand(quantity);
         balance.ApplyOnHand(quantity);
+        PublishCostChange(item, average);
         item.ApplyAverageCost(average);
         var now = clock.GetUtcNow();
         var movement = StockMovement.Create(
@@ -309,6 +313,7 @@ public sealed class StockLedger(
         var average = AverageCostCalculator.Next(posting.Type, onHand, item.AverageCost, posting.Quantity, unitCost, reversesEntry: false);
         position.ApplyOnHand(posting.Quantity);
         balance.ApplyOnHand(posting.Quantity);
+        PublishCostChange(item, average);
         item.ApplyAverageCost(average);
         var now = clock.GetUtcNow();
         var movement = StockMovement.Create(
@@ -434,6 +439,25 @@ public sealed class StockLedger(
         var available = Math.Max(Math.Min(Allowance(position, sourceType), balance.QuantityOnHand), 0);
         var reserved = sourceType == StockSources.Requisition ? 0m : position.QuantityReserved;
         return reserved > 0 ? Reserved(available, reserved, unit) : Insufficient(available, unit, item.Name, location);
+    }
+
+    /// <summary>
+    /// PRC-05: o custo médio mudou → <see cref="ItemAverageCostChanged"/> no outbox, na mesma transação do movimento. Coalescido (M4): um evento
+    /// por item por transação (a nota com o mesmo item em várias linhas sai com um só); transação nova (ou refeita) publica de novo.
+    /// </summary>
+    private void PublishCostChange(Item item, decimal average)
+    {
+        if (average == item.AverageCost)
+        {
+            return;
+        }
+
+        if (db.Database.CurrentTransaction is { } transaction && !_costChanged.Add((transaction.TransactionId, item.Id)))
+        {
+            return;
+        }
+
+        events.Publish(new ItemAverageCostChanged(item.Id));
     }
 
     /// <summary>Saída ou devolução com projeto (CA 25, ADR 0025 §2): valor anterior e novo da fonte, no outbox da transação.</summary>

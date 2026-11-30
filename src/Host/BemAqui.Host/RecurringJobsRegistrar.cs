@@ -136,6 +136,9 @@ internal sealed class RecurringJobsRegistrar(IRecurringJobManager recurring, ICo
         // Recálculo do plano de produção de hora em hora (PLN-01a CA 13), fuso de São Paulo; só tenants com a Produção liberada.
         recurring.AddOrUpdate<BemAqui.Production.Application.PlanningRecalculateRecurringJob>(BemAqui.Production.Application.PlanningRecalculateRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
             BemAqui.Production.Application.PlanningRecalculateRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
+        // PRC-05 (M2): varredura da fila do recálculo de preços a cada 10 min (job perdido); só tenants com a Precificação liberada.
+        recurring.AddOrUpdate<BemAqui.Pricing.Application.PriceRecalcSweepRecurringJob>(BemAqui.Pricing.Application.PriceRecalcSweepRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
+            BemAqui.Pricing.Application.PriceRecalcSweepRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
         // Aparelhos da fábrica sem uso há 30 dias ou vencidos (PRD-03b CA 8): 00:30 de São Paulo.
         recurring.AddOrUpdate<BemAqui.Pos.Application.PosSyncAlertRecurringJob>(BemAqui.Pos.Application.PosSyncAlertRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
             BemAqui.Pos.Application.PosSyncAlertRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });

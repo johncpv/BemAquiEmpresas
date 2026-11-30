@@ -659,6 +659,7 @@ import type {
   ListPosDevicesParams,
   ListPositionsParams,
   ListPriceListItemsParams,
+  ListPriceReviewsParams,
   ListPricingInstallersParams,
   ListPricingItemsParams,
   ListPrintersParams,
@@ -1019,6 +1020,10 @@ import type {
   PriceListItemInput,
   PriceListView,
   PriceResolutionView,
+  PriceReviewApplyInput,
+  PriceReviewDecided,
+  PriceReviewKeepInput,
+  PriceReviewPage,
   PricingCategoryOption,
   PricingCategoryRuleInput,
   PricingCategoryRuleView,
@@ -114538,6 +114543,272 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getPreviewItemCostSheetMutationOptions(options), queryClient);
+    }
+
+export const getListPriceReviewsUrl = (params?: ListPriceReviewsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/pricing/price-reviews?${stringifiedParams}` : `/api/v1/pricing/price-reviews`
+}
+
+export const listPriceReviews = async (params?: ListPriceReviewsParams, options?: Parameters<typeof apiFetch>[1]): Promise<PriceReviewPage> => {
+
+  return apiFetch<PriceReviewPage>(getListPriceReviewsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListPriceReviewsQueryKey = (params?: ListPriceReviewsParams,) => {
+    return [
+    `/api/v1/pricing/price-reviews`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListPriceReviewsQueryOptions = <TData = Awaited<ReturnType<typeof listPriceReviews>>, TError = unknown>(params?: ListPriceReviewsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPriceReviews>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListPriceReviewsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPriceReviews>>> = ({ signal }) => listPriceReviews(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPriceReviews>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListPriceReviewsQueryResult = NonNullable<Awaited<ReturnType<typeof listPriceReviews>>>
+export type ListPriceReviewsQueryError = unknown
+
+
+export function useListPriceReviews<TData = Awaited<ReturnType<typeof listPriceReviews>>, TError = unknown>(
+ params: undefined |  ListPriceReviewsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPriceReviews>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPriceReviews>>,
+          TError,
+          Awaited<ReturnType<typeof listPriceReviews>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListPriceReviews<TData = Awaited<ReturnType<typeof listPriceReviews>>, TError = unknown>(
+ params?: ListPriceReviewsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPriceReviews>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPriceReviews>>,
+          TError,
+          Awaited<ReturnType<typeof listPriceReviews>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListPriceReviews<TData = Awaited<ReturnType<typeof listPriceReviews>>, TError = unknown>(
+ params?: ListPriceReviewsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPriceReviews>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListPriceReviews<TData = Awaited<ReturnType<typeof listPriceReviews>>, TError = unknown>(
+ params?: ListPriceReviewsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPriceReviews>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListPriceReviewsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getApplyPriceReviewsUrl = () => {
+
+
+
+
+  return `/api/v1/pricing/price-reviews/apply`
+}
+
+export const applyPriceReviews = async (priceReviewApplyInput: PriceReviewApplyInput, options?: Parameters<typeof apiFetch>[1]): Promise<PriceReviewDecided> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PriceReviewDecided>(getApplyPriceReviewsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(priceReviewApplyInput)
+  }
+);}
+
+
+
+
+
+export const getApplyPriceReviewsMutationKey = () => ['applyPriceReviews'] as const;
+
+export const getApplyPriceReviewsMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof applyPriceReviews>>, TError,ApplyPriceReviewsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof applyPriceReviews>>, TError,ApplyPriceReviewsMutationVariables, TContext> => {
+
+const mutationKey = getApplyPriceReviewsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof applyPriceReviews>>, ApplyPriceReviewsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  applyPriceReviews(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ApplyPriceReviewsMutationResult = NonNullable<Awaited<ReturnType<typeof applyPriceReviews>>>
+    export type ApplyPriceReviewsMutationBody = PriceReviewApplyInput
+    export type ApplyPriceReviewsMutationError = unknown
+    export type ApplyPriceReviewsMutationVariables = {data: PriceReviewApplyInput}
+
+    export const useApplyPriceReviews = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof applyPriceReviews>>, TError,ApplyPriceReviewsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof applyPriceReviews>>,
+        TError,
+        ApplyPriceReviewsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getApplyPriceReviewsMutationOptions(options), queryClient);
+    }
+
+export const getKeepPriceReviewsUrl = () => {
+
+
+
+
+  return `/api/v1/pricing/price-reviews/keep`
+}
+
+export const keepPriceReviews = async (priceReviewKeepInput: PriceReviewKeepInput, options?: Parameters<typeof apiFetch>[1]): Promise<PriceReviewDecided> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PriceReviewDecided>(getKeepPriceReviewsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(priceReviewKeepInput)
+  }
+);}
+
+
+
+
+
+export const getKeepPriceReviewsMutationKey = () => ['keepPriceReviews'] as const;
+
+export const getKeepPriceReviewsMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof keepPriceReviews>>, TError,KeepPriceReviewsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof keepPriceReviews>>, TError,KeepPriceReviewsMutationVariables, TContext> => {
+
+const mutationKey = getKeepPriceReviewsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof keepPriceReviews>>, KeepPriceReviewsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  keepPriceReviews(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type KeepPriceReviewsMutationResult = NonNullable<Awaited<ReturnType<typeof keepPriceReviews>>>
+    export type KeepPriceReviewsMutationBody = PriceReviewKeepInput
+    export type KeepPriceReviewsMutationError = unknown
+    export type KeepPriceReviewsMutationVariables = {data: PriceReviewKeepInput}
+
+    export const useKeepPriceReviews = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof keepPriceReviews>>, TError,KeepPriceReviewsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof keepPriceReviews>>,
+        TError,
+        KeepPriceReviewsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getKeepPriceReviewsMutationOptions(options), queryClient);
     }
 
 export const getListPricingItemsUrl = (params?: ListPricingItemsParams,) => {

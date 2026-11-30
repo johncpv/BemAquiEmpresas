@@ -19,7 +19,7 @@ namespace BemAqui.Pricing.Application;
 /// </summary>
 public sealed class CostSheetService(
     IPricingDb db, IItems items, IPositions positions, IWorkCenters workCenters, IParties parties, CostSheetEvaluator evaluator, ICurrentUser currentUser,
-    TimeProvider clock, MinimumReductionAlerts minimumAlerts)
+    TimeProvider clock, MinimumReductionAlerts minimumAlerts, PriceRecalcTrigger recalc)
 {
     public const string ConflictMessage = "A ficha de custo mudou desde que você abriu. Recarregue e tente de novo.";
 
@@ -214,6 +214,8 @@ public sealed class CostSheetService(
         var link = "/app/estoque/itens/" + itemId;
         await minimumAlerts.CheckAsync(nameof(CostSheet), sheet.Id, where, "margem mínima", marginBefore, sheet.MinMarginPct ?? inherited.Snapshot.MinMarginPct, percent: true, link, cancellationToken);
         await minimumAlerts.CheckAsync(nameof(CostSheet), sheet.Id, where, "mínimo fixo", fixedBefore, sheet.MinPrice, percent: false, link, cancellationToken);
+        // PRC-05 CA 3: a ficha salva recalcula, pelo job, as fichas que usam este item e o "Preços a revisar" dele.
+        await recalc.RequestAsync([itemId], cancellationToken);
         return await GetAsync(itemId, cancellationToken);
     }
 
