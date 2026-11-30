@@ -1,3 +1,4 @@
+using BemAqui.Catalog.Contracts;
 using BemAqui.Inventory.Contracts;
 using BemAqui.Engineering.Contracts;
 using BemAqui.HR.Contracts;
@@ -26,7 +27,7 @@ public sealed record CostLineEval(decimal? UnitCost, decimal? Total, CostSource 
 /// exceções, os custos médios num lote e a última compra só dos itens com essa base. Só leitura; nada sai do schema <c>pricing</c> sem contrato.
 /// </summary>
 public sealed class CostSheetEvaluator(
-    IPricingDb db, IItemCategories categories, IItemCosts itemCosts, IPurchaseOrders purchases, IHourlyCost hourlyCost, IStandardBoms standardBoms)
+    IPricingDb db, IItemCategories categories, IItemCosts itemCosts, IPurchaseOrders purchases, IHourlyCost hourlyCost, IStandardBoms standardBoms, IKits kits)
 {
     private readonly Dictionary<Guid, (CostSheet Sheet, List<CostLineData> Lines)> _sheets = new();
     private readonly Dictionary<Guid, PricingPolicySnapshot> _inherited = new();
@@ -78,12 +79,20 @@ public sealed class CostSheetEvaluator(
             var lines = await db.CostSheetLines.AsNoTracking().Where(l => sheetIds.Contains(l.CostSheetId)).OrderBy(l => l.Sequence).ToListAsync(ct);
             // ENG-03: componente cuja ficha usa a estrutura padrão entra com os componentes dela, lidos pelo contrato (um lote por nível).
             var standards = await StandardOfAsync(sheets.Where(s => s.UseStandardBom).Select(s => s.ItemId).ToList(), ct);
+            // CAT-09: componente que é kit entra pelos componentes do kit (com a ficha salva, depois das linhas dela; sem ficha, só eles).
+            var kitOf = await kits.ForItemsAsync(ids, ct);
+            sheets.AddRange(kitOf.Keys.Where(id => sheets.All(s => s.ItemId != id)).Select(id => new CostSheet { ItemId = id }));
             foreach (var sheet in sheets)
             {
                 var data = lines.Where(l => l.CostSheetId == sheet.Id).Select(ToData).ToList();
                 if (sheet.UseStandardBom && standards.TryGetValue(sheet.ItemId, out var standard))
                 {
                     data.AddRange(StandardLines(standard));
+                }
+
+                if (kitOf.TryGetValue(sheet.ItemId, out var kit))
+                {
+                    data.AddRange(KitLines(kit));
                 }
 
                 _sheets[sheet.ItemId] = (sheet, data);
@@ -269,6 +278,14 @@ public sealed class CostSheetEvaluator(
         return standard.Components
             .Select(c => new CostLineData(CostType.Material, null, c.ItemId, null, null, null, c.QuantityPerUnit, null, standard.Revision)).ToList();
     }
+
+    /// <summary>Composição do kit do item (CAT-09), pelo contrato do Catálogo; nula quando o item não é de kit.</summary>
+    public async Task<KitComposition?> KitOfAsync(Guid itemId, CancellationToken ct) =>
+        (await kits.ForItemsAsync([itemId], ct)).TryGetValue(itemId, out var kit) ? kit : null;
+
+    /// <summary>Material da ficha pelo kit (CAT-09): um material por componente, com a quantidade por kit e o custo vivo. Nunca gravado.</summary>
+    public static IReadOnlyList<CostLineData> KitLines(KitComposition? kit) =>
+        kit is null ? [] : kit.Components.Select(c => new CostLineData(CostType.Material, null, c.ItemId, null, null, null, c.Quantity, null, FromKit: true)).ToList();
 
     /// <summary>Linha lida da estrutura padrão com quantidade 0 (ENG-03): entra na ficha como "Sem custo", nunca descartada em silêncio.</summary>
     public static bool WithoutQuantity(CostLineData line)

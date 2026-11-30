@@ -54,7 +54,7 @@ public enum CostSource
 public sealed record CostSheetLineView(
     CostType CostType, string? Description, Guid? ItemId, string? ItemCode, string? ItemName, string? UnitCode, bool Self, Guid? WorkCenterId, string? WorkCenterName,
     Guid? PositionId, string? PositionName, Guid? PartyId, string? PartyName, decimal Quantity, decimal? FixedUnitCost, DateTimeOffset? FixedAt, decimal? UnitCost,
-    decimal? Total, CostSource Source, int? SourceRevision, int? StandardBomRevision = null);
+    decimal? Total, CostSource Source, int? SourceRevision, int? StandardBomRevision = null, bool FromKit = false);
 
 /// <summary>Valores herdados pelo item (exceção da categoria por cima da política), com o nome da categoria quando ela tem exceção.</summary>
 public sealed record CostSheetInherited(CostBasis CostBasis, decimal? Pct, decimal TaxPct, decimal CommissionPct, decimal ExpensesPct, decimal? MinMarginPct, string? CategoryRuleName);

@@ -41,24 +41,24 @@ internal static class IntegrationCatalogEndpoints
     public static void MapIntegrationCatalog(this IEndpointRouteBuilder api)
     {
         var products = api.MapIntegrationGroup().MapGroup("/products");
-        products.MapGet(string.Empty, async (string? q, int? page, int? pageSize, ICatalogLookup lookup, IPriceResolver resolver, ConnectedAppContext app, IStockBalances balances,
+        products.MapGet(string.Empty, async (string? q, int? page, int? pageSize, ICatalogLookup lookup, IPriceResolver resolver, ConnectedAppContext app, IStockBalances balances, IKits kits,
                 ILocations locations, IPermissionChecker permissions, CancellationToken ct) =>
             {
                 var request = new PageRequest(page ?? 1, pageSize ?? PageRequest.DefaultPageSize).Normalize();
                 var found = await lookup.ListAsync(q, request.Page, request.PageSize, ct);
-                return Results.Ok(new IntegrationProductPage(await ViewsAsync(found.Items, resolver, app, balances, locations, permissions, ct), request.Page, request.PageSize, found.Total));
+                return Results.Ok(new IntegrationProductPage(await ViewsAsync(found.Items, resolver, app, balances, kits, locations, permissions, ct), request.Page, request.PageSize, found.Total));
             })
             .RequirePermission("catalog.view").WithName("IntegrationListProducts").Produces<IntegrationProductPage>();
-        products.MapGet("/{id:guid}", async (Guid id, ICatalogLookup lookup, IPriceResolver resolver, ConnectedAppContext app, IStockBalances balances, ILocations locations,
+        products.MapGet("/{id:guid}", async (Guid id, ICatalogLookup lookup, IPriceResolver resolver, ConnectedAppContext app, IStockBalances balances, IKits kits, ILocations locations,
                 IPermissionChecker permissions, CancellationToken ct) =>
                 await lookup.ListingAsync(id, ct) is { } listing
-                    ? Results.Ok((await ViewsAsync([listing], resolver, app, balances, locations, permissions, ct))[0])
+                    ? Results.Ok((await ViewsAsync([listing], resolver, app, balances, kits, locations, permissions, ct))[0])
                     : IntegrationApi.NotFound())
             .RequirePermission("catalog.view").WithName("IntegrationGetProduct").Produces<IntegrationProduct>();
     }
 
     private static async Task<IReadOnlyList<IntegrationProduct>> ViewsAsync(IReadOnlyList<CatalogListing> listings, IPriceResolver resolver, ConnectedAppContext app,
-        IStockBalances balances, ILocations locations, IPermissionChecker permissions, CancellationToken ct)
+        IStockBalances balances, IKits kits, ILocations locations, IPermissionChecker permissions, CancellationToken ct)
     {
         Dictionary<Guid, decimal>? available = null;
         if (listings.Count > 0 && await permissions.HasPermissionAsync("inventory", "view", ct))
@@ -67,6 +67,15 @@ internal static class IntegrationCatalogEndpoints
             available = location is null
                 ? []
                 : (await balances.GetAsync(listings.Select(l => l.Product.ItemId).Distinct().ToList(), location, ct)).GroupBy(a => a.ItemId).ToDictionary(g => g.Key, g => g.Sum(a => a.Available));
+            // CAT-09: o kit não tem saldo próprio; o disponível vem dos componentes.
+            if (location is not null && listings.Count > 0)
+            {
+                var kitOf = await kits.ForItemsAsync(listings.Select(l => l.Product.ItemId).Distinct().ToList(), ct);
+                foreach (var (itemId, level) in await kits.AvailableAsync(kitOf.Values.ToList(), location, ct))
+                {
+                    available[itemId] = level.Available;
+                }
+            }
         }
 
         // CAT-03a CA 10: a tabela do aplicativo (por aplicativo, não por conexão), sem cliente; sem preço resolvido, o da listagem (padrão, ou nenhum).

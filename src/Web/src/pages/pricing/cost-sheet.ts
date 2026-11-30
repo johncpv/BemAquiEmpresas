@@ -70,7 +70,7 @@ export function lineDraftOf(l: CostSheetLineView, selfLabel = 'O próprio item')
 
 /** Linhas da ficha agrupadas por natureza, na ordem das seções; as da estrutura padrão (ENG-03) ficam de fora: são só leitura. */
 export function rowsOf(view: CostSheetView): Record<CostType, SheetLineDraft[]> {
-  const typed = view.lines.filter((l) => l.standardBomRevision == null)
+  const typed = view.lines.filter((l) => l.standardBomRevision == null && !l.fromKit)
   return Object.fromEntries(SHEET_SECTIONS.map((s) => [s.type, typed.filter((l) => l.costType === s.type).map((l) => lineDraftOf(l))])) as Record<CostType, SheetLineDraft[]>
 }
 
@@ -121,3 +121,6 @@ export function sourceLabel(line: Pick<CostSheetLineView, 'source' | 'unitCost'>
 
 /** Linhas da estrutura padrão na ficha (ENG-03 CA 7): só leitura, depois das digitadas, com a revisão. */
 export const standardLinesOf = (view: Pick<CostSheetView, 'lines'>) => view.lines.filter((l) => l.standardBomRevision != null)
+
+/** Componentes do kit na ficha (CAT-09): só leitura, lidos do Catálogo, depois de tudo. */
+export const kitLinesOf = (view: Pick<CostSheetView, 'lines'>) => view.lines.filter((l) => l.fromKit)

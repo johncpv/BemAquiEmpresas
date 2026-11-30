@@ -28,6 +28,10 @@ public static class CatalogInfrastructure
         services.TryAddScoped<PriceService>();
         services.TryAddScoped<PriceListService>(); // CAT-03a: tabelas por canal, cliente e promoção
         services.TryAddScoped<IPriceResolver, PriceResolver>(); // CAT-03a: resolvedor para os outros módulos
+        services.TryAddScoped<KitsContract>(); // CAT-09: composição e disponível do kit
+        services.TryAddScoped<IKits>(sp => sp.GetRequiredService<KitsContract>());
+        services.TryAddScoped<KitService>();
+        services.AddAuditableEntity<KitComponent>(ProductService.Module);
         services.TryAddScoped<ProductPricingService>(); // CAT-08: formação de preço no produto
         services.TryAddScoped<IItemListPrices, ItemListPricesContract>(); // PRC-05: "Preços a revisar" lê e aplica na tabela padrão
         services.TryAddScoped<IItemListPriceReader, ItemListPricesContract>(); // PRC-05 (M5): o recálculo só lê

@@ -109,9 +109,13 @@ public enum CostSheetKind
     Finished,
 }
 
-/// <summary>Linha da ficha como as regras a veem (gravada, enviada pela tela ou proposta). <c>StandardRevision</c>: linha lida da estrutura padrão (ENG-03), nunca gravada.</summary>
+/// <summary>
+/// Linha da ficha como as regras a veem (gravada, enviada pela tela ou proposta). <c>StandardRevision</c>: linha lida da estrutura padrão (ENG-03);
+/// <c>FromKit</c>: componente do kit (CAT-09). As duas são lidas por contrato e nunca gravadas.
+/// </summary>
 public sealed record CostLineData(
-    CostType CostType, string? Description, Guid? ItemId, Guid? WorkCenterId, Guid? PositionId, Guid? PartyId, decimal Quantity, decimal? UnitCost, int? StandardRevision = null);
+    CostType CostType, string? Description, Guid? ItemId, Guid? WorkCenterId, Guid? PositionId, Guid? PartyId, decimal Quantity, decimal? UnitCost, int? StandardRevision = null,
+    bool FromKit = false);
 
 /// <summary>Resultado da ficha (proposta §4.2 e §4.4): sem custo de referência, nada sai; sem % efetivo, não há sugerido; sem margem mínima nem mínimo fixo, não há mínimo.</summary>
 public sealed record CostSheetResult(decimal? ReferenceCost, decimal? SuggestedPrice, decimal? MinimumPrice, decimal? MarginPct, decimal VariablePct);

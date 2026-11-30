@@ -26,6 +26,7 @@ import { CostPanel } from './CostPanel'
 import { ItemCostSheet } from '@/pages/pricing/ItemCostSheet'
 import { usePricingState } from '@/pages/pricing/pricing'
 import { PriceSuggestionPanel } from './PriceSuggestionPanel'
+import { KitSection } from './KitSection'
 import { BarcodesSection, PriceSection, VariantsSection } from './ProductSections'
 
 /**
@@ -67,6 +68,7 @@ export function ProductPage() {
           <>
             <StatusChip tone={product.isActive ? 'ok' : 'neutral'}>{product.isActive ? 'Ativo' : 'Inativo'}</StatusChip>
             {product.hasVariants ? <StatusChip tone="info">{product.variants.length} variações</StatusChip> : null}
+            {product.isKit ? <StatusChip tone="info">Kit</StatusChip> : null}
             <Link to={PRODUCTS as never} className="ml-2 text-sm font-semibold text-primary">Voltar aos produtos</Link>
           </>
         } />
@@ -77,6 +79,10 @@ export function ProductPage() {
           <VariantsSection product={product} onChange={refresh} canPrice={canPrice} />
           <BarcodesSection product={product} onChange={reload} />
           <PriceSection product={product} onChange={refresh} open={priceOpen} onOpenChange={setPriceOpen} initial={suggested} />
+          {/* CAT-09: kit (sem grade): componentes, disponível derivado e custo pela soma dos componentes. */}
+          {product.variantOfProductId || product.hasVariants ? null : (
+            <KitSection productId={product.id} onSaved={reload} onCheckPrice={() => { setSuggested(null); setPriceOpen(true) }} />
+          )}
           {/* PRC-02: a ficha de custo é do item (decisão do PO); o produto mostra a do item ligado. */}
           {pricing.configured && pricing.canView ? (
             <section id="custo-e-preco" aria-labelledby="custo-e-preco-titulo" className="space-y-2">

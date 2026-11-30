@@ -25,7 +25,7 @@ public sealed record PosStockSnapshot(bool SellWithoutStock, bool Full, long Cur
 /// nunca recusa a venda concluída por saldo (a falta vira divergência no Estoque).
 /// </summary>
 public sealed class PosStockSyncService(
-    IPosDb db, PosSyncService sync, IStockLocationFeed feed, ISellableProducts products, ITenantParameters parameters, TimeProvider clock)
+    IPosDb db, PosSyncService sync, IStockLocationFeed feed, ISellableProducts products, ITenantParameters parameters, TimeProvider clock, IKits kits)
 {
     /// <summary>Folga do cursor: um movimento lançado há menos que isso, mas confirmado depois da leitura, ainda desce no próximo delta.</summary>
     public static readonly TimeSpan Overlap = TimeSpan.FromMinutes(2);
@@ -58,6 +58,13 @@ public sealed class PosStockSyncService(
             var productIds = await storeProducts.ToListAsync(cancellationToken);
             var links = await products.ItemLinksAsync(productIds, null, cancellationToken);
             var available = (await feed.LocationBalancesAsync(store.StockLocationId, null, cancellationToken)).ToDictionary(a => a.ItemId, a => a.Available);
+            // CAT-09: o kit não tem saldo próprio; desce o disponível derivado dos componentes.
+            var kitOf = await kits.ForItemsAsync(links.Select(l => l.ItemId).Distinct().ToList(), cancellationToken);
+            foreach (var kit in kitOf.Values)
+            {
+                available[kit.ItemId] = KitStock.Available(kit.Components, id => available.GetValueOrDefault(id)).Available;
+            }
+
             return new PosStockSnapshot(sellWithoutStock, true, cursor, now, links.Select(l => new PosStockLevel(l.ProductId, available.GetValueOrDefault(l.ItemId))).ToList());
         }
 
@@ -68,6 +75,16 @@ public sealed class PosStockSyncService(
         }
 
         var byItem = changed.ToDictionary(a => a.ItemId, a => a.Available);
+        // CAT-09: mudou um componente, desce o kit (pelo disponível de todos os componentes no local).
+        var touched = await kits.UsingComponentsAsync(byItem.Keys.ToList(), cancellationToken);
+        if (touched.Count > 0)
+        {
+            foreach (var (itemId, level) in await kits.AvailableAsync(touched, store.StockLocationId, cancellationToken))
+            {
+                byItem[itemId] = level.Available;
+            }
+        }
+
         var changedLinks = await products.ItemLinksAsync(null, byItem.Keys.ToList(), cancellationToken);
         var candidates = changedLinks.Select(l => l.ProductId).ToList();
         var inStore = (await storeProducts.Where(id => candidates.Contains(id)).ToListAsync(cancellationToken)).ToHashSet();

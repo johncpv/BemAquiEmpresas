@@ -67,6 +67,12 @@ public sealed class Item : Entity, IAuditable, ISoftDeletable
     /// </summary>
     public bool IsRecurring { get; set; }
 
+    /// <summary>
+    /// Item de um produto Kit do Catálogo (CAT-09): não tem estoque próprio; o motor recusa qualquer movimento dele (a venda baixa os componentes).
+    /// Gravado só pelo Catálogo, pelo <c>IItemRegistration.SetKitAsync</c>.
+    /// </summary>
+    public bool IsKit { get; set; }
+
     /// <summary>Origem da importação (ex.: <c>dolibarr:llx_product:42</c>), gravada só pela MIG-01c.</summary>
     public string? ImportSource { get; set; }
 

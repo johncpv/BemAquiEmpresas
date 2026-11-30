@@ -177,5 +177,7 @@ public sealed class CatalogItemUsage(ICatalogDb db) : IItemUsageProvider
     public Task<bool> HasBalanceAsync(Guid itemId, CancellationToken cancellationToken = default) => Task.FromResult(false);
 
     public async Task<string?> UsageAsync(Guid itemId, CancellationToken cancellationToken = default) =>
-        await db.Products.AnyAsync(p => p.ItemId == itemId, cancellationToken) ? "produto do catálogo" : null;
+        await db.Products.AnyAsync(p => p.ItemId == itemId, cancellationToken) ? "produto do catálogo"
+        : await db.KitComponents.AnyAsync(k => k.ItemId == itemId && db.Products.Any(p => p.Id == k.ProductId && p.IsKit), cancellationToken) ? "componente de kit do catálogo"
+        : null;
 }

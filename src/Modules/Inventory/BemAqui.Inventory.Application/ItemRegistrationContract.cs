@@ -26,6 +26,39 @@ public sealed class ItemRegistrationContract(IInventoryDb db, ItemService items)
         return created.IsFailure ? created.Error! : created.Value.Id;
     }
 
+    public async Task<Result> SetKitAsync(Guid itemId, bool isKit, CancellationToken cancellationToken = default)
+    {
+        var item = await db.Items.FirstOrDefaultAsync(i => i.Id == itemId, cancellationToken);
+        if (item is null)
+        {
+            return Error.Validation("validation_failed", "Item não encontrado.", new Dictionary<string, string[]> { ["itemId"] = ["Item não encontrado."] });
+        }
+
+        if (item.IsKit == isKit)
+        {
+            return Result.Success();
+        }
+
+        if (isKit)
+        {
+            const string invalid = "O item do kit precisa ser ativo, de estoque (sem Serviço) e sem lote nem série.";
+            if (item.Type == ItemType.Service || item.TracksLot || item.TracksSerial || !item.IsActive)
+            {
+                return Error.Validation("validation_failed", invalid, new Dictionary<string, string[]> { ["isKit"] = [invalid] });
+            }
+
+            if (await db.StockMovements.AnyAsync(m => m.ItemId == itemId, cancellationToken)
+                || await db.StockPositions.AnyAsync(p => p.ItemId == itemId && (p.QuantityOnHand != 0 || p.QuantityReserved != 0), cancellationToken))
+            {
+                return Error.Conflict(
+                    "kit_item_has_stock", "Este item já tem saldo ou movimento de estoque, e kit não tem estoque próprio. Cadastre o kit num item novo.");
+            }
+        }
+
+        item.IsKit = isKit;
+        return Result.Success();
+    }
+
     private async Task<string> NextCodeAsync(CancellationToken ct)
     {
         // O maior número tem mais dígitos ou, com o mesmo tamanho, vem por último na ordem do texto: uma linha só, pelo índice do código.

@@ -7,7 +7,7 @@ modulo: catalog
 ---
 
 ## Para que serve
-Ver e ajustar um produto: dados, variações (grade), códigos de barras, preço, foto, custo e margem.
+Ver e ajustar um produto: dados, variações (grade), códigos de barras, preço, kit, foto, custo e margem.
 
 ## Como usar
 - **Dados**: ajuste o nome de venda, a categoria, o PLU e onde o produto vende, e clique em **Salvar produto**. No produto pai, nome e categoria descem para as variações.
@@ -19,6 +19,12 @@ Ver e ajustar um produto: dados, variações (grade), códigos de barras, preço
 - **Formação de preço**: com a política de preço configurada, quem pode ver a Precificação vê, ao lado da foto, o preço na tabela, o custo de referência, o preço sugerido, o mínimo e a **margem atual** (quanto sobra do preço da tabela depois do custo e das despesas). A margem fica vermelha abaixo do mínimo e âmbar abaixo do sugerido. Com mais de uma tabela, escolha a tabela no topo do bloco.
 - **Aplicar sugerido**: para quem também pode alterar preço. A confirmação mostra o preço atual e o novo, a diferença em reais e a margem antes e depois. Ao confirmar, a versão da tabela sobe e o histórico do preço guarda a mudança. Se o sugerido mudou enquanto a prévia estava aberta (custo, ficha ou política), nada é gravado e a prévia é recarregada: confira e aplique de novo.
 - **Custo e preço**: a ficha de custo do item ligado ao produto (a mesma da aba "Custo e preço" do item): linhas de custo, custo de referência, preço sugerido, mínimo e margem. Sem custo de referência, a Formação de preço oferece **Completar a ficha de custo**, que traz você até aqui. Salvar a ficha atualiza a Formação de preço.
+- **Kit**: um produto que vende vários itens juntos (ex.: "Kit portão": motor, dois controles e a instalação) com um preço só. Clique em **Transformar em kit**, busque cada componente pelo código ou nome, informe a **quantidade por kit** (na unidade do estoque do componente) e clique em **Salvar kit**. Depois, confira o preço do kit na tabela: o preço não é a soma dos componentes.
+  - **O kit não tem estoque próprio.** Cada venda (caixa, pedido de venda ou aplicativo) baixa os componentes; cancelar a venda e devolver o kit devolvem os componentes. Faltou componente no caixa: a venda passa e a falta vai para Estoque, Divergências, como num item comum.
+  - **Disponível do kit**: quantos kits inteiros dá para montar com o disponível dos componentes. A seção mostra qual componente limita.
+  - **Custo do kit**: a soma do custo dos componentes vezes a quantidade (para quem vê custo). Na ficha de custo, os componentes aparecem como "Do kit"; você pode somar embalagem e mão de obra nas linhas digitadas.
+  - Não pode ser kit: produto com grade, vendido por peso, com lote ou série, ou que já tem saldo ou movimento no estoque. Componente com lote ou série e kit dentro de kit não são aceitos. Serviço pode ser componente: entra no custo e não baixa estoque.
+  - Mudar os componentes vale para as próximas vendas; a venda feita guarda os componentes que usou.
 - Para tirar de venda, **Desative**. Produto já vendido não é excluído.
 
 ## Perguntas frequentes
@@ -27,5 +33,9 @@ Ver e ajustar um produto: dados, variações (grade), códigos de barras, preço
 **De onde vem o custo?** Do custo médio do item no estoque, que muda a cada entrada (compra ou ajuste).
 
 **Por que não vejo a Formação de preço?** Ela aparece só depois que a política de preço é configurada em Precificação e para quem pode ver a Precificação (custo e margem são dela). Sem a política, o produto funciona como antes.
+
+**Por que o kit não pode receber entrada de estoque?** O kit não tem saldo próprio: compre e dê entrada nos componentes. O disponível do kit sai deles.
+
+**A nota fiscal sai com o kit ou com os componentes?** Com os componentes (cada um com o NCM e a tributação dele), com o valor do kit rateado entre eles.
 
 **Por que não há sugerido?** O item ainda não tem custo de referência: sem entrada no estoque ou sem custo nas linhas da ficha. Complete a ficha de custo.

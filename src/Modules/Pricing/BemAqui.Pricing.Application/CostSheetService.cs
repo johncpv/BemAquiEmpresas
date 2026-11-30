@@ -37,7 +37,9 @@ public sealed class CostSheetService(
         {
             // ENG-03: sem ficha salva, a estrutura padrão liberada é só oferecida ("Usar a estrutura padrão (rev. N)"), desmarcada: o orçamento
             // (IItemPricing) só usa a estrutura pela ficha salva com a opção, e a prévia não mostra um custo que o orçamento não levaria.
-            return await ViewAsync(item, policy, null, CostSheetRules.Proposal(item.Id, KindOf(item.Type)), new CostSheetInput([]), new Dictionary<int, DateTimeOffset>(),
+            // CAT-09: o kit nasce só com os componentes (lidos do Catálogo); nada do próprio item.
+            var proposal = await evaluator.KitOfAsync(item.Id, cancellationToken) is null ? CostSheetRules.Proposal(item.Id, KindOf(item.Type)) : [];
+            return await ViewAsync(item, policy, null, proposal, new CostSheetInput([]), new Dictionary<int, DateTimeOffset>(),
                 await StandardAsync(item, cancellationToken), cancellationToken);
         }
 
@@ -112,6 +114,18 @@ public sealed class CostSheetService(
         }
 
         var all = input.UseStandardBom ? lines.Concat(CostSheetEvaluator.StandardLines(standard!)).ToList() : lines;
+        // CAT-09: no kit, os componentes entram depois de tudo, só leitura; o próprio item não tem custo (kit não tem estoque).
+        var kit = await evaluator.KitOfAsync(item.Id, cancellationToken);
+        if (kit is not null)
+        {
+            if (lines.FindIndex(l => l.CostType == CostType.Material && l.ItemId == item.Id) is >= 0 and var own)
+            {
+                return PricingPolicyService.Field($"lines[{own}].itemId", "Kit não tem custo próprio: o material vem dos componentes do kit.");
+            }
+
+            all = all.Concat(CostSheetEvaluator.KitLines(kit)).ToList();
+        }
+
         await evaluator.LoadAsync(item.Id, all, policy.ToSnapshot(), input.CostBasis, cancellationToken);
         var inherited = Inherited(item.Id);
         if (Overrides(input, inherited.Snapshot, policy) is { } invalid)
@@ -238,6 +252,8 @@ public sealed class CostSheetService(
     {
         // ENG-03 CA 7: com "Usar a estrutura padrão", os componentes da liberada vigente entram depois das linhas digitadas, só leitura.
         IReadOnlyList<CostLineData> lines = own.UseStandardBom && standard is not null ? typed.Concat(CostSheetEvaluator.StandardLines(standard)).ToList() : typed;
+        // CAT-09: os componentes do kit entram por último, só leitura ("Do kit").
+        lines = lines.Concat(CostSheetEvaluator.KitLines(await evaluator.KitOfAsync(item.Id, ct))).ToList();
         await evaluator.LoadAsync(item.Id, lines, policy.ToSnapshot(), own.CostBasis, ct);
         var inherited = Inherited(item.Id);
         var evals = evaluator.EvaluateRoot(lines);
@@ -261,7 +277,7 @@ public sealed class CostSheetService(
                 l.CostType, l.Description, l.ItemId, found?.Code, found?.Name, found?.UnitCode, l.ItemId == item.Id, l.WorkCenterId,
                 l.WorkCenterId is { } wc ? centerNames.GetValueOrDefault(wc) : null, l.PositionId, l.PositionId is { } p ? positionNames.GetValueOrDefault(p) : null,
                 l.PartyId, l.PartyId is { } party ? partyNames.GetValueOrDefault(party) : null, l.Quantity, fixedCost, fixedCost is not null && fixedAt.TryGetValue(i, out var at) ? at : null,
-                evals[i].UnitCost, evals[i].Total, evals[i].Source, evals[i].SourceRevision, l.StandardRevision);
+                evals[i].UnitCost, evals[i].Total, evals[i].Source, evals[i].SourceRevision, l.StandardRevision, l.FromKit);
         }).ToList();
 
         var inheritedView = new CostSheetInherited(inherited.Snapshot.CostBasis, inherited.Snapshot.DefaultPct, inherited.Snapshot.TaxPct, inherited.Snapshot.CommissionPct,

@@ -88,6 +88,12 @@ public sealed class Product : Entity, IAuditable, ISoftDeletable, IConcurrencyVe
     /// <summary>Pai de grade (tem ao menos uma variação não excluída): não é vendido nem achado pela consulta rápida.</summary>
     public bool HasVariants { get; set; }
 
+    /// <summary>
+    /// Kit (CAT-09): vendido como conjunto dos componentes (<see cref="KitComponent"/>); a venda baixa os componentes e o item do kit não tem estoque
+    /// próprio. Sem grade e sem venda por peso.
+    /// </summary>
+    public bool IsKit { get; set; }
+
     public bool IsActive { get; set; } = true;
 
     public DateTimeOffset CreatedAt { get; init; }

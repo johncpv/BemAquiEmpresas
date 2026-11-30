@@ -60,6 +60,19 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
     }
 }
 
+/// <summary><c>catalog_products.kit_components</c> (CAT-09): um por produto e item; quantidade por kit em <c>numeric(18,4)</c>; índice por item (delta do caixa).</summary>
+internal sealed class KitComponentConfiguration : IEntityTypeConfiguration<KitComponent>
+{
+    public void Configure(EntityTypeBuilder<KitComponent> b)
+    {
+        b.ToTable("kit_components", CatalogSchema.Name);
+        b.Property(e => e.Quantity).HasPrecision(18, 4);
+        b.HasOne<Product>().WithMany().HasForeignKey(e => e.ProductId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.ProductId, e.ItemId }).IsUnique().HasDatabaseName("ix_kit_components_product_item");
+        b.HasIndex(e => e.ItemId).HasDatabaseName("ix_kit_components_item_id");
+    }
+}
+
 /// <summary><c>catalog_products.product_barcodes</c> (CA 5 a 7): GTIN único no tenant; quantidade da embalagem em <c>numeric(18,4)</c>.</summary>
 internal sealed class ProductBarcodeConfiguration : IEntityTypeConfiguration<ProductBarcode>
 {

@@ -21,4 +21,10 @@ public interface IItemRegistration
 
     /// <summary>Cria o item e devolve o id; erro de validação (422) ou código repetido (409) como a tela de itens.</summary>
     Task<Result<Guid>> CreateAsync(NewItemData data, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Marca ou desmarca o item como item de kit (CAT-09), na transação de quem chama: marcado, o motor recusa movimento dele. Marcar exige item
+    /// ativo, de estoque (sem Serviço), sem lote nem série e sem saldo nem movimento (409 <c>kit_item_has_stock</c>).
+    /// </summary>
+    Task<Result> SetKitAsync(Guid itemId, bool isKit, CancellationToken cancellationToken = default);
 }
