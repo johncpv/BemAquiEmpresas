@@ -23,6 +23,9 @@ public static class CommercialInfrastructure
         services.TryAddScoped<QuoteTermsService>(); // COM-10a
         // CAD-07 (revisão de segurança B3): o Parties só apaga o logo trocado que nenhum documento aprovado congelou.
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IPartyLogoReferences, CommercialPartyLogoReferences>());
+        // ATD-03b: pedido de orçamento pelo aplicativo, com o teto diário em Integrations:QuoteRequestDailyCap.
+        services.TryAddScoped<QuoteRequestService>();
+        services.AddOptions<QuoteRequestOptions>().BindConfiguration(QuoteRequestOptions.Section);
         // PLN-05: simulação de prazo do orçamento pelo motor do Production (IProductionSchedule), sem gravar.
         services.TryAddScoped<QuoteScheduleSimulationService>();
         // Resumo do funil para o painel do proprietário (DSH-01a, ADR 0028 §1).

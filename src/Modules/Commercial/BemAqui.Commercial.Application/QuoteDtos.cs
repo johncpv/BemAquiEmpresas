@@ -6,7 +6,7 @@ namespace BemAqui.Commercial.Application;
 
 // DTOs sem custo (COM-01a CA 2, D7): nenhuma propriedade de custo, margem ou markup; o teste de arquitetura confere.
 
-public sealed record QuoteSummary(Guid Id, string Number, int Revision, QuoteStatus Status, Guid PartyId, string PartyName, string? MainItem, decimal TotalPrice, DateTimeOffset? SentAt, DateTimeOffset CreatedAt, DateOnly? ValidUntil, QuoteLostReason? LostReason, int Revisions = 1);
+public sealed record QuoteSummary(Guid Id, string Number, int Revision, QuoteStatus Status, Guid PartyId, string PartyName, string? MainItem, decimal TotalPrice, DateTimeOffset? SentAt, DateTimeOffset CreatedAt, DateOnly? ValidUntil, QuoteLostReason? LostReason, int Revisions = 1, QuoteOrigin Origin = QuoteOrigin.Backoffice);
 
 public sealed record QuotePage(IReadOnlyList<QuoteSummary> Items, int Page, int PageSize, int Total);
 
@@ -17,7 +17,7 @@ public sealed record QuoteDetail(
     Guid Id, string Number, int Revision, QuoteStatus Status, Guid PartyId, string PartyName, Guid? ContactId, Guid? SiteAddressId, int? DeliveryDays, string? Notes,
     QuotePricingMode PricingMode, IReadOnlyList<QuoteItemView> Items, decimal TotalPrice, DateTimeOffset? SentAt, DateTimeOffset CreatedAt, DateOnly? ValidUntil, QuoteLostReason? LostReason, string? LostDetail,
     bool IsCurrent, Guid? ParentQuoteId, string? CopiedFromNumber, uint Version, ExecutionKind ExecutionKind = ExecutionKind.Fabrication,
-    decimal MonthlyTotal = 0m);
+    decimal MonthlyTotal = 0m, QuoteOrigin Origin = QuoteOrigin.Backoffice);
 
 // DTOs com custo: só com quotes.view_cost, em rotas próprias.
 

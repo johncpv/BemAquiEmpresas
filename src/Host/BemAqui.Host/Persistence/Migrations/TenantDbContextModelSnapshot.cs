@@ -4139,6 +4139,16 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("expired_at");
 
+                    b.Property<string>("ExternalHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("external_hash");
+
+                    b.Property<string>("ExternalId")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("external_id");
+
                     b.Property<bool>("IsCurrent")
                         .HasColumnType("boolean")
                         .HasColumnName("is_current");
@@ -4171,8 +4181,8 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnName("margin_pct");
 
                     b.Property<string>("Notes")
-                        .HasMaxLength(2000)
-                        .HasColumnType("character varying(2000)")
+                        .HasMaxLength(2200)
+                        .HasColumnType("character varying(2200)")
                         .HasColumnName("notes");
 
                     b.Property<string>("Number")
@@ -4180,6 +4190,14 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("number");
+
+                    b.Property<string>("Origin")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("Backoffice")
+                        .HasColumnName("origin");
 
                     b.Property<Guid?>("ParentQuoteId")
                         .HasColumnType("uuid")
@@ -4210,6 +4228,15 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.Property<Guid?>("SiteAddressId")
                         .HasColumnType("uuid")
                         .HasColumnName("site_address_id");
+
+                    b.Property<Guid?>("SourceAppId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_app_id");
+
+                    b.Property<string>("SourceAppName")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("source_app_name");
 
                     b.Property<Guid?>("StageTemplateId")
                         .HasColumnType("uuid")
@@ -4280,6 +4307,15 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.HasIndex("Number", "Revision")
                         .IsUnique()
                         .HasDatabaseName("ix_quotes_number_revision");
+
+                    b.HasIndex("SourceAppId", "CreatedAt")
+                        .HasDatabaseName("ix_quotes_app_created")
+                        .HasFilter("source_app_id IS NOT NULL");
+
+                    b.HasIndex("Origin", "SourceAppId", "ExternalId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_quotes_origin_app_external")
+                        .HasFilter("external_id IS NOT NULL");
 
                     b.ToTable("quotes", "commercial");
                 });

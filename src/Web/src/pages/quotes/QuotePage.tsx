@@ -12,6 +12,7 @@ import { ErrorState, Skeleton } from '@/components/ui/states'
 import { StatusChip } from '@/components/ui/status-chip'
 import { UrlTabs } from '@/components/ui/url-tabs'
 import { Dica } from '@/help/Dica'
+import { OriginChip } from './OriginChip'
 import { useNavigation } from '@/navigation/navigation-context'
 import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
@@ -75,7 +76,7 @@ export function QuotePage() {
   return (
     <>
       <PageHeading title={`${quote.number}${quote.revision > 0 ? ` rev. ${quote.revision}` : ''} — ${quote.partyName}`}
-        meta={<StatusChip tone={QUOTE_STATUS[quote.status]?.tone ?? 'neutral'}>{QUOTE_STATUS[quote.status]?.label ?? quote.status}</StatusChip>}
+        meta={<span className="inline-flex flex-wrap items-center gap-2"><StatusChip tone={QUOTE_STATUS[quote.status]?.tone ?? 'neutral'}>{QUOTE_STATUS[quote.status]?.label ?? quote.status}</StatusChip><OriginChip origin={quote.origin} /></span>}
         actions={
           <>
             {/* EXP-03 CA 7: baixa direto o PDF desta revisão, gerado na hora e sem gravar no histórico (o "Gerar PDF" da aba Documentos grava). */}

@@ -10,7 +10,13 @@ namespace BemAqui.Commercial.Application;
 public sealed partial class QuoteService
 {
     /// <summary>Novo orçamento (CA 4 e 5): cliente com o papel, contato de cobrança e endereço da obra sugeridos, número ORC.</summary>
-    public async Task<Result<QuoteDetail>> CreateAsync(QuoteCreateInput input, CancellationToken cancellationToken = default)
+    public Task<Result<QuoteDetail>> CreateAsync(QuoteCreateInput input, CancellationToken cancellationToken = default) => CreateAsync(input, null, cancellationToken);
+
+    /// <summary>
+    /// Novo orçamento com um ajuste antes de gravar (ATD-03b: origem, aplicativo, id externo e observações do pedido de orçamento), na mesma
+    /// gravação do número.
+    /// </summary>
+    internal async Task<Result<QuoteDetail>> CreateAsync(QuoteCreateInput input, Action<Quote>? configure, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(input);
         if (await PartyErrorAsync(input.PartyId, cancellationToken) is { } partyError)
@@ -45,11 +51,16 @@ public sealed partial class QuoteService
             (quote.ContractTermsTemplateId, quote.ContractTermsTemplateRevision, quote.ContractTermsText) = (contractTerms.Id, contractTerms.Revision, contractTerms.Text);
         }
 
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        configure?.Invoke(quote);
+        // ATD-03b: o pedido de orçamento já abriu a transação (com as travas dos limites); aqui só entra nela.
+        await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
         quote.Number = await numbers.NextAsync(DocType, cancellationToken);
         db.Quotes.Add(quote);
         await db.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
         return await DetailAsync(quote, cancellationToken);
     }
 
@@ -69,9 +80,9 @@ public sealed partial class QuoteService
             return Invalid("deliveryDays", "Informe o prazo em dias, de 0 a 3.650.");
         }
 
-        if (input.Notes is { Length: > 2000 })
+        if (input.Notes is { Length: > QuoteRequestRules.NotesMaxLength })
         {
-            return Invalid("notes", "Escreva as observações com até 2.000 caracteres.");
+            return Invalid("notes", "Escreva as observações com até 2.200 caracteres.");
         }
 
         if (await LinkErrorAsync(quote.PartyId, input.ContactId, input.SiteAddressId, cancellationToken) is { } linkError)

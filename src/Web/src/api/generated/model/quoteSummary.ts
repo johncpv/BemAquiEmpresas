@@ -5,6 +5,7 @@
  * OpenAPI spec version: 1.0.0
  */
 import type { QuoteLostReason } from './quoteLostReason';
+import type { QuoteOrigin } from './quoteOrigin';
 import type { QuoteStatus } from './quoteStatus';
 
 export interface QuoteSummary {
@@ -24,4 +25,5 @@ export interface QuoteSummary {
   validUntil: string | null;
   lostReason: null | QuoteLostReason;
   revisions?: number;
+  origin?: QuoteOrigin;
 }

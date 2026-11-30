@@ -19,5 +19,6 @@ public sealed class CommercialModule : IModule
     {
         endpoints.MapCommercialEndpoints();
         endpoints.MapIntegrationProjects(); // INT-03: /api/v1/integration/customers/{id}/projects
+        endpoints.MapIntegrationQuoteRequests(); // ATD-03b: /api/v1/integration/quote-requests
     }
 }

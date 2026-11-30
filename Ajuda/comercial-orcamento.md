@@ -18,6 +18,13 @@ Guardar o cabeçalho do orçamento: contato, endereço da obra, prazo de entrega
 - **Contrato de implantação:** para o contrato que já estava em andamento antes do sistema, marque "Contrato de implantação (já estava em andamento)". Aí a data de assinatura e as datas dos marcos podem estar no passado, e cada marco pode ser marcado "Recebido antes da implantação" (vem marcado quando a data é até a data de corte da Implantação financeira). O marco recebido antes não gera título, porque o dinheiro já está no saldo das contas. Recebimento depois da data de corte entra como baixa no título.
 - Depois da aprovação, os próximos passos levam ao projeto criado, ao contrato e ao anexo do contrato assinado.
 
+## Pedido de orçamento pelo Conecta
+- O chip **Pelo Conecta** no cabeçalho mostra que o orçamento foi aberto pelo atendimento, a partir da conversa com o cliente no WhatsApp.
+- As observações começam com "Pedido de orçamento pelo Conecta:" e trazem o que o cliente pediu, como texto simples. O texto é editável: ajuste, complete os itens e o preço e salve.
+- Quem abriu (o aplicativo e o atendente) fica no histórico do orçamento. O nome do atendente é o que o aplicativo informa.
+- O texto é do cliente: não registre documento nem dado sensível nas observações. Se o cliente pedir para ser esquecido (LGPD), o texto dele vira "Titular anonimizado …" neste orçamento, nas revisões e nas cópias; o resto fica.
+- **No contrato:** enquanto as observações começarem com "Pedido de orçamento pelo Conecta:", elas não vão para o contrato gerado na aprovação. Para levar observações ao contrato, apague essa linha e o texto do cliente e escreva as suas.
+
 ## Simular prazo
 - Clique em **Simular prazo** (no rascunho ou no enviado) para saber, sem gravar nada, em que data a fábrica entrega se o cliente aprovar hoje.
 - A simulação usa as horas por centro de trabalho das linhas de **Mão de obra** da composição de custo. Cada item que vira OS (Equipamento e Produto; Serviço nunca) vira uma OS, com uma etapa por centro: as horas do centro vezes a quantidade do item.
