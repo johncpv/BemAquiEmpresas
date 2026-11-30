@@ -16,8 +16,15 @@ Levar o pedido do rascunho até o pagamento: confirmar (reserva o estoque), cobr
 - **Registrar pagamento** é para o valor recebido em dinheiro, na maquininha ou por Pix fora do boleto. Se havia boleto, o sistema confere no banco antes; se o boleto já foi pago, o pedido fica pago pela baixa do banco.
 - Quando o pedido é pago, ele vira venda: o link **Ver venda** leva até ela.
 - A faixa colorida no topo avisa problemas, como "Pago depois de cancelado" ou "Desconto para aprovar", com o que fazer.
+- **Preço mínimo:** item vendido abaixo do mínimo da Precificação (já com o desconto) mostra **Abaixo do mínimo** e a faixa **Preço mínimo**. Quem não aprova toca em **Pedir aprovação** e segue editando; quem aprova em Vendas toca em **Aprovar preço**. Depois da aprovação, o vendedor confirma sozinho.
 
 ## Perguntas frequentes
 **Apareceu "Este pedido mudou desde que você abriu".** Outra pessoa (ou o banco) mexeu no pedido ao mesmo tempo. Toque em **Recarregar** e veja como ele ficou antes de tentar de novo.
 
 **Cancelei um pedido pago. E o dinheiro?** Para cancelar um pedido pago, quem aprova em Vendas marca "Já devolvi o valor ao cliente". A venda é estornada (o estoque volta) e, no boleto, a devolução fica registrada no Financeiro.
+
+**Por que não consigo aprovar o preço que eu mesmo coloquei?** Quem pede o preço abaixo do mínimo não aprova: outra pessoa com aprovação em Vendas aprova. Só quando não existe outro aprovador o sistema deixa passar, com a marca "Autoaprovado" e aviso ao Proprietário.
+
+**Aprovei e o pedido voltou a pedir aprovação.** Mudar itens ou descontos depois da aprovação apaga a aprovação: o preço aprovado tem de ser o que vai ser confirmado.
+
+**Pedido do Conecta abaixo do mínimo.** O aplicativo nunca confirma abaixo do mínimo: o pedido fica em rascunho até alguém que aprova em Vendas conferir e confirmar aqui.
