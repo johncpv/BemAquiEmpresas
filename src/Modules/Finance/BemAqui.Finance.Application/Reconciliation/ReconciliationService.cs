@@ -89,15 +89,19 @@ public sealed partial class ReconciliationService(
         }
 
         var linesById = pending.ToDictionary(l => l.Id);
+        var mineSuggested = self is null ? [] : suggestions.Where(s => lineViews[s.LineId].Blocked).ToList();
+        var facts = mineSuggested.Count == 0
+            ? null
+            : await SelfConfirmFactsAsync(mineSuggested.Select(s => byId[s.TransactionId]).ToList(), mineSuggested.Select(s => s.LineId).ToList(), cancellationToken);
         var pairs = suggestions.Select(s =>
         {
             var line = lineViews[s.LineId];
-            if (self is null || !line.Blocked)
+            if (self is null || facts is null || !line.Blocked)
             {
                 return new ReconPair(line, context.View(byId[s.TransactionId]), s.Confidence, s.Reason);
             }
 
-            var (allowed, why) = SelfConfirmView(self, linesById[s.LineId], byId[s.TransactionId], s.Confidence, pending, open);
+            var (allowed, why) = SelfConfirmView(self, facts, linesById[s.LineId], byId[s.TransactionId], s.Confidence, pending, open);
             return new ReconPair(line with { BlockedReason = why }, context.View(byId[s.TransactionId]), s.Confidence, s.Reason, allowed);
         }).ToList();
         var paired = suggestions.Select(s => s.LineId).ToHashSet();

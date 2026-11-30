@@ -13,8 +13,8 @@ public class SelfConfirmRulesTests
 {
     private const decimal Cap = 1000m;
 
-    private static SelfConfirmPair Pair(decimal amount = 500m, int lines = 1, int transactions = 1, bool high = true, bool unique = true, bool origin = false) =>
-        new(lines, transactions, amount, high, unique, origin);
+    private static SelfConfirmPair Pair(decimal amount = 500m, int lines = 1, int transactions = 1, bool high = true, bool unique = true, bool origin = true, bool mine = false, bool undone = false) =>
+        new(lines, transactions, amount, high, unique, origin, mine, undone);
 
     [Theory]
     // modo, é do Proprietário, aprova, pode
@@ -46,7 +46,8 @@ public class SelfConfirmRulesTests
         refuse(Pair(amount: 1000m)).Should().BeNull("o valor máximo é inclusivo");
         refuse(Pair(high: false)).Should().Be(SelfConfirmRules.ExactMessage);
         refuse(Pair(unique: false)).Should().Be(SelfConfirmRules.ExactMessage);
-        refuse(Pair(amount: -200m)).Should().Be(SelfConfirmRules.OutflowMessage);
+        refuse(Pair(amount: -200m, origin: false)).Should().Be(SelfConfirmRules.OutflowMessage);
+        refuse(Pair(amount: 200m, origin: false)).Should().Be(SelfConfirmRules.InflowMessage, "a entrada também exige origem conhecida (M2)");
         refuse(Pair(amount: -200m, origin: true)).Should().BeNull();
         refuse(Pair(amount: -1000.01m, origin: true)).Should().StartWith("Acima de", "o máximo vale para saída também");
     }
@@ -54,13 +55,46 @@ public class SelfConfirmRulesTests
     [Fact]
     public void Saida_so_com_OP_lancamento_sem_OP_ou_transferencia()
     {
-        static FinancialTransaction Tx(Guid? payable = null, Guid? entry = null, Guid? transfer = null, Guid? reverses = null) =>
-            new() { Amount = -10m, PayableId = payable, BankEntryId = entry, TransferId = transfer, ReversesTransactionId = reverses };
+        static FinancialTransaction Tx(Guid? payable = null, Guid? entry = null, Guid? transfer = null, Guid? reverses = null, Guid? receivable = null) =>
+            new() { Amount = -10m, PayableId = payable, BankEntryId = entry, TransferId = transfer, ReversesTransactionId = reverses, ReceivableId = receivable };
 
-        SelfConfirmRules.OutflowOriginAllowed(Tx(payable: Guid.NewGuid())).Should().BeTrue();
-        SelfConfirmRules.OutflowOriginAllowed(Tx(entry: Guid.NewGuid())).Should().BeTrue();
-        SelfConfirmRules.OutflowOriginAllowed(Tx(transfer: Guid.NewGuid())).Should().BeTrue();
-        SelfConfirmRules.OutflowOriginAllowed(Tx()).Should().BeFalse();
-        SelfConfirmRules.OutflowOriginAllowed(Tx(payable: Guid.NewGuid(), reverses: Guid.NewGuid())).Should().BeFalse("estorno nunca");
+        SelfConfirmRules.OriginAllowed(Tx(payable: Guid.NewGuid())).Should().BeTrue();
+        SelfConfirmRules.OriginAllowed(Tx(entry: Guid.NewGuid())).Should().BeTrue();
+        SelfConfirmRules.OriginAllowed(Tx(transfer: Guid.NewGuid())).Should().BeTrue();
+        SelfConfirmRules.OriginAllowed(Tx()).Should().BeFalse();
+        SelfConfirmRules.OriginAllowed(Tx(receivable: Guid.NewGuid())).Should().BeFalse("saída com título a receber não é origem de saída");
+        SelfConfirmRules.OriginAllowed(Tx(payable: Guid.NewGuid(), reverses: Guid.NewGuid())).Should().BeFalse("estorno nunca");
+    }
+
+    [Fact]
+    public void Entrada_so_com_titulo_boleto_ou_liquidacao_e_nunca_estorno()
+    {
+        static FinancialTransaction Tx(Guid? receivable = null, Guid? slip = null, Guid? settlement = null, Guid? reverses = null, Guid? entry = null) =>
+            new() { Amount = 10m, ReceivableId = receivable, BillingSlipId = slip, SettlementId = settlement, ReversesTransactionId = reverses, BankEntryId = entry };
+
+        SelfConfirmRules.OriginAllowed(Tx(receivable: Guid.NewGuid())).Should().BeTrue();
+        SelfConfirmRules.OriginAllowed(Tx(slip: Guid.NewGuid())).Should().BeTrue();
+        SelfConfirmRules.OriginAllowed(Tx(settlement: Guid.NewGuid())).Should().BeTrue();
+        SelfConfirmRules.OriginAllowed(Tx()).Should().BeFalse("entrada sem origem (M2)");
+        SelfConfirmRules.OriginAllowed(Tx(entry: Guid.NewGuid())).Should().BeFalse("lançamento sem OP de entrada não é título, boleto nem liquidação");
+        SelfConfirmRules.OriginAllowed(Tx(receivable: Guid.NewGuid(), reverses: Guid.NewGuid())).Should().BeFalse("estorno nunca (M2)");
+    }
+
+    [Fact]
+    public void Segunda_pessoa_e_linha_ja_desfeita_recusam_com_motivo()
+    {
+        var refuse = (SelfConfirmPair p) => SelfConfirmRules.Refusal(SelfApprovalMode.OwnerOnly, true, true, Cap, p);
+        refuse(Pair(mine: true)).Should().Be(SelfConfirmRules.SecondPersonMessage, "quem lançou, baixou ou pagou não confirma (A1)");
+        refuse(Pair(undone: true)).Should().Be(SelfConfirmRules.UndoneMessage, "depois de desfeita, só outra pessoa (M1)");
+        refuse(Pair()).Should().BeNull();
+    }
+
+    [Fact]
+    public void Teto_do_dia_soma_o_ja_confirmado_e_o_par()
+    {
+        SelfConfirmRules.DailyRefusal(4000m, 1000m, 5000m).Should().BeNull("o teto do dia é inclusivo");
+        SelfConfirmRules.DailyRefusal(4000m, -1000.01m, 5000m).Should().StartWith("Hoje você já confirmou R$", "a saída conta pelo valor absoluto");
+        SelfConfirmRules.DailyRefusal(0m, 10m, 0m).Should().NotBeNull("teto zero desliga na prática");
+        (SelfConfirmRules.MaxCap, SelfConfirmRules.MaxDailyCap).Should().Be((10_000m, 50_000m));
     }
 }

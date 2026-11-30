@@ -12,6 +12,8 @@ describe('autoconfirmação da conciliação (FIN-10b)', () => {
     expect(selfConfirmChanged('Never', 'Never', 1000, 1000.001)).toBe(false)
     expect(selfConfirmChanged('Never', 'OwnerOnly', 1000, 1000)).toBe(true)
     expect(selfConfirmChanged('OwnerOnly', 'OwnerOnly', 1000, 1500)).toBe(true)
+    expect(selfConfirmChanged('OwnerOnly', 'OwnerOnly', 1000, 1000, 5000, 5000)).toBe(false)
+    expect(selfConfirmChanged('OwnerOnly', 'OwnerOnly', 1000, 1000, 5000, 8000)).toBe(true)
   })
 
   it('o par da minha linha só fica ativo quando o servidor libera', () => {

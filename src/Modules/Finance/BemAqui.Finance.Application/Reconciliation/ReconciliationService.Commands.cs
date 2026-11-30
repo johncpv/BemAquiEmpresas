@@ -80,8 +80,18 @@ public sealed partial class ReconciliationService
         var refused = new List<RefusedPair>();
         var done = 0;
         var selfConfirmed = 0;
+        var index = 0;
         foreach (var pair in input.Pairs.DistinctBy(p => p.LineId))
         {
+            // FIN-10b, achados B2 e B3: a cada bloco de pares, o aviso do bloco já gravado sai e o modo e os limites são relidos (quem
+            // desliga a regra no meio de um lote grande vale para o resto dele).
+            if (NewSelfConfirmBlock(index++))
+            {
+                await FlushSelfConfirmedAsync(accountId, selfConfirmed, cancellationToken);
+                selfConfirmed = 0;
+                selfContext = null;
+            }
+
             if (!suggestions.TryGetValue(pair.LineId, out var s) || s.TransactionId != pair.TransactionId || s.Confidence != ReconciliationConfidence.High)
             {
                 refused.Add(new RefusedPair(pair.LineId, "O par não é mais uma sugestão de confiança alta. Recarregue."));
@@ -128,13 +138,21 @@ public sealed partial class ReconciliationService
             db.ChangeTracker.Clear();
         }
 
-        if (selfConfirmed > 0)
+        await FlushSelfConfirmedAsync(accountId, selfConfirmed, cancellationToken);
+        return new AcceptHighResult(done, refused);
+    }
+
+    /// <summary>O aviso dos pares autoconfirmados de um bloco do lote já gravado (FIN-10b, achado B3).</summary>
+    private async Task FlushSelfConfirmedAsync(Guid accountId, int count, CancellationToken ct)
+    {
+        if (count == 0)
         {
-            await NotifySelfConfirmedAsync(accountId, selfConfirmed, cancellationToken);
-            await db.SaveChangesAsync(cancellationToken);
+            return;
         }
 
-        return new AcceptHighResult(done, refused);
+        await NotifySelfConfirmedAsync(accountId, count, ct);
+        await db.SaveChangesAsync(ct);
+        db.ChangeTracker.Clear();
     }
 
     /// <summary>

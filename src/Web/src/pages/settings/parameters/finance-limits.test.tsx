@@ -30,7 +30,7 @@ const nav = (isOwner: boolean): NavigationValue => ({
 const limits: FinanceLimits = {
   discountApprovalPct: 5, discountApprovalAmount: 500, cancelApprovalAmount: 1000, backdateDays: 7, ownerCanApproveOwn: false, paymentTolerance: 0,
   transferNotifyAmount: 10000, adjustedDefaultThresholdPct: 20, ofxBankEntryCap: 500, selfApprovalMode: 'Never', reconciliationSelfConfirm: 'Never',
-  reconciliationSelfConfirmCap: 1000,
+  reconciliationSelfConfirmCap: 1000, reconciliationSelfConfirmDailyCap: 5000,
 }
 
 const group = (name: string) => within(screen.getByRole('group', { name: new RegExp(name.replace(/[?]/g, '\\?')) }))
@@ -68,6 +68,7 @@ describe('Quem solicitou a ordem pode aprová-la? (FIN-10a CA 3, 13 e 14)', () =
     expect(body.selfApprovalMode).toBeUndefined()
     expect(body.reconciliationSelfConfirm).toBeUndefined()
     expect(body.reconciliationSelfConfirmCap).toBeUndefined()
+    expect(body.reconciliationSelfConfirmDailyCap).toBeUndefined()
     expect(body.code).toBeUndefined()
     expect(screen.queryByText('Confirme com o código do autenticador')).toBeNull()
   })

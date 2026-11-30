@@ -17,7 +17,16 @@ public partial class PaymentOrderTests
     private Task<decimal> StoredAsync(string key) => WithDbAsync(db => db.FinanceParameters.Where(p => p.Key == key).Select(p => p.Value).SingleAsync());
 
     private Task<int> ResetSelfConfirmAsync() => WithDbAsync(db => db.Database.ExecuteSqlInterpolatedAsync(
-        $"UPDATE finance.parameters SET value = CASE key WHEN {FinanceParametersService.ReconciliationSelfConfirm} THEN 0 ELSE 1000 END WHERE key IN ({FinanceParametersService.ReconciliationSelfConfirm}, {FinanceParametersService.ReconciliationSelfConfirmCap})"));
+        $"UPDATE finance.parameters SET value = CASE key WHEN {FinanceParametersService.ReconciliationSelfConfirm} THEN 0 WHEN {FinanceParametersService.ReconciliationSelfConfirmDailyCap} THEN 5000 ELSE 1000 END WHERE key IN ({FinanceParametersService.ReconciliationSelfConfirm}, {FinanceParametersService.ReconciliationSelfConfirmCap}, {FinanceParametersService.ReconciliationSelfConfirmDailyCap})"));
+
+    private static readonly string[] RuleKeys =
+    [
+        FinanceParametersService.OwnerCanApproveOwn, FinanceParametersService.ReconciliationSelfConfirm, FinanceParametersService.ReconciliationSelfConfirmCap,
+        FinanceParametersService.ReconciliationSelfConfirmDailyCap,
+    ];
+
+    /// <summary>O xmin das linhas das regras que só o Proprietário muda: igual = ninguém reescreveu.</summary>
+    private Task<List<uint>> RuleVersionsAsync() => WithDbAsync(db => db.FinanceParameters.Where(p => RuleKeys.Contains(p.Key)).OrderBy(p => p.Key).Select(p => p.Version).ToListAsync());
 
     [Fact]
     public async Task Autoconfirmacao_da_conciliacao_nasce_desligada_e_muda_so_pelo_Proprietario_com_codigo()
@@ -32,6 +41,14 @@ public partial class PaymentOrderTests
             var limits = await JsonAsync(await author.GetAsync(Parameters));
             limits.GetProperty("reconciliationSelfConfirm").GetString().Should().Be("Never");
             limits.GetProperty("reconciliationSelfConfirmCap").GetDecimal().Should().Be(1000m);
+            limits.GetProperty("reconciliationSelfConfirmDailyCap").GetDecimal().Should().Be(5000m, "5 vezes o máximo por par (achado A2)");
+
+            // B1 e A2: o máximo por par vai até R$ 10.000,00 e o do dia até R$ 50.000,00 (validação antes do código).
+            Code(await JsonAsync(await author.PutAsJsonAsync(Parameters, LimitsBody(limits, ("reconciliationSelfConfirmCap", 10_000.01m), ("code", "000000")))))
+                .Should().Be("validation");
+            Code(await JsonAsync(await author.PutAsJsonAsync(Parameters, LimitsBody(limits, ("reconciliationSelfConfirmDailyCap", 50_000.01m), ("code", "000000")))))
+                .Should().Be("validation");
+            Code(await JsonAsync(await outsider.PutAsJsonAsync(Parameters, LimitsBody(limits, ("reconciliationSelfConfirmDailyCap", 9000m))))).Should().Be("forbidden");
 
             // CA 3: fora do Proprietário não muda o modo nem o máximo; sem código e com código errado, nada grava.
             Code(await JsonAsync(await outsider.PutAsJsonAsync(Parameters, LimitsBody(limits, ("reconciliationSelfConfirm", "AnyApprover"), ("code", await code()))))).Should().Be("forbidden");
@@ -63,6 +80,40 @@ public partial class PaymentOrderTests
             var plain = await outsider.PutAsJsonAsync(Parameters, LimitsBody(saved, ("backdateDays", 9)));
             plain.StatusCode.Should().Be(HttpStatusCode.OK, await plain.Content.ReadAsStringAsync());
             (await StoredAsync(FinanceParametersService.ReconciliationSelfConfirm)).Should().Be(1m);
+        }
+        finally
+        {
+            await ResetSelfConfirmAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Salvar_limites_nao_reescreve_as_regras_do_Proprietario_nem_na_corrida()
+    {
+        await ResetSelfConfirmAsync();
+        var (_, author, code) = await OwnerWithTotpAsync();
+        var (_, editor, _) = await ApproverOutsideOwnerAsync(settingsEdit: true);
+        try
+        {
+            var limits = await JsonAsync(await author.GetAsync(Parameters));
+            var mode = await StoredAsync(FinanceParametersService.OwnerCanApproveOwn);
+
+            // M3: sem mexer nas regras, quem salva os limites não toca nas linhas delas (nem com o mesmo valor).
+            var versions = await RuleVersionsAsync();
+            (await editor.PutAsJsonAsync(Parameters, LimitsBody(limits, ("backdateDays", 8)))).StatusCode.Should().Be(HttpStatusCode.OK);
+            (await RuleVersionsAsync()).Should().Equal(versions);
+
+            // Corrida: o Proprietário liga a regra enquanto outros salvam os limites que leram antes; a troca dele fica.
+            var ownerCode = await code();
+            var owner = author.PutAsJsonAsync(Parameters, LimitsBody(limits, ("backdateDays", 8), ("reconciliationSelfConfirm", "AnyApprover"), ("reconciliationSelfConfirmSeen", "Never"),
+                ("reconciliationSelfConfirmDailyCap", 3000m), ("code", ownerCode)));
+            var others = Enumerable.Range(0, 8).Select(_ => editor.PutAsJsonAsync(Parameters, LimitsBody(limits, ("backdateDays", 8)))).ToList();
+            var all = await Task.WhenAll(others.Prepend(owner));
+            all[0].StatusCode.Should().Be(HttpStatusCode.OK, await all[0].Content.ReadAsStringAsync());
+            all.Skip(1).Should().AllSatisfy(r => r.StatusCode.Should().Be(HttpStatusCode.OK));
+            (await StoredAsync(FinanceParametersService.ReconciliationSelfConfirm)).Should().Be(2m);
+            (await StoredAsync(FinanceParametersService.ReconciliationSelfConfirmDailyCap)).Should().Be(3000m);
+            (await StoredAsync(FinanceParametersService.OwnerCanApproveOwn)).Should().Be(mode, "a regra da OP não muda junto");
         }
         finally
         {

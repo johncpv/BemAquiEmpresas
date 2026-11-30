@@ -52,8 +52,10 @@ function LimitsForm({ limits, canEdit }: { limits: FinanceLimits; canEdit: boole
   const seenConfirmCap = limits.reconciliationSelfConfirmCap ?? 1000
   const [confirmMode, setConfirmMode] = useState<SelfApprovalModeName>(seenConfirm)
   const [confirmCap, setConfirmCap] = useState<string | null>(String(seenConfirmCap))
+  const seenDailyCap = limits.reconciliationSelfConfirmDailyCap ?? 5000
+  const [dailyCap, setDailyCap] = useState<string | null>(String(seenDailyCap))
   const modeChanged = needsCode(seen, mode)
-  const confirmChanged = selfConfirmChanged(seenConfirm, confirmMode, seenConfirmCap, Number(confirmCap ?? 0))
+  const confirmChanged = selfConfirmChanged(seenConfirm, confirmMode, seenConfirmCap, Number(confirmCap ?? 0), seenDailyCap, Number(dailyCap ?? 0))
   const ruleChanged = modeChanged || confirmChanged
   // Sem trocar o modo, o PUT não leva o modo nem o código (FIN-10a CA 14): quem não é Proprietário salva os demais limites.
   const send = async (withCode?: string) => {
@@ -61,7 +63,8 @@ function LimitsForm({ limits, canEdit }: { limits: FinanceLimits; canEdit: boole
       discountApprovalPct: Number(pct ?? 0), discountApprovalAmount: Number(discount ?? 0), cancelApprovalAmount: Number(cancel ?? 0), backdateDays: Number(days || 0),
       paymentTolerance: Number(tolerance ?? 0), transferNotifyAmount: Number(notify ?? 0), adjustedDefaultThresholdPct: Number(threshold ?? 0), ofxBankEntryCap: Number(ofxCap ?? 0),
       ...(modeChanged ? { selfApprovalMode: mode, selfApprovalModeSeen: seen } : {}),
-      ...(confirmChanged ? { reconciliationSelfConfirm: confirmMode, reconciliationSelfConfirmSeen: seenConfirm, reconciliationSelfConfirmCap: Number(confirmCap ?? 0) } : {}),
+      ...(confirmChanged ? { reconciliationSelfConfirm: confirmMode, reconciliationSelfConfirmSeen: seenConfirm, reconciliationSelfConfirmCap: Number(confirmCap ?? 0),
+        reconciliationSelfConfirmDailyCap: Number(dailyCap ?? 0) } : {}),
       ...(ruleChanged ? { code: withCode } : {}),
     })
     client.setQueryData(getGetFinanceLimitsQueryKey(), saved)
@@ -129,8 +132,11 @@ function LimitsForm({ limits, canEdit }: { limits: FinanceLimits; canEdit: boole
           </label>
         ))}
         <FormGrid>
-          <Field label="Valor máximo da autoconfirmação" size="md" error={field('reconciliationSelfConfirmCap')} hint="Acima disso, outra pessoa confirma (padrão R$ 1.000,00).">
+          <Field label="Valor máximo da autoconfirmação" size="md" error={field('reconciliationSelfConfirmCap')} hint="Por par. Acima disso, outra pessoa confirma (padrão R$ 1.000,00; no máximo R$ 10.000,00).">
             {(p) => <MoneyInput {...p} value={confirmCap} onChange={setConfirmCap} />}
+          </Field>
+          <Field label="Valor máximo por dia" size="md" error={field('reconciliationSelfConfirmDailyCap')} hint="Quanto cada pessoa autoconfirma por dia, somando os pares (padrão R$ 5.000,00; no máximo R$ 50.000,00).">
+            {(p) => <MoneyInput {...p} value={dailyCap} onChange={setDailyCap} />}
           </Field>
         </FormGrid>
         <p className="text-xs text-muted-foreground">{isOwner ? 'Trocar pede o código do autenticador e avisa os outros Proprietários.' : ONLY_OWNER_NOTE}</p>
@@ -139,7 +145,7 @@ function LimitsForm({ limits, canEdit }: { limits: FinanceLimits; canEdit: boole
       <ConfirmDialog size="lg" verb="Confirmar" done={modeChanged ? 'Regra de aprovação salva' : 'Regra da conciliação salva'} title="Confirme com o código do autenticador" open={confirmOpen} onOpenChange={setConfirmOpen}
         description={[
           modeChanged ? `${SELF_APPROVAL_QUESTION} De "${labelOf(seen)}" para "${labelOf(mode)}".` : null,
-          confirmChanged ? `${SELF_CONFIRM_QUESTION} De "${selfConfirmLabel(seenConfirm)}" para "${selfConfirmLabel(confirmMode)}" (até ${brl(Number(confirmCap ?? 0))}).` : null,
+          confirmChanged ? `${SELF_CONFIRM_QUESTION} De "${selfConfirmLabel(seenConfirm)}" para "${selfConfirmLabel(confirmMode)}" (até ${brl(Number(confirmCap ?? 0))} por par e ${brl(Number(dailyCap ?? 0))} por dia).` : null,
           'Os outros Proprietários serão avisados.',
         ].filter(Boolean).join(' ')}
         preconditions={[{ ok: code.length === 6, text: 'Código do autenticador com 6 dígitos.' }]}
