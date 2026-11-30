@@ -241,7 +241,7 @@ public class ExportTests
 
     private static ListExportService Service(FakeAudit audit, ExportOptions options, string[] granted)
     {
-        var frames = new PdfFrameFactory(new FakeCompany(), new FakeStorage(), new FakeUser(), new FakeDirectory(), TimeProvider.System);
+        var frames = new PdfFrameFactory(new FakeCompany(), new FakeStorage(), new FakeUser(), new FakeDirectory(), TimeProvider.System, Microsoft.Extensions.Logging.Abstractions.NullLogger<PdfFrameFactory>.Instance);
         return new ListExportService([new XlsxTabularExporter(), new PdfTabularExporter(new QuestPdfRenderer(), frames)], new FakePermissions(granted), audit, frames,
             Options.Create(options), TimeProvider.System, new QuestPdfRenderer());
     }

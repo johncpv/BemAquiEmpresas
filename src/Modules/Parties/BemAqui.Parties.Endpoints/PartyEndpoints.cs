@@ -1,3 +1,4 @@
+using BemAqui.BuildingBlocks.Attachments;
 using BemAqui.BuildingBlocks.Export;
 using BemAqui.BuildingBlocks.Paging;
 using BemAqui.BuildingBlocks.Web;
@@ -71,6 +72,28 @@ internal static class PartyEndpoints
         // Restaurar desfaz uma exclusão: exige a mesma permissão de excluir.
         parties.MapPost("/{id:guid}/restore", async (Guid id, PartyService service, CancellationToken ct) => (await service.RestoreAsync(id, ct)).ToHttpResult())
             .RequirePermission("parties.delete").WithName("RestoreParty").Produces<PartyDetail>();
+
+        // CAD-07: logo do terceiro só pela rota dele (o dono PartyLogo é CheckedOnly: as rotas genéricas de anexos recusam).
+        parties.MapPost("/{id:guid}/logo", async (Guid id, IFormFile file, PartyLogoService logos, CancellationToken ct) =>
+            {
+                await using var content = file.OpenReadStream();
+                return (await logos.UploadAsync(id, file.FileName, content, ct)).ToHttpResult();
+            })
+            .RequirePermission("parties.edit").DisableAntiforgery().WithName("UploadPartyLogo").Produces<PartyLogoDto>();
+        parties.MapDelete("/{id:guid}/logo", async (Guid id, PartyLogoService logos, CancellationToken ct) => (await logos.RemoveAsync(id, ct)).ToHttpResult())
+            .RequirePermission("parties.edit").WithName("RemovePartyLogo").Produces<PartyLogoDto>();
+        parties.MapGet("/{id:guid}/logo/{logoId:guid}", async (Guid id, Guid logoId, PartyLogoService logos, HttpContext http, CancellationToken ct) =>
+            {
+                var result = await logos.DownloadAsync(id, logoId, ct);
+                if (result.IsFailure)
+                {
+                    return result.Error!.ToProblem();
+                }
+
+                AttachmentEndpoints.ApplyDownloadHeaders(http.Response);
+                return Results.File(result.Value.Content, result.Value.ContentType, result.Value.FileName);
+            })
+            .RequirePermission("parties.view").WithName("DownloadPartyLogo");
 
         parties.MapPost("/{id:guid}/addresses", async (Guid id, AddressInput request, PartyService service, CancellationToken ct) => (await service.AddAddressAsync(id, request, ct)).ToHttpResult())
             .RequirePermission("parties.edit").WithName("AddPartyAddress").Produces<PartyDetail>();

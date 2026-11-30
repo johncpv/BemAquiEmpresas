@@ -43,6 +43,12 @@ public sealed partial class AttachmentService
             return Error.Validation("attachment.size", $"O arquivo precisa ter até {max / 1024 / 1024} MB e não pode estar vazio.");
         }
 
+        // Revisão de segurança da UX-01: SVG não é aceito em dono nenhum (a tela converte).
+        if (AttachmentPolicy.LooksLikeSvg(fileName, content.AsSpan(0, Math.Min(HeadSize, content.Length))))
+        {
+            return Error.Validation("attachment.svg_not_accepted", AttachmentPolicy.SvgRefusedMessage);
+        }
+
         var type = AttachmentPolicy.Match(fileName, content.AsSpan(0, Math.Min(HeadSize, content.Length)), rules.ExtraTypes);
         if (type is null || (rules.ContentTypes is { } allowed && !allowed.Contains(type.ContentType)))
         {

@@ -117,6 +117,9 @@ public sealed class Quote : Entity, IAuditable, IConcurrencyVersioned, ISoftDele
 
     public DateTimeOffset? ApprovedAt { get; set; }
 
+    /// <summary>Logo do cliente congelado na aprovação (CAD-07 CA 7 e 8): id do anexo <c>PartyLogo</c>; null = sem logo (ou aprovado antes da CAD-07).</summary>
+    public Guid? PartyLogoId { get; set; }
+
     public Guid? ApprovedBy { get; set; }
 
     /// <summary>

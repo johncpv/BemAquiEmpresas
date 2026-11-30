@@ -13,6 +13,7 @@ import { inputClass } from '@/components/form/form-utils'
 import { UnsavedChangesGuard } from '@/components/form/UnsavedChangesGuard'
 import { RecordHistory } from '@/components/history/RecordHistory'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { ImageUpload } from '@/components/ui/image-upload'
 import { notifySuccess } from '@/components/ui/messages'
 import { NextSteps } from '@/components/ui/next-steps'
 import { ErrorState, Skeleton } from '@/components/ui/states'
@@ -191,16 +192,10 @@ function ProductPhoto({ product, onUploaded }: { product: ProductDetail; onUploa
     enabled: !!product.photoId,
     staleTime: Infinity,
   })
-  const [error, setError] = useState<string | null>(null)
   const send = async (file: File) => {
-    try {
-      await uploadProductPhoto(product.id, { file })
-      notifySuccess('Foto enviada')
-      setError(null)
-      onUploaded()
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Não foi possível enviar a foto.')
-    }
+    await uploadProductPhoto(product.id, { file })
+    notifySuccess('Foto salva')
+    onUploaded()
   }
   return (
     <section aria-labelledby="foto" className="space-y-2 rounded-md border border-border bg-card p-4">
@@ -213,12 +208,10 @@ function ProductPhoto({ product, onUploaded }: { product: ProductDetail; onUploa
       )}
       {product.variantOfProductId ? <p className="text-xs text-muted-foreground">A foto vem do produto pai.</p> : (
         <Can perm="catalog.edit">
-          <label htmlFor="foto-produto" className="inline-flex min-h-11 cursor-pointer items-center text-sm font-semibold text-primary">Enviar foto</label>
-          <input id="foto-produto" type="file" accept=".png,.jpg,.jpeg,.webp" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) void send(f); e.target.value = '' }} />
-          <p className="text-xs text-muted-foreground">PNG, JPG ou WEBP até 5 MB. As variações usam a mesma foto.</p>
+          <ImageUpload preset="photo" noun="foto" canEdit showCurrent={false} currentUrl={photo.data ?? null} currentAlt={`Foto de ${product.saleName}`} onUpload={send}
+            hint="Qualquer foto: o sistema reduz, comprime e mostra a prévia antes de salvar. As variações usam a mesma foto." />
         </Can>
       )}
-      {error ? <p role="alert" className="text-sm text-crit-ink">{error}</p> : null}
     </section>
   )
 }

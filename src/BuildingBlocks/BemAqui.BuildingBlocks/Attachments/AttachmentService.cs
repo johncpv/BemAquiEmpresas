@@ -21,6 +21,8 @@ public sealed record AttachmentContent(Stream Content, string ContentType, strin
 /// <c>ExtraTypes</c> são tipos fora da lista geral aceitos só por este dono (o OFX do <c>BankStatementBatch</c>, ADR 0009 adendo).
 /// <c>StripImageMetadata</c>: a imagem (PNG, JPEG, WebP) é regravada sem EXIF, GPS e textos antes do hash, do storage e do antivírus
 /// (<see cref="ImageMetadata"/>, PAT-01a CA 8); imagem que não dá para percorrer é recusada.
+/// <c>MaxImagePixels</c>: largura × altura pelo cabeçalho, sem decodificar (bomba de descompressão, UX-01 CA 8). SVG nunca entra
+/// (<see cref="AttachmentPolicy.SvgRefusedMessage"/>).
 /// <c>CheckedOnly</c>: as rotas genéricas de anexos recusam sempre; o arquivo só sai pelo serviço do dono, que confere o acesso (a exportação do
 /// titular, LGPD-01a CA 10: só o Proprietário, pelo link de uso único).
 /// </summary>
@@ -38,7 +40,8 @@ public sealed record AttachmentOwnerRules(
     bool AuditReads = false,
     IReadOnlyCollection<AllowedFileType>? ExtraTypes = null,
     bool CheckedOnly = false,
-    bool StripImageMetadata = false);
+    bool StripImageMetadata = false,
+    long? MaxImagePixels = null);
 
 /// <summary>Arquivo já aceito pela allowlist, para a regra do dono que depende do documento (ex.: tipo da OS, PRD-01 CA 12).</summary>
 public sealed record AttachmentFile(string ContentType, long Size);
@@ -124,6 +127,12 @@ public sealed partial class AttachmentService(
         }
 
         var head = buffer.GetBuffer().AsSpan(0, (int)Math.Min(HeadSize, buffer.Length));
+        // Revisão de segurança da UX-01: SVG não é aceito em dono nenhum (a tela converte); mensagem própria em vez da genérica.
+        if (AttachmentPolicy.LooksLikeSvg(fileName, head))
+        {
+            return Error.Validation("attachment.svg_not_accepted", AttachmentPolicy.SvgRefusedMessage);
+        }
+
         var type = AttachmentPolicy.Match(fileName, head, rules.ExtraTypes);
         if (type is null)
         {
@@ -264,7 +273,7 @@ public sealed partial class AttachmentService(
     {
         if (rules.ContentTypes is { } types && !types.Contains(type.ContentType))
         {
-            var names = string.Join(", ", AttachmentPolicy.Types.Where(t => types.Contains(t.ContentType)).Select(t => t.Name));
+            var names = string.Join(", ", AttachmentPolicy.Types.Concat(rules.ExtraTypes ?? []).Where(t => types.Contains(t.ContentType)).Select(t => t.Name));
             return Error.Validation("attachment.type_not_allowed", "Tipo de arquivo não permitido aqui. Envie " + names + ".");
         }
 
@@ -273,9 +282,18 @@ public sealed partial class AttachmentService(
             return Error.Validation("attachment.size", $"O arquivo precisa ter até {max / 1024 / 1024} MB.");
         }
 
-        if (rules.MaxImageSide is { } side && (ImageInfo.TryGetSize(buffer.GetBuffer().AsSpan(0, (int)buffer.Length)) is not { } size || size.Width > side || size.Height > side || size.Width <= 0 || size.Height <= 0))
+        if (rules.MaxImageSide is not null || rules.MaxImagePixels is not null)
         {
-            return Error.Validation("attachment.image_too_large", $"A imagem precisa ter até {side} px no maior lado.");
+            var size = ImageInfo.TryGetSize(buffer.GetBuffer().AsSpan(0, (int)buffer.Length));
+            if (rules.MaxImageSide is { } side && (size is not { } s || s.Width > side || s.Height > side || s.Width <= 0 || s.Height <= 0))
+            {
+                return Error.Validation("attachment.image_too_large", $"A imagem precisa ter até {side} px no maior lado.");
+            }
+
+            if (rules.MaxImagePixels is { } pixels && (size is not { } p || p.Width <= 0 || p.Height <= 0 || (long)p.Width * p.Height > pixels))
+            {
+                return Error.Validation("attachment.image_too_many_pixels", $"A imagem passa de {pixels / 1_000_000.0:0.#} megapixels. Reduza a imagem e envie de novo.");
+            }
         }
 
         if (rules.OwnerExists is { } exists && !await exists(services, ownerId, ct))

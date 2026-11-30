@@ -1,3 +1,4 @@
+using BemAqui.BuildingBlocks.Attachments;
 using BemAqui.BuildingBlocks.Privacy;
 using BemAqui.Parties.Contracts;
 using BemAqui.Parties.Domain;
@@ -12,7 +13,7 @@ namespace BemAqui.Parties.Application;
 /// mascarados; o terceiro de um contato aparece pelo nome só quando é PJ.
 /// </summary>
 [PersonalDataCovers(typeof(Party), typeof(PartyContact))]
-public sealed class PartiesPersonalDataProvider(IPartiesDb db, TimeProvider clock) : IPersonalDataProvider
+public sealed class PartiesPersonalDataProvider(IPartiesDb db, AttachmentService attachments, TimeProvider clock) : IPersonalDataProvider
 {
     public string Module => "parties";
 
@@ -170,6 +171,7 @@ public sealed class PartiesPersonalDataProvider(IPartiesDb db, TimeProvider cloc
             return null;
         }
 
+        var logos = await attachments.CountAsync(PartyLogoService.Owner, [party.Id], ct);
         var contactData = context.Decide(RetentionGroups.Contact);
         var address = context.Decide(RetentionGroups.Address);
         var identification = context.Decide(RetentionGroups.Identification);
@@ -202,6 +204,10 @@ public sealed class PartiesPersonalDataProvider(IPartiesDb db, TimeProvider cloc
             }
 
             party.IsActive = false;
+            // CAD-07 CA 4 e revisão de segurança (M1): o logo deixa de ser do terceiro e o conteúdo de todos os logos dele é apagado do storage
+            // (como os documentos do HR); o documento congelado que o referencia sai sem logo.
+            party.LogoAttachmentId = null;
+            await attachments.RemoveContentAsync(PartyLogoService.Owner, [party.Id], context.Marker, ct);
             party.AnonymizedAt ??= clock.GetUtcNow();
             party.AnonymizationRequest ??= context.RequestNumber;
             await db.SaveChangesAsync(ct);
@@ -210,6 +216,7 @@ public sealed class PartiesPersonalDataProvider(IPartiesDb db, TimeProvider cloc
         return plan.Fields(contactData, "Telefone, e-mail e observações do cadastro", "parties.parties", 1)
             .Fields(address, "Endereços", "parties.party_addresses", party.Addresses.Count)
             .Fields(identification, "Nome e CPF do cadastro (aparecem nas notas e títulos)", "parties.parties", 1)
+            .Anonymize("Logos do terceiro (o arquivo é apagado)", "shared.attachments", logos)
             .Keep("Cadastro do terceiro: fica inativo e marcado \"Anonimizado\"", "parties.parties", 1)
             .Build();
     }

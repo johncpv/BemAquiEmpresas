@@ -35,7 +35,7 @@ public sealed partial class QuoteApprovalService
             Number = await numbers.NextAsync(ContractDocType, ct), QuoteId = quote.Id, PartyId = quote.PartyId, SignedAt = input.SignedAt, TotalValue = quote.TotalPrice,
             RevenueAccountId = input.RevenueAccountId, Snapshot = ContractSnapshots.Serialize(quote, partyName, items, costs, milestones, input.IsOnboarding, onboarding, kind,
                 stagePlan is { } frozen ? ProjectStageService.Snapshot(frozen.Stages) : null, await SnapshotPlansAsync(quote.Id, ct)), CreatedAt = now, CreatedBy = currentUser.UserId,
-            IsOnboarding = input.IsOnboarding,
+            IsOnboarding = input.IsOnboarding, PartyLogoId = quote.PartyLogoId,
         };
         db.Contracts.Add(contract);
         var contractMilestones = milestones.Select(m => new ContractMilestone

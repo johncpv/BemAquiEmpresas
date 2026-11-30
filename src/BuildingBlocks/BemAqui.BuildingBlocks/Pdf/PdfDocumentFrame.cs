@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
@@ -7,8 +8,54 @@ namespace BemAqui.BuildingBlocks.Pdf;
 /// <summary>Empresa no cabeçalho (de <c>ICompanyIdentity</c>, pelo <see cref="IPdfCompanySource"/>): logo só <c>Clean</c>.</summary>
 public sealed record PdfCompany(string Name, string LegalName, string? Document, string? Address, string? Contact, byte[]? Logo, bool Complete);
 
-/// <summary>Quem emite e quando (rodapé), mais a empresa: montado pelo <see cref="PdfFrameFactory"/> a cada geração.</summary>
-public sealed record PdfFrame(PdfCompany Company, string IssuedBy, DateTimeOffset IssuedAt);
+/// <summary>
+/// Quem emite e quando (rodapé), mais a empresa: montado pelo <see cref="PdfFrameFactory"/> a cada geração. <c>PartyLogo</c> (CAD-07): logo do
+/// cliente ou do fornecedor do documento, ao lado do logo da empresa; nulo, o cabeçalho sai exatamente como antes.
+/// </summary>
+public sealed record PdfFrame(PdfCompany Company, string IssuedBy, DateTimeOffset IssuedAt, byte[]? PartyLogo = null);
+
+/// <summary>
+/// Logo no PDF (UX-01 CA 11; revisão de segurança de 29/11/2026): só raster (PNG, JPEG, WebP, conferido pelos primeiros bytes) é desenhado. SVG ou
+/// qualquer outro conteúdo nunca vai ao renderizador (o SVG com &lt;use&gt; encadeado derruba o processo com erro nativo): o PDF sai sem o logo.
+/// </summary>
+public static partial class PdfLogo
+{
+    /// <summary>PNG, JPEG ou WebP pelos primeiros bytes.</summary>
+    public static bool IsRaster(byte[]? content) =>
+        content is { Length: >= 12 } c
+        && (c.AsSpan().StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+            || c.AsSpan().StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF])
+            || (c.AsSpan().StartsWith("RIFF"u8) && c.AsSpan(8, 4).SequenceEqual("WEBP"u8)));
+
+    /// <summary>
+    /// O logo, quando pode ir ao PDF; senão null com um aviso no log (só a origem, sem dado do arquivo). Usado por quem carrega o logo do storage
+    /// (<see cref="PdfFrameFactory"/> e o logo do terceiro).
+    /// </summary>
+    public static byte[]? Drawable(byte[]? content, ILogger logger, string source)
+    {
+        ArgumentNullException.ThrowIfNull(logger);
+        if (content is not { Length: > 0 } || IsRaster(content))
+        {
+            return content is { Length: > 0 } ? content : null;
+        }
+
+        LogNotDrawable(logger, source);
+        return null;
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Logo fora do formato aceito no PDF ({Source}): o documento sai sem ele.")]
+    private static partial void LogNotDrawable(ILogger logger, string source);
+
+    /// <summary>Desenha o logo raster no quadro, ajustado à área sem distorcer; outro conteúdo deixa o quadro vazio.</summary>
+    public static void Render(IContainer container, byte[] content)
+    {
+        ArgumentNullException.ThrowIfNull(container);
+        if (IsRaster(content))
+        {
+            container.Image(content).FitArea();
+        }
+    }
+}
 
 /// <summary>
 /// Faixa de título: tipo do documento, número, data, marca e orientação. <paramref name="Notice"/> é o aviso da situação (EXP-03: "Pedido não
@@ -56,11 +103,20 @@ public abstract class PdfDocumentFrame(PdfFrame frame, PdfDocumentHeader header)
             var company = Frame.Company;
             if (company.Logo is { Length: > 0 } logo)
             {
-                row.ConstantItem(110).Height(44).Image(logo).FitArea();
+                row.ConstantItem(110).Height(44).Element(e => PdfLogo.Render(e, logo));
             }
             else
             {
                 row.ConstantItem(180).Text(company.Name).FontSize(13).SemiBold();
+            }
+
+            // CAD-07: logo do cliente/fornecedor ao lado do da empresa, separado por um fio; sem ele, nada muda.
+            if (Frame.PartyLogo is { Length: > 0 } partyLogo)
+            {
+                row.ConstantItem(12);
+                row.ConstantItem(1).Height(44).Background(PdfTheme.Line);
+                row.ConstantItem(12);
+                row.ConstantItem(110).Height(44).Element(e => PdfLogo.Render(e, partyLogo));
             }
 
             row.RelativeItem().AlignRight().Column(info =>

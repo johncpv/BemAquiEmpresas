@@ -44,6 +44,22 @@ public class AttachmentPolicyTests
     public void Fora_da_allowlist_ou_com_conteudo_divergente_e_recusado(string fileName, byte[] head) =>
         AttachmentPolicy.Match(fileName, head).Should().BeNull();
 
+    /// <summary>Revisão de segurança da UX-01 (C1): SVG reconhecido pelo nome ou pelo conteúdo, para a recusa com a mensagem de converter.</summary>
+    [Theory]
+    [InlineData("logo.svg", "qualquer coisa")]
+    [InlineData("logo.SVGZ", "binario")]
+    [InlineData("logo.png", "<svg xmlns=\"http://www.w3.org/2000/svg\"/>")]
+    [InlineData("logo.xml", "﻿<?xml version=\"1.0\"?>\n<!-- editor --><svg/>")]
+    public void Svg_e_reconhecido_pelo_nome_ou_pelo_conteudo(string fileName, string content) =>
+        AttachmentPolicy.LooksLikeSvg(fileName, Text(content)).Should().BeTrue();
+
+    [Theory]
+    [InlineData("nfe.xml", "<?xml version=\"1.0\"?><nfeProc/>")]
+    [InlineData("pagina.html", "<!doctype html><html><svg/></html>")]
+    [InlineData("itens.csv", "codigo;descricao")]
+    public void Outro_arquivo_nao_e_tomado_por_svg(string fileName, string content) =>
+        AttachmentPolicy.LooksLikeSvg(fileName, Text(content)).Should().BeFalse();
+
     [Theory]
     [InlineData("stream: OK", ScanVerdict.Clean, null)]
     [InlineData("stream: Eicar-Signature FOUND", ScanVerdict.Infected, "Eicar-Signature")]

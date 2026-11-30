@@ -37,12 +37,15 @@ public sealed partial class PartyService
 
         var paged = await parties.Select(p => new
         {
-            p.Id, p.Kind, p.LegalName, p.TradeName, p.Document, p.IsActive,
+            p.Id, p.Kind, p.LegalName, p.TradeName, p.Document, p.IsActive, p.LogoAttachmentId,
             Roles = p.Roles.Select(r => r.Role).ToList(),
             Address = p.Addresses.Where(a => a.Kind == AddressKind.Billing).OrderByDescending(a => a.IsDefault).Select(a => new { a.City, a.State }).FirstOrDefault(),
         }).ToPagedListAsync(page, cancellationToken);
+        // CAD-07 CA 2: miniatura só do logo limpo, numa consulta só para a página.
+        var logoStatus = await logos.StatusAsync(paged.Items.Where(p => p.LogoAttachmentId != null).Select(p => (p.Id, p.LogoAttachmentId!.Value)).ToList(), cancellationToken);
         return new PagedList<PartyListItem>(
-            paged.Items.Select(p => new PartyListItem(p.Id, p.Kind, p.LegalName, p.TradeName, DisplayDocument(p.Document, full: false), p.Roles.Order().ToList(), p.Address?.City, p.Address?.State, p.IsActive)).ToList(),
+            paged.Items.Select(p => new PartyListItem(p.Id, p.Kind, p.LegalName, p.TradeName, DisplayDocument(p.Document, full: false), p.Roles.Order().ToList(), p.Address?.City, p.Address?.State, p.IsActive,
+                logoStatus.GetValueOrDefault(p.Id)?.LogoId)).ToList(),
             paged.Page, paged.PageSize, paged.Total);
     }
 

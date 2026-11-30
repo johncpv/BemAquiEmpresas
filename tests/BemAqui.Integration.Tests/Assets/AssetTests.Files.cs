@@ -87,6 +87,11 @@ public partial class AssetTests
             .Should().Be(HttpStatusCode.UnprocessableEntity, "a rota genérica não grava foto do bem");
         (await supervisor.PostAsync($"{Base}/{id}/photo", File("manual.pdf", "%PDF-1.4\n%%EOF"u8.ToArray(), "application/pdf"))).StatusCode
             .Should().Be(HttpStatusCode.UnprocessableEntity, "a foto aceita só PNG, JPG e WebP");
+        // UX-01 CA 8: 8000 × 6000 (48 MP) cabe no lado de 8192 px, mas passa dos 40 MP (bomba de descompressão), lido pelo cabeçalho.
+        byte[] huge = [0xFF, 0xD8, .. Segment(0xC0, [0x08, 0x17, 0x70, 0x1F, 0x40, 0x01, 0x01, 0x11, 0x00]), .. Segment(0xDA, [0x01, 0x01, 0x00, 0x00, 0x3F, 0x00]), 0x12, 0xFF, 0xD9];
+        var bomb = await supervisor.PostAsync($"{Base}/{id}/photo", File("enorme.jpg", huge, "image/jpeg"));
+        bomb.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        (await bomb.Content.ReadAsStringAsync()).Should().Contain("megapixels");
         (await (await ActorAsync("warehouse")).PostAsync($"{Base}/{id}/photo", File("camera.jpg", original, "image/jpeg"))).StatusCode
             .Should().Be(HttpStatusCode.Forbidden, "gravar exige assets.edit");
         (await (await ActorAsync("warehouse")).GetAsync($"{Base}/{id}/attachments/{photoId}/content")).StatusCode.Should().Be(HttpStatusCode.OK, "ler com assets.view");

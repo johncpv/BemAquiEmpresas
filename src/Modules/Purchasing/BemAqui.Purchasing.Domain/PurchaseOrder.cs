@@ -16,6 +16,9 @@ public sealed class PurchaseOrder : Entity, IAuditable, IConcurrencyVersioned
 
     public Guid PartyId { get; set; }
 
+    /// <summary>Logo do fornecedor (primeira aprovação) congelado na aprovação (CAD-07 CA 7 e 8): id do anexo <c>PartyLogo</c>; null = sem logo (ou aprovado antes da CAD-07).</summary>
+    public Guid? PartyLogoId { get; set; }
+
     /// <summary>Cotação de origem (CMP-02); null no pedido manual ou da SC.</summary>
     public Guid? RfqId { get; init; }
 

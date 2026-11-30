@@ -60,6 +60,8 @@ public sealed partial class AmendmentService
         var project = await db.Projects.FirstOrDefaultAsync(p => p.ContractId == contractId, cancellationToken);
         amendment.Status = AmendmentStatus.Approved;
         amendment.ApprovedAt = clock.GetUtcNow();
+        // CAD-07 CA 7: logo do cliente congelado no aditivo aprovado.
+        amendment.PartyLogoId = await partyLogos.CurrentAsync(contract.PartyId, cancellationToken);
         amendment.ApprovedBy = currentUser.UserId;
         amendment.SelfApproved = rule.Self;
         if (project is not null)

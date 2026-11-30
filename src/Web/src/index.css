@@ -22,6 +22,8 @@
   --color-rail-dim: var(--rail-dim);
   --color-rail-hi: var(--rail-hi);
   --color-rail-ring: var(--rail-ring);
+  --color-preview-light: var(--preview-light);
+  --color-preview-dark: var(--preview-dark);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary-soft: var(--primary-soft);

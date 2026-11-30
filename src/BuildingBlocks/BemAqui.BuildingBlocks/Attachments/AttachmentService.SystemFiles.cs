@@ -79,6 +79,28 @@ public sealed partial class AttachmentService
         return list.Count;
     }
 
+    /// <summary>
+    /// Apaga do storage o conteúdo de um anexo do dono e mantém a linha com o nome trocado por <paramref name="marker"/> (CAD-07, revisão de
+    /// segurança B3: o logo removido ou trocado que nenhum documento congelou). Idempotente; o chamador salva.
+    /// </summary>
+    public async Task<bool> RemoveContentAsync(string ownerType, Guid ownerId, Guid attachmentId, string marker, CancellationToken cancellationToken = default)
+    {
+        var attachment = await db.Attachments.FirstOrDefaultAsync(a => a.Id == attachmentId && a.OwnerType == ownerType && a.OwnerId == ownerId, cancellationToken);
+        if (attachment is null || attachment.ContentRemovedAt is not null)
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrEmpty(attachment.StoragePath))
+        {
+            await storage.DeleteAsync(attachment.StoragePath, cancellationToken);
+        }
+
+        db.Entry(attachment).Property(a => a.FileName).CurrentValue = SafeDisplayName(marker);
+        attachment.ContentRemovedAt = clock.GetUtcNow();
+        return true;
+    }
+
     /// <summary>Quantos anexos o dono tem (prévia da anonimização, CA 7).</summary>
     public Task<int> CountAsync(string ownerType, IReadOnlyCollection<Guid> ownerIds, CancellationToken cancellationToken = default) =>
         ownerIds is { Count: > 0 } ? db.Attachments.CountAsync(a => a.OwnerType == ownerType && ownerIds.Contains(a.OwnerId), cancellationToken) : Task.FromResult(0);

@@ -24,6 +24,9 @@ public sealed class Contract : Entity, IAuditable, IConcurrencyVersioned
 
     public Guid PartyId { get; init; }
 
+    /// <summary>Logo do cliente (o da aprovação do orçamento) congelado na aprovação (CAD-07 CA 7 e 8): id do anexo <c>PartyLogo</c>; null = sem logo (ou aprovado antes da CAD-07).</summary>
+    public Guid? PartyLogoId { get; init; }
+
     public DateOnly SignedAt { get; init; }
 
     public decimal TotalValue { get; init; }

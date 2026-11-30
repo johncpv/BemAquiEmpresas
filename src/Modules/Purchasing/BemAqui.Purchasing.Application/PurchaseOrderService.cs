@@ -25,7 +25,7 @@ namespace BemAqui.Purchasing.Application;
 public sealed partial class PurchaseOrderService(
     IPurchasingDb db, IItems items, IItemUnits itemUnits, IUnitConversion conversion, IItemCosts costs, IParties parties, IProjects projects, IPaymentTerms terms,
     IChartOfAccounts chart, IPayables payables, IApprovalRouting routing, INumberSequence numbers, PurchasingParametersService parameters, IPermissionChecker permissions,
-    ICurrentUser currentUser, IUserDirectory users, INotificationService notifications, IEventPublisher events, IEmailSender email, TenantLinks links, TimeProvider clock)
+    ICurrentUser currentUser, IUserDirectory users, INotificationService notifications, IEventPublisher events, IEmailSender email, TenantLinks links, TimeProvider clock, IPartyLogos partyLogos)
 {
     public const string NotificationType = "purchasing.purchase_order";
     public const string EmailTemplate = "purchase-order-pending";

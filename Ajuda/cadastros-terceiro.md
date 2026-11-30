@@ -15,6 +15,14 @@ Mostra e altera os dados do terceiro: documento, nomes, papéis, dados fiscais, 
 - **Excluir terceiro** só funciona quando ele não está em uso. Se estiver, o sistema oferece **Inativar**.
 - Sem a permissão de editar, os campos ficam só para leitura.
 
+## Logo
+- Opcional. Clique em **Enviar logo** e escolha um arquivo PNG, JPG, WebP ou SVG, de qualquer tamanho (o SVG é convertido em imagem na própria tela). O sistema corta a margem vazia, reduz e comprime, e mostra a **Prévia do logo** no tema claro e no escuro antes de salvar.
+- O logo aparece na ficha, na lista de terceiros e no cabeçalho dos documentos feitos para ele, ao lado do logo da sua empresa: **orçamento**, **contrato** e **aditivo** (cliente); **pedido de compra** e **pedido de cotação** (fornecedor).
+- Nota fiscal e boleto seguem o padrão oficial e não levam o logo do terceiro.
+- No documento **aprovado**, o logo fica o que valia na aprovação: trocar ou remover o logo depois não muda o PDF dele.
+- **Remover logo** tira o logo do cadastro e dos próximos documentos. O arquivo do logo removido ou trocado é apagado, a menos que algum documento aprovado o use. A troca fica no **Histórico de alterações**.
+- Na anonimização do terceiro (LGPD), os arquivos dos logos dele são apagados, e os documentos aprovados passam a sair sem o logo.
+
 ## Condição de pagamento padrão
 - Escolha a condição que costuma valer para este terceiro. Ela vem preenchida nos orçamentos, pedidos e títulos dele, e dá para trocar em cada documento.
 - Só aparecem condições ativas. Se a condição escolhida for inativada depois, ela continua no terceiro, com o chip **Inativa**.

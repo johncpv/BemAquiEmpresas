@@ -2555,6 +2555,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("party_id");
 
+                    b.Property<Guid?>("PartyLogoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("party_logo_id");
+
                     b.Property<Guid>("QuoteId")
                         .HasColumnType("uuid")
                         .HasColumnName("quote_id");
@@ -2669,6 +2673,10 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.Property<int>("Number")
                         .HasColumnType("integer")
                         .HasColumnName("number");
+
+                    b.Property<Guid?>("PartyLogoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("party_logo_id");
 
                     b.Property<string>("RejectionComment")
                         .HasMaxLength(500)
@@ -4092,6 +4100,10 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.Property<Guid>("PartyId")
                         .HasColumnType("uuid")
                         .HasColumnName("party_id");
+
+                    b.Property<Guid?>("PartyLogoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("party_logo_id");
 
                     b.Property<string>("PricingMode")
                         .IsRequired()
@@ -17749,6 +17761,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("legal_name");
 
+                    b.Property<Guid?>("LogoAttachmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("logo_attachment_id");
+
                     b.Property<string>("MunicipalRegistration")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
@@ -21629,6 +21645,10 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.Property<Guid>("PartyId")
                         .HasColumnType("uuid")
                         .HasColumnName("party_id");
+
+                    b.Property<Guid?>("PartyLogoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("party_logo_id");
 
                     b.Property<Guid>("PaymentTermId")
                         .HasColumnType("uuid")
