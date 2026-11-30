@@ -249,6 +249,12 @@ public sealed partial class SalesOrderService(
                 return Error.Forbidden(ApprovalCode, "Desconto acima do limite do aplicativo: confirme o pedido no ERP com quem aprova em Vendas.");
             }
 
+            // PRC-04 CA 10: abaixo do mínimo, o aplicativo nunca confirma (o portão abaixo relê o mínimo do momento).
+            if (order.BelowMinimum)
+            {
+                return Error.Forbidden(PriceFloorApprovalCode, PriceFloorAppMessage);
+            }
+
             // CA 13: confirmar pelo aplicativo só com cliente cobrável.
             if (!(await charges.ReadinessAsync(order.CustomerId, cancellationToken)).CustomerBillable)
             {
