@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BemAqui.Host.Persistence.Migrations
 {
     [DbContext(typeof(TenantDbContext))]
-    [Migration("20261130125323_PriceReviewsPrc05")]
+    [Migration("20261130133710_PriceReviewsPrc05")]
     partial class PriceReviewsPrc05
     {
         /// <inheritdoc />
@@ -515,6 +515,23 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.Property<Guid?>("SupplierPartyId")
                         .HasColumnType("uuid")
                         .HasColumnName("supplier_party_id");
+
+                    b.Property<string>("TermsFrozen")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("terms_frozen");
+
+                    b.Property<Guid?>("TermsTemplateId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("terms_template_id");
+
+                    b.Property<int?>("TermsTemplateRevision")
+                        .HasColumnType("integer")
+                        .HasColumnName("terms_template_revision");
+
+                    b.Property<string>("TermsText")
+                        .HasMaxLength(20000)
+                        .HasColumnType("character varying(20000)")
+                        .HasColumnName("terms_text");
 
                     b.Property<string>("Type")
                         .IsRequired()
@@ -2787,6 +2804,23 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.Property<DateTimeOffset?>("SubmittedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("submitted_at");
+
+                    b.Property<string>("TermsFrozen")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("terms_frozen");
+
+                    b.Property<Guid?>("TermsTemplateId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("terms_template_id");
+
+                    b.Property<int?>("TermsTemplateRevision")
+                        .HasColumnType("integer")
+                        .HasColumnName("terms_template_revision");
+
+                    b.Property<string>("TermsText")
+                        .HasMaxLength(20000)
+                        .HasColumnType("character varying(20000)")
+                        .HasColumnName("terms_text");
 
                     b.Property<decimal>("ValueDelta")
                         .HasPrecision(18, 2)
@@ -21127,6 +21161,23 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("character varying(16)")
                         .HasColumnName("status");
 
+                    b.Property<string>("TermsFrozen")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("terms_frozen");
+
+                    b.Property<Guid?>("TermsTemplateId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("terms_template_id");
+
+                    b.Property<int?>("TermsTemplateRevision")
+                        .HasColumnType("integer")
+                        .HasColumnName("terms_template_revision");
+
+                    b.Property<string>("TermsText")
+                        .HasMaxLength(20000)
+                        .HasColumnType("character varying(20000)")
+                        .HasColumnName("terms_text");
+
                     b.Property<string>("Type")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -22459,6 +22510,23 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("subtotal");
 
+                    b.Property<string>("TermsFrozen")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("terms_frozen");
+
+                    b.Property<Guid?>("TermsTemplateId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("terms_template_id");
+
+                    b.Property<int?>("TermsTemplateRevision")
+                        .HasColumnType("integer")
+                        .HasColumnName("terms_template_revision");
+
+                    b.Property<string>("TermsText")
+                        .HasMaxLength(20000)
+                        .HasColumnType("character varying(20000)")
+                        .HasColumnName("terms_text");
+
                     b.Property<decimal>("Total")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)")
@@ -23114,6 +23182,23 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasMaxLength(12)
                         .HasColumnType("character varying(12)")
                         .HasColumnName("status");
+
+                    b.Property<string>("TermsFrozen")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("terms_frozen");
+
+                    b.Property<Guid?>("TermsTemplateId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("terms_template_id");
+
+                    b.Property<int?>("TermsTemplateRevision")
+                        .HasColumnType("integer")
+                        .HasColumnName("terms_template_revision");
+
+                    b.Property<string>("TermsText")
+                        .HasMaxLength(20000)
+                        .HasColumnType("character varying(20000)")
+                        .HasColumnName("terms_text");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -24340,6 +24425,23 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("subtotal");
+
+                    b.Property<string>("TermsFrozen")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("terms_frozen");
+
+                    b.Property<Guid?>("TermsTemplateId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("terms_template_id");
+
+                    b.Property<int?>("TermsTemplateRevision")
+                        .HasColumnType("integer")
+                        .HasColumnName("terms_template_revision");
+
+                    b.Property<string>("TermsText")
+                        .HasMaxLength(20000)
+                        .HasColumnType("character varying(20000)")
+                        .HasColumnName("terms_text");
 
                     b.Property<decimal>("Total")
                         .HasPrecision(18, 2)
