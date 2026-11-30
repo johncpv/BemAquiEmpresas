@@ -46,6 +46,7 @@ public partial class PurchasingTermsTests(TenancyFixture tenancy) : RfqTestBase(
     public async Task Sem_modelo_pedido_e_cotacao_saem_como_antes()
     {
         var (_, owner) = await ActorAsync("owner");
+        var (_, approver) = await ActorAsync("owner"); // outro Proprietário: quem pede não aprova o próprio pedido
         var supplier = await SupplierAsync(owner);
         var item = await ItemAsync();
         var order = await CreateAsync(owner, OrderBody(supplier, null, null, (item, 1m, 500m, null)));
@@ -56,7 +57,7 @@ public partial class PurchasingTermsTests(TenancyFixture tenancy) : RfqTestBase(
         view.GetProperty("blocks").GetArrayLength().Should().Be(0);
         view.GetProperty("editable").GetBoolean().Should().BeTrue();
 
-        var approved = await DecideAsync(owner, await SubmitAsync(owner, order), true);
+        var approved = await DecideAsync(approver, await SubmitAsync(owner, order), true);
         approved.StatusCode.Should().Be(HttpStatusCode.OK, await approved.Content.ReadAsStringAsync());
         var saved = await WithDbAsync(db => db.PurchaseOrders.AsNoTracking().SingleAsync(o => o.Id == id));
         (saved.TermsTemplateId, saved.TermsText, saved.TermsFrozen).Should().Be((null, null, null));
@@ -73,6 +74,7 @@ public partial class PurchasingTermsTests(TenancyFixture tenancy) : RfqTestBase(
     public async Task Pedido_nasce_com_o_padrao_ajusta_e_congela_na_primeira_aprovacao()
     {
         var (_, owner) = await ActorAsync("owner");
+        var (_, approver) = await ActorAsync("owner"); // outro Proprietário: quem pede não aprova o próprio pedido
         try
         {
             var templateId = await TemplateAsync(owner, "purchase_order", "## Fornecimento\nPedido {pedido} para **{fornecedor}**.");
@@ -105,7 +107,7 @@ public partial class PurchasingTermsTests(TenancyFixture tenancy) : RfqTestBase(
             var locked = await owner.PutAsJsonAsync($"{Base}/{id}/terms", new { templateId, text = "Outro texto", version = Version(submitted) });
             locked.StatusCode.Should().Be(HttpStatusCode.Conflict);
             (await JsonAsync(locked)).GetProperty("code").GetString().Should().Be("terms_not_editable");
-            (await DecideAsync(owner, submitted, true)).StatusCode.Should().Be(HttpStatusCode.OK);
+            (await DecideAsync(approver, submitted, true)).StatusCode.Should().Be(HttpStatusCode.OK);
 
             var frozen = await JsonAsync(await owner.GetAsync($"{Base}/{id}/terms"));
             frozen.GetProperty("frozen").GetBoolean().Should().BeTrue();
