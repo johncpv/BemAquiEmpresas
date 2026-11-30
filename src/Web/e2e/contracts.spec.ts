@@ -12,6 +12,8 @@ const preview = {
   totalValue: 100000, items: 1, deliveryDays: 90,
   milestones: [{ description: 'Sinal', percent: 30, amount: 30000, when: 'na assinatura do contrato' }, { description: 'Entrega', percent: 70, amount: 70000, when: '10 dias após entrega' }],
   revenueAccounts: [{ id: 'a11', label: '1.1 Venda de equipamentos' }, { id: 'a19', label: '1.9 Receitas a classificar' }], suggestedRevenueAccountId: 'a11', projectName: 'Aurora — Elevador 6 paradas',
+  // REC-01a: sem createsProject o diálogo trata o orçamento como só de assinatura (contrato sem projeto).
+  createsProject: true,
 }
 const project = {
   id: 'p1', number: 'PRJ-2026-0001', name: 'Aurora — Elevador 6 paradas', status: 'Planned', partyId: 'c1', partyName: 'Aurora', contractId: 'k1', contractNumber: 'CTR-2026-0001', siteAddressId: null,

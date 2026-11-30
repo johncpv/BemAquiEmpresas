@@ -146,6 +146,8 @@ export async function scan(page: Page, code: string) {
   const field = page.getByLabel('Código, quantidade (3*código) ou nome')
   await field.fill(code)
   await field.press('Enter')
+  // A busca do código é assíncrona e limpa o campo quando o item entra: o próximo fill antes disso era apagado junto (item perdido, total errado).
+  await expect(field).toHaveValue('')
 }
 
 /**
@@ -187,6 +189,31 @@ export const salePage = (items: ReturnType<typeof saleListItem>[]) => ({
 })
 
 /** Garante o service worker do /pdv/ controlando a página (pronto + recarga se a página abriu antes de ele assumir), para o teste poder ficar sem rede. */
+/**
+ * Espera a descida com rede gravar os verificadores sem rede (meta offline.verifiers no IndexedDB do caixa). A tela de PIN aparece antes de a
+ * descida terminar; sem esta espera, cortar a rede logo depois deixava a lista de quem entra sem rede vazia (falha intermitente).
+ */
+export async function waitForOfflineAccess(page: Page) {
+  await expect.poll(() => page.evaluate(async () => {
+    for (const { name } of await indexedDB.databases()) {
+      if (!name) continue
+      const found = await new Promise<boolean>((resolve) => {
+        const open = indexedDB.open(name)
+        open.onerror = () => resolve(false)
+        open.onsuccess = () => {
+          const db = open.result
+          if (!db.objectStoreNames.contains('meta')) { db.close(); resolve(false); return }
+          const request = db.transaction('meta').objectStore('meta').get('offline.verifiers')
+          request.onsuccess = () => { db.close(); resolve(request.result != null) }
+          request.onerror = () => { db.close(); resolve(false) }
+        }
+      })
+      if (found) return true
+    }
+    return false
+  }), { timeout: 15_000 }).toBe(true)
+}
+
 export async function waitForController(page: Page) {
   await page.evaluate(async () => { await navigator.serviceWorker.ready })
   if (!(await page.evaluate(() => !!navigator.serviceWorker.controller))) await page.reload()
