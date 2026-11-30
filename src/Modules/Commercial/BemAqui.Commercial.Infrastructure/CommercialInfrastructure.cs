@@ -114,6 +114,7 @@ public static class CommercialInfrastructure
         // REC-01f: painel de receita recorrente (função única RecurringRevenue), a projeção diária e a leitura pública para o painel do proprietário e a EXE-07.
         services.TryAddScoped<RecurringRevenueLoader>();
         services.TryAddScoped<RecurringRevenueService>();
+        services.AddOptions<RecurringRevenueCacheOptions>().BindConfiguration(RecurringRevenueCacheOptions.Section);
         services.TryAddScoped<MrrSnapshotService>();
         services.TryAddScoped<BemAqui.Commercial.Contracts.IRecurringRevenueReader, MrrSnapshotService>();
         services.TryAddScoped<AmendmentService>();

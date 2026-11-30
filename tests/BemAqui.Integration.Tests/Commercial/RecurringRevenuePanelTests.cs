@@ -160,6 +160,9 @@ public sealed partial class RecurringRevenuePanelTests(SubscriptionAdjustmentFix
 
         // Mês inválido ou no futuro: 422 com o campo.
         (await owner.GetAsync($"{Url}?month=2099-01")).StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+
+        // Plano acima de 120 caracteres (vai para a auditoria da exportação): 422.
+        (await owner.GetAsync($"{Url}/export?plan={new string('x', RecurringRevenueService.PlanMaxLength + 1)}")).StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
     }
 
     [Fact]

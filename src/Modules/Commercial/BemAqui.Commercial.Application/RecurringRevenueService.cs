@@ -4,12 +4,15 @@ using BemAqui.BuildingBlocks.Authorization;
 using BemAqui.BuildingBlocks.Export;
 using BemAqui.BuildingBlocks.Paging;
 using BemAqui.BuildingBlocks.Persistence.Auditing;
+using BemAqui.BuildingBlocks.Tenancy;
 using BemAqui.BuildingBlocks.Time;
 using BemAqui.Commercial.Domain;
 using BemAqui.Finance.Contracts;
 using BemAqui.Parties.Contracts;
 using BemAqui.SharedKernel;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Options;
 
 namespace BemAqui.Commercial.Application;
 
@@ -75,6 +78,17 @@ public sealed record RecurringRevenueView(
 /// <summary>Filtros do painel e da exportação: competência (<c>aaaa-mm</c>, padrão o mês atual), plano e cliente.</summary>
 public sealed record RecurringRevenueFilter(string? Month, string? Plan, Guid? PartyId);
 
+/// <summary>
+/// Cache curto da lista de assinaturas do painel (REC-01f, revisão de segurança M2), por tenant. Invalidação só pelo prazo: o painel pode ficar até
+/// <see cref="Seconds"/> atrás de uma mudança. 0 desliga (testes de integração).
+/// </summary>
+public sealed class RecurringRevenueCacheOptions
+{
+    public const string Section = "Commercial:RecurringRevenueCache";
+
+    public int Seconds { get; set; } = 60;
+}
+
 /// <summary>Arquivo da exportação (CSV seguro, UTF-8 com BOM).</summary>
 public sealed record RevenueExport(string FileName, string ContentType, byte[] Content);
 
@@ -84,13 +98,27 @@ public sealed record RevenueExport(string FileName, string ContentType, byte[] C
 /// só para quem tem <c>finance.view</c>) e o nome do cliente no Parties (uma chamada por lista). A rota exige <c>subscriptions.view</c>.
 /// </summary>
 public sealed class RecurringRevenueService(
-    ICommercialDb db, RecurringRevenueLoader loader, IOverdueReader overdue, IParties parties, IPermissionChecker permissions, IAuditWriter audit, TimeProvider clock)
+    ICommercialDb db, RecurringRevenueLoader loader, IOverdueReader overdue, IParties parties, IPermissionChecker permissions, IAuditWriter audit, TimeProvider clock,
+    IMemoryCache cache, ITenantContext tenant, IOptions<RecurringRevenueCacheOptions> cacheOptions)
 {
     public const int SeriesMonths = 12;
     public const int UpcomingDays = 60;
     public const int UpcomingMax = 50;
     public const string ExportEntity = "RecurringRevenue";
     public const string InvalidMonthCode = "revenue_month_invalid";
+    public const string InvalidPlanCode = "revenue_plan_invalid";
+    public const string ExportTooLargeCode = "revenue_export_too_large";
+
+    /// <summary>Teto do filtro de plano (vai para a auditoria da exportação; revisão de segurança B2).</summary>
+    public const int PlanMaxLength = 120;
+
+    /// <summary>Teto de linhas da exportação síncrona (revisão de segurança M1): acima disso, refine o filtro.</summary>
+    public const int ExportMaxRows = 50_000;
+
+    /// <summary>Política nomeada de rate limit da exportação, por usuário dentro do tenant (revisão de segurança M1).</summary>
+    public const string ExportRateLimitPolicy = "revenue-export";
+
+    public const int ExportPerMinute = 10;
 
     public static readonly string[] CsvHeader = ["Cliente", "Plano", "Mensalidade", "MRR da competência", "Início", "Fim da fidelidade", "Situação", "Próxima competência"];
 
@@ -153,6 +181,11 @@ public sealed class RecurringRevenueService(
         }
 
         var c = computed.Value;
+        if (c.Rows.Count > ExportMaxRows)
+        {
+            return Error.Validation(ExportTooLargeCode, "A exportação passa de 50.000 linhas: refine o filtro (plano ou cliente).");
+        }
+
         var names = await NamesAsync(c.Rows.Select(r => r.Source.Revenue.PartyId), cancellationToken);
         var rows = c.Rows.Select(r => (IReadOnlyList<string?>)
         [
@@ -235,8 +268,13 @@ public sealed class RecurringRevenueService(
             return Error.Validation(InvalidMonthCode, "Escolha um mês válido, até o mês atual.", new Dictionary<string, string[]> { ["month"] = ["Use aaaa-mm, até o mês atual."] });
         }
 
-        var all = await loader.LoadAsync(null, ct);
         var plan = Clean(filter.Plan);
+        if (plan is { Length: > PlanMaxLength })
+        {
+            return Error.Validation(InvalidPlanCode, "Plano inválido: refine o filtro.", new Dictionary<string, string[]> { ["plan"] = [$"Use até {PlanMaxLength} caracteres."] });
+        }
+
+        var all = await SourcesAsync(ct);
         var sources = all.Where(s => (filter.PartyId is not { } party || s.Revenue.PartyId == party)
             && (plan is null || string.Equals(s.Revenue.PlanNameFor(competence), plan, StringComparison.Ordinal))).ToList();
         var revenues = sources.Select(s => s.Revenue).ToList();
@@ -248,6 +286,29 @@ public sealed class RecurringRevenueService(
             .OrderByDescending(x => x.Mrr).ThenBy(x => x.Source.Revenue.PlanNameFor(competence), StringComparer.Ordinal).ThenBy(x => x.Source.Revenue.Id)
             .Select(x => (x.Source, Row: Row(x.Source, x.Mrr, competence, today, overdueMap))).ToList();
         return new Computed(competence, today, sources, series, overdueMap, rows, all.Count > 0);
+    }
+
+    /// <summary>
+    /// Assinaturas do tenant com cache curto (revisão de segurança M2): chave com o tenant, invalidação só pelo prazo. A lista não depende do usuário; a
+    /// checagem de <c>finance.view</c> fica fora do cache (<see cref="OverdueAsync"/>).
+    /// </summary>
+    private async Task<IReadOnlyList<RevenueSource>> SourcesAsync(CancellationToken ct)
+    {
+        var seconds = cacheOptions.Value.Seconds;
+        if (seconds <= 0 || tenant.Tenant is not { } current)
+        {
+            return await loader.LoadAsync(null, ct);
+        }
+
+        var key = "commercial:revenue-sources:" + current.Id.ToString("N");
+        if (cache.TryGetValue(key, out IReadOnlyList<RevenueSource>? cached) && cached is not null)
+        {
+            return cached;
+        }
+
+        var loaded = await loader.LoadAsync(null, ct);
+        cache.Set(key, loaded, TimeSpan.FromSeconds(seconds));
+        return loaded;
     }
 
     private static RevenueRowView Row(RevenueSource s, decimal mrr, DateOnly competence, DateOnly today, IReadOnlyDictionary<Guid, SubscriptionOverdue>? overdue)

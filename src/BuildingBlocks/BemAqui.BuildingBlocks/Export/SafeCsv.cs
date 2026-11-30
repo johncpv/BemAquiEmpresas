@@ -48,6 +48,11 @@ public static class SafeCsv
     public static byte[] Bytes(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return [.. Encoding.UTF8.Preamble, .. Encoding.UTF8.GetBytes(text)];
+        // Um buffer só, no tamanho exato: o BOM e o texto codificado direto nele (sem o array intermediário do GetBytes nem a cópia do spread).
+        var preamble = Encoding.UTF8.Preamble;
+        var bytes = new byte[preamble.Length + Encoding.UTF8.GetByteCount(text)];
+        preamble.CopyTo(bytes);
+        Encoding.UTF8.GetBytes(text, bytes.AsSpan(preamble.Length));
+        return bytes;
     }
 }

@@ -32,6 +32,7 @@ internal static partial class CommercialEndpoints
                 AttachmentEndpoints.ApplyDownloadHeaders(http.Response);
                 return Results.File(result.Value.Content, result.Value.ContentType, result.Value.FileName);
             })
-            .RequirePermission("subscriptions.view").WithName("ExportRecurringRevenue").Produces(StatusCodes.Status200OK, contentType: "text/csv").ProducesValidationProblem();
+            .RequirePermission("subscriptions.view").RequireRateLimiting(RecurringRevenueService.ExportRateLimitPolicy).WithName("ExportRecurringRevenue")
+            .Produces(StatusCodes.Status200OK, contentType: "text/csv").ProducesValidationProblem().ProducesProblem(StatusCodes.Status429TooManyRequests);
     }
 }
