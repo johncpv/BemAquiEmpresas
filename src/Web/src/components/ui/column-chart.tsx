@@ -24,6 +24,8 @@ interface ColumnChartProps<T extends Record<string, unknown>> {
   xLabel?: string
   /** Referências em y além do zero (ex.: "capacidade" na PLN-04, "meta" na DSH-01b). */
   references?: { y: number; label: string }[]
+  /** A tabela já aberta (no celular, REC-01f CA 8). */
+  defaultTableOpen?: boolean
 }
 
 const COLORS = [1, 2, 3, 4, 5, 6].map((n) => `var(--chart-${n})`)
@@ -33,7 +35,7 @@ const COLORS = [1, 2, 3, 4, 5, 6].map((n) => `var(--chart-${n})`)
  * referência em y "zero" (e outras, como capacidade ou meta), resumo textual acima e tabela equivalente ligada por aria-describedby. Cores
  * só dos tokens --chart-*. Depois do merge da FIN-07, passa a ficar dentro do ChartFrame.
  */
-export function ColumnChart<T extends Record<string, unknown>>({ title, data, xKey, series, summary, format = (v) => v.toLocaleString('pt-BR'), labelFormat, height = 280, xLabel = 'Categoria', references = [] }: ColumnChartProps<T>) {
+export function ColumnChart<T extends Record<string, unknown>>({ title, data, xKey, series, summary, format = (v) => v.toLocaleString('pt-BR'), labelFormat, height = 280, xLabel = 'Categoria', references = [], defaultTableOpen = false }: ColumnChartProps<T>) {
   const tableId = useId()
   const value = (v: unknown) => (typeof v === 'number' ? format(v) : '—')
   const short = labelFormat ?? format
@@ -71,7 +73,7 @@ export function ColumnChart<T extends Record<string, unknown>>({ title, data, xK
           </span>
         ))}
       </figcaption>
-      <details className="text-sm">
+      <details className="text-sm" open={defaultTableOpen}>
         <summary className="cursor-pointer font-semibold text-primary">Ver os valores em tabela</summary>
         <div className="mt-2 overflow-x-auto">
           <table id={tableId} className="w-full border-collapse text-sm">

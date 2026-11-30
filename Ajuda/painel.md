@@ -23,6 +23,7 @@ Ver a empresa em um minuto: quanto há em caixa, como ele fica nas próximas sem
 - **Produção:** projetos em andamento, OS atrasadas e em risco (cada número abre o Kanban filtrado) e a ocupação da fábrica na semana atual e nas 4 seguintes, como em Planejamento → Ocupação.
 - **Carteira:** **a produzir** é a receita contratada (contrato mais aditivos) dos projetos ainda não fabricados; **a faturar** é o contratado dos contratos ativos menos o que já virou receita desses projetos. O chip **Provisório** aparece quando parte da receita é de meses anteriores às notas, contada pelos títulos emitidos.
 - **Entregas do mês:** previstas no mês (ainda não entregues), entregues no mês, em risco (previsão depois da data prometida) e atrasadas (data prometida já passou), com o projeto que mais vai atrasar e o link para o cronograma.
+- **Receita recorrente (MRR):** só aparece para quem tem assinaturas e pode ver Assinaturas. Mostra o MRR do mês (soma das mensalidades por competência), o ARR (MRR × 12), quantas assinaturas têm receita e quanto se perdeu com cancelamentos no mês, da fotografia diária das 06:30. O número abre a tela **Receita recorrente**.
 - **Resultado por projeto:** o link no card de margem abre a receita × custos diretos de cada projeto por período.
 - **"Como calculamos":** o **?** ao lado do nome de cada card explica a regra do número.
 - **"Atualizado às":** cada card mostra a hora em que o número foi calculado.

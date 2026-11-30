@@ -41,7 +41,7 @@ public sealed record MrrMonthView(
 
 /// <summary>Linha da tabela (CA 4): só nome do cliente e valores (sem CPF/CNPJ nem e-mail).</summary>
 public sealed record RevenueRowView(
-    Guid SubscriptionId, Guid ContractId, string CustomerName, string PlanName, decimal MonthlyAmount, decimal Mrr, DateOnly? StartedOn, DateOnly? FidelityEndsOn,
+    Guid SubscriptionId, Guid ContractId, Guid PartyId, string CustomerName, string PlanName, decimal MonthlyAmount, decimal Mrr, DateOnly? StartedOn, DateOnly? FidelityEndsOn,
     DateOnly? EndsOn, RevenueSituation Situation, DateOnly? NextCompetence, int? OverdueCount, decimal? OverdueBalance);
 
 /// <summary>MRR por plano (na competência).</summary>
@@ -256,7 +256,7 @@ public sealed class RecurringRevenueService(
         var monthly = r.AmountFor(r.RevenueStart is { } start && start > competence ? start : competence);
         DateOnly? fidelityEnd = s.FidelityMonths > 0 && s.FidelityStart is { } f ? f.AddMonths(s.FidelityMonths) : null;
         var late = overdue?.GetValueOrDefault(r.Id);
-        return new RevenueRowView(r.Id, r.ContractId, string.Empty, r.PlanNameFor(competence), monthly, mrr, r.StartedOn, fidelityEnd, s.EndsOn, SituationOf(r, today),
+        return new RevenueRowView(r.Id, r.ContractId, r.PartyId, string.Empty, r.PlanNameFor(competence), monthly, mrr, r.StartedOn, fidelityEnd, s.EndsOn, SituationOf(r, today),
             NextCompetence(r, today), overdue is null ? null : late?.Count ?? 0, overdue is null ? null : late?.Balance ?? 0m);
     }
 
