@@ -117,7 +117,7 @@ export function PriceReviewsPage() {
       {done ? (
         <NextSteps steps={[{ label: 'Ver as tabelas de preço', onSelect: () => void navigate({ to: '/app/catalogo/tabelas-de-preco' }) }]} onDismiss={() => setDone(false)} />
       ) : null}
-      {query.data && query.data.counts.total > 0 ? (
+      {query.data && (query.data.counts.total ?? 0) > 0 ? (
         <p className="mb-2 text-sm text-muted-foreground tabular-nums">
           {query.data.counts.belowMinimum} abaixo do mínimo · {query.data.counts.belowTarget} com margem abaixo da meta · {query.data.counts.suggestedChanged} com sugerido mudado
         </p>

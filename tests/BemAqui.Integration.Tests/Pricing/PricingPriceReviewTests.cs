@@ -214,7 +214,8 @@ public class PricingPriceReviewTests(TenancyFixture tenancy) : IClassFixture<Ten
         await ReceiveAsync(itemId, 80m, b);
         // CA 2: o motor publica o evento mesmo sem Precificação; a Precificação é que não faz nada (CA 1).
         (await WithAsync(sp => sp.GetRequiredService<BemAquiDbContext>().OutboxMessages.AsNoTracking()
-            .CountAsync(m => m.Type.Contains("ItemAverageCostChanged") && m.Payload.Contains(itemId.ToString())), b)).Should().Be(1);
+            .Where(m => m.Type.Contains("ItemAverageCostChanged")).Select(m => m.Payload).ToListAsync(), b))
+            .Count(payload => payload.Contains(itemId.ToString(), StringComparison.OrdinalIgnoreCase)).Should().Be(1);
         await DrainOutboxAsync(b);
         (await RecalculateAsync(b)).Should().Be(0);
 
