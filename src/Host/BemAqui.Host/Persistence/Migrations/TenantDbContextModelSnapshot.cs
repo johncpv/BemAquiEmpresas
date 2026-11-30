@@ -6122,6 +6122,14 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("reason");
 
+                    b.Property<short?>("SelfConfirmMode")
+                        .HasColumnType("smallint")
+                        .HasColumnName("self_confirm_mode");
+
+                    b.Property<bool>("SelfConfirmed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("self_confirmed");
+
                     b.Property<string>("UndoReason")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")

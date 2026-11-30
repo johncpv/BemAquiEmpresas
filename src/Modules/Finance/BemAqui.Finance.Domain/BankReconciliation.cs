@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using BemAqui.Finance.Contracts;
 using BemAqui.SharedKernel;
 
 namespace BemAqui.Finance.Domain;
@@ -47,6 +48,12 @@ public sealed class BankReconciliation : Entity, IAuditable, IConcurrencyVersion
     public DateTimeOffset CreatedAt { get; init; }
 
     public Guid? CreatedBy { get; init; }
+
+    /// <summary>FIN-10b: confirmada por quem importou o OFX da linha (selo "Confirmada por quem importou o extrato").</summary>
+    public bool SelfConfirmed { get; init; }
+
+    /// <summary>FIN-10b: o modo do parâmetro na hora da autoconfirmação (nulo quando não foi autoconfirmada).</summary>
+    public SelfApprovalMode? SelfConfirmMode { get; init; }
 
     public DateTimeOffset? UndoneAt { get; private set; }
 

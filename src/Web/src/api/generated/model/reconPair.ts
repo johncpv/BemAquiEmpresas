@@ -13,4 +13,5 @@ export interface ReconPair {
   transaction: ReconTransaction;
   confidence: ReconciliationConfidence;
   reason: string;
+  selfConfirm?: boolean;
 }

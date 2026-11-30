@@ -21,12 +21,12 @@ import { StatusChip } from '@/components/ui/status-chip'
 import { Dica } from '@/help/Dica'
 import { formatDate, formatDateTime } from '@/lib/format'
 import { COMMERCE_PROFILES } from '@/navigation/modules'
-import { useHasProfile } from '@/navigation/navigation-context'
+import { useHasProfile, useNavigation } from '@/navigation/navigation-context'
 import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
 import { today } from '../receivables/receivables'
 import { CardDepositDialog } from './CardDepositDialog'
-import { CONFIDENCE, fullDate, KIND_LABEL, nextPeriod } from './reconciliation'
+import { canConfirm, CONFIDENCE, fullDate, KIND_LABEL, nextPeriod, SELF_CONFIRM_SHORTCUT, SELF_CONFIRM_WARNING, SELF_CONFIRMED } from './reconciliation'
 import {
   LineEntryDialog, LineSettleDialog, LinesForTransactionDialog, LineSummary, ManualDialog, NOT_VERIFIED, RuleDialog, SEGREGATION, TransactionSummary, UndoDialog,
 } from './ReconciliationDialogs'
@@ -39,24 +39,31 @@ const monthEnd = (iso: string) => { const [y, m] = iso.split('-').map(Number); r
 const CONFIDENCE_HINT = 'Alta: boleto do Inter com o mesmo identificador do banco, ou mesmo valor e mesma data sem outra transação igual. Média: mesmo valor com até 3 dias de diferença e o CPF/CNPJ do terceiro ou o número do título ou da OP na descrição. Linha não verificada pelo banco nunca tem Alta.'
 const CLOSE_HINT = 'Com tudo conciliado ou ignorado e o saldo do banco igual ao do sistema, quem aprova em Caixa e pagamentos fecha o período. Depois, desfazer, ignorar linha ou lançar com data no período pede aprovação e motivo, e o Proprietário é avisado.'
 
-function Flags({ line }: { line: ReconPair['line'] }) {
+/** Avisos da linha: não verificada pelo banco e a segregação (FIN-10b: o aviso da autoconfirmação ou o motivo, e o atalho do Proprietário). */
+function Flags({ line, selfConfirm = false, mode }: { line: ReconPair['line']; selfConfirm?: boolean; mode?: string }) {
+  const { isOwner } = useNavigation()
   return (
     <span className="flex flex-wrap items-center gap-1.5">
       {line.bankVerified ? null : <span className="inline-flex items-center"><StatusChip tone="warn">Não verificada pelo banco</StatusChip><Dica nome="Não verificada pelo banco" texto={NOT_VERIFIED} /></span>}
-      {line.blocked ? <span className="inline-flex items-center text-xs text-warn-ink">{line.blockedReason}<Dica nome="Quem importou não confirma" texto={SEGREGATION} /></span> : null}
+      {line.blocked && selfConfirm ? <span className="text-xs text-warn-ink">{SELF_CONFIRM_WARNING}</span> : null}
+      {line.blocked && !selfConfirm ? (
+        <span className="inline-flex flex-wrap items-center text-xs text-warn-ink">{line.blockedReason}<Dica nome="Quem importou não confirma" texto={SEGREGATION} />
+          {isOwner && mode === 'Never' ? <Link to={'/app/configuracoes/parametros' as never} className="ml-1 font-semibold text-primary underline">{SELF_CONFIRM_SHORTCUT}</Link> : null}
+        </span>
+      ) : null}
     </span>
   )
 }
 
 /** Uma linha por par (§4.4): banco à esquerda, motivo e confiança no meio, sistema à direita; Enter na linha concilia (atalho). */
-function PairRow({ pair, canEdit, onAccept, manual }: { pair: ReconPair; canEdit: boolean; onAccept: (p: ReconPair) => Promise<void>; manual: React.ReactNode }) {
+function PairRow({ pair, canEdit, mode, onAccept, manual }: { pair: ReconPair; canEdit: boolean; mode?: string; onAccept: (p: ReconPair) => Promise<void>; manual: React.ReactNode }) {
   const confidence = CONFIDENCE[pair.confidence] ?? { label: pair.confidence, tone: 'neutral' as const }
-  const disabled = !canEdit || pair.line.blocked
+  const disabled = !canEdit || !canConfirm(pair)
   return (
     <li tabIndex={0} aria-keyshortcuts="Enter" aria-label={`Par de ${formatDate(pair.line.date)}: ${pair.reason}`}
       onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget && !disabled) void onAccept(pair) }}
       className="grid gap-2 rounded-md border border-border bg-card p-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary sm:grid-cols-[1fr_minmax(10rem,14rem)_1fr] sm:items-center">
-      <div><LineSummary line={pair.line} /><Flags line={pair.line} /></div>
+      <div><LineSummary line={pair.line} /><Flags line={pair.line} selfConfirm={!!pair.selfConfirm} mode={mode} /></div>
       <div className="space-y-1 text-sm sm:text-center">
         <StatusChip tone={confidence.tone}>Confiança {confidence.label}</StatusChip>
         <p className="text-xs text-muted-foreground">{pair.reason}</p>
@@ -67,7 +74,7 @@ function PairRow({ pair, canEdit, onAccept, manual }: { pair: ReconPair; canEdit
         {canEdit ? (
           <span className="flex flex-wrap items-center justify-end gap-1">
             {manual}
-            <button type="button" disabled={disabled} title={pair.line.blocked ? pair.line.blockedReason ?? undefined : undefined} onClick={() => void onAccept(pair)} className={primary}>Conciliar</button>
+            <button type="button" disabled={disabled} title={disabled && pair.line.blocked ? pair.line.blockedReason ?? undefined : undefined} onClick={() => void onAccept(pair)} className={primary}>Conciliar</button>
           </span>
         ) : null}
       </div>
@@ -83,7 +90,7 @@ function BankOnlyRow({ item, view, canEdit, canPay, canApprove, onChanged }: { i
   return (
     <li className="space-y-2 rounded-md border border-border bg-card p-3">
       <LineSummary line={line} />
-      <Flags line={line} />
+      <Flags line={line} mode={view.selfConfirmMode} />
       {action ? <p className="text-sm font-medium">{action.text}</p> : <p className="text-sm text-muted-foreground">Sem sugestão. Escolha à mão a transação do sistema.</p>}
       {canEdit ? (
         <span className="flex flex-wrap items-center gap-1">
@@ -132,7 +139,7 @@ function History({ accountId, lineId }: { accountId: string; lineId: string }) {
       <ul className="space-y-1">
         {data.entries.map((e) => (
           <li key={e.reconciliationId}>
-            {KIND_LABEL[e.kind] ?? e.kind}{e.confidence ? ` (confiança ${CONFIDENCE[e.confidence]?.label ?? e.confidence})` : ''}: {e.reason} · {e.createdByName ?? 'o sistema'} em {formatDateTime(e.createdAt)}
+            {e.selfConfirmed ? <><StatusChip tone="info">{SELF_CONFIRMED}</StatusChip>{' '}</> : null}{KIND_LABEL[e.kind] ?? e.kind}{e.confidence ? ` (confiança ${CONFIDENCE[e.confidence]?.label ?? e.confidence})` : ''}: {e.reason} · {e.createdByName ?? 'o sistema'} em {formatDateTime(e.createdAt)}
             {e.closedPeriodReason ? ` · período fechado: ${e.closedPeriodReason}` : ''}
             {e.undoneAt ? ` · desfeita por ${e.undoneByName ?? 'o sistema'} em ${formatDateTime(e.undoneAt)}: ${e.undoReason}` : ''}
           </li>
@@ -150,6 +157,7 @@ function DoneRow({ done, view, canEdit, canApprove, onChanged }: { done: ReconDo
         <div className="space-y-1">{done.lines.map((l) => <LineSummary key={l.id} line={l} />)}</div>
         <div className="space-y-1">{done.transactions.map((t) => <TransactionSummary key={t.id} tx={t} />)}</div>
       </div>
+      {done.selfConfirmed ? <StatusChip tone="info">{SELF_CONFIRMED}</StatusChip> : null}
       <p className="text-xs text-muted-foreground">{KIND_LABEL[done.kind] ?? done.kind}{done.reason ? `: ${done.reason}` : ''} · {done.createdByName ?? 'o sistema'} em {formatDateTime(done.createdAt)}</p>
       <span className="flex flex-wrap items-center gap-1">
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={link}>Histórico</button>
@@ -190,7 +198,7 @@ function CloseDialog({ view, onDone }: { view: ReconciliationView; onDone: (unti
 }
 
 function AcceptHighDialog({ view, onDone }: { view: ReconciliationView; onDone: (n: number) => Promise<void> }) {
-  const high = view.pairs.filter((p) => p.confidence === 'High' && !p.line.blocked)
+  const high = view.pairs.filter((p) => p.confidence === 'High' && canConfirm(p))
   if (high.length === 0) return null
   return (
     <ConfirmDialog size="lg" verb="Aceitar todas de confiança alta" done="Conciliado" title={`Conciliar ${high.length} pares de confiança alta?`}
@@ -309,7 +317,7 @@ export function ReconciliationPage() {
           {nothing ? <EmptyState title="Nada a conciliar neste período." action={<button type="button" onClick={() => { const d = new Date(Date.parse(from + 'T00:00:00Z') - 86_400_000).toISOString().slice(0, 10); set({ de: monthStart(d), ate: monthEnd(d) }) }} className={secondary}>Ver mês anterior</button>} /> : null}
           {v.pairs.length ? (
             <Section title="Pares sugeridos" count={v.pairs.length} hint={CONFIDENCE_HINT}>
-              <ul className="space-y-2">{v.pairs.map((p) => <PairRow key={p.line.id} pair={p} canEdit={canEdit} onAccept={accept}
+              <ul className="space-y-2">{v.pairs.map((p) => <PairRow key={p.line.id} pair={p} canEdit={canEdit} mode={v.selfConfirmMode} onAccept={accept}
                 manual={<ManualDialog accountId={v.accountId} line={p.line} onDone={() => refresh()} trigger={<button type="button" disabled={p.line.blocked} className={link}>Escolher outra</button>} />} />)}</ul>
             </Section>
           ) : null}

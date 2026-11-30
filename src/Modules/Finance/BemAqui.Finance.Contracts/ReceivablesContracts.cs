@@ -43,10 +43,13 @@ public sealed record ReceivableSettled(
 /// Parâmetros do Finance (ADR 0016 adendo M6): limites de desconto, cancelamento e data retroativa (FIN-01 CA 13, 14 e 18).
 /// <c>SelfApprovalMode</c> (FIN-10a, ADR 0054): quem solicitou a OP pode aprová-la; <c>OwnerCanApproveOwn</c> é derivado
 /// (<c>modo != Never</c>) e o aditivo e a pauta do Comercial o usam só para quem já é do Proprietário.
+/// <c>ReconciliationSelfConfirm</c>, <c>ReconciliationSelfConfirmCap</c> e <c>ReconciliationSelfConfirmDailyCap</c> (FIN-10b): quem importou
+/// o OFX confirma a conciliação dele (mesma codificação; desligado por padrão em todos os tenants), até que valor por par e até quanto por dia.
 /// </summary>
 public sealed record FinanceLimits(
     decimal DiscountApprovalPct, decimal DiscountApprovalAmount, decimal CancelApprovalAmount, int BackdateDays, bool OwnerCanApproveOwn = false, decimal PaymentTolerance = 0, decimal TransferNotifyAmount = 10_000,
-    decimal AdjustedDefaultThresholdPct = 20, decimal OfxBankEntryCap = 500, SelfApprovalMode SelfApprovalMode = SelfApprovalMode.Never);
+    decimal AdjustedDefaultThresholdPct = 20, decimal OfxBankEntryCap = 500, SelfApprovalMode SelfApprovalMode = SelfApprovalMode.Never,
+    SelfApprovalMode ReconciliationSelfConfirm = SelfApprovalMode.Never, decimal ReconciliationSelfConfirmCap = 1000, decimal ReconciliationSelfConfirmDailyCap = 5000);
 
 /// <summary>
 /// Autoaprovação da OP (FIN-10a, ADR 0054), gravada em <c>finance.owner_can_approve_own</c> como 0, 1 ou 2: Nunca (só a exceção do

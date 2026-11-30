@@ -2,6 +2,7 @@ using BemAqui.BuildingBlocks.Authorization;
 using BemAqui.BuildingBlocks.Identity;
 using BemAqui.BuildingBlocks.Notifications;
 using BemAqui.BuildingBlocks.Persistence;
+using BemAqui.Finance.Application.Reconciliation;
 using BemAqui.Finance.Contracts;
 using BemAqui.Finance.Domain;
 using BemAqui.SharedKernel;
@@ -25,6 +26,9 @@ public sealed class FinanceParametersService(IFinanceDb db, IPermissionChecker p
     public const string TransferNotifyAmount = "finance.transfer_notify_amount";
     public const string AdjustedDefaultThreshold = "finance.adjusted_default_threshold_pct";
     public const string OfxBankEntryCap = "finance.ofx_bank_entry_cap";
+    public const string ReconciliationSelfConfirm = "finance.reconciliation_self_confirm";
+    public const string ReconciliationSelfConfirmCap = "finance.reconciliation_self_confirm_cap";
+    public const string ReconciliationSelfConfirmDailyCap = "finance.reconciliation_self_confirm_daily_cap";
 
     /// <summary>FIN-10a CA 17: o modo mudou desde que a tela abriu, ou outra gravação ganhou a corrida.</summary>
     public const string ChangedCode = "parameters_changed";
@@ -36,6 +40,7 @@ public sealed class FinanceParametersService(IFinanceDb db, IPermissionChecker p
     public const string CodeMissingMessage = "Confirme com o código do autenticador.";
     public const string CodeInvalidMessage = "Código inválido ou já usado. Peça um novo.";
     public const string SelfApprovalQuestion = "Quem solicitou a ordem pode aprová-la?";
+    public const string SelfConfirmQuestion = "Quem importou o extrato pode confirmar a conciliação dele?";
 
     /// <summary>Padrões aprovados pelo PO (D8): 5,00%, R$ 500,00, R$ 1.000,00 e 7 dias.</summary>
     public static readonly IReadOnlyDictionary<string, decimal> Defaults = new Dictionary<string, decimal>(StringComparer.Ordinal)
@@ -49,6 +54,9 @@ public sealed class FinanceParametersService(IFinanceDb db, IPermissionChecker p
         [TransferNotifyAmount] = 10_000m,
         [AdjustedDefaultThreshold] = 20m, // FIN-07 CA 3 e 15
         [OfxBankEntryCap] = 500m, // BNK-03b CA 6: lançar sem OP a partir de linha de OFX acima disto exige finance.approve
+        [ReconciliationSelfConfirm] = 0m, // FIN-10b CA 1: desligado em todos os tenants (opt-in do Proprietário, com o código do autenticador)
+        [ReconciliationSelfConfirmCap] = 1000m, // FIN-10b: valor máximo do par que quem importou pode confirmar (até R$ 10.000,00)
+        [ReconciliationSelfConfirmDailyCap] = 5000m, // FIN-10b: quanto cada usuário pode autoconfirmar por dia (5 vezes o máximo por par)
     };
 
     public async Task<FinanceLimits> LimitsAsync(CancellationToken cancellationToken = default)
@@ -58,7 +66,8 @@ public sealed class FinanceParametersService(IFinanceDb db, IPermissionChecker p
         decimal Get(string key) => values.TryGetValue(key, out var v) ? v : Defaults[key];
         var mode = PaymentOrderRules.ModeOf(Get(OwnerCanApproveOwn));
         return new FinanceLimits(Get(DiscountPct), Get(DiscountAmount), Get(CancelAmount), (int)Get(BackdateDays), mode != SelfApprovalMode.Never, Get(PaymentTolerance), Get(TransferNotifyAmount),
-            Get(AdjustedDefaultThreshold), Get(OfxBankEntryCap), mode);
+            Get(AdjustedDefaultThreshold), Get(OfxBankEntryCap), mode, PaymentOrderRules.ModeOf(Get(ReconciliationSelfConfirm)), Get(ReconciliationSelfConfirmCap),
+            Get(ReconciliationSelfConfirmDailyCap));
     }
 
     public async Task<Result<FinanceLimits>> UpdateAsync(FinanceLimitsInput input, CancellationToken cancellationToken = default)
@@ -109,10 +118,31 @@ public sealed class FinanceParametersService(IFinanceDb db, IPermissionChecker p
             return ReceivableService.Invalid("selfApprovalMode", "Escolha uma das opções.");
         }
 
+        if (input.ReconciliationSelfConfirm is { } askedConfirm && !Enum.IsDefined(askedConfirm))
+        {
+            return ReceivableService.Invalid("reconciliationSelfConfirm", "Escolha uma das opções.");
+        }
+
+        if (input.ReconciliationSelfConfirmCap is < 0 or > SelfConfirmRules.MaxCap)
+        {
+            return ReceivableService.Invalid("reconciliationSelfConfirmCap", $"Informe um valor de R$ 0,00 a {ReceivableService.Money(SelfConfirmRules.MaxCap)}.");
+        }
+
+        if (input.ReconciliationSelfConfirmDailyCap is < 0 or > SelfConfirmRules.MaxDailyCap)
+        {
+            return ReceivableService.Invalid("reconciliationSelfConfirmDailyCap", $"Informe um valor de R$ 0,00 a {ReceivableService.Money(SelfConfirmRules.MaxDailyCap)}.");
+        }
+
         var before = await LimitsAsync(cancellationToken);
         var mode = PaymentOrderRules.ResolveMode(before.SelfApprovalMode, input.SelfApprovalMode, input.OwnerCanApproveOwn);
         var modeChanged = mode != before.SelfApprovalMode;
-        if (modeChanged && await ModeChangeErrorAsync(input, before.SelfApprovalMode, cancellationToken) is { } refused)
+        // FIN-10b: a autoconfirmação da conciliação (modo e valor máximo) muda pelas mesmas regras (Proprietário, código, modo visto).
+        var confirmMode = input.ReconciliationSelfConfirm ?? before.ReconciliationSelfConfirm;
+        var confirmCap = Math.Round(input.ReconciliationSelfConfirmCap ?? before.ReconciliationSelfConfirmCap, 2, MidpointRounding.AwayFromZero);
+        var confirmDailyCap = Math.Round(input.ReconciliationSelfConfirmDailyCap ?? before.ReconciliationSelfConfirmDailyCap, 2, MidpointRounding.AwayFromZero);
+        var confirmChanged = confirmMode != before.ReconciliationSelfConfirm || confirmCap != before.ReconciliationSelfConfirmCap
+            || confirmDailyCap != before.ReconciliationSelfConfirmDailyCap;
+        if ((modeChanged || confirmChanged) && await ModeChangeErrorAsync(input, before, modeChanged, confirmChanged, cancellationToken) is { } refused)
         {
             return refused;
         }
@@ -123,7 +153,6 @@ public sealed class FinanceParametersService(IFinanceDb db, IPermissionChecker p
             [DiscountAmount] = Math.Round(input.DiscountApprovalAmount, 2),
             [CancelAmount] = Math.Round(input.CancelApprovalAmount, 2),
             [BackdateDays] = input.BackdateDays,
-            [OwnerCanApproveOwn] = (int)mode,
             [PaymentTolerance] = Math.Round(input.PaymentTolerance, 2),
             [TransferNotifyAmount] = Math.Round(input.TransferNotifyAmount, 2),
         };
@@ -131,9 +160,26 @@ public sealed class FinanceParametersService(IFinanceDb db, IPermissionChecker p
         values[AdjustedDefaultThreshold] = Math.Round(input.AdjustedDefaultThresholdPct ?? before.AdjustedDefaultThresholdPct, 2, MidpointRounding.AwayFromZero);
         // BNK-03b CA 6: teto do lançamento sem OP a partir de linha de OFX; sem o campo, fica como está.
         values[OfxBankEntryCap] = Math.Round(input.OfxBankEntryCap ?? before.OfxBankEntryCap, 2, MidpointRounding.AwayFromZero);
+        // Achado M3: as regras que só o Proprietário muda (com o código) entram só quando mudaram; assim quem salva os outros limites nunca
+        // reescreve o modo ou os valores máximos, nem com o valor que leu antes de o Proprietário trocar (corrida).
+        if (modeChanged)
+        {
+            values[OwnerCanApproveOwn] = (int)mode;
+        }
+
+        if (confirmChanged)
+        {
+            values[ReconciliationSelfConfirm] = (int)confirmMode;
+            values[ReconciliationSelfConfirmCap] = confirmCap;
+            values[ReconciliationSelfConfirmDailyCap] = confirmDailyCap;
+        }
+
         var existing = await db.FinanceParameters.Where(p => values.Keys.Contains(p.Key)).ToDictionaryAsync(p => p.Key, cancellationToken);
         // FIN-10a CA 17: a linha rastreada (com o xmin de agora) ainda tem o modo lido antes; se outra troca entrou no meio, 409.
-        if (modeChanged && existing.TryGetValue(OwnerCanApproveOwn, out var tracked) && PaymentOrderRules.ModeOf(tracked.Value) != before.SelfApprovalMode)
+        if ((modeChanged && existing.TryGetValue(OwnerCanApproveOwn, out var tracked) && PaymentOrderRules.ModeOf(tracked.Value) != before.SelfApprovalMode)
+            || (confirmChanged && existing.TryGetValue(ReconciliationSelfConfirm, out var trackedConfirm) && PaymentOrderRules.ModeOf(trackedConfirm.Value) != before.ReconciliationSelfConfirm)
+            || (confirmChanged && existing.TryGetValue(ReconciliationSelfConfirmCap, out var trackedCap) && trackedCap.Value != before.ReconciliationSelfConfirmCap)
+            || (confirmChanged && existing.TryGetValue(ReconciliationSelfConfirmDailyCap, out var trackedDaily) && trackedDaily.Value != before.ReconciliationSelfConfirmDailyCap))
         {
             db.ChangeTracker.Clear();
             return Error.Conflict(ChangedCode, ChangedMessage);
@@ -155,16 +201,29 @@ public sealed class FinanceParametersService(IFinanceDb db, IPermissionChecker p
             }
         }
 
-        if (modeChanged)
+        if (modeChanged || confirmChanged)
         {
-            // FIN-10a CA 16: os outros Proprietários são avisados no mesmo SaveChanges da troca; a auditoria (antes/depois) vem do
-            // interceptor e grava mesmo sem ninguém a avisar.
+            // FIN-10a CA 16 e FIN-10b CA 3: os outros Proprietários são avisados no mesmo SaveChanges da troca; a auditoria (antes/depois)
+            // vem do interceptor e grava mesmo sem ninguém a avisar.
             var me = currentUser.UserId;
             var who = me is { } id ? await users.DisplayNameAsync(id, cancellationToken) ?? "Um usuário" : "O sistema";
-            var title = $"{who} mudou \"{SelfApprovalQuestion}\" de {Label(before.SelfApprovalMode)} para {Label(mode)}.";
+            var titles = new List<string>();
+            if (modeChanged)
+            {
+                titles.Add($"{who} mudou \"{SelfApprovalQuestion}\" de {Label(before.SelfApprovalMode)} para {Label(mode)}.");
+            }
+
+            if (confirmChanged)
+            {
+                titles.Add($"{who} mudou \"{SelfConfirmQuestion}\" de {ConfirmLabel(before.ReconciliationSelfConfirm, before.ReconciliationSelfConfirmCap, before.ReconciliationSelfConfirmDailyCap)} para {ConfirmLabel(confirmMode, confirmCap, confirmDailyCap)}.");
+            }
+
             foreach (var owner in (await users.OwnerIdsAsync(cancellationToken)).Where(o => o != me))
             {
-                notifications.Notify(owner, "finance.parameters", title, "/app/configuracoes/parametros");
+                foreach (var title in titles)
+                {
+                    notifications.Notify(owner, "finance.parameters", title, "/app/configuracoes/parametros");
+                }
             }
         }
 
@@ -189,18 +248,27 @@ public sealed class FinanceParametersService(IFinanceDb db, IPermissionChecker p
         _ => "Nunca",
     };
 
+    /// <summary>Rótulo da autoconfirmação da conciliação no aviso (FIN-10b CA 3): o modo e, ligado, os valores máximos por par e por dia.</summary>
+    public static string ConfirmLabel(SelfApprovalMode mode, decimal cap, decimal dailyCap) => mode switch
+    {
+        SelfApprovalMode.OwnerOnly => $"Só o Proprietário (até {ReceivableService.Money(cap)} por par e {ReceivableService.Money(dailyCap)} por dia)",
+        SelfApprovalMode.AnyApprover => $"Qualquer aprovador (até {ReceivableService.Money(cap)} por par e {ReceivableService.Money(dailyCap)} por dia)",
+        _ => "Nunca",
+    };
+
     /// <summary>
-    /// Trocar o modo (FIN-10a CA 13, 14 e 17), nesta ordem: é do Proprietário; o modo visto ainda é o gravado; tem 2FA ativo; mandou o
-    /// código; o código vale e não foi usado (uso único, sem a janela do "2FA recente").
+    /// Trocar o modo (FIN-10a CA 13, 14 e 17; FIN-10b CA 3), nesta ordem: é do Proprietário; o modo visto ainda é o gravado; tem 2FA ativo;
+    /// mandou o código; o código vale e não foi usado (uso único, sem a janela do "2FA recente"; um código só para as duas regras).
     /// </summary>
-    private async Task<Error?> ModeChangeErrorAsync(FinanceLimitsInput input, SelfApprovalMode stored, CancellationToken ct)
+    private async Task<Error?> ModeChangeErrorAsync(FinanceLimitsInput input, FinanceLimits stored, bool modeChanged, bool confirmChanged, CancellationToken ct)
     {
         if (currentUser.UserId is not { } me || !(await users.OwnerIdsAsync(ct)).Contains(me))
         {
             return Error.Forbidden(Error.Codes.Forbidden, OnlyOwnerMessage);
         }
 
-        if (input.SelfApprovalModeSeen is { } seen && seen != stored)
+        if ((modeChanged && input.SelfApprovalModeSeen is { } seen && seen != stored.SelfApprovalMode)
+            || (confirmChanged && input.ReconciliationSelfConfirmSeen is { } seenConfirm && seenConfirm != stored.ReconciliationSelfConfirm))
         {
             return Error.Conflict(ChangedCode, ChangedMessage);
         }

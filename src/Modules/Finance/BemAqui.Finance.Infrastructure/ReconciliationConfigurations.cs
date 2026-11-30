@@ -16,6 +16,7 @@ internal sealed class BankReconciliationConfiguration : IEntityTypeConfiguration
         b.Property(e => e.Reason).HasMaxLength(200);
         b.Property(e => e.ClosedPeriodReason).HasMaxLength(200);
         b.Property(e => e.UndoReason).HasMaxLength(200);
+        b.Property(e => e.SelfConfirmMode).HasConversion<short>(); // FIN-10b: 0, 1 ou 2, como o parâmetro
         b.Ignore(e => e.IsUndone);
         b.HasIndex(e => new { e.BankAccountId, e.CreatedAt });
     }
