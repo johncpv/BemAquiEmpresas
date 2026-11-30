@@ -18,7 +18,9 @@ public class PersonalDataTests
             // PERF-04: a chave do seed por perfil é técnica, sem dado do titular.
             "SeedKey",
             // INT-04 CA 11: marcas da origem do contato (veio de aplicativo), sem o valor.
-            "EmailSetByApp", "PhoneSetByApp"],
+            "EmailSetByApp", "PhoneSetByApp",
+            // CAD-07: só o id do anexo; o conteúdo do logo é apagado na anonimização (LGPD-01b).
+            "LogoAttachmentId"],
         ["PartyRole"] = ["Id", "PartyId", "Role"],
         ["PartyAddress"] = ["Id", "PartyId", "Kind", "ZipCode", "Street", "Number", "Complement", "District", "City", "IbgeCode", "State", "IsDefault"],
         ["PartyContact"] = ["Id", "PartyId", "Role", "ReceivesBilling"],
