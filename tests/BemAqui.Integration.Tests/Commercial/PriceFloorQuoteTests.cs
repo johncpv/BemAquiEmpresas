@@ -163,7 +163,8 @@ public class PriceFloorQuoteTests(TenancyFixture tenancy) : IClassFixture<Tenanc
             // CA 2 e 4: mínimo 100 ÷ 0,8 = 125 gravado na linha; 110 está abaixo.
             var quote = await AddAsync(seller, id, Version(await GetAsync(seller, id)), item, 110m);
             var line = quote.GetProperty("items")[0];
-            line.GetProperty("minimumPrice").GetDecimal().Should().Be(125m);
+            line.GetProperty("minimumPrice").ValueKind.Should().Be(JsonValueKind.Null, "revisão M2: o vendedor não vê o valor");
+            (await GetAsync(owner, id)).GetProperty("items")[0].GetProperty("minimumPrice").GetDecimal().Should().Be(125m);
             line.GetProperty("belowMinimum").GetBoolean().Should().BeTrue();
             quote.GetProperty("priceFloor").GetProperty("requestedByYou").GetBoolean().Should().BeTrue();
 

@@ -157,8 +157,9 @@ public sealed class PriceFloorSalesOrderTests(BillingSlipFixture fixture) : ICla
             // CA 2 e 4: o mínimo (40 ÷ 0,8 = 50) gravado na linha; 100 − 60 = 40 está abaixo.
             var order = await DraftAsync(seller, s, product, discount: 60m);
             var line = order.GetProperty("lines")[0];
-            line.GetProperty("minimumPrice").GetDecimal().Should().Be(50m);
+            line.GetProperty("minimumPrice").ValueKind.Should().Be(JsonValueKind.Null, "revisão M2: o vendedor não vê o valor");
             line.GetProperty("belowMinimum").GetBoolean().Should().BeTrue();
+            (await Ok(await s.Owner.GetAsync($"{Orders}/{Id(order)}"))).GetProperty("lines")[0].GetProperty("minimumPrice").GetDecimal().Should().Be(50m);
             order.GetProperty("problems").EnumerateArray().Select(p => p.GetString()).Should().Contain("BelowMinimum");
             order.GetProperty("priceFloor").GetProperty("requestedByYou").GetBoolean().Should().BeTrue("o vendedor gravou o preço abaixo do mínimo (CA 8)");
 
