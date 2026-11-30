@@ -119,6 +119,12 @@ public sealed partial class QuoteService
             return Invalid("validUntil", "A validade venceu. Ajuste a data antes de enviar.");
         }
 
+        // PRC-04 CA 5: abaixo do mínimo, só com a aprovação.
+        if (await PriceFloorGateAsync(quote, cancellationToken) is { } floorError)
+        {
+            return floorError;
+        }
+
         quote.Status = QuoteStatus.Sent;
         quote.SentAt = clock.GetUtcNow();
         await db.SaveChangesAsync(cancellationToken);

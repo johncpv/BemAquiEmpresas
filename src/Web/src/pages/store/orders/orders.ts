@@ -44,6 +44,7 @@ export const PROBLEMS: Record<string, { label: string; tone: StatusTone; text: s
   DiscountNeedsApproval: { label: 'Desconto para aprovar', tone: 'warn', text: 'O desconto passou do limite. Só quem aprova em Vendas pode confirmar este pedido.' },
   ReservationShort: { label: 'Reserva com falta', tone: 'crit', text: 'Parte do estoque reservado não está mais no local. Reponha o item ou ajuste a quantidade.' },
   PaymentInReview: { label: 'Pagamento em conferência', tone: 'warn', text: 'O banco recebeu um valor diferente. O Financeiro confere o pagamento antes de o pedido ficar pago.' },
+  BelowMinimum: { label: 'Preço abaixo do mínimo', tone: 'warn', text: 'Há item abaixo do preço mínimo. Peça a aprovação ou, se você aprova em Vendas e não pediu este preço, aprove abaixo.' },
   PaidAfterCancel: { label: 'Pago depois de cancelado', tone: 'crit', text: 'O cliente pagou o boleto depois do cancelamento. Reabra o pedido ou registre a devolução do valor.' },
 }
 
@@ -68,6 +69,8 @@ export const TIMELINE_ACTION: Record<string, string> = {
   paid_after_cancel: 'Pago depois de cancelado',
   reopen: 'Pedido reaberto: virou venda',
   refund: 'Devolução do valor registrada',
+  price_floor_request: 'Aprovação do preço abaixo do mínimo pedida',
+  price_floor_approve: 'Preço abaixo do mínimo aprovado',
 }
 
 export function timelineLabel(action: string): string {

@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { CalendarClock } from 'lucide-react'
 import { useState } from 'react'
-import { deleteQuote, getDownloadQuotePdfUrl, getGetQuoteCostsQueryKey, getGetQuoteQueryKey, markQuoteSent, useGetQuote, useGetQuoteContract, useGetQuoteCosts } from '@/api/generated/bemaqui'
+import { approveQuotePriceFloor, deleteQuote, getDownloadQuotePdfUrl, requestQuotePriceFloorApproval, getGetQuoteCostsQueryKey, getGetQuoteQueryKey, markQuoteSent, useGetQuote, useGetQuoteContract, useGetQuoteCosts } from '@/api/generated/bemaqui'
 import type { ApprovalResult } from '@/api/generated/model'
 import { RecordHistory } from '@/components/history/RecordHistory'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -16,6 +16,7 @@ import { OriginChip } from './OriginChip'
 import { useNavigation } from '@/navigation/navigation-context'
 import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
+import { PriceFloorBanner } from '@/components/ui/price-floor'
 import { ApproveDialog } from './ApproveDialog'
 import { ConditionsTab } from './ConditionsTab'
 import { DocumentsTab } from './DocumentsTab'
@@ -137,6 +138,12 @@ export function QuotePage() {
       {quote.status === 'Rejected' ? <p role="note" className="mb-4 rounded-md border border-border bg-muted px-3 py-2 text-sm">Orçamento perdido{quote.lostDetail ? `: ${quote.lostDetail}` : ''}. Só para consulta; dá para copiar para um novo.</p> : null}
       {!quote.isCurrent ? <p role="note" className="mb-4 rounded-md border border-border bg-muted px-3 py-2 text-sm">Há uma revisão mais recente deste orçamento. Esta fica só para consulta; veja a aba Revisões.</p> : null}
       {quote.status === 'Sent' && quote.isCurrent ? <p role="note" className="mb-4 rounded-md border border-border bg-muted px-3 py-2 text-sm">Orçamento enviado: só para consulta. Para mudar, crie uma nova revisão.</p> : null}
+      {/* PRC-04: abaixo do mínimo, enviar e aprovar pedem a aprovação de outra pessoa; o vendedor pede e segue editando. */}
+      {quote.isCurrent && (quote.status === 'Draft' || quote.status === 'Sent') ? (
+        <PriceFloorBanner floor={quote.priceFloor} canEdit={editable} canApprove={canApprove && quote.status === 'Draft'}
+          onRequest={async () => { await requestQuotePriceFloorApproval(id, { version: quote.version }); await refresh() }}
+          onApprove={async () => { await approveQuotePriceFloor(id, { version: quote.version }); await refresh() }} />
+      ) : null}
       <UrlTabs label="Seções do orçamento" fallback="dados" tabs={[
         { id: 'dados', label: 'Dados', content: <QuoteHeaderTab key={quote.version} quote={quote} editable={editable} refresh={refresh} proposedDays={proposal} onSaved={proposalSaved} /> },
         { id: 'itens', label: 'Itens', content: <ItemsTab quote={quote} costs={costs.data} editable={editable} refresh={refresh} /> },

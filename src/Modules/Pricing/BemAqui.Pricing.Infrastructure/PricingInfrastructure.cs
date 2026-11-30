@@ -24,7 +24,9 @@ public static class PricingInfrastructure
         services.TryAddScoped<PricingLookups>();
         services.TryAddScoped<PricingPolicyContract>();
         services.TryAddScoped<IPricingPolicy>(sp => sp.GetRequiredService<PricingPolicyContract>());
-        services.TryAddScoped<IItemPricing, ItemPricingContract>();
+        services.TryAddScoped<ItemPricingContract>();
+        services.TryAddScoped<IItemPricing>(sp => sp.GetRequiredService<ItemPricingContract>());
+        services.TryAddScoped<IMinimumPrices>(sp => sp.GetRequiredService<ItemPricingContract>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IModuleSetupState, PricingPolicyContract>());
         services.AddAuditableEntity<PricingPolicy>("pricing");
         services.AddAuditableEntity<PricingCategoryRule>("pricing");

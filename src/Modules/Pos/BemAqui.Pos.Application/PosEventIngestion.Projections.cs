@@ -166,6 +166,15 @@ public sealed partial class PosEventIngestion
             }
         }
 
+        // PRC-04 CA 11: abaixo do mínimo sem supervisor: a venda entra (aconteceu) e a pendência fica para o gerente.
+        var minimums = items.Values.Where(i => i.MinimumCents is not null).ToDictionary(i => i.ProductId, i => i.MinimumCents!.Value);
+        foreach (var below in PosSaleReplay.BelowMinimumUnapproved(replay, minimums))
+        {
+            projection.Divergences.Add(new Finding(SyncDivergenceKind.BelowMinimum,
+                $"{Cut(below.Name, 80)}: vendido abaixo do mínimo de {PosSaleReplay.Money(minimums[below.ProductId])} sem aprovação do supervisor.",
+                new { productId = below.ProductId, minimumCents = minimums[below.ProductId], unitCents = below.UnitCents, discountCents = below.DiscountCents }));
+        }
+
         // CA 10: com o relógio fora da tolerância, o financeiro do MVP usa a hora do servidor (o instante do aparelho corrigido pelo desvio medido).
         var completedAt = context.ClockOff ? completedAtDevice - context.ClockSkew : completedAtDevice;
         var now = clock.GetUtcNow();

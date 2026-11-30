@@ -1,12 +1,13 @@
 import { Link, useParams } from '@tanstack/react-router'
 import { ArrowLeft, Copy, Share2 } from 'lucide-react'
 import { useState } from 'react'
-import { getGetSalesOrderQueryKey, useGetSalesOrder } from '@/api/generated/bemaqui'
+import { approveSalesOrderPriceFloor, getGetSalesOrderQueryKey, requestSalesOrderPriceFloorApproval, useGetSalesOrder } from '@/api/generated/bemaqui'
 import type { SalesOrderDetail } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
 import { useQueryClient } from '@tanstack/react-query'
 import { RecordHistory } from '@/components/history/RecordHistory'
 import { Money } from '@/components/ui/money'
+import { BelowMinimumChip, MinimumPrice, PriceFloorBanner } from '@/components/ui/price-floor'
 import { StageIndicator } from '@/components/ui/stage-indicator'
 import { ErrorState, Skeleton } from '@/components/ui/states'
 import { StatusChip } from '@/components/ui/status-chip'
@@ -43,7 +44,7 @@ function Items({ order }: { order: SalesOrderDetail }) {
               <td className="p-2">{l.description}{l.priceListName ? <span className="block text-xs text-muted-foreground">Tabela {l.priceListName}</span> : null}</td>
               <td className="p-2 text-right tabular-nums">{qty(Number(l.quantity))} {l.unitCode}</td>
               <td className={Number(l.reserved) < Number(l.quantity) && (order.status === 'Open' || order.status === 'AwaitingPayment') ? 'p-2 text-right font-semibold text-crit-ink tabular-nums' : 'p-2 text-right tabular-nums'}>{qty(Number(l.reserved))}</td>
-              <td className="p-2 text-right"><Money value={Number(l.unitPrice)} /></td>
+              <td className="p-2 text-right"><Money value={Number(l.unitPrice)} />{l.minimumPrice != null ? <span className="block"><MinimumPrice value={Number(l.minimumPrice)} /></span> : null}{l.belowMinimum ? <span className="block"><BelowMinimumChip minimum={l.minimumPrice == null ? null : Number(l.minimumPrice)} /></span> : null}</td>
               <td className="p-2 text-right">{Number(l.discount) ? <Money value={Number(l.discount)} /> : '—'}</td>
               <td className="p-2 text-right"><Money value={Number(l.total)} /></td>
             </tr>
@@ -175,7 +176,7 @@ export function OrderPage() {
         {o.saleId ? <div><SaleLink saleId={o.saleId} /></div> : null}
         {o.cancelReason ? <div className="sm:col-span-4"><StatusChip tone="neutral">Cancelado</StatusChip> {o.cancelReason}</div> : null}
       </section>
-      {o.problems.map((p) => (
+      {o.problems.filter((p) => p !== 'BelowMinimum').map((p) => (
         <div key={p} role="status" className={p === 'PaidAfterCancel' || p === 'ReservationShort' ? 'mb-3 rounded-md border border-crit-soft bg-crit-soft px-3 py-2 text-sm text-crit-ink' : 'mb-3 rounded-md border border-warn-soft bg-warn-soft px-3 py-2 text-sm text-warn-ink'}>
           <b>{PROBLEMS[p]?.label ?? p}.</b> {PROBLEMS[p]?.text}
           {p === 'PaidAfterCancel' ? <Dica nome="Pago depois de cancelado" texto={ORDER_DICAS.pagoDepois} /> : null}
@@ -187,6 +188,12 @@ export function OrderPage() {
           ) : null}
         </div>
       ))}
+      {/* PRC-04: abaixo do mínimo, o próximo passo é pedir ou dar a aprovação; o vendedor segue editando. */}
+      {o.status === 'Draft' || o.priceFloor?.approvedBy ? (
+        <PriceFloorBanner floor={o.priceFloor} canEdit={canEdit} canApprove={canApprove}
+          onRequest={async () => done(await requestSalesOrderPriceFloorApproval(o.id, { version: o.version }))}
+          onApprove={async () => done(await approveSalesOrderPriceFloor(o.id, { version: o.version }))} />
+      ) : null}
       <div className="mb-4 flex flex-wrap gap-2">
         {primary ? (
           <button type="button" onClick={() => setDialog(primary.dialog)}

@@ -9,7 +9,7 @@ import { checkCustomerDocument, type DocumentCipher } from './customer-document'
 import { addQuantities, packQuantityText, parseQuantity, subtractQuantities, toMilli } from './quantity'
 import { checkStockMessage, type StockGuard } from '@/pdv/stock/stock-guard'
 import {
-  applySaleEvent, currentSale, discountAboveLimit, discountStacksAboveLimit, emptyBook, lineGross, parkedSales, replaySales, type Sale, type SaleAuthorization, saleSubtotal, saleTotal, type SaleBook,
+  applySaleEvent, currentSale, discountAboveLimit, discountStacksAboveLimit, emptyBook, lineBelowMinimum, lineGross, parkedSales, saleDiscountBelowMinimum, replaySales, type Sale, type SaleAuthorization, saleSubtotal, saleTotal, type SaleBook,
   type SaleCustomer, type SaleEvent, type SaleEventData, type SaleEventType, type SaleLine,
 } from './sale-model'
 
@@ -90,6 +90,9 @@ export interface CompletedSale {
 }
 
 /** Pagamento capturado é fato (revisão de segurança): só sai por estorno ou cancelamento, com quem autorizou (método próprio da PDV-04). */
+/** PRC-04: abaixo do mínimo, só o supervisor (outra pessoa) autoriza. */
+export const FLOOR_MESSAGE = 'Abaixo do preço mínimo. Chame o supervisor.'
+
 export const CAPTURED_LOCKED_MESSAGE = 'Este pagamento já foi recebido. Ele só sai por estorno ou cancelamento, com o supervisor.'
 
 export interface SaleRegisterOptions {
@@ -224,7 +227,7 @@ export class SaleRegister {
 
       const line: SaleLine = {
         lineId: uuidv7(), itemId: item.id, name: item.name, unit: item.unit, fractional: item.fractional, quantity: parsed.value,
-        unitCents: price.priceCents, priceTableVersion: price.tableVersion, code, note: null,
+        unitCents: price.priceCents, priceTableVersion: price.tableVersion, code, note: null, ...(price.minimumCents != null ? { minimumCents: price.minimumCents } : {}),
       }
       events.push(this.event('LineAdded', sale.id, { line }))
       await this.commit(events)
@@ -277,6 +280,26 @@ export class SaleRegister {
     return this.discountAbove(sale, line ?? null, discountCents)
   }
 
+  /**
+   * PRC-04: o desconto deixa um item abaixo do preço mínimo? Aí só o supervisor (outra pessoa, por PIN) autoriza, mesmo com o operador tendo
+   * `pos.discount`; o servidor confere igual.
+   */
+  discountBelowMinimum(lineId: string | null, discountCents: Cents): boolean {
+    const sale = this.current()
+    if (!sale) return false
+    if (lineId) {
+      const line = sale.lines.find((l) => l.lineId === lineId)
+      return !!line && lineBelowMinimum({ ...line, discountCents })
+    }
+    return saleDiscountBelowMinimum(sale.lines, discountCents)
+  }
+
+  /** PRC-04: o preço novo deixa a linha abaixo do mínimo (a troca tira o desconto da linha)? Só o supervisor autoriza. */
+  priceBelowMinimum(lineId: string, unitCents: Cents): boolean {
+    const line = this.current()?.lines.find((l) => l.lineId === lineId)
+    return !!line && lineBelowMinimum({ ...line, listUnitCents: line.listUnitCents ?? line.unitCents, unitCents, discountCents: 0 })
+  }
+
   /** Acima do limite no alvo ou, no total, somado aos descontos dos itens (achado 3 da revisão de segurança; o servidor confere igual). */
   private discountAbove(sale: Sale, line: SaleLine | null, discountCents: Cents): boolean {
     const limit = this.options.settings().discountLimitPercent ?? 0
@@ -304,9 +327,11 @@ export class SaleRegister {
       if (discountCents > 0 && !text) return { ok: false, message: 'Escolha o motivo do desconto.' }
       if (text && looksLikeCardNumber(text)) return { ok: false, message: CARD_NUMBER_MESSAGE }
       const above = this.discountAbove(sale, line ?? null, discountCents)
-      if (above && !auth) return { ok: false, needsAuthorization: true, message: 'Desconto acima do limite da loja. Chame o supervisor.' }
+      const floor = this.discountBelowMinimum(lineId, discountCents)
+      if ((above || floor) && !auth) return { ok: false, needsAuthorization: true, message: floor ? FLOOR_MESSAGE : 'Desconto acima do limite da loja. Chame o supervisor.' }
+      if (floor && !auth?.approvalId) return { ok: false, needsAuthorization: true, message: FLOOR_MESSAGE }
       await this.commit([this.event('DiscountApplied', sale.id, {
-        lineId: line?.lineId ?? null, discountCents, reason: discountCents > 0 ? text : null, operatorId: this.options.operatorId, ...(above && auth ? authData(auth) : {}),
+        lineId: line?.lineId ?? null, discountCents, reason: discountCents > 0 ? text : null, operatorId: this.options.operatorId, ...((above || floor) && auth ? authData(auth) : {}),
       })])
       return { ok: true }
     })
@@ -326,6 +351,7 @@ export class SaleRegister {
       if (!text) return { ok: false, message: 'Escolha o motivo da troca de preço.' }
       if (looksLikeCardNumber(text)) return { ok: false, message: CARD_NUMBER_MESSAGE }
       if (!auth) return { ok: false, needsAuthorization: true, message: 'Trocar o preço pede autorização. Chame o supervisor.' }
+      if (!auth.approvalId && this.priceBelowMinimum(lineId, unitCents)) return { ok: false, needsAuthorization: true, message: FLOOR_MESSAGE }
       await this.commit([this.event('PriceOverridden', sale.id, { lineId, unitCents, reason: text, operatorId: this.options.operatorId, ...authData(auth) })])
       return { ok: true }
     })

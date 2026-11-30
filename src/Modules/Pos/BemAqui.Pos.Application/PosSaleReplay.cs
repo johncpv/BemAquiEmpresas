@@ -11,8 +11,11 @@ namespace BemAqui.Pos.Application;
 /// </remarks>
 public sealed record ReplayLine(
     Guid LineId, Guid ProductId, string Name, decimal Quantity, long UnitCents, long? PriceVersion, string? Note, long? ListUnitCents = null, long DiscountCents = 0,
-    string? DiscountReason = null, string? PriceReason = null, bool DiscountApproved = false)
+    string? DiscountReason = null, string? PriceReason = null, bool DiscountApproved = false, bool FloorApproved = false)
 {
+    /// <summary>PRC-04: a redução desta linha (desconto ou troca de preço) teve aprovação de supervisor por PIN (outra pessoa), a que o mínimo pede.</summary>
+    public bool HasReduction => DiscountCents > 0 || (ListUnitCents is { } list && UnitCents < list);
+
     /// <summary>O preço da tabela com que a linha entrou (conferido com o catálogo do servidor).</summary>
     public long TableCents => ListUnitCents ?? UnitCents;
 }
@@ -64,6 +67,9 @@ public sealed class SaleReplayResult
 
     /// <summary>PDV-04: desconto no total da venda (rateado nas linhas na gravação) e o motivo.</summary>
     public long SaleDiscountCents { get; set; }
+
+    /// <summary>PRC-04: o desconto no total teve aprovação de supervisor por PIN (outra pessoa).</summary>
+    public bool SaleFloorApproved { get; set; }
 
     public string? SaleDiscountReason { get; set; }
 
@@ -142,6 +148,44 @@ public static class PosSaleReplay
         var discount = lines.Where(l => !l.DiscountApproved).Sum(l => l.DiscountCents) + saleDiscountCents;
         var gross = lines.Sum(l => l.DiscountApproved ? NetCents(l) : LineCents(l));
         return AboveLimit(discount, gross, limitPercent);
+    }
+
+    /// <summary>
+    /// PRC-04 CA 11: linhas vendidas abaixo do mínimo (em centavos por unidade, do catálogo do servidor) sem a aprovação de supervisor que o mínimo pede.
+    /// Só conta a redução feita no caixa: a linha com desconto ou troca de preço abaixo do mínimo precisa da aprovação dela; o desconto no total que leva
+    /// uma linha (que estava no mínimo ou acima) para baixo dele precisa da aprovação do desconto no total. Preço da própria tabela abaixo do mínimo não
+    /// conta (é cadastro, PRC-05). Sem mínimo, nada.
+    /// </summary>
+    public static IReadOnlyList<ReplayLine> BelowMinimumUnapproved(SaleReplayResult replay, IReadOnlyDictionary<Guid, long> minimumCents)
+    {
+        ArgumentNullException.ThrowIfNull(replay);
+        ArgumentNullException.ThrowIfNull(minimumCents);
+        var shares = Prorate(replay.Lines.Select(NetCents).ToList(), replay.SaleDiscountCents);
+        var found = new List<ReplayLine>();
+        for (var i = 0; i < replay.Lines.Count; i++)
+        {
+            var line = replay.Lines[i];
+            if (!minimumCents.TryGetValue(line.ProductId, out var min))
+            {
+                continue;
+            }
+
+            var floor = (long)Math.Round(min * line.Quantity, 0, MidpointRounding.AwayFromZero);
+            var own = NetCents(line);
+            if (own < floor)
+            {
+                if (line.HasReduction && !line.FloorApproved)
+                {
+                    found.Add(line);
+                }
+            }
+            else if (shares[i] > 0 && own - shares[i] < floor && !replay.SaleFloorApproved)
+            {
+                found.Add(line);
+            }
+        }
+
+        return found;
     }
 
     /// <summary>
@@ -349,6 +393,7 @@ public static class PosSaleReplay
         {
             result.SaleDiscountCents = 0;
             result.SaleDiscountReason = null;
+            result.SaleFloorApproved = false;
         }
 
         private void ChangeLine(JsonElement data, DateTimeOffset at)
@@ -730,7 +775,10 @@ public static class PosSaleReplay
             // Achado 3: o desconto no total não se empilha com os das linhas (o acumulado da venda também respeita o limite).
             var above = AboveLimit(cents.Value, baseCents, discountLimitPercent);
             var stacked = !above && index < 0 && StackedAboveLimit(result.Lines, cents.Value, discountLimitPercent);
-            if (above || stacked)
+            // PRC-04: abaixo do mínimo o aparelho chama o supervisor mesmo dentro do limite; a aprovação citada é conferida igual.
+            var approvalId = GuidOf(data, "approvalId");
+            var supervised = approvalId is not null && GuidOf(data, "authorizedBy") is { } by && by != operatorId;
+            if (above || stacked || approvalId is not null)
             {
                 NeedsAuthorization(GuidOf(data, "authorizedBy"), at, stacked ? "desconto no total que, somado aos dos itens, passa do limite da loja" : "desconto acima do limite da loja",
                     "pos.discount", operatorId, GuidOf(data, "approvalId"), lineId, baseCents, baseCents - cents.Value);
@@ -739,13 +787,14 @@ public static class PosSaleReplay
             var text = cents > 0 ? reason : null;
             if (index >= 0)
             {
-                result.Lines[index] = result.Lines[index] with { DiscountCents = cents.Value, DiscountReason = text, DiscountApproved = above };
+                result.Lines[index] = result.Lines[index] with { DiscountCents = cents.Value, DiscountReason = text, DiscountApproved = above, FloorApproved = supervised };
                 ClearSaleDiscount();
             }
             else
             {
                 result.SaleDiscountCents = cents.Value;
                 result.SaleDiscountReason = text;
+                result.SaleFloorApproved = supervised;
             }
         }
 
@@ -779,9 +828,11 @@ public static class PosSaleReplay
 
             var line = result.Lines[index];
             NeedsAuthorization(GuidOf(data, "authorizedBy"), at, "troca de preço", "pos.change_price", operatorId, GuidOf(data, "approvalId"), lineId, line.UnitCents, unit.Value);
+            var approved = GuidOf(data, "approvalId") is not null && GuidOf(data, "authorizedBy") is { } by && by != operatorId;
             result.Lines[index] = line with
             {
                 ListUnitCents = line.ListUnitCents ?? line.UnitCents, UnitCents = unit.Value, PriceReason = reason, DiscountCents = 0, DiscountReason = null, DiscountApproved = false,
+                FloorApproved = approved,
             };
             ClearSaleDiscount();
         }

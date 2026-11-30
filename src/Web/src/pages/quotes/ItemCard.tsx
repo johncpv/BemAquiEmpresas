@@ -6,6 +6,7 @@ import { inputClass } from '@/components/form/form-utils'
 import { MoneyInput, QuantityInput } from '@/components/form/inputs'
 import { Money } from '@/components/ui/money'
 import { Tag } from '@/components/ui/tag'
+import { BelowMinimumChip, MinimumPrice } from '@/components/ui/price-floor'
 import { Dica } from '@/help/Dica'
 import { CostEditor } from './CostEditor'
 import { SubscriptionTermsBlock } from './SubscriptionTermsBlock'
@@ -51,6 +52,9 @@ export function ItemCard({ quote, item, costs, editable, refresh }: Props) {
       </div>
       <div className="flex flex-wrap items-center gap-2 text-xs">
         {item.itemId && item.itemName ? <span className="text-muted-foreground">Item cadastrado: {item.itemName}</span> : null}
+        {/* PRC-04 CA 4: o mínimo do item e o chip quando o preço fica abaixo. */}
+        {item.belowMinimum ? <BelowMinimumChip minimum={item.minimumPrice ?? null} /> : null}
+        {item.minimumPrice != null ? <MinimumPrice value={item.minimumPrice} /> : null}
         {source ? <span className="inline-flex items-center"><Tag>{source}</Tag><Dica nome={source} texto={item.priceSource === 'PriceList' ? QUOTE_DICAS.tabela : source === 'Sugerido' ? QUOTE_DICAS.sugerido : QUOTE_DICAS.digitado} /></span> : null}
         {item.priceOverridden && item.priceSource === 'PriceList' && cost?.suggestedPrice != null ? <span className="text-muted-foreground">Sugerido <Money value={cost.suggestedPrice} /></span> : null}
         {item.priceOverridden && editable && (item.priceSource !== 'PriceList' || cost) ? <button type="button" onClick={() => void run(() => updateQuoteItem(quote.id, item.id, body(null, true)))} className="font-semibold text-primary hover:underline">{item.priceSource === 'PriceList' ? 'Usar sugerido' : 'Voltar ao sugerido'}</button> : null}

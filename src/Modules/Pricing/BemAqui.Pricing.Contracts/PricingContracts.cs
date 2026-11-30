@@ -61,6 +61,16 @@ public sealed record ItemPricingSnapshot(
 public sealed record ItemPriceResult(
     Guid ItemId, int? SheetRevision, decimal? ReferenceCost, decimal? SuggestedPrice, decimal? MinimumPrice, decimal? SuggestedMarginPct, decimal VariablePct);
 
+/// <summary>
+/// Preço mínimo por item (PRC-04, dono: Pricing): o orçamento, o pedido, o PDV e o marketplace (MKT-00) leem por aqui e comparam com
+/// <see cref="PriceFloor"/>. Só os itens que têm mínimo (margem mínima efetiva da política/categoria/ficha ou mínimo fixo da ficha, com custo de
+/// referência); vazio sem política ou sem nenhum mínimo configurado. Nunca devolve custo.
+/// </summary>
+public interface IMinimumPrices
+{
+    Task<IReadOnlyDictionary<Guid, decimal>> ForItemsAsync(IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken = default);
+}
+
 /// <summary>Custo unitário vivo de um item usado como material (PRC-03 CA 7): a ficha dele, senão a base de custo efetiva; nulo = sem custo.</summary>
 public sealed record LiveUnitCost(Guid ItemId, decimal? UnitCost, string Source);
 

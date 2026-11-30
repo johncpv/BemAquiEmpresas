@@ -10,8 +10,41 @@ namespace BemAqui.Pricing.Application;
 /// <see cref="IItemPricing"/> para o orçamento (PRC-03): a ficha gravada (ou "o próprio item" sem ficha) avaliada pelo <see cref="CostSheetEvaluator"/>,
 /// a mesma conta da aba "Custo e preço". Sem política, nada (a Fábrica segue como antes). Só leitura.
 /// </summary>
-public sealed class ItemPricingContract(IPricingDb db, IItems items, CostSheetEvaluator evaluator) : IItemPricing
+public sealed class ItemPricingContract(IPricingDb db, IItems items, CostSheetEvaluator evaluator) : IItemPricing, IMinimumPrices
 {
+    /// <summary>
+    /// PRC-04: mínimo por item, a mesma conta da aba "Custo e preço". Atalho: sem política, ou sem margem mínima na política, em nenhuma exceção de
+    /// categoria e em nenhuma ficha (nem mínimo fixo), devolve vazio sem avaliar nada (tenant sem mínimo, como a Konebras, não paga a conta).
+    /// </summary>
+    public async Task<IReadOnlyDictionary<Guid, decimal>> ForItemsAsync(IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(itemIds);
+        var result = new Dictionary<Guid, decimal>();
+        var ids = itemIds.Where(i => i != Guid.Empty).Distinct().ToList();
+        if (ids.Count == 0 || !await AnyMinimumAsync(cancellationToken))
+        {
+            return result;
+        }
+
+        foreach (var id in ids)
+        {
+            if (await EvaluateAsync(id, cancellationToken) is { Result.MinimumPrice: { } min })
+            {
+                result[id] = min;
+            }
+        }
+
+        return result;
+    }
+
+    private async Task<bool> AnyMinimumAsync(CancellationToken ct)
+    {
+        var policy = await db.PricingPolicies.AsNoTracking().FirstOrDefaultAsync(ct);
+        return policy is not null && (policy.MinMarginPct is not null
+            || await db.PricingCategoryRules.AsNoTracking().AnyAsync(r => r.MinMarginPct != null, ct)
+            || await db.CostSheets.AsNoTracking().AnyAsync(s => s.MinMarginPct != null || s.MinPrice != null, ct));
+    }
+
     public async Task<ItemPricingSnapshot?> ForItemAsync(Guid itemId, CancellationToken cancellationToken = default)
     {
         if (await EvaluateAsync(itemId, cancellationToken) is not { } e)
