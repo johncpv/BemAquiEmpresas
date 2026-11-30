@@ -4157,6 +4157,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("approved_by");
 
+                    b.Property<bool>("BelowMinimum")
+                        .HasColumnType("boolean")
+                        .HasColumnName("below_minimum");
+
                     b.Property<Guid?>("ContactId")
                         .HasColumnType("uuid")
                         .HasColumnName("contact_id");
@@ -4269,6 +4273,26 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.Property<Guid?>("PartyLogoId")
                         .HasColumnType("uuid")
                         .HasColumnName("party_logo_id");
+
+                    b.Property<DateTimeOffset?>("PriceFloorApprovedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("price_floor_approved_at");
+
+                    b.Property<Guid?>("PriceFloorApprovedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("price_floor_approved_by");
+
+                    b.Property<DateTimeOffset?>("PriceFloorRequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("price_floor_requested_at");
+
+                    b.Property<Guid?>("PriceFloorRequestedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("price_floor_requested_by");
+
+                    b.Property<bool>("PriceFloorSelfApproved")
+                        .HasColumnType("boolean")
+                        .HasColumnName("price_floor_self_approved");
 
                     b.Property<string>("PricingMode")
                         .IsRequired()
@@ -4470,6 +4494,11 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasMaxLength(12)
                         .HasColumnType("character varying(12)")
                         .HasColumnName("kind");
+
+                    b.Property<decimal?>("MinimumPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("minimum_price");
 
                     b.Property<decimal?>("Pct")
                         .HasPrecision(7, 4)
@@ -23943,6 +23972,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<bool>("BelowMinimum")
+                        .HasColumnType("boolean")
+                        .HasColumnName("below_minimum");
+
                     b.Property<string>("CancelReason")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
@@ -24029,6 +24062,26 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")
                         .HasColumnName("payment_kind");
+
+                    b.Property<DateTimeOffset?>("PriceFloorApprovedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("price_floor_approved_at");
+
+                    b.Property<Guid?>("PriceFloorApprovedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("price_floor_approved_by");
+
+                    b.Property<DateTimeOffset?>("PriceFloorRequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("price_floor_requested_at");
+
+                    b.Property<Guid?>("PriceFloorRequestedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("price_floor_requested_by");
+
+                    b.Property<bool>("PriceFloorSelfApproved")
+                        .HasColumnType("boolean")
+                        .HasColumnName("price_floor_self_approved");
 
                     b.Property<Guid?>("ReceivableId")
                         .HasColumnType("uuid")
@@ -24147,6 +24200,11 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.Property<int>("LineNumber")
                         .HasColumnType("integer")
                         .HasColumnName("line_number");
+
+                    b.Property<decimal?>("MinimumPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("minimum_price");
 
                     b.Property<Guid>("OrderId")
                         .HasColumnType("uuid")
