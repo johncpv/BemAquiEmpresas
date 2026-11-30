@@ -292,7 +292,7 @@ public sealed class PriceFloorSalesOrderTests(BillingSlipFixture fixture) : ICla
         {
             var product = await ProductAsync(s.Location);
             var (sellerId, seller) = await fixture.ActorAsync(owner: false, "sales.view", "sales.create", "sales.edit");
-            var (_, approver) = await fixture.ActorAsync(owner: false, "sales.view", "sales.edit", "sales.approve");
+            var (_, approver) = await fixture.ActorAsync(owner: false, "sales.view", "sales.create", "sales.edit", "sales.approve");
 
             // 11 unidades (há 10): a confirmação aprova o preço mas falha na reserva; nada é gravado e o vendedor não recebe "aprovado".
             var order = await Ok(await seller.SendAsync(Post(Orders, new { customerId = s.Customer, stockLocationId = s.Location, lines = new[] { new { productId = product, quantity = 11m, discount = 600m } } })),

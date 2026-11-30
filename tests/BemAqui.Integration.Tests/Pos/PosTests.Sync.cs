@@ -91,7 +91,7 @@ public partial class PosTests
     /// <summary>Venda concluída: <paramref name="quantity"/> do produto, paga em dinheiro com troco; <paramref name="extra"/> entra antes do pagamento.</summary>
     private static (Guid SaleId, object Payload) SaleOf(Till till, Guid session, DateTimeOffset at, int quantity = 2, long? unitCents = null, long? priceVersion = null,
         Guid? operatorId = null, Guid? documentId = null, Func<Guid, Guid, List<object>>? extra = null, string? nsu = null, Guid? fixedSaleId = null,
-        Guid? fixedLineId = null)
+        Guid? fixedLineId = null, long discountCents = 0)
     {
         var saleId = fixedSaleId ?? Guid.CreateVersion7();
         var op = operatorId ?? till.OperatorId;
@@ -102,7 +102,7 @@ public partial class PosTests
             Ev(saleId, "SaleStarted", at, new { operatorId = op }),
             Ev(saleId, "LineAdded", at, new { line = new { lineId, itemId = till.ProductId, name = "Arroz", unit = "UN", fractional = false, quantity = quantity.ToString(System.Globalization.CultureInfo.InvariantCulture), unitCents = unit, priceTableVersion = priceVersion ?? till.PriceVersion, code = (string?)null, note = (string?)null } }),
         };
-        long total = unit * quantity;
+        long total = (unit * quantity) - discountCents;
         if (extra is not null)
         {
             var more = extra(saleId, lineId);
@@ -456,7 +456,7 @@ public partial class PosTests
             var session = Guid.CreateVersion7();
             var open = Seal(till, PosEventIngestion.CashKind, OpenCash(till, session, now.AddMinutes(-1)), now.AddMinutes(-1));
             // O operador dá R$ 2,00 de desconto por conta própria (dentro do limite da loja): sem supervisor, abaixo do mínimo vivo.
-            var (_, sale) = SaleOf(till, session, now, extra: (s, line) =>
+            var (_, sale) = SaleOf(till, session, now, discountCents: 200, extra: (s, line) =>
             [
                 Ev(s, "DiscountApplied", now, new { lineId = line, discountCents = 200L, reason = "Cliente fiel", operatorId = till.OperatorId, authorizedBy = till.OperatorId }),
             ]);
