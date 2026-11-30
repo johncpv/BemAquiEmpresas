@@ -43,7 +43,7 @@ public sealed partial class BomService(
         return new BomOrderView(await HeaderAsync(order, cancellationToken),
             current.FirstOrDefault(b => b.Status == BomStatus.Released) is { } released ? details[released.Id] : null,
             current.FirstOrDefault(b => b.Status == BomStatus.Draft) is { } draft ? details[draft.Id] : null,
-            revisions);
+            revisions, await StandardReferenceAsync(order.ProductId, cancellationToken));
     }
 
     public async Task<Result<BomDetail>> GetAsync(Guid id, CancellationToken cancellationToken = default)
@@ -231,6 +231,11 @@ public sealed partial class BomService(
         var sourceIds = boms.Where(b => b.CopiedFromBomId != null).Select(b => b.CopiedFromBomId!.Value).Distinct().ToList();
         var sources = await db.Boms.AsNoTracking().Where(b => sourceIds.Contains(b.Id)).ToDictionaryAsync(b => b.Id, ct);
         var sourceOrders = (await orders.FindManyAsync(sources.Values.Select(s => s.ProductionOrderId).Distinct().ToList(), ct)).ToDictionary(o => o.Id);
+        // ENG-03 CA 5: "Copiada da estrutura padrão, rev. N".
+        var standardIds = boms.Where(b => b.CopiedFromStandardBomId != null).Select(b => b.CopiedFromStandardBomId!.Value).Distinct().ToList();
+        var standards = standardIds.Count == 0
+            ? new Dictionary<Guid, int>()
+            : await db.StandardBoms.AsNoTracking().Where(s => standardIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.Revision, ct);
         return boms.Select(b =>
         {
             var views = lines[b.Id].OrderBy(l => l.Sequence).Select(l =>
@@ -249,7 +254,8 @@ public sealed partial class BomService(
             return new BomDetail(b.Id, b.ProductionOrderId, b.Revision, b.Status, b.ReleasedAt, b.ReleasedBy, b.ReleasedBy is { } by ? names.GetValueOrDefault(by) : null,
                 b.CopiedFromBomId, source is null ? null : sourceOrders.GetValueOrDefault(source.ProductionOrderId)?.Number, source?.Revision, views,
                 views.Count(v => v.Shortage > 0), stock.Connected, seeCost && views.All(v => v.EstimatedCost is not null) ? views.Sum(v => v.EstimatedCost!.Value) : null,
-                b.Version, b.CreatedAt);
+                b.Version, b.CreatedAt, b.CopiedFromStandardBomId,
+                b.CopiedFromStandardBomId is { } standard && standards.TryGetValue(standard, out var revision) ? revision : (int?)null);
         }).ToList();
     }
 

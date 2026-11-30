@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CostSheetLineView, CostSheetView } from '@/api/generated/model'
-import { emptyLine, overridesOf, rowsOf, sectionOffsets, sheetInputOf, sourceLabel } from './cost-sheet'
+import { emptyLine, overridesOf, rowsOf, sectionOffsets, sheetInputOf, sourceLabel, standardLinesOf } from './cost-sheet'
 
 const line = (patch: Partial<CostSheetLineView>): CostSheetLineView => ({
   costType: 'Material', description: null, itemId: null, itemCode: null, itemName: null, unitCode: null, self: false, workCenterId: null, workCenterName: null,
@@ -33,6 +33,19 @@ describe('ficha de custo (PRC-02)', () => {
     expect(input.lines[2]).toMatchObject({ quantity: 1, unitCost: 4, itemId: null })
     expect(input).toMatchObject({ taxPct: 2, pct: null, costBasis: null, minPrice: 150, version: 7 })
     expect(sectionOffsets(rows)).toMatchObject({ Material: 0, Labor: 1, Installation: 2, Freight: 2, Tax: 3, Other: 3 })
+  })
+
+  it('linhas da estrutura padrão (ENG-03) ficam fora do editor e o envio leva só a escolha', () => {
+    const v = view([
+      line({ costType: 'Freight', unitCost: 4, source: 'Value' }),
+      line({ costType: 'Material', itemId: 'c1', itemCode: 'MP', itemName: 'Chapa', quantity: 2.1, unitCost: 50, total: 105, source: 'AverageCost', standardBomRevision: 3 }),
+    ], { useStandardBom: true, standardBom: { id: 'sb', revision: 3, releasedAt: '2026-11-29T00:00:00Z', lineCount: 1 } })
+    const rows = rowsOf(v)
+    expect(rows.Material).toHaveLength(0)
+    expect(standardLinesOf(v)).toHaveLength(1)
+    const input = sheetInputOf(rows, overridesOf(v), v.version)
+    expect(input.lines.map((l) => l.costType)).toEqual(['Freight'])
+    expect(input.useStandardBom).toBe(true)
   })
 
   it('linha nova nasce com quantidade 1 e custo vivo', () => {

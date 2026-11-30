@@ -29,6 +29,12 @@ public sealed class CostSheet : Entity, IAuditable, IConcurrencyVersioned
     /// <summary>Preço mínimo fixo do item (R$); vence a margem mínima (proposta §4.4).</summary>
     public decimal? MinPrice { get; set; }
 
+    /// <summary>
+    /// ENG-03: o material da ficha inclui os componentes da estrutura padrão liberada vigente do item (lidos pelo <c>IStandardBoms</c>, nunca
+    /// copiados para as linhas). As linhas gravadas continuam como "Manual". Falso nas fichas de antes.
+    /// </summary>
+    public bool UseStandardBom { get; set; }
+
     public int Revision { get; set; }
 
     public DateTimeOffset CreatedAt { get; init; }
@@ -103,8 +109,9 @@ public enum CostSheetKind
     Finished,
 }
 
-/// <summary>Linha da ficha como as regras a veem (gravada, enviada pela tela ou proposta).</summary>
-public sealed record CostLineData(CostType CostType, string? Description, Guid? ItemId, Guid? WorkCenterId, Guid? PositionId, Guid? PartyId, decimal Quantity, decimal? UnitCost);
+/// <summary>Linha da ficha como as regras a veem (gravada, enviada pela tela ou proposta). <c>StandardRevision</c>: linha lida da estrutura padrão (ENG-03), nunca gravada.</summary>
+public sealed record CostLineData(
+    CostType CostType, string? Description, Guid? ItemId, Guid? WorkCenterId, Guid? PositionId, Guid? PartyId, decimal Quantity, decimal? UnitCost, int? StandardRevision = null);
 
 /// <summary>Resultado da ficha (proposta §4.2 e §4.4): sem custo de referência, nada sai; sem % efetivo, não há sugerido; sem margem mínima nem mínimo fixo, não há mínimo.</summary>
 public sealed record CostSheetResult(decimal? ReferenceCost, decimal? SuggestedPrice, decimal? MinimumPrice, decimal? MarginPct, decimal VariablePct);

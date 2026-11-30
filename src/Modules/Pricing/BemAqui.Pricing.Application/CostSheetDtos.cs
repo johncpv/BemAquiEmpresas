@@ -16,7 +16,7 @@ public sealed record CostSheetLineInput(
 /// <summary>Ficha enviada pela tela (CA 8 e 10): linhas e exceções do item (nulo herda). <c>Version</c> é a versão lida (<c>xmin</c>); nula na 1ª gravação.</summary>
 public sealed record CostSheetInput(
     IReadOnlyList<CostSheetLineInput> Lines, CostBasis? CostBasis = null, decimal? Pct = null, decimal? TaxPct = null, decimal? CommissionPct = null,
-    decimal? ExpensesPct = null, decimal? MinMarginPct = null, decimal? MinPrice = null, uint? Version = null);
+    decimal? ExpensesPct = null, decimal? MinMarginPct = null, decimal? MinPrice = null, uint? Version = null, bool UseStandardBom = false);
 
 /// <summary>De onde veio o custo unitário da linha (CA 5 e 6).</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<CostSource>))]
@@ -54,7 +54,7 @@ public enum CostSource
 public sealed record CostSheetLineView(
     CostType CostType, string? Description, Guid? ItemId, string? ItemCode, string? ItemName, string? UnitCode, bool Self, Guid? WorkCenterId, string? WorkCenterName,
     Guid? PositionId, string? PositionName, Guid? PartyId, string? PartyName, decimal Quantity, decimal? FixedUnitCost, DateTimeOffset? FixedAt, decimal? UnitCost,
-    decimal? Total, CostSource Source, int? SourceRevision);
+    decimal? Total, CostSource Source, int? SourceRevision, int? StandardBomRevision = null);
 
 /// <summary>Valores herdados pelo item (exceção da categoria por cima da política), com o nome da categoria quando ela tem exceção.</summary>
 public sealed record CostSheetInherited(CostBasis CostBasis, decimal? Pct, decimal TaxPct, decimal CommissionPct, decimal ExpensesPct, decimal? MinMarginPct, string? CategoryRuleName);
@@ -66,7 +66,11 @@ public sealed record CostSheetInherited(CostBasis CostBasis, decimal? Pct, decim
 public sealed record CostSheetView(
     Guid ItemId, string ItemCode, string ItemName, string UnitCode, ItemType ItemType, bool Saved, Guid? Id, int? Revision, DateTimeOffset? UpdatedAt, uint? Version,
     CostBasis? CostBasis, decimal? Pct, decimal? TaxPct, decimal? CommissionPct, decimal? ExpensesPct, decimal? MinMarginPct, decimal? MinPrice,
-    CostSheetInherited Inherited, PricingPolicySnapshot Effective, IReadOnlyList<CostSheetLineView> Lines, int MissingCostLines, CostSheetResult Result);
+    CostSheetInherited Inherited, PricingPolicySnapshot Effective, IReadOnlyList<CostSheetLineView> Lines, int MissingCostLines, CostSheetResult Result,
+    bool UseStandardBom = false, CostSheetStandardBom? StandardBom = null);
+
+/// <summary>Estrutura padrão liberada vigente do item (ENG-03 CA 7), oferecida em "Usar a estrutura padrão (rev. N)"; nula sem estrutura liberada.</summary>
+public sealed record CostSheetStandardBom(Guid Id, int Revision, DateTimeOffset ReleasedAt, int LineCount);
 
 /// <summary>Item no seletor do material da ficha (sem custo: o custo vem na prévia).</summary>
 public sealed record PricingItemOption(Guid Id, string Code, string Name, string UnitCode, ItemType Type);

@@ -5086,6 +5086,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("copied_from_bom_id");
 
+                    b.Property<Guid?>("CopiedFromStandardBomId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("copied_from_standard_bom_id");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -5349,6 +5353,129 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasDatabaseName("ix_routing_template_steps_template_id_sequence");
 
                     b.ToTable("routing_template_steps", "engineering");
+                });
+
+            modelBuilder.Entity("BemAqui.Engineering.Domain.StandardBom", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("CopiedFromBomId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("copied_from_bom_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("item_id");
+
+                    b.Property<DateTimeOffset?>("ReleasedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("released_at");
+
+                    b.Property<Guid?>("ReleasedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("released_by");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("integer")
+                        .HasColumnName("revision");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_standard_boms");
+
+                    b.HasIndex("ItemId", "Revision")
+                        .IsUnique()
+                        .HasDatabaseName("ux_standard_boms_item_revision");
+
+                    b.HasIndex(new[] { "ItemId" }, "ux_standard_boms_draft")
+                        .IsUnique()
+                        .HasDatabaseName("ux_standard_boms_draft")
+                        .HasFilter("status = 'Draft'");
+
+                    b.HasIndex(new[] { "ItemId" }, "ux_standard_boms_released")
+                        .IsUnique()
+                        .HasDatabaseName("ux_standard_boms_released")
+                        .HasFilter("status = 'Released'");
+
+                    b.ToTable("standard_boms", "engineering");
+                });
+
+            modelBuilder.Entity("BemAqui.Engineering.Domain.StandardBomLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("item_id");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("notes");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("quantity");
+
+                    b.Property<decimal>("QuantityPerUnit")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("quantity_per_unit");
+
+                    b.Property<decimal>("ScrapPct")
+                        .HasPrecision(7, 4)
+                        .HasColumnType("numeric(7,4)")
+                        .HasColumnName("scrap_pct");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("integer")
+                        .HasColumnName("sequence");
+
+                    b.Property<Guid>("StandardBomId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("standard_bom_id");
+
+                    b.Property<Guid>("UnitId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("unit_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_standard_bom_lines");
+
+                    b.HasIndex("ItemId")
+                        .HasDatabaseName("ix_standard_bom_lines_item_id");
+
+                    b.HasIndex("StandardBomId", "ItemId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_standard_bom_lines_item");
+
+                    b.ToTable("standard_bom_lines", "engineering");
                 });
 
             modelBuilder.Entity("BemAqui.Finance.Domain.Account", b =>
@@ -19410,6 +19537,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("updated_by");
 
+                    b.Property<bool>("UseStandardBom")
+                        .HasColumnType("boolean")
+                        .HasColumnName("use_standard_bom");
+
                     b.Property<uint>("Version")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAddOrUpdate()
@@ -24583,6 +24714,16 @@ namespace BemAqui.Host.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_routing_template_steps_routing_templates_template_id");
+                });
+
+            modelBuilder.Entity("BemAqui.Engineering.Domain.StandardBomLine", b =>
+                {
+                    b.HasOne("BemAqui.Engineering.Domain.StandardBom", null)
+                        .WithMany()
+                        .HasForeignKey("StandardBomId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_standard_bom_lines_standard_boms_standard_bom_id");
                 });
 
             modelBuilder.Entity("BemAqui.Finance.Domain.Account", b =>

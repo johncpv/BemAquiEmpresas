@@ -1,5 +1,6 @@
 using BemAqui.BuildingBlocks.Identity;
 using BemAqui.BuildingBlocks.Persistence;
+using BemAqui.Engineering.Contracts;
 using BemAqui.HR.Contracts;
 using BemAqui.Inventory.Contracts;
 using BemAqui.Parties.Contracts;
@@ -34,14 +35,17 @@ public sealed class CostSheetService(
         var sheet = await db.CostSheets.AsNoTracking().FirstOrDefaultAsync(s => s.ItemId == itemId, cancellationToken);
         if (sheet is null)
         {
-            var proposal = CostSheetRules.Proposal(item.Id, KindOf(item.Type));
-            return await ViewAsync(item, policy, null, proposal, new CostSheetInput([]), new Dictionary<int, DateTimeOffset>(), cancellationToken);
+            // ENG-03: sem ficha salva, a estrutura padrão liberada é só oferecida ("Usar a estrutura padrão (rev. N)"), desmarcada: o orçamento
+            // (IItemPricing) só usa a estrutura pela ficha salva com a opção, e a prévia não mostra um custo que o orçamento não levaria.
+            return await ViewAsync(item, policy, null, CostSheetRules.Proposal(item.Id, KindOf(item.Type)), new CostSheetInput([]), new Dictionary<int, DateTimeOffset>(),
+                await StandardAsync(item, cancellationToken), cancellationToken);
         }
 
         var stored = await db.CostSheetLines.AsNoTracking().Where(l => l.CostSheetId == sheet.Id).OrderBy(l => l.Sequence).ToListAsync(cancellationToken);
         var fixedAt = stored.Select((l, i) => (l, i)).Where(x => x.l.UnitCostFixedAt is not null).ToDictionary(x => x.i, x => x.l.UnitCostFixedAt!.Value);
-        var input = new CostSheetInput([], sheet.CostBasis, sheet.Pct, sheet.TaxPct, sheet.CommissionPct, sheet.ExpensesPct, sheet.MinMarginPct, sheet.MinPrice);
-        return await ViewAsync(item, policy, sheet, stored.Select(CostSheetEvaluator.ToData).ToList(), input, fixedAt, cancellationToken);
+        var input = new CostSheetInput(
+            [], sheet.CostBasis, sheet.Pct, sheet.TaxPct, sheet.CommissionPct, sheet.ExpensesPct, sheet.MinMarginPct, sheet.MinPrice, UseStandardBom: sheet.UseStandardBom);
+        return await ViewAsync(item, policy, sheet, stored.Select(CostSheetEvaluator.ToData).ToList(), input, fixedAt, await StandardAsync(item, cancellationToken), cancellationToken);
     }
 
     /// <summary>Prévia (CA 9): o mesmo cálculo do salvar, sem gravar; linha incompleta fica "Sem custo" em vez de dar erro.</summary>
@@ -62,7 +66,7 @@ public sealed class CostSheetService(
 
         var sheet = await db.CostSheets.AsNoTracking().FirstOrDefaultAsync(s => s.ItemId == itemId, cancellationToken);
         var lines = input.Lines.Select(Data).ToList();
-        var view = await ViewAsync(item, policy, sheet, lines, input, new Dictionary<int, DateTimeOffset>(), cancellationToken);
+        var view = await ViewAsync(item, policy, sheet, lines, input, new Dictionary<int, DateTimeOffset>(), await StandardAsync(item, cancellationToken), cancellationToken);
         if (Overrides(input, Inherited(item.Id).Snapshot, policy) is { } invalid)
         {
             return invalid;
@@ -100,19 +104,34 @@ public sealed class CostSheetService(
             lines.Add(built.Value);
         }
 
-        await evaluator.LoadAsync(item.Id, lines, policy.ToSnapshot(), input.CostBasis, cancellationToken);
+        // ENG-03 CA 7: o material da estrutura padrão entra depois das linhas digitadas (o índice lines[i] da tela não muda) e nunca é gravado.
+        var standard = await StandardAsync(item, cancellationToken);
+        if (input.UseStandardBom && standard is null)
+        {
+            return PricingPolicyService.Field("useStandardBom", "Este item não tem estrutura padrão liberada na Engenharia.");
+        }
+
+        var all = input.UseStandardBom ? lines.Concat(CostSheetEvaluator.StandardLines(standard!)).ToList() : lines;
+        await evaluator.LoadAsync(item.Id, all, policy.ToSnapshot(), input.CostBasis, cancellationToken);
         var inherited = Inherited(item.Id);
         if (Overrides(input, inherited.Snapshot, policy) is { } invalid)
         {
             return invalid;
         }
 
-        var evals = evaluator.EvaluateRoot(lines);
+        var evals = evaluator.EvaluateRoot(all);
         for (var i = 0; i < evals.Count; i++)
         {
             if (evals[i].Problem != CostLineProblem.None)
             {
-                var name = referenced.GetValueOrDefault(lines[i].ItemId ?? Guid.Empty)?.Name ?? "o componente";
+                var name = referenced.GetValueOrDefault(all[i].ItemId ?? Guid.Empty)?.Name ?? "o componente";
+                if (i >= lines.Count)
+                {
+                    return PricingPolicyService.Field("useStandardBom", evals[i].Problem == CostLineProblem.Cycle
+                        ? "Um componente da estrutura padrão leva de volta a este item pela ficha dele. Revise a estrutura na Engenharia."
+                        : $"A ficha passa de {CostSheetRules.MaxDepth} níveis de componentes.");
+                }
+
                 return PricingPolicyService.Field($"lines[{i}].itemId", evals[i].Problem == CostLineProblem.Cycle
                     ? $"Este item já entra na ficha de {name}: a ficha não pode usar o próprio item por outro caminho."
                     : $"A ficha passa de {CostSheetRules.MaxDepth} níveis de componentes.");
@@ -145,6 +164,7 @@ public sealed class CostSheetService(
         sheet.ExpensesPct = input.ExpensesPct;
         sheet.MinMarginPct = input.MinMarginPct;
         sheet.MinPrice = input.MinPrice;
+        sheet.UseStandardBom = input.UseStandardBom;
         sheet.Revision++;
         sheet.UpdatedAt = now;
         sheet.UpdatedBy = currentUser.UserId;
@@ -204,9 +224,11 @@ public sealed class CostSheetService(
     }
 
     private async Task<CostSheetView> ViewAsync(
-        ItemSummary item, PricingPolicy policy, CostSheet? sheet, IReadOnlyList<CostLineData> lines, CostSheetInput own, Dictionary<int, DateTimeOffset> fixedAt,
-        CancellationToken ct)
+        ItemSummary item, PricingPolicy policy, CostSheet? sheet, IReadOnlyList<CostLineData> typed, CostSheetInput own, Dictionary<int, DateTimeOffset> fixedAt,
+        ReleasedStandardBom? standard, CancellationToken ct)
     {
+        // ENG-03 CA 7: com "Usar a estrutura padrão", os componentes da liberada vigente entram depois das linhas digitadas, só leitura.
+        IReadOnlyList<CostLineData> lines = own.UseStandardBom && standard is not null ? typed.Concat(CostSheetEvaluator.StandardLines(standard)).ToList() : typed;
         await evaluator.LoadAsync(item.Id, lines, policy.ToSnapshot(), own.CostBasis, ct);
         var inherited = Inherited(item.Id);
         var evals = evaluator.EvaluateRoot(lines);
@@ -230,7 +252,7 @@ public sealed class CostSheetService(
                 l.CostType, l.Description, l.ItemId, found?.Code, found?.Name, found?.UnitCode, l.ItemId == item.Id, l.WorkCenterId,
                 l.WorkCenterId is { } wc ? centerNames.GetValueOrDefault(wc) : null, l.PositionId, l.PositionId is { } p ? positionNames.GetValueOrDefault(p) : null,
                 l.PartyId, l.PartyId is { } party ? partyNames.GetValueOrDefault(party) : null, l.Quantity, fixedCost, fixedCost is not null && fixedAt.TryGetValue(i, out var at) ? at : null,
-                evals[i].UnitCost, evals[i].Total, evals[i].Source, evals[i].SourceRevision);
+                evals[i].UnitCost, evals[i].Total, evals[i].Source, evals[i].SourceRevision, l.StandardRevision);
         }).ToList();
 
         var inheritedView = new CostSheetInherited(inherited.Snapshot.CostBasis, inherited.Snapshot.DefaultPct, inherited.Snapshot.TaxPct, inherited.Snapshot.CommissionPct,
@@ -238,10 +260,15 @@ public sealed class CostSheetService(
         return new CostSheetView(
             item.Id, item.Code, item.Name, item.UnitCode, item.Type, sheet is not null, sheet?.Id, sheet?.Revision, sheet?.UpdatedAt, sheet?.Version,
             own.CostBasis, own.Pct, own.TaxPct, own.CommissionPct, own.ExpensesPct, own.MinMarginPct, own.MinPrice, inheritedView, effective, views,
-            evals.Count(e => e.Total is null), result);
+            evals.Count(e => e.Total is null), result, own.UseStandardBom,
+            standard is null ? null : new CostSheetStandardBom(standard.StandardBomId, standard.Revision, standard.ReleasedAt, standard.Components.Count));
     }
 
     private (PricingPolicySnapshot Snapshot, string? RuleName) Inherited(Guid itemId) => (evaluator.InheritedOf(itemId), evaluator.RuleNameOf(itemId));
+
+    /// <summary>Estrutura padrão liberada vigente do produto acabado (ENG-03); nula para os outros tipos e sem estrutura liberada.</summary>
+    private async Task<ReleasedStandardBom?> StandardAsync(ItemSummary item, CancellationToken ct) =>
+        item.Type == ItemType.Finished && (await evaluator.StandardOfAsync([item.Id], ct)).TryGetValue(item.Id, out var standard) ? standard : null;
 
     /// <summary>Exceções do item (CA 8): as regras da política valem sobre os valores efetivos; mínimo fixo de R$ 0,00 em diante, 2 casas.</summary>
     private static Error? Overrides(CostSheetInput input, PricingPolicySnapshot inherited, PricingPolicy policy)

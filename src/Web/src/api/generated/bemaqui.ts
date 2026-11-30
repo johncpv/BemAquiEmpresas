@@ -150,6 +150,7 @@ import type {
   BomComparison,
   BomCopyInput,
   BomCopySource,
+  BomCopyStandardInput,
   BomCreateInput,
   BomDetail,
   BomItemOption,
@@ -404,6 +405,7 @@ import type {
   GetInventoryCountHistoryParams,
   GetItemKardexParams,
   GetItemReservationHistoryParams,
+  GetItemStandardBomHistoryParams,
   GetMaintenanceCostReportParams,
   GetMaintenanceOrderDefaultsParams,
   GetManualPostingHistoryParams,
@@ -688,6 +690,9 @@ import type {
   ListShipmentsParams,
   ListStageTemplateItemOptionsParams,
   ListStageTemplatesParams,
+  ListStandardBomItemOptionsParams,
+  ListStandardBomProductOptionsParams,
+  ListStandardBomsParams,
   ListStockAdjustmentsParams,
   ListStockBalancesParams,
   ListStockMovementsParams,
@@ -849,6 +854,7 @@ import type {
   PagedListOfRoutingTemplateSummary,
   PagedListOfShortageRow,
   PagedListOfStageTemplateSummary,
+  PagedListOfStandardBomSummary,
   PagedListOfStockAdjustmentSummary,
   PagedListOfStockShortfallRow,
   PagedListOfSubscriptionInvoiceRow,
@@ -1313,6 +1319,11 @@ import type {
   StageTemplateSeedResult,
   StageTemplateUpdate,
   StageTemplateVersionInput,
+  StandardBomCreateInput,
+  StandardBomDetail,
+  StandardBomItemView,
+  StandardBomProductOption,
+  StandardBomUpdate,
   StatementOfxForm,
   StatementResult,
   StepUpRequest,
@@ -54167,6 +54178,1117 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getDiscardBomMutationOptions(options), queryClient);
+    }
+
+export const getCopyBomFromStandardUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/engineering/boms/${id}/copy-standard`
+}
+
+export const copyBomFromStandard = async (id: string,
+    bomCopyStandardInput: BomCopyStandardInput, options?: Parameters<typeof apiFetch>[1]): Promise<BomDetail> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<BomDetail>(getCopyBomFromStandardUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(bomCopyStandardInput)
+  }
+);}
+
+
+
+
+
+export const getCopyBomFromStandardMutationKey = () => ['copyBomFromStandard'] as const;
+
+export const getCopyBomFromStandardMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof copyBomFromStandard>>, TError,CopyBomFromStandardMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof copyBomFromStandard>>, TError,CopyBomFromStandardMutationVariables, TContext> => {
+
+const mutationKey = getCopyBomFromStandardMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof copyBomFromStandard>>, CopyBomFromStandardMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  copyBomFromStandard(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CopyBomFromStandardMutationResult = NonNullable<Awaited<ReturnType<typeof copyBomFromStandard>>>
+    export type CopyBomFromStandardMutationBody = BomCopyStandardInput
+    export type CopyBomFromStandardMutationError = unknown
+    export type CopyBomFromStandardMutationVariables = {id: string;data: BomCopyStandardInput}
+
+    export const useCopyBomFromStandard = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof copyBomFromStandard>>, TError,CopyBomFromStandardMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof copyBomFromStandard>>,
+        TError,
+        CopyBomFromStandardMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCopyBomFromStandardMutationOptions(options), queryClient);
+    }
+
+export const getListStandardBomsUrl = (params?: ListStandardBomsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/engineering/standard-boms?${stringifiedParams}` : `/api/v1/engineering/standard-boms`
+}
+
+export const listStandardBoms = async (params?: ListStandardBomsParams, options?: Parameters<typeof apiFetch>[1]): Promise<PagedListOfStandardBomSummary> => {
+
+  return apiFetch<PagedListOfStandardBomSummary>(getListStandardBomsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListStandardBomsQueryKey = (params?: ListStandardBomsParams,) => {
+    return [
+    `/api/v1/engineering/standard-boms`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListStandardBomsQueryOptions = <TData = Awaited<ReturnType<typeof listStandardBoms>>, TError = unknown>(params?: ListStandardBomsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listStandardBoms>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListStandardBomsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listStandardBoms>>> = ({ signal }) => listStandardBoms(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listStandardBoms>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListStandardBomsQueryResult = NonNullable<Awaited<ReturnType<typeof listStandardBoms>>>
+export type ListStandardBomsQueryError = unknown
+
+
+export function useListStandardBoms<TData = Awaited<ReturnType<typeof listStandardBoms>>, TError = unknown>(
+ params: undefined |  ListStandardBomsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listStandardBoms>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listStandardBoms>>,
+          TError,
+          Awaited<ReturnType<typeof listStandardBoms>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListStandardBoms<TData = Awaited<ReturnType<typeof listStandardBoms>>, TError = unknown>(
+ params?: ListStandardBomsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listStandardBoms>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listStandardBoms>>,
+          TError,
+          Awaited<ReturnType<typeof listStandardBoms>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListStandardBoms<TData = Awaited<ReturnType<typeof listStandardBoms>>, TError = unknown>(
+ params?: ListStandardBomsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listStandardBoms>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListStandardBoms<TData = Awaited<ReturnType<typeof listStandardBoms>>, TError = unknown>(
+ params?: ListStandardBomsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listStandardBoms>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListStandardBomsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateStandardBomUrl = () => {
+
+
+
+
+  return `/api/v1/engineering/standard-boms`
+}
+
+export const createStandardBom = async (standardBomCreateInput: StandardBomCreateInput, options?: Parameters<typeof apiFetch>[1]): Promise<StandardBomDetail> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<StandardBomDetail>(getCreateStandardBomUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(standardBomCreateInput)
+  }
+);}
+
+
+
+
+
+export const getCreateStandardBomMutationKey = () => ['createStandardBom'] as const;
+
+export const getCreateStandardBomMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createStandardBom>>, TError,CreateStandardBomMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createStandardBom>>, TError,CreateStandardBomMutationVariables, TContext> => {
+
+const mutationKey = getCreateStandardBomMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createStandardBom>>, CreateStandardBomMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createStandardBom(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateStandardBomMutationResult = NonNullable<Awaited<ReturnType<typeof createStandardBom>>>
+    export type CreateStandardBomMutationBody = StandardBomCreateInput
+    export type CreateStandardBomMutationError = unknown
+    export type CreateStandardBomMutationVariables = {data: StandardBomCreateInput}
+
+    export const useCreateStandardBom = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createStandardBom>>, TError,CreateStandardBomMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createStandardBom>>,
+        TError,
+        CreateStandardBomMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateStandardBomMutationOptions(options), queryClient);
+    }
+
+export const getListStandardBomProductOptionsUrl = (params?: ListStandardBomProductOptionsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/engineering/standard-boms/product-options?${stringifiedParams}` : `/api/v1/engineering/standard-boms/product-options`
+}
+
+export const listStandardBomProductOptions = async (params?: ListStandardBomProductOptionsParams, options?: Parameters<typeof apiFetch>[1]): Promise<StandardBomProductOption[]> => {
+
+  return apiFetch<StandardBomProductOption[]>(getListStandardBomProductOptionsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListStandardBomProductOptionsQueryKey = (params?: ListStandardBomProductOptionsParams,) => {
+    return [
+    `/api/v1/engineering/standard-boms/product-options`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListStandardBomProductOptionsQueryOptions = <TData = Awaited<ReturnType<typeof listStandardBomProductOptions>>, TError = unknown>(params?: ListStandardBomProductOptionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listStandardBomProductOptions>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListStandardBomProductOptionsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listStandardBomProductOptions>>> = ({ signal }) => listStandardBomProductOptions(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listStandardBomProductOptions>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListStandardBomProductOptionsQueryResult = NonNullable<Awaited<ReturnType<typeof listStandardBomProductOptions>>>
+export type ListStandardBomProductOptionsQueryError = unknown
+
+
+export function useListStandardBomProductOptions<TData = Awaited<ReturnType<typeof listStandardBomProductOptions>>, TError = unknown>(
+ params: undefined |  ListStandardBomProductOptionsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listStandardBomProductOptions>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listStandardBomProductOptions>>,
+          TError,
+          Awaited<ReturnType<typeof listStandardBomProductOptions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListStandardBomProductOptions<TData = Awaited<ReturnType<typeof listStandardBomProductOptions>>, TError = unknown>(
+ params?: ListStandardBomProductOptionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listStandardBomProductOptions>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listStandardBomProductOptions>>,
+          TError,
+          Awaited<ReturnType<typeof listStandardBomProductOptions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListStandardBomProductOptions<TData = Awaited<ReturnType<typeof listStandardBomProductOptions>>, TError = unknown>(
+ params?: ListStandardBomProductOptionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listStandardBomProductOptions>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListStandardBomProductOptions<TData = Awaited<ReturnType<typeof listStandardBomProductOptions>>, TError = unknown>(
+ params?: ListStandardBomProductOptionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listStandardBomProductOptions>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListStandardBomProductOptionsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetItemStandardBomUrl = (itemId: string,) => {
+
+
+
+
+  return `/api/v1/engineering/standard-boms/items/${itemId}`
+}
+
+export const getItemStandardBom = async (itemId: string, options?: Parameters<typeof apiFetch>[1]): Promise<StandardBomItemView> => {
+
+  return apiFetch<StandardBomItemView>(getGetItemStandardBomUrl(itemId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetItemStandardBomQueryKey = (itemId: string,) => {
+    return [
+    `/api/v1/engineering/standard-boms/items/${itemId}`
+    ] as const;
+    }
+
+
+export const getGetItemStandardBomQueryOptions = <TData = Awaited<ReturnType<typeof getItemStandardBom>>, TError = unknown>(itemId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getItemStandardBom>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetItemStandardBomQueryKey(itemId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getItemStandardBom>>> = ({ signal }) => getItemStandardBom(itemId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: itemId !== null && itemId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getItemStandardBom>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetItemStandardBomQueryResult = NonNullable<Awaited<ReturnType<typeof getItemStandardBom>>>
+export type GetItemStandardBomQueryError = unknown
+
+
+export function useGetItemStandardBom<TData = Awaited<ReturnType<typeof getItemStandardBom>>, TError = unknown>(
+ itemId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getItemStandardBom>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getItemStandardBom>>,
+          TError,
+          Awaited<ReturnType<typeof getItemStandardBom>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetItemStandardBom<TData = Awaited<ReturnType<typeof getItemStandardBom>>, TError = unknown>(
+ itemId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getItemStandardBom>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getItemStandardBom>>,
+          TError,
+          Awaited<ReturnType<typeof getItemStandardBom>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetItemStandardBom<TData = Awaited<ReturnType<typeof getItemStandardBom>>, TError = unknown>(
+ itemId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getItemStandardBom>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetItemStandardBom<TData = Awaited<ReturnType<typeof getItemStandardBom>>, TError = unknown>(
+ itemId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getItemStandardBom>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetItemStandardBomQueryOptions(itemId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListStandardBomItemOptionsUrl = (itemId: string,
+    params?: ListStandardBomItemOptionsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/engineering/standard-boms/items/${itemId}/item-options?${stringifiedParams}` : `/api/v1/engineering/standard-boms/items/${itemId}/item-options`
+}
+
+export const listStandardBomItemOptions = async (itemId: string,
+    params?: ListStandardBomItemOptionsParams, options?: Parameters<typeof apiFetch>[1]): Promise<BomItemOption[]> => {
+
+  return apiFetch<BomItemOption[]>(getListStandardBomItemOptionsUrl(itemId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListStandardBomItemOptionsQueryKey = (itemId: string,
+    params?: ListStandardBomItemOptionsParams,) => {
+    return [
+    `/api/v1/engineering/standard-boms/items/${itemId}/item-options`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListStandardBomItemOptionsQueryOptions = <TData = Awaited<ReturnType<typeof listStandardBomItemOptions>>, TError = unknown>(itemId: string,
+    params?: ListStandardBomItemOptionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listStandardBomItemOptions>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListStandardBomItemOptionsQueryKey(itemId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listStandardBomItemOptions>>> = ({ signal }) => listStandardBomItemOptions(itemId,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: itemId !== null && itemId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listStandardBomItemOptions>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListStandardBomItemOptionsQueryResult = NonNullable<Awaited<ReturnType<typeof listStandardBomItemOptions>>>
+export type ListStandardBomItemOptionsQueryError = unknown
+
+
+export function useListStandardBomItemOptions<TData = Awaited<ReturnType<typeof listStandardBomItemOptions>>, TError = unknown>(
+ itemId: string,
+    params: undefined |  ListStandardBomItemOptionsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listStandardBomItemOptions>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listStandardBomItemOptions>>,
+          TError,
+          Awaited<ReturnType<typeof listStandardBomItemOptions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListStandardBomItemOptions<TData = Awaited<ReturnType<typeof listStandardBomItemOptions>>, TError = unknown>(
+ itemId: string,
+    params?: ListStandardBomItemOptionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listStandardBomItemOptions>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listStandardBomItemOptions>>,
+          TError,
+          Awaited<ReturnType<typeof listStandardBomItemOptions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListStandardBomItemOptions<TData = Awaited<ReturnType<typeof listStandardBomItemOptions>>, TError = unknown>(
+ itemId: string,
+    params?: ListStandardBomItemOptionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listStandardBomItemOptions>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListStandardBomItemOptions<TData = Awaited<ReturnType<typeof listStandardBomItemOptions>>, TError = unknown>(
+ itemId: string,
+    params?: ListStandardBomItemOptionsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listStandardBomItemOptions>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListStandardBomItemOptionsQueryOptions(itemId,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetItemStandardBomHistoryUrl = (itemId: string,
+    params?: GetItemStandardBomHistoryParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/engineering/standard-boms/items/${itemId}/history?${stringifiedParams}` : `/api/v1/engineering/standard-boms/items/${itemId}/history`
+}
+
+export const getItemStandardBomHistory = async (itemId: string,
+    params?: GetItemStandardBomHistoryParams, options?: Parameters<typeof apiFetch>[1]): Promise<PagedListOfRelatedAuditEntryDto> => {
+
+  return apiFetch<PagedListOfRelatedAuditEntryDto>(getGetItemStandardBomHistoryUrl(itemId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetItemStandardBomHistoryQueryKey = (itemId: string,
+    params?: GetItemStandardBomHistoryParams,) => {
+    return [
+    `/api/v1/engineering/standard-boms/items/${itemId}/history`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetItemStandardBomHistoryQueryOptions = <TData = Awaited<ReturnType<typeof getItemStandardBomHistory>>, TError = unknown>(itemId: string,
+    params?: GetItemStandardBomHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getItemStandardBomHistory>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetItemStandardBomHistoryQueryKey(itemId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getItemStandardBomHistory>>> = ({ signal }) => getItemStandardBomHistory(itemId,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: itemId !== null && itemId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getItemStandardBomHistory>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetItemStandardBomHistoryQueryResult = NonNullable<Awaited<ReturnType<typeof getItemStandardBomHistory>>>
+export type GetItemStandardBomHistoryQueryError = unknown
+
+
+export function useGetItemStandardBomHistory<TData = Awaited<ReturnType<typeof getItemStandardBomHistory>>, TError = unknown>(
+ itemId: string,
+    params: undefined |  GetItemStandardBomHistoryParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getItemStandardBomHistory>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getItemStandardBomHistory>>,
+          TError,
+          Awaited<ReturnType<typeof getItemStandardBomHistory>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetItemStandardBomHistory<TData = Awaited<ReturnType<typeof getItemStandardBomHistory>>, TError = unknown>(
+ itemId: string,
+    params?: GetItemStandardBomHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getItemStandardBomHistory>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getItemStandardBomHistory>>,
+          TError,
+          Awaited<ReturnType<typeof getItemStandardBomHistory>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetItemStandardBomHistory<TData = Awaited<ReturnType<typeof getItemStandardBomHistory>>, TError = unknown>(
+ itemId: string,
+    params?: GetItemStandardBomHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getItemStandardBomHistory>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetItemStandardBomHistory<TData = Awaited<ReturnType<typeof getItemStandardBomHistory>>, TError = unknown>(
+ itemId: string,
+    params?: GetItemStandardBomHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getItemStandardBomHistory>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetItemStandardBomHistoryQueryOptions(itemId,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetStandardBomUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/engineering/standard-boms/${id}`
+}
+
+export const getStandardBom = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<StandardBomDetail> => {
+
+  return apiFetch<StandardBomDetail>(getGetStandardBomUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetStandardBomQueryKey = (id: string,) => {
+    return [
+    `/api/v1/engineering/standard-boms/${id}`
+    ] as const;
+    }
+
+
+export const getGetStandardBomQueryOptions = <TData = Awaited<ReturnType<typeof getStandardBom>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getStandardBom>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetStandardBomQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getStandardBom>>> = ({ signal }) => getStandardBom(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getStandardBom>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetStandardBomQueryResult = NonNullable<Awaited<ReturnType<typeof getStandardBom>>>
+export type GetStandardBomQueryError = unknown
+
+
+export function useGetStandardBom<TData = Awaited<ReturnType<typeof getStandardBom>>, TError = unknown>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getStandardBom>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getStandardBom>>,
+          TError,
+          Awaited<ReturnType<typeof getStandardBom>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetStandardBom<TData = Awaited<ReturnType<typeof getStandardBom>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getStandardBom>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getStandardBom>>,
+          TError,
+          Awaited<ReturnType<typeof getStandardBom>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetStandardBom<TData = Awaited<ReturnType<typeof getStandardBom>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getStandardBom>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetStandardBom<TData = Awaited<ReturnType<typeof getStandardBom>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getStandardBom>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetStandardBomQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSaveStandardBomUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/engineering/standard-boms/${id}`
+}
+
+export const saveStandardBom = async (id: string,
+    standardBomUpdate: StandardBomUpdate, options?: Parameters<typeof apiFetch>[1]): Promise<StandardBomDetail> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<StandardBomDetail>(getSaveStandardBomUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(standardBomUpdate)
+  }
+);}
+
+
+
+
+
+export const getSaveStandardBomMutationKey = () => ['saveStandardBom'] as const;
+
+export const getSaveStandardBomMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveStandardBom>>, TError,SaveStandardBomMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof saveStandardBom>>, TError,SaveStandardBomMutationVariables, TContext> => {
+
+const mutationKey = getSaveStandardBomMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof saveStandardBom>>, SaveStandardBomMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  saveStandardBom(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SaveStandardBomMutationResult = NonNullable<Awaited<ReturnType<typeof saveStandardBom>>>
+    export type SaveStandardBomMutationBody = StandardBomUpdate
+    export type SaveStandardBomMutationError = unknown
+    export type SaveStandardBomMutationVariables = {id: string;data: StandardBomUpdate}
+
+    export const useSaveStandardBom = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveStandardBom>>, TError,SaveStandardBomMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof saveStandardBom>>,
+        TError,
+        SaveStandardBomMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSaveStandardBomMutationOptions(options), queryClient);
+    }
+
+export const getReviseStandardBomUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/engineering/standard-boms/${id}/revise`
+}
+
+export const reviseStandardBom = async (id: string,
+    bomVersionInput: BomVersionInput, options?: Parameters<typeof apiFetch>[1]): Promise<StandardBomDetail> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<StandardBomDetail>(getReviseStandardBomUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(bomVersionInput)
+  }
+);}
+
+
+
+
+
+export const getReviseStandardBomMutationKey = () => ['reviseStandardBom'] as const;
+
+export const getReviseStandardBomMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviseStandardBom>>, TError,ReviseStandardBomMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reviseStandardBom>>, TError,ReviseStandardBomMutationVariables, TContext> => {
+
+const mutationKey = getReviseStandardBomMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reviseStandardBom>>, ReviseStandardBomMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  reviseStandardBom(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReviseStandardBomMutationResult = NonNullable<Awaited<ReturnType<typeof reviseStandardBom>>>
+    export type ReviseStandardBomMutationBody = BomVersionInput
+    export type ReviseStandardBomMutationError = unknown
+    export type ReviseStandardBomMutationVariables = {id: string;data: BomVersionInput}
+
+    export const useReviseStandardBom = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviseStandardBom>>, TError,ReviseStandardBomMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof reviseStandardBom>>,
+        TError,
+        ReviseStandardBomMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReviseStandardBomMutationOptions(options), queryClient);
+    }
+
+export const getReleaseStandardBomUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/engineering/standard-boms/${id}/release`
+}
+
+export const releaseStandardBom = async (id: string,
+    bomVersionInput: BomVersionInput, options?: Parameters<typeof apiFetch>[1]): Promise<StandardBomDetail> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<StandardBomDetail>(getReleaseStandardBomUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(bomVersionInput)
+  }
+);}
+
+
+
+
+
+export const getReleaseStandardBomMutationKey = () => ['releaseStandardBom'] as const;
+
+export const getReleaseStandardBomMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof releaseStandardBom>>, TError,ReleaseStandardBomMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof releaseStandardBom>>, TError,ReleaseStandardBomMutationVariables, TContext> => {
+
+const mutationKey = getReleaseStandardBomMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof releaseStandardBom>>, ReleaseStandardBomMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  releaseStandardBom(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReleaseStandardBomMutationResult = NonNullable<Awaited<ReturnType<typeof releaseStandardBom>>>
+    export type ReleaseStandardBomMutationBody = BomVersionInput
+    export type ReleaseStandardBomMutationError = unknown
+    export type ReleaseStandardBomMutationVariables = {id: string;data: BomVersionInput}
+
+    export const useReleaseStandardBom = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof releaseStandardBom>>, TError,ReleaseStandardBomMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof releaseStandardBom>>,
+        TError,
+        ReleaseStandardBomMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReleaseStandardBomMutationOptions(options), queryClient);
+    }
+
+export const getDiscardStandardBomUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/engineering/standard-boms/${id}/discard`
+}
+
+export const discardStandardBom = async (id: string,
+    bomVersionInput: BomVersionInput, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<void>(getDiscardStandardBomUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(bomVersionInput)
+  }
+);}
+
+
+
+
+
+export const getDiscardStandardBomMutationKey = () => ['discardStandardBom'] as const;
+
+export const getDiscardStandardBomMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof discardStandardBom>>, TError,DiscardStandardBomMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof discardStandardBom>>, TError,DiscardStandardBomMutationVariables, TContext> => {
+
+const mutationKey = getDiscardStandardBomMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof discardStandardBom>>, DiscardStandardBomMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  discardStandardBom(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DiscardStandardBomMutationResult = NonNullable<Awaited<ReturnType<typeof discardStandardBom>>>
+    export type DiscardStandardBomMutationBody = BomVersionInput
+    export type DiscardStandardBomMutationError = unknown
+    export type DiscardStandardBomMutationVariables = {id: string;data: BomVersionInput}
+
+    export const useDiscardStandardBom = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof discardStandardBom>>, TError,DiscardStandardBomMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof discardStandardBom>>,
+        TError,
+        DiscardStandardBomMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDiscardStandardBomMutationOptions(options), queryClient);
     }
 
 export const getListWorkCentersUrl = (params?: ListWorkCentersParams,) => {

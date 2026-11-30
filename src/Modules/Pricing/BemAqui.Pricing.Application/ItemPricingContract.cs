@@ -53,6 +53,12 @@ public sealed class ItemPricingContract(IPricingDb db, IItems items, CostSheetEv
                 .Select(CostSheetEvaluator.ToData).ToList()
             : item.Type is ItemType.Service or ItemType.Finished ? [] : CostSheetRules.Proposal(item.Id, CostSheetKind.OwnItem);
 
+        // ENG-03 CA 8: a ficha que usa a estrutura padrão leva também o material dela (custo de agora); sem ficha, nada muda.
+        if (sheet is { UseStandardBom: true } && (await evaluator.StandardOfAsync([item.Id], cancellationToken)).TryGetValue(item.Id, out var standard))
+        {
+            lines = lines.Concat(CostSheetEvaluator.StandardLines(standard)).ToList();
+        }
+
         await evaluator.LoadAsync(item.Id, lines, policy.ToSnapshot(), sheet?.CostBasis, cancellationToken);
         var inherited = evaluator.InheritedOf(item.Id);
         var effective = sheet?.Over(inherited) ?? inherited;

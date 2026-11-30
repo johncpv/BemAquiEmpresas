@@ -31,4 +31,8 @@ export interface BomDetail {
   estimatedCost: number | null;
   version: number;
   createdAt: string;
+  /** @nullable */
+  copiedFromStandardBomId?: string | null;
+  /** @nullable */
+  copiedFromStandardRevision?: number | null;
 }

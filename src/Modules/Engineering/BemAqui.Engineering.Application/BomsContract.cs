@@ -48,6 +48,16 @@ public sealed class BomItemUsage(IEngineeringDb db) : IItemUsageProvider
 
     public Task<bool> HasBalanceAsync(Guid itemId, CancellationToken cancellationToken = default) => Task.FromResult(false);
 
-    public async Task<string?> UsageAsync(Guid itemId, CancellationToken cancellationToken = default) =>
-        await db.BomLines.AnyAsync(l => l.ItemId == itemId, cancellationToken) ? "BOMs de OS" : null;
+    public async Task<string?> UsageAsync(Guid itemId, CancellationToken cancellationToken = default)
+    {
+        if (await db.BomLines.AnyAsync(l => l.ItemId == itemId, cancellationToken))
+        {
+            return "BOMs de OS";
+        }
+
+        // ENG-03: componente ou produto de uma estrutura padrão também prende o item.
+        return await db.StandardBomLines.AnyAsync(l => l.ItemId == itemId, cancellationToken) || await db.StandardBoms.AnyAsync(b => b.ItemId == itemId, cancellationToken)
+            ? "Estruturas padrão"
+            : null;
+    }
 }

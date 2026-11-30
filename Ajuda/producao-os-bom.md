@@ -11,6 +11,7 @@ Montar a lista de materiais (BOM) desta OS e liberá-la para o estoque reservar 
 
 ## Como usar
 - **Criar BOM** abre a revisão 0 em rascunho, vazia. **Copiar de outra OS** traz as linhas de uma BOM já liberada; a última OS do mesmo produto vem com a tag **Sugerido**.
+- Quando o produto da OS tem **estrutura padrão liberada** na Engenharia, a ação principal é **Criar pela estrutura padrão (rev. N)**: a BOM nasce com os componentes da estrutura e a necessidade desta OS, e mostra "Copiada da estrutura padrão, rev. N". No rascunho, **Copiar da estrutura padrão** troca as linhas pelas da estrutura. Sem estrutura liberada, nada muda.
 - Em cada linha: o item (só materiais ativos; serviço e o próprio produto da OS não entram), a **quantidade por unidade do produto**, a unidade (a de estoque vem preenchida; outra só com a conversão cadastrada no item), a **perda %** e uma observação.
 - A coluna **Necessidade da OS** mostra a conta ao vivo: quantidade por unidade × quantidade da OS × (1 + perda %), na unidade de estoque, com o disponível do estoque e o chip **Falta** quando a necessidade passa dele. Quem vê custo enxerga também o custo previsto (necessidade × custo médio), que não é gravado.
 - **Salvar BOM** grava o rascunho sem mexer no estoque. Mude à vontade.

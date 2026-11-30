@@ -8,6 +8,7 @@ import type { CostBasis } from './costBasis';
 import type { CostSheetInherited } from './costSheetInherited';
 import type { CostSheetLineView } from './costSheetLineView';
 import type { CostSheetResult } from './costSheetResult';
+import type { CostSheetStandardBom } from './costSheetStandardBom';
 import type { ItemType } from './itemType';
 import type { PricingPolicySnapshot } from './pricingPolicySnapshot';
 
@@ -44,4 +45,6 @@ export interface CostSheetView {
   lines: CostSheetLineView[];
   missingCostLines: number;
   result: CostSheetResult;
+  useStandardBom?: boolean;
+  standardBom?: null | CostSheetStandardBom;
 }

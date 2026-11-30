@@ -7,10 +7,12 @@
 import type { BomDetail } from './bomDetail';
 import type { BomOrderHeader } from './bomOrderHeader';
 import type { BomRevisionSummary } from './bomRevisionSummary';
+import type { StandardBomReference } from './standardBomReference';
 
 export interface BomOrderView {
   order: BomOrderHeader;
   released: null | BomDetail;
   draft: null | BomDetail;
   revisions: BomRevisionSummary[];
+  standardBom?: null | StandardBomReference;
 }

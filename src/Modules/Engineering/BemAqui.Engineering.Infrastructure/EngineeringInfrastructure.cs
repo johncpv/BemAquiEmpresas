@@ -35,6 +35,12 @@ public static class EngineeringInfrastructure
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IItemUsageProvider, BomItemUsage>());
         services.AddAuditableEntity<Bom>("engineering");
         services.AddAuditableEntity<BomLine>("engineering");
+
+        // Estrutura padrão do produto (ENG-03): serviço, IStandardBoms para a Precificação e auditoria.
+        services.TryAddScoped<StandardBomService>();
+        services.TryAddScoped<IStandardBoms, StandardBomsContract>();
+        services.AddAuditableEntity<StandardBom>("engineering");
+        services.AddAuditableEntity<StandardBomLine>("engineering");
         return services;
     }
 }

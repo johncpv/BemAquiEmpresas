@@ -1,4 +1,5 @@
 using BemAqui.Inventory.Contracts;
+using BemAqui.Engineering.Contracts;
 using BemAqui.HR.Contracts;
 using BemAqui.Pricing.Contracts;
 using BemAqui.Pricing.Domain;
@@ -24,7 +25,8 @@ public sealed record CostLineEval(decimal? UnitCost, decimal? Total, CostSource 
 /// <see cref="CostSheetRules.MaxDepth"/> níveis. Carrega tudo antes de calcular: as fichas por nível (uma consulta por nível), as categorias e as
 /// exceções, os custos médios num lote e a última compra só dos itens com essa base. Só leitura; nada sai do schema <c>pricing</c> sem contrato.
 /// </summary>
-public sealed class CostSheetEvaluator(IPricingDb db, IItemCategories categories, IItemCosts itemCosts, IPurchaseOrders purchases, IHourlyCost hourlyCost)
+public sealed class CostSheetEvaluator(
+    IPricingDb db, IItemCategories categories, IItemCosts itemCosts, IPurchaseOrders purchases, IHourlyCost hourlyCost, IStandardBoms standardBoms)
 {
     private readonly Dictionary<Guid, (CostSheet Sheet, List<CostLineData> Lines)> _sheets = new();
     private readonly Dictionary<Guid, PricingPolicySnapshot> _inherited = new();
@@ -74,9 +76,16 @@ public sealed class CostSheetEvaluator(IPricingDb db, IItemCategories categories
             var sheets = await db.CostSheets.AsNoTracking().Where(s => ids.Contains(s.ItemId)).ToListAsync(ct);
             var sheetIds = sheets.Select(s => s.Id).ToList();
             var lines = await db.CostSheetLines.AsNoTracking().Where(l => sheetIds.Contains(l.CostSheetId)).OrderBy(l => l.Sequence).ToListAsync(ct);
+            // ENG-03: componente cuja ficha usa a estrutura padrão entra com os componentes dela, lidos pelo contrato (um lote por nível).
+            var standards = await StandardOfAsync(sheets.Where(s => s.UseStandardBom).Select(s => s.ItemId).ToList(), ct);
             foreach (var sheet in sheets)
             {
                 var data = lines.Where(l => l.CostSheetId == sheet.Id).Select(ToData).ToList();
+                if (sheet.UseStandardBom && standards.TryGetValue(sheet.ItemId, out var standard))
+                {
+                    data.AddRange(StandardLines(standard));
+                }
+
                 _sheets[sheet.ItemId] = (sheet, data);
                 if (level <= CostSheetRules.MaxDepth)
                 {
@@ -127,6 +136,12 @@ public sealed class CostSheetEvaluator(IPricingDb db, IItemCategories categories
         switch (line.CostType)
         {
             case CostType.Material:
+                // ENG-03: componente da estrutura sem quantidade na unidade de estoque não some da ficha: fica "Sem custo" (e a ficha sem custo de referência).
+                if (WithoutQuantity(line))
+                {
+                    return new CostLineEval(null, null, CostSource.None, null, CostLineProblem.None);
+                }
+
                 if (line.ItemId is not { } item)
                 {
                     return line.UnitCost is { } loose ? Eval(loose, line.Quantity, CostSource.Fixed) : new CostLineEval(null, null, CostSource.None, null, CostLineProblem.None);
@@ -239,6 +254,28 @@ public sealed class CostSheetEvaluator(IPricingDb db, IItemCategories categories
 
     private static IEnumerable<Guid> Components(Guid owner, IEnumerable<CostLineData> lines) =>
         lines.Where(l => l.CostType == CostType.Material && l.ItemId is { } id && id != owner).Select(l => l.ItemId!.Value);
+
+    /// <summary>Estrutura padrão liberada vigente de cada item (ENG-03), pelo contrato da Engenharia; vazio sem item.</summary>
+    public async Task<IReadOnlyDictionary<Guid, ReleasedStandardBom>> StandardOfAsync(IReadOnlyCollection<Guid> itemIds, CancellationToken ct) =>
+        itemIds.Count == 0 ? new Dictionary<Guid, ReleasedStandardBom>() : await standardBoms.ReleasedForItemsAsync(itemIds, ct);
+
+    /// <summary>
+    /// Material da ficha pela estrutura padrão (ENG-03 CA 7): um material por componente, com a quantidade por unidade (já na unidade de estoque e com
+    /// a perda) e o custo vivo; a revisão marca a origem "Da estrutura padrão, rev. N". Nunca gravado.
+    /// </summary>
+    public static IReadOnlyList<CostLineData> StandardLines(ReleasedStandardBom standard)
+    {
+        ArgumentNullException.ThrowIfNull(standard);
+        return standard.Components
+            .Select(c => new CostLineData(CostType.Material, null, c.ItemId, null, null, null, c.QuantityPerUnit, null, standard.Revision)).ToList();
+    }
+
+    /// <summary>Linha lida da estrutura padrão com quantidade 0 (ENG-03): entra na ficha como "Sem custo", nunca descartada em silêncio.</summary>
+    public static bool WithoutQuantity(CostLineData line)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        return line.StandardRevision is not null && line.Quantity <= 0m;
+    }
 
     public static CostLineData ToData(CostSheetLine l) => new(l.CostType, l.Description, l.ItemId, l.WorkCenterId, l.PositionId, l.PartyId, l.Quantity, l.UnitCost);
 }
