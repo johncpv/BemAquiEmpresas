@@ -23,7 +23,7 @@ namespace BemAqui.Commercial.Application;
 /// </summary>
 public sealed partial class SubscriptionLifecycleService(
     ICommercialDb db, ISubscriptionCharges charges, IOverdueReader overdue, ISubscriptionBillingCalendar calendar, IItems items, IPermissionChecker permissions,
-    ICurrentUser currentUser, IUserDirectory users, INotificationService notifications, IEventPublisher events, AuditOrigin origin, MilestoneStages stages, TimeProvider clock)
+    IFinanceParameters financeParameters, ICurrentUser currentUser, IUserDirectory users, INotificationService notifications, IEventPublisher events, AuditOrigin origin, MilestoneStages stages, TimeProvider clock)
 {
     public const string TypedRequiredCode = "subscription_typed_confirmation";
     public const string FeeChangedCode = "subscription_fee_changed";
@@ -31,6 +31,18 @@ public sealed partial class SubscriptionLifecycleService(
     public const string RevenueMissingCode = "subscription_revenue_missing";
     public const string FeeWaivedLabel = "Multa dispensada";
     public const string ChangePendingType = "subscriptions.change_pending";
+
+    /// <summary>Aviso ao Proprietário (revisão A2 e M3): títulos cancelados pelo ciclo de vida e multa dispensada ou reduzida.</summary>
+    public const string OwnerAlertType = "subscriptions.owner_alert";
+
+    /// <summary>Revisão A2: acima do limite de cancelamento da FIN-01, só com <c>finance.approve</c>.</summary>
+    public const string CancelApprovalCode = "cancel_requires_approval";
+
+    /// <summary>Revisão A2: título vencido só é cancelado pelo ciclo de vida com <c>finance.approve</c>.</summary>
+    public const string OverdueApprovalCode = "subscription_overdue_requires_approval";
+
+    /// <summary>Revisão A2: sem <c>subscriptions.approve</c>, a data do pedido vai de 3 dias atrás até hoje.</summary>
+    public const int RequestedOnBackDays = 3;
 
     private DateOnly Today => BusinessTime.Today(clock);
 
@@ -70,8 +82,8 @@ public sealed partial class SubscriptionLifecycleService(
 
         var open = await charges.OpenChargesAsync(s.Id, cancellationToken);
         var message = open.Count == 0 ? "Suspensa. Nenhuma mensalidade nova será gerada até a retomada."
-            : $"Suspensa. {open.Count} {(open.Count == 1 ? "título já gerado segue" : "títulos já gerados seguem")} em aberto: cancele pelo Financeiro se não for cobrar.";
-        return new SubscriptionActionResult(await ViewAsync(s, cancellationToken), message, open, [], null);
+            : $"Suspensa. {open.Count} {(open.Count == 1 ? "título já gerado segue" : "títulos já gerados seguem")} em aberto ({SubscriptionTexts.Money(open.Sum(c => c.Balance))}): cancele pelo Financeiro se não for cobrar.";
+        return await ActionAsync(s, message, open, [], null, cancellationToken);
     }
 
     /// <summary>Retomar (CA 3, <c>subscriptions.edit</c> + 2FA): volta a <c>Active</c>; a cobrança recomeça na competência seguinte ao dia, sem retroativo.</summary>
@@ -101,8 +113,8 @@ public sealed partial class SubscriptionLifecycleService(
             await transaction.CommitAsync(cancellationToken);
         }
 
-        return new SubscriptionActionResult(await ViewAsync(s, cancellationToken),
-            $"Retomada. A cobrança volta na competência {Month(s.BillingStartCompetence ?? floor)} (os meses suspensos não são cobrados).", [], [], null);
+        return await ActionAsync(s, $"Retomada. A cobrança volta na competência {Month(s.BillingStartCompetence ?? floor)} (os meses suspensos não são cobrados).", [], [], null,
+            cancellationToken);
     }
 
     /// <summary>Regra "Suspender por inadimplência" (CA 4, <c>subscriptions.edit</c>): só sugere a suspensão; dias de 5 a 90.</summary>
@@ -149,7 +161,7 @@ public sealed partial class SubscriptionLifecycleService(
             return Error.Conflict("subscription_not_cancellable", "Esta assinatura já está cancelada ou encerrada.");
         }
 
-        var requested = RequestedOn(input.RequestedOn, s);
+        var requested = await RequestedOnAsync(input.RequestedOn, s, cancellationToken);
         if (requested.IsFailure)
         {
             return requested.Error!;
@@ -159,9 +171,15 @@ public sealed partial class SubscriptionLifecycleService(
         IReadOnlyList<SubscriptionChargeInfo> after = s.StartedOn is null ? [] : await charges.ChargesAfterAsync(s.Id, terms.LastBilledCompetence, cancellationToken);
         var hasRevenue = terms.Fee <= 0 || await charges.RevenueAccountAsync(cancellationToken) is not null;
         var canWaive = await permissions.HasPermissionAsync("subscriptions", "approve", cancellationToken);
+        var sees = await permissions.HasPermissionAsync("finance", "view", cancellationToken);
+        List<SubscriptionChargeInfo> toCancel = [.. after.Where(c => c.Blocker is null)];
+        List<SubscriptionChargeInfo> kept = [.. after.Where(c => c.Blocker is not null)];
+        var overdueCharges = toCancel.Where(c => IsOverdue(c, Today)).ToList();
+        var blocked = await FinanceGateAsync(toCancel, cancellationToken) is not null;
         return new SubscriptionCancelPreview(requested.Value, requested.Value.AddDays(s.NoticeDays), s.NoticeDays, terms.LastBilledCompetence, terms.EndsOn,
             terms.RemainingFidelityMonths, terms.MonthlyAmount, terms.FeePct, terms.Fee, Today.AddDays(SubscriptionLifecycleRules.FeeDueDays),
-            [.. after.Where(c => c.Blocker is null)], [.. after.Where(c => c.Blocker is not null)], canWaive, hasRevenue, CancelSummary(s, terms));
+            sees ? toCancel : [], sees ? kept : [], canWaive, hasRevenue, CancelSummary(s, terms), toCancel.Count, toCancel.Sum(c => c.Balance), kept.Count,
+            kept.Sum(c => c.Amount), overdueCharges.Count, overdueCharges.Sum(c => c.Balance), blocked, sees);
     }
 
     /// <summary>
@@ -203,7 +221,7 @@ public sealed partial class SubscriptionLifecycleService(
                 return Error.Conflict("subscription_not_cancellable", "Esta assinatura já está cancelada ou encerrada.");
             }
 
-            var requested = RequestedOn(input.RequestedOn, s);
+            var requested = await RequestedOnAsync(input.RequestedOn, s, cancellationToken);
             if (requested.IsFailure)
             {
                 return requested.Error!;
@@ -238,13 +256,31 @@ public sealed partial class SubscriptionLifecycleService(
             var reason = input.Reason!.Trim();
             IReadOnlyList<SubscriptionChargeInfo> after = s.StartedOn is null ? [] : await charges.ChargesAfterAsync(s.Id, terms.LastBilledCompetence, cancellationToken);
             kept = [.. after.Where(c => c.Blocker is not null)];
+
+            // Revisão A2: o mesmo limite da FIN-01 sobre a soma dos saldos; vencido só com finance.approve.
+            if (await FinanceGateAsync([.. after.Where(c => c.Blocker is null)], cancellationToken) is { } gate)
+            {
+                return gate;
+            }
+
             IReadOnlyList<SubscriptionChargeInfo> cancelled = s.StartedOn is null ? [] : await charges.CancelAfterAsync(s.Id, terms.LastBilledCompetence, "Assinatura cancelada: " + reason, cancellationToken);
+            var who = await WhoAsync(cancellationToken);
+            if (cancelled.Count > 0)
+            {
+                await NotifyOwnersAsync(s,
+                    $"Assinatura {Short(s.PlanName)} cancelada por {who}: {cancelled.Count} {(cancelled.Count == 1 ? "título cancelado" : "títulos cancelados")} ({SubscriptionTexts.Money(cancelled.Sum(c => c.Balance))})",
+                    cancellationToken);
+            }
             db.SubscriptionChanges.Add(SubscriptionChange.Applied(s, SubscriptionChangeKind.Cancel, requested.Value, reason, me, now, terms.EndsOn, terms.Fee, fee, cancelled.Count));
             if (fee < terms.Fee)
             {
                 // CA 6: "Multa dispensada" no histórico e na auditoria, com quem e o motivo.
                 origin.Label = FeeWaivedLabel + (origin.Label is null ? string.Empty : " · " + origin.Label);
                 db.SubscriptionChanges.Add(SubscriptionChange.Applied(s, SubscriptionChangeKind.FeeWaived, requested.Value, input.FeeReason!.Trim(), me, now, null, terms.Fee, fee));
+
+                // Revisão M3: o Proprietário fica sabendo da dispensa ou da redução.
+                await NotifyOwnersAsync(s, $"Multa da assinatura {Short(s.PlanName)} {(fee == 0 ? "dispensada" : "reduzida")} por {who}: "
+                    + $"{SubscriptionTexts.Money(terms.Fee)} → {SubscriptionTexts.Money(fee)}", cancellationToken);
             }
 
             s.Cancel(requested.Value, terms.EndsOn, reason, fee, fee < terms.Fee ? me : null, me, now);
@@ -269,7 +305,7 @@ public sealed partial class SubscriptionLifecycleService(
             : $"Cancelada. Última mensalidade: {Month(terms.LastBilledCompetence)}; fim em {terms.EndsOn:dd/MM/yyyy}."
               + (fee > 0 ? $" Multa de {SubscriptionTexts.Money(fee)} gerada, vencimento em {SubscriptionLifecycleRules.FeeDueDays} dias." : " Sem multa.")
               + (kept.Count > 0 ? $" {kept.Count} título(s) com baixa ficaram: fale com o financeiro." : string.Empty);
-        return new SubscriptionActionResult(await ViewAsync(s, cancellationToken), text, [], kept, feeReceivable);
+        return await ActionAsync(s, text, [], kept, feeReceivable, cancellationToken);
     }
 
     /// <summary>
@@ -312,13 +348,13 @@ public sealed partial class SubscriptionLifecycleService(
             }
 
             db.SubscriptionChanges.Add(SubscriptionChange.Applied(s, SubscriptionChangeKind.CancelUndone, Today, null, currentUser.UserId, clock.GetUtcNow(), cancel.FromEndsOn));
-            s.UndoCancel(cancel.FromStatus ?? SubscriptionStatus.Active, cancel.FromEndsOn);
+            s.UndoCancel(cancel.FromStatus ?? SubscriptionStatus.Active, cancel.FromEndsOn, cancel.FromBillingStart);
             events.Publish(new SubscriptionCancellationUndone(s.Id, s.ContractId));
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }
 
-        return new SubscriptionActionResult(await ViewAsync(s, cancellationToken), "Cancelamento desfeito. A assinatura volta a cobrar normalmente.", [], [], null);
+        return await ActionAsync(s, "Cancelamento desfeito. A assinatura volta a cobrar normalmente.", [], [], null, cancellationToken);
     }
 
     /// <summary>Histórico da assinatura (<c>subscriptions.view</c>), mais recente primeiro.</summary>
@@ -363,17 +399,77 @@ public sealed partial class SubscriptionLifecycleService(
         return ReasonError(reason, "Informe o motivo para dispensar ou reduzir a multa", "feeReason") is { } invalid ? invalid : fee;
     }
 
-    private Result<DateOnly> RequestedOn(DateOnly? input, ContractSubscription s)
+    /// <summary>
+    /// Data do pedido: do início da assinatura até hoje. Revisão A2: sem <c>subscriptions.approve</c>, no máximo <see cref="RequestedOnBackDays"/> dias
+    /// atrás (a data retroativa empurra o fim para trás e cancela títulos já vencidos).
+    /// </summary>
+    private async Task<Result<DateOnly>> RequestedOnAsync(DateOnly? input, ContractSubscription s, CancellationToken ct)
     {
         var requested = input ?? Today;
         var floor = s.StartedOn ?? DateOnly.FromDateTime(s.CreatedAt.UtcDateTime);
         if (requested > Today || requested < floor.AddDays(-1))
         {
-            var message = "A data do pedido vai do início da assinatura até hoje.";
-            return Error.Validation(Error.Codes.Validation, message, new Dictionary<string, string[]> { ["requestedOn"] = [message] });
+            return Invalid("requestedOn", "A data do pedido vai do início da assinatura até hoje.");
+        }
+
+        if (requested < Today.AddDays(-RequestedOnBackDays) && !await permissions.HasPermissionAsync("subscriptions", "approve", ct))
+        {
+            return Invalid("requestedOn", $"A data do pedido vai de {RequestedOnBackDays} dias atrás até hoje. Data mais antiga, só quem aprova assinaturas.");
         }
 
         return requested;
+    }
+
+    /// <summary>Título vencido: competência passada ou vencimento antes de hoje.</summary>
+    public static bool IsOverdue(SubscriptionChargeInfo charge, DateOnly today)
+    {
+        ArgumentNullException.ThrowIfNull(charge);
+        return charge.Competence < SubscriptionLifecycleRules.MonthOf(today) || charge.DueDate is { } due && due < today;
+    }
+
+    /// <summary>
+    /// Revisão A2 (regra da FIN-01): cancelar título vencido, ou somar saldos acima de <c>CancelApprovalAmount</c>, exige <c>finance.approve</c>. Nulo = pode.
+    /// </summary>
+    private async Task<Error?> FinanceGateAsync(List<SubscriptionChargeInfo> toCancel, CancellationToken ct)
+    {
+        if (toCancel.Count == 0 || await permissions.HasPermissionAsync("finance", "approve", ct))
+        {
+            return null;
+        }
+
+        var overdueCount = toCancel.Count(c => IsOverdue(c, Today));
+        if (overdueCount > 0)
+        {
+            return Error.Forbidden(OverdueApprovalCode,
+                $"O cancelamento cancelaria {overdueCount} {(overdueCount == 1 ? "título vencido" : "títulos vencidos")}: só quem aprova em Caixa e pagamentos confirma. Use a data do pedido de hoje ou peça a essa pessoa.");
+        }
+
+        var limit = (await financeParameters.LimitsAsync(ct)).CancelApprovalAmount;
+        var total = toCancel.Sum(c => c.Balance);
+        return total > limit
+            ? Error.Forbidden(CancelApprovalCode, $"Os títulos a cancelar somam {SubscriptionTexts.Money(total)}, acima de {SubscriptionTexts.Money(limit)}: só quem aprova em Caixa e pagamentos confirma.")
+            : null;
+    }
+
+    /// <summary>Aviso ao Proprietário (como a FIN-01), gravado junto com a ação.</summary>
+    private async Task NotifyOwnersAsync(ContractSubscription s, string title, CancellationToken ct)
+    {
+        foreach (var owner in await users.OwnerIdsAsync(ct))
+        {
+            notifications.Notify(owner, OwnerAlertType, title, SubscriptionAdjustmentService.Link(s.ContractId));
+        }
+    }
+
+    private async Task<string> WhoAsync(CancellationToken ct) =>
+        currentUser.UserId is { } me ? await users.DisplayNameAsync(me, ct) ?? "um usuário" : "o sistema";
+
+    /// <summary>Resultado da ação; sem <c>finance.view</c> (revisão M5), só a quantidade e o total dos títulos.</summary>
+    private async Task<SubscriptionActionResult> ActionAsync(ContractSubscription s, string message, IReadOnlyList<SubscriptionChargeInfo> open,
+        IReadOnlyList<SubscriptionChargeInfo> kept, Guid? feeReceivable, CancellationToken ct)
+    {
+        var sees = await permissions.HasPermissionAsync("finance", "view", ct);
+        return new SubscriptionActionResult(await ViewAsync(s, ct), message, sees ? open : [], sees ? kept : [], feeReceivable, open.Count, open.Sum(c => c.Balance), kept.Count,
+            kept.Sum(c => c.Amount), sees);
     }
 
     private async Task<CancellationTerms> TermsAsync(ContractSubscription s, DateOnly requestedOn, CancellationToken ct)
@@ -414,7 +510,7 @@ public sealed partial class SubscriptionLifecycleService(
         }
 
         var transaction = await db.Database.BeginTransactionAsync(ct);
-        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({SubscriptionLocks.KeyOf(id)})", ct);
+        await db.Database.SqlQuery<int>($"SELECT 1 AS \"Value\" FROM (SELECT pg_advisory_xact_lock({SubscriptionLocks.KeyOf(id)})) AS l").ToListAsync(ct);
         var s = await db.ContractSubscriptions.FirstAsync(x => x.Id == id && x.ContractId == contractId, ct);
         if (s.Version != version)
         {
@@ -428,12 +524,12 @@ public sealed partial class SubscriptionLifecycleService(
 
     private static Error? ReasonError(string? reason, string ask, string field = "reason")
     {
-        if (!string.IsNullOrWhiteSpace(reason) && reason.Trim().Length <= SubscriptionChange.ReasonMaxLength)
+        if (!string.IsNullOrWhiteSpace(reason) && reason.Trim().Length <= SubscriptionChange.ReasonInputMaxLength)
         {
             return null;
         }
 
-        var message = $"{ask} (até {SubscriptionChange.ReasonMaxLength} caracteres).";
+        var message = $"{ask} (até {SubscriptionChange.ReasonInputMaxLength} caracteres, sem dado pessoal).";
         return Error.Validation(Error.Codes.Validation, message, new Dictionary<string, string[]> { [field] = [message] });
     }
 

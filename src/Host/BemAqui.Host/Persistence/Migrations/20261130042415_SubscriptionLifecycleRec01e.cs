@@ -127,6 +127,7 @@ namespace BemAqui.Host.Persistence.Migrations
                     on = table.Column<DateOnly>(type: "date", nullable: true),
                     from_status = table.Column<string>(type: "character varying(12)", maxLength: 12, nullable: true),
                     from_ends_on = table.Column<DateOnly>(type: "date", nullable: true),
+                    from_billing_start = table.Column<DateOnly>(type: "date", nullable: true),
                     to_ends_on = table.Column<DateOnly>(type: "date", nullable: true),
                     from_item_id = table.Column<Guid>(type: "uuid", nullable: true),
                     to_item_id = table.Column<Guid>(type: "uuid", nullable: true),

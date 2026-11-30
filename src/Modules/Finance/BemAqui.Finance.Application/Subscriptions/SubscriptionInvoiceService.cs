@@ -55,7 +55,8 @@ public sealed partial class SubscriptionInvoiceService(
         }
 
         var ids = due.Select(s => s.Id).ToList();
-        var done = (await db.SubscriptionInvoices.AsNoTracking().Where(i => ids.Contains(i.SubscriptionId)).Select(i => new { i.SubscriptionId, i.Competence }).ToListAsync(cancellationToken))
+        // Revisão da REC-01e (A1): só os tipos que cobrem a competência; a multa ou a diferença na mesma competência não tiram a mensalidade.
+        var done = (await db.SubscriptionInvoices.AsNoTracking().Where(i => ids.Contains(i.SubscriptionId) && SubscriptionInvoice.CoveringKinds.Contains(i.Kind)).Select(i => new { i.SubscriptionId, i.Competence }).ToListAsync(cancellationToken))
             .Select(i => (i.SubscriptionId, i.Competence)).ToHashSet();
         Guid? revenue = null;
         var created = 0;
@@ -143,7 +144,7 @@ public sealed partial class SubscriptionInvoiceService(
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         // REC-01e (corrida com o cancelamento, a suspensão e a troca): a trava da assinatura, depois a releitura. Se a competência saiu da janela (suspensa,
         // cancelada antes dela, fim do prazo) ou o valor mudou desde a leitura da rodada, nada é gravado; a próxima rodada calcula de novo.
-        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({SubscriptionLocks.KeyOf(subscription.Id)})", ct);
+        await db.Database.SqlQuery<int>($"SELECT 1 AS \"Value\" FROM (SELECT pg_advisory_xact_lock({SubscriptionLocks.KeyOf(subscription.Id)})) AS l").ToListAsync(ct);
         if (await subscriptions.FindBillableAsync(subscription.Id, ct) is not { } fresh || !StillDue(subscription, fresh, charge))
         {
             await transaction.RollbackAsync(ct);

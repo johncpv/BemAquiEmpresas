@@ -18,13 +18,18 @@ import { useHelp } from '@/help/help-context'
 import { formatDate } from '@/lib/format'
 import { useCan } from '@/pages/use-can'
 import {
-  ACTION_LABEL, CHANGE_KIND_LABEL, LIFECYCLE_DICAS, competenceLabel, initialPlanChange, lifecycleActions, parseAmount, planChangeProblems, type PlanChangeDraft,
+  ACTION_LABEL, CHANGE_KIND_LABEL, LIFECYCLE_DICAS, REASON_MAX, competenceLabel, initialPlanChange, requestedOnMin, lifecycleActions, parseAmount, planChangeProblems, type PlanChangeDraft,
 } from './subscription-lifecycle'
 
 const todayIso = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' })
 
 function errorText(e: unknown, fallback: string) {
   return e instanceof ApiError ? e.message : fallback
+}
+
+/** Rótulo do motivo livre (B5): até 200 caracteres e a Dica de não registrar dado pessoal. */
+function ReasonLabel({ text }: { text: string }) {
+  return <span className="inline-flex items-center">{text}<Dica nome="Motivo" texto={LIFECYCLE_DICAS.motivo} /></span>
 }
 
 /** Títulos em lista (próximo passo: abrir o título no Financeiro). */
@@ -112,14 +117,14 @@ export function SubscriptionLifecycle({ s, contractId, onChanged }: { s: Contrac
               preconditions={[{ ok: suspendReason.trim().length > 0, text: 'Informe o motivo da suspensão.' }]}
               trigger={<button type="button" className="min-h-10 rounded-md border border-border px-3 py-2 font-semibold">{ACTION_LABEL.suspend}</button>}
               onConfirm={async () => {
-                const r = await suspendSubscription(contractId, s.id, { reason: suspendReason.trim(), version: s.version ?? 0 }, suspendKey.options)
+                const r = await suspendSubscription(contractId, s.id, { reason: suspendReason.trim(), version: s.version }, suspendKey.options)
                 suspendKey.renew()
                 setDone({ text: r.message, charges: r.openCharges, chargesTitle: 'Títulos já gerados em aberto (cancele pelo Financeiro se não for cobrar)' })
                 await refresh()
               }}>
               <label className="block space-y-1 font-medium">
-                <span>Motivo</span>
-                <textarea value={suspendReason} onChange={(e) => setSuspendReason(e.target.value)} maxLength={500} rows={2} className={inputClass} />
+                <ReasonLabel text="Motivo" />
+                <textarea value={suspendReason} onChange={(e) => setSuspendReason(e.target.value)} maxLength={REASON_MAX} rows={2} className={inputClass} />
               </label>
             </ConfirmDialog>
           ) : null}
@@ -128,7 +133,7 @@ export function SubscriptionLifecycle({ s, contractId, onChanged }: { s: Contrac
               description="A cobrança volta a partir do próximo vencimento depois de hoje. Os meses suspensos não são cobrados."
               trigger={<button type="button" className="min-h-10 rounded-md bg-primary px-3 py-2 font-semibold text-primary-foreground">{ACTION_LABEL.resume}</button>}
               onConfirm={async () => {
-                const r = await resumeSubscription(contractId, s.id, { version: s.version ?? 0 }, resumeKey.options)
+                const r = await resumeSubscription(contractId, s.id, { version: s.version }, resumeKey.options)
                 resumeKey.renew()
                 setDone({ text: r.message })
                 await refresh()
@@ -140,7 +145,7 @@ export function SubscriptionLifecycle({ s, contractId, onChanged }: { s: Contrac
               description="A assinatura volta a cobrar normalmente e o título da multa (se houver e ainda sem baixa) é cancelado."
               trigger={<button type="button" className="min-h-10 rounded-md border border-border px-3 py-2 font-semibold">{ACTION_LABEL.undoCancel}</button>}
               onConfirm={async () => {
-                const r = await undoSubscriptionCancel(contractId, s.id, { version: s.version ?? 0 }, undoKey.options)
+                const r = await undoSubscriptionCancel(contractId, s.id, { version: s.version }, undoKey.options)
                 undoKey.renew()
                 setDone({ text: r.message })
                 await refresh()
@@ -173,7 +178,7 @@ function OverdueRule({ s, contractId, onChanged }: { s: ContractSubscriptionView
     const n = Number(days)
     if (!Number.isInteger(n) || n < 5 || n > 90) { setMessage({ ok: false, text: 'Os dias de atraso vão de 5 a 90.' }); return }
     try {
-      await setSubscriptionOverdueRule(contractId, s.id, { suspendOnOverdue: enabled, suspendAfterDays: n, version: s.version ?? 0 })
+      await setSubscriptionOverdueRule(contractId, s.id, { suspendOnOverdue: enabled, suspendAfterDays: n, version: s.version })
       setMessage({ ok: true, text: enabled ? 'Regra salva' : 'Regra desligada' })
       await onChanged()
     } catch (e) { setMessage({ ok: false, text: errorText(e, 'Não foi possível salvar a regra.') }) }
@@ -242,9 +247,11 @@ function PendingChange({ contractId, s, onDone }: { contractId: string; s: Contr
           <ConfirmDialog verb="Aprovar troca" done="Troca aprovada" size="lg" title="Aprovar a troca de plano?"
             description="Vira um aditivo do contrato. O plano novo vale a partir do mês indicado; os títulos já gerados não mudam e o reajuste aberto é dispensado."
             impact={<p>{c.fromPlanName} <Money value={c.currentAmount ?? 0} /> → {c.toPlanName} <Money value={c.toAmount ?? 0} /> a partir de {competenceLabel(c.effectiveIfApprovedToday)}</p>}
+            preconditions={[{ ok: !!c.effectiveIfApprovedToday, text: 'Recarregue para ver o mês em que o plano novo começa.' }]}
             trigger={<button type="button" className="min-h-10 rounded-md bg-primary px-3 py-2 font-semibold text-primary-foreground">Aprovar troca</button>}
             onConfirm={async () => {
-              const r = await approveSubscriptionChange(contractId, c.id, { version: c.version, expectedEffectiveCompetence: c.effectiveIfApprovedToday ?? null }, approveKey.options)
+              if (!c.effectiveIfApprovedToday) return
+              const r = await approveSubscriptionChange(contractId, c.id, { version: c.version, expectedEffectiveCompetence: c.effectiveIfApprovedToday }, approveKey.options)
               approveKey.renew()
               await onDone(r.message)
             }} />
@@ -258,8 +265,8 @@ function PendingChange({ contractId, s, onDone }: { contractId: string; s: Contr
               rejectKey.renew()
               await onDone(r.message)
             }}>
-            <label className="block space-y-1 font-medium"><span>Motivo</span>
-              <textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} rows={2} className={inputClass} /></label>
+            <label className="block space-y-1 font-medium"><ReasonLabel text="Motivo" />
+              <textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={REASON_MAX} rows={2} className={inputClass} /></label>
           </ConfirmDialog>
         ) : null}
       </div>
@@ -301,7 +308,7 @@ function PlanChangeForm({ s, contractId, onDone }: { s: ContractSubscriptionView
     try {
       const r = await proposeSubscriptionChange(contractId, s.id, {
         itemId: d.itemId || null, monthlyAmount: parseAmount(d.monthlyAmount)!, fidelityMonths: Number(d.fidelityMonths), restartFidelity: d.restartFidelity,
-        autoRenew: d.autoRenew, endsOn: d.autoRenew ? null : d.endsOn, chargeDifference: d.chargeDifference, reason: d.reason.trim(), version: s.version ?? 0,
+        autoRenew: d.autoRenew, endsOn: d.autoRenew ? null : d.endsOn, chargeDifference: d.chargeDifference, reason: d.reason.trim(), version: s.version,
       }, key.options)
       key.renew()
       await onDone(r.message)
@@ -343,8 +350,8 @@ function PlanChangeForm({ s, contractId, onDone }: { s: ContractSubscriptionView
         <input type="checkbox" checked={d.chargeDifference} onChange={(e) => set('chargeDifference', e.target.checked)} />
         <span className="inline-flex items-center">Cobrar a diferença proporcional da competência já titulada<Dica nome="Diferença proporcional" texto={LIFECYCLE_DICAS.diferenca} /></span>
       </label>
-      <label className="block space-y-1 font-medium"><span>Motivo</span>
-        <textarea value={d.reason} onChange={(e) => set('reason', e.target.value)} maxLength={500} rows={2} className={inputClass} /></label>
+      <label className="block space-y-1 font-medium"><ReasonLabel text="Motivo" />
+        <textarea value={d.reason} onChange={(e) => set('reason', e.target.value)} maxLength={REASON_MAX} rows={2} className={inputClass} /></label>
       <p className="flex items-start rounded-md bg-info-soft p-3"><span>O plano novo vale a partir do primeiro mês sem título; a aprovação mostra o mês exato.</span><Dica nome="Vigência" texto={LIFECYCLE_DICAS.vigencia} /></p>
       {touched && problems.length > 0 ? <ul role="alert" className="list-disc pl-5 text-xs text-crit-ink">{problems.map((p) => <li key={p}>{p}</li>)}</ul> : null}
       {error ? <p role="alert" className="text-xs text-crit-ink">{error}</p> : null}
@@ -360,6 +367,7 @@ function CancelPanel({ open, s, contractId, onClose, onDone }: {
   open: boolean; s: ContractSubscriptionView; contractId: string; onClose: () => void; onDone: (text: string, kept: SubscriptionChargeInfo[]) => Promise<void>
 }) {
   const [requestedOn, setRequestedOn] = useState(todayIso())
+  const canApprove = useCan('subscriptions.approve')
   const [reason, setReason] = useState('')
   const [waive, setWaive] = useState(false)
   const [fee, setFee] = useState('')
@@ -391,10 +399,11 @@ function CancelPanel({ open, s, contractId, onClose, onDone }: {
       preconditions={[
         { ok: !!preview, text: previewError ?? 'Calculando a prévia…' },
         { ok: reason.trim().length > 0, text: 'Informe o motivo do cancelamento.' },
+        { ok: !preview?.requiresFinanceApproval, text: 'Cancela título vencido ou passa do limite de cancelamento: só quem aprova em Caixa e pagamentos confirma.' },
         { ok: preview?.hasRevenueAccount !== false, text: 'Falta a conta de receita das assinaturas (Financeiro → Cobranças de assinaturas).' },
         { ok: !waive || (charged !== null && feeReason.trim().length > 0), text: 'Para dispensar ou reduzir a multa, informe o valor cobrado e o motivo.' },
       ]}
-      impactList={preview ? {
+      impactList={preview?.showsCharges ? {
         label: 'Títulos que serão cancelados',
         items: preview.toCancel.map((c) => ({ key: c.receivableId, primary: `${c.number} — ${competenceLabel(c.competence)}`, secondary: <Money value={c.balance} /> })),
         refused: preview.kept.map((c) => ({ key: c.receivableId, primary: `${c.number} — ${competenceLabel(c.competence)}`, reason: c.blocker ?? '' })),
@@ -402,6 +411,14 @@ function CancelPanel({ open, s, contractId, onClose, onDone }: {
       impact={preview ? (
         <div className="space-y-1 text-sm">
           <p>{preview.summary}</p>
+          {!preview.showsCharges && preview.toCancelCount > 0 ? (
+            <p>{preview.toCancelCount} {preview.toCancelCount === 1 ? 'título será cancelado' : 'títulos serão cancelados'} (<Money value={preview.toCancelTotal} />){preview.keptCount > 0 ? `; ${preview.keptCount} com baixa ${preview.keptCount === 1 ? 'fica' : 'ficam'}` : ''}.</p>
+          ) : null}
+          {preview.overdueCount > 0 ? (
+            <p role="alert" className="rounded-md border-l-4 border-crit bg-crit-soft p-2">
+              {preview.overdueCount} {preview.overdueCount === 1 ? 'título vencido será cancelado' : 'títulos vencidos serão cancelados'} (<Money value={preview.overdueTotal} />). Confira a data do pedido.
+            </p>
+          ) : null}
           <p className="flex items-center">Última mensalidade: <strong className="ml-1">{competenceLabel(preview.lastBilledCompetence)}</strong>; fim em {formatDate(preview.endsOn)}.<Dica nome="Aviso prévio" texto={LIFECYCLE_DICAS.avisoPrevio} /></p>
           <p className="flex items-center">Multa: {preview.fee > 0 ? <Money value={charged ?? preview.fee} className="ml-1 font-semibold" /> : <span className="ml-1">Sem multa</span>}
             {preview.fee > 0 ? <span className="ml-1 text-xs text-muted-foreground">(vence em {formatDate(preview.feeDueDate)})</span> : null}<Dica nome="Multa" texto={LIFECYCLE_DICAS.multa} /></p>
@@ -410,15 +427,15 @@ function CancelPanel({ open, s, contractId, onClose, onDone }: {
       onConfirm={async () => {
         if (!preview) return
         const r = await cancelSubscription(contractId, s.id, {
-          requestedOn, reason: reason.trim(), confirmation: 'CANCELAR', expectedFee: preview.fee, feeAmount: waive ? charged : null, feeReason: waive ? feeReason.trim() : null, version: s.version ?? 0,
+          requestedOn, reason: reason.trim(), confirmation: 'CANCELAR', expectedFee: preview.fee, feeAmount: waive ? charged : null, feeReason: waive ? feeReason.trim() : null, version: s.version,
         }, key.options)
         key.renew()
         await onDone(r.message, r.kept)
       }}>
       <label className="block space-y-1 font-medium"><span>Data do pedido do cliente</span>
-        <input type="date" value={requestedOn} max={todayIso()} onChange={(e) => setRequestedOn(e.target.value || todayIso())} className={`${inputClass} tabular-nums`} /></label>
-      <label className="block space-y-1 font-medium"><span>Motivo</span>
-        <textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} rows={2} className={inputClass} /></label>
+        <input type="date" value={requestedOn} min={requestedOnMin(todayIso(), canApprove)} max={todayIso()} onChange={(e) => setRequestedOn(e.target.value || todayIso())} className={`${inputClass} tabular-nums`} /></label>
+      <label className="block space-y-1 font-medium"><ReasonLabel text="Motivo" />
+        <textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={REASON_MAX} rows={2} className={inputClass} /></label>
       {preview && preview.fee > 0 && preview.canWaiveFee ? (
         <div className="space-y-2 rounded-md border border-border p-3">
           <label className="flex items-center gap-2 font-medium"><input type="checkbox" checked={waive} onChange={(e) => setWaive(e.target.checked)} /><span>Dispensar ou reduzir a multa</span></label>
@@ -426,8 +443,8 @@ function CancelPanel({ open, s, contractId, onClose, onDone }: {
             <>
               <label className="block space-y-1 font-medium"><span>Multa cobrada (R$, 0 para dispensar)</span>
                 <input inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} className={`${inputClass} tabular-nums`} /></label>
-              <label className="block space-y-1 font-medium"><span>Motivo da dispensa</span>
-                <textarea value={feeReason} onChange={(e) => setFeeReason(e.target.value)} maxLength={500} rows={2} className={inputClass} /></label>
+              <label className="block space-y-1 font-medium"><ReasonLabel text="Motivo da dispensa" />
+                <textarea value={feeReason} onChange={(e) => setFeeReason(e.target.value)} maxLength={REASON_MAX} rows={2} className={inputClass} /></label>
             </>
           ) : null}
         </div>

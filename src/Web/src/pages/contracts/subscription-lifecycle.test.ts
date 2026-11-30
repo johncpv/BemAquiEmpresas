@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { competenceLabel, initialPlanChange, lifecycleActions, parseAmount, planChangeProblems } from './subscription-lifecycle'
+import { REASON_MAX, competenceLabel, initialPlanChange, lifecycleActions, parseAmount, planChangeProblems, requestedOnMin } from './subscription-lifecycle'
 
 const all = { canSuspend: true, canResume: false, canChangePlan: true, canCancel: true, canUndoCancel: false }
 
@@ -28,5 +28,12 @@ describe('ciclo de vida da assinatura (REC-01e)', () => {
     expect(parseAmount('abc')).toBeNull()
     expect(competenceLabel('2027-01-01')).toBe('jan/2027')
     expect(competenceLabel(null)).toBe('-')
+  })
+  it('limita a data do pedido a 3 dias atrás para quem não aprova e o motivo a 200 caracteres (revisão)', () => {
+    expect(requestedOnMin('2026-03-02', false)).toBe('2026-02-27')
+    expect(requestedOnMin('2026-03-02', true)).toBeUndefined()
+    const d = { ...initialPlanChange({ currentAmount: 500, fidelityMonths: 12, autoRenew: true }), monthlyAmount: '600,00', reason: 'a'.repeat(REASON_MAX + 1) }
+    expect(planChangeProblems(d, '2026-03-02')).toContain(`O motivo vai até ${REASON_MAX} caracteres.`)
+    expect(planChangeProblems({ ...d, reason: 'a'.repeat(REASON_MAX) }, '2026-03-02')).toEqual([])
   })
 })

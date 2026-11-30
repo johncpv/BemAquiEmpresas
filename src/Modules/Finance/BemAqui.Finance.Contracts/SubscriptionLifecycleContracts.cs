@@ -46,6 +46,12 @@ public interface ISubscriptionCharges
     /// <summary>Grava a cobrança avulsa e o título; o boleto e o e-mail saem pelo <c>SubscriptionInvoiceIssued</c>. Devolve o id do título.</summary>
     Task<Result<Guid>> IssueExtraAsync(SubscriptionExtraCharge charge, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Revisão da REC-01e (M1): as competências de <paramref name="from"/> até <paramref name="until"/> (exclusiva) com título de mensalidade
+    /// (<c>Regular</c> ou <c>Prorated</c>) não cancelado: só elas entram na diferença da troca de plano.
+    /// </summary>
+    Task<IReadOnlyList<DateOnly>> BilledMonthsAsync(Guid subscriptionId, DateOnly from, DateOnly until, CancellationToken cancellationToken = default);
+
     /// <summary>Desfazer o cancelamento (CA 9): cancela o título da multa da competência, se ainda sem baixa; com baixa, falha (409).</summary>
     Task<Result> CancelFeeAsync(Guid subscriptionId, DateOnly competence, string reason, CancellationToken cancellationToken = default);
 }

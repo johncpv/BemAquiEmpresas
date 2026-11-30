@@ -5139,6 +5139,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("from_amount");
 
+                    b.Property<DateOnly?>("FromBillingStart")
+                        .HasColumnType("date")
+                        .HasColumnName("from_billing_start");
+
                     b.Property<DateOnly?>("FromEndsOn")
                         .HasColumnType("date")
                         .HasColumnName("from_ends_on");

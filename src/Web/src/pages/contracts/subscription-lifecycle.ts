@@ -6,6 +6,7 @@ export const LIFECYCLE_DICAS = {
   multa: 'Multa = mensalidade vigente × meses de fidelidade que faltam × % do contrato, com 2 casas. Dispensar ou reduzir é de quem aprova assinaturas.',
   vigencia: 'O plano novo vale a partir do primeiro mês que ainda não tem título. Os títulos já gerados não mudam.',
   diferenca: 'Opcional: cobra num título à parte o aumento proporcional dos dias que faltam no mês corrente (e dos meses já titulados até a vigência). Queda de plano não gera crédito.',
+  motivo: "Texto livre de até 200 caracteres que fica no histórico e na auditoria. Não registre dado pessoal (CPF, telefone, saúde): descreva só o motivo comercial.",
   atraso: 'Com a regra ligada, o sistema avisa quando uma mensalidade passa dos dias de atraso e sugere suspender. Nunca suspende sozinho.',
 } as const
 
@@ -85,7 +86,22 @@ export function planChangeProblems(d: PlanChangeDraft, today: string): string[] 
   if (!Number.isInteger(fidelity) || fidelity < 0 || fidelity > 60) problems.push('A fidelidade vai de 0 a 60 meses.')
   if (!d.autoRenew && (!d.endsOn || d.endsOn <= today)) problems.push('Sem renovação automática, informe o fim do prazo (depois de hoje).')
   if (d.reason.trim().length === 0) problems.push('Informe o motivo da troca.')
+  else if (d.reason.trim().length > REASON_MAX) problems.push(`O motivo vai até ${REASON_MAX} caracteres.`)
   return problems
+}
+
+/** Revisão da REC-01e (B5): o motivo livre tem até 200 caracteres. */
+export const REASON_MAX = 200
+
+/** Revisão da REC-01e (A2): sem aprovar assinaturas, a data do pedido volta no máximo 3 dias. */
+export const REQUESTED_ON_BACK_DAYS = 3
+
+/** Data mínima do pedido de cancelamento: livre para quem aprova assinaturas; senão, hoje − 3 dias ("aaaa-mm-dd"). */
+export function requestedOnMin(today: string, canApprove: boolean): string | undefined {
+  if (canApprove) return undefined
+  const d = new Date(`${today}T12:00:00Z`)
+  d.setUTCDate(d.getUTCDate() - REQUESTED_ON_BACK_DAYS)
+  return d.toISOString().slice(0, 10)
 }
 
 /** "2027-01-01" → "jan/2027". */

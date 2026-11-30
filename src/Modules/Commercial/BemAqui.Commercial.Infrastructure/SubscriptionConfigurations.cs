@@ -73,7 +73,7 @@ internal sealed class ContractSubscriptionConfiguration : IEntityTypeConfigurati
 /// </summary>
 internal sealed class SubscriptionChangeConfiguration : IEntityTypeConfiguration<SubscriptionChange>
 {
-    public const string PendingIndex = "ux_subscription_changes_pending";
+    public const string PendingIndex = BemAqui.Commercial.Application.SubscriptionLifecycleService.PendingIndex;
 
     public void Configure(EntityTypeBuilder<SubscriptionChange> b)
     {

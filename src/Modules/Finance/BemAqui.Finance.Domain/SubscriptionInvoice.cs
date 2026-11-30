@@ -45,6 +45,14 @@ public sealed class SubscriptionInvoice : Entity, IAuditable, IConcurrencyVersio
 {
     public const int MaxAttempts = 3;
 
+    /// <summary>
+    /// Os tipos que cobrem a competência (revisão da REC-01e, A1): mensal, proporcional, cortesia e migrada. A multa (<c>Fee</c>) e a diferença
+    /// (<c>Difference</c>) são avulsas sobre a competência e nunca contam como "já cobrada": o mesmo critério do índice
+    /// <c>ux_subscription_invoices_covered_competence</c>.
+    /// </summary>
+    public static readonly SubscriptionInvoiceKind[] CoveringKinds =
+        [SubscriptionInvoiceKind.Regular, SubscriptionInvoiceKind.Prorated, SubscriptionInvoiceKind.Waived, SubscriptionInvoiceKind.Migrated];
+
     public Guid SubscriptionId { get; init; }
 
     public Guid PartyId { get; init; }

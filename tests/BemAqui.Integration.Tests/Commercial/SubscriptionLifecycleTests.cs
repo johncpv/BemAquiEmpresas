@@ -36,7 +36,7 @@ public sealed class SubscriptionLifecycleTests(SubscriptionAdjustmentFixture fix
 
     private static string Base(Guid contract, Guid subscription) => $"/api/v1/contracts/{contract}/subscriptions/{subscription}";
 
-    private sealed record Scenario(Tenant Tenant, HttpClient Owner, Guid Party, Guid Contract, Guid Subscription);
+    private sealed record Scenario(Tenant Tenant, HttpClient Owner, Guid Party, Guid Contract, Guid Subscription, Guid OwnerId);
 
     private static async Task<HttpResponseMessage> PostAsync(HttpClient client, string url, object? body = null, string? key = null)
     {
@@ -48,7 +48,7 @@ public sealed class SubscriptionLifecycleTests(SubscriptionAdjustmentFixture fix
     /// <summary>Contrato ativo com assinatura ativa desde <paramref name="started"/>, R$ 500,00 no dia 10, 12 meses de fidelidade, multa de 30%.</summary>
     private async Task<Scenario> ScenarioAsync(Tenant tenant, DateOnly started, int noticeDays = 0)
     {
-        var (_, owner) = await fixture.ActorAsync(tenant, owner: true, recentTwoFactor: true);
+        var (ownerId, owner) = await fixture.ActorAsync(tenant, owner: true, recentTwoFactor: true);
         var party = await BillingSlipFixture.CustomerAsync(owner);
         var settings = await owner.PutAsJsonAsync("/api/v1/finance/subscription-invoices/settings", new { leadDays = 10, autoBilling = false });
         settings.StatusCode.Should().Be(HttpStatusCode.OK, await settings.Content.ReadAsStringAsync());
@@ -68,7 +68,7 @@ public sealed class SubscriptionLifecycleTests(SubscriptionAdjustmentFixture fix
             await db.SaveChangesAsync();
             return (row.Id, sub.Id);
         });
-        return new Scenario(tenant, owner, party, contract, subscription);
+        return new Scenario(tenant, owner, party, contract, subscription, ownerId);
     }
 
     private Task<int> BillAsync(Tenant tenant, TimeProvider? clock = null) => fixture.RunAsync<SubscriptionInvoiceService, int>(tenant, s => s.GenerateAsync(), clock);
@@ -79,9 +79,14 @@ public sealed class SubscriptionLifecycleTests(SubscriptionAdjustmentFixture fix
     private Task<ContractSubscription> SubscriptionAsync(Scenario s) =>
         fixture.QueryAsync(s.Tenant, db => db.ContractSubscriptions.AsNoTracking().SingleAsync(x => x.Id == s.Subscription));
 
-    private static async Task<JsonElement> PreviewAsync(HttpClient client, Scenario s)
+    private Task<List<string>> OwnerAlertsAsync(Scenario s) =>
+        fixture.QueryAsync(s.Tenant, db => db.Notifications.AsNoTracking()
+            .Where(n => n.UserId == s.OwnerId && n.Type == SubscriptionLifecycleService.OwnerAlertType && n.Link == SubscriptionAdjustmentService.Link(s.Contract))
+            .Select(n => n.Title).ToListAsync());
+
+    private static async Task<JsonElement> PreviewAsync(HttpClient client, Scenario s, DateOnly? requestedOn = null)
     {
-        var preview = await PostAsync(client, Base(s.Contract, s.Subscription) + "/cancel/preview", new { });
+        var preview = await PostAsync(client, Base(s.Contract, s.Subscription) + "/cancel/preview", new { requestedOn });
         preview.StatusCode.Should().Be(HttpStatusCode.OK, await preview.Content.ReadAsStringAsync());
         return await JsonAsync(preview);
     }
@@ -185,6 +190,7 @@ public sealed class SubscriptionLifecycleTests(SubscriptionAdjustmentFixture fix
         waived.FeeAmount.Should().Be(100m);
         waived.Reason.Should().Be("Cliente antigo");
         (await InvoicesAsync(s)).Single(i => i.Kind == SubscriptionInvoiceKind.Fee).Amount.Should().Be(100m);
+        (await OwnerAlertsAsync(s)).Should().ContainSingle(x => x.Contains("reduzida", StringComparison.Ordinal), "revisão M3: o Proprietário é avisado");
 
         // CA 9: desfazer exige approve + 2FA; volta a Active e a multa é cancelada.
         var sub = await SubscriptionAsync(s);
@@ -321,5 +327,142 @@ public sealed class SubscriptionLifecycleTests(SubscriptionAdjustmentFixture fix
         cancelled.StatusCode.Should().Be(HttpStatusCode.OK, await cancelled.Content.ReadAsStringAsync());
         (await fixture.QueryAsync(s.Tenant, db => db.Contracts.AsNoTracking().SingleAsync(c => c.Id == plain.Id))).Status.Should().Be(ContractStatus.Cancelled);
         (await fixture.QueryAsync(s.Tenant, db => db.SubscriptionChanges.AnyAsync(c => c.ContractId == plain.Id))).Should().BeFalse();
+    }
+    [Fact]
+    public async Task Cancelar_sem_titulo_da_ultima_competencia_o_job_gera_a_mensalidade()
+    {
+        // Revisão A1: a multa cai na última competência; ainda sem a mensalidade dela, o job precisa gerá-la (a multa não cobre a competência).
+        var s = await ScenarioAsync(fixture.TenantA, Today.AddMonths(-1));
+        var preview = await PreviewAsync(s.Owner, s);
+        var fee = preview.GetProperty("fee").GetDecimal();
+        fee.Should().BeGreaterThan(0);
+        var last = DateOnly.Parse(preview.GetProperty("lastBilledCompetence").GetString()!, CultureInfo.InvariantCulture);
+        (await InvoicesAsync(s)).Should().BeEmpty();
+        var version = (await SubscriptionAsync(s)).Version;
+        var ok = await PostAsync(s.Owner, Base(s.Contract, s.Subscription) + "/cancel", new { reason = "Fim", confirmation = "CANCELAR", expectedFee = fee, version });
+        ok.StatusCode.Should().Be(HttpStatusCode.OK, await ok.Content.ReadAsStringAsync());
+
+        await BillAsync(s.Tenant);
+        var invoices = await InvoicesAsync(s);
+        invoices.Should().ContainSingle(i => i.Competence == last && i.Kind == SubscriptionInvoiceKind.Fee);
+        invoices.Should().ContainSingle(i => i.Competence == last && i.Kind == SubscriptionInvoiceKind.Regular, "a mensalidade da última competência ainda é cobrada");
+    }
+
+    [Fact]
+    public async Task Desfazer_o_cancelamento_o_job_gera_a_mensalidade_da_competencia_da_multa()
+    {
+        // Revisão A1, depois do desfazer: o título da multa foi cancelado, mas a linha Fee fica; a mensalidade daquela competência sai normalmente.
+        var s = await ScenarioAsync(fixture.TenantB, Today.AddMonths(-1), noticeDays: 30);
+        var preview = await PreviewAsync(s.Owner, s);
+        var fee = preview.GetProperty("fee").GetDecimal();
+        var last = DateOnly.Parse(preview.GetProperty("lastBilledCompetence").GetString()!, CultureInfo.InvariantCulture);
+        var url = Base(s.Contract, s.Subscription) + "/cancel";
+        var ok = await PostAsync(s.Owner, url, new { reason = "Pedido", confirmation = "CANCELAR", expectedFee = fee, version = (await SubscriptionAsync(s)).Version });
+        ok.StatusCode.Should().Be(HttpStatusCode.OK, await ok.Content.ReadAsStringAsync());
+        var undone = await PostAsync(s.Owner, url + "/undo", new { version = (await SubscriptionAsync(s)).Version });
+        undone.StatusCode.Should().Be(HttpStatusCode.OK, await undone.Content.ReadAsStringAsync());
+
+        await BillAsync(s.Tenant, new AdjustmentClock(TimeSpan.FromDays(SubscriptionLifecycleRules.Due(last, DueDay).AddDays(-5).DayNumber - Today.DayNumber)));
+        (await InvoicesAsync(s)).Should().ContainSingle(i => i.Competence == last && i.Kind == SubscriptionInvoiceKind.Regular);
+    }
+
+    [Fact]
+    public async Task Cancelamento_retroativo_vencido_e_acima_do_limite_exige_finance_approve()
+    {
+        // Revisão A2 e M5. Vencido: o retroativo de quem aprova assinaturas, sem finance.approve, não cancela títulos vencidos.
+        var start = Today.AddMonths(-2).AddDays(-1);
+        var s = await ScenarioAsync(fixture.TenantA, start);
+        await BillAsync(s.Tenant);
+        var (_, approver) = await fixture.ActorAsync(s.Tenant, owner: false, recentTwoFactor: true, "subscriptions.view", "subscriptions.cancel", "subscriptions.approve");
+        var back = await PreviewAsync(approver, s, start);
+        back.GetProperty("overdueCount").GetInt32().Should().BeGreaterThan(0);
+        back.GetProperty("overdueTotal").GetDecimal().Should().BeGreaterThan(0);
+        back.GetProperty("requiresFinanceApproval").GetBoolean().Should().BeTrue();
+        back.GetProperty("showsCharges").GetBoolean().Should().BeFalse("sem finance.view, só a quantidade e o total (M5)");
+        back.GetProperty("toCancel").GetArrayLength().Should().Be(0);
+        back.GetProperty("toCancelCount").GetInt32().Should().BeGreaterThan(0);
+        var url = Base(s.Contract, s.Subscription) + "/cancel";
+        var version = (await SubscriptionAsync(s)).Version;
+        var refused = await PostAsync(approver, url,
+            new { requestedOn = start, reason = "Retroativo", confirmation = "CANCELAR", expectedFee = back.GetProperty("fee").GetDecimal(), version });
+        refused.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        Code(await JsonAsync(refused)).Should().Be(SubscriptionLifecycleService.OverdueApprovalCode);
+
+        // Data do pedido: quem não aprova assinaturas volta no máximo 3 dias.
+        var (_, canceller) = await fixture.ActorAsync(s.Tenant, owner: false, recentTwoFactor: true, "subscriptions.view", "subscriptions.cancel");
+        (await PostAsync(canceller, Base(s.Contract, s.Subscription) + "/cancel/preview", new { requestedOn = Today.AddDays(-10) })).StatusCode
+            .Should().Be(HttpStatusCode.UnprocessableEntity);
+        await PreviewAsync(canceller, s, Today.AddDays(-SubscriptionLifecycleService.RequestedOnBackDays));
+
+        // Acima do limite da FIN-01 (R$ 1.000,00): os títulos futuros somam mais; sem finance.approve, não cancela.
+        var f = await ScenarioAsync(fixture.TenantA, Today.AddMonths(-1));
+        await BillAsync(f.Tenant, new AdjustmentClock(TimeSpan.FromDays(100)));
+        var preview = await PreviewAsync(canceller, f);
+        preview.GetProperty("toCancelTotal").GetDecimal().Should().BeGreaterThan(1_000m);
+        preview.GetProperty("requiresFinanceApproval").GetBoolean().Should().BeTrue();
+        var fee = preview.GetProperty("fee").GetDecimal();
+        var fUrl = Base(f.Contract, f.Subscription) + "/cancel";
+        var fVersion = (await SubscriptionAsync(f)).Version;
+        var over = await PostAsync(canceller, fUrl, new { reason = "Pedido", confirmation = "CANCELAR", expectedFee = fee, version = fVersion });
+        over.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        Code(await JsonAsync(over)).Should().Be(SubscriptionLifecycleService.CancelApprovalCode);
+
+        // Com finance.approve passa, e o Proprietário é avisado dos títulos cancelados.
+        var ok = await PostAsync(f.Owner, fUrl, new { reason = "Pedido", confirmation = "CANCELAR", expectedFee = fee, version = fVersion });
+        ok.StatusCode.Should().Be(HttpStatusCode.OK, await ok.Content.ReadAsStringAsync());
+        (await OwnerAlertsAsync(f)).Should().ContainSingle(x => x.Contains("títulos cancelados", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Troca_proposta_em_paralelo_da_409_e_quem_propos_nao_aprova()
+    {
+        var s = await ScenarioAsync(fixture.TenantB, Today.AddMonths(-3));
+        var url = Base(s.Contract, s.Subscription);
+        var version = (await SubscriptionAsync(s)).Version;
+        object Body() => new { monthlyAmount = 700m, autoRenew = true, restartFidelity = false, chargeDifference = false, reason = "Upgrade", version };
+
+        // Revisão B3: em paralelo, uma proposta só; as outras 409 (nunca 500).
+        var results = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => PostAsync(s.Owner, url + "/changes", Body())));
+        results.Count(r => r.StatusCode == HttpStatusCode.OK).Should().Be(1);
+        results.Where(r => r.StatusCode != HttpStatusCode.OK).Should().OnlyContain(r => r.StatusCode == HttpStatusCode.Conflict);
+
+        // Revisão M4: quem propôs não aprova (há outro aprovador); outro Proprietário aprova.
+        var change = (await JsonAsync(results.Single(r => r.StatusCode == HttpStatusCode.OK))).GetProperty("change");
+        var (_, other) = await fixture.ActorAsync(s.Tenant, owner: true, recentTwoFactor: true);
+        var approveUrl = $"/api/v1/contracts/{s.Contract}/subscriptions/changes/{change.GetProperty("id").GetGuid()}/approve";
+        var body = new { version = change.GetProperty("version").GetUInt32(), expectedEffectiveCompetence = change.GetProperty("effectiveIfApprovedToday").GetString() };
+        var self = await PostAsync(s.Owner, approveUrl, body);
+        self.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        Code(await JsonAsync(self)).Should().Be(SubscriptionLifecycleService.SelfApprovalCode);
+
+        // Revisão B2: a vigência mostrada é obrigatória.
+        (await PostAsync(other, approveUrl, new { version = change.GetProperty("version").GetUInt32() })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var approved = await PostAsync(other, approveUrl, body);
+        approved.StatusCode.Should().Be(HttpStatusCode.OK, await approved.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Versao_obrigatoria_motivo_ate_200_e_suspensa_com_prazo_vencido_encerra()
+    {
+        var s = await ScenarioAsync(fixture.TenantA, Today.AddMonths(-3));
+        var url = Base(s.Contract, s.Subscription);
+        var version = (await SubscriptionAsync(s)).Version;
+
+        // Revisão B1: sem a versão, 400 (não vira 0 em silêncio).
+        (await PostAsync(s.Owner, url + "/suspend", new { reason = "Pausa" })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        // Revisão B5: motivo livre até 200 caracteres.
+        var longReason = await PostAsync(s.Owner, url + "/suspend", new { reason = new string(a, 201), version });
+        longReason.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        (await PostAsync(s.Owner, url + "/suspend", new { reason = new string(a, 200), version })).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Revisão B6: a suspensa com prazo final vencido é encerrada pela rodada diária.
+        await fixture.QueryAsync(s.Tenant, db => db.Database.ExecuteSqlAsync(
+            $"UPDATE commercial.contract_subscriptions SET auto_renew = false, ends_on = {Today.AddDays(-2)} WHERE id = {s.Subscription}"));
+        await fixture.RunAsync<SubscriptionLifecycleDailyService, int>(s.Tenant, x => x.RunDailyAsync());
+        var sub = await SubscriptionAsync(s);
+        sub.Status.Should().Be(SubscriptionStatus.Ended);
+        (await fixture.QueryAsync(s.Tenant, db => db.SubscriptionChanges.AsNoTracking().CountAsync(c => c.SubscriptionId == s.Subscription && c.Kind == SubscriptionChangeKind.End)))
+            .Should().Be(1);
     }
 }

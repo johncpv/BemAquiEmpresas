@@ -1,3 +1,5 @@
+using BemAqui.BuildingBlocks.Authorization;
+using BemAqui.BuildingBlocks.Persistence;
 using BemAqui.Commercial.Contracts;
 using BemAqui.Commercial.Domain;
 using BemAqui.Finance.Contracts;
@@ -9,6 +11,11 @@ namespace BemAqui.Commercial.Application;
 public sealed partial class SubscriptionLifecycleService
 {
     public const string EffectiveChangedCode = "subscription_change_effective_changed";
+    public const string ChangePendingCode = "subscription_change_pending";
+    public const string SelfApprovalCode = "subscription_change_self_approval";
+
+    /// <summary>Índice parcial: no máximo uma troca pendente por assinatura (revisão B3: a corrida vira 409).</summary>
+    public const string PendingIndex = "ux_subscription_changes_pending";
 
     /// <summary>
     /// Propor a troca de plano ou de valor (CA 1, <c>subscriptions.edit</c>): fica pendente até alguém com <c>subscriptions.approve</c> aprovar; uma pendente
@@ -35,7 +42,7 @@ public sealed partial class SubscriptionLifecycleService
 
         if (await db.SubscriptionChanges.AnyAsync(c => c.SubscriptionId == id && c.Status == SubscriptionChangeStatus.Pending, cancellationToken))
         {
-            return Error.Conflict("subscription_change_pending", "Já há uma troca de plano esperando aprovação. Aprove ou recuse antes de propor outra.");
+            return PendingConflict();
         }
 
         var valid = await PlanInputAsync(s, input, cancellationToken);
@@ -48,7 +55,17 @@ public sealed partial class SubscriptionLifecycleService
         var change = SubscriptionChange.ProposePlan(s, input.ItemId ?? s.ItemId, planName, Math.Round(input.MonthlyAmount, 2, MidpointRounding.AwayFromZero), fidelity,
             input.RestartFidelity, input.AutoRenew, input.EndsOn, input.ChargeDifference, input.Reason!.Trim(), currentUser.UserId, clock.GetUtcNow());
         db.SubscriptionChanges.Add(change);
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex, PendingIndex))
+        {
+            // Revisão B3: duas propostas ao mesmo tempo; o índice segura a segunda.
+            db.Entry(change).State = EntityState.Detached;
+            return PendingConflict();
+        }
+
         foreach (var user in await users.UsersWithPermissionAsync("subscriptions.approve", cancellationToken))
         {
             await notifications.NotifyOnceAsync(user, ChangePendingType, $"Troca de plano de {Short(s.PlanName)} esperando aprovação", SubscriptionAdjustmentService.Link(contractId),
@@ -83,6 +100,15 @@ public sealed partial class SubscriptionLifecycleService
             return Error.Conflict("concurrency_conflict", "A troca mudou desde que você abriu. Recarregue.");
         }
 
+        // Revisão M4: quem propôs não aprova, exceto o Proprietário único (SoleOwnerRule).
+        if (change.RequestedBy is { } proposer && proposer == currentUser.UserId
+            && !((await users.OwnerIdsAsync(cancellationToken)).Contains(proposer)
+                 && await SoleOwnerRule.NoOtherEligibleAsync(users, "subscriptions.approve", proposer, [proposer], cancellationToken)))
+        {
+            return Error.Forbidden(SelfApprovalCode, "Quem propôs a troca não aprova. Peça a outra pessoa que aprova assinaturas.");
+        }
+
+        var selfApproved = change.RequestedBy is { } requester && requester == currentUser.UserId;
         db.Entry(change).Property(c => c.Version).OriginalValue = input.Version;
         var revenue = change.ChargeDifference ? await charges.RevenueAccountAsync(cancellationToken) : null;
         var current = await db.ContractSubscriptions.AsNoTracking().Where(x => x.Id == change.SubscriptionId).Select(x => x.Version).FirstAsync(cancellationToken);
@@ -104,7 +130,7 @@ public sealed partial class SubscriptionLifecycleService
 
             var today = Today;
             var effective = await calendar.NextOpenCompetenceAsync(s.Id, s.DueDay, cancellationToken);
-            if (input.ExpectedEffectiveCompetence is { } shown && SubscriptionLifecycleRules.MonthOf(shown) != effective)
+            if (SubscriptionLifecycleRules.MonthOf(input.ExpectedEffectiveCompetence) != effective)
             {
                 return Error.Conflict(EffectiveChangedCode,
                     $"O mês em que o plano novo começa mudou para {Month(effective)} (a cobrança andou desde que você abriu). Nada foi gravado: confira e aprove de novo.");
@@ -139,7 +165,7 @@ public sealed partial class SubscriptionLifecycleService
             };
             db.ContractAmendments.Add(amendment);
             decimal? difference = null;
-            if (change.ChargeDifference && SubscriptionLifecycleRules.Difference(fromAmount, toAmount, today, effective) is > 0 and var diff)
+            if (change.ChargeDifference && await DifferenceAsync(s, fromAmount, toAmount, today, effective, cancellationToken) is > 0 and var diff)
             {
                 if (revenue is null)
                 {
@@ -161,6 +187,11 @@ public sealed partial class SubscriptionLifecycleService
             s.ChangePlan(change.ToItemId, change.ToPlanName!, change.ToFidelityMonths ?? s.FidelityMonths, change.RestartFidelity, change.ToAutoRenew ?? true, change.ToEndsOn,
                 effective);
             change.Approve(fromAmount, effective, difference, amendment.Id, me, now);
+            if (selfApproved)
+            {
+                origin.Label = SoleOwnerRule.SelfApprovedLabel + (origin.Label is null ? string.Empty : " · " + origin.Label);
+            }
+
             events.Publish(new SubscriptionPlanChanged(s.Id, contractId, fromAmount, toAmount, effective));
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
@@ -257,6 +288,21 @@ public sealed partial class SubscriptionLifecycleService
         return ReasonError(input.Reason, "Informe o motivo da troca") is { } invalid ? invalid : (planName, fidelity);
     }
 
+    /// <summary>Revisão M1: a diferença só sobre as competências com mensalidade titulada e não cancelada (lista do Finance), a partir do piso.</summary>
+    private async Task<decimal> DifferenceAsync(ContractSubscription s, decimal fromAmount, decimal toAmount, DateOnly today, DateOnly effective, CancellationToken ct)
+    {
+        if (toAmount <= fromAmount || effective <= SubscriptionLifecycleRules.MonthOf(today))
+        {
+            return 0m;
+        }
+
+        var billed = await charges.BilledMonthsAsync(s.Id, SubscriptionLifecycleRules.MonthOf(today), effective, ct);
+        return SubscriptionLifecycleRules.Difference(fromAmount, toAmount, today, effective, billed, s.BillingStartCompetence);
+    }
+
+    private static Error PendingConflict() =>
+        Error.Conflict(ChangePendingCode, "Já há uma troca de plano esperando aprovação. Aprove ou recuse antes de propor outra.");
+
     private static Error Invalid(string field, string message) =>
         Error.Validation(Error.Codes.Validation, message, new Dictionary<string, string[]> { [field] = [message] });
 
@@ -284,7 +330,7 @@ public sealed partial class SubscriptionLifecycleService
         {
             effectiveToday = await calendar.NextOpenCompetenceAsync(s.Id, s.DueDay, ct);
             current = await SubscriptionPricing.CurrentAmountAsync(db, s, ct);
-            differenceToday = c.ChargeDifference ? SubscriptionLifecycleRules.Difference(current.Value, c.ToAmount ?? 0m, Today, effectiveToday.Value) : null;
+            differenceToday = c.ChargeDifference ? await DifferenceAsync(s, current.Value, c.ToAmount ?? 0m, Today, effectiveToday.Value, ct) : null;
         }
 
         var requestedBy = c.RequestedBy is { } r ? await users.DisplayNameAsync(r, ct) : null;

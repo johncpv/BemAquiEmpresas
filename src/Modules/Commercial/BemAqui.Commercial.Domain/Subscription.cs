@@ -404,8 +404,11 @@ public sealed class ContractSubscription : Entity, IAuditable, IConcurrencyVersi
         return true;
     }
 
-    /// <summary>Desfazer o cancelamento (CA 9): volta à situação anterior com o fim (prazo) de antes; o histórico fica em <c>subscription_changes</c>.</summary>
-    public bool UndoCancel(SubscriptionStatus restore, DateOnly? previousEndsOn)
+    /// <summary>
+    /// Desfazer o cancelamento (CA 9): volta à situação anterior com o fim (prazo) e o piso da cobrança de antes (revisão M2: o cancelamento da suspensa
+    /// subiu o piso); o histórico fica em <c>subscription_changes</c>.
+    /// </summary>
+    public bool UndoCancel(SubscriptionStatus restore, DateOnly? previousEndsOn, DateOnly? previousFloor)
     {
         if (Status != SubscriptionStatus.Cancelled || CancelledAt is null
             || restore is not (SubscriptionStatus.Active or SubscriptionStatus.Suspended or SubscriptionStatus.Scheduled))
@@ -415,6 +418,7 @@ public sealed class ContractSubscription : Entity, IAuditable, IConcurrencyVersi
 
         Status = restore;
         EndsOn = previousEndsOn;
+        BillingStartCompetence = previousFloor;
         CancelRequestedOn = null;
         CancelReason = null;
         CancelledAt = null;
@@ -424,10 +428,12 @@ public sealed class ContractSubscription : Entity, IAuditable, IConcurrencyVersi
         return true;
     }
 
-    /// <summary>Encerramento ao fim do prazo (CA 10): só a ativa com prazo final (sem renovação automática) cujo fim já passou.</summary>
+    /// <summary>
+    /// Encerramento ao fim do prazo (CA 10): a ativa ou a suspensa (revisão B6) com prazo final (sem renovação automática) cujo fim já passou.
+    /// </summary>
     public bool End(DateOnly today)
     {
-        if (Status != SubscriptionStatus.Active || AutoRenew || EndsOn is not { } end || end >= today)
+        if (Status is not (SubscriptionStatus.Active or SubscriptionStatus.Suspended) || AutoRenew || EndsOn is not { } end || end >= today)
         {
             return false;
         }

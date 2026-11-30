@@ -93,6 +93,16 @@ public sealed class SubscriptionChargesService(
         return receivable.Id;
     }
 
+    public async Task<IReadOnlyList<DateOnly>> BilledMonthsAsync(Guid subscriptionId, DateOnly from, DateOnly until, CancellationToken cancellationToken = default)
+    {
+        var start = SubscriptionSchedule.CompetenceOf(from);
+        var end = SubscriptionSchedule.CompetenceOf(until);
+        return await db.SubscriptionInvoices.AsNoTracking()
+            .Where(i => i.SubscriptionId == subscriptionId && i.Competence >= start && i.Competence < end && MonthlyKinds.Contains(i.Kind) && i.ReceivableId != null)
+            .Join(db.Receivables.AsNoTracking().Where(r => r.Status != ReceivableStatus.Cancelled), i => i.ReceivableId, r => r.Id, (i, r) => i.Competence)
+            .Distinct().OrderBy(c => c).ToListAsync(cancellationToken);
+    }
+
     public async Task<Result> CancelFeeAsync(Guid subscriptionId, DateOnly competence, string reason, CancellationToken cancellationToken = default)
     {
         var month = SubscriptionSchedule.CompetenceOf(competence);

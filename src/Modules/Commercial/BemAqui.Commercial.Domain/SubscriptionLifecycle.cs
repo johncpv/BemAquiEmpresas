@@ -37,6 +37,9 @@ public sealed class SubscriptionChange : Entity, IAuditable, IConcurrencyVersion
 {
     public const int ReasonMaxLength = 500;
 
+    /// <summary>Revisão da REC-01e (B5): o motivo livre digitado tem no máximo 200 caracteres (sem dado pessoal); a coluna guarda os prefixos do sistema.</summary>
+    public const int ReasonInputMaxLength = 200;
+
     public Guid SubscriptionId { get; init; }
 
     public Guid ContractId { get; init; }
@@ -51,6 +54,9 @@ public sealed class SubscriptionChange : Entity, IAuditable, IConcurrencyVersion
     public SubscriptionStatus? FromStatus { get; init; }
 
     public DateOnly? FromEndsOn { get; init; }
+
+    /// <summary>Revisão da REC-01e (M2): o piso da cobrança antes do fato (o cancelamento da suspensa o sobe; o desfazer o restaura).</summary>
+    public DateOnly? FromBillingStart { get; init; }
 
     public DateOnly? ToEndsOn { get; init; }
 
@@ -146,7 +152,8 @@ public sealed class SubscriptionChange : Entity, IAuditable, IConcurrencyVersion
         ArgumentNullException.ThrowIfNull(s);
         return new SubscriptionChange
         {
-            SubscriptionId = s.Id, ContractId = s.ContractId, Kind = kind, On = on, FromStatus = s.Status, FromEndsOn = s.EndsOn, ToEndsOn = toEndsOn, Reason = reason,
+            SubscriptionId = s.Id, ContractId = s.ContractId, Kind = kind, On = on, FromStatus = s.Status, FromEndsOn = s.EndsOn, FromBillingStart = s.BillingStartCompetence,
+            ToEndsOn = toEndsOn, Reason = reason,
             ComputedFee = computedFee, FeeAmount = fee, CancelledCharges = cancelledCharges, RequestedBy = by, DecidedBy = by, DecidedAt = now, CreatedAt = now,
         };
     }
@@ -222,11 +229,14 @@ public static class SubscriptionLifecycleRules
     }
 
     /// <summary>
-    /// Diferença da troca (CA 2, opcional): só no aumento. A competência de hoje entra proporcional aos dias que faltam (hoje incluído); as seguintes já
-    /// tituladas até a vigência (exclusiva), inteiras. Queda de plano não gera crédito.
+    /// Diferença da troca (CA 2, opcional): só no aumento. A competência de hoje entra proporcional aos dias que faltam (hoje incluído); as seguintes até a
+    /// vigência (exclusiva), inteiras. Queda de plano não gera crédito. Revisão (M1): só as competências de <paramref name="billed"/> (título
+    /// <c>Regular</c> ou <c>Prorated</c> não cancelado, lista do Finance) e nunca antes do piso da cobrança (<paramref name="floor"/>): mês suspenso,
+    /// de cortesia, migrado ou sem título não entra.
     /// </summary>
-    public static decimal Difference(decimal fromAmount, decimal toAmount, DateOnly today, DateOnly effective)
+    public static decimal Difference(decimal fromAmount, decimal toAmount, DateOnly today, DateOnly effective, IReadOnlyCollection<DateOnly> billed, DateOnly? floor = null)
     {
+        ArgumentNullException.ThrowIfNull(billed);
         if (toAmount <= fromAmount)
         {
             return 0m;
@@ -236,6 +246,11 @@ public static class SubscriptionLifecycleRules
         var total = 0m;
         for (var c = MonthOf(today); c < effective; c = c.AddMonths(1))
         {
+            if (!billed.Contains(c) || (floor is { } f && c < MonthOf(f)))
+            {
+                continue;
+            }
+
             if (c == MonthOf(today))
             {
                 var days = DateTime.DaysInMonth(c.Year, c.Month);

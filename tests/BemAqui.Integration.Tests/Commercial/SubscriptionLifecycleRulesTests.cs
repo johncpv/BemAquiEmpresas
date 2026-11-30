@@ -77,9 +77,50 @@ public class SubscriptionLifecycleRulesTests
     public void Diferenca_da_troca_so_no_aumento_e_proporcional_no_mes_corrente()
     {
         // 16/06 a 30/06 = 15 de 30 dias de junho; julho inteiro; vigência ago.
-        SubscriptionLifecycleRules.Difference(500m, 800m, D(2026, 6, 16), D(2026, 8, 1)).Should().Be(450m, "300 × 15/30 + 300");
-        SubscriptionLifecycleRules.Difference(500m, 800m, D(2026, 6, 16), D(2026, 7, 1)).Should().Be(150m);
-        SubscriptionLifecycleRules.Difference(800m, 500m, D(2026, 6, 16), D(2026, 8, 1)).Should().Be(0m, "queda de plano não gera crédito");
+        DateOnly[] both = [D(2026, 6, 1), D(2026, 7, 1)];
+        SubscriptionLifecycleRules.Difference(500m, 800m, D(2026, 6, 16), D(2026, 8, 1), both).Should().Be(450m, "300 × 15/30 + 300");
+        SubscriptionLifecycleRules.Difference(500m, 800m, D(2026, 6, 16), D(2026, 7, 1), both).Should().Be(150m);
+        SubscriptionLifecycleRules.Difference(800m, 500m, D(2026, 6, 16), D(2026, 8, 1), both).Should().Be(0m, "queda de plano não gera crédito");
+    }
+
+    [Fact]
+    public void Diferenca_so_nas_competencias_com_mensalidade_titulada_e_a_partir_do_piso()
+    {
+        // Revisão M1: julho sem título (suspensa, cortesia, migrada ou cancelada) não entra; junho antes do piso também não.
+        SubscriptionLifecycleRules.Difference(500m, 800m, D(2026, 6, 16), D(2026, 8, 1), [D(2026, 6, 1)]).Should().Be(150m);
+        SubscriptionLifecycleRules.Difference(500m, 800m, D(2026, 6, 16), D(2026, 8, 1), []).Should().Be(0m);
+        SubscriptionLifecycleRules.Difference(500m, 800m, D(2026, 6, 16), D(2026, 8, 1), [D(2026, 6, 1), D(2026, 7, 1)], floor: D(2026, 7, 1)).Should().Be(300m);
+    }
+
+    [Fact]
+    public void Desfazer_restaura_o_piso_que_o_cancelamento_da_suspensa_subiu()
+    {
+        // Revisão M2.
+        var now = DateTimeOffset.UtcNow;
+        var s = ContractSubscription.From(Guid.NewGuid(), Guid.NewGuid(), null, null, "Plano", SubscriptionTerms.Defaults(500m, 10), now);
+        s.Activate(D(2026, 1, 15));
+        s.Suspend("Pausa", now);
+        var cancel = SubscriptionChange.Applied(s, SubscriptionChangeKind.Cancel, D(2026, 6, 10), "Fim", null, now, D(2026, 7, 31));
+        cancel.FromBillingStart.Should().BeNull();
+        s.Cancel(D(2026, 6, 10), D(2026, 7, 31), "Fim", 0m, null, null, now);
+        s.BillingStartCompetence.Should().Be(D(2026, 8, 1));
+        s.UndoCancel(cancel.FromStatus!.Value, cancel.FromEndsOn, cancel.FromBillingStart).Should().BeTrue();
+        s.Status.Should().Be(SubscriptionStatus.Suspended);
+        s.BillingStartCompetence.Should().BeNull("o piso volta ao de antes do cancelamento");
+    }
+
+    [Fact]
+    public void Suspensa_com_prazo_vencido_tambem_encerra()
+    {
+        // Revisão B6.
+        var now = DateTimeOffset.UtcNow;
+        var s = ContractSubscription.From(Guid.NewGuid(), Guid.NewGuid(), null, null, "Plano", SubscriptionTerms.Defaults(500m, 10), now);
+        s.Activate(D(2026, 1, 15));
+        s.ChangePlan(null, "Plano", 0, false, autoRenew: false, D(2026, 6, 30), D(2026, 3, 1));
+        s.Suspend("Pausa", now);
+        s.End(D(2026, 6, 30)).Should().BeFalse();
+        s.End(D(2026, 7, 1)).Should().BeTrue();
+        s.Status.Should().Be(SubscriptionStatus.Ended);
     }
 
     [Fact]
@@ -106,7 +147,7 @@ public class SubscriptionLifecycleRulesTests
         s.BillUntil.Should().Be(D(2026, 9, 1));
         SubscriptionLifecycleRules.CanUndoCancel(s, D(2026, 9, 30)).Should().BeTrue();
         SubscriptionLifecycleRules.CanUndoCancel(s, D(2026, 10, 1)).Should().BeFalse();
-        s.UndoCancel(SubscriptionStatus.Active, null).Should().BeTrue();
+        s.UndoCancel(SubscriptionStatus.Active, null, D(2026, 7, 1)).Should().BeTrue();
         s.Status.Should().Be(SubscriptionStatus.Active);
         s.BillUntil.Should().BeNull();
 

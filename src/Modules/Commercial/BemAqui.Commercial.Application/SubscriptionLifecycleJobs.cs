@@ -33,23 +33,56 @@ public sealed class SubscriptionLifecycleDailyService(
         return ended;
     }
 
+    /// <summary>Tamanho da página do encerramento (revisão B6).</summary>
+    public const int EndPageSize = 200;
+
+    /// <summary>
+    /// CA 10 e revisão B6: a ativa ou a suspensa com prazo final vencido vai a <c>Ended</c>. Paginado por id e, por assinatura, numa transação com a trava
+    /// (a mesma das ações do usuário e do job de cobrança), relendo a assinatura depois da trava.
+    /// </summary>
     private async Task<int> EndTermsAsync(DateOnly today, CancellationToken ct)
     {
-        var due = await db.ContractSubscriptions.Where(s => s.Status == SubscriptionStatus.Active && !s.AutoRenew && s.EndsOn != null && s.EndsOn < today).ToListAsync(ct);
-        foreach (var s in due)
+        var ended = 0;
+        var after = Guid.Empty;
+        while (true)
         {
-            db.SubscriptionChanges.Add(SubscriptionChange.Applied(s, SubscriptionChangeKind.End, today, null, null, clock.GetUtcNow(), s.EndsOn));
-            s.End(today);
-            events.Publish(new SubscriptionEnded(s.Id, s.ContractId, s.EndsOn!.Value));
+            var page = await db.ContractSubscriptions.AsNoTracking()
+                .Where(s => (s.Status == SubscriptionStatus.Active || s.Status == SubscriptionStatus.Suspended) && !s.AutoRenew && s.EndsOn != null && s.EndsOn < today
+                    && s.Id.CompareTo(after) > 0)
+                .OrderBy(s => s.Id).Select(s => s.Id).Take(EndPageSize).ToListAsync(ct);
+            foreach (var id in page)
+            {
+                if (await EndOneAsync(id, today, ct))
+                {
+                    ended++;
+                }
+            }
+
+            if (page.Count < EndPageSize)
+            {
+                return ended;
+            }
+
+            after = page[^1];
+        }
+    }
+
+    private async Task<bool> EndOneAsync(Guid id, DateOnly today, CancellationToken ct)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.SqlQuery<int>($"SELECT 1 AS \"Value\" FROM (SELECT pg_advisory_xact_lock({SubscriptionLocks.KeyOf(id)})) AS l").ToListAsync(ct);
+        var s = await db.ContractSubscriptions.FirstAsync(x => x.Id == id, ct);
+        var change = SubscriptionChange.Applied(s, SubscriptionChangeKind.End, today, null, null, clock.GetUtcNow(), s.EndsOn);
+        if (!s.End(today))
+        {
+            return false;
         }
 
-        if (due.Count > 0)
-        {
-            // xmin: a ação do usuário na mesma assinatura ao mesmo tempo faz esta rodada falhar; o Hangfire repete.
-            await db.SaveChangesAsync(ct);
-        }
-
-        return due.Count;
+        db.SubscriptionChanges.Add(change);
+        events.Publish(new SubscriptionEnded(s.Id, s.ContractId, s.EndsOn!.Value));
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return true;
     }
 
     private async Task SuggestSuspensionsAsync(DateOnly today, CancellationToken ct)
