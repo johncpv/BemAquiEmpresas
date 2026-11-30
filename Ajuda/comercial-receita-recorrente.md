@@ -32,3 +32,12 @@ Enquanto nenhum plano mensal for vendido, **Assinaturas** não aparece no menu e
 
 ## Quem pode ver
 Só quem tem **Ver** em Assinaturas. O atraso e a inadimplência também pedem **Ver** no Financeiro.
+
+## Perguntas frequentes
+**Por que o MRR é diferente do que entrou no caixa?** O MRR é por competência: conta a mensalidade do mês, paga ou não. O que entrou fica no Financeiro (fluxo de caixa e DRE); o que venceu e não foi pago aparece em "Em atraso".
+
+**Cancelei uma assinatura hoje e o MRR não caiu.** Ela continua com receita até a última mensalidade do aviso prévio. No mês seguinte sai como churn.
+
+**Por que o gráfico de um mês passado mudou?** O gráfico é reconstruído do histórico. Desfazer um cancelamento, por exemplo, devolve a assinatura aos meses em que ela seguiu ativa.
+
+**Onde aparece o cartão no painel do proprietário?** Depois da primeira fotografia diária (06:30), para quem pode ver Assinaturas.
