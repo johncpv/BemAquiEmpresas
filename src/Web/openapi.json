@@ -19174,6 +19174,46 @@
         }
       }
     },
+    "/api/v1/integration/quote-requests": {
+      "post": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationCreateQuoteRequest",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IntegrationQuoteRequestInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationQuoteRequest"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationQuoteRequest"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/engineering/routing-templates": {
       "get": {
         "tags": [
@@ -77835,6 +77875,58 @@
           }
         }
       },
+      "IntegrationQuoteRequest": {
+        "required": [
+          "id",
+          "number",
+          "status",
+          "createdAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/QuoteStatus"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "IntegrationQuoteRequestInput": {
+        "required": [
+          "customerId",
+          "externalId",
+          "request"
+        ],
+        "type": "object",
+        "properties": {
+          "customerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "externalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "request": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "IntegrationSlipSummary": {
         "required": [
           "id",
@@ -112060,6 +112152,9 @@
             "type": "number",
             "format": "double",
             "default": 0
+          },
+          "origin": {
+            "$ref": "#/components/schemas/QuoteOrigin"
           }
         }
       },
@@ -112931,6 +113026,14 @@
           }
         }
       },
+      "QuoteOrigin": {
+        "enum": [
+          "Backoffice",
+          "Conecta",
+          "Api"
+        ],
+        "default": "Backoffice"
+      },
       "QuotePage": {
         "required": [
           "items",
@@ -113555,6 +113658,9 @@
             "type": "integer",
             "format": "int32",
             "default": 1
+          },
+          "origin": {
+            "$ref": "#/components/schemas/QuoteOrigin"
           }
         }
       },

@@ -81,6 +81,12 @@ export const INTEGRATION_V1_ROUTES: readonly IntegrationRoute[] = [
     "operationId": "IntegrationListCustomerProjects"
   },
   {
+    "method": "POST",
+    "path": "/api/v1/integration/quote-requests",
+    "scope": "quotes.create",
+    "operationId": "IntegrationCreateQuoteRequest"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/integration/customers/{id}/charges",
     "scope": "finance.view",
