@@ -203,7 +203,7 @@ public class PricingPriceReviewTests(TenancyFixture tenancy) : IClassFixture<Ten
             var unit = await db.Units.Where(u => u.Code == "UN").Select(u => u.Id).SingleAsync();
             var item = new BemAqui.Inventory.Domain.Item
             {
-                Type = BemAqui.Inventory.Domain.ItemType.Finished, Ncm = "84313110", Code = "PRC05-" + Guid.NewGuid().ToString("N")[..6], Name = "Chapa PRC-05", UnitId = unit,
+                Type = ItemType.Finished, Ncm = "84313110", Code = "PRC05-" + Guid.NewGuid().ToString("N")[..6], Name = "Chapa PRC-05", UnitId = unit,
                 CreatedAt = DateTimeOffset.UtcNow,
             };
             db.Items.Add(item);
