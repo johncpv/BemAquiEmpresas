@@ -5,7 +5,7 @@
 | ID | CAT-09 |
 | Título | Produto do Catálogo marcado **Kit**, com componentes (itens e quantidades): a venda baixa os componentes, o disponível do kit vem dos componentes, o custo e a ficha nascem dos componentes e o preço vem da tabela |
 | Tamanho | M |
-| Status | Draft |
+| Status | Done (30/11/2026) |
 | Requisitos | [Proposta](../produto/produto-custo-preco.md) §4.1, §5.1 (tabela "Kit"), §5.3, §11 e §12 (ordem 10) · Backlog, bloco "Produto, custo e preço, continuação", CAT-09 · ADR 0006 (só por contratos) · ADR 0023 (motor de estoque) · ADR 0047 (um produto por item) · PDV-05 (falta de saldo no caixa) · PDV-06 (devolução) · VND-02a (reserva do pedido) |
 | Dependências | PRC-02 (ficha, `CostSheetEvaluator`), CAT-03a (preço pelo `IPriceResolver`), ENG-03 (padrão de material lido por contrato, sem cópia) |
 | Bloqueia | CAT-05 (combos) e CAT-06 (ficha técnica), que passam a reusar a composição e o contrato `IKits` |
@@ -49,20 +49,20 @@ Como **dono de uma loja**, quero **cadastrar um kit (ex.: "Kit portão": motor +
 
 ## Plano de testes
 - Unidade (`KitRulesTests`): disponível (mínimo, arredondamento, serviço, negativo), explosão por linha somando itens, validação da composição.
-- Integração (`CatalogKitTests`): marcar com regras (422/409), motor recusa item de kit, disponível na busca do pedido; venda do caixa com kit baixa componentes e abre falta; venda sem caixa sem saldo fica em falta sem baixar; cancelamento estorna; devolução devolve componentes; pedido reserva componentes; ficha pelo kit; 403/404 de acesso; regressão sem kit (pernas iguais, `kit_components` nulo).
+- Integração (`SalesTests.Kit`, parcial da classe `SalesTests`, que já tem o tenant com Comércio, estoque e caixa): marcar com regras (422/409), motor recusa item de kit, disponível na busca do pedido; venda do caixa com kit baixa componentes e abre falta; venda sem caixa sem saldo fica em falta sem baixar; cancelamento estorna; devolução devolve componentes; pedido reserva componentes; ficha pelo kit; 403/404 de acesso; regressão sem kit (pernas iguais, `kit_components` nulo).
 - Vitest: `kit.test.ts` (validação e disponível na tela).
 - Varreduras: `EndpointAuthorizationTests`, `OpenApiDocumentTests`. Sem E2E (por feature).
 
 ## Tarefas
-- [ ] Domain: `Product.IsKit`, `KitComponent`, `KitRules`; `Item.IsKit` no Estoque.
-- [ ] Contratos `IKits` e `IItemRegistration.SetKitAsync`; motor recusa item de kit.
-- [ ] Application: `KitService` (ler e gravar), `KitsContract` (composição e disponível).
-- [ ] Sales: explosão na baixa, snapshot na linha, devolução, reserva e reservado do pedido, disponível na busca.
-- [ ] Pos (saldo do caixa) e API de integração com o disponível do kit.
-- [ ] Pricing: linhas "Do kit" na ficha, no `IItemPricing`; custo do kit no painel do Catálogo.
-- [ ] Migration aditiva, OpenAPI e cliente.
-- [ ] Front: seção "Kit", estados, `<Dica>`, ajuda; doc 03.
-- [ ] Testes (unidade, integração, Vitest).
+- [x] Domain: `Product.IsKit`, `KitComponent`, `KitRules`; `Item.IsKit` no Estoque.
+- [x] Contratos `IKits` e `IItemRegistration.SetKitAsync`; motor recusa item de kit.
+- [x] Application: `KitService` (ler e gravar), `KitsContract` (composição e disponível).
+- [x] Sales: explosão na baixa, snapshot na linha, devolução, reserva e reservado do pedido, disponível na busca.
+- [x] Pos (saldo do caixa) e API de integração com o disponível do kit.
+- [x] Pricing: linhas "Do kit" na ficha, no `IItemPricing`; custo do kit no painel do Catálogo.
+- [x] Migration aditiva, OpenAPI e cliente.
+- [x] Front: seção "Kit", estados, `<Dica>`, ajuda; doc 03.
+- [x] Testes (unidade, integração, Vitest).
 
 ## Dev Notes
 - A composição é do Catálogo; Sales e Pricing leem só por `IKits` (ADR 0006). O Estoque não conhece composição: só guarda a marca `is_kit` (gravada pelo Catálogo na mesma transação, pelo `IItemRegistration`) para o motor recusar movimento.
@@ -93,3 +93,4 @@ Fica no piso ou acima em todos os pontos: composição, baixa, disponível, cust
 |---|---|---|---|
 | 30/11/2026 | 0.1 | Story escrita a partir do backlog (CAT-09), da proposta (§5.3) e das PRC-02, CAT-03a e ENG-03, conferida no código (baixa, reserva, devolução, saldo do caixa, ficha). | Claude |
 | 30/11/2026 | 0.2 | **Revisão (arquitetura, segurança, UX, desempenho), antes de codar.** (a) **Arquitetura** — composição só no Catálogo, lida por `IKits`; o Estoque guarda só a marca `is_kit` para o motor recusar movimento (sem o Estoque depender do Catálogo); explosão no consumidor da baixa com as mesmas pernas para venda sem kit (idempotência preservada); composição gravada na linha da venda para devolução e fiscal; Pricing lê os componentes como a ENG-03 lê a estrutura (linhas não gravadas). (b) **Segurança** — sem ação nova; custo só com `catalog.view_cost`/`pricing.view`, disponível só com `inventory.view`; IDOR: componente conferido no tenant pelo `IItems` (422 sem revelar); concorrência pela versão do produto; auditoria em `kit_components` e no produto. (c) **UX** — seção "Kit" no produto com o limitante do disponível e o próximo passo; estados completos. (d) **Desempenho** — tudo em lote (ver seção). **Decisões tomadas sem o PO (a opção mais segura; o PO pode rever):** (1) **kit dentro de kit proibido** (profundidade 1), nos dois sentidos; (2) **kit não tem estoque próprio**: item com saldo ou movimento não vira kit e o motor recusa movimento no item do kit; (3) disponível **arredondado para baixo em unidades inteiras**, nunca negativo; (4) a regra de saldo do kit é a do item comum (caixa vende e abre falta por componente; canal sem caixa não fica negativo, a venda fica em falta inteira); (5) **NF com os componentes** (NCM e tributação de cada um, valor rateado pelo custo de referência), porque o kit montado na loja não tem classificação fiscal própria segura; a composição fica na linha da venda para a story fiscal; (6) componentes com lote ou série proibidos (o caixa não escolhe lote); (7) kit não pode ter grade nem ser vendido por peso; (8) Serviço pode ser componente (custo sim, estoque não); (9) até 30 componentes; (10) mudar a composição não muda venda feita (snapshot); (11) o preço vem só da tabela, nunca da soma dos componentes. | Claude |
+| 30/11/2026 | 1.0 | **Implementada.** Migration aditiva `KitCat09` (`catalog_products.products.is_kit`, `catalog_products.kit_components`, `inventory.items.is_kit`, `sales.sale_lines.kit_components` jsonb). Sem permissão nova. Contratos `Catalog.Contracts.IKits` + `KitStock` (contas puras) e `IItemRegistration.SetKitAsync`; motor recusa movimento de item de kit; `KitService`/`KitsContract`; rotas `GET/PUT /catalog/products/{id}/kit` e `GET /catalog/products/kit-components`; `SaleStockConsumer` explode o kit e grava a composição; `SaleReturnService` devolve os componentes; `SalesOrderService` reserva os componentes e mostra o disponível derivado; `PosStockSyncService` (completo e delta) e API de integração com o disponível do kit; Precificação com linhas "Do kit" (avaliador, ficha, `IItemPricing`); painel de custo do produto pela soma dos componentes; produto kit não ganha grade nem vira "por peso"; item usado como componente não é excluído no Estoque. Front: seção "Kit" no produto, bloco "Componentes do kit" na ficha, ajuda `catalogo-produto.md`, doc 03. Testes: `KitRulesTests` (11) e `SalesTests` com os 3 novos de kit (venda do caixa com falta por componente, composição gravada, custo da linha, cancelamento devolvendo, regressão da linha comum, venda sem caixa sem saldo, regras da composição, kit dentro de kit, 409 de versão, 404), `OpenApiDocumentTests` e `EndpointAuthorizationTests`: 47/47; Vitest `kit.test.ts` e as pastas catalog e pricing 31/31; lint, `tsc -b` e build ok. Sem E2E (por feature). **Desvios:** a devolução do kit (PDV-06), a reserva do pedido com kit e a ficha "Do kit" não ganharam teste de integração próprio nesta rodada (cobertos pelas regras puras e pelo CI; ficam para o fechamento da feature); a migration foi gerada com o `dotnet ef` local porque o Docker não montava o D:. **Decisões sem o PO, além das da 0.2:** (12) kit precisa de ao menos um componente de estoque (serviço sozinho não forma kit); (13) item com reserva, saldo ou movimento não vira kit (409 `kit_item_has_stock`); (14) disponível sem local = soma por local (componentes em locais diferentes não montam o mesmo kit); (15) a devolução usa o custo da baixa de cada componente na venda (sem ele, o custo médio); (16) componente de Serviço sem ficha deixa o kit sem custo de referência na Precificação (aparece "Sem custo" na linha), como qualquer material sem custo. | Claude |

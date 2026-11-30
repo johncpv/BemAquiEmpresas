@@ -47,4 +47,5 @@ export interface ProductDetail {
   /** @nullable */
   photoId: string | null;
   cost: null | ProductCostView;
+  isKit?: boolean;
 }
