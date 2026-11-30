@@ -5125,8 +5125,8 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnName("quantity");
 
                     b.Property<decimal>("QuantityPerUnit")
-                        .HasPrecision(18, 4)
-                        .HasColumnType("numeric(18,4)")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
                         .HasColumnName("quantity_per_unit");
 
                     b.Property<decimal>("ScrapPct")

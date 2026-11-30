@@ -136,6 +136,12 @@ public sealed class CostSheetEvaluator(
         switch (line.CostType)
         {
             case CostType.Material:
+                // ENG-03: componente da estrutura sem quantidade na unidade de estoque não some da ficha: fica "Sem custo" (e a ficha sem custo de referência).
+                if (WithoutQuantity(line))
+                {
+                    return new CostLineEval(null, null, CostSource.None, null, CostLineProblem.None);
+                }
+
                 if (line.ItemId is not { } item)
                 {
                     return line.UnitCost is { } loose ? Eval(loose, line.Quantity, CostSource.Fixed) : new CostLineEval(null, null, CostSource.None, null, CostLineProblem.None);
@@ -260,8 +266,15 @@ public sealed class CostSheetEvaluator(
     public static IReadOnlyList<CostLineData> StandardLines(ReleasedStandardBom standard)
     {
         ArgumentNullException.ThrowIfNull(standard);
-        return standard.Components.Where(c => c.QuantityPerUnit > 0m)
+        return standard.Components
             .Select(c => new CostLineData(CostType.Material, null, c.ItemId, null, null, null, c.QuantityPerUnit, null, standard.Revision)).ToList();
+    }
+
+    /// <summary>Linha lida da estrutura padrão com quantidade 0 (ENG-03): entra na ficha como "Sem custo", nunca descartada em silêncio.</summary>
+    public static bool WithoutQuantity(CostLineData line)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        return line.StandardRevision is not null && line.Quantity <= 0m;
     }
 
     public static CostLineData ToData(CostSheetLine l) => new(l.CostType, l.Description, l.ItemId, l.WorkCenterId, l.PositionId, l.PartyId, l.Quantity, l.UnitCost);

@@ -10,7 +10,7 @@ modulo: engineering
 Cadastrar uma vez a estrutura padrão de cada produto acabado: os componentes e a quantidade de cada um para fazer **uma unidade** do produto. A estrutura liberada vira o ponto de partida da BOM de cada nova OS do produto e, se a empresa usa a Precificação, o material da ficha de custo.
 
 ## Como usar
-- A lista mostra os produtos que já têm estrutura, com a revisão liberada e o rascunho em andamento. Busque pelo código ou pelo nome.
+- A lista mostra os produtos que já têm estrutura, com a revisão liberada e o rascunho em andamento. A mais recente vem primeiro. Busque pelo código ou pelo nome.
 - **Nova estrutura padrão** pede o produto acabado. Se alguma OS desse produto já tem BOM liberada, o sistema sugere partir dela, para não digitar tudo de novo.
 - Clique no produto para montar, liberar ou revisar a estrutura.
 

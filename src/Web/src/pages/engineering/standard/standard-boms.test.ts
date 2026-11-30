@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fromStandard, standardDraft, standardPath, standardSituation } from './standard-boms'
+import { fromStandard, perUnitQty, standardDraft, standardPath, standardSituation } from './standard-boms'
 
 describe('estrutura padrão (ENG-03)', () => {
   it('situação na lista: liberada, liberada com rascunho e só rascunho', () => {
@@ -20,5 +20,13 @@ describe('estrutura padrão (ENG-03)', () => {
   it('textos de origem e caminho', () => {
     expect(fromStandard(3)).toBe('Da estrutura padrão, rev. 3')
     expect(standardPath('abc')).toBe('/app/engenharia/estruturas/abc')
+  })
+})
+
+describe('quantidade por unidade em 6 casas (ENG-03, revisão)', () => {
+  it('mostra até 6 casas sem zeros à direita', () => {
+    expect(perUnitQty(0.000025, 'KG')).toBe('0,000025 KG')
+    expect(perUnitQty(2.1)).toBe('2,1')
+    expect(perUnitQty(null)).toBe('—')
   })
 })

@@ -216,7 +216,7 @@ public sealed class FabricationStandardBomTests(TenancyFixture tenancy) : Fabric
         await ReleasedStandardAsync(engineer, product, BomLine(steel, 2m, 5m));
         var proposal = await OkAsync(await owner.GetAsync(sheetUrl));
         proposal.GetProperty("saved").GetBoolean().Should().BeFalse();
-        proposal.GetProperty("useStandardBom").GetBoolean().Should().BeTrue("o acabado com estrutura liberada nasce usando a estrutura (propositivo)");
+        proposal.GetProperty("useStandardBom").GetBoolean().Should().BeFalse("sem ficha salva, a estrutura só é oferecida: o orçamento só a usa pela ficha salva (B4)");
         proposal.GetProperty("standardBom").GetProperty("revision").GetInt32().Should().Be(0);
 
         var manualLine = new { costType = "Freight", description = "Frete", itemId = (Guid?)null, workCenterId = (Guid?)null, positionId = (Guid?)null, partyId = (Guid?)null, quantity = 1m, unitCost = 10m };
@@ -246,6 +246,69 @@ public sealed class FabricationStandardBomTests(TenancyFixture tenancy) : Fabric
         await OkAsync(await ReleaseStandardAsync(engineer2, revised));
         var live = await OkAsync(await owner.GetAsync(sheetUrl));
         live.GetProperty("result").GetProperty("referenceCost").GetDecimal().Should().Be(210m, "4 × 50 + frete 10");
+    }
+
+    [Fact]
+    public async Task Liberacao_recusa_ciclo_indireto_componente_inativo_e_quantidade_que_zera_e_a_lista_pagina_no_banco()
+    {
+        var (_, engineer) = await ActorAsync("engineering");
+
+        // Ciclo indireto (M1): porta → elevador, cabine → porta; o elevador com a cabine leva de volta a ele mesmo.
+        var top = await ProductAsync("Elevador ciclo");
+        var cabin = await ProductAsync("Cabine ciclo");
+        var door = await ProductAsync("Porta ciclo");
+        await ReleasedStandardAsync(engineer, door, BomLine(top, 1m));
+        await ReleasedStandardAsync(engineer, cabin, BomLine(door, 2m));
+        var draft = await OkAsync(await SaveStandardAsync(engineer, await CreatedStandardAsync(engineer, top), BomLine(cabin, 1m)));
+        var cycle = await ReleaseStandardAsync(engineer, draft);
+        cycle.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        (await cycle.Content.ReadAsStringAsync()).Should().Contain("Cabine ciclo").And.Contain("leva de volta");
+
+        // Componente inativo (B2): salvo quando ativo, inativado depois; a liberação recusa com o nome.
+        var product = await ProductAsync("Elevador inativo");
+        var old = await MaterialAsync("Chapa inativa");
+        draft = await OkAsync(await SaveStandardAsync(engineer, await CreatedStandardAsync(engineer, product), BomLine(old, 1m)));
+        await WithDbAsync(db => db.Set<BemAqui.Inventory.Domain.Item>().Where(i => i.Id == old).ExecuteUpdateAsync(s => s.SetProperty(i => i.IsActive, false)));
+        var inactive = await ReleaseStandardAsync(engineer, draft);
+        inactive.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        (await inactive.Content.ReadAsStringAsync()).Should().Contain("Chapa inativa").And.Contain("inativo");
+
+        // Precisão (M2): 6 casas na unidade de estoque; a linha que zera não é liberada.
+        var pc = await UnitIdAsync("PC");
+        var screw = await MaterialAsync("Parafuso fino");
+        await ConversionAsync(screw, "PC", "KG", 0.025m);
+        var dust = await MaterialAsync("Pó fino");
+        await ConversionAsync(dust, "PC", "KG", 0.001m);
+        var fine = await ProductAsync("Elevador fino");
+        draft = await OkAsync(await SaveStandardAsync(engineer, await CreatedStandardAsync(engineer, fine), BomLine(screw, 0.001m, unit: pc), BomLine(dust, 0.0001m, unit: pc)));
+        draft.GetProperty("lines")[0].GetProperty("quantityPerUnit").GetDecimal().Should().Be(0.000025m);
+        draft.GetProperty("lines")[1].GetProperty("quantityPerUnit").GetDecimal().Should().Be(0m);
+        var zero = await ReleaseStandardAsync(engineer, draft);
+        zero.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        (await zero.Content.ReadAsStringAsync()).Should().Contain("Pó fino").And.Contain("fica 0");
+        draft = await OkAsync(await SaveStandardAsync(engineer, draft, BomLine(screw, 0.001m, unit: pc)));
+        await OkAsync(await ReleaseStandardAsync(engineer, draft));
+        (await ContractAsync(fine)).Components.Single().QuantityPerUnit.Should().Be(0.000025m);
+
+        // Lista paginada no banco (B3): a mais recente primeiro, o total conta todos os produtos.
+        var page = await OkAsync(await engineer.GetAsync($"{Standard}?page=1&pageSize=1"));
+        page.GetProperty("items").GetArrayLength().Should().Be(1);
+        page.GetProperty("total").GetInt32().Should().BeGreaterThanOrEqualTo(4);
+        page.GetProperty("items")[0].GetProperty("itemId").GetGuid().Should().Be(fine);
+    }
+
+    [Fact]
+    public async Task Criar_a_partir_da_BOM_de_OS_de_outro_produto_da_422()
+    {
+        var (_, order, _, _) = await BomOrderAsync();
+        var (_, engineer) = await ActorAsync("engineering");
+        var steel = await MaterialAsync("Chapa B1");
+        var osBom = await ReleasedBomAsync(engineer, order, BomLine(steel, 1m));
+        var other = await ProductAsync("Outro produto B1");
+
+        var created = await engineer.SendAsync(Post(Standard, new { itemId = other, copyFromBomId = osBom.GetProperty("id").GetGuid() }));
+        created.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        (await created.Content.ReadAsStringAsync()).Should().Contain("copyFromBomId").And.Contain("deste produto");
     }
 
     private async Task<ReleasedStandardBom> ContractAsync(Guid item)

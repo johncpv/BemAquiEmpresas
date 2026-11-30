@@ -35,16 +35,10 @@ public sealed class CostSheetService(
         var sheet = await db.CostSheets.AsNoTracking().FirstOrDefaultAsync(s => s.ItemId == itemId, cancellationToken);
         if (sheet is null)
         {
-            // ENG-03 (propositivo): produto acabado com estrutura padrão liberada nasce usando a estrutura no material (nada é gravado ao ler).
-            var standardOf = await StandardAsync(item, cancellationToken);
-            var proposal = CostSheetRules.Proposal(item.Id, KindOf(item.Type));
-            if (standardOf is not null)
-            {
-                proposal = proposal.Where(l => l.CostType != CostType.Material).ToList();
-            }
-
-            return await ViewAsync(
-                item, policy, null, proposal, new CostSheetInput([], UseStandardBom: standardOf is not null), new Dictionary<int, DateTimeOffset>(), standardOf, cancellationToken);
+            // ENG-03: sem ficha salva, a estrutura padrão liberada é só oferecida ("Usar a estrutura padrão (rev. N)"), desmarcada: o orçamento
+            // (IItemPricing) só usa a estrutura pela ficha salva com a opção, e a prévia não mostra um custo que o orçamento não levaria.
+            return await ViewAsync(item, policy, null, CostSheetRules.Proposal(item.Id, KindOf(item.Type)), new CostSheetInput([]), new Dictionary<int, DateTimeOffset>(),
+                await StandardAsync(item, cancellationToken), cancellationToken);
         }
 
         var stored = await db.CostSheetLines.AsNoTracking().Where(l => l.CostSheetId == sheet.Id).OrderBy(l => l.Sequence).ToListAsync(cancellationToken);

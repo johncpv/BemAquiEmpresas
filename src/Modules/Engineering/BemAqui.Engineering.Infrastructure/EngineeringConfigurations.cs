@@ -117,7 +117,7 @@ internal sealed class StandardBomLineConfiguration : IEntityTypeConfiguration<St
         b.ToTable("standard_bom_lines", EngineeringSchema.Name);
         b.Property(e => e.Quantity).HasPrecision(18, 4);
         b.Property(e => e.ScrapPct).HasPrecision(7, 4);
-        b.Property(e => e.QuantityPerUnit).HasPrecision(18, 4);
+        b.Property(e => e.QuantityPerUnit).HasPrecision(18, 6);
         b.Property(e => e.Notes).HasMaxLength(BomRules.MaxNotes);
         b.HasOne<StandardBom>().WithMany().HasForeignKey(e => e.StandardBomId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => new { e.StandardBomId, e.ItemId }).IsUnique().HasDatabaseName(StandardBomService.LineItemIndex);

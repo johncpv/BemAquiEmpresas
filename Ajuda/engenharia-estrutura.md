@@ -22,3 +22,5 @@ Montar, liberar e revisar a estrutura padrão de um produto acabado: os componen
 **A ficha de custo atualiza sozinha?** Se a ficha usa a estrutura padrão, ela mostra a revisão liberada vigente na hora. O preço gravado do item só muda quando a ficha for salva de novo.
 
 **Liberar reserva material?** Não. Quem reserva é a BOM da OS liberada.
+
+**Por que a estrutura não libera?** A liberação confere cada componente: item inativo não entra, a quantidade não pode virar 0 na unidade de estoque (até 6 casas) e um componente não pode levar de volta a este produto pela estrutura padrão dele (até 5 níveis). A mensagem diz qual componente corrigir.

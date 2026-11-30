@@ -4,7 +4,7 @@ namespace BemAqui.Engineering.Contracts;
 
 /// <summary>
 /// Componente da estrutura padrão liberada (ENG-03): o item e a quantidade <b>por unidade do produto</b> já na unidade de estoque do componente e
-/// com a perda (4 casas), para a ficha de custo não converter unidade nem aplicar perda.
+/// com a perda (6 casas), para a ficha de custo não converter unidade nem aplicar perda.
 /// </summary>
 public sealed record StandardBomComponent(Guid ItemId, decimal QuantityPerUnit);
 

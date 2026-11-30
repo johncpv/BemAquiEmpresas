@@ -1,3 +1,4 @@
+using BemAqui.BuildingBlocks.Tenancy;
 using BemAqui.Engineering.Contracts;
 using BemAqui.Engineering.Domain;
 using Microsoft.EntityFrameworkCore;
@@ -6,15 +7,16 @@ namespace BemAqui.Engineering.Application;
 
 /// <summary>
 /// Implementação de <see cref="IStandardBoms"/> (ENG-03 CA 7): a revisão liberada vigente de cada item, lida só das tabelas do Engineering, com os
-/// componentes na ordem da lista e a quantidade por unidade já na unidade de estoque e com a perda.
+/// componentes na ordem da lista e a quantidade por unidade já na unidade de estoque e com a perda. Com o módulo <c>engineering</c> não liberado no
+/// tenant, nada sai (a ficha e o orçamento seguem sem a estrutura, como o <c>EngineeringBomGate</c>).
 /// </summary>
-public sealed class StandardBomsContract(IEngineeringDb db) : IStandardBoms
+public sealed class StandardBomsContract(IEngineeringDb db, TenantContextHolder tenant) : IStandardBoms
 {
     public async Task<IReadOnlyDictionary<Guid, ReleasedStandardBom>> ReleasedForItemsAsync(IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(itemIds);
         var ids = itemIds.Distinct().ToList();
-        if (ids.Count == 0)
+        if (ids.Count == 0 || tenant.Resolved?.IsReleased("engineering") != true)
         {
             return new Dictionary<Guid, ReleasedStandardBom>();
         }

@@ -21,7 +21,7 @@ import { PageHeading } from '@/shell/PageHeading'
 import { BomEditor } from '../boms/BomEditor'
 import { HistoryEntries, StandardRevisions } from '../boms/BomRevisions'
 import { BOM_DICAS, BOM_STATUS, qty, toInput } from '../boms/boms'
-import { STANDARD_LABELS, standardDrafts } from './standard-boms'
+import { STANDARD_LABELS, perUnitQty, standardDrafts } from './standard-boms'
 
 const primary = 'rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground'
 const secondary = 'rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold'
@@ -173,7 +173,7 @@ function StandardLines({ bom }: { bom: StandardBomDetail }) {
                 <span className="block text-muted-foreground tabular-nums">{qty(l.quantity, l.unitCode)} por unidade · perda {qty(l.scrapPct)}%{l.notes ? ` · ${l.notes}` : ''}</span>
               </span>
               <span className="text-right tabular-nums">
-                <b className="font-semibold">{qty(l.quantityPerUnit, l.stockUnitCode)}</b>
+                <b className="font-semibold">{perUnitQty(l.quantityPerUnit, l.stockUnitCode)}</b>
                 <span className="block text-xs text-muted-foreground">{STANDARD_LABELS.requirement}</span>
               </span>
             </div>

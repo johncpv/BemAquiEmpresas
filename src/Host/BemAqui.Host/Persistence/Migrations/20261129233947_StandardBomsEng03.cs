@@ -60,7 +60,7 @@ namespace BemAqui.Host.Persistence.Migrations
                     unit_id = table.Column<Guid>(type: "uuid", nullable: false),
                     scrap_pct = table.Column<decimal>(type: "numeric(7,4)", precision: 7, scale: 4, nullable: false),
                     notes = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: true),
-                    quantity_per_unit = table.Column<decimal>(type: "numeric(18,4)", precision: 18, scale: 4, nullable: false)
+                    quantity_per_unit = table.Column<decimal>(type: "numeric(18,6)", precision: 18, scale: 6, nullable: false)
                 },
                 constraints: table =>
                 {

@@ -59,7 +59,7 @@ public sealed class StandardBom : Entity, IAuditable, IConcurrencyVersioned
 
 /// <summary>
 /// Linha da estrutura padrão (<c>engineering.standard_bom_lines</c>): item, quantidade <b>por unidade do produto</b> na unidade escolhida, perda %
-/// e observação, como na BOM da OS. <see cref="QuantityPerUnit"/> é a quantidade por unidade já na unidade de estoque e com a perda (4 casas),
+/// e observação, como na BOM da OS. <see cref="QuantityPerUnit"/> é a quantidade por unidade já na unidade de estoque e com a perda (6 casas),
 /// recalculada a cada gravação e na liberação: é o que o <c>IStandardBoms</c> entrega à ficha de custo.
 /// </summary>
 public sealed class StandardBomLine : Entity, IAuditable

@@ -18,39 +18,48 @@ namespace BemAqui.Engineering.Application;
 /// </summary>
 public sealed class StandardBomService(
     IEngineeringDb db, IItems items, IItemUnits units, IUnitConversion conversion, IProductionOrders orders, ICurrentUser currentUser, IUserDirectory users,
-    IEventPublisher events, TimeProvider clock)
+    IEventPublisher events, TimeProvider clock, IStandardBoms standardBoms)
 {
     public const string RevisionIndex = "ux_standard_boms_item_revision";
     public const string ReleasedIndex = "ux_standard_boms_released";
     public const string DraftIndex = "ux_standard_boms_draft";
     public const string LineItemIndex = "ux_standard_bom_lines_item";
 
-    /// <summary>Engenharia → Estruturas padrão (CA 1): um produto por linha, com a liberada vigente e o rascunho; busca por código ou nome.</summary>
+    /// <summary>
+    /// Engenharia → Estruturas padrão (CA 1): um produto por linha, com a liberada vigente e o rascunho; busca por código ou nome (pelo
+    /// <c>IItems</c>, até <see cref="StandardBomRules.SearchLimit"/> produtos ativos). Paginada no banco: a mais recente (liberação ou criação) primeiro.
+    /// </summary>
     public async Task<PagedList<StandardBomSummary>> ListAsync(string? q, PageRequest page, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(page);
-        var current = await db.StandardBoms.AsNoTracking().Where(b => b.Status != BomStatus.Superseded).ToListAsync(cancellationToken);
-        var byItem = current.ToLookup(b => b.ItemId);
-        var found = (await items.FindAsync(byItem.Select(g => g.Key).ToList(), cancellationToken)).ToDictionary(i => i.Id);
-        var releasedIds = current.Where(b => b.Status == BomStatus.Released).Select(b => b.Id).ToList();
-        var counts = await LineCountsAsync(releasedIds, cancellationToken);
-        var rows = byItem.Where(g => found.ContainsKey(g.Key) && !found[g.Key].IsDeleted).Select(g =>
-        {
-            var item = found[g.Key];
-            var released = g.FirstOrDefault(b => b.Status == BomStatus.Released);
-            var draft = g.FirstOrDefault(b => b.IsDraft);
-            var updated = g.Max(b => b.ReleasedAt ?? b.CreatedAt);
-            return new StandardBomSummary(item.Id, item.Code, item.Name, item.IsActive, released?.Revision, released?.ReleasedAt, released is null ? 0 : counts.GetValueOrDefault(released.Id),
-                draft?.Revision, updated);
-        });
+        var query = db.StandardBoms.AsNoTracking().Where(b => b.Status != BomStatus.Superseded);
         if (!string.IsNullOrWhiteSpace(q))
         {
             var term = q.Trim();
-            rows = rows.Where(r => r.ItemCode.Contains(term, StringComparison.OrdinalIgnoreCase) || r.ItemName.Contains(term, StringComparison.OrdinalIgnoreCase));
+            term = term.Length > 100 ? term[..100] : term;
+            var matches = (await items.SearchAsync(ItemType.Finished, term, StandardBomRules.SearchLimit, cancellationToken)).Select(i => i.Id).ToList();
+            query = query.Where(b => matches.Contains(b.ItemId));
         }
 
-        var list = rows.OrderBy(r => r.ItemName, StringComparer.CurrentCultureIgnoreCase).ThenBy(r => r.ItemCode, StringComparer.Ordinal).ToList();
-        return new PagedList<StandardBomSummary>(list.Skip(page.Skip).Take(page.PageSize).ToList(), page.Page, page.PageSize, list.Count);
+        var grouped = query.GroupBy(b => b.ItemId).Select(g => new { ItemId = g.Key, Updated = g.Max(b => b.ReleasedAt ?? b.CreatedAt) });
+        var total = await grouped.CountAsync(cancellationToken);
+        var pageRows = await grouped.OrderByDescending(r => r.Updated).ThenBy(r => r.ItemId).Skip(page.Skip).Take(page.PageSize).ToListAsync(cancellationToken);
+        var ids = pageRows.Select(r => r.ItemId).ToList();
+        var current = ids.Count == 0
+            ? []
+            : await db.StandardBoms.AsNoTracking().Where(b => ids.Contains(b.ItemId) && b.Status != BomStatus.Superseded).ToListAsync(cancellationToken);
+        var byItem = current.ToLookup(b => b.ItemId);
+        var found = (await items.FindAsync(ids, cancellationToken)).ToDictionary(i => i.Id);
+        var counts = await LineCountsAsync(current.Where(b => b.Status == BomStatus.Released).Select(b => b.Id).ToList(), cancellationToken);
+        var rows = pageRows.Where(r => found.ContainsKey(r.ItemId)).Select(r =>
+        {
+            var item = found[r.ItemId];
+            var released = byItem[r.ItemId].FirstOrDefault(b => b.Status == BomStatus.Released);
+            var draft = byItem[r.ItemId].FirstOrDefault(b => b.IsDraft);
+            return new StandardBomSummary(item.Id, item.Code, item.Name, item.IsActive, released?.Revision, released?.ReleasedAt, released is null ? 0 : counts.GetValueOrDefault(released.Id),
+                draft?.Revision, r.Updated);
+        }).ToList();
+        return new PagedList<StandardBomSummary>(rows, page.Page, page.PageSize, total);
     }
 
     /// <summary>Produtos acabados ativos para "Nova estrutura padrão" (CA 2), marcando os que já têm estrutura.</summary>
@@ -139,6 +148,13 @@ public sealed class StandardBomService(
             if (origin is null || origin.IsDraft)
             {
                 return BomRules.Invalid("copyFromBomId", "Escolha uma BOM liberada de uma OS para partir.");
+            }
+
+            // A BOM de partida é de uma OS deste produto (a sugestão só oferece essas): BOM de outro produto não vira estrutura deste.
+            var originOrder = await orders.FindManyAsync([origin.ProductionOrderId], cancellationToken);
+            if (originOrder.Count == 0 || originOrder[0].ProductId != input.ItemId)
+            {
+                return BomRules.Invalid("copyFromBomId", StandardBomRules.OtherProductMessage);
             }
 
             source = (await db.BomLines.AsNoTracking().Where(l => l.BomId == bomId).OrderBy(l => l.Sequence).ToListAsync(cancellationToken))
@@ -237,9 +253,33 @@ public sealed class StandardBomService(
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
         var computed = await ComputeAsync(bom.ItemId, lines.Select(l => new NormalizedBomLine(l.Id, l.Sequence, l.ItemId, l.Quantity, l.UnitId, l.ScrapPct, l.Notes)).ToList(),
             lines.Select(l => l.ItemId).ToHashSet(), errors, cancellationToken);
+
+        // Na liberação, componente inativo não entra e nenhuma linha pode zerar na unidade de estoque (a ficha perderia o material).
+        var found = (await items.FindAsync(lines.Select(l => l.ItemId).Distinct().ToList(), cancellationToken)).ToDictionary(i => i.Id);
+        for (var i = 0; i < lines.Count; i++)
+        {
+            if (found.GetValueOrDefault(lines[i].ItemId) is { IsActive: false } inactive)
+            {
+                errors.TryAdd($"lines[{i}].itemId", [StandardBomRules.InactiveMessage(inactive.Code, inactive.Name)]);
+            }
+        }
+
+        foreach (var (line, _, perUnit) in computed)
+        {
+            if (StandardBomRules.RoundsToZero(line.Quantity, perUnit) && found.GetValueOrDefault(line.ItemId) is { } zero)
+            {
+                errors.TryAdd($"lines[{lines.FindIndex(l => l.Id == line.Id)}].quantity", [StandardBomRules.ZeroMessage(zero.Code, zero.Name, zero.UnitCode)]);
+            }
+        }
+
         if (BomRules.ToError(errors) is { } invalid)
         {
             return invalid;
+        }
+
+        if (await CycleAsync(bom.ItemId, lines.Select(l => l.ItemId).Distinct().ToList(), cancellationToken) is { } via && found.GetValueOrDefault(via) is { } back)
+        {
+            return BomRules.Invalid($"lines[{lines.FindIndex(l => l.ItemId == via)}].itemId", StandardBomRules.CycleMessage(back.Code, back.Name));
         }
 
         foreach (var (line, _, perUnit) in computed)
@@ -395,7 +435,7 @@ public sealed class StandardBomService(
                 continue;
             }
 
-            var perUnit = await BomRules.RequirementAsync(conversion, item.Id, line.Quantity, 1m, line.ScrapPct, unit, item.UnitId, ct);
+            var perUnit = await StandardBomRules.PerUnitAsync(conversion, item.Id, line.Quantity, line.ScrapPct, unit, item.UnitId, ct);
             if (perUnit.IsFailure)
             {
                 errors.TryAdd(field + ".unitId", [BomService.MissingConversion(codes.GetValueOrDefault(unit, "?"), item.UnitCode)]);
@@ -421,13 +461,52 @@ public sealed class StandardBomService(
                 continue;
             }
 
-            var perUnit = await BomRules.RequirementAsync(conversion, item.Id, line.Quantity, 1m, line.ScrapPct, line.UnitId, item.UnitId, ct);
+            var perUnit = await StandardBomRules.PerUnitAsync(conversion, item.Id, line.Quantity, line.ScrapPct, line.UnitId, item.UnitId, ct);
             db.StandardBomLines.Add(new StandardBomLine
             {
                 StandardBomId = bom.Id, Sequence = ++sequence, ItemId = item.Id, Quantity = line.Quantity, UnitId = line.UnitId, ScrapPct = line.ScrapPct, Notes = line.Notes,
                 QuantityPerUnit = perUnit.IsSuccess ? perUnit.Value : 0,
             });
         }
+    }
+
+    /// <summary>
+    /// Ciclo indireto na liberação: percorre, pelo <see cref="IStandardBoms"/>, os componentes que têm estrutura liberada, até
+    /// <see cref="StandardBomRules.MaxDepth"/> níveis. Devolve o componente direto que leva de volta ao produto; nulo sem ciclo.
+    /// </summary>
+    private async Task<Guid?> CycleAsync(Guid productId, IReadOnlyCollection<Guid> components, CancellationToken ct)
+    {
+        var frontier = components.ToDictionary(c => c, c => c);
+        var seen = components.ToHashSet();
+        for (var level = 0; level < StandardBomRules.MaxDepth && frontier.Count > 0; level++)
+        {
+            var released = await standardBoms.ReleasedForItemsAsync(frontier.Keys.ToList(), ct);
+            var next = new Dictionary<Guid, Guid>();
+            foreach (var (item, root) in frontier)
+            {
+                if (!released.TryGetValue(item, out var structure))
+                {
+                    continue;
+                }
+
+                foreach (var component in structure.Components)
+                {
+                    if (component.ItemId == productId)
+                    {
+                        return root;
+                    }
+
+                    if (seen.Add(component.ItemId))
+                    {
+                        next[component.ItemId] = root;
+                    }
+                }
+            }
+
+            frontier = next;
+        }
+
+        return null;
     }
 
     private async Task<Result<StandardBomDetail>> SaveNewAsync(StandardBom bom, CancellationToken ct)
@@ -539,4 +618,47 @@ public sealed class StandardBomService(
 public static class StandardBomRules
 {
     public const string SelfMessage = "O produto não entra na própria estrutura.";
+
+    public const string OtherProductMessage = "Escolha uma BOM liberada de uma OS deste produto para partir.";
+
+    /// <summary>Níveis de estrutura percorridos na liberação para achar o ciclo (os mesmos 5 da ficha de custo).</summary>
+    public const int MaxDepth = 5;
+
+    /// <summary>Produtos casados pela busca da lista (o <c>IItems.SearchAsync</c> devolve até 100, só ativos).</summary>
+    public const int SearchLimit = 100;
+
+    /// <summary>Casas da quantidade por unidade na unidade de estoque (<c>numeric(18,6)</c>).</summary>
+    public const int Decimals = 6;
+
+    /// <summary>O <c>IUnitConversion</c> arredonda a 4 casas: converte 100 vezes a quantidade e divide, para ficar com 6.</summary>
+    private const decimal Scale = 100m;
+
+    /// <summary>
+    /// Quantidade por unidade do produto na unidade de estoque, com a perda (CA 3), em 6 casas (<c>AwayFromZero</c>): qtd × (1 + perda %) e, noutra
+    /// unidade, convertida pelo Estoque. Sem conversão, o erro <c>unit_conversion_missing</c>.
+    /// </summary>
+    public static async Task<Result<decimal>> PerUnitAsync(IUnitConversion conversion, Guid itemId, decimal quantity, decimal scrapPct, Guid unitId, Guid stockUnitId,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(conversion);
+        var raw = BomRules.RawRequirement(quantity, 1m, scrapPct);
+        if (unitId == stockUnitId)
+        {
+            return Math.Round(raw, Decimals, MidpointRounding.AwayFromZero);
+        }
+
+        var converted = await conversion.ConvertAsync(itemId, raw * Scale, unitId, stockUnitId, ct);
+        return converted.IsFailure ? converted : Math.Round(converted.Value / Scale, Decimals, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>A linha tem quantidade, mas zera na unidade de estoque (6 casas): não é liberada.</summary>
+    public static bool RoundsToZero(decimal quantity, decimal perUnit) => quantity > 0m && perUnit == 0m;
+
+    public static string InactiveMessage(string code, string name) => $"O componente {code} – {name} está inativo. Troque ou remova antes de liberar a estrutura.";
+
+    public static string ZeroMessage(string code, string name, string stockUnit) =>
+        $"A quantidade de {code} – {name} fica 0 em {stockUnit} (unidade de estoque). Aumente a quantidade ou use a unidade de estoque.";
+
+    public static string CycleMessage(string code, string name) =>
+        $"O componente {code} – {name} leva de volta a este produto pela estrutura padrão dele. Tire este produto da estrutura do componente ou o componente desta.";
 }
