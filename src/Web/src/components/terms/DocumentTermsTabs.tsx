@@ -24,19 +24,11 @@ import {
   useGetRfqTerms,
   useGetSalesOrderTerms,
 } from '@/api/generated/bemaqui'
-import { DocumentTermsTab, type DocumentTermsCopy } from './DocumentTermsTab'
+import { DocumentTermsTab } from './DocumentTermsTab'
+import { TERMS_COPY } from './terms-copy'
 
 type Saved = { onSaved?: () => Promise<void> | void }
 
-/** Textos de cada documento (COM-10b): onde o texto sai e quando congela. */
-export const TERMS_COPY = {
-  amendment: { document: 'aditivo', where: 'Sai no PDF do aditivo, antes da aprovação.', freezesAt: 'na aprovação', readOnlyReason: 'Os termos só mudam no aditivo em rascunho.' },
-  salesOrder: { document: 'pedido', where: 'Fica guardado no pedido (o pedido de venda ainda não tem PDF).', freezesAt: 'na confirmação', readOnlyReason: 'Os termos só mudam no pedido em rascunho.' },
-  purchaseOrder: { document: 'pedido', where: 'Sai no PDF do pedido enviado ao fornecedor.', freezesAt: 'na aprovação', readOnlyReason: 'Os termos só mudam no rascunho que ainda não foi aprovado.' },
-  rfq: { document: 'cotação', where: 'Sai no pedido de cotação de cada fornecedor (o mesmo texto para todos).', freezesAt: 'na primeira resposta', readOnlyReason: 'Os termos só mudam na cotação aberta, antes da primeira resposta.' },
-  installation: { document: 'OS', where: 'Sai no PDF da OS, antes das assinaturas.', freezesAt: 'no início da OS', readOnlyReason: 'Os termos só mudam na OS aberta, antes de iniciar.' },
-  maintenance: { document: 'OS', where: 'Sai no PDF da OS, antes das assinaturas.', freezesAt: 'no início da OS', readOnlyReason: 'Os termos só mudam na OS aberta, antes de iniciar.' },
-} satisfies Record<string, DocumentTermsCopy>
 
 export function AmendmentTermsSection({ contractId, amendmentId, onSaved }: { contractId: string; amendmentId: string } & Saved) {
   return <DocumentTermsTab query={useGetAmendmentTerms(contractId, amendmentId)} queryKey={getGetAmendmentTermsQueryKey(contractId, amendmentId)}

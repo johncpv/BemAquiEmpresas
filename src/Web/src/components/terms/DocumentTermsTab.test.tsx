@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { DocumentTermsView } from '@/api/generated/model'
 import { renderWithRouter } from '@/test-utils'
 import { DocumentTermsTab } from './DocumentTermsTab'
-import { TERMS_COPY } from './DocumentTermsTabs'
+import { TERMS_COPY } from './terms-copy'
 
 vi.mock('@/pages/settings/use-can-settings', () => ({ useCanSettings: () => false }))
 
