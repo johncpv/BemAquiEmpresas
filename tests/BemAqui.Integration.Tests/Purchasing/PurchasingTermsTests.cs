@@ -135,12 +135,54 @@ public partial class PurchasingTermsTests(TenancyFixture tenancy) : RfqTestBase(
             var view = await JsonAsync(await owner.GetAsync($"{Rfqs}/{Id(rfq)}/terms"));
             view.GetProperty("editable").GetBoolean().Should().BeTrue();
             Texts(view).Should().Contain(number);
-            (await PdfTextAsync(await owner.GetAsync($"{Rfqs}/{Id(rfq)}/suppliers/{SupplierRow(rfq, supplier)}/pdf"))).Should().Contain("Condiçõesdacotação");
 
             rfq = await RespondAsync(owner, rfq, SupplierRow(rfq, supplier), [new Quote(LineOf(rfq, item), 10m)]);
             var frozen = await JsonAsync(await owner.GetAsync($"{Rfqs}/{Id(rfq)}/terms"));
             frozen.GetProperty("frozen").GetBoolean().Should().BeTrue();
             (await owner.PutAsJsonAsync($"{Rfqs}/{Id(rfq)}/terms", new { templateId = (Guid?)null, text = "Outro", version = Version(rfq) })).StatusCode.Should().Be(HttpStatusCode.Conflict);
+            (await PdfTextAsync(await owner.GetAsync($"{Rfqs}/{Id(rfq)}/suppliers/{SupplierRow(rfq, supplier)}/pdf"))).Should().Contain("Condiçõesdacotação");
+        }
+        finally
+        {
+            await ClearTemplatesAsync();
+        }
+    }
+
+    /// <summary>
+    /// Revisão de segurança M2: o fornecedor recebe o pedido de cotação com a cotação aberta, então o primeiro PDF congela as condições, e a aba
+    /// passa a 409; o segundo PDF sai com o mesmo texto. B2: a cotação cancelada sem PDF guarda o texto do cancelamento.
+    /// </summary>
+    [Fact]
+    public async Task Cotacao_congela_no_primeiro_pedido_de_cotacao_e_no_cancelamento()
+    {
+        var (_, owner) = await ActorAsync("owner");
+        try
+        {
+            await TemplateAsync(owner, "rfq", "## Proposta\nResponder a cotação {cotacao} com preço e prazo.");
+            var supplier = await SupplierAsync(owner);
+            var item = await ItemAsync();
+            var rfq = await CreateTypedRfqAsync(owner, [(item, 3m)], [supplier]);
+            var number = rfq.GetProperty("number").GetString()!;
+            var pdf = $"{Rfqs}/{Id(rfq)}/suppliers/{SupplierRow(rfq, supplier)}/pdf";
+
+            (await PdfTextAsync(await owner.GetAsync(pdf))).Should().Contain("Condiçõesdacotação").And.Contain(Flat("Responder a cotação " + number));
+            var frozen = await JsonAsync(await owner.GetAsync($"{Rfqs}/{Id(rfq)}/terms"));
+            frozen.GetProperty("frozen").GetBoolean().Should().BeTrue();
+            frozen.GetProperty("editable").GetBoolean().Should().BeFalse();
+            var locked = await owner.PutAsJsonAsync($"{Rfqs}/{Id(rfq)}/terms", new { templateId = (Guid?)null, text = "Outro", version = Version(frozen) });
+            locked.StatusCode.Should().Be(HttpStatusCode.Conflict);
+            (await JsonAsync(locked)).GetProperty("code").GetString().Should().Be("terms_not_editable");
+            (await PdfTextAsync(await owner.GetAsync(pdf))).Should().Contain(Flat("Responder a cotação " + number));
+
+            // Depois do PDF, a cotação segue (a versão mudou; a tela recarrega).
+            rfq = await GetRfqAsync(owner, rfq);
+            await RespondAsync(owner, rfq, SupplierRow(rfq, supplier), [new Quote(LineOf(rfq, item), 10m)]);
+
+            var other = await CreateTypedRfqAsync(owner, [(item, 1m)], [supplier]);
+            var cancelled = await owner.PostAsJsonAsync($"{Rfqs}/{Id(other)}/cancel", new { reason = "Compra adiada", version = Version(other) });
+            cancelled.StatusCode.Should().Be(HttpStatusCode.OK, await cancelled.Content.ReadAsStringAsync());
+            var otherId = Id(other);
+            (await WithDbAsync(db => db.Rfqs.AsNoTracking().SingleAsync(r => r.Id == otherId))).TermsFrozen.Should().NotBeNull();
         }
         finally
         {

@@ -159,7 +159,7 @@ public sealed class ProductionOrder : Entity, IAuditable, IConcurrencyVersioned,
     /// <summary>Termos na marcação do <c>TermsMarkup</c> (com os campos). Nulo = sem termos (o documento sai como antes).</summary>
     public string? TermsText { get; set; }
 
-    /// <summary>Termos montados e congelados no início da OS de instalação (JSON dos blocos); depois disso o texto não muda.</summary>
+    /// <summary>Termos montados e congelados no primeiro PDF ou no início da OS de instalação (JSON dos blocos); depois disso o texto não muda.</summary>
     [AuditOnCreateOnly]
     public string? TermsFrozen { get; set; }
 

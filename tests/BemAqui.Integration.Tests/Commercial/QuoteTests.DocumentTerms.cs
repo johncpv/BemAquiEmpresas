@@ -128,4 +128,45 @@ public partial class QuoteTests
             await ClearTermsTemplatesAsync();
         }
     }
+
+    /// <summary>
+    /// Revisão de segurança M2: a OS impressa vai ao instalador, então o primeiro PDF congela o texto ainda na OS aberta, e a aba passa a 409. B5: o
+    /// mesmo modelo sem texto é 422 (não apaga o texto).
+    /// </summary>
+    [Fact]
+    public async Task OS_de_instalacao_congela_no_primeiro_PDF()
+    {
+        var (_, owner) = await ActorAsync(Group.OwnerSeedKey);
+        try
+        {
+            (await owner.PostAsJsonAsync(TermsBase, TemplateBody("installation_order", "Instalação PDF", "## Execução\nA OS {os} começa em {inicio_previsto}.", isDefault: true)))
+                .StatusCode.Should().Be(HttpStatusCode.Created);
+            var installer = await CustomerAsync(owner, "Installer");
+            var (id, quote, _) = await SentQuoteAsync(owner, canary: false, milestones: AcceptanceMilestones);
+            var (_, projectId) = await ApproveAsync(owner, id, quote, Today.AddDays(-5));
+            var created = await owner.SendAsync(Post(Installations,
+                new { projectId, projectItemIds = (Guid[]?)null, installerId = installer, contractValue = 5_000m, plannedStart = Iso(Today), plannedEnd = Iso(Today.AddDays(5)) }));
+            created.StatusCode.Should().Be(HttpStatusCode.Created, await created.Content.ReadAsStringAsync());
+            var os = await JsonAsync(created);
+            var osId = os.GetProperty("id").GetGuid();
+            var number = os.GetProperty("number").GetString()!;
+
+            var view = await JsonAsync(await owner.GetAsync($"{Installations}/{osId}/terms"));
+            var templateId = view.GetProperty("templateId").GetGuid();
+            (await owner.PutAsJsonAsync($"{Installations}/{osId}/terms", new { templateId, text = (string?)null, version = Version(view) }))
+                .StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+
+            (await InstallationPdfTextAsync(owner, $"{Installations}/{osId}/pdf", number + ".pdf")).Should().Contain("Termosdainstalação").And.Contain("AOS" + number);
+            var frozen = await JsonAsync(await owner.GetAsync($"{Installations}/{osId}/terms"));
+            frozen.GetProperty("frozen").GetBoolean().Should().BeTrue();
+            frozen.GetProperty("editable").GetBoolean().Should().BeFalse();
+            var locked = await owner.PutAsJsonAsync($"{Installations}/{osId}/terms", new { templateId, text = "Outro texto", version = Version(frozen) });
+            locked.StatusCode.Should().Be(HttpStatusCode.Conflict);
+            (await JsonAsync(locked)).GetProperty("code").GetString().Should().Be("terms_not_editable");
+        }
+        finally
+        {
+            await ClearTermsTemplatesAsync();
+        }
+    }
 }

@@ -33,7 +33,7 @@ internal static partial class PurchasingEndpoints
             .RequirePermission("purchasing.create").WithName("GetRfqDefaults").Produces<RfqDefaults>();
         rfqs.MapGet("/{id:guid}", async (Guid id, RfqService service, CancellationToken ct) => (await service.DetailAsync(id, ct)).ToHttpResult())
             .RequirePermission("purchasing.view").WithName("GetRfq").Produces<RfqDetail>();
-        // COM-10b: condições da cotação (mudar com purchasing.edit, só na aberta e antes da primeira resposta).
+        // COM-10b: condições da cotação (mudar com purchasing.edit, só na aberta, antes do primeiro pedido de cotação em PDF e da primeira resposta).
         rfqs.MapDocumentTerms<RfqTermsHandler, Rfq>("Rfq", "purchasing.view", "purchasing.edit");
         rfqs.MapGet("/{id:guid}/history", async (Guid id, int? page, int? pageSize, AuditHistory history, CancellationToken ct) =>
                 (await history.GetWithChildrenAsync(nameof(Rfq), id.ToString(), RfqChildren, "rfqId", Page(page, pageSize), ct)).ToHttpResult())

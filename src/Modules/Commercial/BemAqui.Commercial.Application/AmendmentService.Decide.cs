@@ -121,6 +121,7 @@ public sealed partial class AmendmentService
         var (amendment, contract) = loaded.Value;
         amendment.Status = AmendmentStatus.Rejected;
         amendment.RejectionComment = comment;
+        await amendmentTerms.FreezeAsync(amendment, cancellationToken); // COM-10b (revisão B2): o reprovado guarda o texto daquele momento
         if (amendment.CreatedBy is { } author)
         {
             notifications.Notify(author, NotificationType, $"Aditivo {amendment.Number} do {contract.Number} reprovado: {comment}", Link(amendment));

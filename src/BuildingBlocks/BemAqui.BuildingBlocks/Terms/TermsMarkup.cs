@@ -34,7 +34,8 @@ public sealed record TermsBlock(TermsBlockKind Kind, IReadOnlyList<TermsSpan> Sp
 public sealed record TermsIssue(int Line, string Message);
 
 /// <summary>Texto montado: blocos com os campos trocados pelos valores e a lista dos campos sem valor (aparecem como "—").</summary>
-public sealed record TermsRendered(IReadOnlyList<TermsBlock> Blocks, IReadOnlyList<string> MissingFields);
+/// <remarks><see cref="TooLong"/>: o texto montado passou de <see cref="TermsMarkup.MaxRenderedLength"/> caracteres (revisão de segurança B4); vem sem blocos.</remarks>
+public sealed record TermsRendered(IReadOnlyList<TermsBlock> Blocks, IReadOnlyList<string> MissingFields, bool TooLong = false);
 
 /// <summary>
 /// Marcação mínima dos termos e condições (COM-10a, revisão de segurança): o analisador só reconhece título (<c>#</c>), cláusula (<c>##</c>), lista
@@ -47,6 +48,15 @@ public static partial class TermsMarkup
     public const int MaxLength = 20_000;
     public const int MaxLines = 600;
     public const string MissingValue = "—";
+
+    /// <summary>
+    /// Teto do texto montado (COM-10b, revisão de segurança B4): os campos trocados pelos valores multiplicam o texto (milhares de <c>{campo}</c> com
+    /// valores longos); acima disso, o texto montado vem vazio com <see cref="TermsRendered.TooLong"/>.
+    /// </summary>
+    public const int MaxRenderedLength = 100_000;
+
+    public static string RenderedTooLongMessage =>
+        $"O texto montado com os dados do documento passa de {MaxRenderedLength.ToString("N0", Pt)} caracteres. Encurte o texto ou use menos campos.";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -80,14 +90,16 @@ public static partial class TermsMarkup
 
     /// <summary>
     /// Monta o texto com os valores: cada campo vira um trecho de texto literal (com o negrito de onde estava); sem valor, "—" e o campo entra em
-    /// <see cref="TermsRendered.MissingFields"/>. Texto vazio ou inválido: nenhum bloco.
+    /// <see cref="TermsRendered.MissingFields"/>. Texto vazio ou inválido: nenhum bloco. Montado acima de <see cref="MaxRenderedLength"/>: nenhum bloco
+    /// e <see cref="TermsRendered.TooLong"/>.
     /// </summary>
     public static TermsRendered Render(string? text, IReadOnlyCollection<string> allowedFields, IReadOnlyDictionary<string, string?> values)
     {
         ArgumentNullException.ThrowIfNull(values);
         var missing = new List<string>();
         var blocks = Parse(text, allowedFields).Select(b => b with { Spans = Merge(b.Spans.Select(s => Resolve(s, values, missing))) }).ToList();
-        return new TermsRendered(blocks, missing.Distinct(StringComparer.Ordinal).ToList());
+        var fields = missing.Distinct(StringComparer.Ordinal).ToList();
+        return blocks.Sum(b => b.Spans.Sum(s => (long)s.Text.Length)) > MaxRenderedLength ? new TermsRendered([], fields, true) : new TermsRendered(blocks, fields);
     }
 
     public static string Serialize(IReadOnlyList<TermsBlock> blocks) => JsonSerializer.Serialize(blocks, Json);

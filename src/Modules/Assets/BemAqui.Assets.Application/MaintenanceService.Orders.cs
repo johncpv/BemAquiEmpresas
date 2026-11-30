@@ -329,6 +329,7 @@ public sealed partial class MaintenanceService
 
         var now = clock.GetUtcNow();
         order.Cancel(reason, currentUser.UserId, now);
+        await maintenanceTerms.FreezeAsync(order, cancellationToken); // COM-10b (revisão B2): a cancelada guarda o texto daquele momento
         await ReleaseAssetAsync(asset!, order, cancellationToken);
 
         // PAT-03b CA 4 e 8: o título previsto cai pela origem; a parada sai (não começou) ou termina hoje (já começou).

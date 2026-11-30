@@ -9,7 +9,8 @@ using Microsoft.EntityFrameworkCore;
 namespace BemAqui.Production.Application;
 
 /// <summary>
-/// Termos da OS de instalação (COM-10b): editáveis na OS aberta; congelados no início (quando a OS vai para o instalador); saem no PDF da OS. Só a OS de
+/// Termos da OS de instalação (COM-10b): editáveis na OS aberta; congelados no primeiro PDF da OS ou no início (revisão de segurança M2: o que o
+/// instalador recebeu não muda), o que vier antes; saem no PDF da OS. Só a OS de
 /// instalação: o id de uma OS de fabricação é 404. Sem o valor combinado (o PDF não mostra o valor do instalador, EXP-04).
 /// </summary>
 public sealed class InstallationTermsHandler(IProductionDb db, IParties parties, TermsTemplateService templates, IPdfCompanySource company)
@@ -19,7 +20,7 @@ public sealed class InstallationTermsHandler(IProductionDb db, IParties parties,
 
     protected override string DocumentType => TermsDocumentTypes.InstallationOrder;
 
-    protected override string NotEditableMessage => "Os termos só mudam na OS aberta, antes de iniciar.";
+    protected override string NotEditableMessage => "Os termos só mudam na OS aberta, antes do primeiro PDF e do início.";
 
     protected override async Task<ProductionOrder?> LoadAsync(Guid key, bool tracking, CancellationToken ct) =>
         await (tracking ? db.ProductionOrders : db.ProductionOrders.AsNoTracking()).FirstOrDefaultAsync(o => o.Id == key && o.Type == ProductionOrderType.Installation, ct);

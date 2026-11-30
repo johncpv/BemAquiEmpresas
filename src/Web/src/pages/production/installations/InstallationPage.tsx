@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import { useState } from 'react'
-import { getDownloadAcceptanceTermPdfUrl, getDownloadInstallationOrderPdfUrl, getGetInstallationQueryKey, useGetInstallation } from '@/api/generated/bemaqui'
+import { getDownloadAcceptanceTermPdfUrl, getDownloadInstallationOrderPdfUrl, getGetInstallationQueryKey, getGetInstallationTermsQueryKey, useGetInstallation } from '@/api/generated/bemaqui'
 import type { InstallationAcceptResult } from '@/api/generated/model'
 import { RecordHistory } from '@/components/history/RecordHistory'
 import { DocumentActions } from '@/components/ui/document-actions'
@@ -43,7 +43,9 @@ export function InstallationPage() {
         actions={(
           <span className="flex flex-wrap items-start gap-2">
             {/* EXP-04 CA 7 e 8: a OS impressa (sem o valor do instalador) e o termo de aceite em branco, ou preenchido depois do aceite. */}
-            <DocumentActions url={getDownloadInstallationOrderPdfUrl(id)} fileName={`${o.number}.pdf`} />
+            {/* COM-10b (revisão M2): o primeiro PDF congela os termos; a OS e a aba Termos são recarregadas. */}
+            <DocumentActions url={getDownloadInstallationOrderPdfUrl(id)} fileName={`${o.number}.pdf`}
+              onDone={() => Promise.all([refresh(), client.invalidateQueries({ queryKey: getGetInstallationTermsQueryKey(id) })])} />
             {o.status !== 'Cancelled' ? <DocumentActions url={getDownloadAcceptanceTermPdfUrl(id)} fileName={`${o.number}-termo-de-aceite.pdf`} label="Baixar termo de aceite" print={false} /> : null}
             <InstallationActions order={o} onChange={refresh} onAccepted={setAccepted} />
           </span>

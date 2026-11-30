@@ -20,6 +20,8 @@ Define as **condições gerais de compra** do pedido: saem no PDF enviado ao for
 ## Regras
 - Só dá para mudar o texto no rascunho que ainda não foi aprovado. Depois, a aba fica só para consulta (a reaprovação de uma correção não muda o texto).
 - Na primeira aprovação: o texto é montado com os dados daquele momento e **congelado**. Mudar o modelo ou o cadastro depois não muda nada.
+- O campo `{valor}` fica com o total da primeira aprovação. Se uma correção de preço mudar o total e o pedido for reaprovado, o texto continua com o valor antigo; o total certo está no pedido. Se o valor no texto importa, cite o total do pedido em vez de usar o campo.
+- Pedido cancelado também guarda o texto daquele momento.
 - Mudar o texto pede **Compras: editar**. Cadastrar modelo pede **Configurações: editar**.
 
 ## Perguntas frequentes

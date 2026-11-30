@@ -115,7 +115,7 @@ export function RfqPage() {
       : rfq.status === 'Open' && responded === 0
         // EXP-03 (propositivo): sem resposta ainda, o pedido de cotação de cada fornecedor que aguarda, para mandar.
         ? [
-            ...rfq.suppliers.filter((s) => !s.responded && !s.declined).map((s) => ({ label: `Baixar pedido de cotação: ${s.partyName}`, onSelect: () => void downloadRfqRequest(rfq, s) })),
+            ...rfq.suppliers.filter((s) => !s.responded && !s.declined).map((s) => ({ label: `Baixar pedido de cotação: ${s.partyName}`, onSelect: () => void downloadRfqRequest(rfq, s, client) })),
             ...(criada ? [{ label: 'Registrar a primeira resposta', onSelect: go(`/app/compras/cotacoes/${id}`, { aba: 'respostas' }) }] : []),
           ]
         : rfq.status === 'Open' && responded > 0

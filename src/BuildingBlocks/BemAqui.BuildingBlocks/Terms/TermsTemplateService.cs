@@ -82,8 +82,11 @@ public sealed class TermsTemplateService(BemAquiDbContext db, TenantContextHolde
         return TermsDocumentTypes.Find(input.DocumentType) is { } type ? PreviewOf(type, input.Text, type.Examples) : InvalidType();
     }
 
-    /// <summary>Prévia de um texto com os valores do documento (o módulo monta os valores).</summary>
-    public static TermsPreview PreviewOf(TermsDocumentType type, string? text, IReadOnlyDictionary<string, string?> values)
+    /// <summary>
+    /// Prévia de um texto com os valores do documento (o módulo monta os valores). Texto montado grande demais (revisão de segurança B4 da COM-10b):
+    /// 422, como o texto grande demais na entrada.
+    /// </summary>
+    public static Result<TermsPreview> PreviewOf(TermsDocumentType type, string? text, IReadOnlyDictionary<string, string?> values)
     {
         ArgumentNullException.ThrowIfNull(type);
         var issues = TermsMarkup.Validate(text, type.FieldCodes);
@@ -93,7 +96,26 @@ public sealed class TermsTemplateService(BemAquiDbContext db, TenantContextHolde
         }
 
         var rendered = TermsMarkup.Render(text, type.FieldCodes, values);
-        return new TermsPreview(rendered.Blocks, [], rendered.MissingFields);
+        return rendered.TooLong ? RenderedTooLong() : new TermsPreview(rendered.Blocks, [], rendered.MissingFields);
+    }
+
+    /// <summary>422 do texto montado acima de <see cref="TermsMarkup.MaxRenderedLength"/> (revisão de segurança B4 da COM-10b).</summary>
+    public static Error RenderedTooLong(string field = "text") =>
+        Error.Validation("terms_too_long", TermsMarkup.RenderedTooLongMessage, new Dictionary<string, string[]> { [field] = [TermsMarkup.RenderedTooLongMessage] });
+
+    /// <summary>
+    /// Corte barato antes de normalizar (revisão de segurança M1 da COM-10b): texto com mais do dobro do limite nem é lido. O limite exato vem depois,
+    /// no <see cref="TextError"/>.
+    /// </summary>
+    public static Error? OversizedInput(string? text, string field = "text")
+    {
+        if (text is null || text.Length <= TermsMarkup.MaxLength * 2)
+        {
+            return null;
+        }
+
+        var message = $"O texto passa do limite de {TermsMarkup.MaxLength.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))} caracteres.";
+        return Error.Validation("terms_invalid", message, new Dictionary<string, string[]> { [field] = [message] });
     }
 
     /// <summary>Valida o texto de um documento ou modelo (CA 8): 422 com a primeira mensagem e todas no campo <paramref name="field"/>.</summary>

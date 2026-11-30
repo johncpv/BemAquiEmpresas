@@ -314,6 +314,7 @@ public sealed partial class RfqService(
         rfq.CancelReason = reason;
         rfq.CancelledAt = now;
         rfq.CancelledBy = currentUser.UserId;
+        await rfqTerms.FreezeAsync(rfq, cancellationToken); // COM-10b (revisão B2): a cancelada guarda o texto daquele momento
         var lineIds = await db.RfqLines.Where(l => l.RfqId == id).Select(l => l.Id).ToListAsync(cancellationToken);
         var touched = await ReleaseRequestsAsync(lineIds, now, cancellationToken);
         await PurchaseRequestUpdates.RefreshStatusAsync(db, touched, now, cancellationToken, currentUser.UserId);

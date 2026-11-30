@@ -63,13 +63,23 @@ public sealed class RfqDocumentService(
         var buyerEmail = buyer is { } e ? await users.EmailOfAsync(e, cancellationToken) : null;
         // CAD-07 CA 8: a cotação não tem aprovação; vai o logo atual do fornecedor.
         var frame = await frames.CreateAsync(cancellationToken) with { PartyLogo = await partyLogos.ForDocumentAsync(supplier.PartyId, false, null, cancellationToken) };
+        // COM-10b (revisão de segurança M2): o primeiro pedido de cotação congela as condições, na mesma transação do PDF; o fornecedor e o sistema
+        // ficam com o mesmo texto e a aba Termos passa a só leitura.
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var terms = await rfqTerms.FreezeForPdfAsync(id, cancellationToken);
+        if (terms.IsFailure)
+        {
+            return terms.Error!;
+        }
+
         var model = RfqPdf.Request(
             rfq, lines, found, codes,
             new RfqRequestPdfSupplier(name, party?.LegalName ?? name, party?.Document,
                 contact is null ? null : string.Join(" · ", new[] { contact.Name, contact.Email, contact.Phone }.Where(x => !string.IsNullOrWhiteSpace(x)))),
-            frame.Company.Address, buyerName ?? "Compras", buyerEmail, BusinessTime.Today(clock)) with { Terms = await rfqTerms.BlocksAsync(rfq, cancellationToken) };
+            frame.Company.Address, buyerName ?? "Compras", buyerEmail, BusinessTime.Today(clock)) with { Terms = terms.Value.Blocks };
         var bytes = await renderer.RenderAsync(new RfqRequestPdfDocument(frame, model), cancellationToken);
         await audit.RecordExportAsync(AuditEntity, id.ToString(), "pdf", 1, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return (bytes, RfqPdf.RequestFileName(rfq.Number, name));
     }
 

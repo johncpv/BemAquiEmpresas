@@ -271,6 +271,7 @@ public sealed partial class PurchaseOrderService(
         order.CancelReason = reason;
         order.CancelledAt = now;
         order.CancelledBy = currentUser.UserId;
+        await orderTerms.FreezeAsync(order, cancellationToken); // COM-10b (revisão B2): o cancelado guarda o texto daquele momento
         order.UpdatedAt = now;
         var touched = await UnlinkRequestsAsync(lines.SelectMany(l => l.RequestLineIds).ToList(), now, cancellationToken);
         // A situação da SC é derivada das linhas gravadas: grava as linhas antes de recalcular (a mesma transação).

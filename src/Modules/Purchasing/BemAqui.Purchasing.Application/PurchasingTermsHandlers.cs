@@ -58,7 +58,8 @@ public sealed class PurchaseOrderTermsHandler(IPurchasingDb db, IParties parties
 
 /// <summary>
 /// Condições da cotação (COM-10b): o mesmo texto para todos os fornecedores (sem campo de fornecedor); editáveis na cotação aberta até a primeira
-/// resposta e congeladas nela (quem respondeu cotou sob aquelas condições); saem no pedido de cotação (PDF) de cada fornecedor.
+/// resposta e congeladas nela (quem respondeu cotou sob aquelas condições) ou no primeiro pedido de cotação em PDF (revisão de segurança M2: o
+/// fornecedor que recebeu o PDF e o sistema ficam com o mesmo texto); saem no pedido de cotação de cada fornecedor.
 /// </summary>
 public sealed class RfqTermsHandler(IPurchasingDb db, TermsTemplateService templates, IPdfCompanySource company, TimeProvider clock)
     : DocumentTermsHandler<Rfq, Guid>(templates, company)
@@ -67,7 +68,7 @@ public sealed class RfqTermsHandler(IPurchasingDb db, TermsTemplateService templ
 
     protected override string DocumentType => TermsDocumentTypes.Rfq;
 
-    protected override string NotEditableMessage => "Os termos só mudam na cotação aberta, antes da primeira resposta de fornecedor.";
+    protected override string NotEditableMessage => "Os termos só mudam na cotação aberta, antes do primeiro pedido de cotação em PDF e da primeira resposta de fornecedor.";
 
     protected override async Task<Rfq?> LoadAsync(Guid key, bool tracking, CancellationToken ct) =>
         await (tracking ? db.Rfqs : db.Rfqs.AsNoTracking()).FirstOrDefaultAsync(r => r.Id == key, ct);

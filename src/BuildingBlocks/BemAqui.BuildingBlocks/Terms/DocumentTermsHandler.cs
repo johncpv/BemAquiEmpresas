@@ -20,6 +20,9 @@ public sealed record DocumentTermsInput(Guid? TemplateId, string? Text, uint Ver
 
 public sealed record DocumentTermsPreviewInput(string? Text);
 
+/// <summary>Blocos do PDF depois do congelamento na primeira geração (nulo = o PDF sai sem a seção).</summary>
+public sealed record TermsForPdf(IReadOnlyList<TermsBlock>? Blocks);
+
 /// <summary>
 /// Termos de um documento de qualquer módulo (COM-10b): o módulo diz como achar o documento (com o escopo da URL, contra IDOR), quando dá para editar,
 /// os valores dos campos e como gravar; o resto (modelo ativo do tipo, validação, prévia, congelamento, PDF) é igual para todos e mora aqui. O modelo é
@@ -41,6 +44,11 @@ public abstract class DocumentTermsHandler<TDoc, TKey>(TermsTemplateService temp
     public async Task<Result<DocumentTermsView>> UpdateAsync(TKey key, DocumentTermsInput input, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
+        if (TermsTemplateService.OversizedInput(input.Text) is { } oversized)
+        {
+            return oversized;
+        }
+
         if (await LoadAsync(key, true, cancellationToken) is not { } doc)
         {
             return NotFound();
@@ -78,6 +86,11 @@ public abstract class DocumentTermsHandler<TDoc, TKey>(TermsTemplateService temp
     public async Task<Result<TermsPreview>> PreviewAsync(TKey key, DocumentTermsPreviewInput input, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
+        if (TermsTemplateService.OversizedInput(input.Text) is { } oversized)
+        {
+            return oversized;
+        }
+
         return await LoadAsync(key, false, cancellationToken) is { } doc
             ? TermsTemplateService.PreviewOf(Type, input.Text, await AllValuesAsync(doc, cancellationToken))
             : NotFound();
@@ -131,6 +144,34 @@ public abstract class DocumentTermsHandler<TDoc, TKey>(TermsTemplateService temp
     public async Task<IReadOnlyList<TermsBlock>?> BlocksForAsync(TKey key, CancellationToken cancellationToken = default) =>
         await LoadAsync(key, false, cancellationToken) is { } doc ? await BlocksAsync(doc, cancellationToken) : null;
 
+    /// <summary>
+    /// Blocos para o PDF que vai a um terceiro antes do congelamento do fluxo (revisão de segurança M2 da COM-10b: pedido de cotação e OS de
+    /// instalação): a primeira geração congela o texto e grava, na transação de quem chama; daí em diante a aba devolve 409 <c>terms_not_editable</c>
+    /// e o terceiro e o sistema veem o mesmo texto. Sem texto, nada é gravado. Quem mudou o documento no meio: 409 de concorrência.
+    /// </summary>
+    public async Task<Result<TermsForPdf>> FreezeForPdfAsync(TKey key, CancellationToken cancellationToken = default)
+    {
+        if (await LoadAsync(key, true, cancellationToken) is not { } doc)
+        {
+            return NotFound();
+        }
+
+        if (doc.TermsText is not null && doc.TermsFrozen is null)
+        {
+            await FreezeAsync(doc, cancellationToken);
+            try
+            {
+                await SaveAsync(doc, doc.Version, cancellationToken);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return Stale();
+            }
+        }
+
+        return new TermsForPdf(await BlocksAsync(doc, cancellationToken));
+    }
+
     /// <summary>Título da seção do PDF e da aba.</summary>
     public string Section => Type.Section;
 
@@ -158,6 +199,12 @@ public abstract class DocumentTermsHandler<TDoc, TKey>(TermsTemplateService temp
     private async Task<Error?> ApplyAsync(TDoc doc, Guid? templateId, string? text, CancellationToken ct)
     {
         var revision = doc.TermsTemplateRevision;
+        // Revisão de segurança B5: o mesmo modelo sem texto não apaga o texto (só "Remover texto", sem modelo, deixa o documento sem termos).
+        if (templateId is not null && templateId == doc.TermsTemplateId && text is null)
+        {
+            return Error.Validation("validation", "Escreva o texto ou escolha outro modelo.", new Dictionary<string, string[]> { ["text"] = ["Escreva o texto ou escolha outro modelo."] });
+        }
+
         if (templateId is { } id && id != doc.TermsTemplateId)
         {
             // Modelo do tenant, ativo e do mesmo tipo (COM-10a CA 18); o texto é copiado.
@@ -178,6 +225,12 @@ public abstract class DocumentTermsHandler<TDoc, TKey>(TermsTemplateService temp
         if (TermsTemplateService.TextError(Type, text) is { } error)
         {
             return error;
+        }
+
+        // Revisão de segurança B4: o texto que monta grande demais com os dados do documento não é gravado.
+        if (text is not null && TermsMarkup.Render(text, Type.FieldCodes, await AllValuesAsync(doc, ct)).TooLong)
+        {
+            return TermsTemplateService.RenderedTooLong();
         }
 
         (doc.TermsTemplateId, doc.TermsTemplateRevision, doc.TermsText) = (templateId, revision, text);

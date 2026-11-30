@@ -20,6 +20,7 @@ Define os **termos do serviço** com o prestador: saem no PDF da OS, antes das a
 ## Regras
 - Só dá para mudar o texto na OS aberta. Depois de iniciada, a aba fica só para consulta.
 - No início da OS: o texto é montado com os dados daquele momento e **congelado**. Mudar o modelo ou o cadastro depois não muda nada.
+- OS cancelada também guarda o texto daquele momento.
 - Mudar o texto pede **Patrimônio: editar**. Cadastrar modelo pede **Configurações: editar**.
 
 ## Perguntas frequentes

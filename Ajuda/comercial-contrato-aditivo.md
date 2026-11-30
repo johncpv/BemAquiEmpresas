@@ -19,7 +19,7 @@ Mudar valor e prazo do contrato com aprovação, sem mexer no contrato original.
 ## Termos do aditivo
 - A seção **Termos do aditivo**, no fim da tela, define o texto que sai no PDF do aditivo, antes da aprovação. O aditivo novo já nasce com o modelo padrão de Configurações → Termos e condições; sem padrão, sem texto.
 - Escolha o modelo (**Trocar modelo** pede confirmação), ajuste o texto e clique em **Salvar texto**. A prévia usa os dados reais: cliente, contrato, número do aditivo e as variações de valor e prazo.
-- Só dá para mudar no rascunho. Na aprovação, o texto é montado e **congelado**.
+- Só dá para mudar no rascunho. Na aprovação, o texto é montado e **congelado**. O aditivo reprovado também guarda o texto daquele momento.
 
 ## Imprimir e exportar
 - **Baixar PDF** e **Imprimir**, no cabeçalho do aditivo, geram o aditivo para assinar: contrato de origem, cliente, motivo, o **antes e depois** do valor e da data prometida, os recebíveis a acrescentar (marcos), os títulos futuros ajustados, a aprovação (quem e quando) e as assinaturas **Contratante** e **Contratada**.
