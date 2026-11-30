@@ -24,4 +24,5 @@ export interface CostSheetInput {
   minPrice?: number | null;
   /** @nullable */
   version?: number | null;
+  useStandardBom?: boolean;
 }

@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
-import { createBom, discardBom, getDownloadBomPdfUrl, getGetOrderBomQueryKey, getListBomsQueryKey, reviseBom, saveBom, useGetOrderBom } from '@/api/generated/bemaqui'
+import { copyBomFromStandard, createBom, discardBom, getDownloadBomPdfUrl, getGetOrderBomQueryKey, getListBomsQueryKey, reviseBom, saveBom, useGetOrderBom } from '@/api/generated/bemaqui'
 import type { BomDetail, BomLineView, BomReleasePreview } from '@/api/generated/model'
 import { apiDownload } from '@/api/http'
 import { useIdempotencyKey } from '@/api/idempotency'
@@ -18,6 +18,7 @@ import { useCan } from '@/pages/use-can'
 import { BomEditor } from './BomEditor'
 import { CopyBomDialog, ReleaseBomDialog } from './BomDialogs'
 import { BomHistory, BomRevisions } from './BomRevisions'
+import { fromStandard } from '../standard/standard-boms'
 import { BOM_DICAS, BOM_STATUS, bomPdfName, draftLines, qty, toInput } from './boms'
 
 const primary = 'rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground'
@@ -45,20 +46,22 @@ export function BomTab({ orderId }: { orderId: string }) {
   const [releasing, setReleasing] = useState(false)
   const [discarding, setDiscarding] = useState(false)
   const [revising, setRevising] = useState(false)
+  const [copyingStandard, setCopyingStandard] = useState(false)
   const [dirty, setDirty] = useState(false)
   const [released, setReleased] = useState<BomReleasePreview | null>(null)
 
   if (query.isPending) return <div className="space-y-2"><Skeleton className="h-10" /><Skeleton className="h-40" /></div>
   if (query.isError) return <ErrorState title="Não foi possível carregar a BOM." message="Confira a conexão e tente de novo. Se a OS foi excluída, volte à lista." onRetry={() => query.refetch()} />
-  const { order, draft, released: current, revisions } = query.data
+  // ENG-03 CA 5 e 6: a estrutura padrão liberada do produto vira o ponto de partida; sem ela (null), a aba é a de antes.
+  const { order, draft, released: current, revisions, standardBom } = query.data
   const refresh = async () => {
     await client.invalidateQueries({ queryKey: getGetOrderBomQueryKey(orderId) })
     await client.invalidateQueries({ queryKey: getListBomsQueryKey() })
   }
   const willStop = !current && ((order.currentStepSequence ?? 0) > 1)
   const editing = draft
-  const create = async () => {
-    await createBom({ productionOrderId: orderId, copyFromBomId: null }, createKey)
+  const create = async (copyFromStandardBomId?: string) => {
+    await createBom({ productionOrderId: orderId, copyFromBomId: null, ...(copyFromStandardBomId ? { copyFromStandardBomId } : {}) }, createKey)
     renewCreate()
     await refresh()
   }
@@ -103,8 +106,13 @@ export function BomTab({ orderId }: { orderId: string }) {
         <EmptyState title="Esta OS ainda não tem BOM." description="Monte a lista de materiais do zero ou copie de uma OS parecida. Nada vai para o estoque até liberar."
           action={order.closed || !canCreate ? undefined : (
             <span className="flex flex-wrap justify-center gap-2">
+              {standardBom ? (
+                <ConfirmDialog verb="Criar pela estrutura padrão" done="BOM criada" title={`Criar a BOM pela estrutura padrão, rev. ${standardBom.revision}?`}
+                  description={`Nasce a revisão 0 em rascunho com os ${standardBom.lineCount} componentes da estrutura e a necessidade desta OS. Ajuste o que for preciso antes de liberar.`}
+                  trigger={<button type="button" className={primary}>Criar pela estrutura padrão (rev. {standardBom.revision})</button>} onConfirm={() => create(standardBom.id)} />
+              ) : null}
               <ConfirmDialog verb="Criar BOM" done="BOM criada" title="Criar a BOM desta OS?" description="Nasce a revisão 0 em rascunho, vazia. Nada vai para o estoque até liberar."
-                trigger={<button type="button" className={primary}>Criar BOM</button>} onConfirm={create} />
+                trigger={<button type="button" className={standardBom ? secondary : primary}>Criar BOM</button>} onConfirm={() => create()} />
               <button type="button" className={secondary} onClick={() => setCopying(true)}>Copiar de outra OS</button>
             </span>
           )} />
@@ -114,6 +122,7 @@ export function BomTab({ orderId }: { orderId: string }) {
             <>
               {current ? <p role="note" className="rounded-md border border-border bg-muted px-3 py-2 text-sm">Revisão {editing.revision} em rascunho. A revisão {current.revision} continua valendo até esta ser liberada.</p> : null}
               {editing.copiedFromOrderNumber ? <p className="text-sm text-muted-foreground">Copiada da {editing.copiedFromOrderNumber}, revisão {editing.copiedFromRevision}.</p> : null}
+              {editing.copiedFromStandardRevision != null ? <p className="text-sm text-muted-foreground">Copiada da estrutura padrão, rev. {editing.copiedFromStandardRevision}.</p> : null}
               <BomEditor key={`${editing.id}-${editing.version}`} orderId={orderId} orderQuantity={order.quantity} initial={draftLines(editing)} canEdit={canEdit && !order.closed}
                 stockConnected={editing.stockConnected} onDirtyChange={setDirty}
                 estimatedCost={canSeeCost && editing.estimatedCost !== null && editing.estimatedCost !== undefined ? <>Custo previsto {formatMoney(editing.estimatedCost)}</> : undefined}
@@ -125,6 +134,7 @@ export function BomTab({ orderId }: { orderId: string }) {
                 footerExtra={order.closed ? null : (
                   <>
                     {canEdit ? <button type="button" className={secondary} onClick={() => setCopying(true)}>Copiar BOM</button> : null}
+                    {canEdit && standardBom ? <button type="button" className={secondary} onClick={() => setCopyingStandard(true)}>Copiar da estrutura padrão</button> : null}
                     {canDelete ? <button type="button" className={secondary} onClick={() => setDiscarding(true)}>Descartar rascunho</button> : null}
                     {canApprove ? <button type="button" className={primary} onClick={() => setReleasing(true)}>{current ? 'Liberar revisão' : 'Liberar BOM'}</button> : null}
                   </>
@@ -152,6 +162,13 @@ export function BomTab({ orderId }: { orderId: string }) {
         </>
       )}
       <CopyBomDialog orderId={orderId} draft={draft ?? null} open={copying} onOpenChange={setCopying} onDone={async () => { setDirty(false); await refresh() }} />
+      {draft && standardBom ? (
+        <ConfirmDialog open={copyingStandard} onOpenChange={setCopyingStandard} verb="Copiar da estrutura padrão" done="Linhas copiadas"
+          title={`Trocar as linhas do rascunho pelas da estrutura padrão, rev. ${standardBom.revision}?`}
+          description={`${fromStandard(standardBom.revision)}: ${standardBom.lineCount} componentes, com a necessidade desta OS. As linhas atuais do rascunho saem.`}
+          preconditions={[{ ok: !dirty, text: 'Salve ou desfaça as mudanças antes de copiar.' }]} onReload={refresh}
+          onConfirm={async () => { await copyBomFromStandard(draft.id, { standardBomId: standardBom.id, version: draft.version }); setDirty(false); await refresh() }} />
+      ) : null}
     </div>
   )
 }

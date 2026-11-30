@@ -23,6 +23,8 @@ export interface SheetOverridesDraft {
   expensesPct: string | null
   minMarginPct: string | null
   minPrice: string | null
+  /** ENG-03: o material inclui a estrutura padrão liberada do produto acabado (lida, nunca copiada). */
+  useStandardBom?: boolean
 }
 
 export const SHEET_SECTIONS: { type: CostType; label: string }[] = [
@@ -46,6 +48,7 @@ export const SHEET_DICAS = {
   base: 'De onde vem o custo do próprio item e dos componentes sem ficha. Em branco, segue a exceção da categoria ou a política de preço.',
   minimo: 'Menor preço aceito para este item. Um valor fixo aqui vence a margem mínima. Por enquanto é informativo; o bloqueio de venda abaixo dele chega depois.',
   herdado: 'Campo em branco usa o valor da exceção da categoria do item ou, sem exceção, o da política de preço.',
+  estrutura: 'Os componentes e as quantidades vêm da estrutura padrão liberada na Engenharia, sem copiar: uma revisão nova liberada passa a valer aqui na hora. O custo de cada componente continua vivo.',
 }
 
 const text = (n: number | null | undefined) => (n === null || n === undefined ? null : String(n))
@@ -65,15 +68,16 @@ export function lineDraftOf(l: CostSheetLineView, selfLabel = 'O próprio item')
   }
 }
 
-/** Linhas da ficha agrupadas por natureza, na ordem das seções. */
+/** Linhas da ficha agrupadas por natureza, na ordem das seções; as da estrutura padrão (ENG-03) ficam de fora: são só leitura. */
 export function rowsOf(view: CostSheetView): Record<CostType, SheetLineDraft[]> {
-  return Object.fromEntries(SHEET_SECTIONS.map((s) => [s.type, view.lines.filter((l) => l.costType === s.type).map((l) => lineDraftOf(l))])) as Record<CostType, SheetLineDraft[]>
+  const typed = view.lines.filter((l) => l.standardBomRevision == null)
+  return Object.fromEntries(SHEET_SECTIONS.map((s) => [s.type, typed.filter((l) => l.costType === s.type).map((l) => lineDraftOf(l))])) as Record<CostType, SheetLineDraft[]>
 }
 
 export function overridesOf(view: CostSheetView): SheetOverridesDraft {
   return {
     costBasis: view.costBasis ?? '', pct: text(view.pct), taxPct: text(view.taxPct), commissionPct: text(view.commissionPct), expensesPct: text(view.expensesPct),
-    minMarginPct: text(view.minMarginPct), minPrice: text(view.minPrice),
+    minMarginPct: text(view.minMarginPct), minPrice: text(view.minPrice), useStandardBom: view.useStandardBom ?? false,
   }
 }
 
@@ -89,7 +93,7 @@ export function sheetInputOf(rows: Record<CostType, SheetLineDraft[]>, o: SheetO
   }))
   return {
     lines, costBasis: o.costBasis === '' ? null : o.costBasis, pct: num(o.pct), taxPct: num(o.taxPct), commissionPct: num(o.commissionPct), expensesPct: num(o.expensesPct),
-    minMarginPct: num(o.minMarginPct), minPrice: num(o.minPrice), version: version ?? null,
+    minMarginPct: num(o.minMarginPct), minPrice: num(o.minPrice), version: version ?? null, useStandardBom: o.useStandardBom ?? false,
   }
 }
 
@@ -114,3 +118,6 @@ export function sourceLabel(line: Pick<CostSheetLineView, 'source' | 'unitCost'>
   }
   return labels[line.source]
 }
+
+/** Linhas da estrutura padrão na ficha (ENG-03 CA 7): só leitura, depois das digitadas, com a revisão. */
+export const standardLinesOf = (view: Pick<CostSheetView, 'lines'>) => view.lines.filter((l) => l.standardBomRevision != null)

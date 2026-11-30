@@ -22,8 +22,10 @@ import { Dica } from '@/help/Dica'
 import { formatInstantDate } from '@/lib/format'
 import {
   COST_BASIS_LABELS, emptyLine, overridesOf, rowsOf, SHEET_DICAS, SHEET_SECTIONS, type SheetLineDraft, type SheetOverridesDraft, sectionOffsets, sheetInputOf,
-  sourceLabel,
+  sourceLabel, standardLinesOf,
 } from './cost-sheet'
+import { qty } from '@/pages/engineering/boms/boms'
+import { fromStandard } from '@/pages/engineering/standard/standard-boms'
 import { formatPct, POLICY_PATH, usePricingState } from './pricing'
 
 /**
@@ -131,8 +133,18 @@ function SheetEditor({ itemId, view, steps, setSteps }: { itemId: string; view: 
           <section key={s.type} aria-label={s.label} className="space-y-2">
             <h3 className="flex items-center justify-between text-sm font-semibold">
               <span>{s.label}</span>
-              <span className="text-xs font-normal">Subtotal <Money value={shown.lines.slice(offsets[s.type], offsets[s.type] + rows[s.type].length).reduce((n, l) => n + (l.total ?? 0), 0)} /></span>
+              <span className="text-xs font-normal">Subtotal <Money value={shown.lines.slice(offsets[s.type], offsets[s.type] + rows[s.type].length).concat(s.type === 'Material' && overrides.useStandardBom ? standardLinesOf(shown) : []).reduce((n, l) => n + (l.total ?? 0), 0)} /></span>
             </h3>
+            {s.type === 'Material' && view.standardBom ? (
+              <StandardMaterial view={shown} revision={view.standardBom.revision} checked={overrides.useStandardBom ?? false} error={errors.useStandardBom}
+                onChange={(v) => setOverrides((o) => ({ ...o, useStandardBom: v }))} />
+            ) : null}
+            {s.type === 'Material' && !view.standardBom && overrides.useStandardBom ? (
+              <p role="alert" className="text-xs text-crit-ink">
+                A estrutura padrão deste item não está mais liberada.{' '}
+                <button type="button" className="font-semibold underline" onClick={() => setOverrides((o) => ({ ...o, useStandardBom: false }))}>Deixar de usar a estrutura</button>
+              </p>
+            ) : null}
             <RowsEditor noun={`linha de ${s.label.toLowerCase()}`} rows={rows[s.type]} onChange={(next) => setRows((r) => ({ ...r, [s.type]: next }))}
               newRow={emptyLine} max={100} duplicate disabled={!canEdit} rowError={(i) => rowError(errors, offsets[s.type] + i)}
               columns={sheetColumns(s.type, view, positions.data ?? [], centers.data ?? [], (i) => lineOf(s.type, i))} />
@@ -265,4 +277,37 @@ function sheetColumns(type: CostType, view: CostSheetView, positions: PricingPos
     { label: type === 'Other' ? 'Descrição (obrigatória)' : 'Descrição', width: 'minmax(8rem, 2fr)', render: (r, i, set) => <input aria-label={`Descrição da linha ${i + 1}`} value={r.description} maxLength={200} onChange={(e) => set({ description: e.target.value })} className={inputClass} /> },
     { label: 'Valor', width: '9rem', render: (r, i, set) => <MoneyInput aria-label={`Valor da linha ${i + 1}`} value={r.unitCost} onChange={(v) => set({ unitCost: v })} /> },
   ]
+}
+
+/**
+ * "Usar a estrutura padrão (rev. N)" (ENG-03 CA 7): o material do produto acabado lido da estrutura liberada da Engenharia, sem copiar; cada linha
+ * só leitura, com o custo vivo e a origem. As linhas digitadas continuam embaixo ("Manual").
+ */
+function StandardMaterial({ view, revision, checked, error, onChange }: { view: CostSheetView; revision: number; checked: boolean; error?: string; onChange: (v: boolean) => void }) {
+  const lines = standardLinesOf(view)
+  return (
+    <div className="space-y-2 rounded-md border border-border bg-muted p-3">
+      <label className="flex items-center gap-2 text-sm font-medium">
+        <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} aria-invalid={error ? true : undefined} />
+        <span className="inline-flex items-center">Usar a estrutura padrão (rev. {revision})<Dica nome="Estrutura padrão" texto={SHEET_DICAS.estrutura} /></span>
+      </label>
+      {error ? <span className="block text-xs text-crit-ink">{error}</span> : null}
+      {checked ? (
+        lines.length === 0 ? <Skeleton className="h-10" /> : (
+          <ul aria-label="Material da estrutura padrão" className="space-y-1">
+            {lines.map((l) => (
+              <li key={l.itemId ?? ''} className="flex flex-wrap items-start justify-between gap-2 rounded-md border border-border bg-card px-2 py-1.5 text-sm">
+                <span>
+                  <b className="font-semibold">{l.itemCode}</b> {l.itemName}
+                  <span className="block text-xs text-muted-foreground tabular-nums">{qty(l.quantity, l.unitCode ?? undefined)} · {fromStandard(l.standardBomRevision ?? revision)}</span>
+                </span>
+                <LiveCost line={l} />
+              </li>
+            ))}
+          </ul>
+        )
+      ) : null}
+      {checked ? <p className="text-xs text-muted-foreground">As linhas de material digitadas abaixo continuam na ficha. Remova as que a estrutura já cobre.</p> : null}
+    </div>
+  )
 }

@@ -44,4 +44,6 @@ export interface CostSheetLineView {
   source: CostSource;
   /** @nullable */
   sourceRevision: number | null;
+  /** @nullable */
+  standardBomRevision?: number | null;
 }

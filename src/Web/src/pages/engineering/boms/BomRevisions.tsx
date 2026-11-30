@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { getDownloadBomPdfUrl, useCompareBoms, useGetOrderBomHistory } from '@/api/generated/bemaqui'
-import type { BomRevisionSummary } from '@/api/generated/model'
+import type { BomRevisionSummary, PagedListOfRelatedAuditEntryDto, StandardBomRevisionSummary } from '@/api/generated/model'
 import { describeChanges } from '@/components/history/describe-changes'
 import { inputClass } from '@/components/form/form-utils'
 import { DocumentActions } from '@/components/ui/document-actions'
@@ -70,16 +70,26 @@ export function BomRevisions({ revisions, orderNumber }: { revisions: BomRevisio
 }
 
 const ACTIONS: Record<string, string> = { Created: 'Criou', Updated: 'Alterou', Deleted: 'Excluiu' }
-const ENTITY: Record<string, string> = { Bom: 'BOM', BomLine: 'Linha da BOM' }
+const ENTITY: Record<string, string> = { Bom: 'BOM', BomLine: 'Linha da BOM', StandardBom: 'Estrutura padrão', StandardBomLine: 'Componente da estrutura' }
 
 /** "Histórico de alterações" da BOM da OS (CA 7 e 21): todas as revisões e linhas, inclusive o rascunho descartado, com antes e depois. */
 export function BomHistory({ orderId }: { orderId: string }) {
   const [page, setPage] = useState(1)
   const query = useGetOrderBomHistory(orderId, { page, pageSize: 20 })
+  return <HistoryEntries query={query} page={page} setPage={setPage} empty="Criar, salvar, liberar, revisar e descartar a BOM aparecem aqui, com quem fez e quando." />
+}
+
+/** Lista do histórico (BOM da OS e estrutura padrão, ENG-03): carregando, erro, vazio e as páginas. */
+export function HistoryEntries({ query, page, setPage, empty }: {
+  query: { isPending: boolean; isError: boolean; data?: PagedListOfRelatedAuditEntryDto; refetch: () => unknown }
+  page: number
+  setPage: (page: number) => void
+  empty: string
+}) {
   if (query.isPending) return <div className="space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-10" />)}</div>
-  if (query.isError) return <ErrorState title="Não foi possível carregar o histórico." onRetry={() => query.refetch()} />
+  if (query.isError || !query.data) return <ErrorState title="Não foi possível carregar o histórico." onRetry={() => query.refetch()} />
   const data = query.data
-  if (data.items.length === 0) return <EmptyState title="Sem alterações registradas." description="Criar, salvar, liberar, revisar e descartar a BOM aparecem aqui, com quem fez e quando." />
+  if (data.items.length === 0) return <EmptyState title="Sem alterações registradas." description={empty} />
   const pages = Math.max(1, Math.ceil(data.total / data.pageSize))
   return (
     <div>
@@ -103,5 +113,25 @@ export function BomHistory({ orderId }: { orderId: string }) {
         </div>
       ) : null}
     </div>
+  )
+}
+
+/** "Revisões" da estrutura padrão (ENG-03 CA 4): cada revisão com a situação, quem liberou e quando. */
+export function StandardRevisions({ revisions }: { revisions: StandardBomRevisionSummary[] }) {
+  if (revisions.length === 0) return <EmptyState title="Este produto ainda não tem revisões da estrutura." description="A primeira revisão nasce em Criar estrutura." />
+  return (
+    <ul aria-label="Revisões da estrutura" className="space-y-2">
+      {revisions.map((r) => (
+        <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border bg-card px-3 py-2 text-sm">
+          <b className="font-semibold">Revisão {r.revision}</b>
+          <span className="inline-flex items-center">
+            <StatusChip tone={BOM_STATUS[r.status]?.tone ?? 'neutral'}>{BOM_STATUS[r.status]?.label ?? r.status}</StatusChip>
+            {r.status === 'Superseded' ? <Dica nome="Substituída" texto={BOM_DICAS.substituida} /> : null}
+          </span>
+          <span className="tabular-nums text-muted-foreground">{r.lineCount} {r.lineCount === 1 ? 'componente' : 'componentes'}</span>
+          <span className="text-muted-foreground">{r.releasedAt ? `Liberada em ${formatDateTime(r.releasedAt)}${r.releasedByName ? ` por ${r.releasedByName}` : ''}` : `Criada em ${formatDateTime(r.createdAt)}`}</span>
+        </li>
+      ))}
+    </ul>
   )
 }
