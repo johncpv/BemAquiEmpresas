@@ -99,6 +99,14 @@ public sealed partial class SubscriptionAdjustmentService
                 $"Já há outro reajuste confirmado desta assinatura que vale a partir de {MonthLabel(other)} e ainda não chegou à cobrança. Recarregue: dispense esta proposta ou confirme depois que ele valer.");
         }
 
+        // REC-01e: troca de plano aprovada que ainda não chegou à cobrança: o reajuste nunca compõe com ela (reajusta depois que o plano novo valer).
+        if (await db.SubscriptionChanges.AsNoTracking().AnyAsync(c => c.SubscriptionId == locked.Id && c.Kind == SubscriptionChangeKind.PlanChange
+                && c.Status == SubscriptionChangeStatus.Approved && c.EffectiveCompetence >= nextOpen, cancellationToken))
+        {
+            return Error.Conflict("adjustment_plan_change_pending",
+                "Há uma troca de plano aprovada que ainda não chegou à cobrança. Dispense este reajuste: a data-base passa a ser a vigência do plano novo.");
+        }
+
         var oldAmount = await CurrentAmountAsync(locked, cancellationToken);
         if (oldAmount != readAmount)
         {

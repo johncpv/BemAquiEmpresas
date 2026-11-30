@@ -33,6 +33,12 @@ public sealed partial class SubscriptionInvoiceService
                 new Dictionary<string, string[]> { ["competence"] = ["Antes do início da assinatura."] });
         }
 
+        if (subscription.BillUntil is { } until && competence > until)
+        {
+            return Error.Validation("competence_after_end", $"A competência {month} fica depois do fim da assinatura.",
+                new Dictionary<string, string[]> { ["competence"] = ["Depois do fim da assinatura."] });
+        }
+
         if (competence > SubscriptionSchedule.CompetenceOf(today).AddMonths(1))
         {
             return Error.Validation("competence_too_far", "Gere à mão só até o mês que vem: as próximas o ERP gera sozinho, na antecedência combinada.",

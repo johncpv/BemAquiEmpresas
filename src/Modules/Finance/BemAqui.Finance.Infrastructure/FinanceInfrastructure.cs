@@ -192,6 +192,10 @@ public static class FinanceInfrastructure
         // REC-01d: a vigência do reajuste nunca cai em competência já cobrada ou que o job já alcança.
         services.TryAddScoped<ISubscriptionBillingCalendar, SubscriptionBillingCalendar>();
         services.TryAddScoped<SubscriptionBillingService>();
+        // REC-01e: títulos da assinatura para o ciclo de vida (cancelamento, multa, diferença) e o atraso que sugere a suspensão.
+        services.TryAddScoped<SubscriptionChargesService>();
+        services.TryAddScoped<ISubscriptionCharges>(sp => sp.GetRequiredService<SubscriptionChargesService>());
+        services.TryAddScoped<IOverdueReader>(sp => sp.GetRequiredService<SubscriptionChargesService>());
         services.TryAddScoped<ISubscriptionMigrationLedger, SubscriptionMigrationLedger>();
         services.TryAddScoped<ISubscriptionBillingJobs, HangfireSubscriptionBillingJobs>();
         services.AddAuditableEntity<SubscriptionInvoice>("finance");

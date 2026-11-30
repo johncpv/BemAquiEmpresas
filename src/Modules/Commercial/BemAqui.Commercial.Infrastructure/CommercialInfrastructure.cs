@@ -105,6 +105,11 @@ public static class CommercialInfrastructure
         services.TryAddScoped<SubscriptionAdjustmentService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Agenda.IAgendaSource, SubscriptionsAgendaSource>());
         services.AddAuditableEntity<SubscriptionAdjustment>("subscriptions");
+        // REC-01e: ciclo de vida da assinatura (suspensão, troca, cancelamento e multa, encerramento) e o histórico auditado.
+        services.TryAddScoped<SubscriptionLifecycleService>();
+        services.TryAddScoped<SubscriptionLifecycleDailyService>();
+        services.TryAddScoped<ContractCompletionConsumer>();
+        services.AddAuditableEntity<SubscriptionChange>("subscriptions");
         services.AddAuditableEntity<IndexValue>("subscriptions");
         services.TryAddScoped<AmendmentService>();
         // Minha pauta (DSH-04): aditivo aguardando aprovação (projects) e orçamentos vencendo (quotes).

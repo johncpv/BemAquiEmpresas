@@ -66,7 +66,7 @@ public sealed partial class SubscriptionInvoiceService(
             try
             {
                 foreach (var charge in SubscriptionSchedule.DueUntil(subscription.AmountFor, subscription.DueDay, subscription.StartedOn, subscription.FreeMonths,
-                             subscription.ProratedFirstMonth, today, config.LeadDays, subscription.BillFrom))
+                             subscription.ProratedFirstMonth, today, config.LeadDays, subscription.BillFrom, subscription.BillUntil))
                 {
                     if (done.Contains((subscription.Id, charge.Competence)))
                     {
@@ -141,6 +141,15 @@ public sealed partial class SubscriptionInvoiceService(
     private async Task<bool> TryCreateAsync(BillableSubscription subscription, SubscriptionCharge charge, Guid? revenue, DateOnly today, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        // REC-01e (corrida com o cancelamento, a suspensão e a troca): a trava da assinatura, depois a releitura. Se a competência saiu da janela (suspensa,
+        // cancelada antes dela, fim do prazo) ou o valor mudou desde a leitura da rodada, nada é gravado; a próxima rodada calcula de novo.
+        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({SubscriptionLocks.KeyOf(subscription.Id)})", ct);
+        if (await subscriptions.FindBillableAsync(subscription.Id, ct) is not { } fresh || !StillDue(subscription, fresh, charge))
+        {
+            await transaction.RollbackAsync(ct);
+            return false;
+        }
+
         var id = Guid.CreateVersion7();
         var now = clock.GetUtcNow();
         var kind = charge.Kind.ToString();
@@ -175,7 +184,7 @@ public sealed partial class SubscriptionInvoiceService(
 
         var receivable = new Receivable
         {
-            Number = await numbers.NextAsync(ReceivableService.DocType, ct), PartyId = subscription.PartyId, Description = SubscriptionSchedule.Description(subscription.PlanName, charge),
+            Number = await numbers.NextAsync(ReceivableService.DocType, ct), PartyId = subscription.PartyId, Description = SubscriptionSchedule.Description(subscription.PlanNameFor(charge.Competence), charge),
             AccountId = account, Amount = charge.Amount, IssueDate = today, DueDate = charge.DueDate, Status = ReceivableStatus.Open, Origin = DocumentOrigin.Subscription,
             OriginId = id, CreatedAt = now,
         };
@@ -187,6 +196,14 @@ public sealed partial class SubscriptionInvoiceService(
         await transaction.CommitAsync(ct);
         return true;
     }
+
+    /// <summary>
+    /// A cobrança calculada na leitura ainda vale com a assinatura relida na trava: mesmo piso, competência até o fim e o mesmo valor (a troca de plano
+    /// aprovada no meio muda o degrau). O piso pode ser ultrapassado só pelo "Gerar competência agora" (REC-01c), que já o ignorava na leitura.
+    /// </summary>
+    public static bool StillDue(BillableSubscription read, BillableSubscription fresh, SubscriptionCharge charge) =>
+        fresh.BillFrom == read.BillFrom && (fresh.BillUntil is not { } until || charge.Competence <= until)
+        && fresh.AmountFor(charge.Competence) == read.AmountFor(charge.Competence);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Assinatura {Subscription}: sem conta de receita ativa para o título da competência.")]
     private static partial void LogNoRevenue(ILogger logger, Guid subscription);

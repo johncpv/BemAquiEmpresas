@@ -59,5 +59,38 @@ internal static partial class CommercialEndpoints
         contracts.MapPost("/adjustments/{adjustmentId:guid}/notice", async (Guid id, Guid adjustmentId, SubscriptionAdjustmentService service, CancellationToken ct) =>
                 (await service.ResendNoticeAsync(id, adjustmentId, ct)).ToHttpResult())
             .RequirePermission("subscriptions.approve").RequireIdempotencyKey().WithName("ResendSubscriptionAdjustmentNotice").Produces<AdjustmentActionResult>();
+
+        // REC-01e: ciclo de vida. Toda rota confere o contrato e a assinatura (outro = 404) e a versão (409). Efeito financeiro (suspender, retomar, cancelar,
+        // desfazer, aprovar troca) pede 2FA recente e Idempotency-Key; dispensar ou reduzir a multa também exige subscriptions.approve (no serviço).
+        contracts.MapGet("/{subscriptionId:guid}/history", async (Guid id, Guid subscriptionId, SubscriptionLifecycleService service, CancellationToken ct) =>
+                (await service.HistoryAsync(id, subscriptionId, ct)).ToHttpResult())
+            .RequirePermission("subscriptions.view").WithName("ListSubscriptionHistory").Produces<IReadOnlyList<SubscriptionChangeView>>();
+        contracts.MapPost("/{subscriptionId:guid}/suspend", async (Guid id, Guid subscriptionId, SuspendSubscriptionInput input, SubscriptionLifecycleService service,
+                CancellationToken ct) => (await service.SuspendAsync(id, subscriptionId, input, ct)).ToHttpResult())
+            .RequirePermission("subscriptions.edit").RequireRecentTwoFactor().RequireIdempotencyKey().WithName("SuspendSubscription").Produces<SubscriptionActionResult>();
+        contracts.MapPost("/{subscriptionId:guid}/resume", async (Guid id, Guid subscriptionId, ResumeSubscriptionInput input, SubscriptionLifecycleService service,
+                CancellationToken ct) => (await service.ResumeAsync(id, subscriptionId, input, ct)).ToHttpResult())
+            .RequirePermission("subscriptions.edit").RequireRecentTwoFactor().RequireIdempotencyKey().WithName("ResumeSubscription").Produces<SubscriptionActionResult>();
+        contracts.MapPut("/{subscriptionId:guid}/overdue-rule", async (Guid id, Guid subscriptionId, OverdueRuleInput input, SubscriptionLifecycleService service,
+                CancellationToken ct) => (await service.SetOverdueRuleAsync(id, subscriptionId, input, ct)).ToHttpResult())
+            .RequirePermission("subscriptions.edit").WithName("SetSubscriptionOverdueRule").Produces<ContractSubscriptionView>();
+        contracts.MapPost("/{subscriptionId:guid}/cancel/preview", async (Guid id, Guid subscriptionId, CancelPreviewInput input, SubscriptionLifecycleService service,
+                CancellationToken ct) => (await service.PreviewCancelAsync(id, subscriptionId, input, ct)).ToHttpResult())
+            .RequirePermission("subscriptions.cancel").WithName("PreviewSubscriptionCancel").Produces<SubscriptionCancelPreview>();
+        contracts.MapPost("/{subscriptionId:guid}/cancel", async (Guid id, Guid subscriptionId, CancelSubscriptionInput input, SubscriptionLifecycleService service,
+                CancellationToken ct) => (await service.CancelAsync(id, subscriptionId, input, ct)).ToHttpResult())
+            .RequirePermission("subscriptions.cancel").RequireRecentTwoFactor().RequireIdempotencyKey().WithName("CancelSubscription").Produces<SubscriptionActionResult>();
+        contracts.MapPost("/{subscriptionId:guid}/cancel/undo", async (Guid id, Guid subscriptionId, UndoCancelInput input, SubscriptionLifecycleService service,
+                CancellationToken ct) => (await service.UndoCancelAsync(id, subscriptionId, input, ct)).ToHttpResult())
+            .RequirePermission("subscriptions.approve").RequireRecentTwoFactor().RequireIdempotencyKey().WithName("UndoSubscriptionCancel").Produces<SubscriptionActionResult>();
+        contracts.MapPost("/{subscriptionId:guid}/changes", async (Guid id, Guid subscriptionId, PlanChangeInput input, SubscriptionLifecycleService service,
+                CancellationToken ct) => (await service.ProposeChangeAsync(id, subscriptionId, input, ct)).ToHttpResult())
+            .RequirePermission("subscriptions.edit").RequireIdempotencyKey().WithName("ProposeSubscriptionChange").Produces<PlanChangeResult>();
+        contracts.MapPost("/changes/{changeId:guid}/approve", async (Guid id, Guid changeId, ApprovePlanChangeInput input, SubscriptionLifecycleService service,
+                CancellationToken ct) => (await service.ApproveChangeAsync(id, changeId, input, ct)).ToHttpResult())
+            .RequirePermission("subscriptions.approve").RequireRecentTwoFactor().RequireIdempotencyKey().WithName("ApproveSubscriptionChange").Produces<PlanChangeResult>();
+        contracts.MapPost("/changes/{changeId:guid}/reject", async (Guid id, Guid changeId, RejectPlanChangeInput input, SubscriptionLifecycleService service,
+                CancellationToken ct) => (await service.RejectChangeAsync(id, changeId, input, ct)).ToHttpResult())
+            .RequirePermission("subscriptions.edit").RequireIdempotencyKey().WithName("RejectSubscriptionChange").Produces<PlanChangeResult>();
     }
 }

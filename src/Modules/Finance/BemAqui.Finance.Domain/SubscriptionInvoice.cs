@@ -3,7 +3,10 @@ using BemAqui.SharedKernel;
 
 namespace BemAqui.Finance.Domain;
 
-/// <summary>Tipo da cobrança da competência (REC-01b): mensal, 1º mês proporcional, cortesia (carência); multa e migração ficam para a REC-01c/e.</summary>
+/// <summary>
+/// Tipo da cobrança da competência (REC-01b): mensal, 1º mês proporcional, cortesia (carência), multa por rescisão (REC-01e), migrada (REC-01c) e diferença
+/// da troca de plano (REC-01e, título avulso sobre a competência já titulada).
+/// </summary>
 [JsonConverter(typeof(JsonStringEnumConverter<SubscriptionInvoiceKind>))]
 public enum SubscriptionInvoiceKind
 {
@@ -12,6 +15,7 @@ public enum SubscriptionInvoiceKind
     Waived,
     Fee,
     Migrated,
+    Difference,
 }
 
 /// <summary>
@@ -95,6 +99,13 @@ public sealed class SubscriptionInvoice : Entity, IAuditable, IConcurrencyVersio
     {
         SubscriptionId = subscriptionId, PartyId = partyId, Competence = competence, Kind = SubscriptionInvoiceKind.Migrated, Amount = amount, DueDate = dueDate,
         ReceivableId = receivableId, Status = SubscriptionInvoiceStatus.Migrated, CollectManually = collectManually, CreatedAt = now,
+    };
+
+    /// <summary>Cobrança avulsa da assinatura (REC-01e): multa por rescisão ou diferença da troca de plano, com título.</summary>
+    public static SubscriptionInvoice Extra(Guid subscriptionId, Guid partyId, DateOnly competence, bool isFee, decimal amount, DateOnly dueDate, DateTimeOffset now) => new()
+    {
+        SubscriptionId = subscriptionId, PartyId = partyId, Competence = competence, Kind = isFee ? SubscriptionInvoiceKind.Fee : SubscriptionInvoiceKind.Difference,
+        Amount = amount, DueDate = dueDate, CreatedAt = now,
     };
 
     /// <summary>Desfazer a migração (REC-01c): o vínculo vira histórico; o título não muda. Só vale para a linha migrada.</summary>
@@ -210,15 +221,16 @@ public static class SubscriptionSchedule
     /// <paramref name="billFrom"/> é o piso da cobrança (<c>billing_start_competence</c>): nenhuma competência antes dele.
     /// </summary>
     public static IEnumerable<SubscriptionCharge> DueUntil(decimal monthly, int dueDay, DateOnly startedOn, int freeMonths, bool proratedFirstMonth, DateOnly today, int leadDays,
-        DateOnly? billFrom = null) =>
-        DueUntil(_ => monthly, dueDay, startedOn, freeMonths, proratedFirstMonth, today, leadDays, billFrom);
+        DateOnly? billFrom = null, DateOnly? billUntil = null) =>
+        DueUntil(_ => monthly, dueDay, startedOn, freeMonths, proratedFirstMonth, today, leadDays, billFrom, billUntil);
 
     /// <summary>
     /// O mesmo, com a mensalidade de cada competência (REC-01d: o reajuste confirmado vale a partir da vigência; antes dela, o valor anterior). O título já
-    /// gerado nunca é recalculado: o job pula a competência que já tem cobrança.
+    /// gerado nunca é recalculado: o job pula a competência que já tem cobrança. REC-01e: <paramref name="billUntil"/> é a última competência (cancelada no
+    /// aviso prévio ou com prazo final): nenhuma depois dela.
     /// </summary>
     public static IEnumerable<SubscriptionCharge> DueUntil(Func<DateOnly, decimal> monthlyFor, int dueDay, DateOnly startedOn, int freeMonths, bool proratedFirstMonth,
-        DateOnly today, int leadDays, DateOnly? billFrom = null)
+        DateOnly today, int leadDays, DateOnly? billFrom = null, DateOnly? billUntil = null)
     {
         ArgumentNullException.ThrowIfNull(monthlyFor);
         var first = CompetenceOf(startedOn);
@@ -229,6 +241,11 @@ public static class SubscriptionSchedule
 
         for (var competence = first; ; competence = competence.AddMonths(1))
         {
+            if (billUntil is { } until && competence > CompetenceOf(until))
+            {
+                yield break;
+            }
+
             var charge = ChargeFor(monthlyFor(competence), dueDay, startedOn, freeMonths, proratedFirstMonth, competence);
             if (charge.DueDate.AddDays(-leadDays) > today)
             {
