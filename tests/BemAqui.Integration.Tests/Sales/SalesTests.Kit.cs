@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using BemAqui.Inventory.Contracts;
+using BemAqui.Inventory.Domain;
+using BemAqui.Sales.Contracts;
 using BemAqui.Sales.Domain;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;

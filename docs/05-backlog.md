@@ -896,7 +896,7 @@ Ordem dentro do bloco: PRC-00 → REC-01a → REC-01b → REC-01c → REC-01d �
 - **ENG-03 [ ] Estrutura padrão do produto acabado (M)** — depende de PRC-02
   - BOM-modelo por item acabado, da Engenharia, com revisão e liberação; alimenta o material da ficha por contrato (`IStandardBoms`, sem cópia: "Da estrutura padrão, rev. N") e vira o ponto de partida da BOM da OS (o ENG-02 passa a copiar também dela);
   - sem estrutura padrão, a BOM da OS e o orçamento da Fábrica seguem como hoje; teste de regressão do perfil `factory`.
-- **CAT-09 [ ] Kit (M)** — depende de PRC-02 e CAT-03a
+- **CAT-09 [x] Kit (M)** — depende de PRC-02 e CAT-03a — [story](stories/CAT-09-kit.md)
   - produto marcado Kit com componentes (itens e quantidades); a venda baixa os componentes; o disponível é o menor entre os componentes; a ficha nasce dos componentes; CAT-05 (combos) e CAT-06 (ficha técnica) passam a reusar a mesma ficha.
 
 **Financeiro, continuação da FIN-10a**
