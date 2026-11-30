@@ -279,8 +279,8 @@ public class PersonalDataTests
             "DoneAt", "DoneBy", "CancelledAt", "CancelledBy", "CreatedBy", "CreatedAt", "Version",
             // PAT-03b: valor do contrato, horas e período da parada, custo e o título a pagar (ids, valores e datas).
             "ContractValue", "ExpectedHours", "HoursPerDay", "DowntimeFrom", "DowntimeTo", "DowntimeRevision", "Cost", "PayableId",
-            // COM-10b: id do modelo de termos (o texto e o congelado ficam fora desta lista).
-            "TermsTemplateId"],
+            // COM-10b: termos do documento (modelo, revisão, texto e congelado); texto contratual, como a descrição da OS.
+            "TermsTemplateId", "TermsTemplateRevision", "TermsText", "TermsFrozen"],
         // PAT-03b: a linha de custo guarda só o id do funcionário (mantida, ver AssetsPersonalDataProvider); o custo-hora é o do cargo e só sai
         // com hr.view_sensitive; a descrição é o rótulo da linha, como a do plano.
         ["MaintenanceOrderCost"] = ["Id", "OrderId", "CostType", "Description", "Amount", "Hours", "HourlyCostSnapshot", "EmployeeId", "PayableId", "CreatedBy", "CreatedAt"],
