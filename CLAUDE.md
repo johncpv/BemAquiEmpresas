@@ -22,7 +22,7 @@ Se uma tarefa conflitar com esses documentos, pare e pergunte. Decisões novas v
 - **Frontend:** React 19 + Vite + TypeScript, shadcn/ui + Tailwind, TanStack Query, TanStack Router, React Hook Form + Zod, dnd-kit (Kanban), Recharts (gráficos), vite-plugin-pwa
 - **Tempo real:** SignalR · **Jobs:** Hangfire (storage PostgreSQL) · **PDF:** QuestPDF · **Logs:** Serilog
 - **Validação:** FluentValidation · **Testes:** xUnit v3 + FluentAssertions **7.2.2 (fixo; 8+ é comercial)** + NetArchTest + Testcontainers (PostgreSQL real), Vitest, Playwright (E2E) — ADR 0009
-- **Infra:** Docker Compose na VPS Hostinger compartilhada (2.25.82.127, acesso em `D:\GIT\Konebras\CLAUDE.md`), atrás do `stack-nginx` + certbot já existentes. Sem Caddy (ADR 0004)
+- **Infra:** Docker Compose na VPS Hostinger compartilhada (2.25.82.127, acesso em `docs/infra/vps.md`), atrás do `stack-nginx` + certbot já existentes. Sem Caddy (ADR 0004)
 - **Não usar:** MediatR/AutoMapper (licença comercial). Usar handlers simples injetados e mapeamento manual.
 
 ## Arquitetura (resumo — detalhes em docs/02)
