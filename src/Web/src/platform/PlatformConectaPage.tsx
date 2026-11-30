@@ -13,6 +13,7 @@ import { StatusChip } from '@/components/ui/status-chip'
 import { formatDateTime } from '@/lib/format'
 import { z } from '@/lib/zod'
 import { PageHeading } from '@/shell/PageHeading'
+import { isConfirmationExpired } from './conecta-rules'
 
 const CODE = /^[A-HJ-KMNP-Za-hj-kmnp-z2-9]{4}-?[A-HJ-KMNP-Za-hj-kmnp-z2-9]{4}-?[A-HJ-KMNP-Za-hj-kmnp-z2-9]{4}$/
 
@@ -85,6 +86,8 @@ function RegisterDialog({ hosts, host, rotate, onDone }: { hosts: string[]; host
 function RegistrationCard({ row, hosts, refresh }: { row: ConectaRegistrationRow; hosts: string[]; refresh: () => Promise<void> }) {
   const [totp, setTotp] = useState('')
   const tone = TONE[row.status as keyof typeof TONE] ?? 'neutral'
+  // Revisão B1: passou do prazo do Conecta sem confirmar. Na rotação, o pendente deixa de valer; em qualquer caso, rotacionar.
+  const expired = isConfirmationExpired(row)
   return (
     <li className="rounded-md border border-border bg-card p-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -97,14 +100,19 @@ function RegistrationCard({ row, hosts, refresh }: { row: ConectaRegistrationRow
         {row.revokedAt ? <div>Revogado em <span className="tabular-nums text-foreground">{formatDateTime(row.revokedAt)}</span></div> : null}
         <div>Ambiente no Conecta <code className="text-xs text-foreground">{row.conectaEnvironmentId.slice(0, 8)}</code></div>
       </dl>
-      {row.status === 'Pending' ? (
+      {expired ? (
+        <p role="alert" className="mt-2 rounded-md bg-crit-soft p-2 text-sm font-semibold text-crit-ink">
+          Confirmação vencida: rotacione. Gere um código novo no Conecta ("Rotacionar") e use em "Rotacionar" aqui; a credencial nova não vale até lá.
+        </p>
+      ) : row.status === 'Pending' ? (
         <p role="note" className="mt-2 rounded-md bg-warn-soft p-2 text-sm text-warn-ink">
           O Conecta ainda não confirmou. Enquanto isso, as duas credenciais valem. Se ninguém confirmar até {row.confirmBefore ? formatDateTime(row.confirmBefore) : 'o fim do prazo'}, gere um código novo no Conecta.
         </p>
       ) : null}
       {row.status !== 'Revoked' ? (
         <div className="mt-3 flex flex-wrap gap-2">
-          {row.status === 'Pending' ? (
+          {expired ? <RegisterDialog hosts={hosts} host={row.host} rotate onDone={refresh} /> : null}
+          {row.status === 'Pending' && !expired ? (
             <button type="button" onClick={async () => { await confirmConectaRegistration(row.id); notifySuccess('Confirmado'); await refresh() }} className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground">
               Confirmar de novo
             </button>

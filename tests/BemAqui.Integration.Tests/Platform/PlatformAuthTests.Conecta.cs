@@ -160,6 +160,16 @@ public partial class PlatformAuthTests
         registration.Revoke(null, now);
         registration.AcceptedHashes(now).Should().BeEmpty();
 
+        // Revisão B1: depois do ConfirmBefore, o pendente só vale no primeiro registro; na rotação vencida, só o atual.
+        var first = new ConectaRegistration { Host = "b.localhost", RegisteredAt = now };
+        first.Receive(new string('5', 64), "cifra", now.AddMinutes(10), "https://x.bemaquiapp.com.br/c", "https://x.bemaquiapp.com.br/r", "https://y.bemaquiapp.com.br/e", now);
+        first.AcceptedHashes(now.AddMinutes(11)).Should().Equal(new string('5', 64));
+        first.ConfirmationExpired(now.AddMinutes(11)).Should().BeTrue();
+        first.Confirm(now);
+        first.Receive(new string('6', 64), "cifra", now.AddMinutes(10), "https://x.bemaquiapp.com.br/c", "https://x.bemaquiapp.com.br/r", "https://y.bemaquiapp.com.br/e", now);
+        first.AcceptedHashes(now.AddMinutes(9)).Should().BeEquivalentTo([new string('5', 64), new string('6', 64)]);
+        first.AcceptedHashes(now.AddMinutes(11)).Should().Equal(new string('5', 64));
+
         var configured = new ConnectedAppOptions { StartUrl = "https://var/c", RedirectUris = ["https://var/r"], ClientSecretHash = new string('3', 64) };
         var merged = ConnectedAppOptions.Merge(configured, new ConectaRegistrationSnapshot([new string('4', 64)], "https://reg/c", "https://reg/r", "https://reg/e"));
         merged.StartUrl.Should().Be("https://var/c", "a variável tem precedência (CA 18)");

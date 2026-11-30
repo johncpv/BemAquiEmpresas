@@ -18,6 +18,7 @@ Registrar este BemAqui Empresas no Conecta (BemAqui Atende) para as empresas daq
 ## Situações
 - **Ativo:** a credencial está valendo.
 - **Confirmação pendente:** a impressão foi gravada, mas o Conecta não recebeu a confirmação (por exemplo, ficou fora do ar). Clique **Confirmar de novo**. Enquanto isso, as duas credenciais valem, então nenhuma conexão cai.
+- **Confirmação vencida: rotacione:** o prazo do Conecta para confirmar passou. Numa rotação, a credencial nova deixa de valer e só a atual continua; no primeiro registro, a pendente segue valendo. Nos dois casos, peça um código novo no Conecta (**Rotacionar**) e clique **Rotacionar** aqui.
 - **Revogado:** a credencial foi desligada aqui.
 
 ## Rotacionar e revogar

@@ -113,7 +113,13 @@ public sealed class ConectaRegistration : Entity
         RevokedByAdminId = adminId;
     }
 
-    /// <summary>Hashes aceitos no <c>/oauth/token</c> agora (CA 17).</summary>
+    /// <summary>A confirmação pendente passou do prazo do Conecta (<c>ConfirmBefore</c>): a tela pede "Rotacionar".</summary>
+    public bool ConfirmationExpired(DateTimeOffset now) => AwaitingConfirmation && ConfirmBefore is { } before && before <= now;
+
+    /// <summary>
+    /// Hashes aceitos no <c>/oauth/token</c> agora (CA 17). Revisão de segurança B1: depois do <c>ConfirmBefore</c>, o pendente só continua aceito
+    /// no primeiro registro (sem hash atual); numa rotação vencida, só o atual vale até alguém rotacionar de novo.
+    /// </summary>
     public IEnumerable<string> AcceptedHashes(DateTimeOffset now)
     {
         if (Status == ConectaRegistrationStatus.Revoked)
@@ -126,7 +132,7 @@ public sealed class ConectaRegistration : Entity
             yield return SecretHash;
         }
 
-        if (PendingSecretHash is not null)
+        if (PendingSecretHash is not null && (SecretHash is null || !ConfirmationExpired(now)))
         {
             yield return PendingSecretHash;
         }
