@@ -20070,6 +20070,141 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.ToTable("item_prices", "pricing");
                 });
 
+            modelBuilder.Entity("BemAqui.Pricing.Domain.PriceRecalcRequest", b =>
+                {
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("item_id");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("requested_at");
+
+                    b.HasKey("ItemId")
+                        .HasName("pk_price_recalc_queue");
+
+                    b.HasIndex("RequestedAt")
+                        .HasDatabaseName("ix_price_recalc_queue_requested_at");
+
+                    b.ToTable("price_recalc_queue", "pricing");
+                });
+
+            modelBuilder.Entity("BemAqui.Pricing.Domain.PriceRecalcSchedule", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("ScheduledFor")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("scheduled_for");
+
+                    b.HasKey("Id")
+                        .HasName("pk_price_recalc_schedule");
+
+                    b.ToTable("price_recalc_schedule", "pricing", t =>
+                        {
+                            t.HasCheckConstraint("ck_price_recalc_schedule_singleton", "id = 1");
+                        });
+                });
+
+            modelBuilder.Entity("BemAqui.Pricing.Domain.PriceReview", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal?>("AppliedPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("applied_price");
+
+                    b.Property<DateTimeOffset?>("DecidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decided_at");
+
+                    b.Property<Guid?>("DecidedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("decided_by");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("item_id");
+
+                    b.Property<decimal?>("ListPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("list_price");
+
+                    b.Property<decimal?>("MinimumPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("minimum_price");
+
+                    b.Property<DateTimeOffset>("OpenedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("opened_at");
+
+                    b.Property<decimal?>("PreviousSuggestedPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("previous_suggested_price");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("reason");
+
+                    b.Property<decimal?>("ReferenceCost")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("reference_cost");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<decimal?>("SuggestedPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("suggested_price");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<decimal>("VariablePct")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("numeric(9,4)")
+                        .HasColumnName("variable_pct");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_price_reviews");
+
+                    b.HasIndex("ItemId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_price_reviews_item_open")
+                        .HasFilter("status = 'Open'");
+
+                    b.HasIndex("Status", "Reason")
+                        .HasDatabaseName("ix_price_reviews_status_reason");
+
+                    b.ToTable("price_reviews", "pricing", t =>
+                        {
+                            t.HasCheckConstraint("ck_price_reviews_prices", "(list_price IS NULL OR list_price >= 0) AND (suggested_price IS NULL OR suggested_price >= 0) AND (minimum_price IS NULL OR minimum_price >= 0) AND (applied_price IS NULL OR applied_price > 0)");
+                        });
+                });
+
             modelBuilder.Entity("BemAqui.Pricing.Domain.PricingCategoryRule", b =>
                 {
                     b.Property<Guid>("Id")
