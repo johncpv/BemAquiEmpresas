@@ -14,4 +14,5 @@ export const SubscriptionInvoiceKind = {
   Waived: 'Waived',
   Fee: 'Fee',
   Migrated: 'Migrated',
+  Difference: 'Difference',
 } as const;
