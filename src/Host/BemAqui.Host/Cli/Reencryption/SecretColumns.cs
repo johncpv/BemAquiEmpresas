@@ -46,6 +46,8 @@ internal static class SecretColumns
     [
         TenantConnection,
         new(SecretDatabase.Catalog, "catalog", "platform_admins", "totp_secret_cipher", SecretKind.TotpSecret, SecretPurpose.Platform),
+        // INT-05: token de confirmação do registro no Conecta (vive até a confirmação).
+        new(SecretDatabase.Catalog, "catalog", "conecta_registrations", "confirm_token_cipher", SecretKind.ConectaConfirmToken, SecretPurpose.Platform),
         new(SecretDatabase.Tenant, "identity", "users", "totp_secret_cipher", SecretKind.TotpSecret, SecretPurpose.Tenant),
         new(SecretDatabase.Tenant, "identity", "ai_settings", "api_key_cipher", SecretKind.AiApiKey, SecretPurpose.Tenant),
         new(SecretDatabase.Tenant, "fiscal", "integration_settings", "api_key_cipher", SecretKind.FiscalApiKey, SecretPurpose.Tenant),
