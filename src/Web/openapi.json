@@ -70895,6 +70895,11 @@
             "type": "number",
             "format": "double",
             "default": 1000
+          },
+          "reconciliationSelfConfirmDailyCap": {
+            "type": "number",
+            "format": "double",
+            "default": 5000
           }
         }
       },
@@ -71000,6 +71005,13 @@
             ]
           },
           "reconciliationSelfConfirmCap": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "reconciliationSelfConfirmDailyCap": {
             "type": [
               "null",
               "number"

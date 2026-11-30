@@ -19,4 +19,5 @@ export interface FinanceLimits {
   selfApprovalMode?: SelfApprovalMode;
   reconciliationSelfConfirm?: SelfApprovalMode;
   reconciliationSelfConfirmCap?: number;
+  reconciliationSelfConfirmDailyCap?: number;
 }

@@ -27,4 +27,6 @@ export interface FinanceLimitsInput {
   reconciliationSelfConfirmSeen?: null | SelfApprovalMode;
   /** @nullable */
   reconciliationSelfConfirmCap?: number | null;
+  /** @nullable */
+  reconciliationSelfConfirmDailyCap?: number | null;
 }
