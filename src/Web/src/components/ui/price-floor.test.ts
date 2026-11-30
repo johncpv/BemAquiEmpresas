@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type PriceFloorInfo, priceFloorState } from './price-floor-state'
+import { type PriceFloorInfo, belowMinimumDica, priceFloorState } from './price-floor-state'
 
 const floor = (patch: Partial<PriceFloorInfo> = {}): PriceFloorInfo => ({ belowCount: 1, requestedByYou: false, selfApproved: false, ...patch })
 
@@ -22,5 +22,11 @@ describe('faixa do preço mínimo', () => {
     const done = priceFloorState(floor({ belowCount: 2, approvedBy: 'Bruno', selfApproved: true }), { edit: true, approve: true })
     expect(done.tone).toBe('ok')
     expect(done.text).toBe('2 itens abaixo do preço mínimo: preço aprovado por Bruno (Autoaprovado: não há outro aprovador).')
+  })
+
+  it('sem acesso ao valor do mínimo (revisão M2), a dica do chip não mostra número', () => {
+    expect(belowMinimumDica(null)).not.toContain('R$')
+    expect(belowMinimumDica(null)).not.toMatch(/^Mínimo/)
+    expect(belowMinimumDica(50)).toMatch(/^Mínimo R\$\s?50,00\. /)
   })
 })

@@ -19,7 +19,7 @@ namespace BemAqui.Pricing.Application;
 /// </summary>
 public sealed class PricingPolicyService(
     IPricingDb db, ITenantParameters tenantParameters, ICommercialParameters commercialParameters, IItemCategories categories,
-    ICatalogCategoryMargins catalogMargins, ICurrentUser currentUser, TimeProvider clock)
+    ICatalogCategoryMargins catalogMargins, ICurrentUser currentUser, TimeProvider clock, MinimumReductionAlerts minimumAlerts)
 {
     /// <summary>Custo do exemplo vivo: R$ 100,00 deixa ler o preço como percentual.</summary>
     public const decimal ExampleCost = 100m;
@@ -70,6 +70,7 @@ public sealed class PricingPolicyService(
             db.Entry(policy).Property(p => p.Version).OriginalValue = version;
         }
 
+        var minBefore = first ? null : policy.MinMarginPct;
         Apply(policy, input, now);
         var (copied, unmatched) = first ? await CopyCatalogMarginsAsync(policy.ToSnapshot(), now, cancellationToken) : (0, []);
         try
@@ -82,6 +83,9 @@ public sealed class PricingPolicyService(
             return Error.Conflict("concurrency_conflict", ConflictMessage);
         }
 
+        // Revisão de segurança da PRC-04 (M5): baixar a margem mínima avisa o Proprietário e fica no histórico.
+        await minimumAlerts.CheckAsync(nameof(PricingPolicy), policy.Id, "Política de preço", "margem mínima", minBefore, policy.MinMarginPct, percent: true,
+            "/app/precificacao/politica", cancellationToken);
         return new PricingPolicySaved(View(policy), first, copied, unmatched);
     }
 

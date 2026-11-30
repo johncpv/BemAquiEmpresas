@@ -5,7 +5,7 @@ export type SyncResolution = NonNullable<NullableResolution>
 
 /** Tipos de divergência da sincronização do caixa (OFF-02), na ordem dos chips. */
 export const DIVERGENCE_KINDS: SyncDivergenceKind[] = [
-  'Validation', 'FiscalDocument', 'OfflineAccess', 'BrokenSequence', 'ReplacedDevice', 'Authorization', 'BelowMinimum', 'CashSession', 'Payment', 'PriceMismatch', 'PriceOutdated', 'DeviceClock', 'SchemaVersion',
+  'Validation', 'BelowMinimum', 'FiscalDocument', 'OfflineAccess', 'BrokenSequence', 'ReplacedDevice', 'Authorization', 'CashSession', 'Payment', 'PriceMismatch', 'PriceOutdated', 'DeviceClock', 'SchemaVersion',
 ]
 
 export const KIND_LABEL: Record<SyncDivergenceKind, string> = {
@@ -33,7 +33,7 @@ export const KIND_TONE: Record<SyncDivergenceKind, StatusTone> = {
   ReplacedDevice: 'crit',
   CashSession: 'warn',
   Authorization: 'warn',
-  BelowMinimum: 'warn',
+  BelowMinimum: 'crit',
   PriceMismatch: 'warn',
   Payment: 'warn',
   PriceOutdated: 'info',

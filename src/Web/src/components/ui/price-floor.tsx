@@ -3,14 +3,14 @@ import { ApiError } from '@/api/http'
 import { Money } from '@/components/ui/money'
 import { StatusChip } from '@/components/ui/status-chip'
 import { Dica } from '@/help/Dica'
-import { PRICE_FLOOR_DICA, type PriceFloorInfo, priceFloorState } from './price-floor-state'
+import { PRICE_FLOOR_DICA, type PriceFloorInfo, belowMinimumDica, priceFloorState } from './price-floor-state'
 
 /** Chip da linha (CA 4): "Abaixo do mínimo" com o valor do mínimo na dica. */
 export function BelowMinimumChip({ minimum }: { minimum?: number | null }) {
   return (
     <span className="inline-flex items-center">
       <StatusChip tone="warn">Abaixo do mínimo</StatusChip>
-      <Dica nome="Abaixo do mínimo" texto={`Mínimo ${minimum != null ? new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(minimum) : ''}. ${PRICE_FLOOR_DICA}`} />
+      <Dica nome="Abaixo do mínimo" texto={belowMinimumDica(minimum)} />
     </span>
   )
 }

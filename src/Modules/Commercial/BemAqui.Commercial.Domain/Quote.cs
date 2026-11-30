@@ -180,6 +180,9 @@ public sealed class Quote : Entity, IAuditable, IConcurrencyVersioned, ISoftDele
 
     public DateTimeOffset CreatedAt { get; init; }
 
+    /// <summary>Revisão de segurança da PRC-04 (B1): última mudança nas linhas; gravar aqui sobe a versão (<c>xmin</c>) do orçamento, e a aprovação do preço com a versão velha é recusada.</summary>
+    public DateTimeOffset? UpdatedAt { get; set; }
+
     public Guid? CreatedBy { get; init; }
 
     /// <summary>PRC-04: alguma linha ficou abaixo do mínimo na última gravação.</summary>
@@ -198,6 +201,12 @@ public sealed class Quote : Entity, IAuditable, IConcurrencyVersioned, ISoftDele
 
     /// <summary>Aprovado por quem pediu, sem outro aprovador elegível ("Autoaprovado").</summary>
     public bool PriceFloorSelfApproved { get; set; }
+
+    /// <summary>
+    /// Revisão de segurança da PRC-04 (A1): todos os que gravaram linhas abaixo do mínimo ou pediram a aprovação no ciclo atual (desde a última aprovação).
+    /// Nenhum deles aprova (salvo a <c>SoleOwnerRule</c>); um ciclo novo começa quando as linhas mudam depois de uma aprovação.
+    /// </summary>
+    public List<Guid> PriceFloorInvolved { get; set; } = [];
 
     public void ClearPriceFloorApproval()
     {

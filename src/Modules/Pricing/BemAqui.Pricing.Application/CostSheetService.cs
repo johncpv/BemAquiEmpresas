@@ -19,7 +19,7 @@ namespace BemAqui.Pricing.Application;
 /// </summary>
 public sealed class CostSheetService(
     IPricingDb db, IItems items, IPositions positions, IWorkCenters workCenters, IParties parties, CostSheetEvaluator evaluator, ICurrentUser currentUser,
-    TimeProvider clock)
+    TimeProvider clock, MinimumReductionAlerts minimumAlerts)
 {
     public const string ConflictMessage = "A ficha de custo mudou desde que você abriu. Recarregue e tente de novo.";
 
@@ -157,6 +157,8 @@ public sealed class CostSheetService(
             db.CostSheetLines.RemoveRange(previous);
         }
 
+        var marginBefore = (sheet.MinMarginPct ?? inherited.Snapshot.MinMarginPct);
+        var fixedBefore = sheet.MinPrice;
         sheet.CostBasis = input.CostBasis;
         sheet.Pct = input.Pct;
         sheet.TaxPct = input.TaxPct;
@@ -207,6 +209,11 @@ public sealed class CostSheetService(
             return Error.Conflict("concurrency_conflict", ConflictMessage);
         }
 
+        // Revisão de segurança da PRC-04 (M5): baixar a margem mínima efetiva ou o mínimo fixo da ficha avisa o Proprietário e fica no histórico.
+        var where = "Ficha de " + item.Name;
+        var link = "/app/estoque/itens/" + itemId;
+        await minimumAlerts.CheckAsync(nameof(CostSheet), sheet.Id, where, "margem mínima", marginBefore, sheet.MinMarginPct ?? inherited.Snapshot.MinMarginPct, percent: true, link, cancellationToken);
+        await minimumAlerts.CheckAsync(nameof(CostSheet), sheet.Id, where, "mínimo fixo", fixedBefore, sheet.MinPrice, percent: false, link, cancellationToken);
         return await GetAsync(itemId, cancellationToken);
     }
 

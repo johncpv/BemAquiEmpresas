@@ -221,6 +221,9 @@ public sealed class SalesOrderLine : Entity, IAuditable
     /// <summary>PRC-04: preço mínimo do item no momento (gravado na criação/edição e relido na confirmação); nulo = sem mínimo.</summary>
     public decimal? MinimumPrice { get; set; }
 
+    /// <summary>Revisão de segurança da PRC-04 (M1): o líquido por unidade que a aprovação do preço cobriu; nulo = sem aprovação. Líquido menor pede de novo.</summary>
+    public decimal? ApprovedNetPrice { get; set; }
+
     /// <summary>Tabela de onde veio o preço (CAT-03a CA 9, pelo resolvedor do Catálogo); nula nos pedidos de antes (a padrão).</summary>
     public Guid? PriceListId { get; set; }
 

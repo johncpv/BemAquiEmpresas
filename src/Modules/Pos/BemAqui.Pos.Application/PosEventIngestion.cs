@@ -68,6 +68,8 @@ public sealed partial class PosEventIngestion(
     IUserDirectory users,
     IPosOfflineAccess offlineAccess,
     IStoreCreditRedemptions storeCredits,
+    BemAqui.Catalog.Contracts.ISellableProducts sellable,
+    BemAqui.Pricing.Contracts.IMinimumPrices minimumPrices,
     TimeProvider clock,
     ILogger<PosEventIngestion> logger)
 {
@@ -75,6 +77,8 @@ public sealed partial class PosEventIngestion(
     private static partial void LogProjectionFailed(ILogger logger, Exception exception, Guid eventId, string kind, Guid registerId);
 
     public const string SaleKind = "pos.sale";
+    public const string BelowMinimumNotificationType = "pos.below_minimum";
+    private const string BelowMinimumPermission = "sales.approve";
     public const string CashKind = "pos.cash";
     public const string PrintKind = "pos.print";
     public const int MaxEvents = 200;
@@ -333,6 +337,15 @@ public sealed partial class PosEventIngestion(
         foreach (var divergence in projection.Divergences)
         {
             db.SyncDivergences.Add(NewDivergence(context, input.EventId, input.Kind, epoch, input.Seq, occurredAt, projection, divergence, quarantined: false, now));
+        }
+
+        // Revisão M4 da PRC-04: venda abaixo do mínimo sem supervisor é pendência de prioridade alta: quem resolve as pendências (sales.approve) é avisado na hora.
+        if (projection.Divergences.Any(d => d.Kind == SyncDivergenceKind.BelowMinimum))
+        {
+            foreach (var manager in await users.UsersWithPermissionAsync(BelowMinimumPermission, cancellationToken))
+            {
+                notifications.Notify(manager, BelowMinimumNotificationType, $"Venda {projection.SaleNumber ?? "do caixa"} abaixo do preço mínimo sem supervisor: confira nas pendências do PDV.", PosSyncAlerts.Link);
+            }
         }
 
         await db.SaveChangesAsync(cancellationToken);

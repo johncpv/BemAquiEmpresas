@@ -81,6 +81,7 @@ public sealed partial class QuoteDocumentService
         events.Publish(new QuoteSent(quote.Id, quote.Revision, clock.GetUtcNow()));
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        await quotes.FlushPriceFloorAsync(cancellationToken);
         return await DocumentsAsync(quote.Id, cancellationToken);
     }
 

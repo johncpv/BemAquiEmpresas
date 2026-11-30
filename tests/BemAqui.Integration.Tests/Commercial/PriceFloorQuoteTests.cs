@@ -42,7 +42,9 @@ public class PriceFloorQuoteTests(TenancyFixture tenancy) : IClassFixture<Tenanc
     });
 
     /// <summary>Usuário no Proprietário (<paramref name="grants"/> vazio) ou num grupo próprio com as ações pedidas.</summary>
-    private async Task<HttpClient> ActorAsync(params string[] grants)
+    private async Task<HttpClient> ActorAsync(params string[] grants) => (await ActorWithIdAsync(grants)).Client;
+
+    private async Task<(Guid Id, HttpClient Client)> ActorWithIdAsync(params string[] grants)
     {
         var (id, stamp) = await tenancy.SeedUserAsync(tenancy.TenantA, "prc04" + Guid.NewGuid().ToString("N")[..10] + "@teste.com");
         var info = (await tenancy.Factory.Services.GetRequiredService<ITenantDirectory>().FindAsync(tenancy.TenantA.Id))!;
@@ -75,7 +77,7 @@ public class PriceFloorQuoteTests(TenancyFixture tenancy) : IClassFixture<Tenanc
         var client = tenancy.Factory.CreateClient();
         client.DefaultRequestHeaders.Host = Host;
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(tenancy.TenantA.Id, Host, userId: id, stamp: stamp));
-        return client;
+        return (id, client);
     }
 
     private static async Task<JsonElement> JsonAsync(HttpResponseMessage response, HttpStatusCode expected = HttpStatusCode.OK)
@@ -118,6 +120,12 @@ public class PriceFloorQuoteTests(TenancyFixture tenancy) : IClassFixture<Tenanc
         await JsonAsync(await client.PostAsJsonAsync($"{Base}/{quoteId}/items", new { kind = "Product", itemId, description = "Linha PRC-04", quantity = 1m, unitPrice = price, resetPrice = false, version }));
 
     private static string? Code(JsonElement problem) => problem.GetProperty("code").GetString();
+
+    private static async Task PolicyAsync(HttpClient owner) => await JsonAsync(await owner.PutAsJsonAsync("/api/v1/pricing/policy", new
+    {
+        costBasis = "AverageCost", mode = "Margin", defaultPct = 40m, taxPct = 0m, commissionPct = 0m, expensesPct = 0m, rounding = "Cent", minMarginPct = 20m,
+        costAlertPct = 5m, version = (uint?)null,
+    }));
 
     [Fact]
     public async Task Regressao_fabrica_sem_politica_envia_como_antes()
@@ -183,6 +191,78 @@ public class PriceFloorQuoteTests(TenancyFixture tenancy) : IClassFixture<Tenanc
         }
         finally
         {
+            await ResetAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Revisao_A1_M2_B1_quem_gravou_abaixo_nao_aprova_o_pedinte_fica_e_o_minimo_so_para_quem_ve_custo()
+    {
+        await ResetAsync();
+        var owner = await ActorAsync();
+        await PolicyAsync(owner);
+        try
+        {
+            var seller = await ActorAsync("quotes.view", "quotes.create", "quotes.edit");
+            var approverA = await ActorAsync("quotes.view", "quotes.edit", "quotes.approve");
+            var approverB = await ActorAsync("quotes.view", "quotes.approve");
+            var item = await ItemAsync(100m);
+            var id = await QuoteAsync(owner);
+            var quote = await AddAsync(seller, id, Version(await GetAsync(seller, id)), item, 110m);
+
+            // M2: o vendedor (sem pricing.view nem quotes.view_cost) vê só o booleano; o Proprietário vê o valor.
+            quote.GetProperty("items")[0].GetProperty("minimumPrice").ValueKind.Should().Be(JsonValueKind.Null);
+            quote.GetProperty("items")[0].GetProperty("belowMinimum").GetBoolean().Should().BeTrue();
+            (await GetAsync(owner, id)).GetProperty("items")[0].GetProperty("minimumPrice").GetDecimal().Should().Be(125m);
+            var updatedAt = await WithDbAsync(db => db.Quotes.AsNoTracking().Where(q => q.Id == id).Select(q => q.UpdatedAt).SingleAsync());
+            updatedAt.Should().NotBeNull("B1: mudar as linhas marca o orçamento (a versão sobe)");
+
+            // A1: approverA muda o preço depois do vendedor: o pedinte continua o vendedor, e os dois ficam de fora da aprovação.
+            var lineId = quote.GetProperty("items")[0].GetProperty("id").GetGuid();
+            quote = await JsonAsync(await approverA.PutAsJsonAsync($"{Base}/{id}/items/{lineId}", new
+            {
+                kind = "Product", itemId = item, description = "Linha PRC-04", quantity = 1m, unitPrice = 112m, resetPrice = false, version = Version(quote),
+            }));
+            quote.GetProperty("priceFloor").GetProperty("requestedBy").GetString().Should().NotBeNull();
+            var saved = await WithDbAsync(db => db.Quotes.AsNoTracking().Where(q => q.Id == id).Select(q => new { q.PriceFloorRequestedBy, q.PriceFloorInvolved, q.UpdatedAt }).SingleAsync());
+            saved.PriceFloorInvolved.Should().HaveCount(2);
+            saved.UpdatedAt.Should().BeAfter(updatedAt!.Value);
+            Code(await JsonAsync(await approverA.PostAsJsonAsync($"{Base}/{id}/price-floor/approve", new { version = Version(quote) }), HttpStatusCode.Forbidden))
+                .Should().Be(QuoteService.PriceFloorSegregationCode);
+            quote = await JsonAsync(await approverB.PostAsJsonAsync($"{Base}/{id}/price-floor/approve", new { version = Version(quote) }));
+            quote.GetProperty("priceFloor").GetProperty("approvedBy").ValueKind.Should().Be(JsonValueKind.String);
+
+            // B4: o aviso ao pedinte sai depois de gravar a aprovação (um só).
+            (await WithDbAsync(db => db.Notifications.CountAsync(n => n.Type == QuoteService.PriceFloorNotificationType && n.UserId == saved.PriceFloorRequestedBy && n.Link == QuoteService.Link(id))))
+                .Should().Be(1);
+        }
+        finally
+        {
+            await ResetAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Revisao_B6_autoaprovacao_fica_no_historico_do_orcamento()
+    {
+        await ResetAsync();
+        var (ownerId, owner) = await ActorWithIdAsync();
+        await PolicyAsync(owner);
+        // Sem outro aprovador elegível: os demais usuários ativos ficam inativos durante o teste.
+        var others = await WithDbAsync(db => db.Users.Where(u => u.Id != ownerId && u.Status == BemAqui.Identity.Domain.UserStatus.Active).Select(u => u.Id).ToListAsync());
+        await WithDbAsync(db => db.Users.Where(u => others.Contains(u.Id)).ExecuteUpdateAsync(u => u.SetProperty(x => x.Status, BemAqui.Identity.Domain.UserStatus.Inactive)));
+        try
+        {
+            var item = await ItemAsync(100m);
+            var id = await QuoteAsync(owner);
+            var quote = await AddAsync(owner, id, Version(await GetAsync(owner, id)), item, 110m);
+            (await JsonAsync(await owner.PostAsJsonAsync($"{Base}/{id}/send", new { version = Version(quote) }))).GetProperty("status").GetString().Should().Be("Sent");
+            (await WithDbAsync(db => db.Quotes.AsNoTracking().Where(q => q.Id == id).Select(q => q.PriceFloorSelfApproved).SingleAsync())).Should().BeTrue();
+            (await WithDbAsync(db => db.AuditEntries.CountAsync(a => a.EntityId == id.ToString() && a.Action == QuoteService.PriceFloorSelfApprovedAudit))).Should().Be(1);
+        }
+        finally
+        {
+            await WithDbAsync(db => db.Users.Where(u => others.Contains(u.Id)).ExecuteUpdateAsync(u => u.SetProperty(x => x.Status, BemAqui.Identity.Domain.UserStatus.Active)));
             await ResetAsync();
         }
     }

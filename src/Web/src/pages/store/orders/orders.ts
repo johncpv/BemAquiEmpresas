@@ -69,6 +69,7 @@ export const TIMELINE_ACTION: Record<string, string> = {
   paid_after_cancel: 'Pago depois de cancelado',
   reopen: 'Pedido reaberto: virou venda',
   refund: 'Devolução do valor registrada',
+  price_floor_below: 'Preço abaixo do mínimo gravado',
   price_floor_request: 'Aprovação do preço abaixo do mínimo pedida',
   price_floor_approve: 'Preço abaixo do mínimo aprovado',
 }

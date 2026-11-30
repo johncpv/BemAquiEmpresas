@@ -19,6 +19,7 @@ public static class PricingInfrastructure
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddScoped<PricingPolicyService>();
         services.TryAddScoped<PricingCategoryRuleService>();
+        services.TryAddScoped<MinimumReductionAlerts>();
         services.TryAddScoped<CostSheetEvaluator>();
         services.TryAddScoped<CostSheetService>();
         services.TryAddScoped<PricingLookups>();

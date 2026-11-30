@@ -11,7 +11,7 @@ namespace BemAqui.Pricing.Application;
 /// Exceções da política por categoria do Estoque (PRC-01 CA 11 e 12): uma ativa por categoria, campo a campo (nulo herda), validadas pelos
 /// valores efetivos. A categoria é conferida no Estoque do tenant (IDOR). Sem política configurada não há exceção (409).
 /// </summary>
-public sealed class PricingCategoryRuleService(IPricingDb db, IItemCategories categories, TimeProvider clock)
+public sealed class PricingCategoryRuleService(IPricingDb db, IItemCategories categories, TimeProvider clock, MinimumReductionAlerts minimumAlerts)
 {
     public const string RemovedCategory = "(categoria removida)";
 
@@ -56,6 +56,7 @@ public sealed class PricingCategoryRuleService(IPricingDb db, IItemCategories ca
         }
 
         var rule = await db.PricingCategoryRules.FirstOrDefaultAsync(r => r.CategoryId == categoryId, cancellationToken);
+        var minBefore = rule?.MinMarginPct ?? policy.MinMarginPct;
         var now = clock.GetUtcNow();
         var candidate = new PricingCategoryRule { CategoryId = categoryId, CreatedAt = now };
         Apply(candidate, input, now);
@@ -89,6 +90,9 @@ public sealed class PricingCategoryRuleService(IPricingDb db, IItemCategories ca
             return Error.Conflict("concurrency_conflict", "A exceção desta categoria acabou de ser criada por outra pessoa. Recarregue.");
         }
 
+        // Revisão de segurança da PRC-04 (M5): a margem mínima efetiva da categoria baixou: aviso ao Proprietário e histórico.
+        await minimumAlerts.CheckAsync(nameof(PricingCategoryRule), rule.Id, "Exceção da categoria " + category.Name, "margem mínima", minBefore,
+            rule.MinMarginPct ?? policy.MinMarginPct, percent: true, "/app/precificacao/politica", cancellationToken);
         return View(rule, policy.ToSnapshot(), category);
     }
 
@@ -101,8 +105,13 @@ public sealed class PricingCategoryRuleService(IPricingDb db, IItemCategories ca
             return Error.NotFound("pricing_rule_not_found", "Esta categoria não tem exceção.");
         }
 
+        var policy = await db.PricingPolicies.AsNoTracking().FirstOrDefaultAsync(cancellationToken);
+        var minBefore = rule.MinMarginPct ?? policy?.MinMarginPct;
         rule.MarkDeleted(clock.GetUtcNow());
         await db.SaveChangesAsync(cancellationToken);
+        // M5: sem a exceção, vale a margem mínima da política; se for menor, é redução.
+        await minimumAlerts.CheckAsync(nameof(PricingCategoryRule), rule.Id, "Exceção de categoria removida", "margem mínima", minBefore, policy?.MinMarginPct, percent: true,
+            "/app/precificacao/politica", cancellationToken);
         return Result.Success();
     }
 

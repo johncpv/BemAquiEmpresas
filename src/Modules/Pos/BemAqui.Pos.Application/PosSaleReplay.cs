@@ -172,14 +172,11 @@ public static class PosSaleReplay
 
             var floor = (long)Math.Round(min * line.Quantity, 0, MidpointRounding.AwayFromZero);
             var own = NetCents(line);
-            if (own < floor)
-            {
-                if (line.HasReduction && !line.FloorApproved)
-                {
-                    found.Add(line);
-                }
-            }
-            else if (shares[i] > 0 && own - shares[i] < floor && !replay.SaleFloorApproved)
+            // A redução da própria linha (desconto ou troca de preço) abaixo do mínimo pede a aprovação dela.
+            var lineGap = own < floor && line.HasReduction && !line.FloorApproved;
+            // Revisão M4: o desconto no total que deixa a linha abaixo do mínimo pede a aprovação dele, também quando a linha já estava abaixo.
+            var saleGap = shares[i] > 0 && own - shares[i] < floor && !replay.SaleFloorApproved;
+            if (lineGap || saleGap)
             {
                 found.Add(line);
             }

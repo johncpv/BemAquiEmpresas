@@ -44,4 +44,4 @@ Há dois jeitos de uma pendência nascer:
 
 **Posso apagar uma pendência?** Não. Ela fica no histórico. Resolva com o motivo.
 
-**"Vendido abaixo do mínimo sem aprovação do supervisor".** A venda entrou (ela aconteceu), mas um item saiu abaixo do preço mínimo sem o PIN do supervisor (por exemplo, num caixa com o catálogo antigo). Confira com o operador e resolva a pendência.
+**"Vendido abaixo do mínimo sem aprovação do supervisor".** A venda entrou (ela aconteceu), mas um item saiu abaixo do preço mínimo sem o PIN do supervisor (por exemplo, num caixa com o catálogo antigo). Confira com o operador e resolva a pendência. É pendência de prioridade alta: quem resolve as pendências recebe o aviso na hora. A conferência usa o mínimo atual do servidor, mesmo que o caixa tenha um catálogo antigo ou sem mínimo.

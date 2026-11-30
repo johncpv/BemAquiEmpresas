@@ -36,6 +36,6 @@ Listar o que o cliente vai comprar, com a quantidade e o preço, e montar o cust
 
 **Por que o preço veio R$ 0,00?** A ficha do item tem linha sem custo (sem custo médio, por exemplo). O sistema não sugere preço com custo faltando: complete o custo na composição ou digite o preço.
 
-**O que é "Abaixo do mínimo"?** O preço do item ficou abaixo do mínimo da Precificação (margem mínima da política, da categoria ou do item, ou o mínimo fixo da ficha). Enviar e aprovar o orçamento pedem a aprovação de outra pessoa que aprova orçamentos: use **Pedir aprovação** na faixa **Preço mínimo** e siga editando. Quem pediu o preço não aprova; mudar o preço depois apaga a aprovação.
+**O que é "Abaixo do mínimo"?** O preço do item ficou abaixo do mínimo da Precificação (margem mínima da política, da categoria ou do item, ou o mínimo fixo da ficha). Enviar e aprovar o orçamento pedem a aprovação de outra pessoa que aprova orçamentos: use **Pedir aprovação** na faixa **Preço mínimo** e siga editando. Quem gravou um preço abaixo do mínimo ou pediu a aprovação não aprova; mudar o preço depois apaga a aprovação. O valor do mínimo só aparece para quem vê a Precificação ou o custo do orçamento. A autoaprovação (quando não há outro aprovador) fica no **Histórico de alterações**.
 
 **O que acontece se o preço ficar abaixo do custo?** O rodapé mostra **Preço abaixo do custo**. O sistema avisa, mas não bloqueia.

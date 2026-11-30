@@ -20,20 +20,26 @@ public static class PriceFloor
     /// <summary>Índices das linhas abaixo do mínimo, com o desconto do documento rateado pelo líquido de cada linha.</summary>
     public static IReadOnlyList<int> BelowLines(IReadOnlyList<PriceFloorLine> lines, decimal documentDiscount = 0m)
     {
-        ArgumentNullException.ThrowIfNull(lines);
-        var nets = lines.Select(l => Math.Round(l.Quantity * l.UnitPrice, 2, MidpointRounding.AwayFromZero) - l.Discount).ToList();
-        var shares = Prorate(nets, documentDiscount);
+        var nets = NetUnitPrices(lines, documentDiscount);
         var below = new List<int>();
         for (var i = 0; i < lines.Count; i++)
         {
-            var l = lines[i];
-            if (IsBelow(NetUnitPrice(l.Quantity, l.UnitPrice, l.Discount, shares[i]), l.MinimumPrice))
+            if (IsBelow(nets[i], lines[i].MinimumPrice))
             {
                 below.Add(i);
             }
         }
 
         return below;
+    }
+
+    /// <summary>Líquido da unidade de cada linha (sem arredondar), com o desconto do documento rateado pelo líquido das linhas.</summary>
+    public static IReadOnlyList<decimal> NetUnitPrices(IReadOnlyList<PriceFloorLine> lines, decimal documentDiscount = 0m)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        var nets = lines.Select(l => Math.Round(l.Quantity * l.UnitPrice, 2, MidpointRounding.AwayFromZero) - l.Discount).ToList();
+        var shares = Prorate(nets, documentDiscount);
+        return lines.Select((l, i) => NetUnitPrice(l.Quantity, l.UnitPrice, l.Discount, shares[i])).ToList();
     }
 
     /// <summary>

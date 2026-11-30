@@ -364,6 +364,22 @@ public class PosSyncUnitTests
         PosSaleReplay.BelowMinimumUnapproved(self, new Dictionary<Guid, long>()).Should().BeEmpty();
     }
 
+    [Fact]
+    public void Revisao_M4_desconto_no_total_sobre_linha_ja_abaixo_do_minimo_pede_supervisor()
+    {
+        // Preço da tabela (R$ 10,00) já abaixo do mínimo (R$ 12,00): sozinho não conta; o desconto no total por cima dele, sem supervisor, conta.
+        var a = Guid.CreateVersion7();
+        var minimum = new Dictionary<Guid, long> { [Product] = 1200 };
+        var total = Run([Line(a, "2"), Ev("DiscountApplied", new { lineId = (Guid?)null, discountCents = 100L, reason = "Negociação", operatorId = Operator, authorizedBy = Operator }), .. Pay(1900)],
+            limit: 100m);
+        PosSaleReplay.BelowMinimumUnapproved(total, minimum).Should().ContainSingle();
+
+        var supervised = Run([Line(a, "2"),
+            Ev("DiscountApplied", new { lineId = (Guid?)null, discountCents = 100L, reason = "Negociação", operatorId = Operator, authorizedBy = Supervisor, approvalId = Guid.CreateVersion7() }),
+            .. Pay(1900)], limit: 100m);
+        PosSaleReplay.BelowMinimumUnapproved(supervised, minimum).Should().BeEmpty();
+    }
+
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
     private static readonly Guid SaleId = Guid.Parse("019a0000-0000-7000-8000-000000000001");

@@ -432,4 +432,42 @@ public partial class PosTests
         Outcomes(result)[IdOf(orphan)].Should().Be("Quarantined");
         (await DivergencesAsync(IdOf(orphan))).Should().ContainSingle(d => d.Kind == SyncDivergenceKind.CashSession);
     }
+
+    [Fact]
+    public async Task Revisao_M3_conferencia_do_minimo_le_o_valor_ao_vivo_mesmo_com_o_feed_sem_minimo()
+    {
+        var (_, till) = await TillAsync();
+        using var device = till.Device;
+        // O feed desceu sem mínimo; depois o custo e a política mudam no servidor (mínimo = 8 ÷ 0,8 = R$ 10,00, o próprio preço).
+        var itemId = await WithDbAsync(db => db.Products.Where(p => p.Id == till.ProductId).Select(p => p.ItemId).SingleAsync());
+        await WithDbAsync(db => db.Items.Where(i => i.Id == itemId).ExecuteUpdateAsync(s => s.SetProperty(x => x.AverageCost, 8m)));
+        await WithDbAsync(db => db.Stores.Where(s => s.Id == till.Store).ExecuteUpdateAsync(s => s.SetProperty(x => x.DiscountLimitPercent, 100m)));
+        await WithDbAsync(async db =>
+        {
+            db.PricingPolicies.Add(new BemAqui.Pricing.Domain.PricingPolicy
+            {
+                Mode = BemAqui.SharedKernel.PriceFormationMode.Margin, DefaultPct = 40m, MinMarginPct = 20m, ConfiguredAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow,
+            });
+            return await db.SaveChangesAsync();
+        });
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            var session = Guid.CreateVersion7();
+            var open = Seal(till, PosEventIngestion.CashKind, OpenCash(till, session, now.AddMinutes(-1)), now.AddMinutes(-1));
+            // O operador dá R$ 2,00 de desconto por conta própria (dentro do limite da loja): sem supervisor, abaixo do mínimo vivo.
+            var (_, sale) = SaleOf(till, session, now, extra: (s, line) =>
+            [
+                Ev(s, "DiscountApplied", now, new { lineId = line, discountCents = 200L, reason = "Cliente fiel", operatorId = till.OperatorId, authorizedBy = till.OperatorId }),
+            ]);
+            var sold = Seal(till, PosEventIngestion.SaleKind, sale, now);
+            await OkAsync(await PostEventsAsync(device, new { events = new[] { open, sold } }));
+            (await DivergencesAsync(IdOf(sold))).Should().Contain(d => d.Kind == SyncDivergenceKind.BelowMinimum);
+            (await WithDbAsync(db => db.Notifications.CountAsync(n => n.Type == PosEventIngestion.BelowMinimumNotificationType))).Should().BeGreaterThan(0, "M4: o gerente é avisado");
+        }
+        finally
+        {
+            await WithDbAsync(db => db.PricingPolicies.ExecuteDeleteAsync());
+        }
+    }
 }

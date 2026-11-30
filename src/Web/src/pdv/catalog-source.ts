@@ -58,7 +58,7 @@ function itemRecords(item: PosSyncItem, priceListVersion: number) {
   const price: CatalogPrice | null = item.priceCents === null
     ? null
     : { id: item.productId, itemId: item.productId, priceCents: item.priceCents as CatalogPrice['priceCents'], tableVersion: item.priceListVersion ?? priceListVersion,
-      minimumCents: item.minimumCents == null ? null : (item.minimumCents as CatalogPrice['priceCents']) }
+      ...(item.minimumCents == null ? {} : { minimumCents: item.minimumCents as CatalogPrice['priceCents'] }) }
   return { record, barcodes, price }
 }
 

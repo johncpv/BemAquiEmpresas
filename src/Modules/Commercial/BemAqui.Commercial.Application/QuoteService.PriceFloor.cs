@@ -1,4 +1,5 @@
 using BemAqui.BuildingBlocks.Authorization;
+using BemAqui.BuildingBlocks.Persistence.Auditing;
 using BemAqui.Commercial.Contracts;
 using BemAqui.Commercial.Domain;
 using BemAqui.SharedKernel;
@@ -9,7 +10,8 @@ namespace BemAqui.Commercial.Application;
 /// <summary>
 /// PRC-04: preço mínimo no orçamento. O mínimo é da Precificação (<see cref="Pricing.Contracts.IMinimumPrices"/>, pelo item da linha); a comparação é a
 /// do <see cref="PriceFloor"/> (o orçamento não tem desconto: o preço da linha é o líquido). Abaixo do mínimo, enviar e aprovar exigem
-/// <c>quotes.approve</c> de quem não pediu o preço (<see cref="SoleOwnerRule"/>: sem outro aprovador elegível, "Autoaprovado" e aviso ao Proprietário).
+/// <c>quotes.approve</c> de quem não gravou o preço nem pediu a aprovação no ciclo (<see cref="SoleOwnerRule"/>: sem outro aprovador elegível,
+/// "Autoaprovado" e aviso ao Proprietário).
 /// </summary>
 public sealed partial class QuoteService
 {
@@ -18,7 +20,14 @@ public sealed partial class QuoteService
     public const string PriceFloorNotificationType = "quotes.price_floor";
     public const string PriceFloorApprovalMessage = "Há itens abaixo do preço mínimo: peça a aprovação a quem aprova orçamentos.";
     public const string PriceFloorSegregationMessage = "Você pediu este preço: outra pessoa com aprovação de orçamentos aprova.";
+
+    /// <summary>Histórico do orçamento (revisão B6): a autoaprovação do preço abaixo do mínimo.</summary>
+    public const string PriceFloorSelfApprovedAudit = "PriceFloorSelfApproved";
     private const string ApprovePermission = "quotes.approve";
+
+    /// <summary>Avisos e o registro da autoaprovação, que só saem depois de gravar (revisão B4 e B6).</summary>
+    private readonly List<(Guid User, string Title, string Link, string Key)> _floorNotices = [];
+    private Quote? _floorSelfApproved;
 
     public static string Link(Guid quoteId) => "/app/orcamentos/" + quoteId;
 
@@ -41,8 +50,9 @@ public sealed partial class QuoteService
     }
 
     /// <summary>
-    /// Depois de mexer nas linhas (pelo <c>RecalculateAsync</c>): relê o mínimo, marca se ficou abaixo e, se preço, quantidade, mínimo ou o conjunto de
-    /// linhas mudou, apaga a aprovação (CA 9) e registra quem pediu o preço (CA 8).
+    /// Depois de mexer nas linhas (pelo <c>RecalculateAsync</c>): relê o mínimo e marca se ficou abaixo. Se preço, quantidade, mínimo ou o conjunto de
+    /// linhas mudou: marca a mudança (B1), apaga a aprovação (CA 9) e quem gravou entra no conjunto de quem não aprova (A1). O pedinte do ciclo fica;
+    /// depois de uma aprovação, o ciclo recomeça com quem mudou.
     /// </summary>
     private async Task MarkPriceFloorAsync(Quote quote, IReadOnlyList<QuoteItem> lines, CancellationToken ct)
     {
@@ -55,14 +65,57 @@ public sealed partial class QuoteService
             return;
         }
 
+        if (changed)
+        {
+            quote.UpdatedAt = clock.GetUtcNow();
+        }
+
+        var hadApproval = quote.PriceFloorApprovedBy is not null;
         quote.ClearPriceFloorApproval();
         quote.BelowMinimum = below;
-        quote.PriceFloorRequestedBy = below ? currentUser.UserId : null;
+        if (!below)
+        {
+            quote.PriceFloorRequestedBy = null;
+            return;
+        }
+
+        if (hadApproval)
+        {
+            quote.PriceFloorRequestedBy = null;
+            quote.PriceFloorInvolved = [];
+        }
+
+        if (currentUser.UserId is { } me)
+        {
+            quote.PriceFloorRequestedBy ??= me;
+            Involve(quote, me);
+        }
+    }
+
+    private static void Involve(Quote quote, Guid user)
+    {
+        if (!quote.PriceFloorInvolved.Contains(user))
+        {
+            quote.PriceFloorInvolved = [.. quote.PriceFloorInvolved, user];
+        }
+    }
+
+    /// <summary>Revisão A1: quem não aprova (todos que gravaram abaixo do mínimo ou pediram no ciclo, mais o pedinte).</summary>
+    internal static HashSet<Guid> Involved(Quote quote)
+    {
+        var set = quote.PriceFloorInvolved.ToHashSet();
+        if (quote.PriceFloorRequestedBy is { } r)
+        {
+            set.Add(r);
+        }
+
+        return set;
     }
 
     /// <summary>
-    /// No envio e na aprovação (CA 5, 8 e 9): relê o mínimo; abaixo e sem aprovação que cubra as linhas, precisa de <c>quotes.approve</c> de quem não
-    /// pediu (salvo a <see cref="SoleOwnerRule"/>), e grava a aprovação de quem age. Quem chama grava (SaveChanges).
+    /// No envio e na aprovação (CA 5, 8 e 9): relê o mínimo; abaixo e sem aprovação que cubra as linhas, precisa de <c>quotes.approve</c> de quem não está
+    /// entre os envolvidos (salvo a <see cref="SoleOwnerRule"/>), e grava a aprovação de quem age. Quem chama grava e depois chama
+    /// <see cref="FlushPriceFloorAsync"/>.
     /// </summary>
     internal async Task<Error?> PriceFloorGateAsync(Quote quote, CancellationToken ct)
     {
@@ -87,29 +140,58 @@ public sealed partial class QuoteService
             return Error.Forbidden(PriceFloorApprovalCode, PriceFloorApprovalMessage);
         }
 
-        var self = quote.PriceFloorRequestedBy == me;
-        if (self && !await SoleOwnerRule.NoOtherEligibleAsync(users, ApprovePermission, me, [me], ct))
+        var involved = Involved(quote);
+        var self = involved.Contains(me);
+        if (self && !await SoleOwnerRule.NoOtherEligibleAsync(users, ApprovePermission, me, involved, ct))
         {
             return Error.Forbidden(PriceFloorSegregationCode, PriceFloorSegregationMessage);
         }
 
+        var now = clock.GetUtcNow();
         quote.PriceFloorApprovedBy = me;
-        quote.PriceFloorApprovedAt = clock.GetUtcNow();
+        quote.PriceFloorApprovedAt = now;
         quote.PriceFloorSelfApproved = self;
         var label = $"Orçamento {quote.Number} rev. {quote.Revision}";
+        var key = $"quotes.price_floor:{quote.Id:N}:{now.UtcTicks}";
         if (self)
         {
+            _floorSelfApproved = quote;
             foreach (var owner in (await users.OwnerIdsAsync(ct)).Where(o => o != me))
             {
-                notifications.Notify(owner, PriceFloorNotificationType, $"{label}: preço abaixo do mínimo autoaprovado.", Link(quote.Id));
+                _floorNotices.Add((owner, $"{label}: preço abaixo do mínimo autoaprovado.", Link(quote.Id), key));
             }
         }
         else if (quote.PriceFloorRequestedBy is { } requester)
         {
-            notifications.Notify(requester, PriceFloorNotificationType, $"{label}: preço abaixo do mínimo aprovado.", Link(quote.Id));
+            _floorNotices.Add((requester, $"{label}: preço abaixo do mínimo aprovado.", Link(quote.Id), key));
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Depois de gravar (revisão B4 e B6): os avisos da aprovação e, na autoaprovação, o registro "Autoaprovado" no histórico do orçamento. Sem chamar
+    /// (a ação falhou), nada sai.
+    /// </summary>
+    public async Task FlushPriceFloorAsync(CancellationToken ct)
+    {
+        var notices = _floorNotices.ToList();
+        _floorNotices.Clear();
+        var self = _floorSelfApproved;
+        _floorSelfApproved = null;
+        foreach (var (user, title, link, key) in notices)
+        {
+            await notifications.NotifyOnceAsync(user, PriceFloorNotificationType, title, link, key, ct);
+        }
+
+        if (self is not null)
+        {
+            await audit.RecordEventAsync(nameof(Quote), self.Id.ToString(), PriceFloorSelfApprovedAudit, new Dictionary<string, object?>
+            {
+                ["descricao"] = SoleOwnerRule.SelfApprovedLabel + ": preço abaixo do mínimo (não há outro aprovador)",
+                ["revisao"] = self.Revision,
+            }, ct);
+        }
     }
 
     /// <summary>"Pedir aprovação" (CA 7): rascunho abaixo do mínimo e sem aprovação; notifica quem aprova orçamentos (menos quem pediu), uma vez.</summary>
@@ -129,8 +211,9 @@ public sealed partial class QuoteService
         }
 
         var first = quote.PriceFloorRequestedAt is null;
-        quote.PriceFloorRequestedBy = me;
+        quote.PriceFloorRequestedBy ??= me;
         quote.PriceFloorRequestedAt ??= clock.GetUtcNow();
+        Involve(quote, me);
         if (first)
         {
             foreach (var approver in (await users.UsersWithPermissionAsync(ApprovePermission, cancellationToken)).Where(u => u != me))
@@ -143,7 +226,7 @@ public sealed partial class QuoteService
         return await DetailAsync(quote, cancellationToken);
     }
 
-    /// <summary>"Aprovar preço" (CA 7 e 8): <c>quotes.approve</c>, com a versão; quem pediu não aprova (salvo a <see cref="SoleOwnerRule"/>).</summary>
+    /// <summary>"Aprovar preço" (CA 7 e 8): <c>quotes.approve</c>, com a versão; quem gravou ou pediu no ciclo não aprova (salvo a <see cref="SoleOwnerRule"/>).</summary>
     public async Task<Result<QuoteDetail>> ApprovePriceFloorAsync(Guid id, VersionInput input, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -173,10 +256,15 @@ public sealed partial class QuoteService
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        await FlushPriceFloorAsync(cancellationToken);
         return await DetailAsync(quote, cancellationToken);
     }
 
     private static Error NotPending() => Error.Conflict("price_floor_not_pending", "Este orçamento não tem preço abaixo do mínimo para aprovar.");
+
+    /// <summary>Revisão M2: o valor do mínimo só para quem vê a Precificação ou o custo do orçamento; os demais recebem só o booleano.</summary>
+    private async Task<bool> CanSeeMinimumAsync(CancellationToken ct) =>
+        await permissions.HasPermissionAsync("pricing", "view", ct) || await permissions.HasPermissionAsync("quotes", "view_cost", ct);
 
     private async Task<QuotePriceFloor?> PriceFloorViewAsync(Quote quote, int belowCount, CancellationToken ct)
     {
@@ -186,7 +274,7 @@ public sealed partial class QuoteService
         }
 
         async Task<string?> Name(Guid? id) => id is { } u ? await users.DisplayNameAsync(u, ct) ?? "Usuário" : null;
-        return new QuotePriceFloor(belowCount, quote.PriceFloorRequestedBy is { } r && r == currentUser.UserId, await Name(quote.PriceFloorRequestedBy), quote.PriceFloorRequestedAt,
+        return new QuotePriceFloor(belowCount, currentUser.UserId is { } me && Involved(quote).Contains(me), await Name(quote.PriceFloorRequestedBy), quote.PriceFloorRequestedAt,
             await Name(quote.PriceFloorApprovedBy), quote.PriceFloorApprovedAt, quote.PriceFloorSelfApproved);
     }
 }

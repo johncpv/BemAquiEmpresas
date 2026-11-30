@@ -211,13 +211,13 @@ internal static class IntegrationOrderEndpoints
         return new IntegrationOrder(d.Id, d.Number, d.Status, d.Origin, d.ExternalId, d.CustomerId,
             d.Lines.Select(l => new IntegrationOrderLine(l.ProductId, l.Description, l.UnitCode, l.Quantity, l.UnitPrice, l.Discount, l.Total)).ToList(), d.Subtotal, d.DiscountTotal,
             d.Total, d.Problems.Contains(SalesOrderProblem.DiscountNeedsApproval), fromApp && d.Status == SalesOrderStatus.Draft
-                ? d.Problems.Contains(SalesOrderProblem.BelowMinimum) ? SalesOrderService.PriceFloorAppMessage
+                ? SalesOrderService.AppSeesPriceFloor(d.Problems) ? SalesOrderService.PriceFloorAppMessage
                 : d.Origin == SalesOrderOrigin.Conecta ? DraftMessage : "Pedido do aplicativo: confirme com o cliente."
                 : null,
             d.Charge is { } c ? new IntegrationOrderCharge(c.ReceivableId, c.Status.ToString(), c.Slip?.Status.ToString()) : null,
             invoice is null ? null : Invoice(invoice, d.Id),
             new IntegrationOrderDates(d.CreatedAt, Last(SalesOrderStatus.Open), Last(SalesOrderStatus.AwaitingPayment), Last(SalesOrderStatus.Paid), Last(SalesOrderStatus.Cancelled)),
-            d.Version, d.Problems.Contains(SalesOrderProblem.BelowMinimum));
+            d.Version, SalesOrderService.AppSeesPriceFloor(d.Problems));
     }
 
     private static IntegrationOrderInvoice Invoice(OutgoingInvoiceSummary i, Guid orderId) =>

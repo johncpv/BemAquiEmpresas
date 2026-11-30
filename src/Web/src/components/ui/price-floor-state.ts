@@ -35,3 +35,11 @@ export function priceFloorState(floor: PriceFloorInfo, can: { edit: boolean; app
     text: `${items}. Para seguir, outra pessoa que aprova precisa aprovar o preço${can.approve ? ' (você pediu este preço)' : ''}.`,
   }
 }
+
+/**
+ * Texto da dica do chip (CA 4). Revisão M2: o valor do mínimo só chega a quem vê a Precificação ou o custo; para os demais, a dica não mostra número.
+ */
+export function belowMinimumDica(minimum?: number | null): string {
+  const value = minimum != null ? `Mínimo ${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(minimum)}. ` : ''
+  return value + PRICE_FLOOR_DICA
+}

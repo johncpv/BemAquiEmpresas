@@ -128,6 +128,7 @@ public sealed partial class QuoteService
         quote.Status = QuoteStatus.Sent;
         quote.SentAt = clock.GetUtcNow();
         await db.SaveChangesAsync(cancellationToken);
+        await FlushPriceFloorAsync(cancellationToken);
         return await DetailAsync(quote, cancellationToken);
     }
 

@@ -229,4 +229,129 @@ public sealed class PriceFloorSalesOrderTests(BillingSlipFixture fixture) : ICla
             await ResetPolicyAsync();
         }
     }
+
+    private static async Task<JsonElement> EditAsync(HttpClient client, Setup s, JsonElement order, Guid product, decimal discount, string? note = null, decimal quantity = 1m) =>
+        await Ok(await client.PutAsJsonAsync($"{Orders}/{Id(order)}", new
+        {
+            customerId = s.Customer, lines = new[] { new { productId = product, quantity, discount } }, orderDiscount = 0m, stockLocationId = s.Location, note,
+            version = Version(order),
+        }));
+
+    [Fact]
+    public async Task Revisao_A1_B2_M1_M2_envolvidos_nao_aprovam_nota_nao_apaga_e_preco_novo_pede_de_novo()
+    {
+        var s = await SetupAsync();
+        await ResetPolicyAsync();
+        await PolicyAsync(s.Owner);
+        try
+        {
+            var product = await ProductAsync(s.Location);
+            var (sellerId, seller) = await fixture.ActorAsync(owner: false, "sales.view", "sales.create", "sales.edit");
+            var (_, approverA) = await fixture.ActorAsync(owner: false, "sales.view", "sales.create", "sales.edit", "sales.approve");
+            var (_, approverB) = await fixture.ActorAsync(owner: false, "sales.view", "sales.approve");
+
+            // M2: sem pricing.view nem sales.view_cost, só o booleano; o Proprietário vê o valor.
+            var order = await DraftAsync(seller, s, product, discount: 60m);
+            order.GetProperty("lines")[0].GetProperty("minimumPrice").ValueKind.Should().Be(JsonValueKind.Null);
+            order.GetProperty("lines")[0].GetProperty("belowMinimum").GetBoolean().Should().BeTrue();
+            (await Ok(await s.Owner.GetAsync($"{Orders}/{Id(order)}"))).GetProperty("lines")[0].GetProperty("minimumPrice").GetDecimal().Should().Be(50m);
+
+            // A1: approverA grava outro preço abaixo e pede a aprovação: o pedinte continua o vendedor, e approverA também não aprova.
+            order = await EditAsync(approverA, s, order, product, 55m);
+            order = await Ok(await approverA.PostAsJsonAsync($"{Orders}/{Id(order)}/price-floor/request", new { version = Version(order) }));
+            order.GetProperty("priceFloor").GetProperty("requestedByYou").GetBoolean().Should().BeTrue("approverA gravou e pediu: está entre os envolvidos");
+            (await fixture.QueryAsync(db => db.SalesOrders.AsNoTracking().Where(o => o.Id == Id(order)).Select(o => o.PriceFloorRequestedBy).SingleAsync())).Should().Be(sellerId);
+            Code(await Ok(await approverA.PostAsJsonAsync($"{Orders}/{Id(order)}/price-floor/approve", new { version = Version(order) }), HttpStatusCode.Forbidden))
+                .Should().Be(SalesOrderService.PriceFloorSegregationCode);
+            order = await Ok(await approverB.PostAsJsonAsync($"{Orders}/{Id(order)}/price-floor/approve", new { version = Version(order) }));
+
+            // B2: mudar só a observação não apaga a aprovação.
+            order = await EditAsync(seller, s, order, product, 55m, note: "Entregar à tarde");
+            order.GetProperty("priceFloor").GetProperty("approvedBy").ValueKind.Should().Be(JsonValueKind.String);
+            order.GetProperty("timeline").EnumerateArray().Select(t => t.GetProperty("action").GetString()).Should().Contain(SalesOrderService.PriceFloorBelowAction);
+
+            // M1: o preço da tabela caiu depois da aprovação: confirmar com o preço novo pede a aprovação de novo.
+            await fixture.QueryAsync(db => db.PriceListItems.Where(p => p.ProductId == product).ExecuteUpdateAsync(p => p.SetProperty(x => x.Price, 90m)));
+            Code(await Ok(await seller.PostAsJsonAsync($"{Orders}/{Id(order)}/confirm", new { version = Version(order), acceptNewPrices = true }), HttpStatusCode.Forbidden))
+                .Should().Be(SalesOrderService.PriceFloorApprovalCode);
+        }
+        finally
+        {
+            await ResetPolicyAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Revisao_B4_aviso_da_aprovacao_so_sai_com_o_pedido_gravado()
+    {
+        var s = await SetupAsync();
+        await ResetPolicyAsync();
+        await PolicyAsync(s.Owner);
+        try
+        {
+            var product = await ProductAsync(s.Location);
+            var (sellerId, seller) = await fixture.ActorAsync(owner: false, "sales.view", "sales.create", "sales.edit");
+            var (_, approver) = await fixture.ActorAsync(owner: false, "sales.view", "sales.edit", "sales.approve");
+
+            // 11 unidades (há 10): a confirmação aprova o preço mas falha na reserva; nada é gravado e o vendedor não recebe "aprovado".
+            var order = await Ok(await seller.SendAsync(Post(Orders, new { customerId = s.Customer, stockLocationId = s.Location, lines = new[] { new { productId = product, quantity = 11m, discount = 600m } } })),
+                HttpStatusCode.Created);
+            (await ConfirmAsync(approver, order)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+            (await fixture.QueryAsync(db => db.Notifications.CountAsync(n => n.UserId == sellerId && n.Type == SalesOrderService.PriceFloorNotificationType))).Should().Be(0);
+            (await fixture.QueryAsync(db => db.SalesOrders.AsNoTracking().Where(o => o.Id == Id(order)).Select(o => o.PriceFloorApprovedBy).SingleAsync())).Should().BeNull();
+        }
+        finally
+        {
+            await ResetPolicyAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Revisao_M5_baixar_a_margem_minima_avisa_o_Proprietario_e_fica_no_historico()
+    {
+        var s = await SetupAsync();
+        await ResetPolicyAsync();
+        await PolicyAsync(s.Owner);
+        try
+        {
+            var policyId = await fixture.QueryAsync(db => db.PricingPolicies.AsNoTracking().Select(p => p.Id).SingleAsync());
+            await Ok(await s.Owner.PutAsJsonAsync("/api/v1/pricing/policy", new
+            {
+                costBasis = "AverageCost", mode = "Margin", defaultPct = 40m, taxPct = 0m, commissionPct = 0m, expensesPct = 0m, rounding = "Cent", minMarginPct = 10m,
+                costAlertPct = 5m, version = (uint?)null,
+            }));
+            var notice = await fixture.QueryAsync(db => db.Notifications.AsNoTracking()
+                .Where(n => n.UserId == s.OwnerId && n.Type == BemAqui.Pricing.Application.MinimumReductionAlerts.NotificationType).OrderByDescending(n => n.CreatedAt).FirstAsync());
+            notice.Title.Should().Contain("20%").And.Contain("10%");
+            (await fixture.QueryAsync(db => db.AuditEntries.CountAsync(a => a.EntityId == policyId.ToString() && a.Action == BemAqui.Pricing.Application.MinimumReductionAlerts.AuditAction)))
+                .Should().Be(1);
+        }
+        finally
+        {
+            await ResetPolicyAsync();
+        }
+    }
+
+    [Fact]
+    public void Revisao_regras_puras_envolvidos_oraculo_do_aplicativo_e_reducao()
+    {
+        var (a, b, c) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var t0 = DateTimeOffset.UtcNow;
+        // A1: só conta quem gravou ou pediu depois da última aprovação, mais o pedinte.
+        SalesOrderService.Involved([
+            (SalesOrderService.PriceFloorBelowAction, a, t0), (SalesOrderService.PriceFloorApproveAction, c, t0.AddMinutes(1)),
+            (SalesOrderService.PriceFloorBelowAction, b, t0.AddMinutes(2)), (SalesOrderService.PriceFloorRequestAction, b, t0.AddMinutes(3)), ("edit", c, t0.AddMinutes(4)),
+        ], requestedBy: null).Should().BeEquivalentTo([b]);
+        SalesOrderService.Involved([(SalesOrderService.PriceFloorBelowAction, a, t0)], requestedBy: c).Should().BeEquivalentTo([a, c]);
+
+        // M6: com o desconto acima do limite do aplicativo, a API não conta que também passou do mínimo.
+        SalesOrderService.AppSeesPriceFloor([SalesOrderProblem.BelowMinimum]).Should().BeTrue();
+        SalesOrderService.AppSeesPriceFloor([SalesOrderProblem.BelowMinimum, SalesOrderProblem.DiscountNeedsApproval]).Should().BeFalse();
+
+        // M5: tirar o mínimo também é redução; subir não é.
+        BemAqui.Pricing.Application.MinimumReductionAlerts.IsReduction(20m, 10m).Should().BeTrue();
+        BemAqui.Pricing.Application.MinimumReductionAlerts.IsReduction(20m, null).Should().BeTrue();
+        BemAqui.Pricing.Application.MinimumReductionAlerts.IsReduction(10m, 20m).Should().BeFalse();
+        BemAqui.Pricing.Application.MinimumReductionAlerts.IsReduction(null, 5m).Should().BeFalse();
+    }
 }

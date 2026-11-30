@@ -108,6 +108,7 @@ public sealed partial class QuoteApprovalService
         }
 
         await transaction.CommitAsync(cancellationToken);
+        await quotes.FlushPriceFloorAsync(cancellationToken);
         // REC-01a: com assinatura, o próximo passo avisa se falta o e-mail de cobrança do cliente (os boletos da REC-01b vão por ele).
         var missingEmail = subscriptions > 0 && string.IsNullOrWhiteSpace((await parties.BillingContactAsync(quote.PartyId, cancellationToken))?.Email);
         return new ApprovalResult(contract.Id, contract.Number, project?.Id, project?.Number, subscriptions, quote.PartyId, missingEmail);
