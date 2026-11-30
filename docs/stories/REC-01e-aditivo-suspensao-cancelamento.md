@@ -5,7 +5,7 @@
 | ID | REC-01e |
 | Título | Troca de plano ou de valor como aditivo (COM-07) com vigência na próxima competência (ou pró-rata por escolha); suspensão manual e por inadimplência (opcional por contrato); cancelamento com aviso prévio e multa de fidelidade calculada (2FA recente) que gera título próprio; encerramento ao fim do prazo; efeito sobre títulos já gerados e conclusão do contrato |
 | Tamanho | M |
-| Status | Draft (revisão combinada de 28/11/2026) |
+| Status | Done (30/11/2026) |
 | Requisitos | Backlog REC-01 (aditivo, suspensão, cancelamento, encerramento) · COM-07 · REC-01b · FIN-01 · R-COML-8 · R-SEC-5 |
 | Dependências | REC-01b, COM-07, BNK-01b (`ConfirmDialog`, cancelamento de boleto), BNK-02 |
 | Bloqueia | REC-01f (cancelados e churn no painel) |
@@ -51,8 +51,8 @@ Como **responsável pelo contrato**, quero **trocar o plano, suspender, cancelar
 - **Integração (Testcontainers):** cancelamento cancela só títulos sem baixa e o boleto (Inter falso); multa gera um título só (repetição e paralelo); 2FA e dispensa da multa; desfazer; conclusão do contrato; IDOR; regressão.
 
 ## Tarefas
-- [ ] `SubscriptionLifecycleService`, `FeeCalculator`, aditivo "Assinatura" (COM-07), `IOverdueReader` em `Finance.Contracts`.
-- [ ] Front, ajuda, OpenAPI e Orval; `04-fluxos-estados` (máquina completa da assinatura).
+- [x] `SubscriptionLifecycleService`, `FeeCalculator`, aditivo "Assinatura" (COM-07), `IOverdueReader` em `Finance.Contracts`.
+- [x] Front, ajuda, OpenAPI e Orval; `04-fluxos-estados` (máquina completa da assinatura).
 
 ## Dev Notes
 - Reaproveitar o `ConfirmDialog` e o fluxo de cancelamento de título e boleto da BNK-01b e da FIN-01; a multa usa o mesmo caminho de geração de título da REC-01b com `kind = Fee`.

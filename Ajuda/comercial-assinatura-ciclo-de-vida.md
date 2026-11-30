@@ -9,7 +9,10 @@ modulo: subscriptions
 ## Para que serve
 Fazer a cobrança acompanhar o que foi combinado com o cliente: trocar de plano ou de valor, pausar a assinatura, cancelar com a multa certa e encerrar no fim do prazo. Tudo fica no histórico da assinatura, com quem fez, quando e o motivo.
 
-## Trocar plano
+## Como usar
+As ações ficam no cartão da assinatura, na aba **Assinatura** do contrato. Cada uma aparece só quando cabe na situação e na sua permissão.
+
+### Trocar plano
 1. No cartão da assinatura, clique em **Trocar plano**. O formulário já vem com o plano e o valor de hoje.
 2. Escolha o novo plano (ou mantenha o mesmo e mude só o valor), a fidelidade e o prazo. Marque **Reiniciar a fidelidade** se o cliente assumiu um novo período mínimo.
 3. Informe o motivo e **Propor troca**. Quem aprova Assinaturas é avisado.
@@ -21,12 +24,12 @@ Fazer a cobrança acompanhar o que foi combinado com o cliente: trocar de plano 
 
 **Reajuste:** a troca dispensa o reajuste anual que estava aberto. O próximo reajuste conta um ano a partir da vigência do plano novo e incide sobre o valor novo.
 
-## Suspender e retomar
+### Suspender e retomar
 - **Suspender** pede o motivo. A partir daí, nenhuma mensalidade nova é gerada. As que já foram geradas continuam em aberto: a tela lista os títulos para você cancelar pelo Financeiro, se não for cobrar.
 - **Retomar** volta a cobrar a partir do próximo vencimento depois do dia da retomada. Os meses em que ficou suspensa não são cobrados depois.
 - **Sugerir suspensão por atraso:** ligue a regra e escolha os dias (de 5 a 90). Quando uma mensalidade passar desse atraso, quem pode editar Assinaturas recebe o aviso e o cartão mostra **Suspender**. O sistema nunca suspende sozinho. O lembrete ao cliente continua pela régua de cobrança.
 
-## Cancelar
+### Cancelar
 1. Clique em **Cancelar assinatura** e informe a data do pedido do cliente e o motivo.
 2. Antes de confirmar, a prévia mostra:
    - a **última mensalidade cobrada**: a do mês em que termina o aviso prévio;
