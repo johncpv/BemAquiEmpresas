@@ -53,7 +53,8 @@ export function ItemFields({ draft, onChange, errors, readOnly, active }: Props)
         <Field label="Nome" required size="xl" error={errors.name}>
           {(p) => <input {...p} value={draft.name} maxLength={150} onChange={(e) => set({ name: e.target.value })} className={inputClass} />}
         </Field>
-        <Field label="Unidade de estoque" required size="md" error={errors.unitId}>
+        <Field label="Unidade de estoque" required size="md" error={errors.unitId}
+          action={readOnly ? undefined : <QuickCreate kind="unit" onCreated={(o) => set({ unitId: o.id })} />}>
           {(p) => (
             <select {...p} value={draft.unitId} onChange={(e) => set({ unitId: e.target.value })} className={inputClass}>
               <option value="">Escolha</option>

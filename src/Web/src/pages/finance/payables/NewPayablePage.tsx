@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { useState } from 'react'
 import { createPayable, createPayableInstallments, listFinanceSuppliers, previewReceivableSplit, useListAccounts, useListCostCenters, useListPaymentTerms } from '@/api/generated/bemaqui'
+import { type AccountDetail, AccountType } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
 import { useIdempotencyKey } from '@/api/idempotency'
 import { ToggleGroup } from '@/components/form/choice'
@@ -11,7 +12,7 @@ import { inputClass } from '@/components/form/form-utils'
 import { DateInput, MoneyInput } from '@/components/form/inputs'
 import { UnsavedChangesGuard } from '@/components/form/UnsavedChangesGuard'
 import { FormLayout } from '@/components/layout/form-layout'
-import { notifySuccess } from '@/components/ui/messages'
+import { notifyError, notifySuccess } from '@/components/ui/messages'
 import { Money } from '@/components/ui/money'
 import { ErrorState, Skeleton } from '@/components/ui/states'
 import { formatDate } from '@/lib/format'
@@ -120,7 +121,7 @@ function PayableForm({ accounts, centers, terms }: { accounts: Option[]; centers
 
   const codeOf = (id: string) => accounts.find((a) => a.id === id)?.label.split(' ')[0]
   const suggested = suggestCostType(codeOf(draft.accountId))
-  const chooseAccount = (accountId: string) => set({ accountId, projectCost: draft.projectCost.project && !draft.projectCost.costType ? { ...draft.projectCost, costType: suggestCostType(codeOf(accountId)) ?? '' } : draft.projectCost })
+  const chooseAccount = (accountId: string, code = codeOf(accountId)) => set({ accountId, projectCost: draft.projectCost.project && !draft.projectCost.costType ? { ...draft.projectCost, costType: suggestCostType(code) ?? '' } : draft.projectCost })
 
   const chooseSupplier = (option: ComboOption | null) => {
     const supplier = option as Supplier | null
@@ -129,6 +130,16 @@ function PayableForm({ accounts, centers, terms }: { accounts: Option[]; centers
   // Cadastro rápido (UX-02): o fornecedor ou a condição criada já fica escolhida; o resto do título continua como estava.
   const quickSupplier = useQuickCreate('supplier', (o) => chooseSupplier({ id: o.id, label: o.label, hint: o.hint, termId: null } as ComboOption))
   const quickTerm = useQuickCreate('paymentTerm', (o) => set({ termId: o.id }))
+  // UX-02b: conta (já do tipo despesa) e centro de custo. Conta que não serve ao título fica cadastrada, mas não é escolhida (CA 4).
+  const quickAccount = useQuickCreate('account', (o) => {
+    const account = o.raw as AccountDetail
+    if (account.type === AccountType.Revenue || !account.acceptsEntries) {
+      notifyError(`A conta ${o.label} foi cadastrada, mas não serve aqui: o título a pagar usa conta de despesa, investimento ou financiamento que aceite lançamentos.`)
+      return
+    }
+    chooseAccount(account.id, account.code)
+  }, { params: { accountType: AccountType.Expense } })
+  const quickCenter = useQuickCreate('costCenter', (o) => set({ costCenterId: o.id }))
 
   return (
     <>
@@ -137,7 +148,7 @@ function PayableForm({ accounts, centers, terms }: { accounts: Option[]; centers
       <FormLayout>
       <form noValidate onSubmit={(e) => { e.preventDefault(); void save() }} className="space-y-5">
         <UnsavedChangesGuard when={dirty} onSave={save} />
-        {quickSupplier.panel}{quickTerm.panel}
+        {quickSupplier.panel}{quickTerm.panel}{quickAccount.panel}{quickCenter.panel}
         <FormError message={server && Object.keys(server.fields).length === 0 ? server.message : undefined} />
         {/* Fornecedor 6 · Descrição 6 / Conta 6 · Centro de custo 6 */}
         <FormSection title="Fornecedor e conta" grid="form">
@@ -146,10 +157,10 @@ function PayableForm({ accounts, centers, terms }: { accounts: Option[]; centers
               onCreate={quickSupplier.onCreate} createLabel={quickSupplier.createLabel} />}
           </Field>
           <Field label="Descrição" required size="lg" error={errors.description}>{(p) => <input {...p} value={draft.description} maxLength={200} onChange={(e) => set({ description: e.target.value })} className={inputClass} />}</Field>
-          <Field label="Conta" required size="lg" error={errors.accountId} hint="Despesa, investimento ou financiamento.">
+          <Field label="Conta" required size="lg" error={errors.accountId} hint="Despesa, investimento ou financiamento." action={quickAccount.button}>
             {(p) => <select {...p} value={draft.accountId} onChange={(e) => chooseAccount(e.target.value)} className={inputClass}><option value="">Escolha</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}</select>}
           </Field>
-          <Field label="Centro de custo" size="lg" error={errors.costCenterId}>
+          <Field label="Centro de custo" size="lg" error={errors.costCenterId} action={quickCenter.button}>
             {(p) => <select {...p} value={draft.costCenterId} onChange={(e) => set({ costCenterId: e.target.value })} className={inputClass}><option value="">Sem centro de custo</option>{centers.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select>}
           </Field>
         </FormSection>

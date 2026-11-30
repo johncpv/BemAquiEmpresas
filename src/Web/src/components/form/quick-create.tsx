@@ -6,10 +6,13 @@ import type { EmbeddedForm } from './use-embedded-form'
 
 export type { EmbeddedForm } from './use-embedded-form'
 
-/** "+ Novo …" ao lado do rótulo do campo (UX-02 CA 1). O nome acessível é o rótulo sem o "+". */
-export function QuickCreateButton({ label, onClick }: { label: string; onClick: () => void }) {
+/**
+ * "+ Novo …" ao lado do rótulo do campo (UX-02 CA 1). O nome acessível é o rótulo sem o "+"; com vários campos iguais na tela (uma linha
+ * por item), `ariaLabel` diz de qual é (UX-02b).
+ */
+export function QuickCreateButton({ label, onClick, ariaLabel }: { label: string; onClick: () => void; ariaLabel?: string }) {
   return (
-    <button type="button" onClick={onClick} className="inline-flex items-center gap-1 rounded-sm text-xs font-semibold text-primary hover:underline">
+    <button type="button" onClick={onClick} aria-label={ariaLabel} className="inline-flex items-center gap-1 rounded-sm text-xs font-semibold text-primary hover:underline">
       <Plus aria-hidden="true" className="size-3.5" />
       {label}
     </button>

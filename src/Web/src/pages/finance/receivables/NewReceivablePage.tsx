@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { useState } from 'react'
 import { createReceivable, createReceivableInstallments, listFinanceCustomers, previewReceivableSplit, useListAccounts, useListCostCenters, useListPaymentTerms } from '@/api/generated/bemaqui'
+import { type AccountDetail, AccountType } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
 import { useIdempotencyKey } from '@/api/idempotency'
 import { ToggleGroup } from '@/components/form/choice'
@@ -11,7 +12,7 @@ import { inputClass } from '@/components/form/form-utils'
 import { DateInput, MoneyInput } from '@/components/form/inputs'
 import { UnsavedChangesGuard } from '@/components/form/UnsavedChangesGuard'
 import { FormLayout } from '@/components/layout/form-layout'
-import { notifySuccess } from '@/components/ui/messages'
+import { notifyError, notifySuccess } from '@/components/ui/messages'
 import { Money } from '@/components/ui/money'
 import { ErrorState, Skeleton } from '@/components/ui/states'
 import { formatDate } from '@/lib/format'
@@ -118,6 +119,16 @@ function ReceivableForm({ accounts, centers, terms }: FormProps) {
   // Cadastro rápido (UX-02): o cliente ou a condição criada já fica escolhida; o resto do título continua como estava.
   const quickCustomer = useQuickCreate('customer', (o) => chooseCustomer({ id: o.id, label: o.label, hint: o.hint, termId: null } as ComboOption))
   const quickTerm = useQuickCreate('paymentTerm', (o) => set({ termId: o.id }))
+  // UX-02b: conta (já do tipo receita) e centro de custo. Conta que não serve ao título fica cadastrada, mas não é escolhida (CA 4).
+  const quickAccount = useQuickCreate('account', (o) => {
+    const account = o.raw as AccountDetail
+    if (account.type !== AccountType.Revenue || !account.acceptsEntries) {
+      notifyError(`A conta ${o.label} foi cadastrada, mas não serve aqui: o título a receber usa conta de receita que aceite lançamentos.`)
+      return
+    }
+    set({ accountId: account.id })
+  }, { params: { accountType: AccountType.Revenue } })
+  const quickCenter = useQuickCreate('costCenter', (o) => set({ costCenterId: o.id }))
 
   return (
     <>
@@ -126,7 +137,7 @@ function ReceivableForm({ accounts, centers, terms }: FormProps) {
       <FormLayout>
       <form noValidate onSubmit={(e) => { e.preventDefault(); void save() }} className="space-y-5">
         <UnsavedChangesGuard when={dirty} onSave={save} />
-        {quickCustomer.panel}{quickTerm.panel}
+        {quickCustomer.panel}{quickTerm.panel}{quickAccount.panel}{quickCenter.panel}
         <FormError message={server && Object.keys(server.fields).length === 0 ? server.message : undefined} />
         {/* Cliente 6 · Descrição 6 / Conta de receita 6 · Centro de custo 6 / Projeto 6 */}
         <FormSection title="Cliente e conta" grid="form">
@@ -137,7 +148,7 @@ function ReceivableForm({ accounts, centers, terms }: FormProps) {
           <Field label="Descrição" required size="lg" error={errors.description} hint="Aparece no título e nas parcelas.">
             {(p) => <input {...p} value={draft.description} maxLength={200} onChange={(e) => set({ description: e.target.value })} className={inputClass} />}
           </Field>
-          <Field label="Conta de receita" required size="lg" error={errors.accountId}>
+          <Field label="Conta de receita" required size="lg" error={errors.accountId} action={quickAccount.button}>
             {(p) => (
               <select {...p} value={draft.accountId} onChange={(e) => set({ accountId: e.target.value })} className={inputClass}>
                 <option value="">Escolha</option>
@@ -145,7 +156,7 @@ function ReceivableForm({ accounts, centers, terms }: FormProps) {
               </select>
             )}
           </Field>
-          <Field label="Centro de custo" size="lg" error={errors.costCenterId}>
+          <Field label="Centro de custo" size="lg" error={errors.costCenterId} action={quickCenter.button}>
             {(p) => (
               <select {...p} value={draft.costCenterId} onChange={(e) => set({ costCenterId: e.target.value })} className={inputClass}>
                 <option value="">Sem centro de custo</option>
