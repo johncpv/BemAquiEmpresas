@@ -44,6 +44,12 @@ public sealed partial class QuoteDocumentService
             return error;
         }
 
+        // PRC-04 CA 5: rascunho abaixo do mínimo só sai com a aprovação (o enviado já passou por ela).
+        if (quote.Status == QuoteStatus.Draft && await quotes.PriceFloorGateAsync(quote, cancellationToken) is { } floorError)
+        {
+            return floorError;
+        }
+
         var cc = Cc(input);
         // Limite diário somado com os pedidos de compra (CMP-03b CA 5): a trava do tenant vale até o commit desta transação.
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -75,6 +81,7 @@ public sealed partial class QuoteDocumentService
         events.Publish(new QuoteSent(quote.Id, quote.Revision, clock.GetUtcNow()));
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        await quotes.FlushPriceFloorAsync(cancellationToken);
         return await DocumentsAsync(quote.Id, cancellationToken);
     }
 

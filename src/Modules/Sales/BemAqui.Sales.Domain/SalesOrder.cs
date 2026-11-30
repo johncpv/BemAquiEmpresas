@@ -75,6 +75,32 @@ public sealed class SalesOrder : Entity, IAuditable, IConcurrencyVersioned
     /// <summary>Desconto acima do limite do aplicativo: só rascunho, confirma no ERP quem tem <c>sales.approve</c> (CA 5).</summary>
     public bool DiscountNeedsApproval { get; set; }
 
+    /// <summary>PRC-04: alguma linha ficou abaixo do mínimo (líquido de desconto) na última gravação.</summary>
+    public bool BelowMinimum { get; set; }
+
+    /// <summary>PRC-04 CA 8: quem por último gravou linhas abaixo do mínimo ou pediu a aprovação (nulo no pedido de aplicativo: qualquer aprovador aprova).</summary>
+    public Guid? PriceFloorRequestedBy { get; set; }
+
+    /// <summary>PRC-04 CA 7: quando a aprovação foi pedida ("Pedir aprovação"); nulo = não pedida.</summary>
+    public DateTimeOffset? PriceFloorRequestedAt { get; set; }
+
+    /// <summary>PRC-04: quem aprovou o preço abaixo do mínimo; qualquer edição apaga (CA 9).</summary>
+    public Guid? PriceFloorApprovedBy { get; set; }
+
+    public DateTimeOffset? PriceFloorApprovedAt { get; set; }
+
+    /// <summary>Aprovado por quem pediu, sem outro aprovador elegível (SoleOwnerRule: "Autoaprovado").</summary>
+    public bool PriceFloorSelfApproved { get; set; }
+
+    /// <summary>PRC-04 CA 9: apaga a aprovação (edição das linhas ou dos descontos).</summary>
+    public void ClearPriceFloorApproval()
+    {
+        PriceFloorApprovedBy = null;
+        PriceFloorApprovedAt = null;
+        PriceFloorSelfApproved = false;
+        PriceFloorRequestedAt = null;
+    }
+
     /// <summary>Pago depois de cancelado (CA 19): alerta com "Reabrir pedido" ou "Devolver o valor".</summary>
     public bool PaidAfterCancel { get; set; }
 
@@ -191,6 +217,12 @@ public sealed class SalesOrderLine : Entity, IAuditable
     public decimal Total { get; set; }
 
     public long PriceListVersion { get; set; }
+
+    /// <summary>PRC-04: preço mínimo do item no momento (gravado na criação/edição e relido na confirmação); nulo = sem mínimo.</summary>
+    public decimal? MinimumPrice { get; set; }
+
+    /// <summary>Revisão de segurança da PRC-04 (M1): o líquido por unidade que a aprovação do preço cobriu; nulo = sem aprovação. Líquido menor pede de novo.</summary>
+    public decimal? ApprovedNetPrice { get; set; }
 
     /// <summary>Tabela de onde veio o preço (CAT-03a CA 9, pelo resolvedor do Catálogo); nula nos pedidos de antes (a padrão).</summary>
     public Guid? PriceListId { get; set; }

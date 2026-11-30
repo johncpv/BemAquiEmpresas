@@ -58,6 +58,12 @@ public sealed partial class QuoteApprovalService
             return milestoneError;
         }
 
+        // PRC-04 CA 5 e 8: abaixo do mínimo, quem aprova o orçamento aprova o preço (salvo quem o pediu).
+        if (await quotes.PriceFloorGateAsync(quote, cancellationToken) is { } floorError)
+        {
+            return floorError;
+        }
+
         var accounts = await chart.PostableAsync(AccountType.Revenue, cancellationToken);
         if (!accounts.Any(a => a.Id == input.RevenueAccountId && a.IsActive && a.AcceptsEntries))
         {
@@ -102,6 +108,7 @@ public sealed partial class QuoteApprovalService
         }
 
         await transaction.CommitAsync(cancellationToken);
+        await quotes.FlushPriceFloorAsync(cancellationToken);
         // REC-01a: com assinatura, o próximo passo avisa se falta o e-mail de cobrança do cliente (os boletos da REC-01b vão por ele).
         var missingEmail = subscriptions > 0 && string.IsNullOrWhiteSpace((await parties.BillingContactAsync(quote.PartyId, cancellationToken))?.Email);
         return new ApprovalResult(contract.Id, contract.Number, project?.Id, project?.Number, subscriptions, quote.PartyId, missingEmail);

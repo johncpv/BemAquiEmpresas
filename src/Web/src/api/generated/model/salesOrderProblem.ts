@@ -13,4 +13,5 @@ export const SalesOrderProblem = {
   ReservationShort: 'ReservationShort',
   PaymentInReview: 'PaymentInReview',
   PaidAfterCancel: 'PaidAfterCancel',
+  BelowMinimum: 'BelowMinimum',
 } as const;

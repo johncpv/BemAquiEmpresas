@@ -329,6 +329,57 @@ public class PosSyncUnitTests
             .Violations.Should().ContainSingle(v => v.Contains("Sem quem autorizou", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void Abaixo_do_minimo_so_passa_com_supervisor_e_preco_da_tabela_nao_conta()
+    {
+        // PRC-04 CA 11: mínimo R$ 9,00 por unidade; a linha é 2 × R$ 10,00.
+        var a = Guid.CreateVersion7();
+        var minimum = new Dictionary<Guid, long> { [Product] = 900 };
+
+        // Desconto de R$ 3,00 deixa 17,00 < 18,00: o operador com pos.discount não basta.
+        var self = Run([Line(a, "2"), Ev("DiscountApplied", new { lineId = a, discountCents = 300L, reason = "Cliente fiel", operatorId = Operator, authorizedBy = Operator }), .. Pay(1700)],
+            limit: 100m);
+        PosSaleReplay.BelowMinimumUnapproved(self, minimum).Should().ContainSingle();
+
+        // Com a aprovação do supervisor (outra pessoa, por PIN), passa; a aprovação vai para a conferência mesmo dentro do limite da loja.
+        var approval = Guid.CreateVersion7();
+        var supervised = Run([Line(a, "2"),
+            Ev("DiscountApplied", new { lineId = a, discountCents = 300L, reason = "Cliente fiel", operatorId = Operator, authorizedBy = Supervisor, approvalId = approval }), .. Pay(1700)],
+            limit: 100m);
+        supervised.Violations.Should().BeEmpty();
+        supervised.Approvals.Should().ContainSingle(x => x.ApprovalId == approval);
+        PosSaleReplay.BelowMinimumUnapproved(supervised, minimum).Should().BeEmpty();
+
+        // Troca de preço para R$ 8,50 pelo próprio operador: abaixo do mínimo sem supervisor.
+        var price = Run([Line(a, "2"), Ev("PriceOverridden", new { lineId = a, unitCents = 850L, reason = "Erro na etiqueta", operatorId = Operator, authorizedBy = Operator }), .. Pay(1700)]);
+        PosSaleReplay.BelowMinimumUnapproved(price, minimum).Should().ContainSingle();
+
+        // Desconto no total que leva a linha (que estava acima) para baixo do mínimo, sem supervisor.
+        var total = Run([Line(a, "2"), Ev("DiscountApplied", new { lineId = (Guid?)null, discountCents = 300L, reason = "Negociação", operatorId = Operator, authorizedBy = Operator }), .. Pay(1700)],
+            limit: 100m);
+        PosSaleReplay.BelowMinimumUnapproved(total, minimum).Should().ContainSingle();
+
+        // Preço da própria tabela abaixo do mínimo (cadastro) e sem mínimo: nada.
+        PosSaleReplay.BelowMinimumUnapproved(Run([Line(a, "2"), .. Pay(2000)]), new Dictionary<Guid, long> { [Product] = 1200 }).Should().BeEmpty();
+        PosSaleReplay.BelowMinimumUnapproved(self, new Dictionary<Guid, long>()).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Revisao_M4_desconto_no_total_sobre_linha_ja_abaixo_do_minimo_pede_supervisor()
+    {
+        // Preço da tabela (R$ 10,00) já abaixo do mínimo (R$ 12,00): sozinho não conta; o desconto no total por cima dele, sem supervisor, conta.
+        var a = Guid.CreateVersion7();
+        var minimum = new Dictionary<Guid, long> { [Product] = 1200 };
+        var total = Run([Line(a, "2"), Ev("DiscountApplied", new { lineId = (Guid?)null, discountCents = 100L, reason = "Negociação", operatorId = Operator, authorizedBy = Operator }), .. Pay(1900)],
+            limit: 100m);
+        PosSaleReplay.BelowMinimumUnapproved(total, minimum).Should().ContainSingle();
+
+        var supervised = Run([Line(a, "2"),
+            Ev("DiscountApplied", new { lineId = (Guid?)null, discountCents = 100L, reason = "Negociação", operatorId = Operator, authorizedBy = Supervisor, approvalId = Guid.CreateVersion7() }),
+            .. Pay(1900)], limit: 100m);
+        PosSaleReplay.BelowMinimumUnapproved(supervised, minimum).Should().BeEmpty();
+    }
+
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
     private static readonly Guid SaleId = Guid.Parse("019a0000-0000-7000-8000-000000000001");

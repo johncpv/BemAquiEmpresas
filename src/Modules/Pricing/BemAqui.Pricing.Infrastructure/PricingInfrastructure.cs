@@ -19,12 +19,15 @@ public static class PricingInfrastructure
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddScoped<PricingPolicyService>();
         services.TryAddScoped<PricingCategoryRuleService>();
+        services.TryAddScoped<MinimumReductionAlerts>();
         services.TryAddScoped<CostSheetEvaluator>();
         services.TryAddScoped<CostSheetService>();
         services.TryAddScoped<PricingLookups>();
         services.TryAddScoped<PricingPolicyContract>();
         services.TryAddScoped<IPricingPolicy>(sp => sp.GetRequiredService<PricingPolicyContract>());
-        services.TryAddScoped<IItemPricing, ItemPricingContract>();
+        services.TryAddScoped<ItemPricingContract>();
+        services.TryAddScoped<IItemPricing>(sp => sp.GetRequiredService<ItemPricingContract>());
+        services.TryAddScoped<IMinimumPrices>(sp => sp.GetRequiredService<ItemPricingContract>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IModuleSetupState, PricingPolicyContract>());
         services.AddAuditableEntity<PricingPolicy>("pricing");
         services.AddAuditableEntity<PricingCategoryRule>("pricing");

@@ -11,13 +11,17 @@ public sealed record QuoteSummary(Guid Id, string Number, int Revision, QuoteSta
 public sealed record QuotePage(IReadOnlyList<QuoteSummary> Items, int Page, int PageSize, int Total);
 
 public sealed record QuoteItemView(Guid Id, int Sequence, QuoteItemKind Kind, Guid? ItemId, string? ItemName, string Description, decimal Quantity, decimal UnitPrice, bool PriceOverridden, decimal Total, string? UnitCode = null,
-    QuotePriceSource? PriceSource = null, bool IsSubscription = false, string? PriceListName = null);
+    QuotePriceSource? PriceSource = null, bool IsSubscription = false, string? PriceListName = null, decimal? MinimumPrice = null, bool BelowMinimum = false);
+
+/// <summary>PRC-04: preço abaixo do mínimo no orçamento: quantas linhas, quem pediu (se foi o próprio usuário e o nome) e quando pediu, quem aprovou e quando, "Autoaprovado".</summary>
+public sealed record QuotePriceFloor(
+    int BelowCount, bool RequestedByYou, string? RequestedBy, DateTimeOffset? RequestedAt, string? ApprovedBy, DateTimeOffset? ApprovedAt, bool SelfApproved);
 
 public sealed record QuoteDetail(
     Guid Id, string Number, int Revision, QuoteStatus Status, Guid PartyId, string PartyName, Guid? ContactId, Guid? SiteAddressId, int? DeliveryDays, string? Notes,
     QuotePricingMode PricingMode, IReadOnlyList<QuoteItemView> Items, decimal TotalPrice, DateTimeOffset? SentAt, DateTimeOffset CreatedAt, DateOnly? ValidUntil, QuoteLostReason? LostReason, string? LostDetail,
     bool IsCurrent, Guid? ParentQuoteId, string? CopiedFromNumber, uint Version, ExecutionKind ExecutionKind = ExecutionKind.Fabrication,
-    decimal MonthlyTotal = 0m, QuoteOrigin Origin = QuoteOrigin.Backoffice);
+    decimal MonthlyTotal = 0m, QuoteOrigin Origin = QuoteOrigin.Backoffice, QuotePriceFloor? PriceFloor = null);
 
 // DTOs com custo: só com quotes.view_cost, em rotas próprias.
 

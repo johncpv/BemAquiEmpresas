@@ -110,6 +110,9 @@ public enum SyncDivergenceKind
     /// dos limites da loja). O que a pessoa fez naquela entrada fica na quarentena até o Proprietário liberar.
     /// </summary>
     OfflineAccess,
+
+    /// <summary>PRC-04 CA 11: item vendido abaixo do preço mínimo sem a aprovação do supervisor (a venda entra; a pendência fica para o gerente).</summary>
+    BelowMinimum,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<SyncDivergenceStatus>))]

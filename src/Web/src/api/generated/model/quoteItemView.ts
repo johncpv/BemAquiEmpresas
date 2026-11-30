@@ -26,4 +26,7 @@ export interface QuoteItemView {
   isSubscription?: boolean;
   /** @nullable */
   priceListName?: string | null;
+  /** @nullable */
+  minimumPrice?: number | null;
+  belowMinimum?: boolean;
 }

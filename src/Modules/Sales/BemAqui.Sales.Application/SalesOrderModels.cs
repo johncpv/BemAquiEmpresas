@@ -72,11 +72,21 @@ public enum SalesOrderProblem
     ReservationShort,
     PaymentInReview,
     PaidAfterCancel,
+
+    /// <summary>PRC-04: linha abaixo do mínimo sem aprovação (rascunho).</summary>
+    BelowMinimum,
 }
 
 public sealed record SalesOrderLineView(
     Guid Id, int LineNumber, Guid ProductId, Guid ItemId, string Description, string UnitCode, decimal Quantity, decimal UnitPrice, decimal Discount, decimal Total, decimal Reserved,
-    long PriceListVersion, string? PriceListName = null);
+    long PriceListVersion, string? PriceListName = null, decimal? MinimumPrice = null, bool BelowMinimum = false);
+
+/// <summary>
+/// PRC-04: situação do preço abaixo do mínimo no pedido: quantas linhas, quem pediu (se foi o próprio usuário, para a tela não oferecer "Aprovar preço", e o nome) e quando
+/// pediu a aprovação, quem aprovou e quando, e se foi "Autoaprovado".
+/// </summary>
+public sealed record SalesOrderPriceFloor(
+    int BelowCount, bool RequestedByYou, string? RequestedBy, DateTimeOffset? RequestedAt, string? ApprovedBy, DateTimeOffset? ApprovedAt, bool SelfApproved);
 
 /// <summary>Uma linha do tempo em linguagem simples (CA 29): estado de chegada, ação, quem, quando e o motivo.</summary>
 public sealed record SalesOrderTimelineEntry(DateTimeOffset At, SalesOrderStatus? FromStatus, SalesOrderStatus ToStatus, string Action, string Actor, string? Reason);
@@ -110,7 +120,8 @@ public sealed record SalesOrderDetail(
     OrderChargeView? Charge,
     IReadOnlyList<SalesOrderTimelineEntry> Timeline,
     uint Version,
-    bool Replayed = false);
+    bool Replayed = false,
+    SalesOrderPriceFloor? PriceFloor = null);
 
 public sealed record SalesOrderListItem(
     Guid Id, string Number, SalesOrderStatus Status, SalesOrderOrigin Origin, string? SourceAppName, Guid CustomerId, string CustomerName, decimal Total, DateTimeOffset CreatedAt,

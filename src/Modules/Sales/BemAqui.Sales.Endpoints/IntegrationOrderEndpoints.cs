@@ -50,12 +50,13 @@ public sealed record IntegrationOrderDates(DateTimeOffset CreatedAt, DateTimeOff
 
 /// <summary>
 /// Pedido visto pelo aplicativo (CA 15): número, estado, origem, linhas, total, cobrança (id e estado), nota (id e estado) e as datas de cada estado.
-/// Sem custo e sem dado de outro cliente (nem o nome do cliente: só o id).
+/// Sem custo e sem dado de outro cliente (nem o nome do cliente: só o id). PRC-04 CA 10: <c>PriceNeedsApproval</c> = preço abaixo do mínimo aguardando a
+/// aprovação no ERP (o mínimo em si nunca sai).
 /// </summary>
 public sealed record IntegrationOrder(
     Guid Id, string Number, SalesOrderStatus Status, SalesOrderOrigin Origin, string? ExternalId, Guid CustomerId, IReadOnlyList<IntegrationOrderLine> Lines, decimal Subtotal,
     decimal DiscountTotal, decimal Total, bool DiscountNeedsApproval, string? Message, IntegrationOrderCharge? Charge, IntegrationOrderInvoice? Invoice, IntegrationOrderDates Dates,
-    uint Version);
+    uint Version, bool PriceNeedsApproval = false);
 
 /// <summary>
 /// Pedidos pela API de integração (INT-03 CA 12 a 16 e 18), finos sobre o <see cref="SalesOrderService"/> (VND-02a): a origem, o aplicativo
@@ -210,12 +211,13 @@ internal static class IntegrationOrderEndpoints
         return new IntegrationOrder(d.Id, d.Number, d.Status, d.Origin, d.ExternalId, d.CustomerId,
             d.Lines.Select(l => new IntegrationOrderLine(l.ProductId, l.Description, l.UnitCode, l.Quantity, l.UnitPrice, l.Discount, l.Total)).ToList(), d.Subtotal, d.DiscountTotal,
             d.Total, d.Problems.Contains(SalesOrderProblem.DiscountNeedsApproval), fromApp && d.Status == SalesOrderStatus.Draft
-                ? d.Origin == SalesOrderOrigin.Conecta ? DraftMessage : "Pedido do aplicativo: confirme com o cliente."
+                ? SalesOrderService.AppSeesPriceFloor(d.Problems) ? SalesOrderService.PriceFloorAppMessage
+                : d.Origin == SalesOrderOrigin.Conecta ? DraftMessage : "Pedido do aplicativo: confirme com o cliente."
                 : null,
             d.Charge is { } c ? new IntegrationOrderCharge(c.ReceivableId, c.Status.ToString(), c.Slip?.Status.ToString()) : null,
             invoice is null ? null : Invoice(invoice, d.Id),
             new IntegrationOrderDates(d.CreatedAt, Last(SalesOrderStatus.Open), Last(SalesOrderStatus.AwaitingPayment), Last(SalesOrderStatus.Paid), Last(SalesOrderStatus.Cancelled)),
-            d.Version);
+            d.Version, SalesOrderService.AppSeesPriceFloor(d.Problems));
     }
 
     private static IntegrationOrderInvoice Invoice(OutgoingInvoiceSummary i, Guid orderId) =>

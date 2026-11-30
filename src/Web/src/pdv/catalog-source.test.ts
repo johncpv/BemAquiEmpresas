@@ -30,6 +30,9 @@ describe('catalog-source', () => {
     expect(snap.data.items.map((i) => i.id)).toEqual(['a', 'b'])
     expect(snap.data.barcodes.map((b) => b.code)).toEqual(['789', '790'])
     expect(snap.data.prices).toEqual([{ id: 'a', itemId: 'a', priceCents: 1990, tableVersion: 3 }])
+    // PRC-04: com mínimo, o preço leva o minimumCents; sem mínimo, o campo fica fora.
+    const withFloor = toSnapshot({ ...body, items: [{ ...item('a', []), minimumCents: 1500 }] })
+    expect(withFloor.data.prices).toEqual([{ id: 'a', itemId: 'a', priceCents: 1990, tableVersion: 3, minimumCents: 1500 }])
     expect(snap.data.operators).toEqual([{ id: 'u', displayName: 'Ana S.' }])
     // PDV-03 CA 4: bandeiras e parcelas descem; taxa nunca.
     expect(snap.data.paymentMethods).toEqual([

@@ -180,7 +180,41 @@ public sealed class Quote : Entity, IAuditable, IConcurrencyVersioned, ISoftDele
 
     public DateTimeOffset CreatedAt { get; init; }
 
+    /// <summary>Revisão de segurança da PRC-04 (B1): última mudança nas linhas; gravar aqui sobe a versão (<c>xmin</c>) do orçamento, e a aprovação do preço com a versão velha é recusada.</summary>
+    public DateTimeOffset? UpdatedAt { get; set; }
+
     public Guid? CreatedBy { get; init; }
+
+    /// <summary>PRC-04: alguma linha ficou abaixo do mínimo na última gravação.</summary>
+    public bool BelowMinimum { get; set; }
+
+    /// <summary>PRC-04 CA 8: quem por último gravou linhas abaixo do mínimo ou pediu a aprovação; não aprova (SoleOwnerRule).</summary>
+    public Guid? PriceFloorRequestedBy { get; set; }
+
+    /// <summary>PRC-04 CA 7: quando a aprovação foi pedida; nulo = não pedida.</summary>
+    public DateTimeOffset? PriceFloorRequestedAt { get; set; }
+
+    /// <summary>PRC-04: quem aprovou o preço abaixo do mínimo; mudar as linhas apaga (CA 9).</summary>
+    public Guid? PriceFloorApprovedBy { get; set; }
+
+    public DateTimeOffset? PriceFloorApprovedAt { get; set; }
+
+    /// <summary>Aprovado por quem pediu, sem outro aprovador elegível ("Autoaprovado").</summary>
+    public bool PriceFloorSelfApproved { get; set; }
+
+    /// <summary>
+    /// Revisão de segurança da PRC-04 (A1): todos os que gravaram linhas abaixo do mínimo ou pediram a aprovação no ciclo atual (desde a última aprovação).
+    /// Nenhum deles aprova (salvo a <c>SoleOwnerRule</c>); um ciclo novo começa quando as linhas mudam depois de uma aprovação.
+    /// </summary>
+    public List<Guid> PriceFloorInvolved { get; set; } = [];
+
+    public void ClearPriceFloorApproval()
+    {
+        PriceFloorApprovedBy = null;
+        PriceFloorApprovedAt = null;
+        PriceFloorSelfApproved = false;
+        PriceFloorRequestedAt = null;
+    }
 
     public uint Version { get; set; }
 
@@ -229,6 +263,9 @@ public sealed class QuoteItem : Entity, IAuditable
 
     /// <summary>Versão da tabela quando o preço foi copiado (CAT-03a; a PRC-04 grava o mínimo junto).</summary>
     public long? PriceListVersion { get; set; }
+
+    /// <summary>PRC-04: preço mínimo do item no momento (relido no envio e na aprovação); nulo = sem mínimo ou linha sem item.</summary>
+    public decimal? MinimumPrice { get; set; }
 
     /// <summary>Nome da tabela no momento (snapshot para o chip "Da tabela X"); nulo na padrão (o chip continua "Da tabela").</summary>
     public string? PriceListName { get; set; }

@@ -57,6 +57,7 @@ internal sealed class QuoteItemConfiguration : IEntityTypeConfiguration<QuoteIte
         b.Property(e => e.UnitCost).HasPrecision(18, 6);
         b.Property(e => e.Pct).HasPrecision(7, 4);
         b.Property(e => e.UnitPrice).HasPrecision(18, 2);
+        b.Property(e => e.MinimumPrice).HasPrecision(18, 2);
         b.Property(e => e.PriceSource).HasConversion<string>().HasMaxLength(12);
         b.Property(e => e.PriceListName).HasMaxLength(80); // CAT-03a: snapshot do nome da tabela
         b.Property(e => e.CostOrigin).HasConversion<string>().HasMaxLength(12);

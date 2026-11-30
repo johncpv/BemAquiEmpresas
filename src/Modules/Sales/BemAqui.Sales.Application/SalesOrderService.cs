@@ -43,7 +43,9 @@ public sealed partial class SalesOrderService(
     IPermissionChecker permissions,
     INotificationService notifications,
     IUserDirectory users,
-    TimeProvider clock)
+    TimeProvider clock,
+    BemAqui.Pricing.Contracts.IMinimumPrices minimums,
+    ICurrentUser currentUser)
 {
     public const string NumberIndex = "ux_orders_number";
     public const string ExternalIndex = "ux_orders_origin_app_external";
@@ -111,6 +113,9 @@ public sealed partial class SalesOrderService(
         order.ApplyTotals(built.Value, input.OrderDiscount);
         // CA 5: acima do limite do aplicativo, só rascunho com "Desconto para aprovar".
         order.DiscountNeedsApproval = actor.IsApp && AboveLimit(order, built.Value, settings.AppDiscountLimitPct);
+        // PRC-04 CA 2, 8 e 10: o mínimo do momento na linha; abaixo, o rascunho fica "para aprovar".
+        await ApplyMinimumsAsync(built.Value, cancellationToken);
+        MarkPriceFloor(order, built.Value, actor, now);
         db.SalesOrders.Add(order);
         db.SalesOrderLines.AddRange(built.Value);
         Record(order, null, "create", actor, null, now);
@@ -180,6 +185,8 @@ public sealed partial class SalesOrderService(
         return await InTransactionAsync(async () =>
         {
             var now = clock.GetUtcNow();
+            // Revisão de segurança A1/B2: só mudança de preço, quantidade ou desconto mexe na aprovação do mínimo (observação, cliente ou local, não).
+            var sameTerms = SameTerms(current, built.Value) && order.OrderDiscount == SaleRules.Money(input.OrderDiscount);
             db.SalesOrderLines.RemoveRange(current);
             db.SalesOrderLines.AddRange(built.Value);
             order.CustomerId = input.CustomerId;
@@ -190,6 +197,27 @@ public sealed partial class SalesOrderService(
             if (actor.IsApp)
             {
                 order.DiscountNeedsApproval = AboveLimit(order, built.Value, settings.AppDiscountLimitPct);
+            }
+
+            // PRC-04 CA 9: editar apaga a aprovação; no aberto (já confirmado), linha abaixo do mínimo só com a aprovação de quem edita.
+            await ApplyMinimumsAsync(built.Value, cancellationToken);
+            if (sameTerms)
+            {
+                // As linhas são recriadas: o líquido aprovado acompanha a linha igual.
+                for (var i = 0; i < current.Count; i++)
+                {
+                    built.Value[i].ApprovedNetPrice = current[i].ApprovedNetPrice;
+                }
+
+                order.BelowMinimum = BelowLines(built.Value, order.OrderDiscount).Count > 0;
+            }
+            else
+            {
+                MarkPriceFloor(order, built.Value, actor, now);
+                if (order.Status == SalesOrderStatus.Open && order.BelowMinimum && await ApproveAsActorAsync(order, built.Value, actor, cancellationToken) is { } floorError)
+                {
+                    return floorError;
+                }
             }
 
             if (order.Status == SalesOrderStatus.Open)
@@ -236,6 +264,12 @@ public sealed partial class SalesOrderService(
                 return Error.Forbidden(ApprovalCode, "Desconto acima do limite do aplicativo: confirme o pedido no ERP com quem aprova em Vendas.");
             }
 
+            // PRC-04 CA 10: abaixo do mínimo, o aplicativo nunca confirma (o portão abaixo relê o mínimo do momento).
+            if (order.BelowMinimum)
+            {
+                return Error.Forbidden(PriceFloorApprovalCode, PriceFloorAppMessage);
+            }
+
             // CA 13: confirmar pelo aplicativo só com cliente cobrável.
             if (!(await charges.ReadinessAsync(order.CustomerId, cancellationToken)).CustomerBillable)
             {
@@ -271,6 +305,14 @@ public sealed partial class SalesOrderService(
         if (changed.Count > 0)
         {
             order.ApplyTotals(lines, order.OrderDiscount);
+        }
+
+        // PRC-04 CA 6, 9 e 10: abaixo do mínimo, só com a aprovação (de quem confirma, se puder).
+        // Revisão M1: reprecificado, a aprovação não cobre mais (o líquido aprovado também é conferido linha a linha).
+        if (await PriceFloorGateAsync(order, lines, actor, repriced: changed.Count > 0, cancellationToken) is { } floorError)
+        {
+            _floorNotices.Clear();
+            return floorError;
         }
 
         return await InTransactionAsync(async () =>
@@ -313,25 +355,29 @@ public sealed partial class SalesOrderService(
         var location = (await locations.FindAsync([order.StockLocationId], cancellationToken)) is [var first, ..] ? first : null;
         var transitions = await db.SalesOrderTransitions.AsNoTracking().Where(t => t.OrderId == id).OrderBy(t => t.At).ThenBy(t => t.Id).ToListAsync(cancellationToken);
         var names = new Dictionary<Guid, string>();
-        foreach (var actorId in transitions.Select(t => t.ActorId).OfType<Guid>().Distinct())
+        foreach (var actorId in transitions.Select(t => t.ActorId).Append(order.PriceFloorRequestedBy).Append(order.PriceFloorApprovedBy).OfType<Guid>().Distinct())
         {
             names[actorId] = await users.DisplayNameAsync(actorId, cancellationToken) ?? "Usuário";
         }
 
         // Reservado por linha: o do item, distribuído pela ordem das linhas.
         var left = new Dictionary<Guid, decimal>(held);
-        var lineViews = lines.Select(l =>
+        var below = BelowLines(lines, order.OrderDiscount).ToHashSet();
+        var showMinimum = await CanSeeMinimumAsync(cancellationToken);
+        var lineViews = lines.Select((l, index) =>
         {
             var reserved = Math.Min(l.Quantity, left.GetValueOrDefault(l.ItemId));
             left[l.ItemId] = left.GetValueOrDefault(l.ItemId) - reserved;
-            return new SalesOrderLineView(l.Id, l.LineNumber, l.ProductId, l.ItemId, l.Description, l.UnitCode, l.Quantity, l.UnitPrice, l.Discount, l.Total, reserved, l.PriceListVersion, l.PriceListName);
+            return new SalesOrderLineView(l.Id, l.LineNumber, l.ProductId, l.ItemId, l.Description, l.UnitCode, l.Quantity, l.UnitPrice, l.Discount, l.Total, reserved, l.PriceListVersion, l.PriceListName,
+                showMinimum ? l.MinimumPrice : null, below.Contains(index));
         }).ToList();
         var problems = Problems(order, lineViews, charge);
         return new SalesOrderDetail(order.Id, order.Number, order.Status, order.Origin, order.SourceAppName, order.ExternalId,
             order.FromApp ? SalesOrderRules.AppLabel(order.Origin, order.SourceAppName) : null, order.CustomerId, PartyName(party), order.StockLocationId, location?.Name, order.SaleId,
             order.ReceivableId, order.Subtotal, order.OrderDiscount, order.DiscountTotal, order.Total, order.HoldUntil, order.Note, order.CancelReason, order.CreatedAt, order.UpdatedAt,
             NextStep(order.Status), problems, lineViews, charge,
-            transitions.Select(t => new SalesOrderTimelineEntry(t.At, t.FromStatus, t.ToStatus, t.Action, ActorName(t, names), t.Reason)).ToList(), order.Version);
+            transitions.Select(t => new SalesOrderTimelineEntry(t.At, t.FromStatus, t.ToStatus, t.Action, ActorName(t, names), t.Reason)).ToList(), order.Version,
+            PriceFloor: PriceFloorView(order, lineViews, names, Involved(transitions.Select(t => (t.Action, t.ActorId, t.At)), order.PriceFloorRequestedBy)));
     }
 
     /// <summary>Lista agrupada pelo próximo passo (com a contagem de cada grupo no filtro), mais recente primeiro; até 200 pedidos.</summary>
@@ -406,7 +452,8 @@ public sealed partial class SalesOrderService(
     {
         var counts = await db.SalesOrders.AsNoTracking().Where(o => o.Status != SalesOrderStatus.Cancelled || o.PaidAfterCancel)
             .GroupBy(o => o.Status).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, cancellationToken);
-        var problems = await db.SalesOrders.AsNoTracking().CountAsync(o => o.PaidAfterCancel || (o.DiscountNeedsApproval && o.Status == SalesOrderStatus.Draft), cancellationToken);
+        var problems = await db.SalesOrders.AsNoTracking().CountAsync(o => o.PaidAfterCancel || (o.DiscountNeedsApproval && o.Status == SalesOrderStatus.Draft)
+            || (o.BelowMinimum && o.Status == SalesOrderStatus.Draft && o.PriceFloorApprovedBy == null), cancellationToken);
         return new SalesOrderSummaryView(counts.GetValueOrDefault(SalesOrderStatus.Draft), counts.GetValueOrDefault(SalesOrderStatus.Open),
             counts.GetValueOrDefault(SalesOrderStatus.AwaitingPayment), problems);
     }
@@ -498,10 +545,12 @@ public sealed partial class SalesOrderService(
             }
             catch (DbUpdateConcurrencyException)
             {
+                _floorNotices.Clear();
                 return Stale();
             }
         }
 
+        await FlushFloorNoticesAsync(result.IsSuccess, ct);
         if (result.IsFailure)
         {
             return result.Error!;
@@ -694,6 +743,11 @@ public sealed partial class SalesOrderService(
         if (order.PaidAfterCancel)
         {
             problems.Add(SalesOrderProblem.PaidAfterCancel);
+        }
+
+        if (order.BelowMinimum && order.Status == SalesOrderStatus.Draft && order.PriceFloorApprovedBy is null)
+        {
+            problems.Add(SalesOrderProblem.BelowMinimum);
         }
 
         return problems;
