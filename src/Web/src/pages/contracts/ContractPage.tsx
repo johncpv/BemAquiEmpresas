@@ -21,6 +21,7 @@ import { OverdueAdjustmentsBanner } from './SubscriptionAdjustments'
 import { useCanMigrateSubscription } from './use-can-migrate'
 import { CONTRACT_DICAS, CONTRACT_STATUS, receivablesState } from './contracts'
 import { ContractTermsTab } from './ContractTermsTab'
+import { ContractResultTab } from './ContractResultTab'
 
 /** Contrato (COM-04a CA 11, 16): resumo, itens e marcos do snapshot, contrato assinado e histórico. Só leitura. */
 export function ContractPage() {
@@ -28,6 +29,8 @@ export function ContractPage() {
   const client = useQueryClient()
   const canApprove = useCan('projects.approve')
   const canMigrate = useCanMigrateSubscription()
+  // EXE-07 CA 8: faturado e recebido são dado financeiro; sem finance.view, a aba Resultado não aparece (a API responde 403).
+  const canFinance = useCan('finance.view')
   const query = useGetContract(id, {
     query: { refetchInterval: (q) => (q.state.data && q.state.data.receivables === 0 && Date.now() - Date.parse(q.state.data.createdAt) < 120_000 ? 5_000 : false) },
   })
@@ -75,6 +78,7 @@ export function ContractPage() {
           </dl>
         ) },
         { id: 'itens', label: 'Itens e marcos', content: <ContractItems contract={c} /> },
+        ...(canFinance ? [{ id: 'resultado', label: 'Resultado', content: <ContractResultTab contractId={id} partyId={c.partyId} /> }] : []),
         // REC-01a CA 10: a aba só existe no contrato com assinatura (o contrato de fabricação não muda). REC-01c: também no contrato ativo, para quem pode
         // "Transformar em assinatura" (perfil Serviços ou Assinaturas já em uso); na fábrica sem assinatura, nada muda.
         ...(c.subscriptions || (canMigrate && c.status === 'Active')

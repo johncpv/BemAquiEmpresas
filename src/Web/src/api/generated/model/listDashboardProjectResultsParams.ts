@@ -13,4 +13,5 @@ to?: string;
 sort?: string;
 page?: number;
 pageSize?: number;
+kind?: string;
 };
