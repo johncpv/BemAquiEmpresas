@@ -227,16 +227,36 @@ public sealed class RecurringRevenueService(
         };
     }
 
-    /// <summary>Próxima competência com receita depois do mês de hoje (até 3 anos à frente); nula sem próxima.</summary>
+    /// <summary>
+    /// Próxima competência com receita depois do mês de hoje (até 3 anos à frente); nula sem próxima. Mesma regra do <see cref="RecurringRevenue.HasRevenueIn"/>,
+    /// sem testar mês a mês: começa no maior entre o mês seguinte e o início da receita, para no fim da receita e só pula as competências suspensas.
+    /// </summary>
     public static DateOnly? NextCompetence(RevenueSubscription s, DateOnly today)
     {
         ArgumentNullException.ThrowIfNull(s);
-        var month = RecurringRevenue.MonthOf(today);
-        for (var i = 1; i <= 36; i++)
+        if (s.RevenueStart is not { } start)
         {
-            if (RecurringRevenue.HasRevenueIn(s, month.AddMonths(i)))
+            return null;
+        }
+
+        var month = RecurringRevenue.MonthOf(today);
+        var limit = month.AddMonths(36);
+        var next = month.AddMonths(1);
+        if (start > next)
+        {
+            next = start;
+        }
+
+        for (; next <= limit; next = next.AddMonths(1))
+        {
+            if (s.LastCompetence is { } last && next > last)
             {
-                return month.AddMonths(i);
+                return null;
+            }
+
+            if (!s.IsPausedIn(next))
+            {
+                return next;
             }
         }
 

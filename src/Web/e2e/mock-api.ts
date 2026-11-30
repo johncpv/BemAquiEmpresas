@@ -36,6 +36,14 @@ export async function mockApi(page: Page, overrides: Record<string, Handler> = {
     'GET /api/v1/settings/billing/collection-rule': (r) => json(r, { id: null, isActive: false, sendTime: '09:00', steps: [], replyTo: null, companyEmail: null, placeholders: [], maxSteps: 5, nextRunCount: 0, nextRunDate: '2026-01-01', canEdit: true, version: 0 }),
     'GET /api/v1/assets/parameters': (r) => json(r, { labelWidthMm: 50, labelHeightMm: 25, labelSizeId: null, maintenance: [], accounts: [], costCenters: [], pendingCount: 0 }),
     'GET /api/v1/purchasing/items/*/last-purchase': (r) => json(r, { status: 404, code: 'last_purchase_not_found', title: 'Este item ainda não foi comprado.' }, 404),
+    // Termos do documento (COM-10a/10b): seção sem modelo e só leitura, para as telas que ganharam a seção depois do spec.
+    'GET /api/v1/quotes/*/terms': (r) => json(r, documentTerms()),
+    'GET /api/v1/contracts/*/amendments/*/terms': (r) => json(r, documentTerms()),
+    'GET /api/v1/sales/orders/*/terms': (r) => json(r, documentTerms()),
+    'GET /api/v1/purchasing/purchase-orders/*/terms': (r) => json(r, documentTerms()),
+    'GET /api/v1/purchasing/rfqs/*/terms': (r) => json(r, documentTerms()),
+    'GET /api/v1/production/installations/*/terms': (r) => json(r, documentTerms()),
+    'GET /api/v1/assets/maintenance-orders/*/terms': (r) => json(r, documentTerms()),
   }
   const handlers = { ...defaults, ...overrides }
 
@@ -51,6 +59,12 @@ export async function mockApi(page: Page, overrides: Record<string, Handler> = {
     return json(route, {})
   })
 }
+
+/** Termos de um documento sem modelo, só leitura (formato de DocumentTermsView). */
+export const documentTerms = () => ({
+  documentType: 'Document', section: 'Termos e condições', templateId: null, templateName: null, templateRevision: null, text: null, blocks: [], missingFields: [],
+  frozen: false, editable: false, options: [], fields: [], version: 0,
+})
 
 /** Configuração de IA sem provedor (FND-15), com a lista de provedores e modelos sugeridos. */
 export const aiSettings = (configured = false) => ({

@@ -8,6 +8,8 @@ const ASSET = {
   responsibleTerminated: false, workCenterId: 'c1', workCenterName: 'Usinagem', notes: null, photoId: null, createdAt: '2026-10-31T12:00:00Z', version: 1,
 }
 const PHOTO = { id: 'f1', fileName: 'camera.jpg', contentType: 'image/jpeg', size: 120, scanStatus: 1, createdAt: '2026-10-31T12:05:00Z', uploadedByName: 'Ana Souza', origin: 'User' }
+// PNG 1×1 válido: o ajuste da UX-01 decodifica a imagem no navegador antes da prévia.
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64')
 const PIXEL = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=', 'base64')
 
 /** Backend em memória da PAT-01a (as regras reais estão nos testes de integração .NET). */
@@ -61,9 +63,14 @@ test.describe('Patrimônio (PAT-01a)', () => {
     await expect(steps.getByRole('button', { name: 'Criar plano de manutenção' })).toBeVisible()
     await steps.getByRole('button', { name: 'Anexar foto' }).click()
     await expect(page.getByRole('tab', { name: 'Documentos' })).toHaveAttribute('aria-selected', 'true')
-    await page.locator('#foto-bem').setInputFiles({ name: 'camera.jpg', mimeType: 'image/jpeg', buffer: PIXEL })
-    await expect(page.getByText('Foto enviada')).toBeVisible()
-    await expect(page.getByRole('list', { name: 'Foto' }).getByText('camera.jpg')).toBeVisible()
+    // UX-01: o navegador ajusta a foto e mostra a prévia; nada sobe sem "Salvar foto".
+    await page.getByLabel('Enviar foto').setInputFiles({ name: 'camera.png', mimeType: 'image/png', buffer: PNG })
+    const preview = page.getByRole('dialog', { name: 'Prévia da foto' })
+    await expect(preview.getByTestId('image-fit-summary')).toBeVisible()
+    await preview.getByRole('button', { name: 'Salvar foto' }).click()
+    await expect(page.getByText('Foto salva')).toBeVisible()
+    await expect(preview).toBeHidden()
+    await expect(page.getByRole('tabpanel', { name: 'Documentos' }).getByRole('img', { name: 'Foto de Torno CNC' })).toBeVisible()
     await page.getByRole('tab', { name: 'Dados' }).click()
     await expect(page.getByRole('img', { name: 'Foto de Torno CNC' })).toBeVisible()
   })

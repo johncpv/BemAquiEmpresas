@@ -137,8 +137,9 @@ public sealed class SubscriptionChargesService(
             return [];
         }
 
-        var ids = subscriptionIds.ToList();
-        var rows = await db.SubscriptionInvoices.AsNoTracking().Where(i => ids.Contains(i.SubscriptionId) && MonthlyKinds.Contains(i.Kind) && i.ReceivableId != null)
+        // Um parâmetro só (array): com milhares de assinaturas (painel da REC-01f), a lista expandida em parâmetros pesa no SQL e no plano.
+        var ids = subscriptionIds.Distinct().ToArray();
+        var rows = await db.SubscriptionInvoices.AsNoTracking().Where(i => EF.Parameter(ids).Contains(i.SubscriptionId) && MonthlyKinds.Contains(i.Kind) && i.ReceivableId != null)
             .Join(db.Receivables.AsNoTracking().Where(r => (r.Status == ReceivableStatus.Open || r.Status == ReceivableStatus.PartiallyPaid) && r.DueDate != null && r.DueDate < dueBefore),
                 i => i.ReceivableId, r => r.Id, (i, r) => new { i.SubscriptionId, Due = r.DueDate!.Value, Balance = r.Amount - r.PaidAmount })
             .ToListAsync(cancellationToken);
