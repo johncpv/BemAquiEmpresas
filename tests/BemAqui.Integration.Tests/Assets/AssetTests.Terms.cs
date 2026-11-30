@@ -3,7 +3,6 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using BemAqui.Assets.Application;
-using BemAqui.Identity.Domain;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,7 +21,7 @@ public partial class AssetTests
     [GeneratedRegex(@"\s+")]
     private static partial Regex TermsSpaces();
 
-    private async Task<string> MaintenancePdfAsync(HttpClient client, Guid id)
+    private static async Task<string> MaintenancePdfAsync(HttpClient client, Guid id)
     {
         var response = await client.GetAsync($"{Orders}/{id}/pdf");
         response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
@@ -40,7 +39,7 @@ public partial class AssetTests
     public async Task OS_de_manutencao_sem_modelo_sai_como_antes_e_com_o_padrao_congela_no_inicio()
     {
         var supervisor = await SupervisorAsync();
-        var owner = await ActorAsync(Group.OwnerSeedKey);
+        var owner = await ActorAsync(BemAqui.Identity.Domain.Group.OwnerSeedKey);
         try
         {
             var asset = (await CreateAsync(supervisor, Input(Unique("Prensa")))).GetProperty("id").GetGuid();
