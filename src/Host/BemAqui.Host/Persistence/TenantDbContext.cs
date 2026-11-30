@@ -531,6 +531,8 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
 
     public DbSet<BemAqui.Catalog.Domain.ProductBarcode> ProductBarcodes => Set<BemAqui.Catalog.Domain.ProductBarcode>();
 
+    public DbSet<BemAqui.Catalog.Domain.KitComponent> KitComponents => Set<BemAqui.Catalog.Domain.KitComponent>();
+
     public DbSet<BemAqui.Catalog.Domain.PriceList> PriceLists => Set<BemAqui.Catalog.Domain.PriceList>();
 
     public DbSet<BemAqui.Catalog.Domain.PriceListItem> PriceListItems => Set<BemAqui.Catalog.Domain.PriceListItem>();

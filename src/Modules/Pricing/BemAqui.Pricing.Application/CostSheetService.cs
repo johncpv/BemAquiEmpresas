@@ -1,5 +1,6 @@
 using BemAqui.BuildingBlocks.Identity;
 using BemAqui.BuildingBlocks.Persistence;
+using BemAqui.Catalog.Contracts;
 using BemAqui.Engineering.Contracts;
 using BemAqui.HR.Contracts;
 using BemAqui.Inventory.Contracts;
@@ -37,7 +38,9 @@ public sealed class CostSheetService(
         {
             // ENG-03: sem ficha salva, a estrutura padrão liberada é só oferecida ("Usar a estrutura padrão (rev. N)"), desmarcada: o orçamento
             // (IItemPricing) só usa a estrutura pela ficha salva com a opção, e a prévia não mostra um custo que o orçamento não levaria.
-            return await ViewAsync(item, policy, null, CostSheetRules.Proposal(item.Id, KindOf(item.Type)), new CostSheetInput([]), new Dictionary<int, DateTimeOffset>(),
+            // CAT-09: o kit nasce só com os componentes (lidos do Catálogo); nada do próprio item.
+            var proposal = await evaluator.KitOfAsync(item.Id, cancellationToken) is null ? CostSheetRules.Proposal(item.Id, KindOf(item.Type)) : [];
+            return await ViewAsync(item, policy, null, proposal, new CostSheetInput([]), new Dictionary<int, DateTimeOffset>(),
                 await StandardAsync(item, cancellationToken), cancellationToken);
         }
 
@@ -47,6 +50,15 @@ public sealed class CostSheetService(
             [], sheet.CostBasis, sheet.Pct, sheet.TaxPct, sheet.CommissionPct, sheet.ExpensesPct, sheet.MinMarginPct, sheet.MinPrice, UseStandardBom: sheet.UseStandardBom);
         return await ViewAsync(item, policy, sheet, stored.Select(CostSheetEvaluator.ToData).ToList(), input, fixedAt, await StandardAsync(item, cancellationToken), cancellationToken);
     }
+
+    /// <summary>
+    /// CAT-09 (revisão): tira da entrada o material que repete um componente do kit sem custo digitado (o eco da linha "Do kit", que vem do Catálogo):
+    /// ele entra pela composição, nunca pela ficha gravada. Material do componente com custo digitado é linha da ficha e fica.
+    /// </summary>
+    private static IReadOnlyList<CostSheetLineInput> WithoutKitEcho(IReadOnlyList<CostSheetLineInput> lines, KitComposition? kit) =>
+        kit is null
+            ? lines
+            : lines.Where(l => !(l.CostType == CostType.Material && l.UnitCost is null && l.ItemId is { } id && kit.Components.Any(c => c.ItemId == id))).ToList();
 
     /// <summary>Prévia (CA 9): o mesmo cálculo do salvar, sem gravar; linha incompleta fica "Sem custo" em vez de dar erro.</summary>
     public async Task<Result<CostSheetView>> PreviewAsync(Guid itemId, CostSheetInput input, CancellationToken cancellationToken = default)
@@ -65,7 +77,7 @@ public sealed class CostSheetService(
         }
 
         var sheet = await db.CostSheets.AsNoTracking().FirstOrDefaultAsync(s => s.ItemId == itemId, cancellationToken);
-        var lines = input.Lines.Select(Data).ToList();
+        var lines = WithoutKitEcho(input.Lines, await evaluator.KitOfAsync(item.Id, cancellationToken)).Select(Data).ToList();
         var view = await ViewAsync(item, policy, sheet, lines, input, new Dictionary<int, DateTimeOffset>(), await StandardAsync(item, cancellationToken), cancellationToken);
         if (Overrides(input, Inherited(item.Id).Snapshot, policy) is { } invalid)
         {
@@ -91,11 +103,14 @@ public sealed class CostSheetService(
             return PricingPolicyService.Field("lines", $"A ficha aceita até {CostSheetRules.MaxLines} linhas.");
         }
 
-        var referenced = (await items.FindAsync(input.Lines.Where(l => l.ItemId is not null).Select(l => l.ItemId!.Value).Distinct().ToList(), cancellationToken))
+        // CAT-09 (revisão): a linha "Do kit" nunca é gravada, nem se a tela a reenviar como material comum.
+        var kit = await evaluator.KitOfAsync(item.Id, cancellationToken);
+        var typed = WithoutKitEcho(input.Lines, kit);
+        var referenced = (await items.FindAsync(typed.Where(l => l.ItemId is not null).Select(l => l.ItemId!.Value).Distinct().ToList(), cancellationToken))
             .ToDictionary(i => i.Id);
-        for (var i = 0; i < input.Lines.Count; i++)
+        for (var i = 0; i < typed.Count; i++)
         {
-            var built = await LineAsync(i, item.Id, input.Lines[i], referenced, cancellationToken);
+            var built = await LineAsync(i, item.Id, typed[i], referenced, cancellationToken);
             if (built.IsFailure)
             {
                 return built.Error!;
@@ -112,6 +127,17 @@ public sealed class CostSheetService(
         }
 
         var all = input.UseStandardBom ? lines.Concat(CostSheetEvaluator.StandardLines(standard!)).ToList() : lines;
+        // CAT-09: no kit, os componentes entram depois de tudo, só leitura; o próprio item não tem custo (kit não tem estoque).
+        if (kit is not null)
+        {
+            if (lines.FindIndex(l => l.CostType == CostType.Material && l.ItemId == item.Id) is >= 0 and var own)
+            {
+                return PricingPolicyService.Field($"lines[{own}].itemId", "Kit não tem custo próprio: o material vem dos componentes do kit.");
+            }
+
+            all = all.Concat(CostSheetEvaluator.KitLines(kit)).ToList();
+        }
+
         await evaluator.LoadAsync(item.Id, all, policy.ToSnapshot(), input.CostBasis, cancellationToken);
         var inherited = Inherited(item.Id);
         if (Overrides(input, inherited.Snapshot, policy) is { } invalid)
@@ -238,6 +264,8 @@ public sealed class CostSheetService(
     {
         // ENG-03 CA 7: com "Usar a estrutura padrão", os componentes da liberada vigente entram depois das linhas digitadas, só leitura.
         IReadOnlyList<CostLineData> lines = own.UseStandardBom && standard is not null ? typed.Concat(CostSheetEvaluator.StandardLines(standard)).ToList() : typed;
+        // CAT-09: os componentes do kit entram por último, só leitura ("Do kit").
+        lines = lines.Concat(CostSheetEvaluator.KitLines(await evaluator.KitOfAsync(item.Id, ct))).ToList();
         await evaluator.LoadAsync(item.Id, lines, policy.ToSnapshot(), own.CostBasis, ct);
         var inherited = Inherited(item.Id);
         var evals = evaluator.EvaluateRoot(lines);
@@ -261,7 +289,7 @@ public sealed class CostSheetService(
                 l.CostType, l.Description, l.ItemId, found?.Code, found?.Name, found?.UnitCode, l.ItemId == item.Id, l.WorkCenterId,
                 l.WorkCenterId is { } wc ? centerNames.GetValueOrDefault(wc) : null, l.PositionId, l.PositionId is { } p ? positionNames.GetValueOrDefault(p) : null,
                 l.PartyId, l.PartyId is { } party ? partyNames.GetValueOrDefault(party) : null, l.Quantity, fixedCost, fixedCost is not null && fixedAt.TryGetValue(i, out var at) ? at : null,
-                evals[i].UnitCost, evals[i].Total, evals[i].Source, evals[i].SourceRevision, l.StandardRevision);
+                evals[i].UnitCost, evals[i].Total, evals[i].Source, evals[i].SourceRevision, l.StandardRevision, l.FromKit);
         }).ToList();
 
         var inheritedView = new CostSheetInherited(inherited.Snapshot.CostBasis, inherited.Snapshot.DefaultPct, inherited.Snapshot.TaxPct, inherited.Snapshot.CommissionPct,

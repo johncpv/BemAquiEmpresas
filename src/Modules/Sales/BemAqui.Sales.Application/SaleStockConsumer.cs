@@ -1,4 +1,5 @@
 using BemAqui.BuildingBlocks.Messaging;
+using BemAqui.Catalog.Contracts;
 using BemAqui.Inventory.Contracts;
 using BemAqui.Sales.Contracts;
 using BemAqui.Sales.Domain;
@@ -17,11 +18,13 @@ namespace BemAqui.Sales.Application;
 /// <item>Venda do caixa (com sessão, PDV-05, opção B da PP-02): a mercadoria já saiu da loja, então a venda nunca é recusada; sai o que há em
 /// saldo e o restante vira falta aberta no Estoque (<see cref="IStockShortfalls"/>), que o estoquista regulariza em Estoque → Divergências.
 /// O motor e o <c>CHECK</c> do saldo não mudam.</item>
+/// <item>Kit (CAT-09): a linha do kit é explodida nos componentes de estoque (quantidade × quantidade por kit), somados às linhas do mesmo item, e a
+/// composição usada fica na linha. Venda sem kit gera exatamente as pernas de antes.</item>
 /// </list>
 /// </summary>
 public sealed class SaleStockConsumer(
     ISalesDb db, IStockMovements movements, IStockBalances balances, IStockShortfalls shortfalls, IItems items, IItemCosts costs, ISalesReservations reservations,
-    TimeProvider clock)
+    IKits kits, TimeProvider clock)
     : IIntegrationEventConsumer<SaleCompleted>, IIntegrationEventConsumer<SaleCancelled>, IIntegrationEventConsumer<StockShortfallApplied>
 {
     /// <summary>Origem dos movimentos de venda no estoque (<c>inventory.stock_movements.source_type</c>).</summary>
@@ -37,10 +40,20 @@ public sealed class SaleStockConsumer(
         }
 
         var lines = await db.SaleLines.Where(l => l.SaleId == sale.Id && l.ItemId != null).OrderBy(l => l.LineNumber).ToListAsync(cancellationToken);
+        // CAT-09 (revisão M4): a linha de kit baixa pela composição gravada na conclusão da venda; nova tentativa usa sempre a gravada. Só linha sem
+        // composição gravada (venda anterior à gravação na conclusão) busca a de agora, e a grava.
+        var bare = lines.Where(l => l.KitComponents is null).Select(l => l.ItemId!.Value).Distinct().ToList();
+        var kitOf = bare.Count == 0 ? new Dictionary<Guid, KitComposition>() : await kits.ForItemsAsync(bare, cancellationToken);
+        foreach (var line in lines.Where(l => l.KitComponents is null && kitOf.ContainsKey(l.ItemId!.Value)))
+        {
+            line.KitComponents = kitOf[line.ItemId!.Value].Components.Where(c => c.Stock).Select(c => new SaleLineKitComponent(c.ItemId, c.Quantity)).ToList();
+        }
+
+        var demand = Demand(lines);
         // Serviço (item do tipo Serviço) não tem estoque: sai da baixa e fica sem custo.
-        var info = (await items.FindAsync(lines.Select(l => l.ItemId!.Value).Distinct().ToList(), cancellationToken)).ToDictionary(i => i.Id);
-        lines = lines.Where(l => info.GetValueOrDefault(l.ItemId!.Value)?.Type != ItemType.Service).ToList();
-        if (lines.Count == 0)
+        var info = (await items.FindAsync(demand.Select(d => d.ItemId).Distinct().ToList(), cancellationToken)).ToDictionary(i => i.Id);
+        demand = demand.Where(d => info.GetValueOrDefault(d.ItemId)?.Type != ItemType.Service).ToList();
+        if (demand.Count == 0)
         {
             sale.StockStatus = SaleStockStatus.NotRequired;
             await db.SaveChangesAsync(cancellationToken);
@@ -48,7 +61,7 @@ public sealed class SaleStockConsumer(
         }
 
         // Uma perna por item (somando as linhas do mesmo item), na ordem do primeiro aparecimento: a perna é a chave de idempotência no motor.
-        var perItem = lines.GroupBy(l => l.ItemId!.Value).Select((g, i) => (ItemId: g.Key, Leg: i + 1, Quantity: SaleRules.Quantity(g.Sum(l => l.Quantity)))).ToList();
+        var perItem = demand.GroupBy(d => d.ItemId).Select((g, i) => (ItemId: g.Key, Leg: i + 1, Quantity: SaleRules.Quantity(g.Sum(d => d.Quantity)))).ToList();
         var now = clock.GetUtcNow();
         var postings = perItem.Select(p => new SaleStockPosting
         {
@@ -180,8 +193,11 @@ public sealed class SaleStockConsumer(
         if (posting.StockMovementId is null)
         {
             posting.UnitCost = integrationEvent.UnitCost;
-            var lines = await db.SaleLines.Where(l => l.SaleId == sale.Id && l.ItemId == integrationEvent.ItemId).ToListAsync(cancellationToken);
-            SetLineCosts(lines, new Dictionary<Guid, decimal> { [integrationEvent.ItemId] = integrationEvent.UnitCost });
+            var lines = await db.SaleLines.Where(l => l.SaleId == sale.Id && (l.ItemId == integrationEvent.ItemId || l.KitComponents != null)).ToListAsync(cancellationToken);
+            // CAT-09: o kit refaz o custo com o custo de todas as baixas dos componentes.
+            var known = await db.SaleStockPostings.Where(p => p.SaleId == sale.Id && p.UnitCost != null && p.Id != posting.Id).ToDictionaryAsync(p => p.ItemId, p => p.UnitCost!.Value, cancellationToken);
+            known[integrationEvent.ItemId] = integrationEvent.UnitCost;
+            SetLineCosts(lines, known);
         }
 
         if (posting.ShortfallQuantity == 0)
@@ -283,11 +299,34 @@ public sealed class SaleStockConsumer(
             SourceNumber: sale.Number, ReservationSourceType: sale.SourceType == SalesOrderRules.SourceType ? SalesOrderRules.SourceType : null,
             ReservationSourceId: sale.SourceType == SalesOrderRules.SourceType ? sale.SourceId : null);
 
-    private static void SetLineCosts(IEnumerable<SaleLine> lines, Dictionary<Guid, decimal> unitCosts)
+    /// <summary>
+    /// O que sai do estoque, linha a linha, na ordem das linhas: a linha comum com o próprio item; a de kit com cada componente gravado (quantidade da
+    /// linha × quantidade por kit).
+    /// </summary>
+    public static List<(Guid ItemId, decimal Quantity)> Demand(IEnumerable<SaleLine> lines)
     {
+        ArgumentNullException.ThrowIfNull(lines);
+        return lines.Where(l => l.ItemId is not null).SelectMany(l => l.KitComponents is { } parts
+                ? KitStock.Explode(l.Quantity, parts.Select(p => new KitComponentInfo(p.ItemId, p.Quantity, true)))
+                : [(l.ItemId!.Value, l.Quantity)])
+            .ToList();
+    }
+
+    /// <summary>Custo unitário da linha: o da baixa do item; no kit, Σ custo da baixa de cada componente × quantidade por kit (só com todos conhecidos).</summary>
+    public static void SetLineCosts(IEnumerable<SaleLine> lines, IReadOnlyDictionary<Guid, decimal> unitCosts)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        ArgumentNullException.ThrowIfNull(unitCosts);
         foreach (var line in lines)
         {
-            if (line.ItemId is { } itemId && unitCosts.TryGetValue(itemId, out var cost))
+            if (line.KitComponents is { } parts)
+            {
+                if (parts.Count > 0 && parts.All(p => unitCosts.ContainsKey(p.ItemId)))
+                {
+                    line.UnitCost = Math.Round(parts.Sum(p => p.Quantity * unitCosts[p.ItemId]), 6, MidpointRounding.AwayFromZero);
+                }
+            }
+            else if (line.ItemId is { } itemId && unitCosts.TryGetValue(itemId, out var cost))
             {
                 line.UnitCost = cost;
             }

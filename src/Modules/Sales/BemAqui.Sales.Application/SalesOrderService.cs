@@ -46,7 +46,8 @@ public sealed partial class SalesOrderService(
     TimeProvider clock,
     BemAqui.Pricing.Contracts.IMinimumPrices minimums,
     ICurrentUser currentUser,
-    SalesOrderTermsHandler orderTerms)
+    SalesOrderTermsHandler orderTerms,
+    IKits kits)
 {
     public const string NumberIndex = "ux_orders_number";
     public const string ExternalIndex = "ux_orders_origin_app_external";
@@ -363,14 +364,29 @@ public sealed partial class SalesOrderService(
             names[actorId] = await users.DisplayNameAsync(actorId, cancellationToken) ?? "Usuário";
         }
 
-        // Reservado por linha: o do item, distribuído pela ordem das linhas.
+        // Reservado por linha: o do item, distribuído pela ordem das linhas. CAT-09: a linha de kit leva os kits inteiros que as reservas dos
+        // componentes cobrem (e consome delas).
         var left = new Dictionary<Guid, decimal>(held);
+        var kitOf = await kits.ForItemsAsync(lines.Select(l => l.ItemId).Distinct().ToList(), cancellationToken);
         var below = BelowLines(lines, order.OrderDiscount).ToHashSet();
         var showMinimum = await CanSeeMinimumAsync(cancellationToken);
         var lineViews = lines.Select((l, index) =>
         {
-            var reserved = Math.Min(l.Quantity, left.GetValueOrDefault(l.ItemId));
-            left[l.ItemId] = left.GetValueOrDefault(l.ItemId) - reserved;
+            decimal reserved;
+            if (kitOf.TryGetValue(l.ItemId, out var kit))
+            {
+                reserved = Math.Min(l.Quantity, KitStock.Available(kit.Components, left.GetValueOrDefault).Available);
+                foreach (var (itemId, quantity) in KitStock.Explode(reserved, kit.Components))
+                {
+                    left[itemId] = left.GetValueOrDefault(itemId) - quantity;
+                }
+            }
+            else
+            {
+                reserved = Math.Min(l.Quantity, left.GetValueOrDefault(l.ItemId));
+                left[l.ItemId] = left.GetValueOrDefault(l.ItemId) - reserved;
+            }
+
             return new SalesOrderLineView(l.Id, l.LineNumber, l.ProductId, l.ItemId, l.Description, l.UnitCode, l.Quantity, l.UnitPrice, l.Discount, l.Total, reserved, l.PriceListVersion, l.PriceListName,
                 showMinimum ? l.MinimumPrice : null, below.Contains(index));
         }).ToList();
@@ -483,6 +499,13 @@ public sealed partial class SalesOrderService(
         var location = locationId ?? (await locations.DefaultAsync(cancellationToken))?.Id;
         var available = (await balances.GetAsync(hits.Select(h => h.Product.ItemId).Distinct().ToList(), location, cancellationToken))
             .GroupBy(a => a.ItemId).ToDictionary(g => g.Key, g => g.Sum(a => a.Available));
+        // CAT-09: o kit não tem saldo próprio; o disponível dele vem dos componentes.
+        var kitOf = await kits.ForItemsAsync(hits.Select(h => h.Product.ItemId).Distinct().ToList(), cancellationToken);
+        foreach (var (itemId, kitAvailable) in await kits.AvailableAsync(kitOf.Values.ToList(), location, cancellationToken))
+        {
+            available[itemId] = kitAvailable.Available;
+        }
+
         // CAT-03a CA 9: o preço do cliente escolhido (o mesmo que o pedido vai gravar).
         var resolved = await resolver.ResolveAsync(hits.Select(h => h.Product.ProductId).Distinct().ToList(), PriceContextOf(null, customerId), cancellationToken);
         return hits.Select(h => new SalesOrderProductOption(h.Product.ProductId, h.Product.Description, h.Product.UnitCode, resolved.TryGetValue(h.Product.ProductId, out var r) ? r.Price : h.Product.Price,
@@ -565,8 +588,11 @@ public sealed partial class SalesOrderService(
     /// <summary>Reserva as linhas no local do pedido (CA 9): faltando saldo, 409 <c>insufficient_stock</c> por linha e nada é reservado.</summary>
     private async Task<Error?> ReserveAsync(SalesOrder order, IReadOnlyList<SalesOrderLine> lines, CancellationToken ct)
     {
+        // CAT-09: a linha de kit reserva os componentes de estoque (quantidade × quantidade por kit), somados às linhas do mesmo item.
+        var kitOf = await kits.ForItemsAsync(lines.Select(l => l.ItemId).Distinct().ToList(), ct);
+        var demand = lines.SelectMany(l => kitOf.TryGetValue(l.ItemId, out var kit) ? KitStock.Explode(l.Quantity, kit.Components) : [(l.ItemId, l.Quantity)]).ToList();
         var request = new SourceReservationRequest(SalesOrderRules.SourceType, order.Id, order.StockLocationId,
-            lines.GroupBy(l => l.ItemId).Select(g => new SourceReservationLine(g.Key, g.Sum(l => l.Quantity))).ToList(), order.HoldUntil, "Pedido " + order.Number);
+            demand.GroupBy(d => d.Item1).Select(g => new SourceReservationLine(g.Key, g.Sum(d => d.Item2))).ToList(), order.HoldUntil, "Pedido " + order.Number);
         var outcome = await reservations.ReserveAsync(request, ct);
         if (outcome.Reserved)
         {
@@ -575,8 +601,13 @@ public sealed partial class SalesOrderService(
 
         var messages = outcome.Shortages.Select(s =>
         {
-            var line = lines.First(l => l.ItemId == s.ItemId);
-            return $"Só há {Quantity(s.Available)} {line.UnitCode} disponíveis de {line.Description}.";
+            if (lines.FirstOrDefault(l => l.ItemId == s.ItemId) is { } line)
+            {
+                return $"Só há {Quantity(s.Available)} {line.UnitCode} disponíveis de {line.Description}.";
+            }
+
+            var kitLine = lines.First(l => kitOf.TryGetValue(l.ItemId, out var k) && k.Components.Any(c => c.ItemId == s.ItemId));
+            return $"Só há {Quantity(s.Available)} disponíveis de um componente do kit {kitLine.Description}.";
         }).ToArray();
         return new Error("insufficient_stock", string.Join(" ", messages), ErrorType.Conflict) { Fields = new Dictionary<string, string[]> { ["lines"] = messages } };
     }

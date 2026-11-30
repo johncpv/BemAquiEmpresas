@@ -584,6 +584,8 @@ import type {
   KioskSessionOpened,
   KioskSessionRequest,
   KioskVersionInput,
+  KitInput,
+  KitView,
   LaborCorrectionInput,
   LaborCostHistoryView,
   LaborCostMissingView,
@@ -1287,6 +1289,7 @@ import type {
   ScheduleRecalculation,
   SearchCatalogItemsParams,
   SearchItemsParams,
+  SearchKitComponentsParams,
   SearchPartiesParams,
   SearchPaymentMethodAcquirersParams,
   SearchPayrollPayeesParams,
@@ -129403,6 +129406,286 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getApplyProductSuggestedPriceMutationOptions(options), queryClient);
+    }
+
+export const getSearchKitComponentsUrl = (params?: SearchKitComponentsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/catalog/products/kit-components?${stringifiedParams}` : `/api/v1/catalog/products/kit-components`
+}
+
+export const searchKitComponents = async (params?: SearchKitComponentsParams, options?: Parameters<typeof apiFetch>[1]): Promise<ItemChoice[]> => {
+
+  return apiFetch<ItemChoice[]>(getSearchKitComponentsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getSearchKitComponentsQueryKey = (params?: SearchKitComponentsParams,) => {
+    return [
+    `/api/v1/catalog/products/kit-components`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getSearchKitComponentsQueryOptions = <TData = Awaited<ReturnType<typeof searchKitComponents>>, TError = unknown>(params?: SearchKitComponentsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchKitComponents>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getSearchKitComponentsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof searchKitComponents>>> = ({ signal }) => searchKitComponents(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof searchKitComponents>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type SearchKitComponentsQueryResult = NonNullable<Awaited<ReturnType<typeof searchKitComponents>>>
+export type SearchKitComponentsQueryError = unknown
+
+
+export function useSearchKitComponents<TData = Awaited<ReturnType<typeof searchKitComponents>>, TError = unknown>(
+ params: undefined |  SearchKitComponentsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchKitComponents>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof searchKitComponents>>,
+          TError,
+          Awaited<ReturnType<typeof searchKitComponents>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useSearchKitComponents<TData = Awaited<ReturnType<typeof searchKitComponents>>, TError = unknown>(
+ params?: SearchKitComponentsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchKitComponents>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof searchKitComponents>>,
+          TError,
+          Awaited<ReturnType<typeof searchKitComponents>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useSearchKitComponents<TData = Awaited<ReturnType<typeof searchKitComponents>>, TError = unknown>(
+ params?: SearchKitComponentsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchKitComponents>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useSearchKitComponents<TData = Awaited<ReturnType<typeof searchKitComponents>>, TError = unknown>(
+ params?: SearchKitComponentsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchKitComponents>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getSearchKitComponentsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetProductKitUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/catalog/products/${id}/kit`
+}
+
+export const getProductKit = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<KitView> => {
+
+  return apiFetch<KitView>(getGetProductKitUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetProductKitQueryKey = (id: string,) => {
+    return [
+    `/api/v1/catalog/products/${id}/kit`
+    ] as const;
+    }
+
+
+export const getGetProductKitQueryOptions = <TData = Awaited<ReturnType<typeof getProductKit>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProductKit>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetProductKitQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getProductKit>>> = ({ signal }) => getProductKit(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getProductKit>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetProductKitQueryResult = NonNullable<Awaited<ReturnType<typeof getProductKit>>>
+export type GetProductKitQueryError = unknown
+
+
+export function useGetProductKit<TData = Awaited<ReturnType<typeof getProductKit>>, TError = unknown>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProductKit>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProductKit>>,
+          TError,
+          Awaited<ReturnType<typeof getProductKit>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetProductKit<TData = Awaited<ReturnType<typeof getProductKit>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProductKit>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProductKit>>,
+          TError,
+          Awaited<ReturnType<typeof getProductKit>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetProductKit<TData = Awaited<ReturnType<typeof getProductKit>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProductKit>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetProductKit<TData = Awaited<ReturnType<typeof getProductKit>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProductKit>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetProductKitQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSaveProductKitUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/catalog/products/${id}/kit`
+}
+
+export const saveProductKit = async (id: string,
+    kitInput: KitInput, options?: Parameters<typeof apiFetch>[1]): Promise<KitView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<KitView>(getSaveProductKitUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(kitInput)
+  }
+);}
+
+
+
+
+
+export const getSaveProductKitMutationKey = () => ['saveProductKit'] as const;
+
+export const getSaveProductKitMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveProductKit>>, TError,SaveProductKitMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof saveProductKit>>, TError,SaveProductKitMutationVariables, TContext> => {
+
+const mutationKey = getSaveProductKitMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof saveProductKit>>, SaveProductKitMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  saveProductKit(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SaveProductKitMutationResult = NonNullable<Awaited<ReturnType<typeof saveProductKit>>>
+    export type SaveProductKitMutationBody = KitInput
+    export type SaveProductKitMutationError = unknown
+    export type SaveProductKitMutationVariables = {id: string;data: KitInput}
+
+    export const useSaveProductKit = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveProductKit>>, TError,SaveProductKitMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof saveProductKit>>,
+        TError,
+        SaveProductKitMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSaveProductKitMutationOptions(options), queryClient);
     }
 
 export const getListProductBarcodesUrl = (id: string,) => {

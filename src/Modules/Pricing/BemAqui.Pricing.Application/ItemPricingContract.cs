@@ -86,6 +86,12 @@ public sealed class ItemPricingContract(IPricingDb db, IItems items, CostSheetEv
                 .Select(CostSheetEvaluator.ToData).ToList()
             : item.Type is ItemType.Service or ItemType.Finished ? [] : CostSheetRules.Proposal(item.Id, CostSheetKind.OwnItem);
 
+        // CAT-09: o kit é a soma dos componentes (mais as linhas digitadas da ficha salva, sem o próprio item).
+        if (await evaluator.KitOfAsync(item.Id, cancellationToken) is { } kit)
+        {
+            lines = (sheet is null ? Enumerable.Empty<CostLineData>() : lines.Where(l => !(l.CostType == CostType.Material && l.ItemId == item.Id))).Concat(CostSheetEvaluator.KitLines(kit)).ToList();
+        }
+
         // ENG-03 CA 8: a ficha que usa a estrutura padrão leva também o material dela (custo de agora); sem ficha, nada muda.
         if (sheet is { UseStandardBom: true } && (await evaluator.StandardOfAsync([item.Id], cancellationToken)).TryGetValue(item.Id, out var standard))
         {

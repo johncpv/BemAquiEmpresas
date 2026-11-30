@@ -18,7 +18,7 @@ namespace BemAqui.Integration.Tests.Pricing;
 /// PRC-02: ficha de custo do item no tenant A, que nasce só com o perfil <c>factory</c> (como a Konebras). A política é uma por tenant e a classe
 /// divide o banco: cada teste começa do zero (<see cref="ResetAsync"/>) e cria os próprios itens.
 /// </summary>
-public class PricingCostSheetTests(TenancyFixture tenancy) : IClassFixture<TenancyFixture>
+public partial class PricingCostSheetTests(TenancyFixture tenancy) : IClassFixture<TenancyFixture>
 {
     private const string Host = "a.localhost";
     private const string Policy = "/api/v1/pricing/policy";

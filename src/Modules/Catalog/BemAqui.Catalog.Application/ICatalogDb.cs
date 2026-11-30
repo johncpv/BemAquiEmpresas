@@ -14,6 +14,9 @@ public interface ICatalogDb
 
     DbSet<ProductBarcode> ProductBarcodes { get; }
 
+    /// <summary>Componentes dos kits (CAT-09).</summary>
+    DbSet<KitComponent> KitComponents { get; }
+
     DbSet<PriceList> PriceLists { get; }
 
     DbSet<PriceListItem> PriceListItems { get; }

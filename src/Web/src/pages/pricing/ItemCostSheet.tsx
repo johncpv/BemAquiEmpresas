@@ -22,7 +22,7 @@ import { Dica } from '@/help/Dica'
 import { formatInstantDate } from '@/lib/format'
 import {
   COST_BASIS_LABELS, emptyLine, overridesOf, rowsOf, SHEET_DICAS, SHEET_SECTIONS, type SheetLineDraft, type SheetOverridesDraft, sectionOffsets, sheetInputOf,
-  sourceLabel, standardLinesOf,
+  sourceLabel, standardLinesOf, kitLinesOf,
 } from './cost-sheet'
 import { qty } from '@/pages/engineering/boms/boms'
 import { fromStandard } from '@/pages/engineering/standard/standard-boms'
@@ -133,8 +133,9 @@ function SheetEditor({ itemId, view, steps, setSteps }: { itemId: string; view: 
           <section key={s.type} aria-label={s.label} className="space-y-2">
             <h3 className="flex items-center justify-between text-sm font-semibold">
               <span>{s.label}</span>
-              <span className="text-xs font-normal">Subtotal <Money value={shown.lines.slice(offsets[s.type], offsets[s.type] + rows[s.type].length).concat(s.type === 'Material' && overrides.useStandardBom ? standardLinesOf(shown) : []).reduce((n, l) => n + (l.total ?? 0), 0)} /></span>
+              <span className="text-xs font-normal">Subtotal <Money value={shown.lines.slice(offsets[s.type], offsets[s.type] + rows[s.type].length).concat(s.type === 'Material' && overrides.useStandardBom ? standardLinesOf(shown) : []).concat(s.type === 'Material' ? kitLinesOf(shown) : []).reduce((n, l) => n + (l.total ?? 0), 0)} /></span>
             </h3>
+            {s.type === 'Material' && kitLinesOf(shown).length > 0 ? <KitMaterial view={shown} /> : null}
             {s.type === 'Material' && view.standardBom ? (
               <StandardMaterial view={shown} revision={view.standardBom.revision} checked={overrides.useStandardBom ?? false} error={errors.useStandardBom}
                 onChange={(v) => setOverrides((o) => ({ ...o, useStandardBom: v }))} />
@@ -283,6 +284,27 @@ function sheetColumns(type: CostType, view: CostSheetView, positions: PricingPos
  * "Usar a estrutura padrão (rev. N)" (ENG-03 CA 7): o material do produto acabado lido da estrutura liberada da Engenharia, sem copiar; cada linha
  * só leitura, com o custo vivo e a origem. As linhas digitadas continuam embaixo ("Manual").
  */
+/** CAT-09: o material do kit vem dos componentes cadastrados no produto (só leitura); a ficha soma o custo de referência de cada um. */
+function KitMaterial({ view }: { view: CostSheetView }) {
+  return (
+    <div className="space-y-2 rounded-md border border-border bg-muted p-3">
+      <p className="text-sm font-medium">Componentes do kit (do Catálogo)</p>
+      <ul aria-label="Componentes do kit" className="space-y-1">
+        {kitLinesOf(view).map((l) => (
+          <li key={l.itemId ?? ''} className="flex flex-wrap items-start justify-between gap-2 rounded-md border border-border bg-card px-2 py-1.5 text-sm">
+            <span>
+              <b className="font-semibold">{l.itemCode}</b> {l.itemName}
+              <span className="block text-xs text-muted-foreground tabular-nums">{qty(l.quantity, l.unitCode ?? undefined)} · Do kit</span>
+            </span>
+            <LiveCost line={l} />
+          </li>
+        ))}
+      </ul>
+      <p className="text-xs text-muted-foreground">Para mudar os componentes, edite o kit no produto. As linhas digitadas abaixo (embalagem, mão de obra) somam ao custo.</p>
+    </div>
+  )
+}
+
 function StandardMaterial({ view, revision, checked, error, onChange }: { view: CostSheetView; revision: number; checked: boolean; error?: string; onChange: (v: boolean) => void }) {
   const lines = standardLinesOf(view)
   return (

@@ -293,11 +293,11 @@ public sealed class StockReservationService(
         await db.Database.SqlQuery<int>($"SELECT 1 AS \"Value\" FROM (SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))) AS l").ToListAsync(ct);
     }
 
-    /// <summary>Itens que têm estoque (serviço não reserva).</summary>
+    /// <summary>Itens que têm estoque (serviço não reserva; item de kit também não, CAT-09: kit não tem estoque próprio).</summary>
     private async Task<HashSet<Guid>> StockItemsAsync(List<Guid> itemIds, CancellationToken ct) =>
         itemIds.Count == 0
             ? []
-            : (await db.Items.IgnoreQueryFilters().AsNoTracking().Where(i => itemIds.Contains(i.Id) && i.Type != ItemType.Service).Select(i => i.Id).ToListAsync(ct)).ToHashSet();
+            : (await db.Items.IgnoreQueryFilters().AsNoTracking().Where(i => itemIds.Contains(i.Id) && i.Type != ItemType.Service && !i.IsKit).Select(i => i.Id).ToListAsync(ct)).ToHashSet();
 
     /// <summary>Linhas ativas com falta (a falta mora numa linha por OS e item, a do local padrão).</summary>
     private Task<List<Reservation>> ShortRowsAsync(CancellationToken ct) =>

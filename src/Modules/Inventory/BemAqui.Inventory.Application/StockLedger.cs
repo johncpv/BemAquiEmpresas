@@ -232,6 +232,9 @@ public sealed class StockLedger(
     public static Error Insufficient(decimal available, string unit, string item, string location) =>
         Error.Conflict(InsufficientStockCode, $"Saldo insuficiente: há {available.ToString("N4", PtBr)} {unit} de {item} em {location}.");
 
+    /// <summary>CAT-09: o item de um kit não tem estoque próprio.</summary>
+    public const string KitHasNoStockMessage = "Kit não tem estoque próprio: movimente os componentes.";
+
     private void RequireTransaction()
     {
         if (db.Database.CurrentTransaction is null)
@@ -278,6 +281,11 @@ public sealed class StockLedger(
         if (item.Type == ItemType.Service)
         {
             return Field("itemId", "Serviço não tem estoque.");
+        }
+
+        if (item.IsKit)
+        {
+            return Field("itemId", KitHasNoStockMessage);
         }
 
         if (item.TracksLot && posting.LotId is null)

@@ -177,6 +177,13 @@ public sealed class SaleLine : Entity
 
     public string? Note { get; init; }
 
+    /// <summary>
+    /// CAT-09: composição do kit que a baixa usou (item e quantidade por kit, só componentes de estoque), gravada pelo consumidor da baixa; nula fora
+    /// de kit. A devolução e a nota da venda usam esta, não a composição atual do Catálogo.
+    /// </summary>
+    [NotAudited]
+    public List<SaleLineKitComponent>? KitComponents { get; set; }
+
     public string? Seat { get; init; }
 
     /// <summary>PDV-04 CA 3: o preço da tabela quando o praticado (<see cref="UnitPrice"/>) foi trocado no caixa; nulo sem troca.</summary>
@@ -201,6 +208,9 @@ public sealed class SaleLine : Entity
             ListUnitPrice = listUnitPrice, DiscountReason = discountReason, PriceReason = priceReason,
         };
 }
+
+/// <summary>Componente de kit gravado na linha da venda (CAT-09): item e quantidade por kit (unidade de estoque).</summary>
+public sealed record SaleLineKitComponent(Guid ItemId, decimal Quantity);
 
 /// <summary>Parte da venda (<c>sales.sale_parts</c>): split por pessoa; venda sem split tem uma parte só.</summary>
 public sealed class SalePart : Entity

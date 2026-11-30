@@ -19,6 +19,13 @@ public sealed class SalesReservationsContract(IInventoryDb db, ReservationAlloca
             throw new ArgumentException("Reserva de documento precisa de tipo, id e quantidades não negativas.", nameof(request));
         }
 
+        // CAT-09 (revisão M2): item de kit não tem estoque nem reserva própria; só o pedido de venda explode o kit nos componentes antes de chamar.
+        var ids = request.Lines.Select(l => l.ItemId).Distinct().ToList();
+        if (ids.Count > 0 && await db.Items.IgnoreQueryFilters().AsNoTracking().AnyAsync(i => ids.Contains(i.Id) && i.IsKit, cancellationToken))
+        {
+            throw new ArgumentException(StockLedger.KitHasNoStockMessage, nameof(request));
+        }
+
         var outcome = await allocator.ReserveForSourceAsync(request, cancellationToken);
         if (outcome.Reserved)
         {

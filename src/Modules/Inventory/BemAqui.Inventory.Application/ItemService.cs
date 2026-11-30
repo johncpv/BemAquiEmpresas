@@ -116,6 +116,11 @@ public sealed partial class ItemService(IInventoryDb db, IEnumerable<IItemUsageP
             return locked;
         }
 
+        if (await KitLockedAsync(item, valid, cancellationToken) is { } inKit)
+        {
+            return inKit;
+        }
+
         Apply(item, valid);
         return await SaveAsync(item, cancellationToken);
     }

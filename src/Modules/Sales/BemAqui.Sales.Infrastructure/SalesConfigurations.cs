@@ -1,6 +1,8 @@
+using System.Text.Json;
 using BemAqui.Sales.Application;
 using BemAqui.Sales.Domain;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace BemAqui.Sales.Infrastructure;
@@ -45,6 +47,8 @@ internal sealed class SaleConfiguration : IEntityTypeConfiguration<Sale>
 /// <summary><c>sales.sale_lines</c>: quantidade <c>numeric(18,4)</c>, preço e desconto <c>numeric(18,2)</c>, custo da baixa <c>numeric(18,6)</c>.</summary>
 internal sealed class SaleLineConfiguration : IEntityTypeConfiguration<SaleLine>
 {
+    private static readonly JsonSerializerOptions KitJson = new(JsonSerializerDefaults.Web);
+
     public void Configure(EntityTypeBuilder<SaleLine> b)
     {
         b.ToTable("sale_lines", SalesSchema.Name, t => t.HasCheckConstraint("ck_sale_lines_quantity", "quantity > 0"));
@@ -54,6 +58,14 @@ internal sealed class SaleLineConfiguration : IEntityTypeConfiguration<SaleLine>
         b.Property(e => e.Quantity).HasPrecision(18, 4);
         b.Property(e => e.UnitPrice).HasPrecision(18, 2);
         b.Property(e => e.Discount).HasPrecision(18, 2);
+        // CAT-09: composição do kit usada na baixa (jsonb), para a devolução e a nota; nula fora de kit.
+        b.Property(e => e.KitComponents).HasColumnType("jsonb").HasConversion(
+            v => v == null ? null : JsonSerializer.Serialize(v, KitJson),
+            s => s == null ? null : JsonSerializer.Deserialize<List<SaleLineKitComponent>>(s, KitJson),
+            new ValueComparer<List<SaleLineKitComponent>?>(
+                (x, y) => x == null ? y == null : y != null && x.SequenceEqual(y),
+                v => v == null ? 0 : v.Aggregate(0, (h, c) => HashCode.Combine(h, c.GetHashCode())),
+                v => v == null ? null : v.ToList()));
         b.Property(e => e.Total).HasPrecision(18, 2);
         b.Property(e => e.UnitCost).HasPrecision(18, 6);
         b.Property(e => e.Note).HasMaxLength(200);

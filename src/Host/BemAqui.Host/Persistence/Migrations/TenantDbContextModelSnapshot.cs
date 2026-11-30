@@ -2033,6 +2033,47 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.ToTable("customer_price_lists", "catalog_products");
                 });
 
+            modelBuilder.Entity("BemAqui.Catalog.Domain.KitComponent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("item_id");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("product_id");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("quantity");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort_order");
+
+                    b.HasKey("Id")
+                        .HasName("pk_kit_components");
+
+                    b.HasIndex("ItemId")
+                        .HasDatabaseName("ix_kit_components_item_id");
+
+                    b.HasIndex("ProductId", "ItemId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_kit_components_product_item");
+
+                    b.ToTable("kit_components", "catalog_products");
+                });
+
             modelBuilder.Entity("BemAqui.Catalog.Domain.PriceChange", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2273,6 +2314,10 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean")
                         .HasColumnName("is_deleted");
+
+                    b.Property<bool>("IsKit")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_kit");
 
                     b.Property<bool>("IsWeighable")
                         .HasColumnType("boolean")
@@ -16198,6 +16243,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("is_deleted");
 
+                    b.Property<bool>("IsKit")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_kit");
+
                     b.Property<bool>("IsRecurring")
                         .HasColumnType("boolean")
                         .HasColumnName("is_recurring");
@@ -23732,6 +23781,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("item_id");
 
+                    b.Property<string>("KitComponents")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("kit_components");
+
                     b.Property<int>("LineNumber")
                         .HasColumnType("integer")
                         .HasColumnName("line_number");
@@ -24922,6 +24975,16 @@ namespace BemAqui.Host.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_customer_price_lists_price_lists_price_list_id");
+                });
+
+            modelBuilder.Entity("BemAqui.Catalog.Domain.KitComponent", b =>
+                {
+                    b.HasOne("BemAqui.Catalog.Domain.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_kit_components_products_product_id");
                 });
 
             modelBuilder.Entity("BemAqui.Catalog.Domain.PriceChange", b =>

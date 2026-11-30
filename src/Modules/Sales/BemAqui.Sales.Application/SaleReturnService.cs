@@ -30,6 +30,7 @@ public sealed partial class SaleReturnService(
     INumberSequence numbers,
     IEventPublisher events,
     SaleLookupThrottle throttle,
+    BemAqui.Catalog.Contracts.IKits kits,
     TimeProvider clock)
 {
     public const string RateLimitPolicy = "pos-returns-lookup";
@@ -329,13 +330,30 @@ public sealed partial class SaleReturnService(
     private async Task<Error?> PostStockAsync(SaleReturn request, List<SaleReturnLine> lines, List<SaleLine> saleLines, Guid locationId, DateTimeOffset now, CancellationToken ct)
     {
         var itemIds = lines.Where(l => l.ItemId is not null).Select(l => l.ItemId!.Value).Distinct().ToList();
-        var info = (await items.FindAsync(itemIds, ct)).ToDictionary(i => i.Id);
-        var averages = await costs.AverageCostsAsync(itemIds, ct);
+        // CAT-09: o kit volta pelos componentes, pela composição gravada na linha da venda (sem ela, a atual do Catálogo).
+        var current = await kits.ForItemsAsync(itemIds, ct);
+        var partsOf = lines.ToDictionary(l => l.Id, l => saleLines.First(s => s.Id == l.SaleLineId).KitComponents
+            ?? (l.ItemId is { } kid && current.TryGetValue(kid, out var kit)
+                ? kit.Components.Where(c => c.Stock).Select(c => new SaleLineKitComponent(c.ItemId, c.Quantity)).ToList()
+                : null));
+        var componentIds = partsOf.Values.Where(p => p is not null).SelectMany(p => p!).Select(p => p.ItemId).Distinct().ToList();
+        var info = (await items.FindAsync(itemIds.Concat(componentIds).Distinct().ToList(), ct)).ToDictionary(i => i.Id);
+        var averages = await costs.AverageCostsAsync(itemIds.Concat(componentIds).Distinct().ToList(), ct);
+        var saleId = saleLines.Count > 0 ? saleLines[0].SaleId : Guid.Empty;
+        var issued = componentIds.Count == 0
+            ? new Dictionary<Guid, decimal>()
+            : await db.SaleStockPostings.AsNoTracking().Where(p => p.SaleId == saleId && p.UnitCost != null).ToDictionaryAsync(p => p.ItemId, p => p.UnitCost!.Value, ct);
         var entries = new List<(SaleReturnLine Line, StockPosting Posting)>();
         var losses = new List<(SaleReturnLine Line, StockPosting Posting)>();
         for (var i = 0; i < lines.Count; i++)
         {
             var line = lines[i];
+            if (partsOf[line.Id] is { } parts)
+            {
+                KitParts(request, line, parts, i, locationId, now, info, averages, issued, entries, losses);
+                continue;
+            }
+
             if (line.ItemId is not { } itemId || info.GetValueOrDefault(itemId) is not { } item || item.Type == ItemType.Service)
             {
                 line.StockNote = "Serviço: sem estoque.";
@@ -366,6 +384,41 @@ public sealed partial class SaleReturnService(
 
         // Primeiro as entradas, depois as perdas: a perda sai do que acabou de entrar.
         return await PostBatchAsync(entries, (l, m) => l.StockMovementId = m, ct) ?? await PostBatchAsync(losses, (l, m) => l.LossMovementId = m, ct);
+    }
+
+    /// <summary>
+    /// CAT-09: devolução da linha de kit, componente a componente (quantidade devolvida × quantidade por kit), com o custo da baixa do componente; avaria
+    /// entra e sai como perda. Pernas próprias (a partir de 100.000), sem encostar nas da linha comum.
+    /// </summary>
+    private static void KitParts(
+        SaleReturn request, SaleReturnLine line, List<SaleLineKitComponent> parts, int index, Guid locationId, DateTimeOffset now, Dictionary<Guid, ItemSummary> info,
+        IReadOnlyDictionary<Guid, decimal> averages, Dictionary<Guid, decimal> issued, List<(SaleReturnLine Line, StockPosting Posting)> entries,
+        List<(SaleReturnLine Line, StockPosting Posting)> losses)
+    {
+        var reason = Cut($"Devolução {request.Number}: {line.Reason}", 200);
+        for (var j = 0; j < parts.Count; j++)
+        {
+            var part = parts[j];
+            if (info.GetValueOrDefault(part.ItemId) is not { } item || item.Type == ItemType.Service || item.TracksLot || item.TracksSerial)
+            {
+                continue;
+            }
+
+            var quantity = SaleRules.Quantity(line.Quantity * part.Quantity);
+            var cost = issued.TryGetValue(part.ItemId, out var known) ? known : averages.GetValueOrDefault(part.ItemId);
+            var leg = 100_000 + (index * 1_000) + (j * 2) + 1;
+            // Revisão B3: o tipo da perna é fixo (ajuste de entrada), seja qual for o custo: a chave de idempotência do motor inclui o tipo, e uma nova
+            // tentativa com o custo conhecido não pode virar outro lançamento. Com custo, entra por ele; sem custo, pelo custo médio do item.
+            entries.Add((line, new StockPosting(StockMovementType.Adjustment, part.ItemId, locationId, null, quantity, cost > 0 ? Math.Round(cost, 6) : null,
+                StockSources.SaleReturn, request.Id, leg, At: now, Reason: reason, SourceNumber: request.Number)));
+            if (line.Destination == ReturnDestination.Damaged)
+            {
+                losses.Add((line, new StockPosting(StockMovementType.Adjustment, part.ItemId, locationId, null, -quantity, null, StockSources.SaleReturn, request.Id, leg + 1, At: now,
+                    Reason: Cut($"Perda (avaria) da devolução {request.Number}: {line.Reason}", 200), SourceNumber: request.Number)));
+            }
+        }
+
+        line.StockNote = "Kit: voltam os componentes.";
     }
 
     private async Task<Error?> PostBatchAsync(List<(SaleReturnLine Line, StockPosting Posting)> batch, Action<SaleReturnLine, Guid> setter, CancellationToken ct)

@@ -114,7 +114,8 @@ public sealed record ProductDetail(
     DateTimeOffset CreatedAt,
     uint Version,
     Guid? PhotoId,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ProductCostView? Cost);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ProductCostView? Cost,
+    bool IsKit = false);
 
 public sealed record ProductListQuery(string? Q, Guid? CategoryId, bool IncludeInactive, bool WithoutPrice);
 
