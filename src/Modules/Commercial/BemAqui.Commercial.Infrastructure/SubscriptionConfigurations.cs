@@ -138,3 +138,20 @@ internal sealed class SubscriptionAdjustmentConfiguration : IEntityTypeConfigura
         b.HasIndex(e => e.Status);
     }
 }
+
+/// <summary>REC-01f: projeção diária da receita recorrente, uma linha por dia (idempotente por <c>snapshot_date</c>).</summary>
+internal sealed class MrrSnapshotConfiguration : IEntityTypeConfiguration<MrrSnapshot>
+{
+    public void Configure(EntityTypeBuilder<MrrSnapshot> b)
+    {
+        b.ToTable("mrr_snapshots", CommercialSchema.Name, t => t.HasCheckConstraint("ck_mrr_snapshots_competence", "EXTRACT(DAY FROM competence) = 1"));
+        b.Property(e => e.Mrr).HasPrecision(18, 2);
+        b.Property(e => e.NewMrr).HasPrecision(18, 2);
+        b.Property(e => e.ExpansionMrr).HasPrecision(18, 2);
+        b.Property(e => e.ContractionMrr).HasPrecision(18, 2);
+        b.Property(e => e.ChurnMrr).HasPrecision(18, 2);
+        b.Property(e => e.PausedMrr).HasPrecision(18, 2);
+        b.Property(e => e.ReactivationMrr).HasPrecision(18, 2);
+        b.HasIndex(e => e.SnapshotDate).IsUnique().HasDatabaseName(BemAqui.Commercial.Application.MrrSnapshotService.UniqueIndex);
+    }
+}

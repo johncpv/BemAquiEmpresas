@@ -50,6 +50,7 @@ internal static partial class CommercialEndpoints
         MapQuoteExports(quotes);
         MapContracts(api);
         MapSubscriptions(api);
+        MapRecurringRevenue(api);
         MapMyTime(api);
         MapStageTemplates(api);
         MapLookups(quotes.MapGroup("/lookups"));
