@@ -800,9 +800,430 @@ Decisões do PO de 26/11/2026 ([ADR 0052](adr/0052-integracoes-conecta-e-marketp
 
 **F4 — API pública**
 - **API-01 [ ] API pública e cadastro de aplicativo de terceiros (M)** · **API-02 [ ] Servidor MCP (M)**
+  - A base de vários aplicativos, o cadastro pela plataforma, o sandbox e a documentação pública foram antecipados no bloco [API de integração financeira para aplicativos parceiros](#pós-go-live-api-de-integração-financeira-para-aplicativos-parceiros) (INT-06a, INT-11, INT-12, INT-16). A API-01 fica com o **portal self-service** e o cadastro de aplicativo pelo Proprietário.
 
 **Pré-requisitos dos cadastros**
 - **INT-00 [ ] Site do BemAqui Empresas, política de privacidade e termos de uso (P)**
+
+---
+
+## Pós-go-live: API de integração financeira para aplicativos parceiros
+
+Decisões do PO de 30/11 e 01/12/2026 ([plano](integracoes/api-financeira/00-plano.md), [ADR 0058](adr/0058-api-de-integracao-financeira-para-aplicativos-parceiros.md), em **Proposta**). O ERP passa a administrar empresas cuja operação roda em outro sistema: o parceiro manda cliente, contrato, títulos, um lote de liquidação por dia e um fechamento por mês; o ERP faz DRE, caixa, conciliação, cobrança, assinatura e nota. **É produto genérico:** nada do primeiro integrador (Squad Services) entra em código, módulo, permissão ou rota. Nível de abertura: **parceiro homologado**. O ERP não paga terceiros e não recebe dado de pessoa física terceira.
+
+**Antes de codar:** ADR 0058 aceita e stories do M1 revisadas (arquitetura, segurança e UX). **Não repetir teste de padrão:** as três camadas, as rotas anônimas e a cobertura de ajuda já são varridas. **E2E só na INT-99.** Toda migration é aditiva; nenhum outro tenant percebe mudança (o módulo `partner_apps` fica fora de todos os perfis).
+
+**Ordem de execução (uma story por PR):**
+
+| Marco | Ordem | Entrega |
+|---|---|---|
+| M1 — Base de parceiros | INT-06a → INT-06b → INT-11 → INT-12 | Um segundo aplicativo conecta, com credencial de teste e sandbox |
+| M2 — Cadastro e cobrança | INT-13 → INT-07a → INT-07b → INT-08a → INT-10 → INT-08b | Cliente, contrato e título pela API; boleto com Pix; avisos e releitura |
+| M3 — Caixa | BNK-04 → INT-14a → INT-14b | Lote diário conciliado com o extrato |
+| M4 — Competência | INT-09a → INT-09b → REC-01g → FIN-11 | Fechamento com trava, assinatura por quantidade, DRE por centro de custo |
+| M5 — Abertura | INT-15 → INT-16 → INT-17 → INT-99 | Saúde, documentação pública, homologação e E2E |
+| Primeiro integrador | SQD-00a (em paralelo desde o M2) → SQD-00b (depois do M5) | Tenant configurado e virada |
+| Bloqueada | FIS-07 | Espera a contadora (P-31 e P-32) |
+
+Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo SHA).
+
+### Épico A — Plataforma de aplicativos parceiros
+
+**Feature A1 — Vários aplicativos, cada um com os seus escopos**
+
+- **INT-06a [ ] Vários aplicativos conectados (motor): registro de aplicativos, módulo e escopos por aplicativo, sem mudar o Conecta (M)** — ordem 1 — depende da ADR 0058 aceita — [story](stories/INT-06a-varios-aplicativos-motor.md)
+  - **Como** operador da plataforma, **quero** que a base de aplicativos conectados aceite mais de um aplicativo, cada um com credencial, módulo e escopos próprios, **para** ligar parceiros ao ERP sem tocar no Conecta.
+  - **CA:**
+    1. Dado o Conecta conectado num tenant, quando esta story sobe, então a conexão continua ativa, o token renova e o documento `integration-v1` não tem diferença (teste de contrato).
+    2. Dado um aplicativo parceiro no registro, quando ele troca o código no `/oauth/token` com o segredo dele, então recebe token; com o segredo de outro aplicativo, 401 `invalid_client`.
+    3. Dado um token de aplicativo parceiro, quando chama rota de integração, então a rota exige o módulo **do aplicativo** (`partner_apps`) e o escopo; tenant sem o módulo responde 403 `module_not_released`.
+    4. Dado um aplicativo que não está liberado para o tenant, quando alguém tenta conectar ou chamar, então 403 `app_not_released`.
+    5. Dado o cadastro de escopos permitidos de um aplicativo, quando inclui `*.approve`, `finance.pay` ou outra ação nunca concedida, então o registro é recusado.
+    6. Dado dois aplicativos no mesmo tenant, quando usam o mesmo `externalId` ou a mesma `Idempotency-Key`, então um não vê nem altera o recurso do outro (404 igual).
+    7. Dado o catálogo de avisos, quando um aplicativo se inscreve, então só assina os tipos que o cadastro dele e a concessão permitem.
+    8. Dado o repositório, quando o teste de varredura roda, então falha se o nome de um parceiro aparecer em `src/`.
+  - **Escopos e permissões:** módulo novo `partner_apps` (`view`, `edit`) no `ModuleCatalog`, fora de todos os perfis; seed patch para o Proprietário. Nenhum escopo novo de negócio.
+  - **Auditoria:** conexão, troca de token recusada e chamada gravam o aplicativo ("Integração {aplicativo} (autorizada por Fulano)").
+  - **Ajuda:** sem tela nova. Atualiza a ajuda de Integrações só se algum texto citar "o único aplicativo".
+  - **Não faz:** tela (INT-06b), cadastro pela plataforma (INT-11), rota financeira nova.
+
+- **INT-06b [ ] Integrações: lista de aplicativos, página por aplicativo, consentimento e avisos por aplicativo (M)** — ordem 2 — depende de INT-06a — [story](stories/INT-06b-integracoes-lista-de-aplicativos.md)
+  - **Como** Proprietário, **quero** ver os aplicativos disponíveis para a minha empresa e conectar cada um vendo o que ele poderá fazer, **para** decidir com segurança quem acessa o financeiro.
+  - **CA:**
+    1. Dado `partner_apps.view`, quando abro Configurações → Integrações, então vejo o Conecta (se liberado) e cada aplicativo parceiro liberado, com nome, logo, situação em chip e "Conectado em dd/mm por Fulano".
+    2. Dado um aplicativo não conectado, quando o Proprietário clica **Conectar**, então segue o fluxo da INT-01 (intenção de 10 min, consentimento com 2FA de novo) e a tela lista os escopos pedidos em português, separando "Não será concedido porque você não tem".
+    3. Dado um aplicativo conectado, quando abro a página dele, então vejo escopos concedidos, eventos enviados (INT-02), "Autorizar de novo" quando o aplicativo pode ganhar escopo, e **Desconectar**.
+    4. Dado "Desconectar", quando confirmo, então a conexão é revogada, o aviso `app.disconnected` sai e a tela diz "Desconectado".
+    5. Dado um aplicativo **Em teste** num tenant real, quando abro a lista, então ele não aparece.
+    6. Estados de carregando, vazio ("Nenhum aplicativo disponível para a sua empresa. Fale com o suporte do BemAqui.") e erro.
+    7. Dado a página do Conecta, quando abro, então é a mesma de hoje (rota, pareamento e textos).
+  - **Escopos e permissões:** `partner_apps.view` (ver), `partner_apps.edit` (conectar e desconectar, e ainda Proprietário com 2FA no consentimento).
+  - **Auditoria:** conectar, autorizar de novo e desconectar, com quem e quando.
+  - **Ajuda:** `Ajuda/configuracoes-integracoes.md` atualizada e `Ajuda/configuracoes-integracoes-aplicativo.md` nova (rota da página do aplicativo).
+  - **Não faz:** mapa de contas (INT-13), saúde (INT-15).
+
+**Feature A2 — Parceiro homologado**
+
+- **INT-11 [ ] Cadastro de aplicativo parceiro na plataforma: credencial por ambiente, escopos, situação e liberação por empresa (M)** — ordem 3 — depende de INT-06a
+  - **Como** operador da plataforma, **quero** cadastrar um aplicativo parceiro e controlar credencial, escopos e quais empresas o enxergam, **para** abrir a API só a quem foi homologado.
+  - **CA:**
+    1. Dado o super admin no host da plataforma, quando abre Plataforma → Aplicativos parceiros, então vê a lista com nome, `client_id`, situação (Rascunho, Em teste, Em homologação, Homologado, Suspenso), empresas liberadas e última chamada.
+    2. Dado "Novo aplicativo", quando informa nome, descrição, logo, contato técnico, URIs de retorno (`https`, exatas), URL de avisos e escopos permitidos, então o aplicativo nasce em Rascunho; escopo nunca concedido é recusado na tela e na API.
+    3. Dado "Gerar credencial de teste" (ou "de produção", só em Homologado), quando confirma com o 2FA de novo, então o segredo aparece **uma vez**; o banco guarda só o SHA-256.
+    4. Dado "Trocar segredo", quando confirma com 2FA, então o anterior vale por 24 h e depois some.
+    5. Dado "Liberar para empresa", quando escolhe o tenant, então o aplicativo passa a aparecer na lista de Integrações dele; credencial de teste só libera para tenant de teste.
+    6. Dado "Suspender", quando confirma com 2FA e motivo, então toda conexão do aplicativo para de autenticar em até 30 s e os Proprietários são avisados.
+    7. Dado qualquer ação, então entra na auditoria do catálogo, sem segredo nem hash.
+    8. Fora do host da plataforma, as rotas não existem (404).
+  - **Escopos e permissões:** super admin da plataforma (FND-13), com 2FA de novo nas ações de credencial, liberação e suspensão.
+  - **Auditoria:** criado, alterado, credencial gerada, segredo trocado, liberado, suspenso, reativado.
+  - **Ajuda:** `Ajuda/plataforma-aplicativos-parceiros.md`.
+  - **Não faz:** autocadastro pelo parceiro (API-01), checklist (INT-17), cobrança do parceiro.
+
+- **INT-12 [ ] Sandbox: empresa de teste, dados de exemplo, banco e emissor simulados e rotas de simulação (M)** — ordem 4 — depende de INT-11
+  - **Como** desenvolvedor de um parceiro, **quero** um ambiente de teste que se comporta como produção, **para** desenvolver e homologar sem banco, prefeitura nem dado real.
+  - **CA:**
+    1. Dado o super admin, quando provisiona um tenant com "Empresa de teste", então ele nasce marcado como teste, com plano de contas, centros de custo, conta bancária, conta de gateway e item recorrente de exemplo, e com o módulo `partner_apps` liberado.
+    2. Dado um tenant de teste, quando qualquer tela abre, então mostra a faixa "Ambiente de teste" e nenhum e-mail, boleto ou nota sai para fora (banco e emissor simulados).
+    3. Dado credencial de teste, quando tenta conectar num tenant real, então 403 `sandbox_only`; credencial de produção num tenant de teste, o mesmo.
+    4. Dado um título de teste, quando o aplicativo chama `POST /integration/sandbox/receivables/{externalId}/pay` (ou `/overdue`), então o título é baixado (ou vence) e o aviso sai como em produção.
+    5. Dado um lote de teste, quando chama `POST /integration/sandbox/statement-lines`, então linhas de extrato simuladas entram na conta para testar a conciliação.
+    6. Dado um tenant real, quando alguém chama `/integration/sandbox/*`, então 404.
+    7. Dado "Zerar dados de teste" pelo super admin, com 2FA, então os dados da integração do tenant de teste são apagados e o seed volta; em tenant real o botão não existe e a rota responde 404.
+  - **Escopos e permissões:** super admin para provisionar e zerar; as rotas de simulação exigem `finance.create`.
+  - **Auditoria:** provisionamento, zerar e cada simulação.
+  - **Ajuda:** `Ajuda/plataforma-empresa-de-teste.md`; seção "Ambiente de teste" no guia do integrador (INT-16).
+  - **Não faz:** banco ou prefeitura de homologação reais; dados de teste em tenant real.
+
+- **INT-17 [ ] Homologação: checklist conferido pelo sistema e promoção a produção (P)** — ordem 20 — depende de INT-12, INT-15 e de todas as rotas do Épico B
+  - **Como** operador da plataforma, **quero** ver quais itens do checklist o parceiro já cumpriu no sandbox, **para** liberar produção com evidência e não por conversa.
+  - **CA:**
+    1. Dado um aplicativo Em homologação, quando abro o checklist, então cada item do plano §8 aparece como Cumprido, Pendente ou Manual, com a evidência (data e chamada).
+    2. Dado os itens automáticos, quando o parceiro executa o passo no sandbox, então o item vira Cumprido sem ação humana.
+    3. Dado um item manual, quando o super admin marca com observação, então fica registrado quem marcou.
+    4. Dado item pendente, quando tento "Promover a Homologado", então o botão está desabilitado com o motivo.
+    5. Dado tudo cumprido, quando promovo com 2FA, então a situação muda e "Gerar credencial de produção" libera.
+  - **Escopos e permissões:** super admin, com 2FA na promoção.
+  - **Auditoria:** item manual marcado, promoção e volta a "Em teste".
+  - **Ajuda:** `Ajuda/plataforma-homologacao-de-parceiro.md`.
+  - **Não faz:** teste de carga do parceiro, revisão de código do parceiro.
+
+**Feature A3 — Operação e documentação**
+
+- **INT-15 [ ] Saúde da integração: última atividade, pendências, erros e conferências por aplicativo (M)** — ordem 18 — depende de INT-14b e INT-09b
+  - **Como** financeiro, **quero** ver num lugar se o aplicativo está mandando tudo e o que está pendente, **para** agir antes de o mês não fechar.
+  - **CA:**
+    1. Dado `partner_apps.view`, quando abro a aba "Saúde" do aplicativo, então vejo: conexão (situação e validade), último lote por conta, dias sem lote, títulos recusados nos últimos 7 dias, competência aberta e o último fechamento, avisos com falha de entrega e chaves sem mapa.
+    2. Dado um dia útil sem lote numa conta com extrato, quando passa o prazo configurado (padrão: 2 dias úteis), então aparece "Falta o lote de dd/mm" e o item entra na pauta de quem tem `finance.view`.
+    3. Dado um item, quando clico, então vou direto à ação (mapa, conciliação, fechamento, eventos enviados).
+    4. Dado uma chamada recusada, quando abro "Últimas recusas", então vejo data, rota, `code` e mensagem, sem corpo e sem dado pessoal.
+    5. Dado as conferências do plano §5.3, então cada uma mostra "Confere" ou a diferença em valor.
+    6. Estados de carregando, vazio ("Ainda não recebemos nada deste aplicativo.") e erro. Resposta em menos de 2 s com 12 meses de dados.
+  - **Escopos e permissões:** `partner_apps.view`; valores só com `finance.view`.
+  - **Auditoria:** leitura não audita; ações levam às telas donas.
+  - **Ajuda:** `Ajuda/configuracoes-integracoes-saude.md` (aba).
+  - **Não faz:** painel para o parceiro (portal futuro); alerta por WhatsApp.
+
+- **INT-16 [ ] Documentação pública: OpenAPI `partner-finance-v1` versionada, guia do integrador e changelog (M)** — ordem 19 — depende de todas as rotas do Épico B
+  - **Como** desenvolvedor de um parceiro, **quero** a especificação e um guia com exemplos, **para** integrar sem depender de conversa com o time do BemAqui.
+  - **CA:**
+    1. Dado o host da plataforma, quando abro `/developers`, então vejo o guia e o OpenAPI `partner-finance-v1` para baixar, sem login e sem dado de tenant.
+    2. Dado o documento, então ele tem só as rotas do contrato financeiro, os escopos, os erros (`x-error-codes`) e um exemplo por rota e por aviso.
+    3. Dado uma mudança que remove ou renomeia rota, campo, erro ou aviso, quando o teste de contrato roda, então falha.
+    4. Dado o guia, então cobre: conectar, idempotência e `externalId`, fila de envio e nova tentativa, mapa de contas, um caminho só para cada efeito, validar a assinatura dos avisos, sandbox, limites, erros e o checklist.
+    5. Dado uma mudança aditiva, então o `CHANGELOG` do contrato ganha uma linha com data.
+    6. Dado o benchmark do plano §9, então foi conferido nas documentações atuais e o plano foi atualizado.
+  - **Escopos e permissões:** rota pública só de leitura (adendo à ADR 0009).
+  - **Auditoria:** não se aplica.
+  - **Ajuda:** o próprio guia; `Ajuda/plataforma-aplicativos-parceiros.md` aponta para ele.
+  - **Não faz:** portal com login, SDK, console de teste.
+
+### Épico B — Contrato financeiro v1
+
+**Feature B1 — Mapa de contas**
+
+- **INT-13 [ ] Mapa de contas do aplicativo: tipo e categoria → conta e centro de custo; chave de conta → conta financeira (M)** — ordem 5 — depende de INT-06b
+  - **Como** financeiro, **quero** dizer em tela para qual conta e centro de custo vai cada tipo de linha do aplicativo, **para** o parceiro não precisar conhecer o meu plano de contas.
+  - **CA:**
+    1. Dado `partner_apps.edit` e `finance.edit`, quando abro a aba "Mapa de contas" do aplicativo, então vejo as linhas por caminho (Título, Liquidação, Fechamento), tipo e categoria, com conta, centro de custo e situação.
+    2. Dado um tipo sem categoria mapeado, quando chega linha com categoria sem mapa próprio, então vale o mapa do tipo.
+    3. Dado uma linha sem nenhum mapa, quando o aplicativo envia, então 422 `account_mapping_missing` com as chaves, e a chave aparece na tela como "Pendente: o aplicativo enviou em dd/mm".
+    4. Dado o caminho Liquidação, quando escolho a conta, então só entram contas do grupo Fora da DRE; para Fechamento, só contas de resultado.
+    5. Dado a mesma categoria apontando para conta de resultado em Título e em Fechamento, então a tela avisa "Risco de contar duas vezes" e pede confirmação.
+    6. Dado "Centro de custo padrão do aplicativo", então é obrigatório e recebe a linha sem contrato (ex.: `repasse_terceiros` de bônus de campanha).
+    6b. Dado "Contas financeiras", quando ligo uma `accountKey` a uma conta do ERP, então lotes e títulos liquidados nessa chave usam essa conta; chave sem conta: 422 `unknown_account_key`.
+    7. Dado uma mudança no mapa, então vale para o que chegar depois; o que já entrou não muda.
+    8. Dado um tenant novo com o aplicativo, então o mapa vem sugerido pelo plano de contas padrão, marcado "A confirmar com a contadora" (ADR 0042), com "Marcar como conferido".
+  - **Escopos e permissões:** `partner_apps.edit` + `finance.edit` para alterar; `partner_apps.view` + `finance.view` para ver.
+  - **Auditoria:** toda mudança, com antes e depois.
+  - **Ajuda:** `Ajuda/configuracoes-integracoes-mapa-de-contas.md` (aba), com `<Dica>` em "categoria" e "chave de conta".
+  - **Não faz:** criar conta do plano pela API; reclassificar o que já entrou.
+
+**Feature B2 — Cliente e contrato**
+
+- **INT-07a [ ] Cliente pagador (PJ ou PF) pela API, por `externalId` (P)** — ordem 6 — depende de INT-06a
+  - **Como** aplicativo parceiro, **quero** enviar meus clientes por um id meu, **para** referenciá-los em contratos e títulos sem guardar ids do ERP.
+  - **CA:**
+    1. Dado `PUT /integration/parties/{externalId}` com CNPJ ou CPF novo, então cria o terceiro com papel cliente e responde `created`.
+    2. Dado documento que já existe no tenant, então **liga** o `externalId` ao cadastro existente (`matched`) e só preenche contato vazio.
+    3. Dado documento inválido, então 422 `validation`.
+    4. Dado o mesmo `externalId` com outro documento, então 409 `field_change_requires_backoffice`.
+    5. Dado `GET` do mesmo `externalId`, então devolve o cliente; `externalId` de outro aplicativo responde 404.
+    6. Dado contato gravado por aplicativo, então fica marcado "informado por aplicativo" (regra da INT-04).
+    7. **[LGPD]** Dado cliente PF, quando o aplicativo lê pelo `GET`, então o CPF sai mascarado; nenhum aviso leva nome, documento ou contato.
+    8. **[LGPD]** Dado o contrato da rota, então só existe papel **cliente pagador**: não há campo de chave Pix, dado bancário nem papel de prestador; o guia e o termo de parceiro proíbem enviar prestador terceiro como cliente, e a plataforma pode suspender o aplicativo (INT-11).
+  - **Escopos e permissões:** `parties.create` (novo), `parties.edit` (completar), `parties.view` (GET).
+  - **Auditoria:** criação e alteração com a origem do aplicativo.
+  - **Ajuda:** sem tela nova.
+  - **Não faz:** prestador terceiro (promotor, entregador), em nenhuma forma; fornecedor; mudar documento.
+
+- **INT-07b [ ] Contrato externo com projeto de serviço, sem orçamento (M)** — ordem 7 — depende de INT-07a
+  - **Como** dono, **quero** que cada contrato do meu cliente no sistema do parceiro vire um contrato com projeto no ERP, **para** ver o resultado por contrato.
+  - **CA:**
+    0. Dado o `externalId` do contrato, então ele é **estável pelo pagador**: um contrato por cliente pagador; quando o aplicativo reenvia com outro `agreement` (acordo comercial vigente: referência, início e fim), então o contrato é o mesmo, o acordo novo vale dali em diante e o anterior fica no histórico. Nenhum contrato nem projeto novo nasce.
+    1. Dado `PUT /integration/contracts/{externalId}` com cliente conhecido, então cria Contrato (numeração do tenant, origem "Aplicativo {nome}") e Projeto de serviço, sem orçamento, sem orçado e sem marco.
+    2. Dado o contrato criado, quando abro o Comercial, então ele aparece com o chip "Contrato externo" e o link "Ver no {aplicativo}" não existe (o ERP não guarda URL do parceiro); relatórios que partem do orçamento não o contam.
+    3. Dado o bloco `subscriptions`, então cria a assinatura do contrato com um ou mais itens recorrentes (`itemCode`, preço unitário, quantidade) e dia de vencimento, por **mês calendário** (regras da REC-01a e da REC-01g); `itemCode` desconhecido: 422.
+    4. Dado `status: ended`, quando não há título em aberto nem fechamento pendente, então o contrato conclui; senão 409 com o motivo.
+    5. Dado cliente desconhecido, então 422 `validation` apontando `partyExternalId`.
+    6. Dado o contrato, quando abro a aba Resultado (EXE-07), então ela mostra receita, custo e margem, vindos dos títulos e dos fechamentos.
+    7. Dado contrato externo, quando alguém tenta editá-lo no ERP, então título, vigência e cliente são só leitura, com a `<Dica>` "Este contrato vem do {aplicativo}".
+  - **Escopos e permissões:** ação específica nova `projects.register_external` (seed patch: só o Proprietário); `projects.view` para o GET.
+  - **Auditoria:** criação, alteração e conclusão, com a origem.
+  - **Ajuda:** `Ajuda/comercial-contratos.md` e a ajuda da aba Resultado atualizadas.
+  - **Não faz:** orçamento, marcos, etapas, horas; aditivo.
+
+**Feature B3 — Título a receber e avisos**
+
+- **INT-08a [ ] Título a receber pela API: aberto, com boleto com Pix e régua do ERP, alteração e cancelamento (M)** — ordem 8 — depende de INT-07b e INT-13
+  - **Como** financeiro, **quero** que a fatura fechada no sistema do parceiro vire um título cobrado pelo ERP, **para** ter cobrança, baixa e inadimplência num lugar só.
+  - **CA:**
+    1. Dado `PUT /integration/receivables/{externalId}` com `collection: erp`, então nasce o título com cliente, contrato, projeto, conta e centro de custo do mapa, origem e aplicativo; o boleto com Pix é emitido e o título entra na régua (FIN-09).
+    1b. Dado `composition` com `receita_propria` e `repasse_terceiros`, então a soma é o valor do título (senão 422), cada parte vai para a conta do mapa (a de terceiros, Fora da DRE) e só a `receita_propria` conta como receita e como base da nota (premissa fiscal, FIS-07); sem composição, tudo é `receita_propria`.
+    1c. Dado `GET /integration/receivables/{externalId}`, então devolve situação, valor, vencimento, pagamento, boleto e Pix (linha digitável, copia e cola, link do PDF) e a nota ligada; é a leitura que o parceiro usa antes de bloquear um cliente.
+    2. Dado o tenant sem integração bancária, então o título nasce e a cobrança fica "Pendente de configuração", sem erro para o aplicativo.
+    3. Dado título aberto sem pagamento, quando o aplicativo reenvia com outro vencimento ou valor, então o título muda e o boleto é cancelado e emitido de novo; título pago: 409 `receivable_not_editable`.
+    4. Dado `POST …/cancel` com motivo, quando não há pagamento, então o título e o boleto são cancelados; pago: 409 `receivable_not_cancellable`.
+    5. Dado título de aplicativo, quando uma pessoa o abre no ERP, então valor e vencimento são só leitura; baixar, estornar e cancelar seguem as regras de hoje.
+    6. Dado a mesma `Idempotency-Key`, então a resposta é a mesma e nada duplica; em paralelo, um 409 `idempotency_in_progress`.
+    7. Dado competência já fechada para o aplicativo, então 409 `period_closed`.
+    8. Dado o título, então entra no fluxo de caixa projetado e no DRE pela regra do mapa.
+  - **Escopos e permissões:** `finance.create` (criar e alterar), `finance.edit` (cancelar), `finance.view` (GET).
+  - **Auditoria:** criação, alteração, cancelamento e emissão da cobrança.
+  - **Ajuda:** `Ajuda/financeiro-contas-a-receber.md` atualizada (origem "Aplicativo").
+  - **Não faz:** título já liquidado (INT-08b); nota (FIS-07); cartão.
+
+- **INT-10 [ ] Avisos de título (emitido, pago, vencido e cancelado) e releitura de avisos por `GET /events` (M)** — ordem 9 — depende de INT-08a
+  - **Como** aplicativo parceiro, **quero** ser avisado quando o título muda, **para** liberar ou suspender o acesso do meu cliente sem consultar o ERP.
+  - **CA:**
+    1. Dado título de aplicativo, quando a cobrança é emitida, baixada (banco ou manual) ou cancelada, então sai `receivable.issued`, `receivable.settled` ou `receivable.cancelled` pelo outbox, na mesma transação.
+    2. Dado título vencido sem baixa, quando a rotina diária do tenant roda, então sai **um** `receivable.overdue` por título; baixa estornada e novo vencimento permitem outro.
+    3. Dado o corpo, então só leva `id`, `external_id`, `number`, `status`, `amount`, `due_date`, `paid_on` e `party_id`; o teste de campos proibidos passa.
+    4. Dado título que **não** é de aplicativo, então nenhum aviso `receivable.*` sai.
+    5. Dado a conexão sem `finance.view`, então a entrega fica `Skipped` com o motivo (regra da INT-02).
+    6. Dado baixa estornada, então sai `receivable.issued` de novo com a situação aberta.
+    7. Dado `GET /integration/events?since=<cursor>`, então devolve os avisos da conexão em ordem, paginados, com o cursor seguinte; sem `since`, os mais antigos guardados; guarda 90 dias.
+    8. Dado a leitura, então só traz tipos que a concessão permite, com o mesmo corpo do aviso entregue; aviso de outro aplicativo nunca aparece.
+    9. Dado um aviso que falhou em todas as tentativas, então continua relível pelo `/events` (aviso perdido não deixa cliente bloqueado).
+  - **Escopos e permissões:** `finance.view` na inscrição.
+  - **Auditoria:** registro de entregas existente.
+  - **Ajuda:** `Ajuda/configuracoes-integracoes-eventos.md` com os tipos novos.
+  - **Não faz:** aviso por parcela de régua; aviso de boleto (os `billing_slip.*` continuam); reenvio do aviso a pedido do parceiro (portal futuro).
+
+- **INT-08b [ ] Título já liquidado pela API (P)** — ordem 10 — depende de INT-08a
+  - **Como** financeiro, **quero** registrar um recebimento que já aconteceu fora do ERP, **para** o contas a receber e o caixa ficarem completos.
+  - **CA:**
+    1. Dado `PUT …/receivables` com `settlement`, então o título nasce baixado na conta da `accountKey`, na data paga, com origem de baixa "Aplicativo".
+    2. Dado `settlement.amount` diferente do título, então 422 (baixa parcial fica fora).
+    3. Dado título aberto de aplicativo, quando reenviado com `settlement`, então é baixado; se já tem baixa, 409 `receivable_not_editable`.
+    4. Dado a baixa de aplicativo, quando uma pessoa a estorna, então exige `finance.approve` com 2FA, como a baixa do banco.
+    5. Dado a baixa, então aparece na conciliação da conta como lançamento a parear com o extrato.
+  - **Escopos e permissões:** `finance.create`.
+  - **Auditoria:** criação com baixa; estorno.
+  - **Ajuda:** nota em `Ajuda/financeiro-contas-a-receber.md`.
+  - **Não faz:** baixa parcial; juros e multa pela API.
+
+**Feature B4 — Liquidação e conciliação**
+
+- **BNK-04 [ ] Conta de gateway: tipo de conta, saldo, extrato por arquivo e transferência para o banco (P)** — ordem 11 — sem dependência
+  - **Como** financeiro, **quero** cadastrar a conta do gateway de pagamento como conta financeira, **para** ver o saldo parado lá e conciliar o que ele repassa.
+  - **CA:**
+    1. Dado o cadastro de contas, quando escolho o tipo "Conta de pagamento (gateway)", então a conta entra no saldo, no fluxo de caixa e na conciliação.
+    2. Dado a conta, quando importo o extrato por arquivo (OFX ou CSV no modelo), então as linhas entram como no banco.
+    3. Dado uma transferência do gateway para o banco, então é um par de lançamentos (sai de uma, entra na outra), fora da DRE.
+    4. Dado a conta de gateway, então não há integração de cobrança nem de pagamento nela.
+  - **Escopos e permissões:** as do cadastro de contas (`finance.edit`).
+  - **Auditoria:** a do cadastro.
+  - **Ajuda:** `Ajuda/financeiro-contas-bancarias.md` atualizada.
+  - **Não faz:** API de gateway nenhum; split.
+
+- **INT-14a [ ] Lote de liquidação diário (entrada): linhas tipadas viram lançamentos resumidos (M)** — ordem 12 — depende de INT-13 e BNK-04
+  - **Como** financeiro, **quero** receber por dia e por conta o resumo do que entrou e saiu pela operação do parceiro, **para** ter o caixa certo sem milhares de lançamentos.
+  - **CA:**
+    1. Dado `POST /integration/settlement-batches` válido, então cada linha vira um lançamento na conta da `accountKey`, na data do lote, na conta do mapa, pendente de conciliação, com contrato e centro de custo.
+    2. Dado soma das linhas diferente dos `totals`, então 422 `totals_mismatch` e nada grava.
+    2b. Dado linha `adiantamento_cliente` (recarga pré-paga), então exige contrato, entra na conta de adiantamentos (passivo, Fora da DRE) e soma no saldo de adiantamentos do contrato; nunca é receita.
+    2c. Dado linha `recebimento`, então a data do lote é a de **disponibilidade do dinheiro na conta** (o guia explica o cartão parcelado); o ERP não recalcula a data.
+    2d. Dado linha `repasse_terceiros` sem contrato, então é aceita e vai para o centro de custo padrão do aplicativo (INT-13).
+    2e. Dado linha `ajuste` com valor negativo, então é saída; os demais tipos recusam valor negativo.
+    3. Dado linha `recebimento` com `receivableExternalIds`, então a linha **é** a baixa desses títulos; título já baixado: 409 `receivable_already_settled`; soma diferente dos títulos: 422.
+    4. Dado linha `transferencia`, então sai da conta do lote e entra na `counterAccountKey`, fora da DRE.
+    5. Dado o mesmo `externalId` reenviado com outro corpo, quando a competência da data está aberta, então o lote **substitui** o anterior: os lançamentos são refeitos, linha igual e já conciliada continua conciliada, linha alterada volta a pendente e a tela mostra "Lote substituído em dd/mm". Outro `externalId` para a mesma conta e data: 409.
+    6. Dado data futura ou fora da janela (padrão: 45 dias), então 422 `date_out_of_window`.
+    7. Dado lote (novo ou reenviado) com data em competência travada, então 409 `period_closed`.
+    8. Dado a tela Financeiro → Liquidações do aplicativo, então vejo os lotes por conta e data, as linhas, a situação e o link para a conciliação; estados de carregando, vazio e erro.
+    9. Dado `memo` com CPF, telefone, e-mail ou chave Pix, então 422 `personal_data_not_allowed`.
+  - **Escopos e permissões:** `finance.create`; tela com `finance.view`.
+  - **Auditoria:** lote recebido, substituído (com a versão anterior guardada) e cada lançamento, com a origem.
+  - **Ajuda:** `Ajuda/financeiro-liquidacoes.md`.
+  - **Não faz:** conciliar (INT-14b); linha por operação; pagar.
+
+- **INT-14b [ ] Conciliação do lote com o extrato: várias linhas do extrato ↔ um lançamento resumido (M)** — ordem 13 — depende de INT-14a e BNK-03b
+  - **Como** financeiro, **quero** ligar de uma vez as 38 saídas do extrato ao lançamento de repasse do dia, **para** conciliar em minutos.
+  - **CA:**
+    1. Dado um lançamento resumido de R$ X com `count: 38` e 38 linhas do extrato no mesmo dia e sentido somando X, quando abro a conciliação, então o sistema **sugere** o grupo e mostra soma, quantidade e diferença.
+    2. Dado a sugestão, quando confirmo, então as 38 linhas ficam conciliadas com o lançamento; a confirmação segue a segregação da BNK-03b e da FIN-10b.
+    3. Dado soma diferente, então a tela mostra a diferença e só deixa confirmar parcial; o lote fica "Parcialmente conciliado".
+    4. Dado um grupo conciliado, quando desfaço, então todas as linhas voltam a pendente e o lote muda de situação.
+    5. Dado linha do extrato que não é da operação (ex.: fornecedor pago no mesmo dia), então posso tirá-la do grupo antes de confirmar.
+    6. Dado a conta de gateway sem extrato, então o lote pode ser marcado "Conferido sem extrato", com motivo e `finance.approve`.
+    7. Dado 500 linhas de extrato num dia, então a sugestão responde em menos de 2 s (teste de carga marcado `LoadTest`).
+  - **Escopos e permissões:** as da conciliação (`finance.edit`; `finance.approve` onde a BNK-03b exige).
+  - **Auditoria:** confirmar, desfazer e "Conferido sem extrato".
+  - **Ajuda:** `Ajuda/financeiro-conciliacao.md` atualizada, com `<Dica>` em "lançamento resumido".
+  - **Não faz:** conciliar sozinho sem confirmação; identificar quem recebeu cada Pix.
+
+**Feature B5 — Fechamento de competência**
+
+- **INT-09a [ ] Fechamento de competência (entrada): linhas por contrato, conferência e recusa com motivo por contrato (M)** — ordem 14 — depende de INT-07b e INT-13
+  - **Como** financeiro, **quero** receber o resultado do mês por contrato já conferido, **para** não aceitar número que não fecha.
+  - **CA:**
+    1. Dado `POST /integration/period-closings` válido, então o fechamento fica "Aguardando aceite" e **nada** entra no DRE.
+    2. Dado contrato desconhecido ou inativo, chave sem mapa ou soma diferente dos totais, então 422 `closing_rejected` com a lista por contrato; nada grava como fechamento válido, e a recusa aparece na saúde.
+    3. Dado competência futura, em andamento ou com a anterior ainda aberta, então 422 `previous_period_open` ou `validation`.
+    4. Dado competência já fechada, então 409 `period_closed`.
+    5. Dado linha `ajuste`, então exige `adjustsCompetence` anterior e aceita valor negativo.
+    5b. Dado `totals.customerAdvances` (saldo inicial, recargas, consumo e saldo final, no total e por contrato), então o ERP confere a conta e compara com o saldo acumulado dos lotes `adiantamento_cliente`; diferença recusa o contrato com `advances_mismatch`.
+    6. Dado `cashCheck`, então a diferença para a soma dos lotes do mês aparece como aviso "Em trânsito: R$ X", sem recusar.
+    7. Dado a tela Financeiro → Fechamentos do aplicativo, então vejo por competência a situação, os totais por tipo, as linhas por contrato e as conferências do plano §5.3; estados de carregando, vazio e erro.
+    8. Dado 2.000 linhas, então a validação responde em menos de 5 s (teste `LoadTest`).
+  - **Escopos e permissões:** `finance.create`; tela com `finance.view`.
+  - **Auditoria:** fechamento recebido e recusado, com os motivos.
+  - **Ajuda:** `Ajuda/financeiro-fechamentos.md`.
+  - **Não faz:** aceitar, travar, lançar no DRE (INT-09b).
+
+- **INT-09b [ ] Fechamento de competência: aceite, trava, lançamentos no DRE e no resultado do contrato, ajustes e avisos (M)** — ordem 15 — depende de INT-09a
+  - **Como** dono, **quero** aceitar o fechamento do mês e ver o resultado por contrato, **para** saber o lucro de cada cliente com o mês travado.
+  - **CA:**
+    1. Dado fechamento "Aguardando aceite", quando alguém com `finance.approve` clica **Aceitar fechamento** e confirma os totais, então as linhas viram lançamentos de resultado na competência, a competência trava para o aplicativo e sai `period_closing.accepted`.
+    1b. Dado o consumo de adiantamentos do fechamento aceito, então o adiantamento de cada contrato é baixado pelo consumo, contra a receita do mês: o passivo diminui, a receita não entra duas vezes e a linha "Adiantamentos de clientes" do DRE mostra o saldo final.
+    2. Dado "Recusar" com motivo, então nada entra no DRE, sai `period_closing.rejected` e o aplicativo pode mandar outro com `externalId` novo.
+    3. Dado o parâmetro "Aceitar sozinho quando não há divergência" ligado (só o Proprietário, com 2FA), então o aceite acontece na chegada e fica marcado "Aceito automaticamente".
+    4. Dado competência travada, quando o aplicativo envia título, lote (novo ou reenviado) com data ou fechamento nela, então 409 `period_closed`; lançamento manual do tenant **não** é afetado.
+    5. Dado o DRE, então as linhas do fechamento aparecem nas contas do mapa, com drill-down até o fechamento e o contrato.
+    6. Dado o resultado do contrato (EXE-07), então receita, deduções, custo de repasse e taxa do fechamento entram por contrato, com a origem "Fechamento {competência}" e sem título a pagar por trás.
+    7. Dado linha `ajuste` de competência anterior, então entra na competência do fechamento atual, com a origem visível.
+    8. Dado aceite em paralelo por duas pessoas, então um vence e o outro recebe 409 `concurrency_conflict`.
+    9. Dado "Reabrir competência", então **não existe**: a correção é por ajuste.
+  - **Escopos e permissões:** `finance.approve` para aceitar e recusar (nunca concedida a aplicativo); parâmetro de aceite automático só o Proprietário com 2FA.
+  - **Auditoria:** aceite, recusa, parâmetro trocado (antes e depois) e cada lançamento.
+  - **Ajuda:** `Ajuda/financeiro-fechamentos.md` atualizada; ajuda do DRE e da aba Resultado.
+  - **Não faz:** fechar o financeiro manual do tenant; reabrir competência; nota (FIS-07).
+
+**Feature B6 — Assinatura por quantidade**
+
+- **REC-01g [ ] Assinatura com vários itens e quantidade variável, por mês calendário, com uso informado por aplicativo (M)** — ordem 16 — depende de REC-01b, INT-07b e da ADR 0058 (revisa a ADR 0056 §2)
+  - **Como** financeiro, **quero** cobrar a assinatura por quantidade (usuários, unidades), informada todo mês pelo sistema que mede o uso, **para** a fatura sair certa sem digitação.
+  - **CA:**
+    1. Dado uma assinatura, quando edito, então há um ou mais itens, cada um com quantidade e preço unitário (ex.: usuário administrativo e usuário operacional); a mensalidade é a soma; assinatura antiga fica com um item, quantidade 1 e o mesmo valor (regressão).
+    2. Dado `POST /integration/subscriptions/{externalId}/usage` com `items[]` (`itemCode` + `quantity`), então a quantidade de cada item na competência é gravada; reenvio antes do título substitui; `itemCode` fora da assinatura: 422.
+    2b. Dado a competência, então é sempre o **mês calendário**; assinatura criada por aplicativo não tem aniversário por cliente (o integrador se adapta), e o título continua único por assinatura e mês, com uma linha por item.
+    3. Dado o título da competência já gerado, então 409 `usage_period_billed`.
+    4. Dado a rotina da REC-01b, quando gera o título, então usa a quantidade informada; sem uso, a última.
+    5. Dado variação acima do limite configurado (padrão: 30%), então o título **não** é gerado sozinho: entra na pauta "Confirmar quantidade da assinatura" para quem tem `subscriptions.approve`.
+    6. Dado o painel de receita recorrente (REC-01f), então MRR e a série refletem a quantidade, com a variação por expansão e contração.
+    7. Dado o orçamento e o PDF, então mostram quantidade × preço unitário.
+  - **Escopos e permissões:** `subscriptions.edit` (uso), `subscriptions.view` (GET), `subscriptions.approve` (confirmar variação; nunca concedida a aplicativo).
+  - **Auditoria:** uso informado, confirmado e alterado à mão.
+  - **Ajuda:** ajuda de assinatura no contrato e no orçamento atualizada.
+  - **Não faz:** cobrança por faixa; aniversário por cliente; pró-rata no meio do mês; cartão.
+
+### Épico C — Gestão
+
+- **FIN-11 [ ] DRE e fluxo de caixa por centro de custo (P)** — ordem 17 — sem dependência (pode entrar antes, em paralelo)
+  - **Como** dono, **quero** filtrar e quebrar o DRE e o caixa por centro de custo, **para** ver o resultado de cada linha de negócio.
+  - **CA:**
+    1. Dado o DRE, quando escolho um ou mais centros de custo, então os valores são só deles; "Sem centro de custo" é uma opção.
+    2. Dado "Comparar centros de custo", então há uma coluna por centro no período escolhido, com o total.
+    3. Dado o fluxo de caixa, então o mesmo filtro vale para realizado e projetado.
+    4. Dado o drill-down, então respeita o filtro.
+    5. Dado tenant sem centro de custo, então nada muda na tela (regressão da Konebras).
+    6. Dado a exportação, então leva o filtro e o nome do centro.
+  - **Escopos e permissões:** `finance.view`.
+  - **Auditoria:** não se aplica.
+  - **Ajuda:** `Ajuda/financeiro-dre.md` e a do fluxo de caixa atualizadas.
+  - **Não faz:** rateio; orçamento por centro de custo.
+
+- **FIS-07 [ ] NFS-e mensal consolidada por cliente, a partir do fechamento (G)** — **BLOQUEADA** até a contadora responder (P-31 e P-32) e até conferir o município no EmissorFiscal — depende de INT-09b e FIS-06
+  - **Como** financeiro, **quero** emitir uma nota de serviço por cliente e por mês com a receita do fechamento, **para** faturar a operação sem nota por transação.
+  - **Premissa fiscal (a confirmar com a contadora):** receita de marketplace = intermediação; NFS-e mensal, consolidada por cliente, **só sobre a `receita_propria`** (a parte `repasse_terceiros` dos títulos fica fora da base); título é cobrança.
+  - **CA (rascunho; reescrever com a resposta):**
+    1. Dado fechamento aceito, quando abro "Notas do mês", então o sistema **sugere** uma nota por cliente com a base (a `receita_propria` do mês: do fechamento e da composição dos títulos, nas categorias marcadas como faturáveis no mapa), mostrando ao lado o `repasse_terceiros` que ficou de fora.
+    2. Dado a sugestão, quando alguém com `fiscal.create` confirma, então as notas vão ao emissor; nada é emitido sozinho.
+    3. Dado nota autorizada, então sai `invoice.authorized` e a nota fica ligada ao fechamento e ao cliente.
+    4. Dado cliente sem dado fiscal completo, então a nota dele fica de fora, com o motivo e o atalho para o cadastro.
+    5. Dado competência já faturada, então não sugere de novo.
+  - **Escopos e permissões:** `fiscal.create` para emitir; `fiscal.view` para o aplicativo.
+  - **Auditoria:** sugestão confirmada, nota emitida e cancelada.
+  - **Ajuda:** `Ajuda/fiscal-notas-do-mes.md`.
+  - **Não faz:** nota por operação; NF-e; retenções além das que o emissor já calcula.
+
+### Épico D — Primeiro integrador e fechamento da feature
+
+- **SQD-00a [ ] Tenant do primeiro integrador (Squad): plano de contas, centros de custo, contas, mapa e saldos de abertura (P)** — em paralelo desde o M2 — depende de BNK-04 (conta de gateway) e INT-13 (mapa) para concluir
+  - **Como** dono da Squad, **quero** a empresa configurada no ERP, **para** começar o mês em paralelo.
+  - **CA:**
+    1. Dado o ambiente SaaS, então o tenant existe com o perfil Prestação de serviços e o módulo `partner_apps` por exceção.
+    2. Dado o plano §13.3, então plano de contas, centros de custo (Marketplace, SaaS, Agências, Administrativo), conta Inter (cobrança e extrato, sem pagamento) e conta de gateway estão cadastrados.
+    3. Dado o mapa de contas do aplicativo, então todas as chaves do plano §13.2 têm conta e centro de custo, marcadas "A confirmar com a contadora".
+    4. Dado a data de corte, então saldos das contas, títulos em aberto e adiantamentos de clientes entraram pela implantação financeira (FIN-00) e batem com o extrato.
+    5. Dado os grupos, então o Financeiro não tem `finance.approve` e a Diretoria só lê.
+    6. **Nenhuma linha de código muda nesta story.** É configuração, registrada num roteiro em `docs/operacao/`.
+  - **Escopos e permissões:** super admin (provisionar) e Proprietário (configurar).
+  - **Auditoria:** a das telas usadas.
+  - **Ajuda:** não se aplica.
+  - **Não faz:** importar histórico; configurar NFS-e consolidada (FIS-07).
+
+- **INT-99 [ ] Fechamento da feature: E2E do fluxo completo no sandbox e rodada completa do CI (P)** — ordem 21 — depende de INT-06a a INT-17 (menos FIS-07)
+  - **Como** mantenedor, **quero** um E2E por fluxo principal, **para** liberar o deploy do marco com a rodada completa verde.
+  - **CA:**
+    1. E2E "Conectar e cobrar": plataforma cadastra e libera o aplicativo; Proprietário conecta com 2FA; aplicativo falso envia cliente, contrato e título; título é pago no sandbox; aviso chega assinado.
+    2. E2E "Caixa": aplicativo falso envia o lote; extrato simulado entra; a conciliação N ↔ 1 é confirmada na tela.
+    3. E2E "Competência": fechamento recusado, corrigido, aceito na tela; DRE e resultado do contrato mostram os valores; nova escrita na competência dá 409.
+    4. E2E "Conecta continua": o fluxo da ATD-99 passa sem mudança.
+    5. A rodada completa (`workflow_dispatch`: E2E e carga) está verde antes do deploy.
+  - **Escopos e permissões:** não se aplica.
+  - **Auditoria:** não se aplica.
+  - **Ajuda:** o teste de cobertura da ajuda passa com todas as rotas novas.
+  - **Não faz:** teste com o sistema real do parceiro (é da SQD-00b).
+
+- **SQD-00b [ ] Roteiro de virada do primeiro integrador: 1 mês em paralelo ao Nibo, conferências e decisão (P)** — última — depende de INT-99, SQD-00a e do lado do parceiro pronto
+  - **Como** dono da Squad, **quero** rodar um mês com os dois sistemas e critérios claros, **para** desligar o Nibo sem cobrar em dobro nem perder dado.
+  - **CA:**
+    1. Dado o roteiro do plano §13.4, então existe em `docs/operacao/` com dono, data e critério de cada passo.
+    2. Dado o mês em paralelo, então os títulos entram com `collection: none` e nenhum boleto sai pelo ERP.
+    3. Dado cada semana, então caixa (ERP × Nibo × extrato) e contas a receber (ERP × Nibo) foram comparados e a diferença registrada.
+    4. Dado duas semanas seguidas sem diferença de caixa e o primeiro fechamento aceito, então a decisão de virada é registrada pelo PO.
+    5. Dado a virada, então cada fatura é cobrada por um sistema só, e a volta atrás está descrita.
+    6. Dado o fim do mês 2, então o Nibo está desligado e a exportação final arquivada.
+  - **Escopos e permissões:** não se aplica.
+  - **Auditoria:** não se aplica.
+  - **Ajuda:** não se aplica.
+  - **Não faz:** mudança no sistema do parceiro (backlog dele); NFS-e consolidada.
+
+**Fase futura (só listado, sem story):** portal self-service do integrador (autocadastro, chaves, registros e reenvio de avisos pelo parceiro; parte da API-01) · aplicativo privado cadastrado pelo Proprietário · leitura ampla do financeiro e contas a pagar pela API · servidor MCP (API-02) · SDKs · limites e preço por plano · página pública de situação da API.
+
+**Lado do parceiro** (repositório dele; aqui só para referência): fila de envio com nova tentativa, recebedor de avisos, envio diário do lote, fechamento mensal, tela de conexão. O plano do Squad Services usa os mesmos nomes do contrato v1; as diferenças estão no [plano, seção 15](integracoes/api-financeira/00-plano.md#15-mudanças-no-contrato-v1).
 
 ## Pós-go-live: melhorias do produto (pedido do PO de 27/11/2026)
 
