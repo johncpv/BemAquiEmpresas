@@ -212,6 +212,9 @@ import type {
   CompleteStepInput,
   CompleteStockOpeningInput,
   ConcludePrivacyRequestInput,
+  ConectaProofResponse,
+  ConectaRegistrationPage,
+  ConectaRegistrationRow,
   ConfirmAdjustmentInput,
   ConfirmFiscalSettingsRequest,
   ConfirmRetentionRuleInput,
@@ -1197,6 +1200,7 @@ import type {
   RecurringExpenseInput,
   RecurringRevenueView,
   RefusePrivacyRequestInput,
+  RegisterConectaRequest,
   RegisterDeviceInput,
   RegisterNfseCancellationRequest,
   RegisterNfseForm,
@@ -1232,6 +1236,7 @@ import type {
   RevenueTargetsYear,
   ReverseCompletionInput,
   ReverseMovementInput,
+  RevokeConectaRequest,
   RfqCancelInput,
   RfqCloseInput,
   RfqDefaults,
@@ -1928,6 +1933,101 @@ export function useGetTenantPublicContext<TData = Awaited<ReturnType<typeof getT
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetTenantPublicContextQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetConectaRegistrationProofUrl = (proofId: string,) => {
+
+
+
+
+  return `/api/v1/public/conecta-registration/${proofId}`
+}
+
+export const getConectaRegistrationProof = async (proofId: string, options?: Parameters<typeof apiFetch>[1]): Promise<ConectaProofResponse> => {
+
+  return apiFetch<ConectaProofResponse>(getGetConectaRegistrationProofUrl(proofId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetConectaRegistrationProofQueryKey = (proofId: string,) => {
+    return [
+    `/api/v1/public/conecta-registration/${proofId}`
+    ] as const;
+    }
+
+
+export const getGetConectaRegistrationProofQueryOptions = <TData = Awaited<ReturnType<typeof getConectaRegistrationProof>>, TError = unknown>(proofId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getConectaRegistrationProof>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetConectaRegistrationProofQueryKey(proofId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getConectaRegistrationProof>>> = ({ signal }) => getConectaRegistrationProof(proofId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: proofId !== null && proofId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getConectaRegistrationProof>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetConectaRegistrationProofQueryResult = NonNullable<Awaited<ReturnType<typeof getConectaRegistrationProof>>>
+export type GetConectaRegistrationProofQueryError = unknown
+
+
+export function useGetConectaRegistrationProof<TData = Awaited<ReturnType<typeof getConectaRegistrationProof>>, TError = unknown>(
+ proofId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getConectaRegistrationProof>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getConectaRegistrationProof>>,
+          TError,
+          Awaited<ReturnType<typeof getConectaRegistrationProof>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetConectaRegistrationProof<TData = Awaited<ReturnType<typeof getConectaRegistrationProof>>, TError = unknown>(
+ proofId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getConectaRegistrationProof>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getConectaRegistrationProof>>,
+          TError,
+          Awaited<ReturnType<typeof getConectaRegistrationProof>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetConectaRegistrationProof<TData = Awaited<ReturnType<typeof getConectaRegistrationProof>>, TError = unknown>(
+ proofId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getConectaRegistrationProof>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetConectaRegistrationProof<TData = Awaited<ReturnType<typeof getConectaRegistrationProof>>, TError = unknown>(
+ proofId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getConectaRegistrationProof>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetConectaRegistrationProofQueryOptions(proofId,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
@@ -7002,6 +7102,334 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getReactivateTenantMutationOptions(options), queryClient);
+    }
+
+export const getGetConectaRegistrationUrl = () => {
+
+
+
+
+  return `/api/v1/platform/conecta`
+}
+
+export const getConectaRegistration = async ( options?: Parameters<typeof apiFetch>[1]): Promise<ConectaRegistrationPage> => {
+
+  return apiFetch<ConectaRegistrationPage>(getGetConectaRegistrationUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetConectaRegistrationQueryKey = () => {
+    return [
+    `/api/v1/platform/conecta`
+    ] as const;
+    }
+
+
+export const getGetConectaRegistrationQueryOptions = <TData = Awaited<ReturnType<typeof getConectaRegistration>>, TError = unknown>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getConectaRegistration>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetConectaRegistrationQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getConectaRegistration>>> = ({ signal }) => getConectaRegistration({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getConectaRegistration>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetConectaRegistrationQueryResult = NonNullable<Awaited<ReturnType<typeof getConectaRegistration>>>
+export type GetConectaRegistrationQueryError = unknown
+
+
+export function useGetConectaRegistration<TData = Awaited<ReturnType<typeof getConectaRegistration>>, TError = unknown>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getConectaRegistration>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getConectaRegistration>>,
+          TError,
+          Awaited<ReturnType<typeof getConectaRegistration>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetConectaRegistration<TData = Awaited<ReturnType<typeof getConectaRegistration>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getConectaRegistration>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getConectaRegistration>>,
+          TError,
+          Awaited<ReturnType<typeof getConectaRegistration>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetConectaRegistration<TData = Awaited<ReturnType<typeof getConectaRegistration>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getConectaRegistration>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetConectaRegistration<TData = Awaited<ReturnType<typeof getConectaRegistration>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getConectaRegistration>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetConectaRegistrationQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getRegisterConectaUrl = () => {
+
+
+
+
+  return `/api/v1/platform/conecta/registrations`
+}
+
+export const registerConecta = async (registerConectaRequest: RegisterConectaRequest, options?: Parameters<typeof apiFetch>[1]): Promise<ConectaRegistrationRow> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<ConectaRegistrationRow>(getRegisterConectaUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(registerConectaRequest)
+  }
+);}
+
+
+
+
+
+export const getRegisterConectaMutationKey = () => ['registerConecta'] as const;
+
+export const getRegisterConectaMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof registerConecta>>, TError,RegisterConectaMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof registerConecta>>, TError,RegisterConectaMutationVariables, TContext> => {
+
+const mutationKey = getRegisterConectaMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof registerConecta>>, RegisterConectaMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  registerConecta(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RegisterConectaMutationResult = NonNullable<Awaited<ReturnType<typeof registerConecta>>>
+    export type RegisterConectaMutationBody = RegisterConectaRequest
+    export type RegisterConectaMutationError = unknown
+    export type RegisterConectaMutationVariables = {data: RegisterConectaRequest}
+
+    export const useRegisterConecta = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof registerConecta>>, TError,RegisterConectaMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof registerConecta>>,
+        TError,
+        RegisterConectaMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRegisterConectaMutationOptions(options), queryClient);
+    }
+
+export const getConfirmConectaRegistrationUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/platform/conecta/registrations/${id}/confirm`
+}
+
+export const confirmConectaRegistration = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<ConectaRegistrationRow> => {
+
+  return apiFetch<ConectaRegistrationRow>(getConfirmConectaRegistrationUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getConfirmConectaRegistrationMutationKey = () => ['confirmConectaRegistration'] as const;
+
+export const getConfirmConectaRegistrationMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmConectaRegistration>>, TError,ConfirmConectaRegistrationMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof confirmConectaRegistration>>, TError,ConfirmConectaRegistrationMutationVariables, TContext> => {
+
+const mutationKey = getConfirmConectaRegistrationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof confirmConectaRegistration>>, ConfirmConectaRegistrationMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  confirmConectaRegistration(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ConfirmConectaRegistrationMutationResult = NonNullable<Awaited<ReturnType<typeof confirmConectaRegistration>>>
+
+    export type ConfirmConectaRegistrationMutationError = unknown
+    export type ConfirmConectaRegistrationMutationVariables = {id: string}
+
+    export const useConfirmConectaRegistration = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmConectaRegistration>>, TError,ConfirmConectaRegistrationMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof confirmConectaRegistration>>,
+        TError,
+        ConfirmConectaRegistrationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getConfirmConectaRegistrationMutationOptions(options), queryClient);
+    }
+
+export const getRevokeConectaRegistrationUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/platform/conecta/registrations/${id}/revoke`
+}
+
+export const revokeConectaRegistration = async (id: string,
+    revokeConectaRequest: RevokeConectaRequest, options?: Parameters<typeof apiFetch>[1]): Promise<ConectaRegistrationRow> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<ConectaRegistrationRow>(getRevokeConectaRegistrationUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(revokeConectaRequest)
+  }
+);}
+
+
+
+
+
+export const getRevokeConectaRegistrationMutationKey = () => ['revokeConectaRegistration'] as const;
+
+export const getRevokeConectaRegistrationMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revokeConectaRegistration>>, TError,RevokeConectaRegistrationMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof revokeConectaRegistration>>, TError,RevokeConectaRegistrationMutationVariables, TContext> => {
+
+const mutationKey = getRevokeConectaRegistrationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof revokeConectaRegistration>>, RevokeConectaRegistrationMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  revokeConectaRegistration(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RevokeConectaRegistrationMutationResult = NonNullable<Awaited<ReturnType<typeof revokeConectaRegistration>>>
+    export type RevokeConectaRegistrationMutationBody = RevokeConectaRequest
+    export type RevokeConectaRegistrationMutationError = unknown
+    export type RevokeConectaRegistrationMutationVariables = {id: string;data: RevokeConectaRequest}
+
+    export const useRevokeConectaRegistration = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revokeConectaRegistration>>, TError,RevokeConectaRegistrationMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof revokeConectaRegistration>>,
+        TError,
+        RevokeConectaRegistrationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRevokeConectaRegistrationMutationOptions(options), queryClient);
     }
 
 export const getLoginUrl = () => {

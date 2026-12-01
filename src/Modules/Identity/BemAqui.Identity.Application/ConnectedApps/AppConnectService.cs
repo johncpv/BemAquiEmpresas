@@ -28,7 +28,7 @@ public sealed class AppConnectService(
     public async Task<ConnectedAppPage> PageAsync(CancellationToken cancellationToken = default)
     {
         var app = await authorize.EnsureAppAsync(cancellationToken);
-        var configured = !string.IsNullOrWhiteSpace(App.StartUrl) && App.RedirectUris.Length > 0 && !string.IsNullOrWhiteSpace(App.ClientSecretHash);
+        var configured = App.IsConfigured;
         return new ConnectedAppPage(app.ClientId, App.Name, configured, App.EffectiveScopes.Select(View).ToList(), await LatestAsync(app.Id, cancellationToken));
     }
 

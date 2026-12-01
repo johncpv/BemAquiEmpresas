@@ -70,6 +70,38 @@ public sealed partial class PlatformAuthService
         return await NewSessionAsync(admin, host, ip, cancellationToken);
     }
 
+    /// <summary>
+    /// 2FA de novo numa ação sensível da plataforma (INT-05 CA 14 e 19): código do app com o anti-replay do login (o passo já usado não vale);
+    /// errou, conta como falha do login (5 erros bloqueiam o super admin por 15 min, login incluído). Auditado sem o código.
+    /// </summary>
+    public async Task<Result> VerifyStepUpAsync(Guid adminId, string? code, string action, string? ip, CancellationToken cancellationToken = default)
+    {
+        var admin = await db.PlatformAdmins.FirstOrDefaultAsync(a => a.Id == adminId, cancellationToken);
+        var now = clock.GetUtcNow();
+        if (admin is null || admin.Status != PlatformAdminStatus.Active || !admin.TotpEnabled)
+        {
+            return Error.Forbidden(Error.Codes.Forbidden, "Entre de novo na plataforma.");
+        }
+
+        if (admin.IsLockedOut(now))
+        {
+            return Error.Validation("auth.2fa_locked", "Muitas tentativas com código errado. Espere 15 minutos.");
+        }
+
+        if (await TryAcceptTotpAsync(admin, code, cancellationToken))
+        {
+            admin.RegisterPasswordVerified();
+            await AuditAsync("StepUpVerified", admin.Id, ip, new { action }, cancellationToken);
+            return Result.Success();
+        }
+
+        var locked = admin.RegisterFailedLogin(now);
+        await AuditAsync(locked ? "StepUpLocked" : "StepUpRejected", admin.Id, ip, new { action }, cancellationToken);
+        return locked
+            ? Error.Validation("auth.2fa_locked", "Muitas tentativas com código errado. Espere 15 minutos.")
+            : Error.Validation("auth.2fa_invalid_code", "Código do 2FA inválido.");
+    }
+
     private async Task<PlatformSessionIssued> NewSessionAsync(PlatformAdmin admin, string host, string? ip, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();

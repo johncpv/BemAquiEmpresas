@@ -54,7 +54,7 @@ public sealed class OAuthTokenService(
         if (basic is { } credentials
             && string.Equals(credentials.ClientId, App.ClientId, StringComparison.Ordinal)
             && (formClientId is null || string.Equals(formClientId, App.ClientId, StringComparison.Ordinal))
-            && OAuthRules.SecretMatches(credentials.Secret, App.ClientSecretHash))
+            && App.SecretMatches(credentials.Secret))
         {
             origin.Label = "Integração " + App.Name;
             return await authorize.EnsureAppAsync(cancellationToken);

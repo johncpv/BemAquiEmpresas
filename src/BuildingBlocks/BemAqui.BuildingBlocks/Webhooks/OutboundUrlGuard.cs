@@ -32,6 +32,18 @@ public sealed class ConectaWebhookOptions
     /// <summary>Hosts aceitos para a URL da inscrição; vazio = só o host da <see cref="WebhookUrl"/>.</summary>
     public string[] WebhookAllowedHosts { get; set; } = [];
 
+    /// <summary>INT-05 CA 18: a variável tem precedência; sem ela, a URL do registro no Conecta (com o host dela aceito).</summary>
+    public static ConectaWebhookOptions Merge(ConectaWebhookOptions configured, Integration.ConectaRegistrationSnapshot? registration)
+    {
+        ArgumentNullException.ThrowIfNull(configured);
+        if (!string.IsNullOrWhiteSpace(configured.WebhookUrl) || registration?.WebhookUrl is not { } url)
+        {
+            return configured;
+        }
+
+        return new ConectaWebhookOptions { WebhookUrl = url, DefaultEvents = configured.DefaultEvents, WebhookAllowedHosts = [] };
+    }
+
     public IReadOnlyList<string> AllowedHosts()
     {
         if (WebhookAllowedHosts.Length > 0)

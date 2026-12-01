@@ -135,6 +135,10 @@ public static class IdentityInfrastructure
     private static void AddConnectedApps(IServiceCollection services)
     {
         services.AddOptions<Application.ConnectedApps.ConnectedAppOptions>().BindConfiguration(Application.ConnectedApps.ConnectedAppOptions.Section);
+        // INT-05 CA 17 e 18: o IOptions efetivo soma o registro no Conecta (em memória) à variável do ambiente, a cada leitura.
+        services.AddSingleton<Microsoft.Extensions.Options.IOptions<Application.ConnectedApps.ConnectedAppOptions>>(sp => new BemAqui.BuildingBlocks.Integration.EffectiveOptions<Application.ConnectedApps.ConnectedAppOptions>(
+            () => Application.ConnectedApps.ConnectedAppOptions.Merge(sp.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<Application.ConnectedApps.ConnectedAppOptions>>().CurrentValue,
+                sp.GetService<BemAqui.BuildingBlocks.Integration.IConectaRegistrationState>()?.Current)));
         services.TryAddSingleton<Application.ConnectedApps.AppConnectionCache>();
         services.TryAddScoped<BemAqui.BuildingBlocks.Security.ConnectedAppContext>();
         services.TryAddScoped<BemAqui.BuildingBlocks.Integration.IConnectedAppAccess, Application.ConnectedApps.ConnectedAppAccess>();

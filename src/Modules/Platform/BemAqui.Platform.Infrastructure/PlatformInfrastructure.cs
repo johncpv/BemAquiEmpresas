@@ -64,6 +64,8 @@ public static class PlatformInfrastructure
 
         services.AddHostedService<CatalogMigrationService>();
         services.AddHostedService<CatalogChangeListener>();
+        // INT-05: registro deste ambiente no Conecta (depois da migração do catálogo).
+        Conecta.ConectaRegistrationSetup.AddConectaRegistration(services, configuration);
         return services;
     }
 }

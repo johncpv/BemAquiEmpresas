@@ -31,6 +31,48 @@ public sealed class ConnectedAppOptions
 
     public string ClientSecretHash { get; set; } = string.Empty;
 
+    /// <summary>SHA-256 aceitos pelos registros no Conecta (INT-05 CA 17), somados ao da variável; nunca vem da configuração.</summary>
+    public IReadOnlyList<string> RegisteredSecretHashes { get; init; } = [];
+
+    /// <summary>Configurado = início, retorno e algum hash (variável ou registro).</summary>
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(StartUrl) && RedirectUris.Length > 0 && (!string.IsNullOrWhiteSpace(ClientSecretHash) || RegisteredSecretHashes.Count > 0);
+
+    /// <summary>O segredo casa com a variável ou com um registro ativo, sempre em tempo constante por hash.</summary>
+    public bool SecretMatches(string? secret)
+    {
+        var matched = OAuthRules.SecretMatches(secret, ClientSecretHash);
+        foreach (var hash in RegisteredSecretHashes)
+        {
+            matched |= OAuthRules.SecretMatches(secret, hash);
+        }
+
+        return matched;
+    }
+
+    /// <summary>
+    /// Configuração efetiva (INT-05 CA 18): a variável do ambiente tem precedência; o registro no Conecta preenche o que está vazio e soma os hashes.
+    /// </summary>
+    public static ConnectedAppOptions Merge(ConnectedAppOptions configured, BemAqui.BuildingBlocks.Integration.ConectaRegistrationSnapshot? registration)
+    {
+        ArgumentNullException.ThrowIfNull(configured);
+        if (registration is null || (registration.AcceptedSecretHashes.Count == 0 && registration.StartUrl is null))
+        {
+            return configured;
+        }
+
+        return new ConnectedAppOptions
+        {
+            ClientId = configured.ClientId,
+            Name = configured.Name,
+            StartUrl = string.IsNullOrWhiteSpace(configured.StartUrl) ? registration.StartUrl ?? string.Empty : configured.StartUrl,
+            RedirectUris = configured.RedirectUris.Length > 0 ? configured.RedirectUris : registration.RedirectUri is { } uri ? [uri] : [],
+            AllowedScopes = configured.AllowedScopes,
+            RequiredModule = configured.RequiredModule,
+            ClientSecretHash = configured.ClientSecretHash,
+            RegisteredSecretHashes = registration.AcceptedSecretHashes,
+        };
+    }
+
     public IReadOnlyList<string> EffectiveScopes => AllowedScopes.Length == 0 ? ConnectedAppScopes.Conecta : AllowedScopes;
 }
 

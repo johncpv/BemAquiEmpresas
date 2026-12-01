@@ -16,6 +16,7 @@ export function PlatformLayout() {
           <b className="font-display text-[17px] font-bold font-wider">BemAqui Plataforma</b>
           <nav aria-label="Plataforma" className="flex gap-1 border-l border-border pl-3">
             <Link to="/plataforma/tenants" className={link} activeProps={{ 'aria-current': 'page' }}>Tenants</Link>
+            <Link to="/plataforma/conecta" className={link} activeProps={{ 'aria-current': 'page' }}>Conecta</Link>
             <a href="/hangfire" className={link}>Jobs</a>
           </nav>
           <div className="ml-auto flex items-center gap-2">

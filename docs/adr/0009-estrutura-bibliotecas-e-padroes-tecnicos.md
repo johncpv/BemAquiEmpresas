@@ -100,3 +100,7 @@
   - No PDF, o `PdfLogo` só desenha raster (PNG, JPEG, WebP, conferido pelos primeiros bytes). Outro conteúdo (um SVG gravado por outro caminho, por exemplo) deixa o PDF sem o logo e gera um aviso no log, sem nenhum dado do arquivo.
 - Imagens dos donos de logo e de foto têm limite de **pixels** (`MaxImagePixels`, pela leitura do cabeçalho, sem decodificar) além do maior lado: logo 1024 px e 1 MP; foto 8192 px e 40 MP (bomba de descompressão).
 - Limpeza de metadados (`StripImageMetadata`) por **allowlist**: PNG só com IHDR, PLTE, IDAT, IEND, tRNS, gAMA, cHRM, sRGB, iCCP, pHYs, sBIT, bKGD, acTL, fcTL e fdAT; WebP só com VP8, VP8L, VP8X, ALPH, ANIM, ANMF e ICCP; JPEG termina no primeiro EOI real (os dados comprimidos são percorridos, com o escape `FF 00` e os RSTn) e o APP2 fica só com o perfil ICC (o MPF sai).
+
+## Adendo de 30/11/2026 (INT-05): prova de domínio do registro no Conecta
+
+Entra na lista de rotas anônimas `GET /api/v1/public/conecta-registration/{proofId}`, só em host de tenant: devolve uma vez o `binding` (HMAC-SHA256 com o código de registro como chave) da prova criada pelo super admin com 2FA, em até 2 min e só para o host da prova; qualquer outro caso, 404 padrão, sem o `binding`. Guarda só o hash do `proofId`, limite de 20 por minuto por IP (`conecta-registration-proof`), `Cache-Control: no-store`.

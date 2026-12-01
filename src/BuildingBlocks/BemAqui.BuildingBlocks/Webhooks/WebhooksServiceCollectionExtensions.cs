@@ -34,6 +34,10 @@ public static class WebhooksServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(configuration);
         services.Configure<OutboundWebhookOptions>(configuration.GetSection(OutboundWebhookOptions.Section));
         services.Configure<ConectaWebhookOptions>(configuration.GetSection(ConectaWebhookOptions.Section));
+        // INT-05 CA 18: sem a variável, a URL dos avisos vem do registro no Conecta.
+        services.AddSingleton<Microsoft.Extensions.Options.IOptions<ConectaWebhookOptions>>(sp => new BemAqui.BuildingBlocks.Integration.EffectiveOptions<ConectaWebhookOptions>(
+            () => ConectaWebhookOptions.Merge(sp.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<ConectaWebhookOptions>>().CurrentValue,
+                sp.GetService<Integration.IConectaRegistrationState>()?.Current)));
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<OutboundDeliveryScheduler>();
         services.AddScoped<OutboundSubscriptionService>();

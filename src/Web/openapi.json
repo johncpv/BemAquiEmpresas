@@ -131,6 +131,36 @@
         }
       }
     },
+    "/api/v1/public/conecta-registration/{proofId}": {
+      "get": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "GetConectaRegistrationProof",
+        "parameters": [
+          {
+            "name": "proofId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConectaProofResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/me/permissions": {
       "get": {
         "tags": [
@@ -1932,6 +1962,128 @@
         "responses": {
           "200": {
             "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/platform/conecta": {
+      "get": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "GetConectaRegistration",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConectaRegistrationPage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/conecta/registrations": {
+      "post": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "RegisterConecta",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterConectaRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConectaRegistrationRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/conecta/registrations/{id}/confirm": {
+      "post": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "ConfirmConectaRegistration",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConectaRegistrationRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/conecta/registrations/{id}/revoke": {
+      "post": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "RevokeConectaRegistration",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeConectaRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConectaRegistrationRow"
+                }
+              }
+            }
           }
         }
       }
@@ -66764,6 +66916,112 @@
           }
         }
       },
+      "ConectaProofResponse": {
+        "required": [
+          "binding"
+        ],
+        "type": "object",
+        "properties": {
+          "binding": {
+            "type": "string"
+          }
+        }
+      },
+      "ConectaRegistrationPage": {
+        "required": [
+          "registered",
+          "legacyConfigured",
+          "hosts",
+          "registrations"
+        ],
+        "type": "object",
+        "properties": {
+          "registered": {
+            "type": "boolean"
+          },
+          "legacyConfigured": {
+            "type": "boolean"
+          },
+          "hosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "registrations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConectaRegistrationRow"
+            }
+          }
+        }
+      },
+      "ConectaRegistrationRow": {
+        "required": [
+          "id",
+          "conectaEnvironmentId",
+          "host",
+          "status",
+          "statusLabel",
+          "registeredAt",
+          "confirmedAt",
+          "rotatedAt",
+          "revokedAt",
+          "confirmBefore"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "conectaEnvironmentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "host": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "statusLabel": {
+            "type": "string"
+          },
+          "registeredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "confirmedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "rotatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "revokedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "confirmBefore": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "ConfirmAdjustmentInput": {
         "required": [
           "appliedPct",
@@ -119357,6 +119615,34 @@
           }
         }
       },
+      "RegisterConectaRequest": {
+        "required": [
+          "host",
+          "code",
+          "totpCode"
+        ],
+        "type": "object",
+        "properties": {
+          "host": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "totpCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "RegisterDeviceInput": {
         "required": [
           "name"
@@ -121823,6 +122109,20 @@
           "AlreadyReversed",
           "IsReversal"
         ]
+      },
+      "RevokeConectaRequest": {
+        "required": [
+          "totpCode"
+        ],
+        "type": "object",
+        "properties": {
+          "totpCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
       },
       "RfqCancelInput": {
         "required": [

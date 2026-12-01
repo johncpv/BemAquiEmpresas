@@ -39,6 +39,8 @@ public class EndpointAuthorizationTests(TenancyFixture tenancy) : IClassFixture<
         ["/api/v1/oauth/token"] = "troca do código e renovação do aplicativo conectado, autenticadas pelo cliente (ADR 0053)",
         ["/api/v1/oauth/revoke"] = "revogação pelo aplicativo conectado (RFC 7009), autenticada pelo cliente (ADR 0053)",
         ["/api/v1/public/tenant-context"] = "nome e logo para a tela de login (ADR 0009)",
+        // INT-05 (ADR 0009 adendo de 30/11/2026): prova de domínio do registro no Conecta; uso único, 2 min, presa ao host, hash do proofId, rate limit por IP.
+        ["/api/v1/public/conecta-registration/{proofId}"] = "prova de domínio do registro no Conecta, de uso único e presa ao host (INT-05)",
         ["/api/v1/public/tenant-logo"] = "imagem do logo da tela de login (complemento do tenant-context)",
         ["/api/v1/platform/auth/login"] = "login do super admin (sessão própria da plataforma)",
         ["/api/v1/platform/auth/set-password"] = "primeira senha do super admin, pelo token",
