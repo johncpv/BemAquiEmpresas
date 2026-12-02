@@ -133,6 +133,7 @@ Outra lacuna em relação ao Nibo: **Open Finance multibanco**. Hoje temos só o
 | | **MKT-02** Shopee · **MKT-03** Amazon | M cada | MKT-00 + aprovação |
 | | ECM-07 Nuvemshop/Tray (já planejada) · Magalu/TikTok (direto ou hub) | M cada | MKT-00 |
 | **F4 – API pública** | **API-01** API pública + cadastro de aplicativo de terceiros · **API-02** Servidor MCP | M · M | INT-01..03 |
+| **API financeira para parceiros** | Vários aplicativos, parceiro homologado, sandbox e o contrato financeiro v1 (INT-06a a INT-17, BNK-04, FIN-11, REC-01g, FIS-07). Antecipa parte da API-01. Ver o [plano próprio](api-financeira/00-plano.md) e a [ADR 0058](../adr/0058-api-de-integracao-financeira-para-aplicativos-parceiros.md) | 8 P · 15 M · 1 G | INT-01..05 |
 
 **Ordem sugerida:** F1 → F2 (primeiro valor, porque é tudo nosso) → F3, com as aprovações da Shopee e da Amazon pedidas **no início da F1** → F4. O ambiente SaaS do BemAqui serve de piloto da F2: o BemAqui usa o próprio Atende com o próprio ERP.
 
