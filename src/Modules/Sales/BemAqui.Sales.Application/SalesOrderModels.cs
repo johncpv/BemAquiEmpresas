@@ -121,7 +121,8 @@ public sealed record SalesOrderDetail(
     IReadOnlyList<SalesOrderTimelineEntry> Timeline,
     uint Version,
     bool Replayed = false,
-    SalesOrderPriceFloor? PriceFloor = null);
+    SalesOrderPriceFloor? PriceFloor = null,
+    [property: System.Text.Json.Serialization.JsonIgnore] Guid? SourceAppId = null); // INT-06a-2 CA 20: só para a leitura pela API de integração, fora da tela
 
 public sealed record SalesOrderListItem(
     Guid Id, string Number, SalesOrderStatus Status, SalesOrderOrigin Origin, string? SourceAppName, Guid CustomerId, string CustomerName, decimal Total, DateTimeOffset CreatedAt,

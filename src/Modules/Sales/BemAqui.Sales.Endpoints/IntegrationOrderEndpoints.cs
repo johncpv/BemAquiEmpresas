@@ -74,8 +74,8 @@ internal static class IntegrationOrderEndpoints
         var orders = root.MapGroup("/orders");
         orders.MapPost(string.Empty, CreateAsync).RequirePermission("sales.create").RequireIdempotencyKey().WithName("IntegrationCreateOrder")
             .Produces<IntegrationOrder>(StatusCodes.Status201Created).Produces<IntegrationOrder>();
-        orders.MapGet("/{id:guid}", async (Guid id, SalesOrderService service, IOutgoingInvoices invoices, CancellationToken ct) =>
-                await service.DetailAsync(id, ct) is { } detail ? Results.Ok(await ViewAsync(detail, invoices, ct)) : IntegrationApi.NotFound())
+        orders.MapGet("/{id:guid}", async (Guid id, SalesOrderService service, ConnectedAppContext app, IOutgoingInvoices invoices, CancellationToken ct) =>
+                await service.DetailAsync(id, ct) is { } detail ? Results.Ok(await ViewAsync(detail, app, invoices, ct)) : IntegrationApi.NotFound())
             .RequirePermission("sales.view").WithName("IntegrationGetOrder").Produces<IntegrationOrder>();
         orders.MapPost("/{id:guid}/confirm", ConfirmAsync).RequirePermission("sales.create").WithName("IntegrationConfirmOrder").Produces<IntegrationOrder>();
         orders.MapPost("/{id:guid}/charge", ChargeAsync).RequirePermission("sales.edit").RequireIdempotencyKey().WithName("IntegrationChargeOrder")
@@ -92,7 +92,7 @@ internal static class IntegrationOrderEndpoints
                 return Results.Ok(Invoice(invoice, id));
             })
             .RequirePermission("fiscal.view").WithName("IntegrationGetOrderInvoice").Produces<IntegrationOrderInvoice>();
-        root.MapGet("/customers/{id:guid}/orders", async (Guid id, IParties parties, ISalesOrderLookup lookup, SalesOrderService service, IOutgoingInvoices invoices,
+        root.MapGet("/customers/{id:guid}/orders", async (Guid id, IParties parties, ISalesOrderLookup lookup, SalesOrderService service, ConnectedAppContext app, IOutgoingInvoices invoices,
                 CancellationToken ct) =>
             {
                 if (await parties.FindAsync(id, ct) is not { IsDeleted: false } party || !party.Roles.Contains(PartyRoleKind.Customer))
@@ -105,7 +105,7 @@ internal static class IntegrationOrderEndpoints
                 {
                     if (await service.DetailAsync(summary.Id, ct) is { } detail)
                     {
-                        views.Add(await ViewAsync(detail, invoices, ct));
+                        views.Add(await ViewAsync(detail, app, invoices, ct));
                     }
                 }
 
@@ -129,7 +129,7 @@ internal static class IntegrationOrderEndpoints
             return created.Error!.ToProblem();
         }
 
-        var view = await ViewAsync(created.Value, invoices, ct);
+        var view = await ViewAsync(created.Value, app, invoices, ct);
         return created.Value.Replayed ? Results.Ok(view) : Results.Created($"/api/v1/integration/orders/{view.Id}", view);
     }
 
@@ -141,7 +141,7 @@ internal static class IntegrationOrderEndpoints
             return IntegrationApi.NotFound();
         }
 
-        return await ResultAsync(await service.ConfirmAsync(id, new SalesOrderConfirmInput(version, input?.AcceptNewPrices ?? false), Actor(app), ct), invoices, ct);
+        return await ResultAsync(await service.ConfirmAsync(id, new SalesOrderConfirmInput(version, input?.AcceptNewPrices ?? false), Actor(app), ct), app, invoices, ct);
     }
 
     private static async Task<IResult> ChargeAsync(Guid id, IntegrationOrderChargeInput? input, HttpContext http, ConnectedAppContext app, SalesOrderService service,
@@ -163,7 +163,7 @@ internal static class IntegrationOrderEndpoints
         }
 
         // CA 14: 202 com a cobrança Requested; linha digitável, Pix e PDF chegam por GET /charges/{id} e pelo aviso billing_slip.issued.
-        return Results.Accepted($"/api/v1/integration/orders/{id}", await ViewAsync(charged.Value, invoices, ct));
+        return Results.Accepted($"/api/v1/integration/orders/{id}", await ViewAsync(charged.Value, app, invoices, ct));
     }
 
     private static async Task<IResult> CancelAsync(Guid id, IntegrationOrderCancelInput input, ConnectedAppContext app, SalesOrderService service, IOutgoingInvoices invoices,
@@ -181,13 +181,13 @@ internal static class IntegrationOrderEndpoints
             return Error.Conflict(CancelBackofficeCode, "Este pedido já foi pago. O cancelamento é feito no ERP.").ToProblem();
         }
 
-        return await ResultAsync(cancelled, invoices, ct);
+        return await ResultAsync(cancelled, app, invoices, ct);
     }
 
-    private static async Task<IResult> ResultAsync(Result<SalesOrderDetail> result, IOutgoingInvoices invoices, CancellationToken ct) =>
+    private static async Task<IResult> ResultAsync(Result<SalesOrderDetail> result, ConnectedAppContext app, IOutgoingInvoices invoices, CancellationToken ct) =>
         result.IsFailure
             ? result.Error!.Type == ErrorType.NotFound ? IntegrationApi.NotFound() : result.Error.ToProblem()
-            : Results.Ok(await ViewAsync(result.Value, invoices, ct));
+            : Results.Ok(await ViewAsync(result.Value, app, invoices, ct));
 
     private static async Task<uint?> VersionAsync(Guid id, uint? version, SalesOrderService service, CancellationToken ct) =>
         version ?? (await service.DetailAsync(id, ct))?.Version;
@@ -203,12 +203,14 @@ internal static class IntegrationOrderEndpoints
         return new SalesOrderActor(origin, grant.GrantorId, grant.AppId, grant.AppName, grant.ConnectionId);
     }
 
-    private static async Task<IntegrationOrder> ViewAsync(SalesOrderDetail d, IOutgoingInvoices invoices, CancellationToken ct)
+    /// <summary>INT-06a-2 CA 20: o <c>externalId</c> é de quem criou; pedido de outro aplicativo (ou do ERP) sai com ele nulo.</summary>
+    private static async Task<IntegrationOrder> ViewAsync(SalesOrderDetail d, ConnectedAppContext app, IOutgoingInvoices invoices, CancellationToken ct)
     {
+        var externalId = d.SourceAppId is { } source && source == app.Current?.AppId ? d.ExternalId : null;
         DateTimeOffset? Last(SalesOrderStatus status) => d.Timeline.Where(t => t.ToStatus == status && t.FromStatus != status).Select(t => (DateTimeOffset?)t.At).LastOrDefault();
         var invoice = await invoices.ForSalesOrderAsync(d.Id, ct);
         var fromApp = d.Origin != SalesOrderOrigin.Backoffice;
-        return new IntegrationOrder(d.Id, d.Number, d.Status, d.Origin, d.ExternalId, d.CustomerId,
+        return new IntegrationOrder(d.Id, d.Number, d.Status, d.Origin, externalId, d.CustomerId,
             d.Lines.Select(l => new IntegrationOrderLine(l.ProductId, l.Description, l.UnitCode, l.Quantity, l.UnitPrice, l.Discount, l.Total)).ToList(), d.Subtotal, d.DiscountTotal,
             d.Total, d.Problems.Contains(SalesOrderProblem.DiscountNeedsApproval), fromApp && d.Status == SalesOrderStatus.Draft
                 ? SalesOrderService.AppSeesPriceFloor(d.Problems) ? SalesOrderService.PriceFloorAppMessage

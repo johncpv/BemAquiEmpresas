@@ -8,18 +8,32 @@ public static class AppContracts
 {
     public const string IntegrationV1 = "integration-v1";
 
-    public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal) { IntegrationV1 };
+    /// <summary>Contrato financeiro dos aplicativos parceiros (ADR 0058 §7 e §22). As rotas entram a partir da INT-07a.</summary>
+    public const string PartnerFinanceV1 = "partner-finance-v1";
+
+    public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal) { IntegrationV1, PartnerFinanceV1 };
 }
 
+/// <summary>Ciclo do aplicativo (ADR 0058 §2). Só o <see cref="Homologated"/> conecta e chama a API nesta versão (o sandbox é da INT-12).</summary>
 public enum AppStatus
 {
     /// <summary>Aplicativo liberado para conectar e chamar a API.</summary>
     Homologated,
     Suspended,
+    Draft,
+    Testing,
+    Certifying,
 }
 
-/// <summary>SHA-256 aceito do segredo do aplicativo e até quando vale (null = sem vencimento).</summary>
-public sealed record AppSecretHash(string Hash, DateTimeOffset? ExpiresAt = null)
+/// <summary>Ambiente da credencial do aplicativo (ADR 0058 §3): o segredo de teste só valerá em tenant de teste (INT-12).</summary>
+public enum AppCredentialEnvironment
+{
+    Production,
+    Test,
+}
+
+/// <summary>SHA-256 aceito do segredo do aplicativo, até quando vale (null = sem vencimento) e de que credencial é (teste ou produção).</summary>
+public sealed record AppSecretHash(string Hash, DateTimeOffset? ExpiresAt = null, AppCredentialEnvironment Environment = AppCredentialEnvironment.Production)
 {
     public bool IsValidAt(DateTimeOffset now) => ExpiresAt is null || ExpiresAt > now;
 }
@@ -109,6 +123,9 @@ public sealed record AppDefinition
     public IReadOnlyList<AppSecretHash> SecretHashes { get; init; } = [];
 
     public AppStatus Status { get; init; } = AppStatus.Homologated;
+
+    /// <summary>Aplicativo parceiro do catálogo: só autentica e chama no tenant que o liberou (<c>catalog.tenant_partner_apps</c>, INT-06a-2 CA 7).</summary>
+    public bool RequiresTenantRelease { get; init; }
 
     public required AppNotificationTexts Notifications { get; init; }
 

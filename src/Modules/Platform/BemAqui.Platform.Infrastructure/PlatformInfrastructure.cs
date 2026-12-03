@@ -66,6 +66,8 @@ public static class PlatformInfrastructure
         services.AddHostedService<CatalogChangeListener>();
         // INT-05: registro deste ambiente no Conecta (depois da migração do catálogo).
         Conecta.ConectaRegistrationSetup.AddConectaRegistration(services, configuration);
+        // INT-06a-2: foto dos aplicativos parceiros do catálogo (recarga por NOTIFY e a cada 30 s).
+        PartnerApps.PartnerAppSetup.AddPartnerApps(services, configuration);
         return services;
     }
 }

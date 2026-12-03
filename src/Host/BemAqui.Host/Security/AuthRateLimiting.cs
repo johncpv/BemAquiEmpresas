@@ -46,8 +46,14 @@ public sealed class AppRateLimitOptions
 
     public int WritesPerMinute { get; set; } = 120;
 
-    /// <summary><c>/oauth/token</c> e <c>/oauth/revoke</c>, por IP e cliente.</summary>
+    /// <summary><c>/oauth/token</c> e <c>/oauth/revoke</c>, por IP e cliente (o hash do <c>client_id</c> informado, exista ou não; INT-06a-2 CA 12).</summary>
     public int TokenPerMinute { get; set; } = 30;
+
+    /// <summary>
+    /// Teto por IP e tenant no <c>/oauth/token</c> e <c>/oauth/revoke</c>, somando todos os clientes (INT-06a-2 CA 12): trocar o <c>client_id</c> não abre
+    /// partição nova. Vale o maior entre este e <see cref="TokenPerMinute"/>.
+    /// </summary>
+    public int TokenPerIpPerMinute { get; set; } = 120;
 
     /// <summary>Conferir, autorizar e cancelar o consentimento, por usuário.</summary>
     public int ConsentPerMinute { get; set; } = 10;
@@ -67,6 +73,7 @@ public static class AuthRateLimiting
     public static IServiceCollection AddAuthRateLimiting(this IServiceCollection services, IConfiguration configuration)
     {
         var options = configuration.GetSection(AuthRateLimitOptions.Section).Get<AuthRateLimitOptions>() ?? new AuthRateLimitOptions();
+        var tokenLimits = configuration.GetSection(AppRateLimitOptions.Section).Get<AppRateLimitOptions>() ?? new AppRateLimitOptions();
         services.AddRateLimiter(o =>
         {
             o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -87,6 +94,15 @@ public static class AuthRateLimiting
                         ? RateLimitPartition.GetFixedWindowLimiter("logo|" + TenantKey(http) + "|" + (http.Connection.RemoteIpAddress?.ToString() ?? "-"), _ => new FixedWindowRateLimiterOptions
                         {
                             PermitLimit = options.LogoPerMinute,
+                            Window = TimeSpan.FromMinutes(1),
+                            QueueLimit = 0,
+                        })
+                        : RateLimitPartition.GetNoLimiter(string.Empty)),
+                PartitionedRateLimiter.Create<HttpContext, string>(http =>
+                    IsOAuthClientRoute(http)
+                        ? RateLimitPartition.GetFixedWindowLimiter("oauth-ip|" + TenantKey(http) + "|" + (http.Connection.RemoteIpAddress?.ToString() ?? "-"), _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = Math.Max(1, Math.Max(tokenLimits.TokenPerIpPerMinute, tokenLimits.TokenPerMinute)),
                             Window = TimeSpan.FromMinutes(1),
                             QueueLimit = 0,
                         })
@@ -253,8 +269,22 @@ public static class AuthRateLimiting
     private static string TenantKey(HttpContext http) =>
         http.RequestServices.GetService<ITenantContext>()?.Tenant?.Id.ToString() ?? "-";
 
-    /// <summary>Cliente OAuth pelo <c>client_id</c> do <c>Authorization: Basic</c> (nunca o segredo na chave da partição).</summary>
+    private static bool IsOAuthClientRoute(HttpContext http) =>
+        http.Request.Path.StartsWithSegments("/api/v1/oauth/token", StringComparison.OrdinalIgnoreCase)
+        || http.Request.Path.StartsWithSegments("/api/v1/oauth/revoke", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Cliente OAuth pelo hash do <c>client_id</c> informado no <c>Authorization: Basic</c>, exista ou não (nunca o segredo na chave da partição). A partição
+    /// não depende de o aplicativo existir: um <c>client_id</c> inexistente se comporta igual a um existente (nenhuma diferença observável no limite); o
+    /// teto por IP e tenant (<see cref="AppRateLimitOptions.TokenPerIpPerMinute"/>) impede abrir partição nova a cada <c>client_id</c> inventado.
+    /// </summary>
     private static string ClientKey(HttpContext http)
+    {
+        var clientId = RawClientId(http);
+        return clientId == "-" ? "-" : "c:" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(clientId)))[..32];
+    }
+
+    private static string RawClientId(HttpContext http)
     {
         var header = http.Request.Headers.Authorization.ToString();
         if (!header.StartsWith("Basic ", StringComparison.OrdinalIgnoreCase) || header.Length > 512)

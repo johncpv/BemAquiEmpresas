@@ -50,6 +50,30 @@ public static class CatalogNotifySql
     public const string UninstallProfiles = "DROP TRIGGER IF EXISTS tenant_profiles_changed ON catalog.tenant_profiles;";
 
     /// <summary>
+    /// Aplicativos parceiros (INT-06a-2 CA 2 e 9): mudar o cadastro, um segredo ou a liberação por empresa avisa no mesmo canal; o cache do tenant e a foto dos
+    /// aplicativos recarregam em segundos.
+    /// </summary>
+    public const string InstallPartnerApps = """
+        DROP TRIGGER IF EXISTS partner_apps_changed ON catalog.partner_apps;
+        CREATE TRIGGER partner_apps_changed AFTER INSERT OR UPDATE OR DELETE ON catalog.partner_apps
+            FOR EACH STATEMENT EXECUTE FUNCTION catalog.notify_tenant_changed();
+
+        DROP TRIGGER IF EXISTS partner_app_secrets_changed ON catalog.partner_app_secrets;
+        CREATE TRIGGER partner_app_secrets_changed AFTER INSERT OR UPDATE OR DELETE ON catalog.partner_app_secrets
+            FOR EACH STATEMENT EXECUTE FUNCTION catalog.notify_tenant_changed();
+
+        DROP TRIGGER IF EXISTS tenant_partner_apps_changed ON catalog.tenant_partner_apps;
+        CREATE TRIGGER tenant_partner_apps_changed AFTER INSERT OR UPDATE OR DELETE ON catalog.tenant_partner_apps
+            FOR EACH STATEMENT EXECUTE FUNCTION catalog.notify_tenant_changed();
+        """;
+
+    public const string UninstallPartnerApps = """
+        DROP TRIGGER IF EXISTS tenant_partner_apps_changed ON catalog.tenant_partner_apps;
+        DROP TRIGGER IF EXISTS partner_app_secrets_changed ON catalog.partner_app_secrets;
+        DROP TRIGGER IF EXISTS partner_apps_changed ON catalog.partner_apps;
+        """;
+
+    /// <summary>
     /// Backfill da PERF-01 (CA 4): todo tenant sem perfil ativo recebe <c>factory</c>, com <c>applied_by</c> nulo (o sistema) e a
     /// auditoria do sistema. Não toca <c>tenant_modules</c>: o perfil Fábrica lista todos os módulos de hoje, então a liberação
     /// herdada não muda (regressão da Konebras, CA 11). Idempotente.

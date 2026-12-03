@@ -5,7 +5,7 @@
 | ID | INT-06a-2 |
 | Título | O motor passa a aceitar aplicativos parceiros vindos do catálogo: módulo `partner_apps`, liberação por empresa, segredo por credencial, situação do aplicativo, escopos permitidos, contrato `partner-finance-v1` e isolamento entre aplicativos; o Conecta continua igual |
 | Tamanho | M |
-| Status | Ready depois da INT-06a-1 (revisão de arquitetura e segurança de 02/12/2026 aplicada) |
+| Status | Em revisão (implementada em 03/12/2026, aguardando revisão de segurança) |
 | Requisitos | [ADR 0058](../adr/0058-api-de-integracao-financeira-para-aplicativos-parceiros.md) §1 a §6, §22 e adendos à ADR 0053 · ADR 0008 · ADR 0046 · [plano](../integracoes/api-financeira/00-plano.md) §4.1, §6 e §7 · [revisão](../revisoes/2026-12-02-revisao-int-06a.md) |
 | Dependências | INT-06a-1 |
 | Bloqueia | INT-06b, INT-11 e todo o contrato financeiro v1 |
@@ -92,3 +92,32 @@ Telas (INT-06b), cadastro e geração de segredo (INT-11), sandbox (INT-12), rot
 - 01/12/2026: criada como INT-06a (Draft), a partir da ADR 0058.
 - 02/12/2026: dividida depois da revisão independente; esta parte ficou com os parceiros. Aplicados os achados C3, C4, A3–A8, M1, M2, M6–M9. Decisões do mantenedor: idempotência por prefixo do aplicativo (sem migration); token de aplicativo não liberado ou suspenso responde `invalid_token` (sem código novo no `integration-v1`); `StartUrl` obrigatório para parceiro; credencial de teste recusada até a INT-12; nomes proibidos guardados como hash.
 - 02/12/2026: CA 26 a 28 acrescentados pela revisão independente do código da INT-06a-1 (fallback sem definição, administração dos avisos por id, módulo antes de autenticar no `/oauth/token`).
+- 03/12/2026: implementada (branch `feat/int-06a-2-parceiros-motor`). Migration só no catálogo (`PartnerApps`: 3 tabelas e os gatilhos de NOTIFY). Decisões menores, pela opção mais segura:
+  - **CA 13:** situação e liberação conferidas no `AppTokenAuthenticator` a cada requisição (fora do cache de 30 s do token), e não no `ConnectedAppRequirementHandler`: mesmo efeito (401 `invalid_token`, sem código novo) e vale também nas checagens dentro dos serviços. A liberação por empresa só se aplica a definição do catálogo (`RequiresTenantRelease`); o Conecta segue só a situação.
+  - **CA 13 (avisos):** entrega de aplicativo indisponível (suspenso, rascunho ou sem liberação) fica `Held`; a varredura de 5 min a devolve à fila quando o aplicativo volta e a inscrição está ativa.
+  - **CA 15:** a interseção com os escopos permitidos atuais vale para aplicativo fora da primeira parte; a concessão do Conecta não muda.
+  - **CA 19:** chave gravada do aplicativo fora da primeira parte = 16 primeiros bytes do SHA-256 de `{client_id}:{chave}` (a coluna é `uuid`); a do Conecta e a de pessoa ficam como vieram.
+  - **CA 12:** hash falso aleatório por processo para `client_id` desconhecido; a partição do limite é o `client_id` conhecido ou "-"; novo teto por IP e tenant no `/oauth/token` e `/oauth/revoke` (`Integrations:AppRateLimit:TokenPerIpPerMinute`, 120, vale o maior entre ele e o `TokenPerMinute`).
+  - **CA 22:** novo `Integrations:PartnerLookupDailyCap` (500 por aplicativo parceiro); o `LookupDailyCap` (2.000) vira o teto global do tenant e o da primeira parte. O pedido de orçamento já tinha teto por aplicativo (sem mudança).
+  - **CA 26:** sem definição, o token responde 401; a manutenção diária pula a conexão; a revogação usa uma definição neutra só para o texto (nome da linha, sem primeira parte, sem contrato). A métrica virou `integration_app_definition_missing` (EventId 6101). As suítes legadas registram `teste-*` e `outro-*` num `IAppDefinitions` de teste (`LegacyTestAppDefinitions`), sem mudar asserção. Em `AppDefinitionTests` (não está entre as suítes do Conecta), o teste do fallback passou a provar o 401 e o do envio de alfa dispara o teste pelo serviço, porque a página do Conecta agora responde 404 na inscrição de outro aplicativo (CA 27).
+  - **CA 27:** os métodos por id ganharam o `clientId` (opcional no serviço); as rotas de hoje, da página do Conecta, passam o do Conecta.
+  - **Carga (CA 4):** `client_id` no formato `^[a-z0-9][a-z0-9._-]{2,39}$` (o tamanho de `identity.connected_apps.client_id`); retorno fora de `https` sai; sem tipo de aviso válido, a inscrição nasce só com `app.disconnected`. O que a carga corrige vira alerta `partner_app_definition` (uma vez por mudança) e log. Catálogo fora do ar: foto vazia (falha fechada).
+  - **CA 16:** o teste de varredura está em `PartnerAppTests` (lê as rotas do host) e passa vazio até a INT-07a.
+  - **CA 24:** a lista guarda dois hashes (o nome e o nome com as palavras juntas); a varredura parte também o CamelCase.
+  - O módulo `partner_apps` não entrou no menu do front (sem tela até a INT-06b).
+- 03/12/2026: correções da revisão de segurança independente do código (cada uma com teste que falharia antes):
+  - **M1:** falha ao ler o catálogo mantém a última foto boa por até 2 min (`Integrations:PartnerApps:StaleGrace`) e só depois esvazia; situação, escopos e liberação só mudam com carga bem-sucedida. Entrega de `client_id` fora do Conecta e sem definição fica `Held` (nunca pulada de vez); a varredura a devolve quando a definição volta Homologada. Substitui a nota "Catálogo fora do ar: foto vazia" acima.
+  - **M2:** o alerta da carga roda depois de publicar a foto, em try/catch próprio que engole tudo (sai de novo na próxima carga); a recarga nunca lança e quem chama só recebe o cancelamento do próprio token; o `PartnerAppRefresher` não cai e a recarga pelo NOTIFY (sem await) observa a exceção.
+  - **M3:** `Held` só para aplicativo suspenso; sem liberação no tenant (ou outra situação fora de Homologado) a entrega é pulada, como módulo desligado, e a liberação de volta não reenvia o passado. Substitui a nota "CA 13 (avisos)" acima.
+  - **M4 (parcial):** a varredura de nomes compara também os pares de palavras vizinhas (com espaço e junto, entre palavras e entre as partes do CamelCase). **Pendente com o John:** SHA-256 sem sal é reversível por dicionário (nome de empresa é adivinhável); a alternativa é HMAC com chave em secret do CI ou a lista fora do repositório. O mecanismo de hash não mudou.
+  - **B1:** a partição do limite do `/oauth/token` e `/oauth/revoke` é o hash do `client_id` informado, exista ou não (mais o teto por IP e tenant); `client_id` inexistente não tem diferença observável. Substitui a nota "CA 12" acima quanto à partição.
+  - **B3:** na carga, escopos do parceiro restritos a `PartnerFinanceV1Scopes` e tipos de aviso aos de escopo desse contrato (ou sem escopo).
+  - **B4:** o `PartnerAppRefresher` também invalida o cache do resolvedor de tenant a cada 30 s (liberação em até 30 s mesmo sem NOTIFY).
+  - **B5:** recargas agrupadas (no máximo uma rodando e uma pendente); a consulta da foto é projetada e não lê o logo nem o contato técnico.
+  - **B6:** a carga confere `WebhookUrl` e cada host da lista com o `OutboundUrlGuard` (sem rede privada); aplicativo inválido é ignorado e entra no alerta.
+  - **Testes que faltavam:** CA 13 (retida por suspensão e solta pela varredura), CA 20 (`externalId` de pedido de outro aplicativo sai nulo; o pedido de orçamento com o mesmo `externalId` cria o de cada aplicativo e a resposta não traz o id externo), CA 28 (403 `module_not_released` no `/oauth/token` e no `/oauth/revoke` antes de autenticar, sem contar falha nem criar linha).
+  - **Pendências registradas:**
+    - B2: `client_id` reaproveitado herda as conexões da linha antiga em `identity.connected_apps`. Regra a cumprir na INT-06b: `partner_apps` nunca é apagado, só muda de situação (ou gravar o id do `partner_app` na conexão).
+    - B7: a soma dos tetos dos parceiros pode passar do teto global do tenant; revisar na INT-07a.
+    - CA 16: o teste de varredura do `partner-finance-v1` passa vazio até a INT-07a criar as rotas.
+    - CA 18: os publicadores ainda não preenchem `OwnerAppId`; entra com os avisos `receivable.*` na INT-10.

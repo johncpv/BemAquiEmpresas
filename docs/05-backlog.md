@@ -843,7 +843,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
 
 - A INT-06a foi dividida em 06a-1 e 06a-2 depois da [revisão de arquitetura e segurança de 02/12/2026](revisoes/2026-12-02-revisao-int-06a.md); a ADR 0058 ganhou o §22 (contrato por rota).
 
-- **INT-06a-1 [ ] Definição do aplicativo: o Conecta deixa de ser fixo no código, sem mudar comportamento (M)** — ordem 1 — [story](stories/INT-06a1-definicao-do-aplicativo.md)
+- **INT-06a-1 [x] Definição do aplicativo: o Conecta deixa de ser fixo no código, sem mudar comportamento (M)** — ordem 1 — `Done` — em produção 03/12/2026 (0774e0a8) — [story](stories/INT-06a1-definicao-do-aplicativo.md)
   - **Como** operador da plataforma, **quero** que tudo o que hoje é "do Conecta" venha de uma definição de aplicativo, **para** ligar outros aplicativos depois sem que o Conecta perceba mudança.
   - **CA (resumo):** suítes do Conecta sem asserção alterada e `integration-v1` sem diferença; sem migration; camada 1, `/oauth/*`, avisos de saída, administração dos avisos, manutenção diária, conexão própria, origem e auditoria lendo a definição; contrato por rota (`integration-v1`) e rotas exclusivas da primeira parte; reservas num lugar só; `client_id` do Conecta reservado.
   - **Não faz:** catálogo, parceiro, tela.

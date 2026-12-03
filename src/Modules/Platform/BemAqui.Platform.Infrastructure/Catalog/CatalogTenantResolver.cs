@@ -97,6 +97,11 @@ public sealed class CatalogTenantResolver(IServiceScopeFactory scopes, TimeProvi
         var active = await db.TenantProfiles.AsNoTracking().Where(p => p.TenantId == tenant.Id && p.RemovedAt == null).Select(p => new { p.ProfileCode, p.Segment }).ToListAsync(cancellationToken);
         var profiles = active.Select(p => p.ProfileCode).Distinct(StringComparer.Ordinal).ToList();
         var releasedSet = released.ToHashSet(StringComparer.Ordinal);
+        // INT-06a-2 CA 9: a liberação de aplicativo parceiro entra no tenant resolvido e cai com o mesmo NOTIFY.
+        var partnerApps = await (from r in db.TenantPartnerApps.AsNoTracking()
+                                 join a in db.PartnerApps.AsNoTracking() on r.PartnerAppId equals a.Id
+                                 where r.TenantId == tenant.Id
+                                 select a.ClientId).ToListAsync(cancellationToken);
         return new ResolvedTenant(new TenantInfo(tenant.Id, tenant.Key, status), tenant.LegalName, tenant.TradeName, primary, tenant.ConnectionSecret, tenant.SchemaVersion)
         {
             ReleasedModules = releasedSet,
@@ -105,6 +110,7 @@ public sealed class CatalogTenantResolver(IServiceScopeFactory scopes, TimeProvi
             Profiles = profiles.ToHashSet(StringComparer.Ordinal),
             Segments = active.Where(p => p.Segment != null).Select(p => p.Segment!).ToHashSet(StringComparer.Ordinal), // PERF-04: pacotes do segmento
             BankProductionAllowed = tenant.BankProductionAllowed,
+            ReleasedPartnerApps = partnerApps.ToHashSet(StringComparer.Ordinal),
         };
     }
 

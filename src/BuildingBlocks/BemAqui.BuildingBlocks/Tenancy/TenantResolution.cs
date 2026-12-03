@@ -50,6 +50,14 @@ public sealed record ResolvedTenant(TenantInfo Tenant, string LegalName, string?
     /// sem ela, a integração bancária de produção só é salva e testada (BNK-01a CA 12).
     /// </summary>
     public bool BankProductionAllowed { get; init; }
+
+    /// <summary>
+    /// Aplicativos parceiros liberados para a empresa (<c>catalog.tenant_partner_apps</c>, ADR 0058 §3), pelo <c>client_id</c>. Vem do mesmo NOTIFY que recarrega
+    /// o tenant, então liberar ou tirar vale na requisição seguinte (INT-06a-2 CA 9).
+    /// </summary>
+    public IReadOnlySet<string> ReleasedPartnerApps { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+
+    public bool IsPartnerAppReleased(string clientId) => ReleasedPartnerApps.Contains(clientId);
 }
 
 /// <summary>Resolve o tenant pelo host ou pelo id, com cache; <see cref="Invalidate"/> é chamado ao mudar o catálogo.</summary>

@@ -35,20 +35,32 @@ public sealed class AppConnectionLifecycle(
     public static readonly string ModuleOffText = AppNotificationTexts.For(ConfiguredAppDefinitions.NotificationType, "Conecta").ModuleOffText;
 
     /// <summary>
-    /// Definição do aplicativo da conexão. Linha de aplicativo sem definição (só em teste e em banco antigo) fica com os textos do Conecta, como antes
-    /// da INT-06a; a INT-06a-2 deixa de aceitar esse caso.
+    /// Definição do aplicativo da conexão. Linha de aplicativo sem definição (parceiro retirado ou catálogo fora do ar, INT-06a-2 CA 26) recebe uma
+    /// definição neutra, só para os textos da revogação ou da suspensão: com o nome da própria linha, nunca primeira parte, sem contrato e suspensa.
     /// </summary>
     public async Task<AppDefinition> DefinitionAsync(Guid appId, CancellationToken cancellationToken)
     {
-        var clientId = await db.ConnectedApps.AsNoTracking().Where(a => a.Id == appId).Select(a => a.ClientId).FirstOrDefaultAsync(cancellationToken);
-        if (apps.Find(clientId) is { } definition)
+        var row = await db.ConnectedApps.AsNoTracking().Where(a => a.Id == appId).Select(a => new { a.ClientId, a.Name }).FirstOrDefaultAsync(cancellationToken);
+        if (apps.Find(row?.ClientId) is { } definition)
         {
             return definition;
         }
 
-        IntegrationMetrics.DefinitionFallback(logger, clientId, "lifecycle");
-        return apps.Conecta;
+        IntegrationMetrics.DefinitionMissing(logger, row?.ClientId, "lifecycle");
+        return Neutral(row?.ClientId ?? "-", string.IsNullOrWhiteSpace(row?.Name) ? row?.ClientId ?? "aplicativo" : row.Name);
     }
+
+    /// <summary>Definição de quem não tem definição: só textos, sem nenhum direito (CA 26).</summary>
+    public static AppDefinition Neutral(string clientId, string name) => new()
+    {
+        ClientId = clientId,
+        Name = name,
+        IsFirstParty = false,
+        RequiredModule = BemAqui.BuildingBlocks.Modules.ModuleCatalog.PartnerAppsCode,
+        Status = AppStatus.Suspended,
+        Notifications = AppNotificationTexts.For(PartnerAppRules.NotificationType, name),
+        SettingsPath = PartnerAppRules.SettingsPathOf(clientId),
+    };
 
     public static string ByUserText(string? name, DateTimeOffset at) => "Desconectada por " + (name ?? "um Proprietário") + " em " + Day(at);
 
