@@ -1,3 +1,4 @@
+using BemAqui.BuildingBlocks.Integration;
 using BemAqui.BuildingBlocks.Web;
 using BemAqui.Integration.Tests.Tenancy;
 using BemAqui.Platform.Endpoints;
@@ -278,6 +279,26 @@ public class EndpointAuthorizationTests(TenancyFixture tenancy) : IClassFixture<
             .OnlyContain(e => IsConnectedApp(e), "toda rota de integração é do aplicativo, nunca de pessoa");
     }
 
+    /// <summary>
+    /// Contrato por rota (ADR 0058 §22, INT-06a-1 CA 12): toda rota de aplicativo declara um contrato conhecido e o marcador da camada 1 por aplicativo, e a
+    /// rota que só a primeira parte chama (opt-out de WhatsApp, código de identidade, busca por documento ou telefone) é de rota de aplicativo (CA 13).
+    /// </summary>
+    [Fact]
+    public void Toda_rota_de_aplicativo_declara_o_contrato_e_a_camada_1_por_aplicativo()
+    {
+        var app = Endpoints().Where(e => e.Metadata.GetMetadata<ConnectedAppEndpointAttribute>() is not null).ToList();
+
+        app.Should().NotBeEmpty();
+        app.Should().OnlyContain(e => AppContracts.All.Contains(e.Metadata.GetMetadata<ConnectedAppEndpointAttribute>()!.Contract), "rota de aplicativo sem contrato conhecido");
+        app.Should().OnlyContain(e => e.Metadata.GetMetadata<RequiresAppModuleMetadata>() != null && e.Metadata.GetMetadata<RequiresModuleMetadata>() == null,
+            "o módulo da rota de aplicativo vem da definição, nunca de um módulo fixo");
+        var firstParty = Endpoints().Where(e => e.Metadata.GetMetadata<FirstPartyOnlyMetadata>() is not null).Select(Key).Order(StringComparer.Ordinal).ToList();
+        firstParty.Should().Equal(
+            "/api/v1/integration/customers", "/api/v1/integration/customers/{id:guid}/identity-challenges",
+            "/api/v1/integration/customers/{id:guid}/identity-challenges/{challengeId:guid}/verify", "/api/v1/integration/whatsapp-opt-outs");
+        Endpoints().Where(e => e.Metadata.GetMetadata<FirstPartyOnlyMetadata>() is not null).Should().OnlyContain(e => e.Metadata.GetMetadata<ConnectedAppEndpointAttribute>() != null);
+    }
+
     /// <summary>Super admin: sessão própria da plataforma (esquema e policy <c>platform</c>), fora do tenant (FND-13).</summary>
     private static bool IsPlatform(RouteEndpoint e) =>
         e.Metadata.GetOrderedMetadata<IAuthorizeData>().Any(a => a.Policy == PlatformSessionAuthenticationHandler.Policy);
@@ -320,6 +341,8 @@ public class EndpointAuthorizationTests(TenancyFixture tenancy) : IClassFixture<
         foreach (var endpoint in Endpoints().Where(HasPermission))
         {
             var module = endpoint.Metadata.GetMetadata<RequiresModuleMetadata>()?.ModuleCode;
+            // Rota de aplicativo (e as de pessoa de /oauth e /connected-apps) declara a camada 1 pelo marcador: o módulo é o do aplicativo (INT-06a-1 CA 4).
+            var appModule = endpoint.Metadata.GetMetadata<RequiresAppModuleMetadata>() is not null;
             foreach (var permission in endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>()
                          .Select(a => a.Policy)
                          .Where(p => p?.StartsWith(ModuleEndpoints.PermissionPolicyPrefix, StringComparison.Ordinal) == true)
@@ -329,7 +352,7 @@ public class EndpointAuthorizationTests(TenancyFixture tenancy) : IClassFixture<
                 {
                     problems.Add("permissão fora do catálogo: " + permission + " em " + Key(endpoint));
                 }
-                else if (module is null)
+                else if (module is null && !appModule)
                 {
                     problems.Add("sem RequireModule (" + permission + "): " + Key(endpoint));
                 }
