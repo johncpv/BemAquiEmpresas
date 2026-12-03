@@ -55,9 +55,31 @@ public static class DefinitionChecker
         private readonly Dictionary<string, ItemInfo> _foundItems = new(StringComparer.Ordinal);
         private FormulaLocation _loc = new(LocationKind.Definition);
 
+        /// <summary>Definição montada à mão com nulo onde precisa de texto ou lista: vira erro tipado, nunca exceção.</summary>
+        private bool CheckNulls()
+        {
+            var loc = new FormulaLocation(LocationKind.Definition);
+            var bad =
+                def.Questions is null || def.Constants is null || def.Tables is null || def.Calculations is null || def.Rules is null || def.Checks is null
+                || def.Questions.Any(q => q is null || q.Key is null || (q.Options is not null && q.Options.Any(o => o is null)))
+                || def.Constants.Any(c => c is null || c.Key is null)
+                || def.Calculations.Any(c => c is null || c.Key is null || c.Formula is null)
+                || def.Tables.Any(t => t is null || t.Key is null || t.Columns is null || t.Rows is null
+                    || t.Columns.Any(c => c is null || c.Key is null) || t.Rows.Any(r => r is null))
+                || def.Rules.Any(r => r is null || r.Item is null || r.Quantity is null)
+                || def.Checks.Any(c => c is null || c.Formula is null)
+                || (def.Product is not null && def.Product.Formula is null);
+            if (bad)
+            {
+                Error(EngineErrorCodes.InvalidDefinition, "A definição tem item sem chave, texto ou lista (valor nulo).", loc);
+            }
+
+            return !bad;
+        }
+
         public DefinitionCheck Execute()
         {
-            if (!CheckCounts())
+            if (!CheckNulls() || !CheckCounts())
             {
                 return Finish(null);
             }
