@@ -437,6 +437,7 @@ import type {
   GetOrderBomHistoryParams,
   GetOrderReservationHistoryParams,
   GetOutgoingInvoiceHistoryParams,
+  GetPartnerAppHistoryParams,
   GetPayrollTaxTableForCompetenceParams,
   GetPosCatalogChangesParams,
   GetPosStockParams,
@@ -662,6 +663,7 @@ import type {
   ListOutboundDeliveriesParams,
   ListOutgoingInvoicesParams,
   ListPartiesParams,
+  ListPartnerAppsParams,
   ListPartnerOutboundDeliveriesParams,
   ListPayablesParams,
   ListPaymentMethodsParams,
@@ -864,6 +866,8 @@ import type {
   PagedListOfLocationDetail,
   PagedListOfManualPostingSummary,
   PagedListOfMovementRow,
+  PagedListOfPartnerAppHistoryRow,
+  PagedListOfPartnerAppListItem,
   PagedListOfPartyListItem,
   PagedListOfPaymentMethodDetail,
   PagedListOfPaymentTermDetail,
@@ -888,7 +892,21 @@ import type {
   PagedListOfSubscriptionInvoiceRow,
   PagedListOfTenantRow,
   PagedListOfWorkCenterDetail,
+  PartnerAppDetail,
+  PartnerAppInput,
+  PartnerAppOptions,
   PartnerAppPage,
+  PartnerAppReasonRequest,
+  PartnerAppReleaseRequest,
+  PartnerAppReleaseRow,
+  PartnerAppReleasesView,
+  PartnerAppRevokeResult,
+  PartnerAppSecretIssued,
+  PartnerAppSecretRow,
+  PartnerAppTotpRequest,
+  PartnerAppTransitionRequest,
+  PartnerAppTransitionResult,
+  PartnerAppWithdrawResult,
   PartyAddressInfo,
   PartyCollectionView,
   PartyContactInfo,
@@ -1494,6 +1512,7 @@ import type {
   UpdateNfseRequest,
   UpdateOperationUserRequest,
   UpdateOutgoingInvoiceRequest,
+  UpdatePartnerAppRequest,
   UpdatePartyRequest,
   UploadAssetDocumentBody,
   UploadAssetPhotoBody,
@@ -1501,6 +1520,7 @@ import type {
   UploadCompanyLogoBody,
   UploadMaintenanceOrderFileBody,
   UploadNonConformityAttachmentBody,
+  UploadPartnerAppLogoBody,
   UploadPartyLogoBody,
   UploadProductPhotoBody,
   UserInvited,
@@ -7826,6 +7846,1662 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getRevokeConectaRegistrationMutationOptions(options), queryClient);
+    }
+
+export const getListPartnerAppsUrl = (params?: ListPartnerAppsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/platform/partner-apps?${stringifiedParams}` : `/api/v1/platform/partner-apps`
+}
+
+export const listPartnerApps = async (params?: ListPartnerAppsParams, options?: Parameters<typeof apiFetch>[1]): Promise<PagedListOfPartnerAppListItem> => {
+
+  return apiFetch<PagedListOfPartnerAppListItem>(getListPartnerAppsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListPartnerAppsQueryKey = (params?: ListPartnerAppsParams,) => {
+    return [
+    `/api/v1/platform/partner-apps`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListPartnerAppsQueryOptions = <TData = Awaited<ReturnType<typeof listPartnerApps>>, TError = unknown>(params?: ListPartnerAppsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerApps>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListPartnerAppsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPartnerApps>>> = ({ signal }) => listPartnerApps(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPartnerApps>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListPartnerAppsQueryResult = NonNullable<Awaited<ReturnType<typeof listPartnerApps>>>
+export type ListPartnerAppsQueryError = unknown
+
+
+export function useListPartnerApps<TData = Awaited<ReturnType<typeof listPartnerApps>>, TError = unknown>(
+ params: undefined |  ListPartnerAppsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerApps>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPartnerApps>>,
+          TError,
+          Awaited<ReturnType<typeof listPartnerApps>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListPartnerApps<TData = Awaited<ReturnType<typeof listPartnerApps>>, TError = unknown>(
+ params?: ListPartnerAppsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerApps>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPartnerApps>>,
+          TError,
+          Awaited<ReturnType<typeof listPartnerApps>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListPartnerApps<TData = Awaited<ReturnType<typeof listPartnerApps>>, TError = unknown>(
+ params?: ListPartnerAppsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerApps>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListPartnerApps<TData = Awaited<ReturnType<typeof listPartnerApps>>, TError = unknown>(
+ params?: ListPartnerAppsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerApps>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListPartnerAppsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreatePartnerAppUrl = () => {
+
+
+
+
+  return `/api/v1/platform/partner-apps`
+}
+
+export const createPartnerApp = async (partnerAppInput: PartnerAppInput, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerAppDetail> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PartnerAppDetail>(getCreatePartnerAppUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(partnerAppInput)
+  }
+);}
+
+
+
+
+
+export const getCreatePartnerAppMutationKey = () => ['createPartnerApp'] as const;
+
+export const getCreatePartnerAppMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPartnerApp>>, TError,CreatePartnerAppMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createPartnerApp>>, TError,CreatePartnerAppMutationVariables, TContext> => {
+
+const mutationKey = getCreatePartnerAppMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createPartnerApp>>, CreatePartnerAppMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createPartnerApp(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreatePartnerAppMutationResult = NonNullable<Awaited<ReturnType<typeof createPartnerApp>>>
+    export type CreatePartnerAppMutationBody = PartnerAppInput
+    export type CreatePartnerAppMutationError = unknown
+    export type CreatePartnerAppMutationVariables = {data: PartnerAppInput}
+
+    export const useCreatePartnerApp = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPartnerApp>>, TError,CreatePartnerAppMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createPartnerApp>>,
+        TError,
+        CreatePartnerAppMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreatePartnerAppMutationOptions(options), queryClient);
+    }
+
+export const getGetPartnerAppOptionsUrl = () => {
+
+
+
+
+  return `/api/v1/platform/partner-apps/options`
+}
+
+export const getPartnerAppOptions = async ( options?: Parameters<typeof apiFetch>[1]): Promise<PartnerAppOptions> => {
+
+  return apiFetch<PartnerAppOptions>(getGetPartnerAppOptionsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPartnerAppOptionsQueryKey = () => {
+    return [
+    `/api/v1/platform/partner-apps/options`
+    ] as const;
+    }
+
+
+export const getGetPartnerAppOptionsQueryOptions = <TData = Awaited<ReturnType<typeof getPartnerAppOptions>>, TError = unknown>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerAppOptions>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPartnerAppOptionsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPartnerAppOptions>>> = ({ signal }) => getPartnerAppOptions({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPartnerAppOptions>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPartnerAppOptionsQueryResult = NonNullable<Awaited<ReturnType<typeof getPartnerAppOptions>>>
+export type GetPartnerAppOptionsQueryError = unknown
+
+
+export function useGetPartnerAppOptions<TData = Awaited<ReturnType<typeof getPartnerAppOptions>>, TError = unknown>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerAppOptions>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartnerAppOptions>>,
+          TError,
+          Awaited<ReturnType<typeof getPartnerAppOptions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPartnerAppOptions<TData = Awaited<ReturnType<typeof getPartnerAppOptions>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerAppOptions>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartnerAppOptions>>,
+          TError,
+          Awaited<ReturnType<typeof getPartnerAppOptions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPartnerAppOptions<TData = Awaited<ReturnType<typeof getPartnerAppOptions>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerAppOptions>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetPartnerAppOptions<TData = Awaited<ReturnType<typeof getPartnerAppOptions>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerAppOptions>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPartnerAppOptionsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetPlatformPartnerAppUrl = (clientId: string,) => {
+
+
+
+
+  return `/api/v1/platform/partner-apps/${clientId}`
+}
+
+export const getPlatformPartnerApp = async (clientId: string, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerAppDetail> => {
+
+  return apiFetch<PartnerAppDetail>(getGetPlatformPartnerAppUrl(clientId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPlatformPartnerAppQueryKey = (clientId: string,) => {
+    return [
+    `/api/v1/platform/partner-apps/${clientId}`
+    ] as const;
+    }
+
+
+export const getGetPlatformPartnerAppQueryOptions = <TData = Awaited<ReturnType<typeof getPlatformPartnerApp>>, TError = unknown>(clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPlatformPartnerApp>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPlatformPartnerAppQueryKey(clientId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPlatformPartnerApp>>> = ({ signal }) => getPlatformPartnerApp(clientId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: clientId !== null && clientId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPlatformPartnerApp>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPlatformPartnerAppQueryResult = NonNullable<Awaited<ReturnType<typeof getPlatformPartnerApp>>>
+export type GetPlatformPartnerAppQueryError = unknown
+
+
+export function useGetPlatformPartnerApp<TData = Awaited<ReturnType<typeof getPlatformPartnerApp>>, TError = unknown>(
+ clientId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPlatformPartnerApp>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPlatformPartnerApp>>,
+          TError,
+          Awaited<ReturnType<typeof getPlatformPartnerApp>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPlatformPartnerApp<TData = Awaited<ReturnType<typeof getPlatformPartnerApp>>, TError = unknown>(
+ clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPlatformPartnerApp>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPlatformPartnerApp>>,
+          TError,
+          Awaited<ReturnType<typeof getPlatformPartnerApp>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPlatformPartnerApp<TData = Awaited<ReturnType<typeof getPlatformPartnerApp>>, TError = unknown>(
+ clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPlatformPartnerApp>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetPlatformPartnerApp<TData = Awaited<ReturnType<typeof getPlatformPartnerApp>>, TError = unknown>(
+ clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPlatformPartnerApp>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPlatformPartnerAppQueryOptions(clientId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdatePartnerAppUrl = (clientId: string,) => {
+
+
+
+
+  return `/api/v1/platform/partner-apps/${clientId}`
+}
+
+export const updatePartnerApp = async (clientId: string,
+    updatePartnerAppRequest: UpdatePartnerAppRequest, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerAppDetail> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PartnerAppDetail>(getUpdatePartnerAppUrl(clientId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(updatePartnerAppRequest)
+  }
+);}
+
+
+
+
+
+export const getUpdatePartnerAppMutationKey = () => ['updatePartnerApp'] as const;
+
+export const getUpdatePartnerAppMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePartnerApp>>, TError,UpdatePartnerAppMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updatePartnerApp>>, TError,UpdatePartnerAppMutationVariables, TContext> => {
+
+const mutationKey = getUpdatePartnerAppMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updatePartnerApp>>, UpdatePartnerAppMutationVariables> = (props) => {
+          const {clientId,data} = props ?? {};
+
+          return  updatePartnerApp(clientId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdatePartnerAppMutationResult = NonNullable<Awaited<ReturnType<typeof updatePartnerApp>>>
+    export type UpdatePartnerAppMutationBody = UpdatePartnerAppRequest
+    export type UpdatePartnerAppMutationError = unknown
+    export type UpdatePartnerAppMutationVariables = {clientId: string;data: UpdatePartnerAppRequest}
+
+    export const useUpdatePartnerApp = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePartnerApp>>, TError,UpdatePartnerAppMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updatePartnerApp>>,
+        TError,
+        UpdatePartnerAppMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdatePartnerAppMutationOptions(options), queryClient);
+    }
+
+export const getDiscardPartnerAppUrl = (clientId: string,) => {
+
+
+
+
+  return `/api/v1/platform/partner-apps/${clientId}`
+}
+
+export const discardPartnerApp = async (clientId: string, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getDiscardPartnerAppUrl(clientId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDiscardPartnerAppMutationKey = () => ['discardPartnerApp'] as const;
+
+export const getDiscardPartnerAppMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof discardPartnerApp>>, TError,DiscardPartnerAppMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof discardPartnerApp>>, TError,DiscardPartnerAppMutationVariables, TContext> => {
+
+const mutationKey = getDiscardPartnerAppMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof discardPartnerApp>>, DiscardPartnerAppMutationVariables> = (props) => {
+          const {clientId} = props ?? {};
+
+          return  discardPartnerApp(clientId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DiscardPartnerAppMutationResult = NonNullable<Awaited<ReturnType<typeof discardPartnerApp>>>
+
+    export type DiscardPartnerAppMutationError = unknown
+    export type DiscardPartnerAppMutationVariables = {clientId: string}
+
+    export const useDiscardPartnerApp = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof discardPartnerApp>>, TError,DiscardPartnerAppMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof discardPartnerApp>>,
+        TError,
+        DiscardPartnerAppMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDiscardPartnerAppMutationOptions(options), queryClient);
+    }
+
+export const getUploadPartnerAppLogoUrl = (clientId: string,) => {
+
+
+
+
+  return `/api/v1/platform/partner-apps/${clientId}/logo`
+}
+
+export const uploadPartnerAppLogo = async (clientId: string,
+    uploadPartnerAppLogoBody: UploadPartnerAppLogoBody, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+    const formData = new FormData();
+if(uploadPartnerAppLogoBody.file !== undefined) {
+ formData.append(`file`, uploadPartnerAppLogoBody.file);
+ }
+
+if(uploadPartnerAppLogoBody.totpCode !== undefined) {
+ formData.append(`totpCode`, uploadPartnerAppLogoBody.totpCode);
+ }
+
+  return apiFetch<void>(getUploadPartnerAppLogoUrl(clientId),
+  {
+    ...options,
+    method: 'PUT'
+    ,
+    body: formData
+  }
+);}
+
+
+
+
+
+export const getUploadPartnerAppLogoMutationKey = () => ['uploadPartnerAppLogo'] as const;
+
+export const getUploadPartnerAppLogoMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof uploadPartnerAppLogo>>, TError,UploadPartnerAppLogoMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof uploadPartnerAppLogo>>, TError,UploadPartnerAppLogoMutationVariables, TContext> => {
+
+const mutationKey = getUploadPartnerAppLogoMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof uploadPartnerAppLogo>>, UploadPartnerAppLogoMutationVariables> = (props) => {
+          const {clientId,data} = props ?? {};
+
+          return  uploadPartnerAppLogo(clientId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UploadPartnerAppLogoMutationResult = NonNullable<Awaited<ReturnType<typeof uploadPartnerAppLogo>>>
+    export type UploadPartnerAppLogoMutationBody = UploadPartnerAppLogoBody
+    export type UploadPartnerAppLogoMutationError = unknown
+    export type UploadPartnerAppLogoMutationVariables = {clientId: string;data: UploadPartnerAppLogoBody}
+
+    export const useUploadPartnerAppLogo = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof uploadPartnerAppLogo>>, TError,UploadPartnerAppLogoMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof uploadPartnerAppLogo>>,
+        TError,
+        UploadPartnerAppLogoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUploadPartnerAppLogoMutationOptions(options), queryClient);
+    }
+
+export const getGetPlatformPartnerAppLogoUrl = (clientId: string,) => {
+
+
+
+
+  return `/api/v1/platform/partner-apps/${clientId}/logo`
+}
+
+export const getPlatformPartnerAppLogo = async (clientId: string, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getGetPlatformPartnerAppLogoUrl(clientId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPlatformPartnerAppLogoQueryKey = (clientId: string,) => {
+    return [
+    `/api/v1/platform/partner-apps/${clientId}/logo`
+    ] as const;
+    }
+
+
+export const getGetPlatformPartnerAppLogoQueryOptions = <TData = Awaited<ReturnType<typeof getPlatformPartnerAppLogo>>, TError = unknown>(clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPlatformPartnerAppLogo>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPlatformPartnerAppLogoQueryKey(clientId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPlatformPartnerAppLogo>>> = ({ signal }) => getPlatformPartnerAppLogo(clientId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: clientId !== null && clientId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPlatformPartnerAppLogo>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPlatformPartnerAppLogoQueryResult = NonNullable<Awaited<ReturnType<typeof getPlatformPartnerAppLogo>>>
+export type GetPlatformPartnerAppLogoQueryError = unknown
+
+
+export function useGetPlatformPartnerAppLogo<TData = Awaited<ReturnType<typeof getPlatformPartnerAppLogo>>, TError = unknown>(
+ clientId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPlatformPartnerAppLogo>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPlatformPartnerAppLogo>>,
+          TError,
+          Awaited<ReturnType<typeof getPlatformPartnerAppLogo>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPlatformPartnerAppLogo<TData = Awaited<ReturnType<typeof getPlatformPartnerAppLogo>>, TError = unknown>(
+ clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPlatformPartnerAppLogo>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPlatformPartnerAppLogo>>,
+          TError,
+          Awaited<ReturnType<typeof getPlatformPartnerAppLogo>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPlatformPartnerAppLogo<TData = Awaited<ReturnType<typeof getPlatformPartnerAppLogo>>, TError = unknown>(
+ clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPlatformPartnerAppLogo>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetPlatformPartnerAppLogo<TData = Awaited<ReturnType<typeof getPlatformPartnerAppLogo>>, TError = unknown>(
+ clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPlatformPartnerAppLogo>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPlatformPartnerAppLogoQueryOptions(clientId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getRemovePartnerAppLogoUrl = (clientId: string,) => {
+
+
+
+
+  return `/api/v1/platform/partner-apps/${clientId}/logo/remove`
+}
+
+export const removePartnerAppLogo = async (clientId: string,
+    partnerAppTotpRequest: PartnerAppTotpRequest, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<void>(getRemovePartnerAppLogoUrl(clientId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(partnerAppTotpRequest)
+  }
+);}
+
+
+
+
+
+export const getRemovePartnerAppLogoMutationKey = () => ['removePartnerAppLogo'] as const;
+
+export const getRemovePartnerAppLogoMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removePartnerAppLogo>>, TError,RemovePartnerAppLogoMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof removePartnerAppLogo>>, TError,RemovePartnerAppLogoMutationVariables, TContext> => {
+
+const mutationKey = getRemovePartnerAppLogoMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof removePartnerAppLogo>>, RemovePartnerAppLogoMutationVariables> = (props) => {
+          const {clientId,data} = props ?? {};
+
+          return  removePartnerAppLogo(clientId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RemovePartnerAppLogoMutationResult = NonNullable<Awaited<ReturnType<typeof removePartnerAppLogo>>>
+    export type RemovePartnerAppLogoMutationBody = PartnerAppTotpRequest
+    export type RemovePartnerAppLogoMutationError = unknown
+    export type RemovePartnerAppLogoMutationVariables = {clientId: string;data: PartnerAppTotpRequest}
+
+    export const useRemovePartnerAppLogo = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removePartnerAppLogo>>, TError,RemovePartnerAppLogoMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof removePartnerAppLogo>>,
+        TError,
+        RemovePartnerAppLogoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRemovePartnerAppLogoMutationOptions(options), queryClient);
+    }
+
+export const getMovePartnerAppUrl = (clientId: string,) => {
+
+
+
+
+  return `/api/v1/platform/partner-apps/${clientId}/transitions`
+}
+
+export const movePartnerApp = async (clientId: string,
+    partnerAppTransitionRequest: PartnerAppTransitionRequest, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerAppTransitionResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PartnerAppTransitionResult>(getMovePartnerAppUrl(clientId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(partnerAppTransitionRequest)
+  }
+);}
+
+
+
+
+
+export const getMovePartnerAppMutationKey = () => ['movePartnerApp'] as const;
+
+export const getMovePartnerAppMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof movePartnerApp>>, TError,MovePartnerAppMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof movePartnerApp>>, TError,MovePartnerAppMutationVariables, TContext> => {
+
+const mutationKey = getMovePartnerAppMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof movePartnerApp>>, MovePartnerAppMutationVariables> = (props) => {
+          const {clientId,data} = props ?? {};
+
+          return  movePartnerApp(clientId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type MovePartnerAppMutationResult = NonNullable<Awaited<ReturnType<typeof movePartnerApp>>>
+    export type MovePartnerAppMutationBody = PartnerAppTransitionRequest
+    export type MovePartnerAppMutationError = unknown
+    export type MovePartnerAppMutationVariables = {clientId: string;data: PartnerAppTransitionRequest}
+
+    export const useMovePartnerApp = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof movePartnerApp>>, TError,MovePartnerAppMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof movePartnerApp>>,
+        TError,
+        MovePartnerAppMutationVariables,
+        TContext
+      > => {
+      return useMutation(getMovePartnerAppMutationOptions(options), queryClient);
+    }
+
+export const getGetPartnerAppHistoryUrl = (clientId: string,
+    params?: GetPartnerAppHistoryParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/platform/partner-apps/${clientId}/history?${stringifiedParams}` : `/api/v1/platform/partner-apps/${clientId}/history`
+}
+
+export const getPartnerAppHistory = async (clientId: string,
+    params?: GetPartnerAppHistoryParams, options?: Parameters<typeof apiFetch>[1]): Promise<PagedListOfPartnerAppHistoryRow> => {
+
+  return apiFetch<PagedListOfPartnerAppHistoryRow>(getGetPartnerAppHistoryUrl(clientId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPartnerAppHistoryQueryKey = (clientId: string,
+    params?: GetPartnerAppHistoryParams,) => {
+    return [
+    `/api/v1/platform/partner-apps/${clientId}/history`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetPartnerAppHistoryQueryOptions = <TData = Awaited<ReturnType<typeof getPartnerAppHistory>>, TError = unknown>(clientId: string,
+    params?: GetPartnerAppHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerAppHistory>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPartnerAppHistoryQueryKey(clientId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPartnerAppHistory>>> = ({ signal }) => getPartnerAppHistory(clientId,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: clientId !== null && clientId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPartnerAppHistory>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPartnerAppHistoryQueryResult = NonNullable<Awaited<ReturnType<typeof getPartnerAppHistory>>>
+export type GetPartnerAppHistoryQueryError = unknown
+
+
+export function useGetPartnerAppHistory<TData = Awaited<ReturnType<typeof getPartnerAppHistory>>, TError = unknown>(
+ clientId: string,
+    params: undefined |  GetPartnerAppHistoryParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerAppHistory>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartnerAppHistory>>,
+          TError,
+          Awaited<ReturnType<typeof getPartnerAppHistory>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPartnerAppHistory<TData = Awaited<ReturnType<typeof getPartnerAppHistory>>, TError = unknown>(
+ clientId: string,
+    params?: GetPartnerAppHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerAppHistory>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartnerAppHistory>>,
+          TError,
+          Awaited<ReturnType<typeof getPartnerAppHistory>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPartnerAppHistory<TData = Awaited<ReturnType<typeof getPartnerAppHistory>>, TError = unknown>(
+ clientId: string,
+    params?: GetPartnerAppHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerAppHistory>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetPartnerAppHistory<TData = Awaited<ReturnType<typeof getPartnerAppHistory>>, TError = unknown>(
+ clientId: string,
+    params?: GetPartnerAppHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerAppHistory>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPartnerAppHistoryQueryOptions(clientId,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListPartnerAppCredentialsUrl = (clientId: string,) => {
+
+
+
+
+  return `/api/v1/platform/partner-apps/${clientId}/credentials`
+}
+
+export const listPartnerAppCredentials = async (clientId: string, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerAppSecretRow[]> => {
+
+  return apiFetch<PartnerAppSecretRow[]>(getListPartnerAppCredentialsUrl(clientId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListPartnerAppCredentialsQueryKey = (clientId: string,) => {
+    return [
+    `/api/v1/platform/partner-apps/${clientId}/credentials`
+    ] as const;
+    }
+
+
+export const getListPartnerAppCredentialsQueryOptions = <TData = Awaited<ReturnType<typeof listPartnerAppCredentials>>, TError = unknown>(clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerAppCredentials>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListPartnerAppCredentialsQueryKey(clientId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPartnerAppCredentials>>> = ({ signal }) => listPartnerAppCredentials(clientId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: clientId !== null && clientId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPartnerAppCredentials>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListPartnerAppCredentialsQueryResult = NonNullable<Awaited<ReturnType<typeof listPartnerAppCredentials>>>
+export type ListPartnerAppCredentialsQueryError = unknown
+
+
+export function useListPartnerAppCredentials<TData = Awaited<ReturnType<typeof listPartnerAppCredentials>>, TError = unknown>(
+ clientId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerAppCredentials>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPartnerAppCredentials>>,
+          TError,
+          Awaited<ReturnType<typeof listPartnerAppCredentials>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListPartnerAppCredentials<TData = Awaited<ReturnType<typeof listPartnerAppCredentials>>, TError = unknown>(
+ clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerAppCredentials>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPartnerAppCredentials>>,
+          TError,
+          Awaited<ReturnType<typeof listPartnerAppCredentials>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListPartnerAppCredentials<TData = Awaited<ReturnType<typeof listPartnerAppCredentials>>, TError = unknown>(
+ clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerAppCredentials>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListPartnerAppCredentials<TData = Awaited<ReturnType<typeof listPartnerAppCredentials>>, TError = unknown>(
+ clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerAppCredentials>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListPartnerAppCredentialsQueryOptions(clientId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGeneratePartnerAppCredentialUrl = (clientId: string,
+    environment: string,) => {
+
+
+
+
+  return `/api/v1/platform/partner-apps/${clientId}/credentials/${environment}/generate`
+}
+
+export const generatePartnerAppCredential = async (clientId: string,
+    environment: string,
+    partnerAppTotpRequest: PartnerAppTotpRequest, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerAppSecretIssued> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PartnerAppSecretIssued>(getGeneratePartnerAppCredentialUrl(clientId,environment),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(partnerAppTotpRequest)
+  }
+);}
+
+
+
+
+
+export const getGeneratePartnerAppCredentialMutationKey = () => ['generatePartnerAppCredential'] as const;
+
+export const getGeneratePartnerAppCredentialMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generatePartnerAppCredential>>, TError,GeneratePartnerAppCredentialMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof generatePartnerAppCredential>>, TError,GeneratePartnerAppCredentialMutationVariables, TContext> => {
+
+const mutationKey = getGeneratePartnerAppCredentialMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof generatePartnerAppCredential>>, GeneratePartnerAppCredentialMutationVariables> = (props) => {
+          const {clientId,environment,data} = props ?? {};
+
+          return  generatePartnerAppCredential(clientId,environment,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type GeneratePartnerAppCredentialMutationResult = NonNullable<Awaited<ReturnType<typeof generatePartnerAppCredential>>>
+    export type GeneratePartnerAppCredentialMutationBody = PartnerAppTotpRequest
+    export type GeneratePartnerAppCredentialMutationError = unknown
+    export type GeneratePartnerAppCredentialMutationVariables = {clientId: string;environment: string;data: PartnerAppTotpRequest}
+
+    export const useGeneratePartnerAppCredential = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generatePartnerAppCredential>>, TError,GeneratePartnerAppCredentialMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof generatePartnerAppCredential>>,
+        TError,
+        GeneratePartnerAppCredentialMutationVariables,
+        TContext
+      > => {
+      return useMutation(getGeneratePartnerAppCredentialMutationOptions(options), queryClient);
+    }
+
+export const getRotatePartnerAppCredentialUrl = (clientId: string,
+    environment: string,) => {
+
+
+
+
+  return `/api/v1/platform/partner-apps/${clientId}/credentials/${environment}/rotate`
+}
+
+export const rotatePartnerAppCredential = async (clientId: string,
+    environment: string,
+    partnerAppTotpRequest: PartnerAppTotpRequest, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerAppSecretIssued> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PartnerAppSecretIssued>(getRotatePartnerAppCredentialUrl(clientId,environment),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(partnerAppTotpRequest)
+  }
+);}
+
+
+
+
+
+export const getRotatePartnerAppCredentialMutationKey = () => ['rotatePartnerAppCredential'] as const;
+
+export const getRotatePartnerAppCredentialMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rotatePartnerAppCredential>>, TError,RotatePartnerAppCredentialMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof rotatePartnerAppCredential>>, TError,RotatePartnerAppCredentialMutationVariables, TContext> => {
+
+const mutationKey = getRotatePartnerAppCredentialMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof rotatePartnerAppCredential>>, RotatePartnerAppCredentialMutationVariables> = (props) => {
+          const {clientId,environment,data} = props ?? {};
+
+          return  rotatePartnerAppCredential(clientId,environment,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RotatePartnerAppCredentialMutationResult = NonNullable<Awaited<ReturnType<typeof rotatePartnerAppCredential>>>
+    export type RotatePartnerAppCredentialMutationBody = PartnerAppTotpRequest
+    export type RotatePartnerAppCredentialMutationError = unknown
+    export type RotatePartnerAppCredentialMutationVariables = {clientId: string;environment: string;data: PartnerAppTotpRequest}
+
+    export const useRotatePartnerAppCredential = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rotatePartnerAppCredential>>, TError,RotatePartnerAppCredentialMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof rotatePartnerAppCredential>>,
+        TError,
+        RotatePartnerAppCredentialMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRotatePartnerAppCredentialMutationOptions(options), queryClient);
+    }
+
+export const getRevokePartnerAppCredentialUrl = (clientId: string,
+    secretId: string,) => {
+
+
+
+
+  return `/api/v1/platform/partner-apps/${clientId}/credentials/${secretId}/revoke`
+}
+
+export const revokePartnerAppCredential = async (clientId: string,
+    secretId: string,
+    partnerAppReasonRequest: PartnerAppReasonRequest, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerAppRevokeResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PartnerAppRevokeResult>(getRevokePartnerAppCredentialUrl(clientId,secretId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(partnerAppReasonRequest)
+  }
+);}
+
+
+
+
+
+export const getRevokePartnerAppCredentialMutationKey = () => ['revokePartnerAppCredential'] as const;
+
+export const getRevokePartnerAppCredentialMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revokePartnerAppCredential>>, TError,RevokePartnerAppCredentialMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof revokePartnerAppCredential>>, TError,RevokePartnerAppCredentialMutationVariables, TContext> => {
+
+const mutationKey = getRevokePartnerAppCredentialMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof revokePartnerAppCredential>>, RevokePartnerAppCredentialMutationVariables> = (props) => {
+          const {clientId,secretId,data} = props ?? {};
+
+          return  revokePartnerAppCredential(clientId,secretId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RevokePartnerAppCredentialMutationResult = NonNullable<Awaited<ReturnType<typeof revokePartnerAppCredential>>>
+    export type RevokePartnerAppCredentialMutationBody = PartnerAppReasonRequest
+    export type RevokePartnerAppCredentialMutationError = unknown
+    export type RevokePartnerAppCredentialMutationVariables = {clientId: string;secretId: string;data: PartnerAppReasonRequest}
+
+    export const useRevokePartnerAppCredential = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revokePartnerAppCredential>>, TError,RevokePartnerAppCredentialMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof revokePartnerAppCredential>>,
+        TError,
+        RevokePartnerAppCredentialMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRevokePartnerAppCredentialMutationOptions(options), queryClient);
+    }
+
+export const getListPartnerAppReleasesUrl = (clientId: string,) => {
+
+
+
+
+  return `/api/v1/platform/partner-apps/${clientId}/releases`
+}
+
+export const listPartnerAppReleases = async (clientId: string, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerAppReleasesView> => {
+
+  return apiFetch<PartnerAppReleasesView>(getListPartnerAppReleasesUrl(clientId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListPartnerAppReleasesQueryKey = (clientId: string,) => {
+    return [
+    `/api/v1/platform/partner-apps/${clientId}/releases`
+    ] as const;
+    }
+
+
+export const getListPartnerAppReleasesQueryOptions = <TData = Awaited<ReturnType<typeof listPartnerAppReleases>>, TError = unknown>(clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerAppReleases>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListPartnerAppReleasesQueryKey(clientId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPartnerAppReleases>>> = ({ signal }) => listPartnerAppReleases(clientId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: clientId !== null && clientId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPartnerAppReleases>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListPartnerAppReleasesQueryResult = NonNullable<Awaited<ReturnType<typeof listPartnerAppReleases>>>
+export type ListPartnerAppReleasesQueryError = unknown
+
+
+export function useListPartnerAppReleases<TData = Awaited<ReturnType<typeof listPartnerAppReleases>>, TError = unknown>(
+ clientId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerAppReleases>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPartnerAppReleases>>,
+          TError,
+          Awaited<ReturnType<typeof listPartnerAppReleases>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListPartnerAppReleases<TData = Awaited<ReturnType<typeof listPartnerAppReleases>>, TError = unknown>(
+ clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerAppReleases>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPartnerAppReleases>>,
+          TError,
+          Awaited<ReturnType<typeof listPartnerAppReleases>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListPartnerAppReleases<TData = Awaited<ReturnType<typeof listPartnerAppReleases>>, TError = unknown>(
+ clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerAppReleases>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListPartnerAppReleases<TData = Awaited<ReturnType<typeof listPartnerAppReleases>>, TError = unknown>(
+ clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerAppReleases>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListPartnerAppReleasesQueryOptions(clientId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getReleasePartnerAppUrl = (clientId: string,) => {
+
+
+
+
+  return `/api/v1/platform/partner-apps/${clientId}/releases`
+}
+
+export const releasePartnerApp = async (clientId: string,
+    partnerAppReleaseRequest: PartnerAppReleaseRequest, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerAppReleaseRow> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PartnerAppReleaseRow>(getReleasePartnerAppUrl(clientId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(partnerAppReleaseRequest)
+  }
+);}
+
+
+
+
+
+export const getReleasePartnerAppMutationKey = () => ['releasePartnerApp'] as const;
+
+export const getReleasePartnerAppMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof releasePartnerApp>>, TError,ReleasePartnerAppMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof releasePartnerApp>>, TError,ReleasePartnerAppMutationVariables, TContext> => {
+
+const mutationKey = getReleasePartnerAppMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof releasePartnerApp>>, ReleasePartnerAppMutationVariables> = (props) => {
+          const {clientId,data} = props ?? {};
+
+          return  releasePartnerApp(clientId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReleasePartnerAppMutationResult = NonNullable<Awaited<ReturnType<typeof releasePartnerApp>>>
+    export type ReleasePartnerAppMutationBody = PartnerAppReleaseRequest
+    export type ReleasePartnerAppMutationError = unknown
+    export type ReleasePartnerAppMutationVariables = {clientId: string;data: PartnerAppReleaseRequest}
+
+    export const useReleasePartnerApp = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof releasePartnerApp>>, TError,ReleasePartnerAppMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof releasePartnerApp>>,
+        TError,
+        ReleasePartnerAppMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReleasePartnerAppMutationOptions(options), queryClient);
+    }
+
+export const getWithdrawPartnerAppReleaseUrl = (clientId: string,
+    tenantKey: string,) => {
+
+
+
+
+  return `/api/v1/platform/partner-apps/${clientId}/releases/${tenantKey}/withdraw`
+}
+
+export const withdrawPartnerAppRelease = async (clientId: string,
+    tenantKey: string,
+    partnerAppReasonRequest: PartnerAppReasonRequest, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerAppWithdrawResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PartnerAppWithdrawResult>(getWithdrawPartnerAppReleaseUrl(clientId,tenantKey),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(partnerAppReasonRequest)
+  }
+);}
+
+
+
+
+
+export const getWithdrawPartnerAppReleaseMutationKey = () => ['withdrawPartnerAppRelease'] as const;
+
+export const getWithdrawPartnerAppReleaseMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof withdrawPartnerAppRelease>>, TError,WithdrawPartnerAppReleaseMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof withdrawPartnerAppRelease>>, TError,WithdrawPartnerAppReleaseMutationVariables, TContext> => {
+
+const mutationKey = getWithdrawPartnerAppReleaseMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof withdrawPartnerAppRelease>>, WithdrawPartnerAppReleaseMutationVariables> = (props) => {
+          const {clientId,tenantKey,data} = props ?? {};
+
+          return  withdrawPartnerAppRelease(clientId,tenantKey,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type WithdrawPartnerAppReleaseMutationResult = NonNullable<Awaited<ReturnType<typeof withdrawPartnerAppRelease>>>
+    export type WithdrawPartnerAppReleaseMutationBody = PartnerAppReasonRequest
+    export type WithdrawPartnerAppReleaseMutationError = unknown
+    export type WithdrawPartnerAppReleaseMutationVariables = {clientId: string;tenantKey: string;data: PartnerAppReasonRequest}
+
+    export const useWithdrawPartnerAppRelease = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof withdrawPartnerAppRelease>>, TError,WithdrawPartnerAppReleaseMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof withdrawPartnerAppRelease>>,
+        TError,
+        WithdrawPartnerAppReleaseMutationVariables,
+        TContext
+      > => {
+      return useMutation(getWithdrawPartnerAppReleaseMutationOptions(options), queryClient);
+    }
+
+export const getRetryPartnerAppWithdrawalUrl = (clientId: string,
+    tenantKey: string,) => {
+
+
+
+
+  return `/api/v1/platform/partner-apps/${clientId}/releases/${tenantKey}/withdraw/retry`
+}
+
+export const retryPartnerAppWithdrawal = async (clientId: string,
+    tenantKey: string, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getRetryPartnerAppWithdrawalUrl(clientId,tenantKey),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRetryPartnerAppWithdrawalMutationKey = () => ['retryPartnerAppWithdrawal'] as const;
+
+export const getRetryPartnerAppWithdrawalMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof retryPartnerAppWithdrawal>>, TError,RetryPartnerAppWithdrawalMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof retryPartnerAppWithdrawal>>, TError,RetryPartnerAppWithdrawalMutationVariables, TContext> => {
+
+const mutationKey = getRetryPartnerAppWithdrawalMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof retryPartnerAppWithdrawal>>, RetryPartnerAppWithdrawalMutationVariables> = (props) => {
+          const {clientId,tenantKey} = props ?? {};
+
+          return  retryPartnerAppWithdrawal(clientId,tenantKey,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RetryPartnerAppWithdrawalMutationResult = NonNullable<Awaited<ReturnType<typeof retryPartnerAppWithdrawal>>>
+
+    export type RetryPartnerAppWithdrawalMutationError = unknown
+    export type RetryPartnerAppWithdrawalMutationVariables = {clientId: string;tenantKey: string}
+
+    export const useRetryPartnerAppWithdrawal = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof retryPartnerAppWithdrawal>>, TError,RetryPartnerAppWithdrawalMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof retryPartnerAppWithdrawal>>,
+        TError,
+        RetryPartnerAppWithdrawalMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRetryPartnerAppWithdrawalMutationOptions(options), queryClient);
     }
 
 export const getLoginUrl = () => {

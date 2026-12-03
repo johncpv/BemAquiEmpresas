@@ -90,6 +90,7 @@ public class PartnerAppTests(TenancyFixture tenancy) : IClassFixture<TenancyFixt
         b.UseSetting("Integrations:Conecta:RedirectUris:0", "https://conecta.test/oauth/callback");
         b.UseSetting("Integrations:Conecta:ClientSecretHash", Sha(ConectaSecret));
         b.UseSetting("Integrations:AppRateLimit:TokenPerMinute", "100000");
+        b.UseSetting("Integrations:AppRateLimit:ConsentPerMinute", "100000"); // a varredura do CA 28 faz 16 pedidos de consentimento seguidos
         // Sem tolerância: a primeira leitura que falha já esvazia a foto (a tolerância de 2 min é provada em PartnerAppCatalogTests).
         b.UseSetting("Integrations:PartnerApps:StaleGrace", "00:00:00");
         b.ConfigureTestServices(s =>

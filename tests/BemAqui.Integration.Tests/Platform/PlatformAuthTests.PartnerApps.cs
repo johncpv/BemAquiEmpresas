@@ -184,7 +184,8 @@ public partial class PlatformAuthTests
         var db = scope.ServiceProvider.GetRequiredService<IIdentityDb>();
         var definition = scope.ServiceProvider.GetRequiredService<IAppDefinitions>().Find(clientId)!;
         var app = await scope.ServiceProvider.GetRequiredService<OAuthAuthorizeService>().EnsureAppAsync(definition, CancellationToken.None);
-        var owner = (await scope.ServiceProvider.GetRequiredService<IUserDirectory>().OwnerIdsAsync())[0];
+        var (owner, _) = await tenancy.SeedUserAsync(tenantId == tenancy.TenantA.Id ? tenancy.TenantA : tenancy.TenantB, "int11" + Guid.NewGuid().ToString("N")[..10] + "@teste.com");
+        db.UserGroups.Add(new UserGroup { UserId = owner, GroupId = await db.Groups.Where(g => g.SeedKey == Group.OwnerSeedKey).Select(g => g.Id).SingleAsync() });
         var connection = AppConnection.Create(app.Id, owner, ["parties.view"], "Loja de teste", now);
         db.AppConnections.Add(connection);
         db.AppTokens.Add(new AppToken
@@ -202,6 +203,15 @@ public partial class PlatformAuthTests
         api.DefaultRequestHeaders.Host = host;
         api.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return (connection.Id, api);
+    }
+
+    /// <summary>A linha do aplicativo no tenant, como o primeiro "Conectar" grava: sem ela o cliente não autentica (INT-06a-2 CA 13).</summary>
+    private async Task EnsureAppRowAsync(Guid tenantId, string clientId)
+    {
+        await PartnerFactory.Services.GetRequiredService<IPartnerAppCatalog>().RefreshAsync();
+        await using var scope = await TenantScopeAsync(tenantId);
+        var definition = scope.ServiceProvider.GetRequiredService<IAppDefinitions>().Find(clientId)!;
+        await scope.ServiceProvider.GetRequiredService<OAuthAuthorizeService>().EnsureAppAsync(definition, CancellationToken.None);
     }
 
     private HttpClient PartnerBasic(string host, string clientId, string secret)
@@ -353,6 +363,7 @@ public partial class PlatformAuthTests
         first.Should().StartWith("bqa_live_");
 
         // CA 16: liberar vale na requisição seguinte; a credencial de teste não autentica (CA 15).
+        await EnsureAppRowAsync(tenancy.TenantA.Id, id);
         (await PartnerRefreshAsync(PartnerBasic("a.localhost", id, first))).Should().Be(HttpStatusCode.Unauthorized, "ainda não liberado");
         var release = await OkAsync(await client.PostAsJsonAsync($"{PartnerApps}/{id}/releases", new { tenantKey = tenancy.TenantA.Key, totpCode = await FreshCodeAsync(admin) }));
         release.GetProperty("moduleReleased").GetBoolean().Should().BeTrue();
@@ -492,7 +503,7 @@ public partial class PlatformAuthTests
             ["POST /{clientId}/releases/{tenantKey}/withdraw"] = () => client.PostAsJsonAsync($"{PartnerApps}/{id}/releases/{tenancy.TenantA.Key}/withdraw", new { reason = "Teste." }),
         };
         // Sem 2FA, por decisão da story: criar; descartar (só Rascunho nunca promovido); tentar de novo a retirada (só reenfileira).
-        string[] without = ["POST ", "DELETE /{clientId}", "POST /{clientId}/releases/{tenantKey}/withdraw/retry"];
+        string[] without = ["POST /", "DELETE /{clientId}", "POST /{clientId}/releases/{tenantKey}/withdraw/retry"];
 
         var writes = PartnerFactory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
             .Where(e => e.RoutePattern.RawText?.StartsWith(PartnerApps, StringComparison.Ordinal) == true)
@@ -557,7 +568,8 @@ public partial class PlatformAuthTests
 
         (await client.DeleteAsync($"{PartnerApps}/{id}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
         (await client.GetAsync($"{PartnerApps}/{id}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
-        (await CatalogQueryAsync(db => db.AuditEntries.AnyAsync(a => a.Entity == "PartnerApp" && a.Action == "PartnerAppDraftDiscarded" && a.Changes.Contains(id))))
+        (await CatalogQueryAsync(db => db.AuditEntries.Where(a => a.Entity == "PartnerApp" && a.Action == "PartnerAppDraftDiscarded").Select(a => a.Changes).ToListAsync()))
+            .Any(c => c.Contains(id, StringComparison.Ordinal))
             .Should().BeTrue("a auditoria guarda o descarte");
     }
 
@@ -639,13 +651,16 @@ public partial class PlatformAuthTests
             owners = (await scope.ServiceProvider.GetRequiredService<IUserDirectory>().OwnerIdsAsync()).Count;
         }
 
+        owners.Should().BePositive();
+
         var withdrawnText = AppNotificationTexts.PartnerWithdrawn((await DetailAsync(client, id)).GetProperty("name").GetString()!);
         (await TenantNotificationsAsync(tenancy.TenantA.Id, id)).Count(t => t == withdrawnText).Should().Be(owners, "(e) uma notificação por Proprietário, e não duas");
 
         await RunJobsAsync<PartnerAppWithdrawnJob>(j => JobOf(j, id));
         await RunJobsAsync<PartnerAppWithdrawnJob>(j => JobOf(j, id));
         (await TenantNotificationsAsync(tenancy.TenantA.Id, id)).Count(t => t == withdrawnText).Should().Be(owners, "(f) o job repetido não avisa de novo");
-        (await CatalogQueryAsync(db => db.AuditEntries.CountAsync(a => a.Action == "PartnerAppWithdrawalConfirmed" && a.Changes.Contains(id)))).Should().Be(1);
+        (await CatalogQueryAsync(db => db.AuditEntries.Where(a => a.Action == "PartnerAppWithdrawalConfirmed").Select(a => a.Changes).ToListAsync()))
+            .Count(c => c.Contains(id, StringComparison.Ordinal)).Should().Be(1);
 
         await OkAsync(await client.PostAsJsonAsync($"{PartnerApps}/{id}/releases", new { tenantKey = tenancy.TenantA.Key, totpCode = await FreshCodeAsync(admin) }));
         (await api.GetAsync("/api/v1/integration/connection")).StatusCode.Should().Be(HttpStatusCode.Unauthorized, "a conexão antiga não volta");
@@ -745,7 +760,8 @@ public partial class PlatformAuthTests
             statuses.Add(await client.GetAsync("/api/v1/connected-apps/partners/nao-existe-" + i));
         }
 
-        statuses.Take(3).Should().OnlyContain(r => r.StatusCode == HttpStatusCode.NotFound);
+        // O limite conta antes da guarda do clientId e da permissão: os 3 primeiros passam pelo limitador (404 ou 403, conforme o usuário), o quarto não.
+        statuses.Take(3).Select(r => r.StatusCode).Should().NotContain(HttpStatusCode.TooManyRequests).And.OnlyContain(c => c == statuses[0].StatusCode);
         statuses[3].StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
         statuses[3].Headers.RetryAfter.Should().NotBeNull();
     }

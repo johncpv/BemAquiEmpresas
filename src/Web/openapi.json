@@ -2265,6 +2265,714 @@
         }
       }
     },
+    "/api/v1/platform/partner-apps": {
+      "get": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "ListPartnerApps",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedListOfPartnerAppListItem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "CreatePartnerApp",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerAppInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerAppDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/partner-apps/options": {
+      "get": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "GetPartnerAppOptions",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerAppOptions"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/partner-apps/{clientId}": {
+      "get": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "GetPlatformPartnerApp",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerAppDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "UpdatePartnerApp",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePartnerAppRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerAppDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "DiscardPartnerApp",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/platform/partner-apps/{clientId}/logo": {
+      "put": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "UploadPartnerAppLogo",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "required": [
+                  "file"
+                ],
+                "type": "object",
+                "allOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "file": {
+                        "$ref": "#/components/schemas/IFormFile"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "totpCode": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "GetPlatformPartnerAppLogo",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/platform/partner-apps/{clientId}/logo/remove": {
+      "post": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "RemovePartnerAppLogo",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerAppTotpRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/platform/partner-apps/{clientId}/transitions": {
+      "post": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "MovePartnerApp",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerAppTransitionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerAppTransitionResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/partner-apps/{clientId}/history": {
+      "get": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "GetPartnerAppHistory",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedListOfPartnerAppHistoryRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/partner-apps/{clientId}/credentials": {
+      "get": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "ListPartnerAppCredentials",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PartnerAppSecretRow"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/partner-apps/{clientId}/credentials/{environment}/generate": {
+      "post": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "GeneratePartnerAppCredential",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "environment",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerAppTotpRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerAppSecretIssued"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/partner-apps/{clientId}/credentials/{environment}/rotate": {
+      "post": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "RotatePartnerAppCredential",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "environment",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerAppTotpRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerAppSecretIssued"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/partner-apps/{clientId}/credentials/{secretId}/revoke": {
+      "post": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "RevokePartnerAppCredential",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "secretId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerAppReasonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerAppRevokeResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/partner-apps/{clientId}/releases": {
+      "get": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "ListPartnerAppReleases",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerAppReleasesView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "ReleasePartnerApp",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerAppReleaseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerAppReleaseRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/partner-apps/{clientId}/releases/{tenantKey}/withdraw": {
+      "post": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "WithdrawPartnerAppRelease",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tenantKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerAppReasonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerAppWithdrawResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/partner-apps/{clientId}/releases/{tenantKey}/withdraw/retry": {
+      "post": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "RetryPartnerAppWithdrawal",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tenantKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "tags": [
@@ -97092,6 +97800,64 @@
           }
         }
       },
+      "PagedListOfPartnerAppHistoryRow": {
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerAppHistoryRow"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PagedListOfPartnerAppListItem": {
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerAppListItem"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "PagedListOfPartyListItem": {
         "required": [
           "items",
@@ -97881,6 +98647,344 @@
           "Confirmed"
         ]
       },
+      "PartnerAppDetail": {
+        "required": [
+          "id",
+          "clientId",
+          "name",
+          "description",
+          "hasLogo",
+          "technicalContactName",
+          "technicalContactEmail",
+          "technicalContactPhone",
+          "startUrl",
+          "redirectUris",
+          "webhookUrl",
+          "requiresPairing",
+          "allowedScopes",
+          "eventTypes",
+          "status",
+          "statusReason",
+          "statusChangedAt",
+          "statusChangedBy",
+          "everPromoted",
+          "version",
+          "nextStep",
+          "problems",
+          "hasLiveTestSecret",
+          "hasLiveProductionSecret",
+          "releasedTenants",
+          "createdAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clientId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "hasLogo": {
+            "type": "boolean"
+          },
+          "technicalContactName": {
+            "type": "string"
+          },
+          "technicalContactEmail": {
+            "type": "string"
+          },
+          "technicalContactPhone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "startUrl": {
+            "type": "string"
+          },
+          "redirectUris": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "webhookUrl": {
+            "type": "string"
+          },
+          "requiresPairing": {
+            "type": "boolean"
+          },
+          "allowedScopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "eventTypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "type": "string"
+          },
+          "statusReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "statusChangedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "statusChangedBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "everPromoted": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "nextStep": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "problems": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "hasLiveTestSecret": {
+            "type": "boolean"
+          },
+          "hasLiveProductionSecret": {
+            "type": "boolean"
+          },
+          "releasedTenants": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PartnerAppEventOption": {
+        "required": [
+          "type",
+          "label",
+          "scope"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "scope": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PartnerAppHistoryRow": {
+        "required": [
+          "at",
+          "action",
+          "summary",
+          "by"
+        ],
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "action": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "by": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PartnerAppInput": {
+        "required": [
+          "clientId",
+          "name",
+          "description",
+          "technicalContactName",
+          "technicalContactEmail",
+          "technicalContactPhone",
+          "startUrl",
+          "redirectUris",
+          "webhookUrl",
+          "requiresPairing",
+          "allowedScopes",
+          "eventTypes"
+        ],
+        "type": "object",
+        "properties": {
+          "clientId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "technicalContactName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "technicalContactEmail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "technicalContactPhone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "startUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "redirectUris": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "webhookUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "requiresPairing": {
+            "type": "boolean"
+          },
+          "allowedScopes": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "eventTypes": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "PartnerAppListItem": {
+        "required": [
+          "clientId",
+          "name",
+          "hasLogo",
+          "status",
+          "releasedTenants"
+        ],
+        "type": "object",
+        "properties": {
+          "clientId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "hasLogo": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string"
+          },
+          "releasedTenants": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PartnerAppOptions": {
+        "required": [
+          "scopes",
+          "eventTypes"
+        ],
+        "type": "object",
+        "properties": {
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerAppScopeOption"
+            }
+          },
+          "eventTypes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerAppEventOption"
+            }
+          }
+        }
+      },
       "PartnerAppPage": {
         "required": [
           "clientId",
@@ -97942,6 +99046,347 @@
                 "$ref": "#/components/schemas/AppConnectionView"
               }
             ]
+          }
+        }
+      },
+      "PartnerAppReasonRequest": {
+        "required": [
+          "reason",
+          "totpCode"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "totpCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PartnerAppReleaseRequest": {
+        "required": [
+          "tenantKey",
+          "totpCode"
+        ],
+        "type": "object",
+        "properties": {
+          "tenantKey": {
+            "type": "string"
+          },
+          "totpCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PartnerAppReleaseRow": {
+        "required": [
+          "tenantId",
+          "tenantKey",
+          "tenantName",
+          "releasedAt",
+          "releasedBy",
+          "moduleReleased",
+          "connection",
+          "lastUsedAt",
+          "unavailable"
+        ],
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantKey": {
+            "type": "string"
+          },
+          "tenantName": {
+            "type": "string"
+          },
+          "releasedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "releasedBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "moduleReleased": {
+            "type": "boolean"
+          },
+          "connection": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lastUsedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "unavailable": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PartnerAppReleasesView": {
+        "required": [
+          "releases",
+          "pendingWithdrawals",
+          "lastCallAt"
+        ],
+        "type": "object",
+        "properties": {
+          "releases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerAppReleaseRow"
+            }
+          },
+          "pendingWithdrawals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerAppWithdrawalRow"
+            }
+          },
+          "lastCallAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "PartnerAppRevokeResult": {
+        "required": [
+          "applied"
+        ],
+        "type": "object",
+        "properties": {
+          "applied": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PartnerAppScopeOption": {
+        "required": [
+          "code",
+          "text",
+          "module",
+          "moduleName"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "module": {
+            "type": "string"
+          },
+          "moduleName": {
+            "type": "string"
+          }
+        }
+      },
+      "PartnerAppSecretIssued": {
+        "required": [
+          "clientId",
+          "environment",
+          "secret",
+          "previousValidUntil",
+          "applied"
+        ],
+        "type": "object",
+        "properties": {
+          "clientId": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string"
+          },
+          "previousValidUntil": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "applied": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        }
+      },
+      "PartnerAppSecretRow": {
+        "required": [
+          "id",
+          "label",
+          "environment",
+          "createdAt",
+          "createdBy",
+          "expiresAt",
+          "revokedAt",
+          "state"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "expiresAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "revokedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "state": {
+            "type": "string"
+          }
+        }
+      },
+      "PartnerAppTotpRequest": {
+        "required": [
+          "totpCode"
+        ],
+        "type": "object",
+        "properties": {
+          "totpCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PartnerAppTransitionRequest": {
+        "required": [
+          "to",
+          "reason",
+          "totpCode",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "to": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "totpCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
+      },
+      "PartnerAppTransitionResult": {
+        "required": [
+          "app",
+          "applied"
+        ],
+        "type": "object",
+        "properties": {
+          "app": {
+            "$ref": "#/components/schemas/PartnerAppDetail"
+          },
+          "applied": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        }
+      },
+      "PartnerAppWithdrawalRow": {
+        "required": [
+          "tenantId",
+          "tenantKey",
+          "tenantName",
+          "withdrawnAt"
+        ],
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantKey": {
+            "type": "string"
+          },
+          "tenantName": {
+            "type": "string"
+          },
+          "withdrawnAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PartnerAppWithdrawResult": {
+        "required": [
+          "revoked"
+        ],
+        "type": "object",
+        "properties": {
+          "revoked": {
+            "type": "boolean"
           }
         }
       },
@@ -142834,6 +144279,29 @@
           "version": {
             "type": "integer",
             "format": "uint32"
+          }
+        }
+      },
+      "UpdatePartnerAppRequest": {
+        "required": [
+          "app",
+          "version",
+          "totpCode"
+        ],
+        "type": "object",
+        "properties": {
+          "app": {
+            "$ref": "#/components/schemas/PartnerAppInput"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "totpCode": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

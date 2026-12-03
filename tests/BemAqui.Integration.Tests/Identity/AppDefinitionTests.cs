@@ -261,8 +261,9 @@ public class AppDefinitionTests(TenancyFixture tenancy) : IClassFixture<TenancyF
         alfa.GetProperty("redirectUrl").GetString().Should().StartWith("https://alfa.test/iniciar?", "StartUrl da definição; sem pareamento para quem não o exige");
         var conecta = await BodyAsync(await owner.Client.PostAsJsonAsync("/api/v1/oauth/connect", new { pairingCode = "ABCD-2345" }), HttpStatusCode.OK);
         conecta.GetProperty("redirectUrl").GetString().Should().StartWith(ConectaStart + "?", "sem clientId o padrão é o Conecta");
+        // INT-11 CA 28: neste tenant o módulo partner_apps está desligado; id que não é o do Conecta nem de definição configurada cai no gate dele.
         (await BodyAsync(await owner.Client.PostAsJsonAsync("/api/v1/oauth/connect", new { clientId = "nao-existe" }), HttpStatusCode.Forbidden))
-            .GetProperty("code").GetString().Should().Be("app_not_released");
+            .GetProperty("code").GetString().Should().Be("module_not_released");
 
         await SetModulesAsync((AppModule, false), ("conecta", true));
         var refused = await BodyAsync(await owner.Client.PostAsJsonAsync("/api/v1/oauth/connect", new { clientId = "alfa" }), HttpStatusCode.Forbidden);
