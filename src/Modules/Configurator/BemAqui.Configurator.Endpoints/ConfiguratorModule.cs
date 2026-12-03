@@ -1,5 +1,7 @@
+using System.Reflection;
 using BemAqui.BuildingBlocks.Modules;
 using BemAqui.Configurator.Infrastructure;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -7,14 +9,20 @@ using Microsoft.Extensions.DependencyInjection;
 namespace BemAqui.Configurator.Endpoints;
 
 /// <summary>
-/// Módulo <c>configurator</c> (ADR 0059): fora de todos os perfis e de todos os planos, liberado só por exceção manual. Por ora só tem a
-/// descrição estática dos tipos de regra pronta (CFG-01c); o cadastro e as telas chegam na CFG-01b.
+/// Módulo <c>configurator</c> (ADR 0059): fora de todos os perfis e de todos os planos, liberado só por exceção manual. Tem o cadastro com revisão e liberação
+/// (CFG-01b), as perguntas e os dados técnicos, e a descrição estática dos tipos de regra pronta (CFG-01c).
 /// </summary>
 public sealed class ConfiguratorModule : IModule
 {
     public string Code => "configurator";
 
-    public void AddServices(IServiceCollection services, IConfiguration configuration) => services.AddConfiguratorInfrastructure(configuration);
+    public Assembly? PersistenceAssembly => typeof(ConfiguratorInfrastructure).Assembly;
+
+    public void AddServices(IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddConfiguratorInfrastructure(configuration);
+        services.Configure<RateLimiterOptions>(o => o.AddPolicy<string, ConfiguratorSavePolicy>(ConfiguratorSavePolicy.Name));
+    }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints) => endpoints.MapConfiguratorEndpoints();
 }

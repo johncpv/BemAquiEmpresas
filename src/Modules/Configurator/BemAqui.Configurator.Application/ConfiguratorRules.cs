@@ -1,0 +1,35 @@
+using BemAqui.SharedKernel;
+
+namespace BemAqui.Configurator.Application;
+
+/// <summary>Erros e textos do cadastro do configurador (PT-BR, códigos estáveis para o front).</summary>
+public static class ConfiguratorRules
+{
+    public const string CodeIndex = "ux_configurators_code";
+    public const string ReleasedIndex = "ux_configurator_revisions_released";
+    public const string DraftIndex = "ux_configurator_revisions_draft";
+    public const string RevisionIndex = "ux_configurator_revisions_number";
+    public const string TableKeyIndex = "ux_configurator_tables_key";
+
+    public const string DefaultNotice =
+        "Resultado calculado pelas regras cadastradas pela empresa, como sugestão para validação técnica. Não substitui o projeto, a responsabilidade técnica nem a ART.";
+
+    public static Error NotFound() => Error.NotFound("configurator_not_found", "Configurador não encontrado.");
+
+    public static Error NotDraft() => Error.Conflict("revision_not_draft", "A revisão liberada não muda. Para mudar, use \"Revisar\".");
+
+    public static Error Stale() => Error.Conflict("concurrency_conflict", "Outra pessoa alterou o configurador desde que você abriu. Veja o que mudou ou recarregue.");
+
+    public static Error CodeExists() => Error.Conflict("configurator_code_exists", "Já existe um configurador com este código.");
+
+    public static Error Invalid(string field, string message) =>
+        Error.Validation("validation", message, new Dictionary<string, string[]> { [field] = [message] });
+}
+
+/// <summary>Limite de taxa do "Salvar rascunho" (CA 36, revisão A-3): por tenant, usuário e rota; o padrão é de 20 por minuto.</summary>
+public sealed class ConfiguratorSaveOptions
+{
+    public const string Section = "Configurator:Save";
+
+    public int PermitPerMinute { get; set; } = 20;
+}

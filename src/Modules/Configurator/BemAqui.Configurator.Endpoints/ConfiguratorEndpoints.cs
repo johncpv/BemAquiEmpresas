@@ -1,4 +1,8 @@
+using BemAqui.BuildingBlocks.Paging;
+using BemAqui.BuildingBlocks.Persistence.Auditing;
 using BemAqui.BuildingBlocks.Web;
+using BemAqui.Configurator.Application;
+using BemAqui.Configurator.Domain.Registry;
 using BemAqui.Configurator.Domain.RuleKinds;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -9,6 +13,9 @@ namespace BemAqui.Configurator.Endpoints;
 /// <summary>Rotas do Configurador de produto, todas com as três camadas de acesso (módulo liberado, módulo no grupo e ação marcada).</summary>
 internal static class ConfiguratorEndpoints
 {
+    private static readonly string[] HistoryChildren = [nameof(ConfiguratorRevision)];
+    private const string Base = "/api/v1/configurator/configurators/";
+
     public static IEndpointRouteBuilder MapConfiguratorEndpoints(this IEndpointRouteBuilder api)
     {
         var configurator = api.MapGroup("/configurator").WithTags("Configurador").RequireModule("configurator");
@@ -20,6 +27,74 @@ internal static class ConfiguratorEndpoints
                 return Results.Ok(RuleGeneratorRegistry.Default.Describe());
             })
             .RequirePermission("configurator.view").WithName("ListRuleKinds").Produces<RuleKindsDescription>();
+
+        MapConfigurators(configurator.MapGroup("/configurators"));
+        // Busca de item para a célula da tabela (CA 22): é coisa do editor, então pede edição (e não só leitura).
+        configurator.MapGet("/items", async (string? q, ConfiguratorService service, CancellationToken ct) => Results.Ok(await service.ItemChoicesAsync(q, ct)))
+            .RequirePermission("configurator.edit").WithName("SearchConfiguratorItems").Produces<IReadOnlyList<ItemChoice>>();
         return api;
     }
+
+    /// <summary>
+    /// Ver com <c>configurator.view</c>, criar com <c>create</c>, alterar, revisar e salvar com <c>edit</c>, liberar e marcar constante como validada com
+    /// <c>approve</c> (a liberação pede 2FA recente, ADR 0008), descartar, inativar e excluir com <c>delete</c>. O configurador e a revisão são
+    /// conferidos pelo id da URL: de outro tenant, inexistente ou de outro configurador, 404 (IDOR).
+    /// </summary>
+    private static void MapConfigurators(RouteGroupBuilder routes)
+    {
+        routes.MapGet(string.Empty, async (string? q, int? page, int? pageSize, ConfiguratorService service, CancellationToken ct) =>
+                Results.Ok(await service.ListAsync(q, new PageRequest(page ?? 1, pageSize ?? PageRequest.DefaultPageSize).Normalize(), ct)))
+            .RequirePermission("configurator.view").WithName("ListConfigurators").Produces<PagedList<ConfiguratorSummary>>();
+        routes.MapPost(string.Empty, async (ConfiguratorCreateInput input, ConfiguratorService service, CancellationToken ct) =>
+                (await service.CreateAsync(input, ct)).ToHttpResult(saved => Results.Created(Base + saved.Id, saved)))
+            .RequirePermission("configurator.create").RequireIdempotencyKey().WithName("CreateConfigurator").Produces<ConfiguratorDetail>(StatusCodes.Status201Created);
+        routes.MapGet("/{id:guid}", async (Guid id, ConfiguratorService service, CancellationToken ct) => (await service.GetAsync(id, ct)).ToHttpResult())
+            .RequirePermission("configurator.view").WithName("GetConfigurator").Produces<ConfiguratorDetail>();
+        routes.MapPut("/{id:guid}", async (Guid id, ConfiguratorUpdateInput input, ConfiguratorService service, CancellationToken ct) => (await service.UpdateAsync(id, input, ct)).ToHttpResult())
+            .RequirePermission("configurator.edit").WithName("UpdateConfigurator").Produces<ConfiguratorDetail>();
+        routes.MapPost("/{id:guid}/inactivate", async (Guid id, ConfiguratorService service, CancellationToken ct) => (await service.InactivateAsync(id, ct)).ToHttpResult())
+            .RequirePermission("configurator.delete").WithName("InactivateConfigurator").Produces<ConfiguratorDetail>();
+        routes.MapPost("/{id:guid}/activate", async (Guid id, ConfiguratorService service, CancellationToken ct) => (await service.ActivateAsync(id, ct)).ToHttpResult())
+            .RequirePermission("configurator.edit").WithName("ActivateConfigurator").Produces<ConfiguratorDetail>();
+        routes.MapDelete("/{id:guid}", async (Guid id, ConfiguratorService service, CancellationToken ct) => (await service.DeleteAsync(id, ct)).ToHttpResult())
+            .RequirePermission("configurator.delete").WithName("DeleteConfigurator");
+        routes.MapGet("/{id:guid}/history", async (Guid id, int? page, int? pageSize, ConfiguratorService service, AuditHistory history, CancellationToken ct) =>
+            {
+                if ((await service.GetAsync(id, ct)).IsFailure)
+                {
+                    return ConfiguratorRulesProblem();
+                }
+
+                return (await history.GetWithChildrenAsync(nameof(ProductConfigurator), id.ToString(), HistoryChildren, "configuratorId",
+                    new PageRequest(page ?? 1, pageSize ?? PageRequest.DefaultPageSize).Normalize(), ct)).ToHttpResult();
+            })
+            .RequirePermission("configurator.view").WithName("GetConfiguratorHistory").Produces<PagedList<RelatedAuditEntryDto>>();
+
+        var revisions = routes.MapGroup("/{id:guid}/revisions/{revisionId:guid}");
+        revisions.MapGet(string.Empty, async (Guid id, Guid revisionId, ConfiguratorRevisionService service, CancellationToken ct) => (await service.GetAsync(id, revisionId, ct)).ToHttpResult())
+            .RequirePermission("configurator.view").WithName("GetConfiguratorRevision").Produces<RevisionView>();
+        // CA 35 e 36: corpo de até 2 MB (413 acima) e limite de taxa por política nomeada (429 com Retry-After).
+        revisions.MapPut(string.Empty, async (Guid id, Guid revisionId, SaveRevisionInput input, ConfiguratorRevisionService service, CancellationToken ct) =>
+                (await service.SaveAsync(id, revisionId, input, ct)).ToHttpResult())
+            .RequirePermission("configurator.edit").RequireRateLimiting(ConfiguratorSavePolicy.Name)
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(RegistryLimits.MaxBodyBytes))
+            .WithName("SaveConfiguratorRevision").Produces<RevisionView>().ProducesProblem(StatusCodes.Status429TooManyRequests);
+        revisions.MapGet("/release-preview", async (Guid id, Guid revisionId, ConfiguratorRevisionService service, CancellationToken ct) => (await service.PreviewReleaseAsync(id, revisionId, ct)).ToHttpResult())
+            .RequirePermission("configurator.view").WithName("GetConfiguratorReleasePreview").Produces<ReleasePreview>();
+        // E-1: liberar pede 2FA recente (antes da chave de idempotência, para a recusa não gastá-la).
+        revisions.MapPost("/release", async (Guid id, Guid revisionId, VersionInput input, ConfiguratorRevisionService service, CancellationToken ct) =>
+                (await service.ReleaseAsync(id, revisionId, input, ct)).ToHttpResult())
+            .RequirePermission("configurator.approve").RequireRecentTwoFactor().WithName("ReleaseConfiguratorRevision").Produces<RevisionView>();
+        revisions.MapPost("/revise", async (Guid id, Guid revisionId, VersionInput input, ConfiguratorRevisionService service, CancellationToken ct) =>
+                (await service.ReviseAsync(id, revisionId, input, ct)).ToHttpResult(saved => Results.Created($"{Base}{id}/revisions/{saved.Id}", saved)))
+            .RequirePermission("configurator.edit").RequireIdempotencyKey().WithName("ReviseConfiguratorRevision").Produces<RevisionView>(StatusCodes.Status201Created);
+        revisions.MapPost("/discard", async (Guid id, Guid revisionId, VersionInput input, ConfiguratorRevisionService service, CancellationToken ct) =>
+                (await service.DiscardAsync(id, revisionId, input, ct)).ToHttpResult())
+            .RequirePermission("configurator.delete").WithName("DiscardConfiguratorRevision");
+        revisions.MapPost("/constants/validate", async (Guid id, Guid revisionId, ValidateConstantsInput input, ConfiguratorRevisionService service, CancellationToken ct) =>
+                (await service.ValidateConstantsAsync(id, revisionId, input, ct)).ToHttpResult())
+            .RequirePermission("configurator.approve").WithName("ValidateConfiguratorConstants").Produces<RevisionView>();
+    }
+
+    private static IResult ConfiguratorRulesProblem() => ConfiguratorRules.NotFound().ToProblem();
 }
