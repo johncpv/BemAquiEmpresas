@@ -177,7 +177,9 @@ public static partial class DefinitionValidator
             }
 
             var message = TextInput.Read(bag, path + ".message", check.Message, RegistryLimits.HelpMax, true, "a mensagem");
-            if (message is not null)
+            // Mensagem que o servidor já tinha e que perdeu o nome citado (cálculo, pergunta ou constante excluída) não recusa a gravação: a verificação fica "Com erro".
+            var unchanged = id is { } checkId && context.Existing.Checks.Any(c => c.Id == checkId && string.Equals(c.Message, message, StringComparison.Ordinal));
+            if (message is not null && !unchanged)
             {
                 foreach (var name in Placeholders.Of(message))
                 {
