@@ -32,7 +32,7 @@ public static class ReleaseRules
         else
         {
             AddIssues(findings, "produto", checkedDoc.ProductRule.Id, "Produto deste configurador", checkedDoc.ProductRule.Issues);
-            foreach (var code in PossibleCodes(checkedDoc.ProductRule.Formula, tables, items))
+            foreach (var code in PossibleCodes(checkedDoc.ProductRule.Formula, tables, items, checkedDoc.Variables))
             {
                 var item = items.FindByCode(code);
                 if (item is not null && (item.Kind != RuleItemKind.Finished || !item.Info.IsActive))
@@ -55,7 +55,7 @@ public static class ReleaseRules
             AddIssues(findings, "regras", line.Id, name, line.Quantity?.Issues);
             AddIssues(findings, "regras", line.Id, name, line.When?.Issues);
             AddIssues(findings, "regras", line.Id, name, line.Problems);
-            foreach (var code in PossibleCodes(line.Item?.Formula, tables, items))
+            foreach (var code in PossibleCodes(line.Item?.Formula, tables, items, checkedDoc.Variables))
             {
                 if (items.FindByCode(code) is not { } item)
                 {
@@ -142,8 +142,8 @@ public static class ReleaseRules
 
     private static List<ReleaseFinding> Dedupe(List<ReleaseFinding> findings) => findings.Distinct().Take(50).ToList();
 
-    /// <summary>Todo item que a fórmula pode resultar: os <c>ITEM("código")</c> dela e as células de item das colunas lidas por <c>BUSCAR</c>.</summary>
-    internal static IEnumerable<string> PossibleCodes(string? formula, IReadOnlyList<TableDoc> tables, IRuleItemCatalog items)
+    /// <summary>Todo item que a fórmula pode resultar: os <c>ITEM("código")</c> dela, as células de item das colunas lidas por <c>BUSCAR</c> e o que os cálculos citados por nome alcançam do mesmo jeito.</summary>
+    internal static IEnumerable<string> PossibleCodes(string? formula, IReadOnlyList<TableDoc> tables, IRuleItemCatalog items, IReadOnlyList<VariableDoc> variables)
     {
         if (formula is null || FormulaParser.Parse(formula) is not { IsSuccess: true, Tree: { } tree })
         {
@@ -151,11 +151,20 @@ public static class ReleaseRules
         }
 
         var seen = new HashSet<string>(StringComparer.Ordinal);
+        var followed = new HashSet<string>(StringComparer.Ordinal);
         var stack = new Stack<Node>();
         stack.Push(tree);
         while (stack.Count > 0)
         {
             var node = stack.Pop();
+
+            // Item vindo de um cálculo (nome de cálculo na fórmula): segue até a fórmula dele, uma vez só por nome (protege de ciclo).
+            if (node is NameNode name && followed.Add(name.Name) && variables.FirstOrDefault(v => v.Key == name.Name)?.Formula is { } inner
+                && FormulaParser.Parse(inner) is { IsSuccess: true, Tree: { } innerTree })
+            {
+                stack.Push(innerTree);
+            }
+
             if (node is CallNode { Function: "ITEM", Arguments: [TextNode text] } && seen.Add(text.Value))
             {
                 yield return text.Value;
