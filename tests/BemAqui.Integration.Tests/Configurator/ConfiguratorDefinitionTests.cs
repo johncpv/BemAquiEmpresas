@@ -9,6 +9,7 @@ using BemAqui.Identity.Application;
 using BemAqui.Identity.Domain;
 using BemAqui.Integration.Tests.Tenancy;
 using BemAqui.Platform.Application;
+using BemAqui.Platform.Domain;
 using BemAqui.Platform.Infrastructure;
 using FluentAssertions;
 using Microsoft.AspNetCore.Mvc.Testing;
