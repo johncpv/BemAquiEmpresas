@@ -125,6 +125,12 @@ public enum AppConnectionReason
 
     /// <summary>Módulo <c>conecta</c> desligado há mais de 30 dias.</summary>
     ModuleOff,
+
+    /// <summary>
+    /// O BemAqui retirou a liberação do aplicativo parceiro na empresa (INT-11 CA 18). Texto na coluna atual, sem migration; binário antigo não lê o valor:
+    /// a volta de versão troca antes por <c>DisconnectedByApp</c> (docs/operacao/deploy.md).
+    /// </summary>
+    ReleaseWithdrawn,
 }
 
 /// <summary>
