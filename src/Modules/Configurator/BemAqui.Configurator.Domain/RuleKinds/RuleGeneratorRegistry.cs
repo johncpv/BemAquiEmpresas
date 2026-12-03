@@ -44,6 +44,102 @@ public sealed class RuleGeneratorRegistry
                 new RuleKindDescription(d.Kind, d.Version, d.Name, d.Explanation, d.Example, d.IsReadyRule, d.Fields))]))]);
 
     /// <summary>
+    /// Confere só a forma da regra (tipo, versão, lugar e campos declarados), sem gerar nada, e devolve os ids de cálculo, pergunta ou constante
+    /// (<c>ref</c>) e de item (<c>item</c>) que os campos de valor declarados citam. Serve para ordenar os cálculos antes de gerar: id fora dos campos declarados não conta.
+    /// </summary>
+    public IReadOnlyList<RuleFieldError> CheckShape(RuleSite site, string? kind, int? version, JsonElement ruleParams, RuleScope scope, out IReadOnlyList<Guid> referencedIds, out IReadOnlyList<Guid> itemIds)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        referencedIds = [];
+        itemIds = [];
+        var latest = kind is null ? null : LatestVersion(kind);
+        if (latest is null)
+        {
+            return [new(RuleErrorCodes.UnknownRuleKind, "Esse tipo de regra não existe.", "ruleKind")];
+        }
+
+        if (!_byVersion.TryGetValue((kind!, version ?? latest.Value), out var definition))
+        {
+            return [new(RuleErrorCodes.UnknownRuleKindVersion, "Essa versão do tipo de regra não existe.", "ruleKindVersion")];
+        }
+
+        if (!definition.Sites.Contains(site))
+        {
+            return [new(RuleErrorCodes.RuleKindNotAllowed, $"O tipo '{definition.Name}' não serve neste lugar.", "ruleKind")];
+        }
+
+        var context = new RuleContext(site, scope);
+        if (FieldReader.Open(context, ruleParams, "ruleParams", definition.Fields) is null)
+        {
+            return context.Errors;
+        }
+
+        var ids = new HashSet<Guid>();
+        var items = new HashSet<Guid>();
+        CollectRefs(definition.Fields, ruleParams, ids, items, 0);
+        referencedIds = [.. ids];
+        itemIds = [.. items];
+        return [];
+    }
+
+    private static void CollectRefs(IReadOnlyList<FieldSpec> specs, JsonElement element, HashSet<Guid> ids, HashSet<Guid> items, int depth)
+    {
+        if (depth > 8 || element.ValueKind != JsonValueKind.Object)
+        {
+            return;
+        }
+
+        foreach (var spec in specs)
+        {
+            if (!element.TryGetProperty(spec.Name, out var value))
+            {
+                continue;
+            }
+
+            switch (spec.Type)
+            {
+                case "list":
+                    if (value.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var child in value.EnumerateArray())
+                        {
+                            CollectRefs(spec.Fields ?? [], child, ids, items, depth + 1);
+                        }
+                    }
+
+                    break;
+                case "operand_list":
+                    if (value.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var child in value.EnumerateArray())
+                        {
+                            AddRef(child, ids, items);
+                        }
+                    }
+
+                    break;
+                case "operand" or "value" or "reference":
+                    AddRef(value, ids, items);
+                    break;
+            }
+        }
+    }
+
+    private static void AddRef(JsonElement value, HashSet<Guid> ids, HashSet<Guid> items)
+    {
+        if (value.ValueKind == JsonValueKind.Object && value.TryGetProperty("item", out var item) && item.ValueKind == JsonValueKind.String && Guid.TryParse(item.GetString(), out var itemId))
+        {
+            items.Add(itemId);
+        }
+
+        if (value.ValueKind == JsonValueKind.Object && value.TryGetProperty("ref", out var reference) && reference.ValueKind == JsonValueKind.String
+            && Guid.TryParse(reference.GetString(), out var id))
+        {
+            ids.Add(id);
+        }
+    }
+
+    /// <summary>
     /// Valida os campos, monta a árvore, imprime e confere. <paramref name="version"/> <c>null</c> usa a mais nova; a regra gravada passa a
     /// versão em que nasceu e é regerada pelo gerador dela. Nunca lança por entrada de usuário: tudo vira erro por campo.
     /// </summary>

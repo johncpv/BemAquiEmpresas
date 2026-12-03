@@ -164,15 +164,48 @@ public static class RuleAssembler
             byKey[doc.Variables[i].Key] = i;
         }
 
-        var deps = new List<int>[count];
-        for (var i = 0; i < count; i++)
-        {
-            deps[i] = DependenciesOf(doc.Variables[i], byId, byKey);
-        }
-
+        // A forma vem antes da ordem (tipo, versão e campo desconhecidos recusam a gravação) e só os campos de valor declarados contam como dependência.
         var result = new VariableDoc?[count];
         var finished = new bool[count];
-        var left = Enumerable.Range(0, count).ToList();
+        var deps = new List<int>[count];
+        var shapeScope = new RuleScope([], [], input.Items);
+        for (var i = 0; i < count; i++)
+        {
+            deps[i] = [];
+            var variable = doc.Variables[i];
+            var before = previous.GetValueOrDefault(variable.Id!.Value);
+            if (variable.RuleKind == FreeKind)
+            {
+                deps[i] = DependenciesOf(variable, byKey);
+            }
+
+            if (variable.RuleKind is null || variable.RuleParams is not { } parameters)
+            {
+                continue;
+            }
+
+            var version = variable.RuleKindVersion ?? (before is not null && before.RuleKind == variable.RuleKind ? before.RuleKindVersion : null);
+            var errors = RuleGeneratorRegistry.Default.CheckShape(RuleSite.Calculation, variable.RuleKind, version, parameters, shapeScope, out var referenced, out _);
+            if (errors.Count > 0)
+            {
+                foreach (var error in errors)
+                {
+                    bag.Add($"variables[{i}].{error.Field}", error.Message);
+                }
+
+                result[i] = variable with { Formula = null, Phrase = null, Issues = null, ResultType = nameof(FormulaType.Any) };
+                values.Add(ScopeValue.ForCalculation(variable.Id!.Value, variable.Key, variable.Label, FormulaType.Any));
+                finished[i] = true;
+                continue;
+            }
+
+            if (variable.RuleKind != FreeKind)
+            {
+                deps[i] = [.. referenced.Where(byId.ContainsKey).Select(id => byId[id]).Distinct()];
+            }
+        }
+
+        var left = Enumerable.Range(0, count).Where(i => !finished[i]).ToList();
         while (left.Count > 0)
         {
             var ready = left.Where(i => deps[i].All(d => finished[d])).ToList();
@@ -231,37 +264,19 @@ public static class RuleAssembler
     }
 
     /// <summary>
-    /// De que outros cálculos a regra depende: na regra pronta, os ids estáveis que aparecem nos campos; na fórmula livre, os nomes que o texto usa. É
+    /// De que outros cálculos a fórmula livre depende: os nomes que o texto usa (a regra pronta usa os ids dos campos declarados, em CheckShape). É
     /// só para ordenar a geração; a conferência de verdade é a do motor.
     /// </summary>
-    private static List<int> DependenciesOf(VariableDoc variable, Dictionary<Guid, int> byId, Dictionary<string, int> byKey)
+    private static List<int> DependenciesOf(VariableDoc variable, Dictionary<string, int> byKey)
     {
         var found = new HashSet<int>();
-        if (variable.RuleParams is { } parameters)
+        if (variable.RuleParams is { } parameters && FreeText(parameters) is { } text && FormulaParser.Parse(text) is { IsSuccess: true, Tree: { } tree })
         {
-            if (variable.RuleKind == FreeKind)
+            foreach (var name in DefinitionChecker.UsedNameList(tree))
             {
-                if (FreeText(parameters) is { } text && FormulaParser.Parse(text) is { IsSuccess: true, Tree: { } tree })
+                if (byKey.TryGetValue(name, out var index))
                 {
-                    foreach (var name in DefinitionChecker.UsedNameList(tree))
-                    {
-                        if (byKey.TryGetValue(name, out var index))
-                        {
-                            found.Add(index);
-                        }
-                    }
-                }
-            }
-            else
-            {
-                var ids = new HashSet<Guid>();
-                RuleJson.CollectIds(parameters, ids);
-                foreach (var id in ids)
-                {
-                    if (byId.TryGetValue(id, out var index))
-                    {
-                        found.Add(index);
-                    }
+                    found.Add(index);
                 }
             }
         }
@@ -375,11 +390,18 @@ public static class RuleAssembler
     {
         var previous = input.Previous.Checks.Where(c => c.Id is not null).ToDictionary(c => c.Id!.Value);
         var result = new List<CheckDoc>(input.Definition.Checks.Count);
+        var keys = input.Definition.Questions.Select(q => q.Key).Concat(input.Definition.Constants.Select(c => c.Key)).Concat(input.Definition.Variables.Select(v => v.Key)).ToHashSet(StringComparer.Ordinal);
         for (var i = 0; i < input.Definition.Checks.Count; i++)
         {
             var check = input.Definition.Checks[i];
             var built = Generate(RuleSite.Check, check, previous.GetValueOrDefault(check.Id!.Value), $"checks[{i}]", scope, bag);
-            result.Add(check with { RuleKindVersion = built.Version, Formula = built.Formula, Phrase = built.Phrase, Issues = built.Issues });
+            var issues = built.Issues;
+            if (Placeholders.Of(check.Message).FirstOrDefault(n => !keys.Contains(n)) is { } missing)
+            {
+                issues = [.. issues ?? [], new RuleIssueDoc(RuleErrorCodes.UnknownReference, $"A mensagem cita '{Names.Safe(missing)}', que não é mais uma pergunta, uma constante técnica nem um cálculo deste configurador.", "message")];
+            }
+
+            result.Add(check with { RuleKindVersion = built.Version, Formula = built.Formula, Phrase = built.Phrase, Issues = issues });
         }
 
         return result;
