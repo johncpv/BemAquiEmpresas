@@ -96,6 +96,18 @@ public sealed record DefinitionDoc(int SchemaVersion, IReadOnlyList<QuestionDoc>
 
     public static DefinitionDoc Empty => new(CurrentSchemaVersion, [], []);
 
+    /// <summary>Cálculos nomeados (CFG-02a): aba Cálculos.</summary>
+    public IReadOnlyList<VariableDoc> Variables { get; init; } = [];
+
+    /// <summary>Regra do Produto (CFG-02a): qual item acabado o memorial resulta.</summary>
+    public ProductRuleDoc? ProductRule { get; init; }
+
+    /// <summary>Regras de material, na ordem da tela (CFG-02a).</summary>
+    public IReadOnlyList<LineDoc> Lines { get; init; } = [];
+
+    /// <summary>Verificações que bloqueiam ou alertam (CFG-02a).</summary>
+    public IReadOnlyList<CheckDoc> Checks { get; init; } = [];
+
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? Extra { get; init; }
 }

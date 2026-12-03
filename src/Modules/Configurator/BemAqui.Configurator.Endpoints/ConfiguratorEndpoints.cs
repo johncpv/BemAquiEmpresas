@@ -92,6 +92,11 @@ internal static class ConfiguratorEndpoints
             .RequirePermission("configurator.edit").RequireRateLimiting(ConfiguratorSavePolicy.Name)
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(RegistryLimits.MaxBodyBytes))
             .WithName("SaveConfiguratorRevision").Produces<RevisionView>().ProducesProblem(StatusCodes.Status429TooManyRequests);
+        // CFG-02a CA 6: excluir cálculo em uso pede confirmação (422 in_use com a lista); sai pelo mesmo salvar, com o mesmo teto de taxa.
+        revisions.MapPost("/variables/{variableId:guid}/delete", async (Guid id, Guid revisionId, Guid variableId, DeleteVariableInput input, ConfiguratorRevisionService service, CancellationToken ct) =>
+                (await service.DeleteVariableAsync(id, revisionId, variableId, input, ct)).ToHttpResult())
+            .RequirePermission("configurator.edit").RequireRateLimiting(ConfiguratorSavePolicy.Name)
+            .WithName("DeleteConfiguratorVariable").Produces<RevisionView>().ProducesProblem(StatusCodes.Status429TooManyRequests);
         revisions.MapGet("/release-preview", async (Guid id, Guid revisionId, ConfiguratorRevisionService service, CancellationToken ct) => (await service.PreviewReleaseAsync(id, revisionId, ct)).ToHttpResult())
             .RequirePermission("configurator.view").WithName("GetConfiguratorReleasePreview").Produces<ReleasePreview>();
         // E-1: liberar pede 2FA recente (antes da chave de idempotência, para a recusa não gastá-la).

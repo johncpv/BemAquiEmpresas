@@ -27,11 +27,19 @@ public sealed partial class ConfiguratorRevisionService
 
         var tables = (await db.ConfiguratorTables.AsNoTracking().Where(t => t.RevisionId == revisionId).ToListAsync(cancellationToken)).Select(ToDoc).OrderBy(t => t.Key, StringComparer.Ordinal).ToList();
         var itemMap = await ItemsByIdAsync(ItemIdsOf(tables), cancellationToken);
-        var bag = new ValidationBag();
-        CheckForRelease(revision.Definition, tables, itemMap, bag);
-        var health = Health(revision.Definition, tables, itemMap);
-        var problems = bag.Fields.SelectMany(f => f.Value).Distinct().Take(20).ToList();
-        return new ReleasePreview(revision.Revision, health.Questions, health.ConstantsToValidate, health.ConstantsEmpty, health.InactiveItems, problems.Count == 0, problems, configurator.ResponsibilityNotice);
+        var (evaluation, unassigned) = await EvaluateAsync(revision.Definition, tables, cancellationToken);
+        var health = Health(revision.Definition, tables, ItemIdsOf(tables), itemMap);
+        var findings = new List<ReleaseFinding>();
+        if (revision.Definition.Questions.Count == 0)
+        {
+            findings.Add(new ReleaseFinding("perguntas", null, "Inclua ao menos uma pergunta antes de liberar a revisão.", "questions_missing"));
+        }
+
+        findings.AddRange(evaluation.Findings);
+        var problems = findings.Select(f => f.Message).Distinct().Take(20).ToList();
+
+        return new ReleasePreview(revision.Revision, health.Questions, health.ConstantsToValidate, health.ConstantsEmpty, health.InactiveItems, problems.Count == 0, problems,
+            configurator.ResponsibilityNotice, findings.Take(50).ToList(), evaluation.Warnings);
     }
 
     /// <summary>
@@ -57,9 +65,8 @@ public sealed partial class ConfiguratorRevisionService
 
         var tableRows = await db.ConfiguratorTables.Where(t => t.RevisionId == revisionId).ToListAsync(cancellationToken);
         var tables = tableRows.Select(ToDoc).OrderBy(t => t.Key, StringComparer.Ordinal).ToList();
-        var itemMap = await ItemsByIdAsync(ItemIdsOf(tables), cancellationToken);
         var bag = new ValidationBag();
-        CheckForRelease(revision.Definition, tables, itemMap, bag);
+        await CheckForReleaseAsync(revision.Definition, tables, bag, cancellationToken);
         if (!bag.IsEmpty)
         {
             return Invalid(bag);
@@ -92,14 +99,29 @@ public sealed partial class ConfiguratorRevisionService
         return await ViewAsync(revision, tableRows, cancellationToken);
     }
 
-    /// <summary>As exigências da liberação: ao menos uma pergunta e a checagem completa do motor, com a regra "item ativo" ligada.</summary>
-    private static void CheckForRelease(DefinitionDoc definition, List<TableDoc> tables, Dictionary<Guid, BemAqui.Inventory.Contracts.ItemSummary> itemMap, ValidationBag bag)
+    /// <summary>
+    /// As exigências da liberação: ao menos uma pergunta, a checagem completa do motor com a regra "item ativo" e a perda divergente ligadas, e as exigências
+    /// de regras da CFG-02a (CA 14): nenhuma regra "Com erro", Produto, regras de material, tipo e unidade dos itens possíveis.
+    /// </summary>
+    private async Task CheckForReleaseAsync(DefinitionDoc definition, List<TableDoc> tables, ValidationBag bag, CancellationToken cancellationToken)
     {
         if (definition.Questions.Count == 0)
         {
             bag.Add("questions", "Inclua ao menos uma pergunta antes de liberar a revisão.");
         }
 
-        CheckEngine(definition, tables, itemMap, forRelease: true, bag, incoming: null);
+        var (evaluation, unassigned) = await EvaluateAsync(definition, tables, cancellationToken);
+        AddEngineIssues(definition, unassigned, null, bag);
+        foreach (var finding in evaluation.Findings.Where(f => f.Tab != "definicao"))
+        {
+            bag.Add(finding.Tab switch { "calculos" => "variables", "produto" => "productRule", "regras" => "lines", "verificacoes" => "checks", _ => "definition" }, finding.Message);
+        }
+    }
+
+    private async Task<(ReleaseEvaluation Evaluation, IReadOnlyList<DefinitionIssue> Unassigned)> EvaluateAsync(DefinitionDoc definition, List<TableDoc> tables, CancellationToken cancellationToken)
+    {
+        var kit = await LoadKitAsync(definition, tables, cancellationToken);
+        var checkedResult = RuleAssembler.Check(definition, tables, kit.Items, forRelease: true);
+        return (ReleaseRules.Evaluate(checkedResult.Definition, checkedResult.Unassigned, tables, kit.Items, kit.Units), checkedResult.Unassigned);
     }
 }

@@ -107,6 +107,7 @@ public sealed record MaterialRuleDef(
     string? Group = null,
     Guid? UnitId = null);
 
+[JsonConverter(typeof(JsonStringEnumConverter<CheckSeverity>))]
 public enum CheckSeverity
 {
     /// <summary>Bloqueia (o vendedor lê "Não pode seguir").</summary>

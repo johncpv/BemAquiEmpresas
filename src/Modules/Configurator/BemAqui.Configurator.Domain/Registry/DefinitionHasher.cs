@@ -36,7 +36,128 @@ public static class DefinitionHasher
             Table(text, table);
         }
 
+        Rules(text, definition);
+
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString()))).ToLowerInvariant();
+    }
+
+    /// <summary>
+    /// Cálculos, regra do Produto, regras de material e verificações (CFG-02a, CA 7): tipo, versão, campos e a fórmula final. Só entram quando existem, para o
+    /// hash de uma definição sem elas continuar o mesmo de antes. A frase e os problemas não entram: são derivados.
+    /// </summary>
+    private static void Rules(StringBuilder text, DefinitionDoc definition)
+    {
+        if (definition.Variables.Count == 0 && definition.ProductRule is null && definition.Lines.Count == 0 && definition.Checks.Count == 0)
+        {
+            return;
+        }
+
+        text.Append("variables:").Append(definition.Variables.Count).Append('\n');
+        foreach (var variable in definition.Variables)
+        {
+            Canonical(text, variable);
+        }
+
+        text.Append("product:").Append(definition.ProductRule is null ? 0 : 1).Append('\n');
+        if (definition.ProductRule is { } product)
+        {
+            Write(text, product.Id?.ToString("D"));
+            Part(text, product);
+            text.Append('\n');
+        }
+
+        text.Append("lines:").Append(definition.Lines.Count).Append('\n');
+        foreach (var line in definition.Lines)
+        {
+            Canonical(text, line);
+        }
+
+        text.Append("checks:").Append(definition.Checks.Count).Append('\n');
+        foreach (var check in definition.Checks)
+        {
+            Canonical(text, check);
+        }
+    }
+
+    internal static string Canonical(VariableDoc variable)
+    {
+        var text = new StringBuilder();
+        Canonical(text, variable);
+        return text.ToString();
+    }
+
+    internal static string Canonical(LineDoc line)
+    {
+        var text = new StringBuilder();
+        Canonical(text, line);
+        return text.ToString();
+    }
+
+    internal static string Canonical(CheckDoc check)
+    {
+        var text = new StringBuilder();
+        Canonical(text, check);
+        return text.ToString();
+    }
+
+    internal static string Canonical(ProductRuleDoc product)
+    {
+        var text = new StringBuilder();
+        Write(text, product.Id?.ToString("D"));
+        Part(text, product);
+        return text.ToString();
+    }
+
+    private static void Canonical(StringBuilder text, VariableDoc v)
+    {
+        Write(text, v.Id?.ToString("D"));
+        Write(text, v.Key);
+        Write(text, v.Label);
+        Write(text, v.UnitLabel);
+        Write(text, v.Decimals?.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Write(text, v.InSpecification ? "1" : "0");
+        Part(text, v);
+        text.Append('\n');
+    }
+
+    private static void Canonical(StringBuilder text, LineDoc l)
+    {
+        Write(text, l.Id?.ToString("D"));
+        Write(text, l.GroupName);
+        Write(text, l.UnitId?.ToString("D"));
+        Write(text, Number(l.ScrapPct));
+        Write(text, l.ScrapConstantId?.ToString("D"));
+        Write(text, l.Notes);
+        foreach (var part in new[] { l.Item, l.Quantity, l.When })
+        {
+            if (part is null)
+            {
+                Write(text, null);
+            }
+            else
+            {
+                Part(text, part);
+            }
+        }
+
+        text.Append('\n');
+    }
+
+    private static void Canonical(StringBuilder text, CheckDoc c)
+    {
+        Write(text, c.Id?.ToString("D"));
+        Write(text, c.Severity.ToString());
+        Write(text, c.Message);
+        Part(text, c);
+        text.Append('\n');
+    }
+
+    private static void Part(StringBuilder text, RuleFields rule)
+    {
+        Write(text, rule.RuleKind);
+        Write(text, rule.RuleKindVersion?.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Write(text, rule.RuleParams is { } p ? RuleJson.Canonical(p) : null);
+        Write(text, rule.Formula);
     }
 
     /// <summary>Forma canônica de um elemento, para comparar "mudou ou não" no resumo da auditoria.</summary>

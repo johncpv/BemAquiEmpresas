@@ -20,7 +20,8 @@ public sealed record ChangeSummary(
     Counts Questions,
     Counts Constants,
     IReadOnlyList<TableChange> Tables,
-    IReadOnlyList<ValidatedConstant>? ValidatedConstants = null)
+    IReadOnlyList<ValidatedConstant>? ValidatedConstants = null,
+    RuleChanges? Rules = null)
 {
     /// <summary>Compara o antes e o depois, elemento a elemento pelo id estável (as tabelas, pela chave estável da tabela).</summary>
     public static ChangeSummary Between(DefinitionDoc before, IReadOnlyList<TableDoc> tablesBefore, DefinitionDoc after, IReadOnlyList<TableDoc> tablesAfter, string? previousHash, string newHash)
@@ -50,7 +51,7 @@ public sealed record ChangeSummary(
         }
 
         changes.AddRange(oldTables.Values.Select(t => new TableChange(t.Key, "removed", true, new Counts(0, 0, t.Rows.Count))));
-        return new ChangeSummary("saved", previousHash, newHash, questions, constants, changes);
+        return new ChangeSummary("saved", previousHash, newHash, questions, constants, changes, Rules: RuleChanges.Between(before, after));
     }
 
     private static Counts Diff<T>(IReadOnlyList<T> before, IReadOnlyList<T> after, Func<T, Guid?> id, Func<T, string> canonical)
@@ -104,3 +105,64 @@ public sealed record ChangeSummary(
 
 /// <summary>Constante marcada como validada: chave e valor (o ato fica na auditoria com quem e quando, CA 18).</summary>
 public sealed record ValidatedConstant(string Key, decimal? Value);
+
+/// <summary>Um cálculo, regra de material ou verificação incluído, alterado ou excluído, com o rótulo para a auditoria (CFG-02a CA 18).</summary>
+public sealed record RuleChangeItem(string Kind, string Change, string Label);
+
+/// <summary>Resumo das partes de regras numa gravação: contagens, a regra do Produto e o rótulo de cada elemento que mudou (até 50).</summary>
+public sealed record RuleChanges(Counts Variables, Counts Lines, Counts Checks, string Product, IReadOnlyList<RuleChangeItem> Items)
+{
+    private const int MaxItems = 50;
+
+    public static RuleChanges Between(DefinitionDoc before, DefinitionDoc after)
+    {
+        var items = new List<RuleChangeItem>();
+        var variables = Diff(before.Variables, after.Variables, v => v.Id, DefinitionHasher.Canonical, v => v.Label, "variable", items);
+        var lines = Diff(before.Lines, after.Lines, l => l.Id, DefinitionHasher.Canonical, LineLabel, "line", items);
+        var checks = Diff(before.Checks, after.Checks, c => c.Id, DefinitionHasher.Canonical, c => c.Message, "check", items);
+        var product = (before.ProductRule, after.ProductRule) switch
+        {
+            (null, null) => "none",
+            (null, not null) => "added",
+            (not null, null) => "removed",
+            var (b, a) => DefinitionHasher.Canonical(b!) == DefinitionHasher.Canonical(a!) ? "unchanged" : "changed",
+        };
+        return new RuleChanges(variables, lines, checks, product, items);
+    }
+
+    private static string LineLabel(LineDoc line) => line.Item?.Phrase ?? line.Item?.RuleKind ?? "regra de material";
+
+    private static Counts Diff<T>(IReadOnlyList<T> before, IReadOnlyList<T> after, Func<T, Guid?> id, Func<T, string> canonical, Func<T, string> label, string kind, List<RuleChangeItem> items)
+    {
+        var old = before.Where(b => id(b) is not null).ToDictionary(b => id(b)!.Value);
+        int added = 0, changed = 0;
+        foreach (var item in after)
+        {
+            if (id(item) is not { } key || !old.Remove(key, out var previous))
+            {
+                added++;
+                Note(items, kind, "added", label(item));
+            }
+            else if (!string.Equals(canonical(previous), canonical(item), StringComparison.Ordinal))
+            {
+                changed++;
+                Note(items, kind, "changed", label(item));
+            }
+        }
+
+        foreach (var gone in old.Values)
+        {
+            Note(items, kind, "removed", label(gone));
+        }
+
+        return new Counts(added, changed, old.Count);
+    }
+
+    private static void Note(List<RuleChangeItem> items, string kind, string change, string label)
+    {
+        if (items.Count < MaxItems)
+        {
+            items.Add(new RuleChangeItem(kind, change, label.Length > 80 ? label[..80] : label));
+        }
+    }
+}
