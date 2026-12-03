@@ -13,6 +13,11 @@ public class ConfiguratorCalculationGateTests
         new(Options.Create(new ConfiguratorCalculationOptions { MaxPerTenant = perTenant, MaxGlobal = global, WaitTimeout = TimeSpan.FromMilliseconds(waitMs) }));
 
     private static readonly Guid TenantA = Guid.Parse("00000000-0000-7000-8000-00000000000a");
+
+    private sealed class FixedTenant(Guid id) : BemAqui.BuildingBlocks.Tenancy.ITenantContext
+    {
+        public BemAqui.BuildingBlocks.Tenancy.TenantInfo? Tenant { get; } = new(id, "t", default);
+    }
     private static readonly Guid TenantB = Guid.Parse("00000000-0000-7000-8000-00000000000b");
     private static readonly Guid TenantC = Guid.Parse("00000000-0000-7000-8000-00000000000c");
 
@@ -147,16 +152,16 @@ public class ConfiguratorCalculationGateTests
     {
         var options = Options.Create(new ConfiguratorCalculationOptions { MaxPerTenant = 1, MaxGlobal = 8, WaitTimeout = TimeSpan.FromMilliseconds(40) });
         using var gate = new ConfiguratorCalculationGate(options);
-        var calculator = new ConfiguratorCalculator(gate, options);
+        var calculator = new ConfiguratorCalculator(gate, options, new FixedTenant(TenantA));
         var compiled = Lab.Compile(Lab.Base(new CalculationDef("r", "a + b")));
 
-        var ok = await calculator.CalculateAsync(TenantA, compiled, Lab.Inputs(), null, includeExplanation: true);
+        var ok = await calculator.CalculateAsync(compiled, Lab.Inputs(), null, includeExplanation: true);
         ok.IsSuccess.Should().BeTrue();
         ok.Value.Result.Values.Single().Value.Number.Should().Be(7m);
         ok.Value.Explanation.Should().NotBeNull();
 
         using var held = (await gate.EnterAsync(TenantA)).Value;
-        var busy = await calculator.CalculateAsync(TenantA, compiled, Lab.Inputs(), null, includeExplanation: false);
+        var busy = await calculator.CalculateAsync(compiled, Lab.Inputs(), null, includeExplanation: false);
         busy.IsFailure.Should().BeTrue();
         busy.Error!.Code.Should().Be("calculation_busy");
     }
@@ -175,13 +180,13 @@ public class ConfiguratorCalculationGateTests
     {
         var options = Options.Create(new ConfiguratorCalculationOptions { CalculationTimeout = TimeSpan.FromMilliseconds(10) });
         using var gate = new ConfiguratorCalculationGate(options);
-        var calculator = new ConfiguratorCalculator(gate, options);
+        var calculator = new ConfiguratorCalculator(gate, options, new FixedTenant(TenantA));
         var definition = Lab.Base() with
         {
             Rules = [new MaterialRuleDef(Guid.NewGuid(), "ITEM(\"ITEM-A\")", "1", UnitId: FakeItems.OtherUnit)],
             Checks = [new CheckDef(Guid.NewGuid(), string.Join("+", Enumerable.Repeat("a", 297)) + " > 0", CheckSeverity.Warn, "m")],
         };
-        var result = await calculator.CalculateAsync(TenantA, Lab.Compile(definition), Lab.Inputs(), new SlowConverter(), includeExplanation: false);
+        var result = await calculator.CalculateAsync(Lab.Compile(definition), Lab.Inputs(), new SlowConverter(), includeExplanation: false);
         result.IsSuccess.Should().BeTrue();
         result.Value.Result.Status.Should().Be(CalculationStatus.Aborted);
         result.Value.Result.Aborted!.Code.Should().Be(EngineErrorCodes.CalculationLimitExceeded);
