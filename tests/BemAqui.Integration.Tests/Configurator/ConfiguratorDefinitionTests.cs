@@ -117,13 +117,29 @@ public class ConfiguratorDefinitionTests(TenancyFixture tenancy) : IClassFixture
         rows = new[] { new[] { "1000", "5" }, new[] { "2000", "9" } },
     };
 
-    private static object Save(uint version, object[]? questions = null, object[]? constants = null, object[]? tables = null, Guid[]? removed = null) => new
+    private static object Save(uint version, object[]? questions = null, object[]? constants = null, object[]? tables = null, Guid[]? removed = null, object? product = null, object[]? lines = null) => new
     {
         version,
-        definition = new { schemaVersion = 1, questions = questions ?? [], constants = constants ?? [] },
+        definition = new { schemaVersion = 1, questions = questions ?? [], constants = constants ?? [], productRule = product, lines = lines ?? [] },
         tables = tables ?? [],
         removedTableIds = removed ?? [],
     };
+
+    private static object FixedItemRule(Guid item) => new { ruleKind = "FixedItem", ruleKindVersion = 1, ruleParams = new { item = new { item } } };
+
+    private Task<(Guid Finished, Guid Component)> SeedItemsAsync(Tenant t) => WithDbAsync(t, async db =>
+    {
+        var unit = await db.Units.Select(u => u.Id).FirstAsync();
+        BemAqui.Inventory.Domain.Item Make(BemAqui.Inventory.Contracts.ItemType type) => new()
+        {
+            Type = type, Code = "CFG2-" + Guid.NewGuid().ToString("N")[..10], Name = "Item CFG-02a", UnitId = unit, Ncm = "84313110", IsActive = true, CreatedAt = DateTimeOffset.UtcNow,
+        };
+        var a = Make(BemAqui.Inventory.Contracts.ItemType.Finished);
+        var b = Make(BemAqui.Inventory.Contracts.ItemType.Component);
+        db.Items.AddRange(a, b);
+        await db.SaveChangesAsync();
+        return (a.Id, b.Id);
+    });
 
     private static string RevisionUrl(Guid id, Guid revision) => $"{Api}/{id}/revisions/{revision}";
 
@@ -240,7 +256,10 @@ public class ConfiguratorDefinitionTests(TenancyFixture tenancy) : IClassFixture
         var noProof = await ActorAsync(main, Host, recentTwoFactor: false);
         var (id, rev) = await CreateAsync(owner);
         var view = await JsonAsync(await owner.GetAsync(RevisionUrl(id, rev)));
-        var saved = await JsonAsync(await owner.PutAsJsonAsync(RevisionUrl(id, rev), Save(Version(view), [Question()], [Constant()], [RangeTable()])));
+        var (finished, component) = await SeedItemsAsync(main);
+        var saved = await JsonAsync(await owner.PutAsJsonAsync(RevisionUrl(id, rev), Save(Version(view), [Question()], [Constant()], [RangeTable()],
+            product: FixedItemRule(finished), lines: [new { id = (Guid?)null, item = FixedItemRule(component), quantity = new { ruleKind = "Fixed", ruleKindVersion = 1, ruleParams = new { quantity = 4 } } }])));
+        saved.TryGetProperty("definition", out _).Should().BeTrue(saved.ToString());
 
         var preview = await JsonAsync(await owner.GetAsync($"{RevisionUrl(id, rev)}/release-preview"));
         preview.GetProperty("canRelease").GetBoolean().Should().BeTrue(preview.ToString());
