@@ -100,6 +100,12 @@ public sealed partial class ConfiguratorRevisionService(
             return Invalid(bag);
         }
 
+        // Versão da tabela velha é conflito mesmo sem mudar o conteúdo (sem UPDATE o EF não confere o token sozinho).
+        if (content.Tables.Any(t => existing.FirstOrDefault(e => e.TableId == t.Id!.Value) is { } e && t.Version != e.Version))
+        {
+            return ConfiguratorRules.Stale();
+        }
+
         var hash = DefinitionHasher.Compute(content.Definition, after);
         var summary = ChangeSummary.Between(revision.Definition, currentDocs, content.Definition, after, revision.DefinitionHash, hash);
         db.Entry(revision).Property(r => r.Version).OriginalValue = input.Version;

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using BemAqui.BuildingBlocks.Paging;
 using BemAqui.BuildingBlocks.Persistence.Auditing;
 using BemAqui.BuildingBlocks.Web;
@@ -6,7 +7,9 @@ using BemAqui.Configurator.Domain.Registry;
 using BemAqui.Configurator.Domain.RuleKinds;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Json;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Options;
 
 namespace BemAqui.Configurator.Endpoints;
 
@@ -74,8 +77,13 @@ internal static class ConfiguratorEndpoints
         revisions.MapGet(string.Empty, async (Guid id, Guid revisionId, ConfiguratorRevisionService service, CancellationToken ct) => (await service.GetAsync(id, revisionId, ct)).ToHttpResult())
             .RequirePermission("configurator.view").WithName("GetConfiguratorRevision").Produces<RevisionView>();
         // CA 35 e 36: corpo de até 2 MB (413 acima) e limite de taxa por política nomeada (429 com Retry-After).
-        revisions.MapPut(string.Empty, async (Guid id, Guid revisionId, SaveRevisionInput input, ConfiguratorRevisionService service, CancellationToken ct) =>
-                (await service.SaveAsync(id, revisionId, input, ct)).ToHttpResult())
+        // O corpo é lido aqui, com teto, antes de desserializar (o atributo sozinho só vale no Kestrel).
+        revisions.MapPut(string.Empty, async (Guid id, Guid revisionId, HttpRequest request, ConfiguratorRevisionService service, IOptions<JsonOptions> json, CancellationToken ct) =>
+            {
+                var read = await ReadLimitedJsonAsync<SaveRevisionInput>(request, json.Value.SerializerOptions, ct);
+                return read.Error is { } refused ? refused : (await service.SaveAsync(id, revisionId, read.Body!, ct)).ToHttpResult();
+            })
+            .Accepts<SaveRevisionInput>("application/json")
             .RequirePermission("configurator.edit").RequireRateLimiting(ConfiguratorSavePolicy.Name)
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(RegistryLimits.MaxBodyBytes))
             .WithName("SaveConfiguratorRevision").Produces<RevisionView>().ProducesProblem(StatusCodes.Status429TooManyRequests);
@@ -94,6 +102,45 @@ internal static class ConfiguratorEndpoints
         revisions.MapPost("/constants/validate", async (Guid id, Guid revisionId, ValidateConstantsInput input, ConfiguratorRevisionService service, CancellationToken ct) =>
                 (await service.ValidateConstantsAsync(id, revisionId, input, ct)).ToHttpResult())
             .RequirePermission("configurator.approve").WithName("ValidateConfiguratorConstants").Produces<RevisionView>();
+    }
+
+    private static async Task<(T? Body, IResult? Error)> ReadLimitedJsonAsync<T>(HttpRequest request, JsonSerializerOptions options, CancellationToken ct)
+        where T : class
+    {
+        if (request.ContentLength > RegistryLimits.MaxBodyBytes)
+        {
+            return (null, Results.StatusCode(StatusCodes.Status413PayloadTooLarge));
+        }
+
+        using var buffer = new MemoryStream();
+        var chunk = new byte[16 * 1024];
+        try
+        {
+            int read;
+            while ((read = await request.Body.ReadAsync(chunk, ct)) > 0)
+            {
+                if (buffer.Length + read > RegistryLimits.MaxBodyBytes)
+                {
+                    return (null, Results.StatusCode(StatusCodes.Status413PayloadTooLarge));
+                }
+
+                buffer.Write(chunk, 0, read);
+            }
+        }
+        catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
+        {
+            return (null, Results.StatusCode(StatusCodes.Status413PayloadTooLarge));
+        }
+
+        try
+        {
+            var body = JsonSerializer.Deserialize<T>(buffer.ToArray(), options);
+            return body is null ? (null, Results.StatusCode(StatusCodes.Status400BadRequest)) : (body, null);
+        }
+        catch (JsonException)
+        {
+            return (null, Results.StatusCode(StatusCodes.Status400BadRequest));
+        }
     }
 
     private static IResult ConfiguratorRulesProblem() => ConfiguratorRules.NotFound().ToProblem();
