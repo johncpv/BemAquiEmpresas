@@ -29,6 +29,13 @@
     <Project Path="src/Modules/Commercial/BemAqui.Commercial.Endpoints/BemAqui.Commercial.Endpoints.csproj" />
     <Project Path="src/Modules/Commercial/BemAqui.Commercial.Infrastructure/BemAqui.Commercial.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Configurator/">
+    <Project Path="src/Modules/Configurator/BemAqui.Configurator.Application/BemAqui.Configurator.Application.csproj" />
+    <Project Path="src/Modules/Configurator/BemAqui.Configurator.Contracts/BemAqui.Configurator.Contracts.csproj" />
+    <Project Path="src/Modules/Configurator/BemAqui.Configurator.Domain/BemAqui.Configurator.Domain.csproj" />
+    <Project Path="src/Modules/Configurator/BemAqui.Configurator.Endpoints/BemAqui.Configurator.Endpoints.csproj" />
+    <Project Path="src/Modules/Configurator/BemAqui.Configurator.Infrastructure/BemAqui.Configurator.Infrastructure.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Dashboard/">
     <Project Path="src/Modules/Dashboard/BemAqui.Dashboard.Application/BemAqui.Dashboard.Application.csproj" />
     <Project Path="src/Modules/Dashboard/BemAqui.Dashboard.Endpoints/BemAqui.Dashboard.Endpoints.csproj" />

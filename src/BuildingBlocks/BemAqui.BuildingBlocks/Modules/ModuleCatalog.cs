@@ -57,6 +57,12 @@ public sealed record ModuleDefinition(
     IReadOnlyList<ModuleAction> Specific,
     string? ApproveMeaning = null)
 {
+    /// <summary>
+    /// Módulo liberado só por exceção manual do tenant (ADR 0046, ADR 0059 §1): nunca entra em <c>plan_modules</c> nem em perfil de negócio.
+    /// Plano novo não o recebe (<see cref="ModuleCatalog.PlanEligible"/>).
+    /// </summary>
+    public bool ManualOnly { get; init; }
+
     public IEnumerable<string> Actions => Standard.Concat(Specific.Select(s => s.Code));
 
     public bool HasAction(string action) => Actions.Contains(action, StringComparer.Ordinal);
@@ -164,6 +170,13 @@ public static partial class ModuleCatalog
         new("shopfloor", "App do operador", ModuleAreas.Dedicated, 3, 140, "Fila do operador e apontamento das etapas. Criar = apontar.", [StandardActions.View, StandardActions.Create], []),
         new("identity", "Usuários e acessos", ModuleAreas.System, 0, 150, "Usuários, grupos e permissões.", Crud, []),
         new("settings", "Configurações", ModuleAreas.System, 0, 160, "Parâmetros da empresa: segurança, numeração, IA e mais.", [StandardActions.View, StandardActions.Edit], []),
+        // CFG-01a (ADR 0059 §1): configurador de produto. Fora de todos os perfis e de todos os planos (ManualOnly): liberado por empresa só por
+        // exceção manual (ADR 0046). "configure" responde às perguntas e calcula sem alterar as regras; liberar a revisão e validar o memorial é
+        // approve. Sem seed patch: nasce só com o Proprietário.
+        new("configurator", "Configurador de produto", ModuleAreas.Factory, 12, 55,
+            "Perguntas, tabelas e regras de cálculo que geram o memorial de cálculo e a lista de materiais de um produto sob medida.", CrudApprove,
+            [new("configure", "Configurar", "Responder às perguntas de um configurador e calcular o memorial, sem alterar as regras.")],
+            "liberar a revisão do configurador e validar o memorial de cálculo") { ManualOnly = true },
         // INT-01 (ADR 0052 §6 e 0053 §12): liga o ERP ao Conecta. Fora de todos os perfis, liberado por empresa só por exceção manual. Conectar,
         // autorizar e desconectar exigem settings.edit (Proprietário); conecta.edit (não reservada) é dos avisos e do segredo (INT-02).
         // INT-04 (ADR 0053 §5 adendo, ADR 0003): send_whatsapp é o escopo do aplicativo para os avisos do ERP pelo WhatsApp do Conecta (não há módulo
@@ -189,6 +202,9 @@ public static partial class ModuleCatalog
     /// única; <c>*.approve</c> e <c>TwoFactorActions</c> somam-se a ela onde a regra pede.
     /// </summary>
     public static IReadOnlyList<string> ReservedActions { get; } = ["finance.pay", "hr.view_sensitive", "hr.view_health", "identity.edit", "settings.edit"];
+
+    /// <summary>Módulos que um plano novo recebe: todos, menos os de exceção manual (<see cref="ModuleDefinition.ManualOnly"/>, S-10).</summary>
+    public static IEnumerable<ModuleDefinition> PlanEligible => All.Where(m => !m.ManualOnly);
 
     public static ModuleDefinition? Find(string code) => All.FirstOrDefault(m => string.Equals(m.Code, code, StringComparison.Ordinal));
 

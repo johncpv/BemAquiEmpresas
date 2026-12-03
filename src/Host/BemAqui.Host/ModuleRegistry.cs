@@ -2,6 +2,7 @@ using BemAqui.Assets.Endpoints;
 using BemAqui.Catalog.Endpoints;
 using BemAqui.BuildingBlocks.Modules;
 using BemAqui.Commercial.Endpoints;
+using BemAqui.Configurator.Endpoints;
 using BemAqui.Dashboard.Endpoints;
 using BemAqui.Engineering.Endpoints;
 using BemAqui.Finance.Endpoints;
@@ -45,6 +46,8 @@ public static class ModuleRegistry
         new AssetsModule(),
         // CAT-01: catálogo de produtos do PDV (oculto fora dos perfis de comércio, ADR 0046).
         new CatalogModule(),
+        // CFG-01a (ADR 0059): configurador de produto, fora de todos os perfis e de todos os planos; sem endpoint até a CFG-01b.
+        new ConfiguratorModule(),
         new PortalModule(),
         new MigrationModule(),
         // DSH-01a (ADR 0028 §1): módulo de composição, só Application e Endpoints, sem tabela nem seeder.
