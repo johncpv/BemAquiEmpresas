@@ -229,6 +229,7 @@ Cada entrega vai para produção sozinha e já serve a quem vende. A ordem foi c
 | **M3 — Estoque e preço** | MKT-00f, 00g1, 00g2, 00h · MKT-01d | Parar de vender o que não tem | — |
 | **M4 — Nota e envio** | MKT-00p, 00k2 · MKT-01f, 01g | Emitir a nota, entregá-la ao canal e imprimir a etiqueta | VND-02b-2, VND-02b-3, DIFAL |
 | **M5 — Repasse** | MKT-00m1, 00m2 · MKT-01h | Conferir e confirmar o repasse; resultado realizado | — |
+| **M6 — Publicar anúncio (obrigatória, D-05)** | Épico MKT-06 (`06-epicos-outros-canais.md`): CAT de marca, peso, dimensões, descrição e fotos · MKT-06a a 06f · 06z | Criar, editar, pausar e encerrar anúncio pelo ERP, um a um e em lote | MKT-01 em produção; histórias detalhadas e revisadas antes de começar |
 | **Fechamento** | MKT-01z | Homologação e implantação | — |
 
 Por que essa ordem: com estoque antes de pedidos, o canal baixa a própria quantidade a cada venda e a varredura devolveria a unidade vendida, porque o ERP não soube da venda. E o diferencial do produto, a margem por pedido, só depende do pedido importado e das tarifas: não precisa esperar o repasse.

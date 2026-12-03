@@ -803,6 +803,7 @@ Decisões do PO de 26/11/2026 ([ADR 0052](adr/0052-integracoes-conecta-e-marketp
   - **M3 — Estoque e preço:** MKT-00f → 00g1 → 00g2 → 00h · MKT-01d
   - **M4 — Nota e envio:** MKT-00p → 00k2 · MKT-01f → 01g (depende da VND-02b-2, VND-02b-3 e do DIFAL)
   - **M5 — Repasse:** MKT-00m1 → 00m2 · MKT-01h
+  - **M6 — Publicar anúncio (obrigatória, decisão do PO D-05 de 03/12/2026):** épico MKT-06 (CAT de marca, peso, dimensões, descrição e fotos → MKT-06a → 06b → 06c → 06d → 06e → 06f → 06z); histórias detalhadas e revisadas antes de começar; a frente C não fecha sem ela
   - **Fechamento:** MKT-01z
   - Histórias em `stories/MKT-0*.md`; tabela completa com dependências no plano §8.
 - **MKT-01 [ ] Mercado Livre (G)** · **MKT-02 [ ] Shopee (M)** · **MKT-03 [ ] Amazon (M)** · **MKT-04 [ ] Magalu (M)** · **MKT-05 [ ] TikTok Shop, sob demanda (M)**
