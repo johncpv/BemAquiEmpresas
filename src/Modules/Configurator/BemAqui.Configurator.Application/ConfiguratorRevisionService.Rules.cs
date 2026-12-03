@@ -1,6 +1,7 @@
 using BemAqui.BuildingBlocks.Persistence;
 using BemAqui.Configurator.Domain.Engine;
 using BemAqui.Configurator.Domain.Registry;
+using BemAqui.Configurator.Domain.RuleKinds;
 using BemAqui.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
@@ -10,17 +11,30 @@ public sealed partial class ConfiguratorRevisionService
 {
     private const int MaxRuleItemIds = 5_000;
 
+    /// <summary>Catálogo vazio: a conferência de forma não consulta item.</summary>
+    private sealed class EmptyItemCatalog : IRuleItemCatalog
+    {
+        public static readonly EmptyItemCatalog Instance = new();
+
+        public RuleItem? Find(Guid itemId) => null;
+
+        public RuleItem? FindByCode(string code) => null;
+    }
+
     /// <summary>Todo item que a regra cita: ids guardados pela regra pronta (Produto e "Qual item") e códigos de <c>ITEM("...")</c> na fórmula livre.</summary>
     private static (HashSet<Guid> Ids, HashSet<string> Codes, HashSet<Guid> Units) RuleRefs(DefinitionDoc doc)
     {
         var ids = new HashSet<Guid>();
         var codes = new HashSet<string>(StringComparer.Ordinal);
         var units = new HashSet<Guid>();
-        foreach (var part in ItemParts(doc))
+        // A forma vem antes: regra com tipo, versão ou campo desconhecido não pede nada ao Estoque (o salvar a recusa depois), e só os campos de item declarados contam.
+        var emptyScope = new RuleScope([], [], EmptyItemCatalog.Instance);
+        foreach (var (site, part) in ItemParts(doc))
         {
-            if (part.RuleParams is { } parameters && ids.Count < MaxRuleItemIds)
+            if (part.RuleKind is { } kind && part.RuleParams is { } parameters && ids.Count < MaxRuleItemIds
+                && RuleGeneratorRegistry.Default.CheckShape(site, kind, part.RuleKindVersion, parameters, emptyScope, out _, out var itemIds).Count == 0)
             {
-                RuleJson.CollectIds(parameters, ids);
+                ids.UnionWith(itemIds.Take(MaxRuleItemIds));
             }
         }
 
@@ -66,16 +80,16 @@ public sealed partial class ConfiguratorRevisionService
         }
     }
 
-    private static IEnumerable<RuleFields> ItemParts(DefinitionDoc doc)
+    private static IEnumerable<(RuleSite Site, RuleFields Part)> ItemParts(DefinitionDoc doc)
     {
         if (doc.ProductRule is not null)
         {
-            yield return doc.ProductRule;
+            yield return (RuleSite.Product, doc.ProductRule);
         }
 
         foreach (var line in doc.Lines.Where(l => l.Item is not null))
         {
-            yield return line.Item!;
+            yield return (RuleSite.Item, line.Item!);
         }
     }
 
