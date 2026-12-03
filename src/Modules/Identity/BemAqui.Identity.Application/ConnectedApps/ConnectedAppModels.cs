@@ -115,7 +115,8 @@ public sealed record ConnectedAppListItem(
 
 /// <summary>
 /// Página de um aplicativo parceiro (INT-06b CA 7 e 9). <see cref="AllowedScopes"/> é o que o aplicativo poderia receber de quem está vendo e
-/// <see cref="NotHeld"/> o que ficaria de fora (módulo da empresa ou acesso de quem vê), calculados no servidor.
+/// <see cref="NotHeld"/> o que ficaria de fora (módulo da empresa ou acesso de quem vê), calculados no servidor. <see cref="ReceivesEvents"/> diz só se o aplicativo
+/// tem endereço de avisos (nunca o endereço).
 /// </summary>
 public sealed record PartnerAppPage(
     string ClientId,
@@ -125,6 +126,7 @@ public sealed record PartnerAppPage(
     string AppStatus,
     bool Configured,
     bool RequiresPairing,
+    bool ReceivesEvents,
     IReadOnlyList<AppScopeView> AllowedScopes,
     IReadOnlyList<AppScopeView> NotHeld,
     AppConnectionView? Connection);

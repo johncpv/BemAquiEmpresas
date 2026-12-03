@@ -1,17 +1,24 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import type { ColumnDef } from '@tanstack/react-table'
-import { useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import {
   getGetOutboundDeliveryQueryKey,
   getGetOutboundWebhookSummaryQueryKey,
+  getGetPartnerOutboundDeliveryQueryKey,
+  getGetPartnerOutboundWebhookSummaryQueryKey,
   getListOutboundDeliveriesQueryKey,
+  getListPartnerOutboundDeliveriesQueryKey,
   resendOutboundDelivery,
+  resendPartnerOutboundDelivery,
   rotateOutboundSecret,
   testOutboundSubscription,
   useGetOutboundDelivery,
   useGetOutboundWebhookSummary,
+  useGetPartnerOutboundDelivery,
+  useGetPartnerOutboundWebhookSummary,
   useListOutboundDeliveries,
+  useListPartnerOutboundDeliveries,
 } from '@/api/generated/bemaqui'
 import type { OutboundDeliveryRow } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
@@ -26,15 +33,26 @@ import { Dica } from '@/help/Dica'
 import { formatDateTime } from '@/lib/format'
 import { Can } from '@/pages/ModuleGate'
 import { defaultStatus } from './events'
-import { DELIVERY_STATUS, DELIVERY_STATUS_OPTIONS, HELD_HINT, healthState, PURGED_HINT, SKIPPED_HINT, STALLED_HINT } from './outbound'
+import { DELIVERY_STATUS, DELIVERY_STATUS_OPTIONS, heldHint, healthState, PURGED_HINT, skippedHint, stalledHint } from './outbound'
 
 const primary = 'min-h-11 rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-60'
 const secondary = 'min-h-11 rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold disabled:opacity-60'
 const SENT_LINK = '/app/configuracoes/integracoes/eventos'
 
-function DeliveryStatus({ status }: { status: string }) {
+/**
+ * Aplicativo parceiro dono dos avisos (INT-06b CA 17 e 18). Sem ele, os avisos são os do Conecta, como sempre foram. `connectAction` é o botão "Conectar" da
+ * página do aplicativo (a aba só o repete quando não há conexão); `receivesEvents` falso = o aplicativo não tem endereço de avisos.
+ */
+export interface SentApp {
+  clientId: string
+  name: string
+  receivesEvents: boolean
+  connectAction?: ReactNode
+}
+
+function DeliveryStatus({ status, appName }: { status: string; appName?: string }) {
   const s = DELIVERY_STATUS[status] ?? { label: status, tone: 'neutral' as const }
-  const hint = status === 'Held' ? HELD_HINT : status === 'Skipped' ? SKIPPED_HINT : status === 'DeadLettered' ? STALLED_HINT : null
+  const hint = status === 'Held' ? heldHint(appName) : status === 'Skipped' ? skippedHint(appName) : status === 'DeadLettered' ? stalledHint(appName) : null
   return (
     <span className="inline-flex items-center">
       <StatusChip tone={s.tone}>{s.label}</StatusChip>
@@ -70,8 +88,10 @@ export function OutboundHealthSection() {
 }
 
 /** Painel do aviso (CA 15): o corpo e cada tentativa, com "Reenviar". */
-function DeliveryPanel({ id, onClose, onResend }: { id: string; onClose: () => void; onResend: (row: OutboundDeliveryRow) => Promise<unknown> }) {
-  const detail = useGetOutboundDelivery(id, { query: { gcTime: 0, staleTime: 0, retry: false } })
+function DeliveryPanel({ id, onClose, onResend, app }: { id: string; onClose: () => void; onResend: (row: OutboundDeliveryRow) => Promise<unknown>; app?: SentApp }) {
+  const conectaDetail = useGetOutboundDelivery(id, { query: { gcTime: 0, staleTime: 0, retry: false, enabled: !app } })
+  const partnerDetail = useGetPartnerOutboundDelivery(app?.clientId ?? '', id, { query: { gcTime: 0, staleTime: 0, retry: false, enabled: !!app } })
+  const detail = app ? partnerDetail : conectaDetail
   return (
     <SidePanel open onOpenChange={(open) => { if (!open) onClose() }} title="Aviso enviado" description={detail.data ? `${detail.data.delivery.typeLabel} · ${detail.data.delivery.type}` : undefined}>
       {detail.isPending ? <Skeleton className="h-40" /> : detail.isError ? (
@@ -79,8 +99,8 @@ function DeliveryPanel({ id, onClose, onResend }: { id: string; onClose: () => v
       ) : (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
-            <DeliveryStatus status={detail.data.delivery.status} />
-            <ResendButton row={detail.data.delivery} onResend={onResend} />
+            <DeliveryStatus status={detail.data.delivery.status} appName={app?.name} />
+            <ResendButton row={detail.data.delivery} onResend={onResend} app={app} />
           </div>
           <section aria-labelledby="aviso-tentativas">
             <h3 id="aviso-tentativas" className="text-sm font-semibold">Tentativas</h3>
@@ -106,10 +126,11 @@ function DeliveryPanel({ id, onClose, onResend }: { id: string; onClose: () => v
   )
 }
 
-function ResendButton({ row, onResend }: { row: OutboundDeliveryRow; onResend: (row: OutboundDeliveryRow) => Promise<unknown> }) {
+function ResendButton({ row, onResend, app }: { row: OutboundDeliveryRow; onResend: (row: OutboundDeliveryRow) => Promise<unknown>; app?: SentApp }) {
   if (row.status !== 'Delivered' && row.status !== 'DeadLettered') return null
+  const name = app?.name ?? 'Conecta'
   return (
-    <Can perm="conecta.edit">
+    <Can perm={app ? 'partner_apps.edit' : 'conecta.edit'}>
       {row.contentPurged ? (
         <span className="inline-flex items-center">
           <button type="button" disabled className={secondary}>Reenviar</button>
@@ -117,7 +138,7 @@ function ResendButton({ row, onResend }: { row: OutboundDeliveryRow; onResend: (
         </span>
       ) : (
         <ConfirmDialog verb="Reenviar" done="Reenviado" title={`Reenviar o aviso "${row.typeLabel}"?`}
-          description="O aviso sai de novo com o mesmo id e o mesmo conteúdo. O Conecta reconhece o id e não faz nada duas vezes."
+          description={`O aviso sai de novo com o mesmo id e o mesmo conteúdo. O ${name} reconhece o id e não faz nada duas vezes.`}
           onConfirm={() => onResend(row)} trigger={<button type="button" className={secondary}>Reenviar</button>} />
       )}
     </Can>
@@ -154,15 +175,23 @@ function SentHeader({ subscriptionId, onChanged }: { subscriptionId: string; onC
  * Aba "Enviados" (INT-02 CA 11, 15 e 19): tipo, situação e hora, com tentativas e erro na linha expansível; filtros na URL; com algum parado,
  * abre no filtro "Parados"; painel do aviso com o corpo e as tentativas.
  */
-export function SentEventsTab() {
+export function SentEventsTab({ app }: { app?: SentApp } = {}) {
   const [search] = useTableSearch()
   const { tipo, situacao, de, ate } = useTableFilters(['tipo', 'situacao', 'de', 'ate'])
   const navigate = useNavigate()
   const client = useQueryClient()
   const [viewing, setViewing] = useState<string>()
   const applied = useRef(false)
-  const summary = useGetOutboundWebhookSummary({ query: { retry: false } })
-  const query = useListOutboundDeliveries({ type: tipo || undefined, status: situacao || undefined, from: de || undefined, to: ate || undefined, page: search.page, pageSize: search.pageSize })
+  // Os dois conjuntos de hooks existem sempre (a ordem dos hooks não muda); só o do aplicativo da tela fica ligado (INT-06b CA 17).
+  const partnerId = app?.clientId ?? ''
+  const conectaSummary = useGetOutboundWebhookSummary({ query: { retry: false, enabled: !app } })
+  const partnerSummary = useGetPartnerOutboundWebhookSummary(partnerId, { query: { retry: false, enabled: !!app && app.receivesEvents } })
+  const summary = app ? partnerSummary : conectaSummary
+  const params = { type: tipo || undefined, status: situacao || undefined, from: de || undefined, to: ate || undefined, page: search.page, pageSize: search.pageSize }
+  const conectaQuery = useListOutboundDeliveries(params, { query: { enabled: !app } })
+  const partnerQuery = useListPartnerOutboundDeliveries(partnerId, params, { query: { enabled: !!app && app.receivesEvents } })
+  const query = app ? partnerQuery : conectaQuery
+  const name = app?.name ?? 'Conecta'
   const setSearch = (patch: Record<string, string | undefined>) =>
     void navigate({ to: '.', replace: true, search: (prev: Record<string, unknown>) => ({ ...prev, ...patch, page: undefined }) } as never)
 
@@ -175,18 +204,36 @@ export function SentEventsTab() {
   }, [deadLettered, situacao, navigate])
 
   const refresh = async () => {
+    if (app) {
+      await client.invalidateQueries({ queryKey: getListPartnerOutboundDeliveriesQueryKey(app.clientId) })
+      await client.invalidateQueries({ queryKey: getGetPartnerOutboundWebhookSummaryQueryKey(app.clientId) })
+      return
+    }
+
     await client.invalidateQueries({ queryKey: getListOutboundDeliveriesQueryKey() })
     await client.invalidateQueries({ queryKey: getGetOutboundWebhookSummaryQueryKey() })
   }
 
   const resend = async (row: OutboundDeliveryRow) => {
-    await resendOutboundDelivery(row.id)
-    await client.invalidateQueries({ queryKey: getGetOutboundDeliveryQueryKey(row.id) })
+    if (app) {
+      await resendPartnerOutboundDelivery(app.clientId, row.id)
+      await client.invalidateQueries({ queryKey: getGetPartnerOutboundDeliveryQueryKey(app.clientId, row.id) })
+    } else {
+      await resendOutboundDelivery(row.id)
+      await client.invalidateQueries({ queryKey: getGetOutboundDeliveryQueryKey(row.id) })
+    }
+
     await refresh()
   }
 
+  if (app && !app.receivesEvents) {
+    return <EmptyState title="Este aplicativo não recebe avisos do ERP." />
+  }
+
   if (summary.isSuccess && !summary.data.connected) {
-    return (
+    return app ? (
+      <EmptyState title={`Conecte o ${app.name} para ver os avisos enviados a ele.`} action={app.connectAction} />
+    ) : (
       <EmptyState title="Conecte o Conecta para enviar avisos" description="Os avisos de pedido, boleto e nota vão ao Conecta depois que ele estiver conectado."
         action={<Link to="/app/configuracoes/integracoes/conecta" className={primary + ' inline-flex items-center'}>Abrir o Conecta</Link>} />
     )
@@ -194,16 +241,27 @@ export function SentEventsTab() {
 
   const columns: ColumnDef<OutboundDeliveryRow>[] = [
     { id: 'type', header: 'Tipo', cell: ({ row: { original: r } }) => <button type="button" onClick={() => setViewing(r.id)} className="min-h-11 text-left font-semibold text-primary">{r.typeLabel}</button> },
-    { id: 'status', header: 'Situação', cell: ({ row: { original: r } }) => <DeliveryStatus status={r.status} /> },
+    { id: 'status', header: 'Situação', cell: ({ row: { original: r } }) => <DeliveryStatus status={r.status} appName={app?.name} /> },
     { id: 'createdAt', header: 'Hora', cell: ({ row: { original: r } }) => <span className="tabular-nums">{formatDateTime(r.createdAt)}</span> },
     { id: 'attempts', header: 'Tentativas', meta: { secondary: true, numeric: true }, cell: ({ row: { original: r } }) => r.attempts },
     { id: 'lastError', header: 'Erro', meta: { secondary: true }, cell: ({ row: { original: r } }) => r.lastError ?? '—' },
-    { id: 'actions', header: () => <span className="sr-only">Ações</span>, cell: ({ row: { original: r } }) => <span className="flex justify-end"><ResendButton row={r} onResend={resend} /></span> },
+    { id: 'actions', header: () => <span className="sr-only">Ações</span>, cell: ({ row: { original: r } }) => <span className="flex justify-end"><ResendButton row={r} onResend={resend} app={app} /></span> },
   ]
 
+  // "Enviar teste" e "Trocar segredo" do parceiro ficam para a INT-15 (D7); aqui só a saúde, com "Reenviar os parados".
+  const health = app && summary.data ? healthState(summary.data, name) : null
   return (
     <>
-      {summary.data?.subscriptionId ? <SentHeader subscriptionId={summary.data.subscriptionId} onChanged={refresh} /> : null}
+      {!app && summary.data?.subscriptionId ? <SentHeader subscriptionId={summary.data.subscriptionId} onChanged={refresh} /> : null}
+      {health ? (
+        <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+          <StatusChip tone={health.tone}>{health.tone === 'ok' ? 'Funcionando' : 'Parado'}</StatusChip>
+          <span>{health.text}</span>
+          {query.data && query.data.deadLettered > 0 && situacao !== 'DeadLettered' ? (
+            <button type="button" onClick={() => setSearch({ situacao: 'DeadLettered' })} className={primary}>Reenviar os parados</button>
+          ) : null}
+        </div>
+      ) : null}
       <div role="group" aria-label="Período" className="mb-3 flex flex-wrap items-end gap-3 text-sm">
         <label className="space-y-1 font-medium">De<DateInput value={de ?? ''} onChange={(v) => setSearch({ de: v || undefined })} /></label>
         <label className="space-y-1 font-medium">Até<DateInput value={ate ?? ''} onChange={(v) => setSearch({ ate: v || undefined })} /></label>
@@ -223,10 +281,10 @@ export function SentEventsTab() {
         expandable={{ label: (r) => `aviso ${r.typeLabel} de ${formatDateTime(r.createdAt)}`, render: (r) => (
           <p className="text-sm"><span className="tabular-nums">{r.attempts} {r.attempts === 1 ? 'tentativa' : 'tentativas'}</span>{r.lastError ? ` · ${r.lastError}` : ''}</p>
         ) }}
-        empty={{ title: 'Nenhum aviso enviado ainda.', description: 'Eles aparecem aqui quando um pedido, boleto ou nota mudar.' }}
+        empty={{ title: 'Nenhum aviso enviado ainda.', description: app ? `Eles aparecem aqui quando o ERP avisar o ${app.name}.` : 'Eles aparecem aqui quando um pedido, boleto ou nota mudar.' }}
         filteredEmpty={situacao === 'DeadLettered' ? { title: 'Nenhum aviso parado.', description: 'Tudo o que saiu foi entregue ou está na fila.' } : undefined}
       />
-      {viewing ? <DeliveryPanel id={viewing} onClose={() => setViewing(undefined)} onResend={resend} /> : null}
+      {viewing ? <DeliveryPanel id={viewing} onClose={() => setViewing(undefined)} onResend={resend} app={app} /> : null}
     </>
   )
 }

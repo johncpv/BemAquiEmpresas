@@ -81,7 +81,7 @@ public sealed class AppConnectService(
         var held = await permissions.GetAsync(userId, cancellationToken);
         var grant = ConnectedAppScopes.Compute(definition.AllowedScopes, definition.AllowedScopes.ToList(), held.Has);
         return new PartnerAppPage(definition.ClientId, definition.Name, definition.Description, definition.HasLogo, definition.Status.ToString(), definition.IsConfigured,
-            definition.RequiresPairing, grant.Granted.Select(View).ToList(), grant.NotHeld.Select(View).ToList(), connection);
+            definition.RequiresPairing, !string.IsNullOrEmpty(definition.WebhookUrl), grant.Granted.Select(View).ToList(), grant.NotHeld.Select(View).ToList(), connection);
     }
 
     /// <summary>

@@ -22,4 +22,6 @@ export interface AuthorizeInspection {
   tenantName: string | null;
   granted: AppScopeView[];
   notHeld: AppScopeView[];
+  /** @nullable */
+  settingsPath?: string | null;
 }
