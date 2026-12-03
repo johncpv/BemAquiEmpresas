@@ -336,6 +336,15 @@ describe('Autorizar um aplicativo parceiro (INT-06b CA 11)', () => {
     expect(failed.getAttribute('href')).toBe('/app/configuracoes/integracoes/conecta')
   })
 
+  it('sem o módulo dos parceiros (INT-11 CA 28): a tela padrão de módulo não liberado, e não o erro genérico', async () => {
+    vi.spyOn(browser, 'search').mockReturnValue('?client_id=nao-existe&intent=i1')
+    vi.mocked(api.inspectOAuthAuthorize).mockRejectedValue(new ApiError(403, { detail: 'x', code: 'module_not_released', module: 'partner_apps' }))
+    renderPage(() => <OAuthAuthorizePage />)
+    expect(await screen.findByText('Funcionalidade não liberada nessa versão do sistema.')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Aplicativos parceiros' })).toBeTruthy()
+    expect(screen.queryByText(/Não foi possível conferir o pedido/)).toBeNull()
+  })
+
   it('parceiro: título e erro ficam neutros enquanto o servidor não confirma o aplicativo', async () => {
     vi.spyOn(browser, 'search').mockReturnValue('?client_id=exemplo&intent=i1')
     vi.mocked(api.inspectOAuthAuthorize).mockReturnValue(new Promise(() => undefined))

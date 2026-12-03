@@ -5,6 +5,8 @@ import type { AuthorizeInspection } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
 import { inputClass } from '@/components/form/form-utils'
 import { InlineError, Skeleton } from '@/components/ui/states'
+import { ModuleNotReleasedNotice } from '@/pages/ModulePage'
+import { PARTNER_APPS_CODE, PARTNER_APPS_MODULE } from '@/pages/settings/integrations/partner-app'
 import { authorizeErrorText, authorizeRequestFrom, browser } from '@/pages/settings/integrations/conecta'
 import { AuthLayout } from './AuthLayout'
 import { primaryButton } from './styles'
@@ -18,6 +20,7 @@ type Screen =
   | { kind: 'loading' }
   | { kind: 'invalid'; message: string; appName?: string | null; settingsPath?: string | null }
   | { kind: 'failed' }
+  | { kind: 'notReleased' }
   | { kind: 'leaving'; text: string; appName?: string | null }
   | { kind: 'consent'; inspection: AuthorizeInspection }
 
@@ -62,7 +65,12 @@ export function OAuthAuthorizePage() {
         else if (inspection.outcome === 'consent') setScreen({ kind: 'consent', inspection })
         else setScreen({ kind: 'invalid', message: inspection.message ?? INTENT_MESSAGE, appName: inspection.appName, settingsPath: inspection.settingsPath })
       })
-      .catch(() => alive && setScreen({ kind: 'failed' }))
+      .catch((e: unknown) => {
+        if (!alive) return
+        // INT-11 CA 28: sem o módulo dos parceiros, a resposta é a mesma para qualquer aplicativo; a tela é a padrão de módulo não liberado.
+        const api = e instanceof ApiError ? e : null
+        setScreen(api?.code === 'module_not_released' && api.data.module === PARTNER_APPS_CODE ? { kind: 'notReleased' } : { kind: 'failed' })
+      })
     return () => {
       alive = false
     }
@@ -112,6 +120,10 @@ export function OAuthAuthorizePage() {
 
   if (screen.kind === 'leaving') {
     return <AuthLayout title={screen.appName ? `Autorizar o ${screen.appName}` : isConecta ? 'Autorizar o Conecta' : 'Autorizar aplicativo'}><p role="status" className="text-sm">{screen.text}</p></AuthLayout>
+  }
+
+  if (screen.kind === 'notReleased') {
+    return <AuthLayout title={PARTNER_APPS_MODULE.name}><ModuleNotReleasedNotice module={PARTNER_APPS_MODULE} /></AuthLayout>
   }
 
   if (screen.kind === 'invalid' || screen.kind === 'failed') {
