@@ -9,7 +9,45 @@ public static class DefinitionMapper
     /// Monta a definição do motor. A célula de item guarda o id do item no documento e o <b>código</b> no motor (<paramref name="itemCode"/>);
     /// item que não se resolve vira o id em texto, que a checagem recusa como item desconhecido.
     /// </summary>
-    public static ConfiguratorDefinition ToEngine(DefinitionDoc definition, IEnumerable<TableDoc> tables, Func<Guid, string?> itemCode)
+    public static ConfiguratorDefinition ToEngine(DefinitionDoc definition, IEnumerable<TableDoc> tables, Func<Guid, string?> itemCode, bool includeBroken = false)
+    {
+        var baseDefinition = ToEngineBase(definition, tables, itemCode);
+        var constantKeys = definition.Constants.Where(c => c.Id is not null).ToDictionary(c => c.Id!.Value, c => c.Key);
+        var calculations = new List<CalculationDef>();
+        foreach (var variable in definition.Variables)
+        {
+            // Cálculo sem fórmula (regra com erro) entra como valor qualquer só para os outros nomes não virarem erro em cascata.
+            if (variable.Formula is not null || includeBroken)
+            {
+                calculations.Add(new CalculationDef(variable.Key, variable.Formula ?? "CONSULTAR(\"regra com erro\")"));
+            }
+        }
+
+        var rules = definition.Lines
+            .Where(l => l.Id is not null && l.Item?.Formula is not null && l.Quantity?.Formula is not null)
+            .Select(l => new MaterialRuleDef(
+                l.Id!.Value, l.Item!.Formula!, l.Quantity!.Formula!, l.When?.Formula, ScrapOf(l, constantKeys), l.GroupName, l.UnitId))
+            .ToList();
+        var checks = definition.Checks
+            .Where(c => c.Id is not null && c.Formula is not null)
+            .Select(c => new CheckDef(c.Id!.Value, c.Formula!, c.Severity, c.Message))
+            .ToList();
+        return baseDefinition with
+        {
+            Calculations = calculations,
+            Product = definition.ProductRule?.Formula is { } product ? new ProductRuleDef(product) : null,
+            Rules = rules,
+            Checks = checks,
+        };
+    }
+
+    private static string? ScrapOf(LineDoc line, Dictionary<Guid, string> constantKeys) =>
+        line.ScrapConstantId is { } constant
+            ? constantKeys.GetValueOrDefault(constant)
+            : line.ScrapPct is { } pct && pct != 0m ? Numbers.Format(pct) : null;
+
+    /// <summary>Só o que o cadastro tem desde a CFG-01b: perguntas, constantes técnicas e tabelas.</summary>
+    public static ConfiguratorDefinition ToEngineBase(DefinitionDoc definition, IEnumerable<TableDoc> tables, Func<Guid, string?> itemCode)
     {
         ArgumentNullException.ThrowIfNull(definition);
         ArgumentNullException.ThrowIfNull(tables);

@@ -56,9 +56,14 @@ public static partial class DefinitionValidator
         var keys = new HashSet<string>(StringComparer.Ordinal);
         var questions = Questions(input.Questions ?? [], context, bag, keys);
         var constants = Constants(input.Constants ?? [], context, bag, keys);
+        var shapes = Rules(input, context, bag, keys);
         var itemRefs = new List<ItemReference>();
         var validatedTables = Tables(tables, context, bag, itemRefs);
-        return new ValidatedContent(new DefinitionDoc(DefinitionDoc.CurrentSchemaVersion, questions, constants), validatedTables, itemRefs);
+        var definition = new DefinitionDoc(DefinitionDoc.CurrentSchemaVersion, questions, constants)
+        {
+            Variables = shapes.Variables, ProductRule = shapes.ProductRule, Lines = shapes.Lines, Checks = shapes.Checks,
+        };
+        return new ValidatedContent(definition, validatedTables, itemRefs);
     }
 
     /// <summary>Campo que o contrato não conhece (CA 9): 422 com o nome.</summary>

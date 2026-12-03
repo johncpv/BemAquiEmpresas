@@ -1,5 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <InternalsVisibleTo Include="BemAqui.Integration.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\..\BuildingBlocks\BemAqui.BuildingBlocks\BemAqui.BuildingBlocks.csproj" />
     <ProjectReference Include="..\BemAqui.Configurator.Domain\BemAqui.Configurator.Domain.csproj" />
     <ProjectReference Include="..\BemAqui.Configurator.Contracts\BemAqui.Configurator.Contracts.csproj" />

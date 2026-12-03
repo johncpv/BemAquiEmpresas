@@ -55,7 +55,15 @@ public sealed record ScopeValue
 public sealed record ScopeTable(Guid Id, string Label, TableDef Table);
 
 /// <summary>Item do Estoque como a regra pronta o vê: o código vai para a árvore, o nome para a frase.</summary>
-public sealed record RuleItem(ItemInfo Info, string Name);
+/// <summary>Tipo do item que importa às regras: Produto acabado (regra do Produto) e Serviço (a BOM recusa).</summary>
+public enum RuleItemKind
+{
+    Other,
+    Finished,
+    Service,
+}
+
+public sealed record RuleItem(ItemInfo Info, string Name, RuleItemKind Kind = RuleItemKind.Other);
 
 /// <summary>Porta de itens da regra pronta: por id (o que o formulário guarda) e por código (fórmula livre e tabelas).</summary>
 public interface IRuleItemCatalog

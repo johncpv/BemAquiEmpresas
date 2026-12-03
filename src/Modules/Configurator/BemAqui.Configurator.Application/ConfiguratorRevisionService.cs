@@ -18,7 +18,7 @@ namespace BemAqui.Configurator.Application;
 /// (<see cref="DefinitionChecker"/>: ciclos, tipos, limites e item) é obrigatória em todo salvar. O item é só um id, conferido no Estoque em lote (ADR 0006).
 /// </summary>
 public sealed partial class ConfiguratorRevisionService(
-    IConfiguratorDb db, IItems items, ICurrentUser currentUser, IUserDirectory users, IEventPublisher events, TimeProvider clock)
+    IConfiguratorDb db, IItems items, ConfiguratorInventoryPorts ports, ICurrentUser currentUser, IUserDirectory users, IEventPublisher events, TimeProvider clock)
 {
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
 
@@ -95,9 +95,17 @@ public sealed partial class ConfiguratorRevisionService(
             }
         }
 
+        var definition = content.Definition;
         if (bag.IsEmpty)
         {
-            CheckEngine(content.Definition, after, itemMap, forRelease: false, bag, content.Tables);
+            // CFG-02a: gera as regras prontas, mantém a fórmula livre e confere a definição inteira (ciclos, tipos, limites, itens).
+            var kit = await LoadKitAsync(definition, after, cancellationToken);
+            var assembled = RuleAssembler.Assemble(new AssemblyInput(definition, after, revision.Definition, kit.Items, kit.Units, kit.UnitIds.Contains), bag);
+            if (bag.IsEmpty)
+            {
+                AddEngineIssues(assembled.Definition, assembled.Unassigned, content.Tables, bag);
+                definition = assembled.Definition;
+            }
         }
 
         if (!bag.IsEmpty)
@@ -111,10 +119,10 @@ public sealed partial class ConfiguratorRevisionService(
             return ConfiguratorRules.Stale();
         }
 
-        var hash = DefinitionHasher.Compute(content.Definition, after);
-        var summary = ChangeSummary.Between(revision.Definition, currentDocs, content.Definition, after, revision.DefinitionHash, hash);
+        var hash = DefinitionHasher.Compute(definition, after);
+        var summary = ChangeSummary.Between(revision.Definition, currentDocs, definition, after, revision.DefinitionHash, hash);
         db.Entry(revision).Property(r => r.Version).OriginalValue = input.Version;
-        revision.Replace(content.Definition, hash, after.Count, JsonSerializer.Serialize(summary, Json), clock.GetUtcNow(), currentUser.UserId);
+        revision.Replace(definition, hash, after.Count, JsonSerializer.Serialize(summary, Json), clock.GetUtcNow(), currentUser.UserId);
         foreach (var table in content.Tables)
         {
             var entity = existing.FirstOrDefault(e => e.TableId == table.Id!.Value);

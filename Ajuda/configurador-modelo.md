@@ -17,6 +17,10 @@ Definir o que precisa ser informado em cada obra para o configurador calcular os
 - Salve com **Salvar rascunho**. Se outra pessoa salvou antes, o sistema avisa e mantém o que você digitou.
 - **Liberar** confere tudo, pede a confirmação em duas etapas e deixa a revisão em uso. Antes de liberar, o sistema mostra o que mudou desde a revisão anterior.
 
+- O **roteiro de montagem** no alto lista os passos: Perguntas, Dados técnicos, Cálculos, Regras de material, Verificações, Simular e Liberar. Cada passo mostra a situação e leva à aba certa.
+- As abas **Cálculos**, **Regras de material** e **Verificações** montam o memorial com regras prontas, em frases. Cada uma tem a sua ajuda.
+- Na liberação, o sistema exige o Produto e ao menos uma regra de material, e mostra o que corrigir com o botão **Corrigir**.
+
 ## Perguntas frequentes
 **O que é a chave?** É o nome curto que a pergunta tem dentro das fórmulas. O sistema sugere uma a partir do rótulo; depois de liberada, a chave daquela revisão não muda.
 

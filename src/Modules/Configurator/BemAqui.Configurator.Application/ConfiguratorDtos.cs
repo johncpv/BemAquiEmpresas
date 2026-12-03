@@ -46,7 +46,19 @@ public sealed record ConfiguratorDetail(
 public sealed record ItemLabel(Guid Id, string Code, string Name, bool IsActive);
 
 /// <summary>Faixa de saúde e roteiro de montagem (CA 19 e 33): quantos e quantos pedem atenção.</summary>
-public sealed record RevisionHealth(int Questions, int Constants, int ConstantsToValidate, int ConstantsEmpty, int Tables, int EmptyValueCells, int InactiveItems);
+public sealed record RevisionHealth(
+    int Questions,
+    int Constants,
+    int ConstantsToValidate,
+    int ConstantsEmpty,
+    int Tables,
+    int EmptyValueCells,
+    int InactiveItems,
+    int Variables = 0,
+    bool ProductDefined = false,
+    int Lines = 0,
+    int RuleErrors = 0,
+    int Checks = 0);
 
 public sealed record RevisionView(
     Guid Id,
@@ -63,7 +75,8 @@ public sealed record RevisionView(
     uint Version,
     IReadOnlyDictionary<string, string> UserNames,
     IReadOnlyList<ItemLabel> Items,
-    RevisionHealth Health);
+    RevisionHealth Health,
+    RuleInsights Insights);
 
 /// <summary>
 /// Corpo do "Salvar rascunho" (CA 26): a definição completa e só as tabelas que mudaram (cada uma com a versão que o cliente leu; tabela nova vai sem
@@ -84,7 +97,12 @@ public sealed record ReleasePreview(
     int InactiveItems,
     bool CanRelease,
     IReadOnlyList<string> Problems,
-    string ResponsibilityNotice);
+    string ResponsibilityNotice,
+    IReadOnlyList<ReleaseFinding> Findings,
+    IReadOnlyList<string> Warnings);
+
+/// <summary>Corpo de "Excluir cálculo" (CFG-02a CA 6): sem <see cref="ConfirmUse"/>, um cálculo em uso é recusado com a lista de quem o usa.</summary>
+public sealed record DeleteVariableInput(uint Version, bool ConfirmUse);
 
 public sealed record ConfiguratorItemChoice(Guid Id, string Code, string Name, string UnitCode);
 

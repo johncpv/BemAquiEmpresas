@@ -5,10 +5,10 @@ import { ChevronDown } from 'lucide-react'
 import { useRef, useState } from 'react'
 import {
   activateConfigurator, deleteConfigurator, discardConfiguratorRevision, getGetConfiguratorQueryKey, getGetConfiguratorRevisionQueryKey, getListConfiguratorsQueryKey,
-  inactivateConfigurator, releaseConfiguratorRevision, reviseConfiguratorRevision, saveConfiguratorRevision, searchConfiguratorItems, useGetConfigurator, useGetConfiguratorRevision,
+  inactivateConfigurator, releaseConfiguratorRevision, reviseConfiguratorRevision, saveConfiguratorRevision, searchConfiguratorItems, useGetConfigurator, useGetConfiguratorRevision, useListRuleKinds, deleteConfiguratorVariable,
   validateConfiguratorConstants,
 } from '@/api/generated/bemaqui'
-import type { ConfiguratorDetail, RevisionView } from '@/api/generated/model'
+import type { ConfiguratorDetail, RevisionView, UsageRef, VariableDoc } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
 import { useIdempotencyKey } from '@/api/idempotency'
 import type { ComboOption } from '@/components/form/combobox'
@@ -23,10 +23,16 @@ import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { formatDateTime } from '@/lib/format'
 import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
-import { type Draft, buildSaveInput, carry, draftFrom, fieldMessages, isDirty, serverTableErrors, situationChips, uidOf } from './configurator'
+import { type Draft, buildSaveInput, plural, carry, draftFrom, fieldMessages, isDirty, serverTableErrors, situationChips, uidOf } from './configurator'
 import { btn, btnPrimary } from './fields'
 import { ConflictBanner, EditDetailsDialog, HistoryDialog, ReleaseDialog, Roadmap, UnsavedGuard, type StepTab } from './EditorParts'
+import { CalculationsTab } from './CalculationsTab'
+import { ChecksTab } from './ChecksTab'
+import { MaterialRulesTab } from './MaterialRulesTab'
 import { QuestionsTab } from './QuestionsTab'
+import { type Created, QuickCreateDialog, type QuickKind } from './QuickCreate'
+import { RuleProvider } from './rule-context'
+import { scopeOptions, type ScopeOption } from './rules'
 import { TechnicalDataTab } from './TechnicalDataTab'
 import type { ItemInfo } from './TableGrid'
 
@@ -89,35 +95,40 @@ function Editor({ detail, revision, reload }: { detail: Detail; revision: Revisi
   const [history, setHistory] = useState(false)
   const [justReleased, setJustReleased] = useState<number | null>(null)
   const [tab, setTab] = useUrlTab('perguntas')
+  const [quick, setQuick] = useState<{ kind: QuickKind; resolve: (v: ScopeOption | null) => void } | null>(null)
+  const [deletingVar, setDeletingVar] = useState<{ variable: VariableDoc; usedBy: readonly UsageRef[] } | null>(null)
+  const ruleKinds = useListRuleKinds().data
 
   const isDraft = revision.status === 'Draft'
   const readOnly = !isDraft || !canEdit || !tablet
   const dirty = isDirty(base, draft)
   const released = detail.releasedRevisionId ? detail.revisions.find((r) => r.id === detail.releasedRevisionId) : undefined
 
-  const adopt = (saved: RevisionView) => {
+  const adopt = (saved: RevisionView, from: Draft = draft) => {
     const next = draftFrom(saved)
-    next.questions.forEach((q, i) => { if (draft.questions[i]) carry(draft.questions[i], q) })
+    next.questions.forEach((q, i) => { if (from.questions[i]) carry(from.questions[i], q) })
     setView(saved)
     setBase(next)
     setDraft(next)
-    setOpenQuestion((current) => (current && draft.questions.findIndex((q) => uidOf(q) === current) >= 0 ? uidOf(next.questions[draft.questions.findIndex((q) => uidOf(q) === current)]) : null))
+    setOpenQuestion((current) => (current && from.questions.findIndex((q) => uidOf(q) === current) >= 0 ? uidOf(next.questions[from.questions.findIndex((q) => uidOf(q) === current)]) : null))
     setItems((prev) => new Map([...prev, ...saved.items.map((i) => [i.id, { code: i.code, name: i.name, isActive: i.isActive }] as const)]))
     client.setQueryData(getGetConfiguratorRevisionQueryKey(detail.id, revision.id), saved)
   }
 
-  const save = async (): Promise<boolean> => {
-    if (saving) return false
+  const save = async (): Promise<boolean> => (await persist(draft)) !== null
+
+  const persist = async (toSave: Draft): Promise<RevisionView | null> => {
+    if (saving) return null
     setSaving(true)
-    const { input, sentIndexes } = buildSaveInput(view, base, draft)
+    const { input, sentIndexes } = buildSaveInput(view, base, toSave)
     try {
       const saved = await saveConfiguratorRevision(detail.id, revision.id, input)
-      adopt(saved)
+      adopt(saved, toSave)
       setServerFields(null)
       setConflict(false)
       notifySuccess('Rascunho salvo')
       await client.invalidateQueries({ queryKey: getListConfiguratorsQueryKey() })
-      return true
+      return saved
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) {
         setConflict(true)
@@ -131,7 +142,7 @@ function Editor({ detail, revision, reload }: { detail: Detail; revision: Revisi
       } else {
         notifyError(error instanceof ApiError ? error.message : 'Não foi possível salvar. Verifique a conexão e tente de novo.', () => void save())
       }
-      return false
+      return null
     } finally {
       setSaving(false)
     }
@@ -148,9 +159,43 @@ function Editor({ detail, revision, reload }: { detail: Detail; revision: Revisi
   const questionErrors = fieldMessages(fields, 'questions')
   const constantErrors = fieldMessages(fields, 'constants')
   const tableErrors = serverFields ? serverTableErrors(serverFields.fields, serverFields.sent, draft.tables) : new Map()
-  const generalErrors = Object.entries(fields).filter(([path]) => !/^(questions|constants|tables)\b/.test(path))
+  const generalErrors = Object.entries(fields).filter(([path]) => !/^(questions|constants|tables|variables|productRule|lines|checks)\b/.test(path))
   const errorCount = Object.keys(fields).length
 
+  const scope = scopeOptions(draft.questions, draft.constants, draft.variables)
+  const createInPlace = (kind: QuickKind) => new Promise<ScopeOption | null>((resolve) => setQuick({ kind, resolve }))
+  const finishCreate = async (created: Created | null) => {
+    const pending = quick
+    setQuick(null)
+    if (!pending) return
+    if (!created) return pending.resolve(null)
+    const next: Draft = created.kind === 'question' ? { ...draft, questions: [...draft.questions, created.value] }
+      : created.kind === 'constant' ? { ...draft, constants: [...draft.constants, created.value] } : { ...draft, variables: [...draft.variables, created.value] }
+    const saved = await persist(next)
+    if (!saved) return pending.resolve(null)
+    const options = scopeOptions(saved.definition.questions, saved.definition.constants, saved.definition.variables ?? [])
+    pending.resolve(options.find((o) => o.kind === created.kind && o.key === created.value.key) ?? null)
+  }
+  const ruleContext = {
+    scope, tables: draft.tables, searchItems, readOnly,
+    itemLabel: (itemId: string) => { const i = items.get(itemId); return i ? `${i.code} · ${i.name}` : found.current.get(itemId)?.label },
+    create: createInPlace,
+  }
+  const allKeys = [...draft.questions.map((q) => q.key), ...draft.constants.map((c) => c.key), ...draft.tables.map((t) => t.key)].map((k) => k ?? '')
+  const goFinding = (target: string) => goTab(target === 'produto' || target === 'regras' ? 'regras-de-material' : target === 'calculos' ? 'calculos' : target === 'verificacoes' ? 'verificacoes' : 'dados-tecnicos')
+  const insights = view.insights ?? { usage: [], lines: [] }
+  const removeVariable = async (variable: VariableDoc, confirmUse: boolean) => {
+    if (!variable.id) return setDraft({ ...draft, variables: draft.variables.filter((v) => v !== variable) })
+    const saved = dirty ? await persist(draft) : view
+    if (!saved) return
+    try {
+      const result = await deleteConfiguratorVariable(detail.id, revision.id, variable.id, { version: saved.version, confirmUse })
+      adopt(result, draftFrom(result))
+      notifySuccess('Cálculo excluído')
+    } catch (error) {
+      notifyError(error instanceof ApiError ? error.message : 'Não foi possível excluir o cálculo.')
+    }
+  }
   const goTab = (next: StepTab, focusId?: string) => {
     setTab(next)
     if (focusId) window.setTimeout(() => document.getElementById(focusId)?.focus(), 50)
@@ -223,6 +268,7 @@ function Editor({ detail, revision, reload }: { detail: Detail; revision: Revisi
 
         <Roadmap draft={draft} active={tab} onGo={goTab} canRelease={isDraft && canApprove} onRelease={() => setReleasing(true)} released={!isDraft} />
 
+        <RuleProvider value={ruleContext}>
         <UrlTabs label="Seções do configurador" fallback="perguntas"
           tabs={[
             {
@@ -231,6 +277,21 @@ function Editor({ detail, revision, reload }: { detail: Detail; revision: Revisi
                 <QuestionsTab questions={draft.questions} onChange={(questions) => setDraft({ ...draft, questions })} readOnly={readOnly} errors={questionErrors}
                   otherKeys={[...draft.constants.map((c) => c.key), ...draft.tables.map((t) => t.key)]} lockedIds={NO_IDS} openUid={openQuestion} onOpen={setOpenQuestion} />
               </>,
+            },
+            {
+              id: 'calculos', label: 'Cálculos', keepMounted: true,
+              content: <CalculationsTab variables={draft.variables} onChange={(variables) => setDraft({ ...draft, variables })} kinds={ruleKinds} insights={insights} otherKeys={allKeys}
+                serverErrors={fields} readOnly={readOnly} onGo={(ref) => goTab(ref.kind === 'question' ? 'perguntas' : ref.kind === 'constant' ? 'dados-tecnicos' : 'calculos')}
+                onDelete={(variable, usedBy) => (usedBy.length > 0 ? setDeletingVar({ variable, usedBy }) : void removeVariable(variable, false))} />,
+            },
+            {
+              id: 'regras-de-material', label: 'Regras de material', keepMounted: true,
+              content: <MaterialRulesTab product={draft.productRule} lines={draft.lines} onProduct={(productRule) => setDraft({ ...draft, productRule })} onLines={(lines) => setDraft({ ...draft, lines })}
+                kinds={ruleKinds} insights={insights} serverErrors={fields} readOnly={readOnly} />,
+            },
+            {
+              id: 'verificacoes', label: 'Verificações', keepMounted: true,
+              content: <ChecksTab checks={draft.checks} onChange={(checks) => setDraft({ ...draft, checks })} kinds={ruleKinds} serverErrors={fields} readOnly={readOnly} />,
             },
             {
               id: 'dados-tecnicos', label: 'Dados técnicos', keepMounted: true,
@@ -246,11 +307,18 @@ function Editor({ detail, revision, reload }: { detail: Detail; revision: Revisi
               </>,
             },
           ]} />
+        </RuleProvider>
       </div>
+      {quick ? <QuickCreateDialog kind={quick.kind} takenKeys={[...allKeys, ...draft.variables.map((v) => v.key ?? "")]} kinds={ruleKinds} onDone={(c) => void finishCreate(c)} /> : null}
+      {deletingVar ? (
+        <ConfirmDialog destructive open onOpenChange={(o) => !o && setDeletingVar(null)} verb="Excluir cálculo" done="Cálculo excluído" title={`Excluir o cálculo ${deletingVar.variable.label}?`}
+          description={`${plural(deletingVar.usedBy.length, 'regra usa', 'regras usam')} este cálculo: ${deletingVar.usedBy.map((u) => u.label).join(', ')}. Elas ficam "Com erro" até você escolher outro valor. O rascunho é salvo agora.`}
+          onReload={reload} onConfirm={async () => { await removeVariable(deletingVar.variable, true); setDeletingVar(null) }} />
+      ) : null}
 
       <UnsavedGuard when={dirty && isDraft && !readOnly} onSave={save} />
       {releasing ? (
-        <ReleaseDialog detail={detail} revision={view} dirty={dirty} open onOpenChange={setReleasing}
+        <ReleaseDialog detail={detail} revision={view} dirty={dirty} open onOpenChange={setReleasing} onGoFinding={goFinding}
           onRelease={async () => { await releaseConfiguratorRevision(detail.id, revision.id, { version: view.version }); setJustReleased(revision.revision); await reload() }} />
       ) : null}
       <ConfirmDialog destructive open={discarding} onOpenChange={setDiscarding} verb="Descartar rascunho" done="Rascunho descartado" title={`Descartar a revisão ${revision.revision} em rascunho?`}

@@ -117,13 +117,29 @@ public class ConfiguratorDefinitionTests(TenancyFixture tenancy) : IClassFixture
         rows = new[] { new[] { "1000", "5" }, new[] { "2000", "9" } },
     };
 
-    private static object Save(uint version, object[]? questions = null, object[]? constants = null, object[]? tables = null, Guid[]? removed = null) => new
+    private static object Save(uint version, object[]? questions = null, object[]? constants = null, object[]? tables = null, Guid[]? removed = null, object? product = null, object[]? lines = null) => new
     {
         version,
-        definition = new { schemaVersion = 1, questions = questions ?? [], constants = constants ?? [] },
+        definition = new { schemaVersion = 1, questions = questions ?? [], constants = constants ?? [], productRule = product, lines = lines ?? [] },
         tables = tables ?? [],
         removedTableIds = removed ?? [],
     };
+
+    private static object FixedItemRule(Guid item) => new { ruleKind = "FixedItem", ruleKindVersion = 1, ruleParams = new { item = new { item } } };
+
+    private Task<(Guid Finished, Guid Component)> SeedItemsAsync(Tenant t) => WithDbAsync(t, async db =>
+    {
+        var unit = await db.Units.Select(u => u.Id).FirstAsync();
+        BemAqui.Inventory.Domain.Item Make(BemAqui.Inventory.Contracts.ItemType type) => new()
+        {
+            Type = type, Code = "CFG2-" + Guid.NewGuid().ToString("N")[..10], Name = "Item CFG-02a", UnitId = unit, Ncm = "84313110", IsActive = true, CreatedAt = DateTimeOffset.UtcNow,
+        };
+        var a = Make(BemAqui.Inventory.Contracts.ItemType.Finished);
+        var b = Make(BemAqui.Inventory.Contracts.ItemType.Component);
+        db.Items.AddRange(a, b);
+        await db.SaveChangesAsync();
+        return (a.Id, b.Id);
+    });
 
     private static string RevisionUrl(Guid id, Guid revision) => $"{Api}/{id}/revisions/{revision}";
 
@@ -240,7 +256,10 @@ public class ConfiguratorDefinitionTests(TenancyFixture tenancy) : IClassFixture
         var noProof = await ActorAsync(main, Host, recentTwoFactor: false);
         var (id, rev) = await CreateAsync(owner);
         var view = await JsonAsync(await owner.GetAsync(RevisionUrl(id, rev)));
-        var saved = await JsonAsync(await owner.PutAsJsonAsync(RevisionUrl(id, rev), Save(Version(view), [Question()], [Constant()], [RangeTable()])));
+        var (finished, component) = await SeedItemsAsync(main);
+        var saved = await JsonAsync(await owner.PutAsJsonAsync(RevisionUrl(id, rev), Save(Version(view), [Question()], [Constant()], [RangeTable()],
+            product: FixedItemRule(finished), lines: [new { id = (Guid?)null, item = FixedItemRule(component), quantity = new { ruleKind = "Fixed", ruleKindVersion = 1, ruleParams = new { quantity = 4 } } }])));
+        saved.TryGetProperty("definition", out _).Should().BeTrue(saved.ToString());
 
         var preview = await JsonAsync(await owner.GetAsync($"{RevisionUrl(id, rev)}/release-preview"));
         preview.GetProperty("canRelease").GetBoolean().Should().BeTrue(preview.ToString());
@@ -305,6 +324,44 @@ public class ConfiguratorDefinitionTests(TenancyFixture tenancy) : IClassFixture
     }
 
     [Fact]
+    public async Task Regra_quebrada_grava_Com_erro_e_excluir_calculo_em_uso_pede_confirmacao()
+    {
+        var (main, _) = await TenantsAsync();
+        var owner = await ActorAsync(main, Host);
+        var (id, rev) = await CreateAsync(owner);
+        var view = await JsonAsync(await owner.GetAsync(RevisionUrl(id, rev)));
+        var (finished, component) = await SeedItemsAsync(main);
+        var area = new { id = (Guid?)null, key = "area", label = "Área", ruleKind = "Free", ruleKindVersion = 1, ruleParams = new { formula = "largura_mm * 2" }, inSpecification = false };
+        var usesArea = new { id = (Guid?)null, item = FixedItemRule(component), quantity = new { ruleKind = "Free", ruleKindVersion = 1, ruleParams = new { formula = "area" } } };
+        var body = new
+        {
+            version = Version(view),
+            definition = new { schemaVersion = 1, questions = new[] { Question() }, constants = Array.Empty<object>(), productRule = FixedItemRule(finished), variables = new[] { area }, lines = new[] { usesArea } },
+            tables = Array.Empty<object>(), removedTableIds = Array.Empty<Guid>(),
+        };
+        var saved = await JsonAsync(await owner.PutAsJsonAsync(RevisionUrl(id, rev), body));
+        var variable = saved.GetProperty("definition").GetProperty("variables")[0];
+        variable.GetProperty("formula").GetString().Should().NotBeNullOrWhiteSpace();
+        variable.GetProperty("phrase").GetString().Should().NotBeNull();
+        saved.GetProperty("insights").GetProperty("usage").GetArrayLength().Should().BeGreaterThan(0);
+        var variableId = variable.GetProperty("id").GetGuid();
+
+        var refused = await owner.PostAsJsonAsync($"{RevisionUrl(id, rev)}/variables/{variableId}/delete", new { version = Version(saved), confirmUse = false });
+        refused.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        Code(await JsonAsync(refused)).Should().Be("in_use");
+
+        var deleted = await owner.PostAsJsonAsync($"{RevisionUrl(id, rev)}/variables/{variableId}/delete", new { version = Version(saved), confirmUse = true });
+        deleted.StatusCode.Should().Be(HttpStatusCode.OK, await deleted.Content.ReadAsStringAsync());
+        var after = await JsonAsync(deleted);
+        after.GetProperty("definition").GetProperty("variables").GetArrayLength().Should().Be(0);
+        after.GetProperty("definition").GetProperty("lines")[0].GetProperty("quantity").GetProperty("issues").GetArrayLength().Should().BeGreaterThan(0, "a regra que usava o cálculo fica Com erro");
+
+        var preview = await JsonAsync(await owner.GetAsync($"{RevisionUrl(id, rev)}/release-preview"));
+        preview.GetProperty("canRelease").GetBoolean().Should().BeFalse();
+        preview.GetProperty("findings").GetArrayLength().Should().BeGreaterThan(0);
+    }
+
+    [Fact]
     public async Task Outro_tenant_e_outro_configurador_dao_404_e_a_auditoria_e_por_resumo()
     {
         var (main, foreign) = await TenantsAsync();
@@ -362,6 +419,28 @@ public class ConfiguratorDefinitionTests(TenancyFixture tenancy) : IClassFixture
         statuses.Should().Contain(HttpStatusCode.TooManyRequests);
         last!.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
         last.Headers.Contains("Retry-After").Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Excluir_calculo_tem_teto_de_corpo_de_4KB_e_divide_a_cota_de_taxa_com_o_salvar()
+    {
+        var (main, _) = await TenantsAsync();
+        await using var limited = tenancy.Factory.WithWebHostBuilder(b => b.UseSetting("Configurator:Save:PermitPerMinute", "3"));
+        var owner = await ActorAsync(main, Host, factory: limited);
+        var (id, rev) = await CreateAsync(owner);
+        var view = await JsonAsync(await owner.GetAsync(RevisionUrl(id, rev)));
+        var url = $"{RevisionUrl(id, rev)}/variables/{Guid.NewGuid()}/delete";
+
+        var big = await owner.PostAsJsonAsync(url, new { version = Version(view), confirmUse = true, lixo = new string('a', 5 * 1024) });
+        big.StatusCode.Should().Be(HttpStatusCode.RequestEntityTooLarge, "corpo acima de 4 KB");
+
+        // A cota é uma só para salvar e excluir (3 por minuto aqui): o 413, o salvar e a primeira exclusão a gastam; a segunda exclusão já vem como 429.
+        var saved = await owner.PutAsJsonAsync(RevisionUrl(id, rev), Save(Version(view), [Question()]));
+        saved.StatusCode.Should().Be(HttpStatusCode.OK);
+        var first = await owner.PostAsJsonAsync(url, new { version = Version(await JsonAsync(saved)), confirmUse = true });
+        first.StatusCode.Should().NotBe(HttpStatusCode.TooManyRequests);
+        var second = await owner.PostAsJsonAsync(url, new { version = Version(view), confirmUse = true });
+        second.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
     }
 
     [Fact]

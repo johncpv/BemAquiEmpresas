@@ -18,6 +18,7 @@ vi.mock('@/api/generated/bemaqui', () => ({
   getListConfiguratorsQueryKey: () => ['configurators'],
   saveConfiguratorRevision: (...args: unknown[]) => state.save(...args),
   getConfiguratorRevision: (...args: unknown[]) => state.current(...args),
+  useListRuleKinds: () => ({ data: undefined }), deleteConfiguratorVariable: vi.fn(),
   searchConfiguratorItems: vi.fn(async () => []), resolveConfiguratorItems: vi.fn(async () => []),
   reviseConfiguratorRevision: vi.fn(), releaseConfiguratorRevision: vi.fn(), discardConfiguratorRevision: vi.fn(), validateConfiguratorConstants: vi.fn(),
   deleteConfigurator: vi.fn(), inactivateConfigurator: vi.fn(), activateConfigurator: vi.fn(), updateConfigurator: vi.fn(),
@@ -32,7 +33,7 @@ const question = (id: string, label: string): QuestionDoc => ({
   isCommercial: false, inSpecification: true, checkOnQuality: false, helpText: null,
 })
 const revision = (questions: QuestionDoc[], version = 1): RevisionView => ({
-  id: 'rev1', configuratorId: 'c1', revision: 0, status: 'Draft', isReadOnly: false, definition: { schemaVersion: 1, questions, constants: [] }, tables: [], definitionHash: 'h',
+  id: 'rev1', configuratorId: 'c1', revision: 0, status: 'Draft', isReadOnly: false, definition: { schemaVersion: 1, questions, constants: [] }, tables: [], insights: { usage: [], lines: [] }, definitionHash: 'h',
   releasedAt: null, releasedByName: null, updatedAt: '2026-12-03T10:00:00Z', version, userNames: {}, items: [], health: { questions: questions.length, constants: 0, constantsToValidate: 0, constantsEmpty: 0, tables: 0, emptyValueCells: 0, inactiveItems: 0 },
 })
 const detail: ConfiguratorDetail = {
@@ -66,13 +67,13 @@ describe('editor do configurador (CFG-01b)', () => {
     state.current = vi.fn()
   })
 
-  it('mostra o roteiro de montagem com os passos 3 e 4 "em breve" e o primeiro passo com a contagem', async () => {
+  it('mostra o roteiro de montagem com o passo Simular "em breve" e o primeiro passo com a contagem', async () => {
     renderEditor()
     const nav = await screen.findByRole('navigation', { name: 'Roteiro de montagem' })
     expect(nav.textContent).toContain('1 Perguntas')
     expect(nav.textContent).toContain('1 pergunta')
-    expect(nav.textContent?.match(/em breve nesta tela/g)).toHaveLength(2)
-    expect(nav.textContent).toContain('5 Liberar')
+    expect(nav.textContent?.match(/em breve nesta tela/g)).toHaveLength(1)
+    expect(nav.textContent).toContain('7 Liberar')
   })
 
   it('sair com alteração não salva avisa com os três verbos; "Continuar editando" fica na tela (CA 27)', async () => {
