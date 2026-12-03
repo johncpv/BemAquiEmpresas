@@ -34,7 +34,12 @@ internal static class ConfiguratorEndpoints
         MapConfigurators(configurator.MapGroup("/configurators"));
         // Busca de item para a célula da tabela (CA 22): é coisa do editor, então pede edição (e não só leitura).
         configurator.MapGet("/items", async (string? q, ConfiguratorService service, CancellationToken ct) => Results.Ok(await service.ItemChoicesAsync(q, ct)))
-            .RequirePermission("configurator.edit").WithName("SearchConfiguratorItems").Produces<IReadOnlyList<ConfiguratorItemChoice>>();
+            .RequirePermission("configurator.edit").RequireRateLimiting(ConfiguratorLookupPolicy.Name)
+            .WithName("SearchConfiguratorItems").Produces<IReadOnlyList<ConfiguratorItemChoice>>().ProducesProblem(StatusCodes.Status429TooManyRequests);
+        // Colagem da planilha: resolve até 100 códigos exatos por chamada (uma consulta só), com o mesmo limite de taxa da busca.
+        configurator.MapPost("/items/resolve", async (ResolveItemsInput input, ConfiguratorService service, CancellationToken ct) => (await service.ResolveItemsAsync(input, ct)).ToHttpResult())
+            .RequirePermission("configurator.edit").RequireRateLimiting(ConfiguratorLookupPolicy.Name)
+            .WithName("ResolveConfiguratorItems").Produces<IReadOnlyList<ConfiguratorItemChoice>>().ProducesProblem(StatusCodes.Status429TooManyRequests);
         return api;
     }
 
@@ -55,11 +60,11 @@ internal static class ConfiguratorEndpoints
             .RequirePermission("configurator.view").WithName("GetConfigurator").Produces<ConfiguratorDetail>();
         routes.MapPut("/{id:guid}", async (Guid id, ConfiguratorUpdateInput input, ConfiguratorService service, CancellationToken ct) => (await service.UpdateAsync(id, input, ct)).ToHttpResult())
             .RequirePermission("configurator.edit").WithName("UpdateConfigurator").Produces<ConfiguratorDetail>();
-        routes.MapPost("/{id:guid}/inactivate", async (Guid id, ConfiguratorService service, CancellationToken ct) => (await service.InactivateAsync(id, ct)).ToHttpResult())
+        routes.MapPost("/{id:guid}/inactivate", async (Guid id, VersionInput input, ConfiguratorService service, CancellationToken ct) => (await service.InactivateAsync(id, input.Version, ct)).ToHttpResult())
             .RequirePermission("configurator.delete").WithName("InactivateConfigurator").Produces<ConfiguratorDetail>();
-        routes.MapPost("/{id:guid}/activate", async (Guid id, ConfiguratorService service, CancellationToken ct) => (await service.ActivateAsync(id, ct)).ToHttpResult())
-            .RequirePermission("configurator.edit").WithName("ActivateConfigurator").Produces<ConfiguratorDetail>();
-        routes.MapDelete("/{id:guid}", async (Guid id, ConfiguratorService service, CancellationToken ct) => (await service.DeleteAsync(id, ct)).ToHttpResult())
+        routes.MapPost("/{id:guid}/activate", async (Guid id, VersionInput input, ConfiguratorService service, CancellationToken ct) => (await service.ActivateAsync(id, input.Version, ct)).ToHttpResult())
+            .RequirePermission("configurator.delete").WithName("ActivateConfigurator").Produces<ConfiguratorDetail>();
+        routes.MapDelete("/{id:guid}", async (Guid id, uint version, ConfiguratorService service, CancellationToken ct) => (await service.DeleteAsync(id, version, ct)).ToHttpResult())
             .RequirePermission("configurator.delete").WithName("DeleteConfigurator");
         routes.MapGet("/{id:guid}/history", async (Guid id, int? page, int? pageSize, ConfiguratorService service, AuditHistory history, CancellationToken ct) =>
             {
@@ -104,12 +109,18 @@ internal static class ConfiguratorEndpoints
             .RequirePermission("configurator.approve").WithName("ValidateConfiguratorConstants").Produces<RevisionView>();
     }
 
+    private static IResult TooLarge() => Results.Problem(statusCode: StatusCodes.Status413PayloadTooLarge, title: "O conteúdo enviado passa de 2 MB.",
+        detail: "O conteúdo enviado passa de 2 MB. Divida as tabelas em mais de um salvamento.", extensions: new Dictionary<string, object?> { ["code"] = "payload_too_large" });
+
+    private static IResult BadBody() => Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Não foi possível ler o conteúdo enviado.",
+        detail: "Não foi possível ler o conteúdo enviado. Recarregue a tela e tente de novo.", extensions: new Dictionary<string, object?> { ["code"] = "invalid_body" });
+
     private static async Task<(T? Body, IResult? Error)> ReadLimitedJsonAsync<T>(HttpRequest request, JsonSerializerOptions options, CancellationToken ct)
         where T : class
     {
         if (request.ContentLength > RegistryLimits.MaxBodyBytes)
         {
-            return (null, Results.StatusCode(StatusCodes.Status413PayloadTooLarge));
+            return (null, TooLarge());
         }
 
         using var buffer = new MemoryStream();
@@ -121,25 +132,26 @@ internal static class ConfiguratorEndpoints
             {
                 if (buffer.Length + read > RegistryLimits.MaxBodyBytes)
                 {
-                    return (null, Results.StatusCode(StatusCodes.Status413PayloadTooLarge));
+                    return (null, TooLarge());
                 }
 
                 buffer.Write(chunk, 0, read);
             }
         }
-        catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
+        catch (BadHttpRequestException ex)
         {
-            return (null, Results.StatusCode(StatusCodes.Status413PayloadTooLarge));
+            return (null, ex.StatusCode == StatusCodes.Status413PayloadTooLarge ? TooLarge() : BadBody());
         }
 
         try
         {
-            var body = JsonSerializer.Deserialize<T>(buffer.ToArray(), options);
-            return body is null ? (null, Results.StatusCode(StatusCodes.Status400BadRequest)) : (body, null);
+            var span = buffer.TryGetBuffer(out var segment) ? segment.AsSpan() : buffer.ToArray().AsSpan();
+            var body = JsonSerializer.Deserialize<T>(span, options);
+            return body is null ? (null, BadBody()) : (body, null);
         }
         catch (JsonException)
         {
-            return (null, Results.StatusCode(StatusCodes.Status400BadRequest));
+            return (null, BadBody());
         }
     }
 

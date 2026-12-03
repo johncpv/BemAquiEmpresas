@@ -46,6 +46,7 @@ internal sealed class ConfiguratorRevisionConfiguration : IEntityTypeConfigurati
         b.ToTable("configurator_revisions", ConfiguratorSchema.Name);
         b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
         b.Property(e => e.DefinitionHash).HasMaxLength(64);
+        b.Property(e => e.ResponsibilityNoticeAccepted).HasMaxLength(RegistryLimits.NoticeMax);
         b.Property(e => e.LastChangeSummary).HasColumnType("jsonb");
         b.Property(e => e.Definition).HasColumnType("jsonb").HasConversion(
             v => ConfiguratorSchema.Write(v),

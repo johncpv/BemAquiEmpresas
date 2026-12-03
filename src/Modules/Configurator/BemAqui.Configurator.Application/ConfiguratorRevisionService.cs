@@ -59,6 +59,11 @@ public sealed partial class ConfiguratorRevisionService(
             bag.Add("removedTableIds", "Tabela desconhecida nesta revisão: " + id.ToString("D") + ".");
         }
 
+        foreach (var id in removed.Where(id => (input.Tables ?? []).Any(t => t?.Id == id)))
+        {
+            bag.Add("removedTableIds", "A tabela " + id.ToString("D") + " veio para salvar e para excluir ao mesmo tempo.");
+        }
+
         var incomingIds = (input.Tables ?? []).Where(t => t?.Id is not null).Select(t => t.Id!.Value).ToHashSet();
         var context = new ValidationContext
         {

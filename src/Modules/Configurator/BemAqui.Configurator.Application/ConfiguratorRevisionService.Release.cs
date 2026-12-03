@@ -49,6 +49,12 @@ public sealed partial class ConfiguratorRevisionService
         }
 
         var revision = loaded.Value;
+        var configurator = await db.Configurators.AsNoTracking().FirstOrDefaultAsync(c => c.Id == configuratorId, cancellationToken);
+        if (configurator is null)
+        {
+            return ConfiguratorRules.NotFound();
+        }
+
         var tableRows = await db.ConfiguratorTables.Where(t => t.RevisionId == revisionId).ToListAsync(cancellationToken);
         var tables = tableRows.Select(ToDoc).OrderBy(t => t.Key, StringComparer.Ordinal).ToList();
         var itemMap = await ItemsByIdAsync(ItemIdsOf(tables), cancellationToken);
@@ -73,7 +79,7 @@ public sealed partial class ConfiguratorRevisionService
                 await db.SaveChangesAsync(cancellationToken);
             }
 
-            revision.Release(hash, EngineLimits.EngineVersion, summary, now, currentUser.UserId);
+            revision.Release(hash, EngineLimits.EngineVersion, summary, configurator.ResponsibilityNotice, now, currentUser.UserId);
             events.Publish(new ConfiguratorRevisionReleased(configuratorId, revision.Id, revision.Revision, hash));
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);

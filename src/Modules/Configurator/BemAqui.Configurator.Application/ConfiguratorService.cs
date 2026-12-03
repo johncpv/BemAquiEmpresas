@@ -15,6 +15,8 @@ namespace BemAqui.Configurator.Application;
 public sealed class ConfiguratorService(IConfiguratorDb db, IItems items, ICurrentUser currentUser, IUserDirectory users, TimeProvider clock)
 {
     private const int SearchLimit = 20;
+    public const int ResolveLimit = 100;
+    public const int MinSearchLength = 2;
 
     /// <summary>Lista paginada no servidor (CA 3), com busca por código ou nome.</summary>
     public async Task<PagedList<ConfiguratorSummary>> ListAsync(string? q, PageRequest page, CancellationToken cancellationToken = default)
@@ -116,12 +118,12 @@ public sealed class ConfiguratorService(IConfiguratorDb db, IItems items, ICurre
     }
 
     /// <summary>Inativa (CA 32): some das escolhas novas e continua legível; vale com ou sem revisão liberada.</summary>
-    public Task<Result<ConfiguratorDetail>> InactivateAsync(Guid id, CancellationToken cancellationToken = default) => SetActiveAsync(id, false, cancellationToken);
+    public Task<Result<ConfiguratorDetail>> InactivateAsync(Guid id, uint version, CancellationToken cancellationToken = default) => SetActiveAsync(id, false, version, cancellationToken);
 
-    public Task<Result<ConfiguratorDetail>> ActivateAsync(Guid id, CancellationToken cancellationToken = default) => SetActiveAsync(id, true, cancellationToken);
+    public Task<Result<ConfiguratorDetail>> ActivateAsync(Guid id, uint version, CancellationToken cancellationToken = default) => SetActiveAsync(id, true, version, cancellationToken);
 
     /// <summary>Exclusão lógica (CA 32): só sem nenhuma revisão liberada; com liberada, só inativar.</summary>
-    public async Task<Result> DeleteAsync(Guid id, CancellationToken cancellationToken = default)
+    public async Task<Result> DeleteAsync(Guid id, uint version, CancellationToken cancellationToken = default)
     {
         var configurator = await db.Configurators.FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
         if (configurator is null)
@@ -134,6 +136,7 @@ public sealed class ConfiguratorService(IConfiguratorDb db, IItems items, ICurre
             return Error.Conflict("configurator_released", "Este configurador já teve uma revisão liberada. Ele não é excluído; inative-o para sair das escolhas novas.");
         }
 
+        db.Entry(configurator).Property(c => c.Version).OriginalValue = version;
         db.Configurators.Remove(configurator);
         try
         {
@@ -150,9 +153,33 @@ public sealed class ConfiguratorService(IConfiguratorDb db, IItems items, ICurre
     /// <summary>Busca de item para a célula da tabela (CA 22): ativos, por código ou nome, até 20.</summary>
     public async Task<IReadOnlyList<ConfiguratorItemChoice>> ItemChoicesAsync(string? q, CancellationToken cancellationToken = default)
     {
-        var term = q is { Length: > 100 } ? q[..100] : q;
+        var term = q?.Trim();
+        if (term is null || term.Length < MinSearchLength)
+        {
+            return [];
+        }
+
+        term = term.Length > 100 ? term[..100] : term;
         var found = await items.SearchAsync(null, term, SearchLimit * 2, cancellationToken);
         return found.Where(i => i.IsActive && !i.IsDeleted).Take(SearchLimit).Select(i => new ConfiguratorItemChoice(i.Id, i.Code, i.Name, i.UnitCode)).ToList();
+    }
+
+    /// <summary>
+    /// Resolve códigos exatos em lote (colagem da planilha): até <see cref="ResolveLimit"/> códigos por chamada; devolve só os itens ativos que existem
+    /// (o código que não volta é "não encontrado"). O código é o exato do cadastro de itens.
+    /// </summary>
+    public async Task<Result<IReadOnlyList<ConfiguratorItemChoice>>> ResolveItemsAsync(ResolveItemsInput input, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        var codes = (input.Codes ?? []).Select(c => c?.Trim() ?? string.Empty).Where(c => c.Length > 0).Distinct(StringComparer.Ordinal).ToList();
+        if (codes.Count == 0 || codes.Count > ResolveLimit || codes.Any(c => c.Length > 100))
+        {
+            return ConfiguratorRules.Invalid("codes", $"Envie de 1 a {ResolveLimit} códigos de até 100 caracteres.");
+        }
+
+        var found = await items.FindByCodesAsync(codes, cancellationToken);
+        IReadOnlyList<ConfiguratorItemChoice> result = found.Where(i => i.IsActive && !i.IsDeleted).Select(i => new ConfiguratorItemChoice(i.Id, i.Code, i.Name, i.UnitCode)).ToList();
+        return Result<IReadOnlyList<ConfiguratorItemChoice>>.Success(result);
     }
 
     internal static string? Code(ValidationBag bag, string? raw)
@@ -169,7 +196,7 @@ public sealed class ConfiguratorService(IConfiguratorDb db, IItems items, ICurre
 
     private static string Escape(string value) => value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);
 
-    private async Task<Result<ConfiguratorDetail>> SetActiveAsync(Guid id, bool active, CancellationToken cancellationToken)
+    private async Task<Result<ConfiguratorDetail>> SetActiveAsync(Guid id, bool active, uint version, CancellationToken cancellationToken)
     {
         var configurator = await db.Configurators.FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
         if (configurator is null)
@@ -177,6 +204,7 @@ public sealed class ConfiguratorService(IConfiguratorDb db, IItems items, ICurre
             return ConfiguratorRules.NotFound();
         }
 
+        db.Entry(configurator).Property(c => c.Version).OriginalValue = version;
         configurator.IsActive = active;
         return await SaveAsync(configurator, cancellationToken);
     }

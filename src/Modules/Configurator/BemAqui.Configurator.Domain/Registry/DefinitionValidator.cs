@@ -138,6 +138,13 @@ public static partial class DefinitionValidator
                 bag.Add(path + ".answeredBy", "Escolha quem responde.");
             }
 
+            if (reference is not null && key is not null && (q.Id is not { } sentId || !reference.ContainsKey(sentId))
+                && context.Reference!.Questions.FirstOrDefault(r => string.Equals(r.Key, key, StringComparison.Ordinal)) is { } sameKey && sameKey.Kind != q.Kind)
+            {
+                // Pergunta nova que reaproveita a chave de uma já liberada com outro tipo (a chave liberada fica presa ao tipo).
+                bag.Add(path + ".kind", "Essa chave já foi liberada com outro tipo de pergunta. Use outra chave.", locked: true);
+            }
+
             if (q.Id is { } existing && reference is not null && reference.TryGetValue(existing, out var original))
             {
                 if (key is not null && !string.Equals(key, original.Key, StringComparison.Ordinal))
@@ -366,9 +373,10 @@ public static partial class DefinitionValidator
                 }
             }
 
-            // E-4: constante nova ou com o valor mudado volta a "A validar"; valor igual guarda a validação que já tinha.
+            // E-4: constante nova ou com valor, chave ou unidade mudados volta a "A validar"; só o conjunto igual guarda a validação que já tinha.
             var status = new ConstantDoc(id, key ?? c.Key ?? string.Empty, label ?? string.Empty, value, unit, notes);
-            if (c.Id is { } own && existing.TryGetValue(own, out var before) && before.Value == value && value is not null && before.ValidationStatus == ValidationStatus.Validated)
+            if (c.Id is { } own && existing.TryGetValue(own, out var before) && before.Value == value && value is not null && before.ValidationStatus == ValidationStatus.Validated
+                && string.Equals(before.Key, status.Key, StringComparison.Ordinal) && string.Equals(before.UnitLabel, unit, StringComparison.Ordinal))
             {
                 status = status with { ValidationStatus = ValidationStatus.Validated, ValidatedAt = before.ValidatedAt, ValidatedBy = before.ValidatedBy };
             }

@@ -69,6 +69,9 @@ public sealed class ConfiguratorRevision : Entity, IAuditable, IConcurrencyVersi
 
     public Guid? ReleasedBy { get; private set; }
 
+    /// <summary>Cópia do aviso de responsabilidade do configurador no momento da liberação; o memorial e o PDF usam esta cópia, não o texto atual do cabeçalho.</summary>
+    public string? ResponsibilityNoticeAccepted { get; private set; }
+
     /// <summary>A revisão de onde este rascunho partiu ("Revisar"); é a referência da chave travada.</summary>
     public Guid? CopiedFromRevisionId { get; init; }
 
@@ -114,7 +117,7 @@ public sealed class ConfiguratorRevision : Entity, IAuditable, IConcurrencyVersi
     }
 
     /// <summary>Marca o rascunho como liberado (a quem e quando); o hash e a versão do motor ficam fixos.</summary>
-    public void Release(string hash, int engineVersion, string? summary, DateTimeOffset at, Guid? by)
+    public void Release(string hash, int engineVersion, string? summary, string responsibilityNotice, DateTimeOffset at, Guid? by)
     {
         if (!IsDraft)
         {
@@ -124,6 +127,7 @@ public sealed class ConfiguratorRevision : Entity, IAuditable, IConcurrencyVersi
         Status = RevisionStatus.Released;
         DefinitionHash = hash;
         EngineVersion = engineVersion;
+        ResponsibilityNoticeAccepted = responsibilityNotice;
         ReleasedAt = at;
         ReleasedBy = by;
         LastChangeSummary = summary;

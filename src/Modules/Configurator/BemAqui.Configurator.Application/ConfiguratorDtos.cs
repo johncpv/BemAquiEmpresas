@@ -87,3 +87,6 @@ public sealed record ReleasePreview(
     string ResponsibilityNotice);
 
 public sealed record ConfiguratorItemChoice(Guid Id, string Code, string Name, string UnitCode);
+
+/// <summary>Códigos exatos para a colagem da planilha (até <see cref="ConfiguratorService.ResolveLimit"/> por chamada).</summary>
+public sealed record ResolveItemsInput(IReadOnlyList<string> Codes);

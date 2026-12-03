@@ -103,6 +103,11 @@ public static partial class DefinitionValidator
             {
                 bag.Add(columnPath + ".key", LockedKeyMessage, locked: true);
             }
+            else if ((column.Id is not { } sentNew || !referenceColumns.ContainsKey(sentNew))
+                && referenceColumns.Values.FirstOrDefault(r => string.Equals(r.Key, key, StringComparison.Ordinal)) is { } sameKey && sameKey.Kind != column.Kind)
+            {
+                bag.Add(columnPath + ".kind", "Essa chave de coluna já foi liberada com outro tipo. Use outra chave.", locked: true);
+            }
 
             var label = TextInput.Read(bag, columnPath + ".label", column.Label, RegistryLimits.LabelMax, true, "o rótulo da coluna");
             var unit = TextInput.Read(bag, columnPath + ".unitLabel", column.UnitLabel, RegistryLimits.UnitMax, false, "a unidade");

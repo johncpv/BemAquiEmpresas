@@ -51,6 +51,7 @@ namespace BemAqui.Host.Persistence.Migrations
                     engine_version = table.Column<int>(type: "integer", nullable: true),
                     released_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     released_by = table.Column<Guid>(type: "uuid", nullable: true),
+                    responsibility_notice_accepted = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: true),
                     copied_from_revision_id = table.Column<Guid>(type: "uuid", nullable: true),
                     created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     created_by = table.Column<Guid>(type: "uuid", nullable: true),

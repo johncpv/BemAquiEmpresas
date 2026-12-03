@@ -21,7 +21,11 @@ public sealed class ConfiguratorModule : IModule
     public void AddServices(IServiceCollection services, IConfiguration configuration)
     {
         services.AddConfiguratorInfrastructure(configuration);
-        services.Configure<RateLimiterOptions>(o => o.AddPolicy<string, ConfiguratorSavePolicy>(ConfiguratorSavePolicy.Name));
+        services.Configure<RateLimiterOptions>(o =>
+        {
+            o.AddPolicy<string, ConfiguratorSavePolicy>(ConfiguratorSavePolicy.Name);
+            o.AddPolicy<string, ConfiguratorLookupPolicy>(ConfiguratorLookupPolicy.Name);
+        });
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints) => endpoints.MapConfiguratorEndpoints();
