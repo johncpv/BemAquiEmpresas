@@ -7,7 +7,7 @@
 | Tamanho | M |
 | Status | Draft (aguarda a INT-06a e a revisão de UX) |
 | Requisitos | [ADR 0058](../adr/0058-api-de-integracao-financeira-para-aplicativos-parceiros.md) §3 a §6 · [ADR 0053](../adr/0053-aplicativos-conectados.md) §9 e §10 · [INT-01](INT-01-aplicativos-conectados.md) CA 20 · [INT-02](INT-02-webhooks-de-saida.md) · ADR 0044 (layout) · [plano](../integracoes/api-financeira/00-plano.md) §4.1 |
-| Dependências | INT-06a |
+| Dependências | INT-06a-2 |
 | Bloqueia | INT-13, INT-15 |
 | Repositórios | ERP |
 | Ordem | 2 (marco M1) |

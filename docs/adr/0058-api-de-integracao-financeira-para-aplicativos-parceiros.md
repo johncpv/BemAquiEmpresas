@@ -1,6 +1,6 @@
 # ADR 0058 — API de integração financeira para aplicativos parceiros
 
-- **Status:** Proposta (01/12/2026)
+- **Status:** Aceita (02/12/2026). Proposta em 01/12/2026; as quatro decisões (módulo `partner_apps`, `projects.register_external`, um caminho por efeito, aceite do fechamento por uma pessoa) confirmadas pelo PO em 02/12/2026; §22 acrescentado pela [revisão da INT-06a](../revisoes/2026-12-02-revisao-int-06a.md)
 - **Plano:** [docs/integracoes/api-financeira/00-plano.md](../integracoes/api-financeira/00-plano.md)
 - **Stories:** INT-06a a INT-17, INT-99, BNK-04, FIN-11, FIS-07, REC-01g, SQD-00a e SQD-00b ([backlog](../05-backlog.md#pós-go-live-api-de-integração-financeira-para-aplicativos-parceiros))
 - **Relaciona:** ADR 0052 (integrações e hub de soluções), 0053 (aplicativos conectados; adendos abaixo), 0056 (assinaturas; revisa o §2), 0032 (Banco Inter, **inalterada**), 0046 (perfis e exceção manual), 0003 (ações), 0007 (segredos), 0008 (delegação), 0009 (rotas anônimas), 0028 (painel e relatórios), 0031 (webhooks de entrada)
@@ -119,6 +119,14 @@ Requisito novo do PO (01/12/2026): do lado do ERP isso é **produto**. Outros in
     - a story fiscal (FIS-07) fica **bloqueada** até a resposta.
 
 21. **Primeiro integrador.** O Squad Services é o primeiro aplicativo parceiro. Mapeamento, configuração do tenant e roteiro de virada estão no plano, seção 13.
+
+22. **Contrato por rota** (revisão de 02/12/2026). Escopo sozinho não separa aplicativos: o Conecta e um parceiro podem ter o mesmo `parties.view`, mas não as mesmas rotas.
+    - Toda rota de aplicativo declara o **contrato** a que pertence (`integration-v1`, do Conecta; `partner-finance-v1`, dos parceiros). A definição do aplicativo lista os contratos dele, e a autorização recusa (403 `insufficient_scope`) a chamada fora deles.
+    - Rotas que só fazem sentido para a primeira parte (opt-out de WhatsApp, código de identidade, busca de cliente por documento ou telefone) exigem também **aplicativo primeira parte**.
+    - Escopos dos módulos `conecta`, `partner_apps`, `identity`, `settings`, `kiosk`, `shopfloor` e `pos` são **proibidos** a parceiro, além das ações nunca concedidas.
+    - A resolução do aplicativo dá prioridade ao Conecta: o `client_id` dele é reservado e vem da configuração, e o catálogo fora do ar não o afeta.
+    - Token de aplicativo suspenso ou não liberado responde 401 `invalid_token` na API (ADR 0053 §7), sem código novo no `integration-v1`.
+    - A implementação é dividida em INT-06a-1 (o Conecta passa a vir de uma definição, sem mudar comportamento) e INT-06a-2 (parceiros).
 
 ## Adendos a outras ADRs
 

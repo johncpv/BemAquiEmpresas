@@ -415,7 +415,7 @@ Cada marco pode ir para produção sozinho e já entrega valor.
 
 | Marco | Stories, em ordem | Entrega |
 |---|---|---|
-| **M1 — Base de parceiros** | INT-06a → INT-06b → INT-11 → INT-12 | Um segundo aplicativo conecta, com credencial de teste e sandbox. O parceiro já pode desenvolver |
+| **M1 — Base de parceiros** | INT-06a-1 → INT-06a-2 → INT-06b → INT-11 → INT-12 | Um segundo aplicativo conecta, com credencial de teste e sandbox. O parceiro já pode desenvolver |
 | **M2 — Cadastro e cobrança** | INT-13 → INT-07a → INT-07b → INT-08a → INT-10 → INT-08b | Cliente, contrato e título a receber pela API; boleto com Pix e régua pelo ERP; avisos de pago e vencido |
 | **M3 — Caixa** | BNK-04 → INT-14a → INT-14b | Lote diário conciliado com o extrato do banco e da conta de gateway |
 | **M4 — Competência** | INT-09a → INT-09b → REC-01g → FIN-11 | Fechamento mensal com trava, resultado por contrato, assinatura por quantidade, DRE por centro de custo |
