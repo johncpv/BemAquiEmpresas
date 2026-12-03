@@ -271,8 +271,9 @@ public class ConfiguratorExchangeTests(TenancyFixture tenancy) : IClassFixture<T
         var body = new { answers = new Dictionary<string, object> { ["largura_mm"] = 1500m } };
         var original = await JsonAsync(await owner.PostAsJsonAsync($"{b.RevisionUrl}/simulate", body));
         var copy = await JsonAsync(await owner.PostAsJsonAsync($"{RevisionUrl(newId, newRevision)}/simulate", body));
-        copy.GetProperty("resultHash").GetString().Should().Be(original.GetProperty("resultHash").GetString());
-        copy.GetProperty("lines").GetArrayLength().Should().Be(original.GetProperty("lines").GetArrayLength());
+        // Configurador novo: ids novos (o hash do motor inclui os ids das regras), então a prova é o mesmo cálculo; o hash idêntico é da reimportação no mesmo configurador.
+        string Shape(JsonElement e) => string.Join("|", e.GetProperty("lines").EnumerateArray().Select(l => l.GetProperty("item").GetProperty("code").GetString() + "=" + l.GetProperty("quantity").GetDecimal()));
+        Shape(copy).Should().Be(Shape(original)).And.NotBeEmpty();
 
         var used = await Import(owner, new { file, code, name = "Outra" });
         used.StatusCode.Should().Be(HttpStatusCode.Conflict, "o código já está em uso");
@@ -374,6 +375,12 @@ public class ConfiguratorExchangeTests(TenancyFixture tenancy) : IClassFixture<T
         first.StatusCode.Should().Be(HttpStatusCode.Created, await first.Content.ReadAsStringAsync());
         var draft = (await JsonAsync(first)).GetProperty("revisionId").GetGuid();
         draft.Should().NotBe(b.Draft);
+
+        // Mesmo configurador: os ids que casam são preservados, então o cálculo dá o mesmo result_hash do original liberado.
+        var body = new { answers = new Dictionary<string, object> { ["largura_mm"] = 1500m } };
+        var original = await JsonAsync(await owner.PostAsJsonAsync($"{b.RevisionUrl}/simulate", body));
+        var again = await JsonAsync(await owner.PostAsJsonAsync($"{RevisionUrl(b.Id, draft)}/simulate", body));
+        again.GetProperty("resultHash").GetString().Should().Be(original.GetProperty("resultHash").GetString());
 
         var second = await Import(owner, new { file }, b.Id);
         second.StatusCode.Should().Be(HttpStatusCode.Conflict);
