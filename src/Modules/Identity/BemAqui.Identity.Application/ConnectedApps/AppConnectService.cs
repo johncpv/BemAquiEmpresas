@@ -35,8 +35,8 @@ public sealed class AppConnectService(
         var list = new List<ConnectedAppListItem>();
         foreach (var definition in apps.All)
         {
-            var app = await authorize.EnsureAppAsync(definition, cancellationToken);
-            if (await LatestAsync(app, definition, cancellationToken) is { } latest)
+            // INT-06a-2 CA 8: a linha do parceiro não nasce numa listagem.
+            if (await authorize.FindAppAsync(definition, cancellationToken) is { } app && await LatestAsync(app, definition, cancellationToken) is { } latest)
             {
                 list.Add(new ConnectedAppListItem(app.ClientId, definition.Name, latest));
             }

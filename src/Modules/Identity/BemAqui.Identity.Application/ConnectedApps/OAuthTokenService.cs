@@ -36,7 +36,7 @@ public sealed class OAuthTokenService(
     IEventPublisher events,
     IAlertSink alerts,
     IMemoryCache memory,
-    ITenantContext tenant,
+    TenantContextHolder tenant,
     AuditOrigin origin,
     TimeProvider clock)
 {
@@ -47,17 +47,33 @@ public sealed class OAuthTokenService(
 
     private static readonly OAuthError InvalidClient = new(OAuthError.InvalidClient, "Autenticação do cliente recusada.");
 
-    /// <summary>Autentica o cliente pelo <c>Authorization: Basic</c>; 20 falhas em 5 min no tenant geram o alerta <c>integration_auth_failures</c> (CA 19).</summary>
+    /// <summary>
+    /// Hash falso para <c>client_id</c> desconhecido (INT-06a-2 CA 12): a comparação acontece do mesmo jeito, com o mesmo tempo e o mesmo corpo de um segredo
+    /// errado. É o SHA-256 de um valor aleatório gerado na subida; nunca confere.
+    /// </summary>
+    private static readonly AppSecretHash[] DecoyHashes =
+        [new(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32))))];
+
+    /// <summary>
+    /// Autentica o cliente pelo <c>Authorization: Basic</c>; 20 falhas em 5 min no tenant geram o alerta <c>integration_auth_failures</c> (CA 19). O segredo é
+    /// conferido em tempo constante só contra os hashes de produção ainda válidos do próprio aplicativo (INT-06a-2 CA 10 e 11). Parceiro fora de Homologado,
+    /// não liberado para o tenant ou sem linha (nunca conectado pela tela) responde <c>invalid_client</c>, sem criar a linha (CA 7, 8 e 13).
+    /// </summary>
     public async Task<ClientAuthentication?> AuthenticateClientAsync(string? authorization, string? formClientId, CancellationToken cancellationToken)
     {
         var basic = OAuthRules.ParseBasic(authorization);
-        if (basic is { } credentials
-            && apps.Find(credentials.ClientId) is { } definition
-            && (formClientId is null || string.Equals(formClientId, definition.ClientId, StringComparison.Ordinal))
-            && OAuthRules.SecretMatches(credentials.Secret, definition.SecretHashes, clock.GetUtcNow()))
+        if (basic is { } credentials)
         {
-            origin.Label = "Integração " + definition.Name;
-            return new ClientAuthentication(await authorize.EnsureAppAsync(definition, cancellationToken), definition);
+            var definition = apps.Find(credentials.ClientId);
+            var matches = OAuthRules.SecretMatches(credentials.Secret, definition is null ? DecoyHashes : PartnerAppRules.AcceptedSecrets(definition, clock.GetUtcNow()), clock.GetUtcNow());
+            if (definition is not null && matches
+                && (formClientId is null || string.Equals(formClientId, definition.ClientId, StringComparison.Ordinal))
+                && PartnerAppRules.IsAvailable(definition, tenant.Resolved)
+                && await authorize.FindAppAsync(definition, cancellationToken) is { } app)
+            {
+                origin.Label = "Integração " + definition.Name;
+                return new ClientAuthentication(app, definition);
+            }
         }
 
         await CountFailureAsync(cancellationToken);

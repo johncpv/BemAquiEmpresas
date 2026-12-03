@@ -63,6 +63,13 @@ internal static class ConnectedAppEndpointsMap
     private static IResult? AppModuleGate(HttpContext http, AppDefinition? app) =>
         app is not null && !ModuleEndpoints.IsReleased(http, app.RequiredModule) ? ModuleEndpoints.NotReleased(app.RequiredModule) : null;
 
+    /// <summary>
+    /// INT-06a-2 CA 28: tenant em que nenhum aplicativo definido tem o módulo liberado responde 403 <c>module_not_released</c> (módulo do Conecta) <b>antes</b>
+    /// de autenticar o cliente: não conta falha de autenticação nem cria linha, como antes da INT-06a-1.
+    /// </summary>
+    private static IResult? AnyAppModuleGate(HttpContext http, IAppDefinitions apps) =>
+        apps.All.Any(a => ModuleEndpoints.IsReleased(http, a.RequiredModule)) ? null : ModuleEndpoints.NotReleased(apps.Conecta.RequiredModule);
+
     private static string Host(HttpContext http) => http.Request.Host.Host.ToLowerInvariant();
 
     private static void NoStore(HttpContext http)
@@ -85,9 +92,14 @@ internal static class ConnectedAppEndpointsMap
     private static readonly OAuthError InvalidClient = new(OAuthError.InvalidClient, "Autenticação do cliente recusada.");
 
     /// <summary>RFC 6749 §4.1.3 e §6 (CA 11 e 13): corpo em formulário, resposta sem cache, erros com corpo uniforme.</summary>
-    private static async Task<IResult> TokenAsync(HttpContext http, OAuthTokenService service, CancellationToken ct)
+    private static async Task<IResult> TokenAsync(HttpContext http, OAuthTokenService service, IAppDefinitions apps, CancellationToken ct)
     {
         NoStore(http);
+        if (AnyAppModuleGate(http, apps) is { } closed)
+        {
+            return closed;
+        }
+
         if (!http.Request.HasFormContentType)
         {
             return OAuthFailure(http, new OAuthError(OAuthError.InvalidRequest, "Envie o pedido como application/x-www-form-urlencoded."));
@@ -115,9 +127,14 @@ internal static class ConnectedAppEndpointsMap
     }
 
     /// <summary>RFC 7009 (CA 22): token desconhecido também responde 200.</summary>
-    private static async Task<IResult> RevokeAsync(HttpContext http, OAuthTokenService service, CancellationToken ct)
+    private static async Task<IResult> RevokeAsync(HttpContext http, OAuthTokenService service, IAppDefinitions apps, CancellationToken ct)
     {
         NoStore(http);
+        if (AnyAppModuleGate(http, apps) is { } closed)
+        {
+            return closed;
+        }
+
         if (!http.Request.HasFormContentType)
         {
             return OAuthFailure(http, new OAuthError(OAuthError.InvalidRequest, "Envie o pedido como application/x-www-form-urlencoded."));

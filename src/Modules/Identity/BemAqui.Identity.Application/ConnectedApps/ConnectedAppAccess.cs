@@ -30,6 +30,9 @@ public sealed class ConnectedAppAccess(IIdentityDb db, IPermissionService permis
             .Where(a => db.AppConnections.Any(c => c.AppId == a.Id && c.Status != AppConnectionStatus.Revoked))
             .OrderBy(a => a.Name).Select(a => new ConnectedAppInfo(a.Id, a.Name)).ToListAsync(cancellationToken);
 
+    public async Task<string?> ClientIdOfAsync(Guid appId, CancellationToken cancellationToken = default) =>
+        await db.ConnectedApps.AsNoTracking().Where(a => a.Id == appId).Select(a => a.ClientId).FirstOrDefaultAsync(cancellationToken);
+
     public const string InactiveReason = "Conexão não está ativa";
     public const string GrantorReason = "Quem autorizou não tem mais acesso";
 

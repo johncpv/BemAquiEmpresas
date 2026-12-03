@@ -22,8 +22,12 @@ public sealed class OAuthAuthorizeService(
     IStepUpTwoFactor stepUp,
     ITenantBranding branding,
     AppConnectionLifecycle lifecycle,
+    TenantContextHolder tenant,
     TimeProvider clock)
 {
+    public const string AppNotReleasedCode = "app_not_released";
+    public const string AppNotReleasedMessage = "Este aplicativo não está liberado para a sua empresa. Fale com o suporte do BemAqui.";
+
     public const string IntentInvalidCode = "connect_intent_invalid";
     public const string IntentInvalidMessage = "Este pedido de conexão não foi iniciado por você neste ERP.";
     public const string IntentUsedCode = "connect_intent_used";
@@ -50,11 +54,18 @@ public sealed class OAuthAuthorizeService(
             return Error.Validation("invalid_client", UnknownAppMessage, new Dictionary<string, string[]> { ["clientId"] = [UnknownAppMessage] });
         }
 
+        // INT-06a-2 CA 7 e 13: parceiro não liberado para o tenant (ou fora de Homologado) não começa conexão, e a linha do aplicativo não nasce.
+        if (!PartnerAppRules.IsAvailable(definition, tenant.Resolved))
+        {
+            return Error.Forbidden(AppNotReleasedCode, AppNotReleasedMessage);
+        }
+
         if (string.IsNullOrWhiteSpace(definition.StartUrl) || !Uri.TryCreate(definition.StartUrl, UriKind.Absolute, out _))
         {
             return Error.Unavailable("conecta_not_configured", NotConfiguredMessage(definition.Name));
         }
 
+        // CA 8: a linha do parceiro nasce aqui, só no "Conectar".
         var app = await EnsureAppAsync(definition, cancellationToken);
         string? pairing = null;
         if (!string.IsNullOrWhiteSpace(pairingCode))
@@ -178,6 +189,11 @@ public sealed class OAuthAuthorizeService(
             return Local("invalid_client", UnknownAppMessage);
         }
 
+        if (!PartnerAppRules.IsAvailable(definition, tenant.Resolved))
+        {
+            return Local(AppNotReleasedCode, AppNotReleasedMessage);
+        }
+
         if (!OAuthRules.RedirectMatches(request.RedirectUri, definition.RedirectUris.Where(u => u.StartsWith("https://", StringComparison.Ordinal))))
         {
             return Local("invalid_redirect_uri", "O endereço de retorno do aplicativo não confere com o cadastrado. Nada foi enviado ao aplicativo.");
@@ -188,8 +204,14 @@ public sealed class OAuthAuthorizeService(
             return Local("invalid_request", "O pedido do aplicativo veio incompleto ou fora do padrão de segurança. Comece de novo pelo ERP.");
         }
 
-        // CA 4 e 5: a intenção é desta pessoa, deste aplicativo, válida, não usada e amarrada ao mesmo pedido.
-        var app = await EnsureAppAsync(definition, cancellationToken);
+        // CA 4 e 5: a intenção é desta pessoa, deste aplicativo, válida, não usada e amarrada ao mesmo pedido. A linha do parceiro só existe depois do
+        // "Conectar" (INT-06a-2 CA 8): sem ela, não há intenção.
+        var app = await FindAppAsync(definition, cancellationToken);
+        if (app is null)
+        {
+            return Local(IntentInvalidCode, IntentInvalidMessage);
+        }
+
         var now = clock.GetUtcNow();
         var intentHash = string.IsNullOrEmpty(request.Intent) ? null : OpaqueToken.Hash(request.Intent);
         var intent = intentHash is null
@@ -253,6 +275,18 @@ public sealed class OAuthAuthorizeService(
 
     /// <summary>A linha do aplicativo nasce pelo seeder; se faltar (tenant antigo antes do deploy), nasce aqui.</summary>
     public Task<ConnectedApp> EnsureAppAsync(CancellationToken cancellationToken) => EnsureAppAsync(apps.Conecta, cancellationToken);
+
+    /// <summary>
+    /// Linha do aplicativo sem criar a do parceiro (INT-06a-2 CA 7 e 8): o Conecta continua nascendo sob demanda como hoje; o parceiro só tem linha depois
+    /// do "Conectar".
+    /// </summary>
+    public async Task<ConnectedApp?> FindAppAsync(AppDefinition definition, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        return string.Equals(definition.ClientId, apps.Conecta.ClientId, StringComparison.Ordinal)
+            ? await EnsureAppAsync(definition, cancellationToken)
+            : await db.ConnectedApps.FirstOrDefaultAsync(a => a.ClientId == definition.ClientId, cancellationToken);
+    }
 
     public async Task<ConnectedApp> EnsureAppAsync(AppDefinition definition, CancellationToken cancellationToken)
     {
