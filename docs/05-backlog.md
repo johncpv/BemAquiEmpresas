@@ -730,6 +730,13 @@ Decisão do PO de 25/11/2026 ([ADR 0051](adr/0051-ambiente-saas-multitenant.md))
   - O campo "Endereço" do diálogo de provisionar (e as colunas "Endereço"/"Endereços" da lista e do detalhe do tenant) confunde com endereço físico. O que se espera é o domínio, sem `https://` (ex.: `erp.bemaquiapp.com.br`): trocar o rótulo para "Domínio de acesso" e a dica para dizer isso.
   - No detalhe do tenant, a "Versão do banco" mostra o nome inteiro da migration e invade a coluna "Criado em": encurtar (como na lista) ou quebrar a linha.
 
+**FND-17 [ ] Role de provisionamento restrito: o `bemaqui_provisioner` deixa de alcançar os bancos das empresas (M)** — Pós-go-live, ordem 2 — sem dependência de código — `Rascunho (aguardando revisão)`; **exige adendo de ADR, revisão de segurança própria e o ensaio O1 (PostgreSQL 17) antes de codar** — [story](stories/FND-17-role-de-provisionamento-restrito.md)
+- Origem: achado O9 da [INT-12c](stories/INT-12c-sandbox-zerar-cota-fila.md) (revisão adversarial de 03/12/2026); o PO aprovou pôr na fila em 03/12/2026. Vale para o SaaS e para a Konebras.
+- Requisitos: FND-03a CA 7, ADR 0006, ADR 0007, ADR 0015, ADR 0051, R-SEC-5.
+- **CA (resumo):** o provisionamento concede ao `provisioner` só o `SET` necessário para o `CREATE DATABASE … OWNER`, desfaz na mesma etapa e **sela** o role da empresa real (retira também o `ADMIN OPTION` automático, por função `SECURITY DEFINER` que só revoga); com a credencial do `provisioner`, apagar, conectar, renomear, copiar por `TEMPLATE`, `SET ROLE`, reconceder e trocar a senha de empresa real são recusados pelo PostgreSQL; migração, seeds e `pg_trgm` seguem pelo role do tenant; retomada idempotente; sem a função, falha fechada; conferência no deploy (aborta antes de migrar), na subida da API (alerta e recusa de novo provisionamento) e em teste com Testcontainers; inventário só de leitura e correção única das empresas existentes com `globals`, `--dry-run` e arquivo de desfazer.
+- **Não faz:** role de execução da API separado do dono do banco; tirar a credencial do `provisioner` da API; `bemaqui_sandbox_reaper` e `DROP DATABASE` (INT-12c). Empresas de teste ficam sem o selo, só com `ADMIN OPTION`.
+- **Decisões do PO em aberto:** P1 a P7 (momento, troca da senha do `provisioner`, empresa de ensaio na fumaça, credencial na API, janela, deploy aborta, role de execução).
+
 ---
 
 ## Pós-go-live: execução depois do contrato (antes da F2 do Conecta)

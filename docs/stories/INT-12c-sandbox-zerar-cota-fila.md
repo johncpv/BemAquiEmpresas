@@ -140,7 +140,7 @@ Atualizar `Ajuda/plataforma-empresa-de-teste.md` (zerar: o que apaga e o que fic
 - **O5 — evidência da homologação:** o checklist da INT-17 lê os registros do sandbox, e zerar apaga esses registros e a auditoria do tenant. A INT-17 guarda a evidência no catálogo, ou o zerar é recusado enquanto o aplicativo da empresa está "Em homologação".
 - **O7 — vários processos:** coberto pelo 503 de `Provisioning` (CA 8).
 - **O8 — jobs recorrentes** rodam nas empresas de teste; com o servidor dedicado deixam de disputar *worker*.
-- **O9 — `provisioner` membro de todo role de tenant:** risco atual das empresas reais. Proposta: story própria para revogar a associação depois de criar o banco.
+- **O9 — `provisioner` membro de todo role de tenant:** risco atual das empresas reais. Proposta: story própria para revogar a associação depois de criar o banco. **Story criada: [FND-17](FND-17-role-de-provisionamento-restrito.md)** (Rascunho; prevê que as empresas de teste mantêm só o `ADMIN OPTION`, que o CA 2 daqui usa).
 
 ## Fora do escopo
 Limpeza seletiva; excluir a empresa de teste do catálogo; suspensão automática por inatividade (INT-15); correção do O9 para as empresas reais.
