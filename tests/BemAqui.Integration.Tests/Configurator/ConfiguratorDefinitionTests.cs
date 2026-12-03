@@ -422,6 +422,28 @@ public class ConfiguratorDefinitionTests(TenancyFixture tenancy) : IClassFixture
     }
 
     [Fact]
+    public async Task Excluir_calculo_tem_teto_de_corpo_de_4KB_e_divide_a_cota_de_taxa_com_o_salvar()
+    {
+        var (main, _) = await TenantsAsync();
+        await using var limited = tenancy.Factory.WithWebHostBuilder(b => b.UseSetting("Configurator:Save:PermitPerMinute", "3"));
+        var owner = await ActorAsync(main, Host, factory: limited);
+        var (id, rev) = await CreateAsync(owner);
+        var view = await JsonAsync(await owner.GetAsync(RevisionUrl(id, rev)));
+        var url = $"{RevisionUrl(id, rev)}/variables/{Guid.NewGuid()}/delete";
+
+        var big = await owner.PostAsJsonAsync(url, new { version = Version(view), confirmUse = true, lixo = new string('a', 5 * 1024) });
+        big.StatusCode.Should().Be(HttpStatusCode.RequestEntityTooLarge, "corpo acima de 4 KB");
+
+        // A cota é uma só para salvar e excluir (3 por minuto aqui): o 413, o salvar e a primeira exclusão a gastam; a segunda exclusão já vem como 429.
+        var saved = await owner.PutAsJsonAsync(RevisionUrl(id, rev), Save(Version(view), [Question()]));
+        saved.StatusCode.Should().Be(HttpStatusCode.OK);
+        var first = await owner.PostAsJsonAsync(url, new { version = Version(await JsonAsync(saved)), confirmUse = true });
+        first.StatusCode.Should().NotBe(HttpStatusCode.TooManyRequests);
+        var second = await owner.PostAsJsonAsync(url, new { version = Version(view), confirmUse = true });
+        second.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+    }
+
+    [Fact]
     public async Task Grupo_so_com_configure_nao_acessa_as_rotas_do_cadastro()
     {
         var (main, _) = await TenantsAsync();
