@@ -43,7 +43,7 @@ internal static partial class CommercialEndpoints
             .RequirePermission("quotes.edit").RequireIdempotencyKey().WithName("UpdateQuoteConfiguredItem").Produces<QuoteDetail>();
         quotes.MapPost("/{id:guid}/items/{itemId:guid}/configuration/unlink", async (Guid id, Guid itemId, VersionInput input, QuoteService service, CancellationToken ct) =>
                 (await service.UnlinkConfigurationAsync(id, itemId, input, ct)).ToHttpResult())
-            .RequirePermission("quotes.edit").WithName("UnlinkQuoteConfiguration").Produces<QuoteDetail>();
+            .RequirePermission("quotes.edit").RequireIdempotencyKey().WithName("UnlinkQuoteConfiguration").Produces<QuoteDetail>();
         quotes.MapPost("/{id:guid}/items/{itemId:guid}/configuration/request-validation", async (Guid id, Guid itemId, QuoteService service, CancellationToken ct) =>
                 (await service.RequestConfigurationValidationAsync(id, itemId, ct)).ToHttpResult())
             .RequirePermission("quotes.edit").WithName("RequestQuoteConfigurationValidation").Produces<QuoteDetail>();

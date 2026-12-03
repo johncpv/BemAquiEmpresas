@@ -53,7 +53,7 @@ public sealed record QuoteConfigResult(
     string Description,
     decimal? SuggestedUnitPrice,
     string? PriceMessage,
-    int MaterialCount,
+    int? MaterialCount,
     IReadOnlyList<QuoteConfigMaterial>? Materials,
     decimal? UnitCost,
     decimal? MarginPct,
@@ -95,6 +95,14 @@ public static class QuoteConfigurationGateModes
 
     /// <summary>O texto da opção gravada; sem valor, o padrão "Antes de enviar o orçamento".</summary>
     public static string ModeText(string? stored) => All.Contains(stored ?? string.Empty) ? stored! : BeforeSend;
+
+    /// <summary>O texto da opção como a tela de Parâmetros mostra.</summary>
+    public static string Label(ConfigurationGateMode mode) => mode switch
+    {
+        ConfigurationGateMode.BeforeApprove => "Antes de aprovar o orçamento",
+        ConfigurationGateMode.BeforeBom => "Só antes da lista de materiais",
+        _ => "Antes de enviar o orçamento",
+    };
 
     public static ConfigurationGateMode Parse(string? text) => text switch
     {

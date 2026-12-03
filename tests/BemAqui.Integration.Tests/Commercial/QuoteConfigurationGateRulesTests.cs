@@ -58,4 +58,21 @@ public class QuoteConfigurationGateRulesTests
         QuoteConfigurationGateModes.ModeText(stored).Should().Be(expected);
         QuoteConfigurationGateModes.Parse(stored).ToString().Should().Be(expected);
     }
+
+    private static ConfigurationSummary Applied(Guid? product) =>
+        new(Guid.NewGuid(), Root, "CFG-2026-0001", 1, "Suggested", Guid.NewGuid(), 1, product, null, false, false, [], [], [], "r1", null);
+
+    [Fact]
+    public void Depende_da_engenharia_vem_da_fonte_e_nao_do_produto_gravado_no_item()
+    {
+        var item = Item();
+        item.ItemId = Guid.NewGuid();
+        // B-1: o item tem produto (gravado à mão), mas o memorial aplicado não: continua dependendo da Engenharia.
+        QuoteConfigurationGate.NeedsEngineering(item, Gate(false, latestStatus: "Suggested"), Applied(null)).Should().BeTrue();
+        // O aplicado é o mais novo e ele ainda tem o produto pendente.
+        QuoteConfigurationGate.NeedsEngineering(item, Gate(false, latestStatus: "Suggested") with { LatestProductPending = true }, null).Should().BeTrue();
+        // Sem produto no item também depende (lado seguro); com produto na fonte e no item, não.
+        QuoteConfigurationGate.NeedsEngineering(Item(), Gate(true), Applied(Guid.NewGuid())).Should().BeTrue();
+        QuoteConfigurationGate.NeedsEngineering(item, Gate(true), Applied(Guid.NewGuid())).Should().BeFalse();
+    }
 }

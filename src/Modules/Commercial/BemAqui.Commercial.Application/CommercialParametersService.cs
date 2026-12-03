@@ -176,6 +176,7 @@ public sealed class CommercialParametersService(
         if (input.ConfigurationGate is { } chosenGate)
         {
             var parameter = await db.CommercialParameters.FirstOrDefaultAsync(p => p.Key == QuoteConfigurationGateModes.Key, cancellationToken);
+            var previousGate = QuoteConfigurationGateModes.Parse(parameter?.TextValue);
             if (parameter is null)
             {
                 db.CommercialParameters.Add(new CommercialParameter { Key = QuoteConfigurationGateModes.Key, TextValue = chosenGate, UpdatedAt = clock.GetUtcNow() });
@@ -184,6 +185,19 @@ public sealed class CommercialParametersService(
             {
                 parameter.TextValue = chosenGate;
                 parameter.UpdatedAt = clock.GetUtcNow();
+            }
+
+            // CFG-03b M-6: afrouxar a trava (o memorial deixa de ser exigido antes do envio ou da aprovação) avisa os Proprietários; a troca fica na auditoria.
+            var after = QuoteConfigurationGateModes.Parse(chosenGate);
+            if (after > previousGate)
+            {
+                var me = currentUser.UserId;
+                var who = me is { } id ? await users.DisplayNameAsync(id, cancellationToken) ?? "Um usuário" : "O sistema";
+                var title = $"{who} afrouxou a trava do memorial de cálculo: de \"{QuoteConfigurationGateModes.Label(previousGate)}\" para \"{QuoteConfigurationGateModes.Label(after)}\".";
+                foreach (var owner in (await users.OwnerIdsAsync(cancellationToken)).Where(o => o != me))
+                {
+                    notifications.Notify(owner, "commercial.parameters", title, "/app/configuracoes/parametros");
+                }
             }
         }
 

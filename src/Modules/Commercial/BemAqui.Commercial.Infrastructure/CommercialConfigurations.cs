@@ -88,6 +88,7 @@ internal sealed class QuoteItemCostConfiguration : IEntityTypeConfiguration<Quot
         b.Property(e => e.UnitCost).HasPrecision(18, 6);
         b.Property(e => e.Total).HasPrecision(18, 2);
         b.Property(e => e.CostSource).HasMaxLength(16);
+        b.Property(e => e.Origin).HasMaxLength(20);
         b.HasOne<QuoteItem>().WithMany().HasForeignKey(e => e.QuoteItemId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => e.QuoteItemId);
         b.HasIndex(e => e.ItemId);

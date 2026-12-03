@@ -65,6 +65,14 @@ namespace BemAqui.Host.Persistence.Migrations
                 defaultValue: false);
 
             migrationBuilder.AddColumn<string>(
+                name: "origin",
+                schema: "commercial",
+                table: "quote_item_costs",
+                type: "character varying(20)",
+                maxLength: 20,
+                nullable: true);
+
+            migrationBuilder.AddColumn<string>(
                 name: "text_value",
                 schema: "commercial",
                 table: "parameters",
@@ -122,6 +130,11 @@ namespace BemAqui.Host.Persistence.Migrations
                 name: "configured_product_overridden",
                 schema: "commercial",
                 table: "quote_items");
+
+            migrationBuilder.DropColumn(
+                name: "origin",
+                schema: "commercial",
+                table: "quote_item_costs");
 
             migrationBuilder.DropColumn(
                 name: "text_value",

@@ -61,6 +61,18 @@ public sealed class QuoteConfigurationGate(ICommercialDb db, IProductConfigurati
     }
 
     /// <summary>
+    /// "Depende da Engenharia" pela fonte (B-1): o memorial aplicado sem produto, ou o aplicado é o mais novo e ele ainda tem o produto pendente. O produto
+    /// gravado no item só conta para o lado mais seguro (sem produto também depende); o item configurado não troca produto fora do "Configurar".
+    /// </summary>
+    public static bool NeedsEngineering(QuoteItem item, ConfigurationGate? gate, ConfigurationSummary? applied)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        return item.ItemId is null
+            || (applied is not null && applied.ProductItemId is null)
+            || (gate is not null && gate.RootId == item.ConfigurationRootId && item.AppliedConfigurationRevision == gate.LatestRevision && gate.LatestProductPending);
+    }
+
+    /// <summary>
     /// 422 <c>item_needs_engineering</c> (qualquer opção da trava) e, conforme a opção, 409 <c>configuration_not_validated</c> ou
     /// <c>configuration_not_applied</c> com os itens. Sem item configurado, nada muda.
     /// </summary>
@@ -72,7 +84,22 @@ public sealed class QuoteConfigurationGate(ICommercialDb db, IProductConfigurati
             return null;
         }
 
-        var needs = items.Where(i => i.ItemId is null).ToList();
+        // B-3: item copiado sem o memorial clonado não segue em nenhuma opção até reconfigurar ou desvincular.
+        var orphan = items.Where(i => i.AppliedConfigurationRevision is null).ToList();
+        if (orphan.Count > 0)
+        {
+            return Error.Validation("item_needs_reconfigure", string.Join(" ", orphan.Select(i => $"O item {i.Sequence} veio de uma cópia sem o memorial: use Reconfigurar ou Desvincular.")))
+                with
+                {
+                    Data = new Dictionary<string, object?> { ["items"] = orphan.Select(i => new { sequence = i.Sequence, itemId = i.Id }).ToList() },
+                };
+        }
+
+        var gates = ModuleReleased ? await configurations.ForQuoteItemsAsync(items.Select(i => i.Id).ToList(), cancellationToken) : new Dictionary<Guid, ConfigurationGate>();
+        var applied = ModuleReleased
+            ? await configurations.AppliedForQuoteItemsAsync(items.Select(i => new QuoteItemMemorial(i.Id, i.ConfigurationRootId!.Value, i.AppliedConfigurationRevision ?? 0)).ToList(), cancellationToken)
+            : new Dictionary<Guid, ConfigurationSummary>();
+        var needs = items.Where(i => NeedsEngineering(i, gates.GetValueOrDefault(i.Id), applied.GetValueOrDefault(i.Id))).ToList();
         if (needs.Count > 0)
         {
             var message = string.Join(" ", needs.Select(i => $"O item {i.Sequence} depende da Engenharia: peça a definição do produto e atualize o item."));
@@ -96,7 +123,6 @@ public sealed class QuoteConfigurationGate(ICommercialDb db, IProductConfigurati
             };
         }
 
-        var gates = await configurations.ForQuoteItemsAsync(items.Select(i => i.Id).ToList(), cancellationToken);
         var failing = items.Select(i => (Item: i, Verdict: Evaluate(i, gates.GetValueOrDefault(i.Id)))).Where(x => x.Verdict != ConfigurationVerdict.Ok).ToList();
         if (failing.Count == 0)
         {

@@ -51,7 +51,7 @@ public sealed partial class QuoteService
             return new QuoteItemCostView(i.Id, i.UnitCost, i.Pct, shown, effective is { } p ? QuotePricing.SuggestedPrice(i.UnitCost, quote.PricingMode, p, variable, rounding) : null,
                 lines.Where(l => l.QuoteItemId == i.Id).Select(l => new QuoteCostLineView(
                     l.Id, l.CostType, l.Description, l.ItemId, l.ItemId is { } s && stock.TryGetValue(s, out var si) ? si.Name : null, l.ItemId is { } u && stock.TryGetValue(u, out var ui) ? ui.UnitCode : null,
-                    l.WorkCenterId, l.PositionId, l.PositionId is { } r ? roles.GetValueOrDefault(r) : null, l.PartyId, l.Quantity, l.UnitCost, l.Total, l.CostSource)).ToList(),
+                    l.WorkCenterId, l.PositionId, l.PositionId is { } r ? roles.GetValueOrDefault(r) : null, l.PartyId, l.Quantity, l.UnitCost, l.Total, l.CostSource, l.Origin)).ToList(),
                 i.TaxPct, i.CommissionPct, i.ExpensesPct, i.PriceSource, i.CostOrigin, i.CostSheetRevision, rounding);
         }).ToList(), stale, ExpensesOf(quoteItems));
     }

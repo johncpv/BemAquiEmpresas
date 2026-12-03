@@ -29,7 +29,7 @@ public sealed record QuoteCostSummary(Guid Id, decimal TotalCost, decimal? Margi
 
 public sealed record QuoteCostLineView(
     Guid Id, CostType CostType, string? Description, Guid? ItemId, string? ItemName, string? UnitCode, Guid? WorkCenterId, Guid? PositionId, string? PositionName, Guid? PartyId,
-    decimal Quantity, decimal UnitCost, decimal Total, string? CostSource = null);
+    decimal Quantity, decimal UnitCost, decimal Total, string? CostSource = null, string? Origin = null);
 
 /// <summary>
 /// Custo do item (com <c>quotes.view_cost</c>). PRC-03: despesas % (nulas = nenhuma), origem do preço e da composição (com a versão da ficha) e o

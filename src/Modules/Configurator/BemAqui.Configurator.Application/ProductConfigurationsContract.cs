@@ -31,9 +31,15 @@ public sealed class ProductConfigurationsContract(
             return NotReleased();
         }
 
-        // S-1: outro módulo nunca recebe a explicação, nem quando o usuário dele tem configurator.view.
-        var view = await service.CalculateAsync(new CalculateConfigurationInput(configuratorId, answers), canSee: false, cancellationToken);
-        return view.IsFailure ? view.Error! : Summary(view.Value);
+        // B-2: as linhas saem do resultado bruto do motor (com a perda), como no aplicar; nunca da tela mascarada (S-1 da CFG-03a).
+        var calculated = await service.CalculateTransientAsync(configuratorId, answers, cancellationToken);
+        if (calculated.IsFailure)
+        {
+            return calculated.Error!;
+        }
+
+        var (transient, lines, checks) = calculated.Value;
+        return await SummaryOfAsync(transient, lines, checks, saved: false, cancellationToken);
     }
 
     public async Task<Result<ConfigurationSummary>> SaveAsync(
@@ -44,7 +50,7 @@ public sealed class ProductConfigurationsContract(
             return NotReleased();
         }
 
-        // M5: a origem projeto só chega com o id do projeto (CFG-03d); até lá é recusada, para nenhum memorial nascer sem origem que o ache de volta.
+        // M5 (CFG-03a): a origem projeto só chega com o id do projeto (CFG-03d); até lá é recusada, para nenhum memorial nascer sem origem que o ache de volta.
         if (source != ConfigurationSource.Quote)
         {
             return ConfigurationRules.Invalid("source", "Memorial pelo projeto ainda não é aceito: grave pelo item do orçamento.");
@@ -55,7 +61,7 @@ public sealed class ProductConfigurationsContract(
             return ConfigurationRules.Invalid("quoteItemId", "Informe o item do orçamento.");
         }
 
-        var created = await service.CreateAsync(configuratorId, answers, ConfigurationOrigin.Quote, item, cancellationToken);
+        var created = await service.UpsertForQuoteItemAsync(configuratorId, answers, item, null, false, cancellationToken);
         return created.IsFailure ? created.Error! : await SummaryAsync(created.Value, cancellationToken);
     }
 
@@ -126,6 +132,27 @@ public sealed class ProductConfigurationsContract(
         return await SummaryAsync(configuration, cancellationToken);
     }
 
+    public async Task<IReadOnlyDictionary<Guid, ConfigurationSummary>> AppliedForQuoteItemsAsync(IReadOnlyCollection<QuoteItemMemorial> wanted, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(wanted);
+        if (wanted.Count == 0 || !Released)
+        {
+            return new Dictionary<Guid, ConfigurationSummary>();
+        }
+
+        var roots = wanted.Select(w => w.RootId).Distinct().ToList();
+        var rows = await db.Configurations.AsNoTracking().Where(c => roots.Contains(c.RootId)).ToListAsync(cancellationToken);
+        var picks = wanted
+            .Select(w => (w.QuoteItemId, Config: rows.FirstOrDefault(c => c.RootId == w.RootId && c.Revision == w.Revision && c.QuoteItemId == w.QuoteItemId)))
+            .Where(x => x.Config is not null).ToList();
+        var configIds = picks.Select(p => p.Config!.Id).Distinct().ToList();
+        var lines = (await db.ConfigurationLines.AsNoTracking().Where(l => configIds.Contains(l.ConfigurationId)).ToListAsync(cancellationToken)).ToLookup(l => l.ConfigurationId);
+        var checks = (await db.ConfigurationChecks.AsNoTracking().Where(k => configIds.Contains(k.ConfigurationId)).ToListAsync(cancellationToken)).ToLookup(k => k.ConfigurationId);
+        var found = await FoundAsync(picks.SelectMany(p => lines[p.Config!.Id].Where(l => !l.IsRemoved && l.ItemId is not null).Select(l => l.ItemId!.Value)
+            .Concat(p.Config!.ProductItemId is { } prod ? [prod] : [])), cancellationToken);
+        return picks.ToDictionary(p => p.QuoteItemId, p => SummaryOf(p.Config!, lines[p.Config!.Id].OrderBy(l => l.Sequence).ToList(), checks[p.Config!.Id].ToList(), saved: true, found));
+    }
+
     public async Task<IReadOnlyDictionary<Guid, ConfigurationGate>> ForQuoteItemsAsync(IReadOnlyCollection<Guid> quoteItemIds, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(quoteItemIds);
@@ -151,11 +178,8 @@ public sealed class ProductConfigurationsContract(
         });
         var wanted = picks.Values.SelectMany(p => new[] { p.Current.Id, p.Latest.Id }).Distinct().ToList();
         var lines = (await db.ConfigurationLines.AsNoTracking().Where(l => wanted.Contains(l.ConfigurationId)).ToListAsync(cancellationToken)).ToLookup(l => l.ConfigurationId);
-        var people = new Dictionary<Guid, string?>();
-        foreach (var id in picks.Values.SelectMany(p => new[] { p.Current.ValidatedBy, p.Latest.ValidatedBy }).Where(i => i is not null).Select(i => i!.Value).Distinct())
-        {
-            people[id] = await users.DisplayNameAsync(id, cancellationToken);
-        }
+        var people = await users.DisplayNamesAsync(
+            picks.Values.SelectMany(p => new[] { p.Current.ValidatedBy, p.Latest.ValidatedBy }).Where(i => i is not null).Select(i => i!.Value).Distinct().ToList(), cancellationToken);
 
         string? Who(Configuration c) => c.ValidatedBy is { } id ? people.GetValueOrDefault(id) : null;
         var result = new Dictionary<Guid, ConfigurationGate>();
@@ -213,31 +237,50 @@ public sealed class ProductConfigurationsContract(
     private async Task<ConfigurationSummary> SummaryAsync(Configuration c, CancellationToken cancellationToken)
     {
         var all = await db.ConfigurationLines.AsNoTracking().Where(l => l.ConfigurationId == c.Id).OrderBy(l => l.Sequence).ToListAsync(cancellationToken);
-        var lines = all.Where(l => !l.IsRemoved).ToList();
         var checks = await db.ConfigurationChecks.AsNoTracking().Where(k => k.ConfigurationId == c.Id).ToListAsync(cancellationToken);
-        var ids = lines.Where(l => l.ItemId is not null).Select(l => l.ItemId!.Value).Concat(c.ProductItemId is { } p ? [p] : []).Distinct().ToList();
-        var found = ids.Count == 0 ? [] : (await items.FindAsync(ids, cancellationToken)).GroupBy(i => i.Id).ToDictionary(g => g.Key, g => g.First());
-        // S-1 e M1: o contrato mostra o que vê quem só tem configurator.configure (mensagem do autor, motivos genéricos, sem frase de regra nem chave).
+        return await SummaryOfAsync(c, all, checks, saved: true, cancellationToken);
+    }
+
+    /// <summary>
+    /// O resumo para outro módulo, gravado ou transitório, sempre pelas linhas brutas (quantidade e perda). Motivos de pendência saem em texto fixo por tipo
+    /// (I-1): nunca o motivo do motor (nome de tabela, faixa, erro de fórmula) nem rótulo de verificação.
+    /// </summary>
+    private async Task<ConfigurationSummary> SummaryOfAsync(Configuration c, IReadOnlyList<ConfigurationLine> all, IReadOnlyList<ConfigurationCheck> checks, bool saved,
+        CancellationToken cancellationToken)
+    {
+        var ids = all.Where(l => !l.IsRemoved && l.ItemId is not null).Select(l => l.ItemId!.Value).Concat(c.ProductItemId is { } p ? [p] : []).ToList();
+        return SummaryOf(c, all, checks, saved, await FoundAsync(ids, cancellationToken));
+    }
+
+    private async Task<Dictionary<Guid, ItemSummary>> FoundAsync(IEnumerable<Guid> ids, CancellationToken cancellationToken)
+    {
+        var list = ids.Distinct().ToList();
+        return list.Count == 0 ? [] : (await items.FindAsync(list, cancellationToken)).GroupBy(i => i.Id).ToDictionary(g => g.Key, g => g.First());
+    }
+
+    private static ConfigurationSummary SummaryOf(
+        Configuration c, IReadOnlyList<ConfigurationLine> all, IReadOnlyList<ConfigurationCheck> checks, bool saved, IReadOnlyDictionary<Guid, ItemSummary> found)
+    {
+        var lines = all.Where(l => !l.IsRemoved).OrderBy(l => l.Sequence).ToList();
         var spec = (JsonSerializer.Deserialize<List<ConfigurationSpecLine>>(c.Specification, ConfiguratorRevisionService.Json) ?? []).Select(MemorialRedaction.Spec).ToList();
-        var problems = checks.Where(k => k.State != CheckState.Passed).Select(k => MemorialRedaction.CheckMessage(k, canSee: false) ?? MemorialRules.Plain(k.Label))
-            .Concat(lines.Where(l => l.Pending != PendingKind.None).Select(l => "Depende da Engenharia: " + MemorialRedaction.Reason(l.Pending))).ToList();
-        var issues = IssuesOf(checks.Select(k => (k.Severity, k.State, MemorialRedaction.CheckMessage(k, canSee: false))), c.ProductItemId is null ? MemorialRedaction.Reason(c.ProductPending == PendingKind.None ? PendingKind.Consult : c.ProductPending) : null,
-            lines.Where(l => l.Pending != PendingKind.None).Select(l => MemorialRedaction.Reason(l.Pending)), c.HasPending);
-        return new ConfigurationSummary(c.Id, c.RootId, c.Number, c.Revision, c.Status.ToString(), c.ConfiguratorId, c.ConfiguratorRevision, c.ProductItemId,
-            c.ProductItemId is { } pid ? found.GetValueOrDefault(pid)?.Code : null, c.HasPending, c.Blocked, problems,
+        PendingKind? productPending = c.ProductItemId is null ? (c.ProductPending == PendingKind.None ? PendingKind.Consult : c.ProductPending) : null;
+        var issues = IssuesOf(checks.Select(k => (k.Severity, k.State, MemorialRedaction.CheckMessage(k, canSee: false))), productPending, lines.Where(l => l.Pending != PendingKind.None).Select(l => l.Pending), c.HasPending);
+        return new ConfigurationSummary(saved ? c.Id : null, saved ? c.RootId : null, saved ? c.Number : null, c.Revision, c.Status.ToString(), c.ConfiguratorId, c.ConfiguratorRevision,
+            c.ProductItemId, c.ProductItemId is { } pid ? found.GetValueOrDefault(pid)?.Code : null, c.HasPending, c.Blocked, issues.Select(i => i.Message).ToList(),
             spec.Select(s => new ConfigurationSpecSummary(s.Label, s.Value, s.Unit, s.Estimated)).ToList(),
             lines.Select(l =>
             {
                 var item = l.ItemId is { } id ? found.GetValueOrDefault(id) : null;
                 return new ConfigurationLineSummary(l.Sequence, l.GroupName, l.ItemId, item?.Code, item?.Name, l.Quantity, item?.UnitCode, l.Pending != PendingKind.None,
-                    MemorialRedaction.Reason(l.Pending), l.ScrapPct);
+                    l.Pending == PendingKind.None ? null : MemorialRedaction.SalesReason(l.Pending), l.ScrapPct);
             }).ToList(),
-            c.ResultHash, c.ValidatedHash, c.ProductItemId is { } prod ? found.GetValueOrDefault(prod)?.Name : null, c.ProductItemId is null ? MemorialRedaction.Reason(c.ProductPending == PendingKind.None ? PendingKind.Consult : c.ProductPending) : null, issues,
-            MemorialRules.ValidatedHash(c, all));
+            c.ResultHash, c.ValidatedHash, c.ProductItemId is { } prod ? found.GetValueOrDefault(prod)?.Name : null, productPending is { } kind ? MemorialRedaction.SalesProductReason(kind) : null, issues,
+            saved ? MemorialRules.ValidatedHash(c, all) : null);
     }
 
-    /// <summary>Os problemas para quem orça: só a mensagem do autor da verificação (nunca rótulo, fórmula ou constante, S-1) e os motivos de pendência.</summary>
-    private static List<ConfigurationProblem> IssuesOf(IEnumerable<(CheckSeverity Severity, CheckState State, string? Message)> checks, string? productReason, IEnumerable<string?> pendingLines, bool hasPending)
+    /// <summary>Os problemas para quem orça: só a mensagem do autor da verificação (nunca rótulo, fórmula ou constante, S-1) e as pendências em texto fixo (I-1).</summary>
+    private static List<ConfigurationProblem> IssuesOf(
+        IEnumerable<(CheckSeverity Severity, CheckState State, string? Message)> checks, PendingKind? product, IEnumerable<PendingKind> pendingLines, bool hasPending)
     {
         var list = new List<ConfigurationProblem>();
         foreach (var (severity, state, message) in checks.Where(k => k.State != CheckState.Passed))
@@ -252,27 +295,17 @@ public sealed class ProductConfigurationsContract(
             }
         }
 
-        if (productReason is not null)
+        if (product is { } kind)
         {
-            list.Add(new ConfigurationProblem("pending", "Depende da Engenharia: " + productReason));
+            list.Add(new ConfigurationProblem("pending", MemorialRedaction.SalesProductReason(kind)));
         }
 
-        list.AddRange(pendingLines.Select(r => new ConfigurationProblem("pending", "Depende da Engenharia: " + (r ?? "linha sem valor"))));
+        list.AddRange(pendingLines.Select(MemorialRedaction.SalesReason).Select(t => new ConfigurationProblem("pending", t)));
         if (hasPending && !list.Any(i => i.Kind == "pending"))
         {
             list.Add(new ConfigurationProblem("pending", "Depende da Engenharia: há valores que a Engenharia ainda precisa informar."));
         }
 
-        return list;
+        return list.Distinct().ToList();
     }
-
-    private static ConfigurationSummary Summary(ConfigurationView v) =>
-        new(null, null, null, 0, v.Status.ToString(), v.ConfiguratorId, v.ConfiguratorRevision, v.Product.Item?.Id, v.Product.Item?.Code, v.HasPending, v.Blocked,
-            v.Checks.Where(k => k.State != CheckState.Passed).Select(k => k.Message ?? k.Label).ToList(),
-            v.Specification.Select(s => new ConfigurationSpecSummary(s.Label, s.Value, s.Unit, s.Estimated)).ToList(),
-            v.Lines.Select(l => new ConfigurationLineSummary(l.Sequence, l.Group, l.Item?.Id, l.Item?.Code, l.Item?.Name, l.Quantity, l.Item?.UnitCode, l.Pending != PendingKind.None,
-                l.PendingReason)).ToList(),
-            v.ResultHash, null, v.Product.Item?.Name, v.Product.Item is null ? v.Product.Reason : null,
-            IssuesOf(v.Checks.Select(k => (k.Severity, k.State, k.Message)), v.Product.Item is null ? v.Product.Reason ?? "produto não definido" : null,
-                v.Lines.Where(l => l.Pending != PendingKind.None).Select(l => l.PendingReason), v.HasPending));
 }

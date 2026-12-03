@@ -83,6 +83,9 @@ public sealed record ConfigurationGate(
     string? LatestValidatedByName = null,
     Guid? ConfiguratorId = null);
 
+/// <summary>O memorial aplicado a um item do orçamento: raiz e revisão gravadas no item.</summary>
+public sealed record QuoteItemMemorial(Guid QuoteItemId, Guid RootId, int Revision);
+
 /// <summary>Pergunta do configurador como o orçamento a mostra (só o que o formulário precisa; nunca regra, constante ou tabela).</summary>
 public sealed record ConfigurationQuestion(
     string Key, string Label, string Kind, string? Unit, bool Required, decimal? Min, decimal? Max, IReadOnlyList<ConfigurationOption> Options, string? DefaultValue,
@@ -131,6 +134,12 @@ public interface IProductConfigurations
 
     /// <summary>Por item do orçamento: a situação do memorial vigente gravado para aquele item (a origem é a gravada no memorial).</summary>
     Task<IReadOnlyDictionary<Guid, ConfigurationGate>> ForQuoteItemsAsync(IReadOnlyCollection<Guid> quoteItemIds, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Em lote (tela do orçamento, M-5): o memorial aplicado de cada item (raiz e revisão gravadas no item), só se a origem gravada for aquele item. Os que
+    /// não batem ficam de fora; módulo não liberado: vazio.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, ConfigurationSummary>> AppliedForQuoteItemsAsync(IReadOnlyCollection<QuoteItemMemorial> wanted, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Cancela o memorial em sugestão do item (item removido ou orçamento perdido). Memorial de outro item: 404; validado: 409; mudado por outra pessoa entre

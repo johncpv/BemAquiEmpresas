@@ -68,6 +68,27 @@ public sealed partial class ConfigurationService(
         return await BuildViewAsync(transient, lines, checks, c.Configurator, c.Revision, canSee, saved: false, cancellationToken);
     }
 
+    /// <summary>
+    /// Calcular sem gravar, para o contrato (CFG-03b B-2): o memorial transitório com as linhas e verificações brutas do motor (com a perda), sem passar pela
+    /// tela mascarada. Quem chama decide o que sai para o cliente.
+    /// </summary>
+    internal async Task<Result<(Configuration Configuration, List<ConfigurationLine> Lines, List<ConfigurationCheck> Checks)>> CalculateTransientAsync(
+        Guid configuratorId, IReadOnlyDictionary<string, JsonElement>? answers, CancellationToken cancellationToken)
+    {
+        var computed = await ComputeAsync(configuratorId, (doc, errors) => ConfiguratorSimulationService.FromJson(doc, answers ?? new Dictionary<string, JsonElement>(), errors), cancellationToken);
+        if (computed.IsFailure)
+        {
+            return computed.Error!;
+        }
+
+        var c = computed.Value;
+        var transient = new Configuration { ConfiguratorId = c.Configurator.Id, Origin = ConfigurationOrigin.Standalone };
+        var (calculation, lines, checks) = ToMemorial(c, transient.Id);
+        transient.ApplyCalculation(calculation, clock.GetUtcNow(), currentUser.UserId);
+        transient.Recount(lines);
+        return (transient, lines, checks);
+    }
+
     // ---- salvar (CA 6, 7) ----
 
     /// <summary>

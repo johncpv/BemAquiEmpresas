@@ -10,8 +10,8 @@ describe('configuration', () => {
   })
 
   it('só "block" impede seguir', () => {
-    const out = configurationProblems({ problems: [{ kind: 'block', message: 'A' }, { kind: 'warn', message: 'B' }, { kind: 'pending', message: 'C' }] })
-    expect(out.map((p) => p.blocking)).toEqual([true, false, false])
+    const out = configurationProblems({ problems: [{ kind: 'blocked', message: 'A' }, { kind: 'alert', message: 'B' }, { kind: 'pending', message: 'C' }, { kind: 'block', message: 'D' }] })
+    expect(out.map((p) => p.blocking)).toEqual([true, false, false, true])
   })
 
   it('o chip diz o estado do memorial', () => {
@@ -19,5 +19,6 @@ describe('configuration', () => {
     expect(configurationChip({ state: 'NeedsEngineering' }).label).toBe('Depende da Engenharia')
     expect(configurationChip({ state: 'Suggested' }).label).toBe('Sugestão a validar')
     expect(configurationChip({ state: 'ModuleOff' }).tone).toBe('neutral')
+    expect(configurationChip({ state: 'Reconfigure' })).toEqual({ label: 'Reconfigurar', tone: 'warn' })
   })
 })

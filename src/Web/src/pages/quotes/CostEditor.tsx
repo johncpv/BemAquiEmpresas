@@ -16,6 +16,7 @@ const toDraft = (l: QuoteCostLineView): CostDraft => ({
   description: l.description ?? '', workCenterId: l.workCenterId ?? '', positionId: l.positionId ?? '', quantity: String(l.quantity), unitCost: String(l.unitCost),
 })
 const num = (v: string | null) => (v ? Number(v) : 0)
+const MEMORIAL_ORIGIN = 'Configuration'
 const pctText = (v: number | null | undefined) => (v === null || v === undefined ? null : String(v))
 
 interface Props { quoteId: string; itemId: string; cost: QuoteItemCostView; mode: QuotePricingMode; defaultPct: number | null; version: number; editable: boolean; onSaved: (d: QuoteCostDetail) => Promise<void> }
@@ -27,7 +28,10 @@ interface Props { quoteId: string; itemId: string; cost: QuoteItemCostView; mode
 export function CostEditor({ quoteId, itemId, cost, mode, defaultPct, version, editable, onSaved }: Props) {
   const positions = useListQuotePositions()
   const centers = useListQuoteWorkCenters()
-  const [rows, setRows] = useState<Record<CostType, CostDraft[]>>(() => Object.fromEntries(COST_SECTIONS.map((s) => [s.type, cost.lines.filter((l) => l.costType === s.type).map(toDraft)])) as Record<CostType, CostDraft[]>)
+  // CFG-03b I-3: as linhas que vieram do memorial não são editadas aqui; voltam iguais ao salvar e só mudam por Reconfigurar ou Atualizar o item.
+  const memorial = cost.lines.filter((l) => l.origin === MEMORIAL_ORIGIN)
+  const memorialTotal = memorial.reduce((n, l) => n + l.total, 0)
+  const [rows, setRows] = useState<Record<CostType, CostDraft[]>>(() => Object.fromEntries(COST_SECTIONS.map((s) => [s.type, cost.lines.filter((l) => l.costType === s.type && l.origin !== MEMORIAL_ORIGIN).map(toDraft)])) as Record<CostType, CostDraft[]>)
   const [pct, setPct] = useState<string | null>(cost.pct === null || cost.pct === undefined ? null : String(cost.pct))
   const showExpenses = cost.priceSource != null || cost.taxPct != null || cost.commissionPct != null || cost.expensesPct != null
   const [tax, setTax] = useState<string | null>(pctText(cost.taxPct))
@@ -40,7 +44,7 @@ export function CostEditor({ quoteId, itemId, cost, mode, defaultPct, version, e
   const [saving, setSaving] = useState(false)
   const hourly = (id: string) => positions.data?.find((p) => p.id === id)?.hourlyCost ?? 0
   const lineCost = (type: CostType, r: CostDraft) => (type === 'Labor' ? lineTotal(num(r.quantity), hourly(r.positionId)) : type === 'Material' ? lineTotal(num(r.quantity), num(r.unitCost)) : num(r.unitCost))
-  const subtotal = (type: CostType) => rows[type].reduce((n, r) => n + lineCost(type, r), 0)
+  const subtotal = (type: CostType) => rows[type].reduce((n, r) => n + lineCost(type, r), type === 'Material' ? memorialTotal : 0)
   const unitCost = COST_SECTIONS.reduce((n, s) => n + subtotal(s.type), 0)
   const effective = pct === null || pct === '' ? defaultPct : Number(pct)
   const price = effective === null ? null : suggested(unitCost, mode, effective, variable, cost.rounding ?? undefined)
@@ -54,10 +58,11 @@ export function CostEditor({ quoteId, itemId, cost, mode, defaultPct, version, e
     setSaving(true)
     setError(undefined)
     try {
-      const lines = COST_SECTIONS.flatMap((s) => rows[s.type].map((r) => ({
+      const kept = memorial.map((l) => ({ costType: l.costType, description: l.description ?? null, itemId: l.itemId ?? null, workCenterId: null, positionId: null, partyId: null, quantity: l.quantity, unitCost: l.unitCost }))
+      const lines = kept.concat(COST_SECTIONS.flatMap((s) => rows[s.type].map((r) => ({
         costType: s.type, description: r.description.trim() || null, itemId: r.item?.id ?? null, workCenterId: r.workCenterId || null, positionId: r.positionId || null, partyId: r.party?.id ?? null,
         quantity: s.type === 'Material' || s.type === 'Labor' ? num(r.quantity) : 1, unitCost: s.type === 'Labor' ? null : num(r.unitCost),
-      })))
+      }))))
       const saved = await setQuoteItemCosts(quoteId, itemId, {
         lines, pct: pct === null || pct === '' ? null : Number(pct), version,
         ...(showExpenses ? { taxPct: num(tax), commissionPct: num(commission), expensesPct: num(expenses) } : {}),
@@ -82,6 +87,14 @@ export function CostEditor({ quoteId, itemId, cost, mode, defaultPct, version, e
             <span className="inline-flex items-center">{s.label}{s.type === 'Tax' ? <Dica nome="Impostos estimados" texto={QUOTE_DICAS.impostos} /> : s.type === 'Labor' ? <Dica nome="Custo-hora do cargo" texto={QUOTE_DICAS.custoHora} /> : null}</span>
             <span className="text-xs font-normal">Subtotal <Money value={subtotal(s.type)} /></span>
           </h3>
+          {s.type === 'Material' && memorial.length > 0 ? (
+            <div className="space-y-1 rounded border border-border bg-muted/40 p-2 text-xs" aria-label="Linhas do memorial">
+              <p className="font-medium">Do memorial: mudam só por Reconfigurar ou Atualizar o item</p>
+              <ul className="space-y-0.5">
+                {memorial.map((l) => <li key={l.id} className="flex justify-between gap-2"><span>{l.itemName ?? l.description}</span><span className="tabular-nums">{l.quantity} {l.unitCode ?? ''} · <Money value={l.total} /></span></li>)}
+              </ul>
+            </div>
+          ) : null}
           {sources(s.type).length > 0 ? <p className="text-xs text-muted-foreground">Custo copiado: {sources(s.type).join(', ')}</p> : null}
           <RowsEditor noun={`linha de ${s.label.toLowerCase()}`} rows={rows[s.type]} onChange={(next) => setRows((r) => ({ ...r, [s.type]: next }))} newRow={emptyCost}
             columns={costColumns(s.type, positions.data ?? [], centers.data ?? [], material)} duplicate disabled={!editable} />

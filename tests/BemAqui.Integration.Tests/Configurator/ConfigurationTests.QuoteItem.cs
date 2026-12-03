@@ -103,7 +103,7 @@ public partial class ConfigurationTests
         var item = ItemOf(applied);
         item.GetProperty("configuration").GetProperty("state").GetString().Should().Be("NeedsEngineering");
 
-        var unlinked = await owner.PostAsJsonAsync($"{Quotes}/{quote}/items/{item.GetProperty("id").GetGuid()}/configuration/unlink", new { version = Version(applied) });
+        var unlinked = await owner.SendAsync(Post($"{Quotes}/{quote}/items/{item.GetProperty("id").GetGuid()}/configuration/unlink", new { version = Version(applied) }));
         unlinked.StatusCode.Should().Be(HttpStatusCode.OK, await unlinked.Content.ReadAsStringAsync());
         var after = await JsonAsync(unlinked);
         after.GetProperty("items").GetArrayLength().Should().Be(1);

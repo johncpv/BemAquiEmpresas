@@ -350,6 +350,14 @@ public sealed class QuoteItemCost : Entity, IAuditable
     /// ou <c>None</c>; nula = digitada no orçamento. "Atualizar custos" só muda o material com origem viva e nunca o custo fixado.
     /// </summary>
     public string? CostSource { get; set; }
+
+    /// <summary>
+    /// De onde a linha veio (CFG-03b I-3): <see cref="ConfigurationOrigin"/> = composição aplicada pelo memorial de cálculo; nula = digitada ou copiada da ficha.
+    /// No item configurado, as linhas do memorial só mudam pelo "Configurar" e pelo "Atualizar o item".
+    /// </summary>
+    public string? Origin { get; set; }
+
+    public const string ConfigurationOrigin = "Configuration";
 }
 
 /// <summary>Parâmetro do Commercial (<c>commercial.parameters</c>, ADR 0016 adendo M6); vazio = não definido.</summary>

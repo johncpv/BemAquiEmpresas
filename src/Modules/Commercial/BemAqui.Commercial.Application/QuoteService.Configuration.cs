@@ -16,10 +16,13 @@ namespace BemAqui.Commercial.Application;
 /// </summary>
 public sealed partial class QuoteService
 {
-    /// <summary>Marca das linhas de Material que vieram de um memorial: só elas são trocadas ao aplicar de novo (CA 13).</summary>
+    /// <summary>Descrição das linhas de Material que vieram de um memorial; a marca que vale é <see cref="QuoteItemCost.Origin"/> (I-3), nunca o texto.</summary>
     public const string MemorialLinePrefix = "Memorial";
 
     public const string NoCostSource = "None";
+    public const string ReconfigureState = "Reconfigure";
+    public const string ConfiguredProductLockedMessage = "Troque o produto pelo Configurar.";
+    public const string MemorialLinesLockedMessage = "As linhas que vieram do memorial não mudam na composição: use Reconfigurar ou Atualizar o item.";
     public const string NeedsEngineeringDescription = "A definir pela Engenharia";
     private const string ConfiguratorModule = "configurator";
 
@@ -162,7 +165,8 @@ public sealed partial class QuoteService
         }
 
         await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
-        var saved = await configs.ApplyToQuoteItemAsync(input.ConfiguratorId, input.Answers ?? new Dictionary<string, JsonElement>(), item.Id, item.ConfigurationRootId, input.DiscardAdjustments, cancellationToken);
+        var saved = await configs.ApplyToQuoteItemAsync(input.ConfiguratorId, input.Answers ?? new Dictionary<string, JsonElement>(), item.Id,
+            item.AppliedConfigurationRevision is null ? null : item.ConfigurationRootId, input.DiscardAdjustments, cancellationToken);
         if (saved.IsFailure)
         {
             return saved.Error!;
@@ -328,10 +332,20 @@ public sealed partial class QuoteService
 
     // ---- desvincular e pedir validação (CA 20, 38) ----
 
-    /// <summary>"Desvincular": o item volta a ser comum (a composição e o preço ficam como estão); o memorial em sugestão é cancelado e o validado fica.</summary>
+    /// <summary>
+    /// "Desvincular": o item volta a ser comum; o memorial em sugestão é cancelado e o validado fica. Com o módulo liberado exige
+    /// <c>configurator.configure</c>; com o módulo desligado basta <c>quotes.edit</c> (a saída do CA 34). I-2: se o que está aplicado no item não é o memorial
+    /// validado (ou não dá para saber, com o módulo desligado), as linhas de Material do memorial saem da composição e o preço sugerido é refeito (o digitado
+    /// fica): número não validado não segue como item comum, sem trava. Com o validado aplicado, as linhas ficam e passam a ser linhas comuns.
+    /// </summary>
     public async Task<Result<QuoteDetail>> UnlinkConfigurationAsync(Guid id, Guid itemId, VersionInput input, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
+        if (ConfiguratorReleased && await ConfigureAccessAsync(cancellationToken) is { } denied)
+        {
+            return denied;
+        }
+
         var editable = await EditableAsync(id, input.Version, cancellationToken);
         if (editable.IsFailure)
         {
@@ -350,9 +364,30 @@ public sealed partial class QuoteService
             return Error.Conflict("item_not_configured", "Este item não tem memorial de cálculo.");
         }
 
+        var gate = ConfiguratorReleased ? (await configs.ForQuoteItemsAsync([item.Id], cancellationToken)).GetValueOrDefault(item.Id) : null;
+        var validated = QuoteConfigurationGate.Evaluate(item, gate) == ConfigurationVerdict.Ok;
+        var memorialLines = (await db.QuoteItemCosts.Where(c => c.QuoteItemId == item.Id).ToListAsync(cancellationToken)).Where(IsMemorialLine).ToList();
+        if (validated)
+        {
+            foreach (var line in memorialLines)
+            {
+                line.Origin = null;
+            }
+        }
+        else if (memorialLines.Count > 0)
+        {
+            db.QuoteItemCosts.RemoveRange(memorialLines);
+            item.UnitCost -= memorialLines.Sum(l => l.Total);
+            if (!item.PriceOverridden && await SuggestAsync(quote, item, item.Pct, cancellationToken) is { } suggestError)
+            {
+                return suggestError;
+            }
+        }
+
         await CancelMemorialAsync(root, item.Id, "Memorial desvinculado do item", cancellationToken);
         ClearConfiguration(item);
         quote.UpdatedAt = clock.GetUtcNow();
+        await RecalculateAsync(quote, cancellationToken);
         return await SaveOrConflictAsync(cancellationToken) is { } error ? error : await DetailAsync(quote, cancellationToken);
     }
 
@@ -399,25 +434,37 @@ public sealed partial class QuoteService
 
         var released = ConfiguratorReleased;
         var gates = released ? await configs.ForQuoteItemsAsync(configured.Select(l => l.Id).ToList(), ct) : new Dictionary<Guid, ConfigurationGate>();
+        // M-5: o memorial aplicado de todos os itens numa leitura só.
+        var applied = released
+            ? await configs.AppliedForQuoteItemsAsync(configured.Select(l => new QuoteItemMemorial(l.Id, l.ConfigurationRootId!.Value, l.AppliedConfigurationRevision ?? 0)).ToList(), ct)
+            : new Dictionary<Guid, ConfigurationSummary>();
         foreach (var line in configured)
         {
             var number = line.ConfigurationNumber ?? string.Empty;
             var revision = line.AppliedConfigurationRevision ?? 0;
             var gate = gates.GetValueOrDefault(line.Id);
+            if (line.AppliedConfigurationRevision is null)
+            {
+                // B-3: cópia sem o memorial clonado; "Reconfigurar" (ou desvincular) antes de seguir.
+                views[line.Id] = new QuoteItemConfiguration(null, number, 0, ReconfigureState, null, false, 0, [], line.ConfiguredProductOverridden, false, line.ConfigurationChangedAt, false, false);
+                continue;
+            }
+
             if (!released || gate is null || gate.RootId != line.ConfigurationRootId)
             {
                 views[line.Id] = new QuoteItemConfiguration(null, number, revision, released ? "Unavailable" : "ModuleOff", null, false, 0, [], line.ConfiguredProductOverridden, false, line.ConfigurationChangedAt, false, false);
                 continue;
             }
 
-            var summary = await configs.GetAsync(gate.RootId, line.Id, revision, ct);
+            var summary = applied.GetValueOrDefault(line.Id);
             var spec = (summary?.Specification ?? []).Select(s => new QuoteConfigSpec(s.Label, s.Value, s.Unit, s.Estimated)).ToList();
             var current = revision == gate.Revision;
             var latest = revision == gate.LatestRevision;
             var status = current ? gate.Status : latest ? gate.LatestStatus : "Suggested";
             var who = current ? gate.ValidatedByName : latest ? gate.LatestValidatedByName : null;
             var changed = line.ConfigurationChangedAt != null || !latest || line.AppliedResultHash != gate.LatestResultHash || line.AppliedContentHash != gate.LatestContentHash;
-            var state = line.ItemId is null ? "NeedsEngineering" : status == "Validated" ? "Validated" : "Suggested";
+            // B-1: "Depende da Engenharia" pela fonte (o produto do memorial aplicado e o do mais novo, se for ele), nunca só pelo produto gravado no item.
+            var state = QuoteConfigurationGate.NeedsEngineering(line, gate, summary) ? "NeedsEngineering" : status == "Validated" ? "Validated" : "Suggested";
             views[line.Id] = new QuoteItemConfiguration(gate.ConfiguratorId, gate.Number, revision, state, state == "Validated" ? who : null, latest ? gate.LatestValidationRequested : gate.ValidationRequested,
                 spec.Count(s => s.Estimated), spec, line.ConfiguredProductOverridden, changed, line.ConfigurationChangedAt, summary?.Blocked ?? false, latest ? gate.LatestHasPending : summary?.HasPending ?? false);
         }
@@ -453,7 +500,7 @@ public sealed partial class QuoteService
             material.Add(new QuoteItemCost
             {
                 QuoteItemId = existing?.Id ?? Guid.Empty, CostType = CostType.Material, Description = label, ItemId = line.ItemId, Quantity = quantity, UnitCost = rounded,
-                Total = QuotePricing.LineTotal(quantity, rounded), CostSource = source,
+                Total = QuotePricing.LineTotal(quantity, rounded), CostSource = source, Origin = QuoteItemCost.ConfigurationOrigin,
             });
         }
 
@@ -471,7 +518,8 @@ public sealed partial class QuoteService
         return new ConfigPlan(material, kept, removed, unitCost, values, soldName, soldId, description, kept.Count + material.Count > MaxLines, price, message, material.Any(m => m.CostSource == NoCostSource));
     }
 
-    private static bool IsMemorialLine(QuoteItemCost c) => c.CostType == CostType.Material && c.Description is { } d && d.StartsWith(MemorialLinePrefix, StringComparison.Ordinal);
+    /// <summary>Linha que veio do memorial (CA 13, I-3): só elas são trocadas ao aplicar de novo e só elas são travadas na composição do item configurado.</summary>
+    private static bool IsMemorialLine(QuoteItemCost c) => c.Origin == QuoteItemCost.ConfigurationOrigin;
 
     private async Task<(decimal? Price, string? Message)> SuggestForPlanAsync(Quote quote, QuoteItemSheet sheet, decimal unitCost, CancellationToken ct)
     {
@@ -499,7 +547,7 @@ public sealed partial class QuoteService
 
         return new QuoteConfigResult(summary.ConfiguratorId, plan.SoldItemId, plan.SoldItemId == summary.ProductItemId ? summary.ProductCode : null, plan.SoldName ?? summary.ProductName,
             summary.ProductItemId is null, summary.Blocked, summary.HasPending, problems, spec, spec.Count(s => s.Estimated), plan.Description, plan.SuggestedPrice,
-            plan.SuggestedPrice is null ? plan.PriceMessage : null, plan.NewMaterial.Count, seeCost ? await MaterialViewsAsync(plan.NewMaterial, ct) : null, seeCost ? plan.UnitCost : null, margin,
+            plan.SuggestedPrice is null ? plan.PriceMessage : null, seeCost ? plan.NewMaterial.Count : null, seeCost ? await MaterialViewsAsync(plan.NewMaterial, ct) : null, seeCost ? plan.UnitCost : null, margin,
             seeCost && plan.AnyNoCost);
     }
 
@@ -523,6 +571,7 @@ public sealed partial class QuoteService
         db.QuoteItemCosts.AddRange(plan.NewMaterial.Select(m => new QuoteItemCost
         {
             QuoteItemId = item.Id, CostType = m.CostType, Description = m.Description, ItemId = m.ItemId, Quantity = m.Quantity, UnitCost = m.UnitCost, Total = m.Total, CostSource = m.CostSource,
+            Origin = QuoteItemCost.ConfigurationOrigin,
         }));
         item.Kind = QuoteItemKind.Equipment;
         item.ItemId = summary.ProductItemId is null ? null : plan.SoldItemId;
@@ -581,11 +630,14 @@ public sealed partial class QuoteService
     }
 
     /// <summary>
-    /// Item copiado com memorial (CA 26 e 27). Revisão do orçamento: herda a raiz, a revisão e os hashes aplicados, e a origem do memorial passa para o item novo.
-    /// Cópia: o memorial é clonado como novo (número e raiz novos, mesmas respostas, em sugestão); se o clone não for possível (módulo desligado ou configurador
-    /// sem revisão liberada), o item copiado fica comum, com a composição e o preço que tinha.
+    /// Item copiado com memorial (CA 26 e 27). Revisão do orçamento: herda a raiz, a revisão e os hashes aplicados, e a origem do memorial passa para o item novo
+    /// (se a troca de origem falhar, a revisão falha: M-1). Cópia: o memorial é clonado como novo (número e raiz novos, mesmas respostas, em sugestão) e o item
+    /// fica sem hashes aplicados e marcado "O memorial mudou depois de aplicado": as linhas e o preço ainda são os do original, então a faixa e a trava exigem
+    /// "Atualizar o item" (B-3). Se o clone não for possível (módulo desligado ou configurador sem revisão liberada), o item copiado vem sem as linhas do memorial
+    /// e marcado "Reconfigurar": continua configurado pela raiz de origem, que não é dele, e a trava o bloqueia até reconfigurar ou desvincular.
+    /// Clonar e trocar a origem não exigem <c>configurator.configure</c>: são efeito do documento (copiar ou revisar o orçamento, com <c>quotes.edit</c>; M-3).
     /// </summary>
-    private async Task CarryMemorialAsync(QuoteItem source, QuoteItem target, bool inherit, CancellationToken ct)
+    private async Task<Error?> CarryMemorialAsync(QuoteItem source, QuoteItem target, bool inherit, CancellationToken ct)
     {
         var root = source.ConfigurationRootId!.Value;
         if (inherit)
@@ -597,32 +649,40 @@ public sealed partial class QuoteService
             target.AppliedContentHash = source.AppliedContentHash;
             target.ConfigurationChangedAt = source.ConfigurationChangedAt;
             target.ConfiguredProductOverridden = source.ConfiguredProductOverridden;
-            if (ConfiguratorReleased)
+            if (ConfiguratorReleased && await configs.RebindQuoteItemAsync(root, source.Id, target.Id, ct) is { IsFailure: true } rebind)
             {
-                _ = await configs.RebindQuoteItemAsync(root, source.Id, target.Id, ct);
+                return Error.Conflict("configuration_rebind_failed",
+                    $"Não foi possível levar o memorial {source.ConfigurationNumber} do item {source.Sequence} para a nova revisão. Tente de novo; se continuar, desvincule o memorial do item.") with
+                {
+                    Data = new Dictionary<string, object?> { ["sequence"] = source.Sequence, ["reason"] = rebind.Error?.Code },
+                };
             }
 
-            return;
+            return null;
         }
 
-        if (!ConfiguratorReleased)
-        {
-            return;
-        }
-
-        var cloned = await configs.CloneAsync(root, source.Id, target.Id, ct);
-        if (cloned.IsFailure)
-        {
-            return;
-        }
-
-        target.ConfigurationRootId = cloned.Value.RootId;
-        target.ConfigurationNumber = cloned.Value.Number;
-        target.AppliedConfigurationRevision = cloned.Value.Revision;
-        target.AppliedResultHash = cloned.Value.ResultHash;
-        target.AppliedContentHash = cloned.Value.ContentHash;
+        var cloned = ConfiguratorReleased ? await configs.CloneAsync(root, source.Id, target.Id, ct) : null;
         target.ConfiguredProductOverridden = source.ConfiguredProductOverridden;
+        target.ConfigurationChangedAt = clock.GetUtcNow();
+        target.AppliedResultHash = null;
+        target.AppliedContentHash = null;
+        if (cloned is { IsSuccess: true })
+        {
+            target.ConfigurationRootId = cloned.Value.RootId;
+            target.ConfigurationNumber = cloned.Value.Number;
+            target.AppliedConfigurationRevision = cloned.Value.Revision;
+            return null;
+        }
+
+        // Sem clone: o item fica preso à raiz de origem (de outro item), que a trava não aceita; o vendedor reconfigura ou desvincula.
+        target.ConfigurationRootId = root;
+        target.ConfigurationNumber = source.ConfigurationNumber;
+        target.AppliedConfigurationRevision = null;
+        return null;
     }
+
+    /// <summary>B-3: o item copiado cujo memorial não pôde ser clonado não leva as linhas do memorial de origem.</summary>
+    private static bool CarriesMemorialLines(QuoteItem target) => target.AppliedConfigurationRevision is not null;
 
     /// <summary>Orçamento perdido ou expirado: os memoriais em sugestão dos itens são cancelados (CA 28); os validados ficam.</summary>
     internal async Task CancelMemorialsOfQuoteAsync(Guid quoteId, string reason, CancellationToken ct)
