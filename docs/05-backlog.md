@@ -854,7 +854,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
   - **Escopos e permissões:** módulo novo `partner_apps` (`view`, `edit`), fora de todos os perfis. Nenhum escopo novo de negócio.
   - **Não faz:** tela (INT-06b), cadastro pela plataforma (INT-11), sandbox (INT-12), rota financeira.
 
-- **INT-06b [ ] Integrações: lista de aplicativos, página por aplicativo, consentimento e avisos por aplicativo (M)** — ordem 2 — `Ready` (revisada em 03/12/2026) — depende de INT-06a-2 — [story](stories/INT-06b-integracoes-lista-de-aplicativos.md)
+- **INT-06b [x] Integrações: lista de aplicativos, página por aplicativo, consentimento e avisos por aplicativo (M)** — ordem 2 — `Em revisão` (implementada em 03/12/2026) — depende de INT-06a-2 — [story](stories/INT-06b-integracoes-lista-de-aplicativos.md)
   - **Como** Proprietário, **quero** ver os aplicativos disponíveis para a minha empresa e conectar cada um vendo o que ele poderá fazer, **para** decidir com segurança quem acessa o financeiro.
   - **CA (resumo; os 23 CA estão na story):**
     1. A tela "Aplicativos conectados" (`/app/configuracoes/integracoes/aplicativos`) vira a lista **Aplicativos**, em cartões: o Conecta (se liberado) e cada parceiro Homologado e liberado para a empresa, com logo, nome, descrição, chip de situação e "Conectado em dd/mm/aaaa por Fulano". O filtro é do servidor; aplicativo em Rascunho, Em teste ou não liberado nunca vem.

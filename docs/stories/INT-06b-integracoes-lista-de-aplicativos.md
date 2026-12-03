@@ -5,7 +5,7 @@
 | ID | INT-06b |
 | Título | Configurações → Integrações → Aplicativos passa a listar os aplicativos liberados para a empresa; cada aplicativo parceiro tem a sua página com conectar, consentimento com os escopos dele, eventos enviados, autorizar de novo e desconectar; a página do Conecta não muda |
 | Tamanho | M |
-| Status | Ready (conferida com o código da INT-06a-2 e revisada em UX e segurança em 03/12/2026) |
+| Status | Em revisão (implementada em 03/12/2026; Done só depois de produção) |
 | Requisitos | [ADR 0058](../adr/0058-api-de-integracao-financeira-para-aplicativos-parceiros.md) §3 a §6 e §22 · [ADR 0053](../adr/0053-aplicativos-conectados.md) §9 e §10 · [INT-01](INT-01-aplicativos-conectados.md) CA 20 e 21 · [INT-02](INT-02-webhooks-de-saida.md) · [INT-06a-2](INT-06a2-aplicativos-parceiros-motor.md) (pendência B2) · ADR 0044 (layout) · ADR 0046 (módulo oculto) · [plano](../integracoes/api-financeira/00-plano.md) §4.1 e §7 |
 | Dependências | INT-06a-2 (Done, em produção 03/12/2026, 15aa4681) |
 | Bloqueia | INT-11, INT-13, INT-15 |
@@ -288,3 +288,12 @@ Em cada uma foi escolhida a opção mais segura. O PO pode rever antes da implem
   - **UX:** chips e linha de apoio fechados numa tabela; textos exatos de botões, diálogos e estados; "o que não será concedido" já na página; volta com `?conectado=1` com espera; uma ação por situação; ajuda por aba.
   - **Segurança:** guarda única por `clientId` com 404 igual (página, logo, desconectar, entregas); parceiro exige `settings.edit` e `partner_apps.edit`; lista filtrada no servidor; logo só PNG ou JPEG com cabeçalhos; motivo da plataforma nunca exposto; **B2 resolvido aqui** por gatilhos no catálogo (CA 19).
   - **Escopo:** "Enviar teste" e "Trocar segredo" por aplicativo foram para a INT-15; passa a bloquear também a INT-11 (que herda a regra do CA 19).
+- 03/12/2026: **Implementada (Em revisão).** Desvios e decisões da implementação:
+  - O nome e a tela do aplicativo (`AppName`, `SettingsPath`) só vão ao consentimento e aos erros quando o aplicativo é conhecido **e liberado** à empresa; do contrário o texto fica neutro ("Autorizar aplicativo", "Ir para Integrações → Aplicativos"), para o nome de um parceiro não vazar a quem não o vê.
+  - A página do parceiro ganhou `ReceivesEvents` (só o booleano; nunca o endereço de avisos) para a aba "Eventos enviados" dizer "Este aplicativo não recebe avisos do ERP.".
+  - `AllowedScopes` da página é o que seria concedido a quem vê; `NotHeld` é o resto (módulo da empresa ou acesso de quem vê), calculados no servidor.
+  - A ajuda da lista usa `modulo: settings` (o leitor da ajuda exige módulo do catálogo liberado e a permissão `modulo.*`; a lista também serve ao Conecta). As duas ajudas da página do parceiro usam `modulo: partner_apps`.
+  - Logo servido por rota autenticada: só PNG e JPEG com a assinatura do arquivo conferida, teto de 1 MB, cache de 5 min.
+  - O teste de SQL `Carga_da_foto_nao_le_o_logo` (INT-06a-2) foi adaptado: a foto agora lê `logo IS NOT NULL` (só o booleano) e o teste exige que o resto do SQL não leia o logo. O `Carga_tira_escopo_…` não mudou de asserção; o impostor dele nasce em Rascunho (única situação em que o gatilho de exclusão permite apagar).
+  - O gatilho exige `RequiresTenantRelease`; as definições de teste sem liberação por empresa não aparecem na lista.
+  - Migration de catálogo `20261203120000_PartnerAppsClientIdGuards`: só gatilhos (aditiva), sem tabela nem coluna nova.

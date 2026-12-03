@@ -130,6 +130,7 @@ Requisito novo do PO (01/12/2026): do lado do ERP isso é **produto**. Outros in
 
 ## Adendos a outras ADRs
 
+- **INT-06b (03/12/2026) — §3:** o `client_id` do aplicativo é imutável e o aplicativo nunca é apagado (gatilhos no catálogo: `client_id` não muda; só um Rascunho nunca promovido pode ser excluído; o resto se suspende). **§4:** conectar e desconectar um aplicativo parceiro exige `settings.edit` **e** `partner_apps.edit`; a lista e a página exigem `partner_apps.view`.
 - **ADR 0053 §2 (cliente):** além do Conecta, passam a existir aplicativos parceiros, com **segredo por aplicativo e por ambiente**, vindos do catálogo.
 - **ADR 0053 §4 e §12 (módulo):** o esquema `App` deixa de exigir `conecta` fixo e passa a exigir o módulo do aplicativo.
 - **ADR 0053 §5 (escopos):** a lista deixa de ser única; cada aplicativo tem a sua. `ConnectedAppScopes.Conecta` continua sendo a do Conecta.
