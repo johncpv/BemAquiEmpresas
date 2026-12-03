@@ -70,6 +70,11 @@ Depois da INT-06a-1, tudo o que era "do Conecta" vem de `IAppDefinitions`, e o C
 24. **Dado** o repositório, **quando** o teste de arquitetura roda, **então** falha se o nome de um parceiro aparecer em `src/` (C#, migrations, seed, `src/Web` e `Ajuda`). A lista guarda **só o SHA-256** dos nomes normalizados (o repositório é público e não pode divulgar parcerias); o teste compara o hash de cada palavra.
 25. **Dado** a auditoria, **quando** um parceiro escreve, **então** a origem é "Integração {nome do aplicativo} (autorizada por Fulano)", com o nome da definição.
 
+### Pendências da revisão do código da INT-06a-1 (02/12/2026)
+26. **[Segurança, bloqueante]** **Dado** uma linha em `identity.connected_apps` cujo `client_id` não tem definição (parceiro retirado, catálogo fora do ar, definição que falhou ao carregar), **quando** um token dela chega, **então** responde 401 `invalid_token` e **nunca** recebe `IsFirstParty` nem `integration-v1`. O fallback da INT-06a-1 (`AppTokenAuthenticator`, `ConnectedAppJobs`, `AppConnectionLifecycle.DefinitionAsync`) é removido; as suítes legadas passam a registrar as definições `teste-*` num `IAppDefinitions` de teste (muda a montagem, não as asserções). Teste: simular a falha da definição de um parceiro com token válido e provar o 401.
+27. **[Segurança]** **Dado** a administração dos avisos por id (`OutboundWebhooksAdmin.DetailAsync`, `ResendAsync`, `PUT /subscriptions/{id}`, `/test`, `/secret/rotate`), **quando** chamada pela página de um aplicativo, **então** só age sobre inscrição e entrega daquele `ClientId`; id de outro aplicativo responde 404.
+28. **Dado** um tenant em que nenhum aplicativo definido tem o módulo liberado, **quando** chega um `/oauth/token` ou `/oauth/revoke`, **então** responde 403 `module_not_released` **antes** de autenticar o cliente (não conta falha de autenticação nem cria linha), como antes da INT-06a-1.
+
 ## Regras de negócio e técnicas
 - **Sem tela.** Parceiros entram por repositório falso nos testes de integração; o cadastro é da INT-11.
 - **Migration só no catálogo.** Nenhuma coluna nova em tenant. Dump do catálogo antes do deploy.
@@ -86,3 +91,4 @@ Telas (INT-06b), cadastro e geração de segredo (INT-11), sandbox (INT-12), rot
 ## Change Log
 - 01/12/2026: criada como INT-06a (Draft), a partir da ADR 0058.
 - 02/12/2026: dividida depois da revisão independente; esta parte ficou com os parceiros. Aplicados os achados C3, C4, A3–A8, M1, M2, M6–M9. Decisões do mantenedor: idempotência por prefixo do aplicativo (sem migration); token de aplicativo não liberado ou suspenso responde `invalid_token` (sem código novo no `integration-v1`); `StartUrl` obrigatório para parceiro; credencial de teste recusada até a INT-12; nomes proibidos guardados como hash.
+- 02/12/2026: CA 26 a 28 acrescentados pela revisão independente do código da INT-06a-1 (fallback sem definição, administração dos avisos por id, módulo antes de autenticar no `/oauth/token`).
