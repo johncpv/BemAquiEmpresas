@@ -552,7 +552,8 @@ public partial class PlatformAuthTests
         await OkAsync(await MoveAsync(client, other, "Draft", "Voltar.", await FreshCodeAsync(admin)));
         var back = await DetailAsync(client, other);
         back.GetProperty("everPromoted").GetBoolean().Should().BeTrue();
-        (await ProblemCodeAsync(await client.PutAsJsonAsync($"{PartnerApps}/{other}", new { app = Input(other), version = back.GetProperty("version").GetUInt32() })))
+        var renamed = new { app = Input(other, name: "Nome Novo " + other[^8..]), version = back.GetProperty("version").GetUInt32() };
+        (await ProblemCodeAsync(await client.PutAsJsonAsync($"{PartnerApps}/{other}", renamed)))
             .Should().Be("auth.2fa_invalid_code", "Rascunho que já saiu altera só com 2FA");
         (await ProblemCodeAsync(await client.DeleteAsync($"{PartnerApps}/{other}"))).Should().Be("partner_app_not_deletable");
     }
