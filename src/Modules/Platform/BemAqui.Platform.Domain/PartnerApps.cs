@@ -1,0 +1,113 @@
+using BemAqui.SharedKernel;
+
+namespace BemAqui.Platform.Domain;
+
+/// <summary>Situação do aplicativo parceiro (ADR 0058 §2). Gravada como texto.</summary>
+public enum PartnerAppStatus
+{
+    Draft,
+    Testing,
+    Certifying,
+    Homologated,
+    Suspended,
+}
+
+/// <summary>Credencial do aplicativo: de teste (sandbox, INT-12) ou de produção (ADR 0058 §3).</summary>
+public enum PartnerAppEnvironment
+{
+    Test,
+    Production,
+}
+
+/// <summary>
+/// Aplicativo parceiro cadastrado pela plataforma (<c>catalog.partner_apps</c>, ADR 0058 §3). O esquema já tem tudo o que a INT-11 grava pela tela: nome,
+/// descrição, logo, contato técnico, URIs de retorno exatas, início da conexão, avisos, escopos e tipos permitidos e a situação com o motivo. O ERP lê daqui a
+/// definição do aplicativo (INT-06a-2); nesta story não há tela.
+/// </summary>
+public sealed class PartnerApp : Entity
+{
+    public required string ClientId { get; init; }
+
+    public required string Name { get; set; }
+
+    public string Description { get; set; } = string.Empty;
+
+    /// <summary>Logo enviado na tela da plataforma (PNG, JPEG ou SVG sanitizado, conferido na INT-11).</summary>
+    public byte[]? Logo { get; set; }
+
+    public string? LogoContentType { get; set; }
+
+    public string TechnicalContactName { get; set; } = string.Empty;
+
+    public string TechnicalContactEmail { get; set; } = string.Empty;
+
+    public string? TechnicalContactPhone { get; set; }
+
+    /// <summary>URIs de retorno exatas, só <c>https</c> (comparação caractere a caractere).</summary>
+    public string[] RedirectUris { get; set; } = [];
+
+    /// <summary>Página do aplicativo onde a conexão começa (PKCE): obrigatória e em <c>https</c>.</summary>
+    public string StartUrl { get; set; } = string.Empty;
+
+    public bool RequiresPairing { get; set; }
+
+    public string WebhookUrl { get; set; } = string.Empty;
+
+    public string[] WebhookAllowedHosts { get; set; } = [];
+
+    public string[] AllowedScopes { get; set; } = [];
+
+    public string[] EventTypes { get; set; } = [];
+
+    public PartnerAppStatus Status { get; set; } = PartnerAppStatus.Draft;
+
+    public string? StatusReason { get; set; }
+
+    public DateTimeOffset? StatusChangedAt { get; set; }
+
+    public Guid? StatusChangedByAdminId { get; set; }
+
+    public DateTimeOffset CreatedAt { get; init; }
+
+    public Guid? CreatedByAdminId { get; init; }
+
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>
+/// Hash de um segredo do aplicativo (<c>catalog.partner_app_secrets</c>): só o SHA-256, por ambiente. Na troca, o anterior ganha <see cref="ExpiresAt"/> 24 h
+/// à frente (sobreposição); revogado, para na hora. O vencimento é conferido na hora da autenticação.
+/// </summary>
+public sealed class PartnerAppSecret : Entity
+{
+    public static readonly TimeSpan RotationOverlap = TimeSpan.FromHours(24);
+
+    public Guid PartnerAppId { get; init; }
+
+    public PartnerAppEnvironment Environment { get; init; }
+
+    [ProtectedSecret]
+    public required string SecretHash { get; init; }
+
+    public DateTimeOffset CreatedAt { get; init; }
+
+    public Guid? CreatedByAdminId { get; init; }
+
+    public DateTimeOffset? ExpiresAt { get; set; }
+
+    public DateTimeOffset? RevokedAt { get; set; }
+
+    public Guid? RevokedByAdminId { get; set; }
+}
+
+/// <summary>Liberação do aplicativo para uma empresa (<c>catalog.tenant_partner_apps</c>): a linha existe = liberado.</summary>
+public sealed class TenantPartnerApp : Entity
+{
+    public Guid TenantId { get; init; }
+
+    public Guid PartnerAppId { get; init; }
+
+    public DateTimeOffset ReleasedAt { get; init; }
+
+    public Guid? ReleasedByAdminId { get; init; }
+}

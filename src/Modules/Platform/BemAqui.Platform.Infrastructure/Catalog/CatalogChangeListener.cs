@@ -6,9 +6,20 @@ using Npgsql;
 
 namespace BemAqui.Platform.Infrastructure.Catalog;
 
-/// <summary>LISTEN no canal <c>tenant_changed</c> do catálogo: qualquer mudança em tenants ou domínios limpa o cache.</summary>
-public sealed partial class CatalogChangeListener(IConfiguration configuration, ITenantResolver resolver, ILogger<CatalogChangeListener> logger) : BackgroundService
+/// <summary>
+/// LISTEN no canal <c>tenant_changed</c> do catálogo: qualquer mudança em tenants ou domínios limpa o cache. Mudança nos aplicativos parceiros
+/// (cadastro, hash ou liberação, INT-06a-2) também recarrega a foto dos parceiros.
+/// </summary>
+public sealed partial class CatalogChangeListener(
+    IConfiguration configuration, ITenantResolver resolver, BemAqui.BuildingBlocks.Integration.IPartnerAppCatalog partners, ILogger<CatalogChangeListener> logger)
+    : BackgroundService
 {
+    private void Changed()
+    {
+        resolver.Invalidate();
+        _ = partners.RefreshAsync(CancellationToken.None); // nunca lança: a falha esvazia a foto e loga
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var connectionString = configuration.GetConnectionString("Catalog");
@@ -18,13 +29,13 @@ public sealed partial class CatalogChangeListener(IConfiguration configuration, 
             {
                 await using var connection = new NpgsqlConnection(connectionString);
                 await connection.OpenAsync(stoppingToken);
-                connection.Notification += (_, _) => resolver.Invalidate();
+                connection.Notification += (_, _) => Changed();
                 await using (var listen = new NpgsqlCommand("LISTEN " + CatalogDbContext.ChangeChannel, connection))
                 {
                     await listen.ExecuteNonQueryAsync(stoppingToken);
                 }
 
-                resolver.Invalidate(); // pode ter perdido avisos enquanto estava desconectado
+                Changed(); // pode ter perdido avisos enquanto estava desconectado
                 while (!stoppingToken.IsCancellationRequested)
                 {
                     await connection.WaitAsync(stoppingToken);
@@ -37,7 +48,7 @@ public sealed partial class CatalogChangeListener(IConfiguration configuration, 
             catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException)
             {
                 LogListenFailed(logger, ex);
-                resolver.Invalidate();
+                Changed();
                 await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
             }
         }

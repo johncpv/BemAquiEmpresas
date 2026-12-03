@@ -9,7 +9,8 @@ using Microsoft.EntityFrameworkCore;
 namespace BemAqui.Platform.Infrastructure.Catalog;
 
 /// <summary>Banco de catálogo (schema <c>catalog</c>): tenants, domínios e planos (ADRs 0001 e 0004).</summary>
-public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options) : DbContext(options), IPlatformAuthDb, ITenantModulesDb, IPlatformTenantsDb, IConectaRegistrationDb
+public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
+    : DbContext(options), IPlatformAuthDb, ITenantModulesDb, IPlatformTenantsDb, IConectaRegistrationDb, Application.PartnerApps.IPartnerAppsDb
 {
     public const string Schema = "catalog";
     public const string ChangeChannel = "tenant_changed";
@@ -42,6 +43,13 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
     public DbSet<ConectaRegistration> ConectaRegistrations => Set<ConectaRegistration>();
 
     public DbSet<ConectaRegistrationProof> ConectaRegistrationProofs => Set<ConectaRegistrationProof>();
+
+    /// <summary>Aplicativos parceiros (INT-06a-2, ADR 0058 §3): cadastro, hashes dos segredos por ambiente e liberação por empresa.</summary>
+    public DbSet<PartnerApp> PartnerApps => Set<PartnerApp>();
+
+    public DbSet<PartnerAppSecret> PartnerAppSecrets => Set<PartnerAppSecret>();
+
+    public DbSet<TenantPartnerApp> TenantPartnerApps => Set<TenantPartnerApp>();
 
     /// <summary>Auditoria das alterações do catálogo (ex.: suspensão de tenant), imutável como a dos tenants.</summary>
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
@@ -206,6 +214,43 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             b.Property(e => e.Host).HasMaxLength(253);
             b.Property(e => e.Binding).HasMaxLength(64);
             b.HasIndex(e => e.ExpiresAt);
+        });
+
+        // INT-06a-2 (ADR 0058 §3): aplicativos parceiros. Só o SHA-256 dos segredos; liberação única por (tenant, aplicativo).
+        modelBuilder.Entity<PartnerApp>(b =>
+        {
+            b.ToTable("partner_apps");
+            b.Property(e => e.ClientId).HasMaxLength(64);
+            b.HasIndex(e => e.ClientId).IsUnique();
+            b.Property(e => e.Name).HasMaxLength(100);
+            b.Property(e => e.Description).HasMaxLength(500);
+            b.Property(e => e.LogoContentType).HasMaxLength(64);
+            b.Property(e => e.TechnicalContactName).HasMaxLength(120);
+            b.Property(e => e.TechnicalContactEmail).HasMaxLength(320);
+            b.Property(e => e.TechnicalContactPhone).HasMaxLength(32);
+            b.Property(e => e.StartUrl).HasMaxLength(500);
+            b.Property(e => e.WebhookUrl).HasMaxLength(500);
+            b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
+            b.Property(e => e.StatusReason).HasMaxLength(300);
+        });
+
+        modelBuilder.Entity<PartnerAppSecret>(b =>
+        {
+            b.ToTable("partner_app_secrets");
+            b.Property(e => e.Environment).HasConversion<string>().HasMaxLength(16);
+            b.Property(e => e.SecretHash).HasMaxLength(64);
+            b.HasIndex(e => e.SecretHash).IsUnique();
+            b.HasIndex(e => new { e.PartnerAppId, e.Environment });
+            b.HasOne<PartnerApp>().WithMany().HasForeignKey(e => e.PartnerAppId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<TenantPartnerApp>(b =>
+        {
+            b.ToTable("tenant_partner_apps");
+            b.HasIndex(e => new { e.TenantId, e.PartnerAppId }).IsUnique();
+            b.HasIndex(e => e.PartnerAppId);
+            b.HasOne<Tenant>().WithMany().HasForeignKey(e => e.TenantId).OnDelete(DeleteBehavior.Cascade);
+            b.HasOne<PartnerApp>().WithMany().HasForeignKey(e => e.PartnerAppId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<TenantDomain>(b =>
