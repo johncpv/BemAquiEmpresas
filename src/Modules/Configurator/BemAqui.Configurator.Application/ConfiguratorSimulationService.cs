@@ -65,15 +65,22 @@ public sealed partial class ConfiguratorSimulationService(
             return InvalidInputs(errors);
         }
 
-        var compiled = await loader.CompileRevisionAsync(revision, cancellationToken);
-        if (compiled.IsFailure)
-        {
-            return compiled.Error!;
-        }
+        CompiledDefinition? definition = null;
+        var calculated = await calculator.CalculateAsync(
+            async ct =>
+            {
+                var compiled = await loader.CompileRevisionAsync(revision, ct);
+                if (compiled.IsFailure)
+                {
+                    return compiled.Error!;
+                }
 
-        var definition = compiled.Value;
-        IUnitConverter? converter = doc.Lines.Any(l => l.UnitId is not null) ? await ports.LoadUnitConverterAsync(definition.ItemsById.Keys.ToList(), cancellationToken) : null;
-        var calculated = await calculator.CalculateAsync(definition, inputs, converter, includeExplanation: true, cancellationToken);
+                definition = compiled.Value;
+                var converter = doc.Lines.Any(l => l.UnitId is not null) ? await ports.LoadUnitConverterAsync(definition.ItemsById.Keys.ToList(), ct) : null;
+                return new PreparedCalculation(definition, inputs, converter);
+            },
+            includeExplanation: true,
+            cancellationToken);
         if (calculated.IsFailure)
         {
             LogRefused(calculated.Error!.Code, tenant.Tenant?.Id, currentUser.UserId, revisionId);
@@ -102,7 +109,7 @@ public sealed partial class ConfiguratorSimulationService(
             .Concat(comparison?.Rows.Select(r => r.ItemId) ?? [])
             .Distinct().ToList();
         var found = ids.Count == 0 ? [] : (await items.FindAsync(ids, cancellationToken)).Where(i => !i.IsDeleted).GroupBy(i => i.Id).ToDictionary(g => g.Key, g => g.First());
-        return SimulationBuilder.Build(revision, doc, definition, inputs, output, comparison, found, ignored);
+        return SimulationBuilder.Build(revision, doc, definition!, inputs, output, comparison, found, ignored);
     }
 
     private static Result<SimulationView> InvalidInputs(Dictionary<string, List<string>> errors)

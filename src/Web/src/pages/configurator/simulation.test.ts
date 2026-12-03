@@ -23,6 +23,7 @@ describe('simulação (CFG-02b)', () => {
   it('"Copiar a lista" neutraliza célula que a planilha leria como fórmula', () => {
     expect(neutralizeCell('=SOMA(A1)')).toBe("'=SOMA(A1)")
     expect(neutralizeCell('a\tb')).toBe('a b')
+    expect(neutralizeCell('"=1+1')).toBe("'\"=1+1")
     const lines = [{ item: { code: '-X1', name: '@nome', unitCode: 'UN' }, quantity: 2.5 }] as unknown as SimLine[]
     expect(copyListText(lines)).toBe("'-X1\t'@nome\t2,5\tUN")
   })

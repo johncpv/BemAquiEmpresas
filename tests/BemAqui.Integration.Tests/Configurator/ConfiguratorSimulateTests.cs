@@ -296,6 +296,34 @@ public class ConfiguratorSimulateTests(TenancyFixture tenancy) : IClassFixture<T
     }
 
     [Fact]
+    public async Task Rascunho_simulado_duas_vezes_compila_uma_vez_e_depois_de_salvar_compila_de_novo()
+    {
+        var (main, _) = await TenantsAsync();
+        var owner = await ActorAsync(main, Host);
+        var b = await BuildAsync(owner, main);
+        var cache = tenancy.Factory.Services.GetRequiredService<BemAqui.Configurator.Application.ConfiguratorDefinitionCache>();
+        var version = Version(b.Saved);
+        var key = BemAqui.Configurator.Application.ConfiguratorDefinitionCache.KeyOfRevision(main.Id, b.Draft, version);
+        cache.Find(key).Should().BeNull("antes da primeira simulação nada foi montado");
+
+        (await SimulateAsync(owner, b, Answers(1000))).StatusCode.Should().Be(HttpStatusCode.OK);
+        var first = cache.Find(key);
+        first.Should().NotBeNull();
+        (await SimulateAsync(owner, b, Answers(2000))).StatusCode.Should().Be(HttpStatusCode.OK);
+        cache.Find(key).Should().BeSameAs(first, "sem gravação no meio, a segunda simulação reaproveita a definição montada");
+
+        var view = await JsonAsync(await owner.GetAsync(RevisionUrl(b.Id, b.Draft)));
+        var saved = await owner.PutAsJsonAsync(RevisionUrl(b.Id, b.Draft), Save(Version(view), [Line(FixedItem(b.Component.Id), Part("Fixed", new { quantity = 7 }))], null, null, FixedItem(b.Finished.Id)));
+        saved.StatusCode.Should().Be(HttpStatusCode.OK, await saved.Content.ReadAsStringAsync());
+        var newKey = BemAqui.Configurator.Application.ConfiguratorDefinitionCache.KeyOfRevision(main.Id, b.Draft, Version(await JsonAsync(saved)));
+        newKey.Should().NotBe(key, "a versão de gravação sobe a cada salvamento");
+        cache.Find(newKey).Should().BeNull();
+        var after = await JsonAsync(await SimulateAsync(owner, b, Answers(1000)));
+        cache.Find(newKey).Should().NotBeNull().And.NotBeSameAs(first);
+        after.GetProperty("lines").GetArrayLength().Should().Be(1, "o rascunho novo foi recompilado");
+    }
+
+    [Fact]
     public async Task Regra_com_erro_vira_pendencia_e_o_resto_e_calculado()
     {
         var (main, _) = await TenantsAsync();

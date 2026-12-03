@@ -105,10 +105,10 @@ export function formatValue(text: string): string {
 
 // ---- copiar a lista (S-9) ----
 
-/** Célula que a planilha leria como fórmula (começa com =, +, - ou @) ganha apóstrofo na frente; tabulação e quebra viram espaço. */
+/** Célula que a planilha leria como fórmula (começa com =, +, -, @ ou aspas) ganha apóstrofo na frente; tabulação e quebra viram espaço. */
 export function neutralizeCell(cell: string): string {
   const clean = cell.replace(/[\t\r\n]+/g, ' ')
-  return /^[=+\-@]/.test(clean) ? `'${clean}` : clean
+  return /^[=+\-@"]/.test(clean) ? `'${clean}` : clean
 }
 
 /** Código, nome, quantidade e unidade, uma linha por item, em texto tabulado; a linha sem item ou sem quantidade (pendência) fica de fora. */
