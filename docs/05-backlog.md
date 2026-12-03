@@ -796,6 +796,15 @@ Decisões do PO de 26/11/2026 ([ADR 0052](adr/0052-integracoes-conecta-e-marketp
 **F3 — Marketplaces**
 - **MKT-00 [ ] Base de canais: domínio central de integrações, anúncio ↔ SKU, estoque por canal, pedido importado, tarifas e repasse (G)**
   - preço por canal ([proposta de custo e preço](produto/produto-custo-preco.md) §7): cada conta de marketplace tem a sua tabela de preço (canal Marketplace, CAT-03a), fixa ou derivada da padrão; a tarifa do canal entra como despesa % "por dentro" na formação (PRC-01), para o sugerido por canal; o anúncio recebe o preço resolvido pelo `IPriceResolver` e nunca é publicado abaixo do mínimo (PRC-04). Depende de CAT-03a e PRC-04.
+- **Plano detalhado (03/12/2026):** [plano](integracoes/marketplaces/00-plano.md) · [revisão](integracoes/marketplaces/05-revisao.md) (prevalece) · [ADR 0060](adr/0060-marketplaces-base-de-canais.md) · [dúvidas do PO](integracoes/marketplaces/duvidas.md). MKT-00 e MKT-01 viraram 37 histórias P/M, em entregas; só começa com as decisões de `duvidas.md` (D-01 e D-20 antes de tudo).
+  - **M0 — Preparação:** MKT-000 (depende do aplicativo cadastrado no canal, D-01)
+  - **M1 — Conectar e vincular:** MKT-00a → 00b1 → 00b2 → 00c1 → 00d1 → 00c2 → 00d2 → 00e1 → 00e2 · MKT-01a → 01b → 01c
+  - **M2 — Pedidos e resultado previsto:** MKT-00i1 → 00i2 → 00j1 → 00j2 → 00k1 → 00o → 00l0 → 00l → 00n · MKT-01e → 01i (depende da VND-02b-1)
+  - **M3 — Estoque e preço:** MKT-00f → 00g1 → 00g2 → 00h · MKT-01d
+  - **M4 — Nota e envio:** MKT-00p → 00k2 · MKT-01f → 01g (depende da VND-02b-2, VND-02b-3 e do DIFAL)
+  - **M5 — Repasse:** MKT-00m1 → 00m2 · MKT-01h
+  - **Fechamento:** MKT-01z
+  - Histórias em `stories/MKT-0*.md`; tabela completa com dependências no plano §8.
 - **MKT-01 [ ] Mercado Livre (G)** · **MKT-02 [ ] Shopee (M)** · **MKT-03 [ ] Amazon (M)** · **MKT-04 [ ] Magalu (M)** · **MKT-05 [ ] TikTok Shop, sob demanda (M)**
 
 **F4 — API pública**

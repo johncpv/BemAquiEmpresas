@@ -1,0 +1,112 @@
+# MKT-01b — Avisos do Mercado Livre e reconsulta
+
+| Campo | Valor |
+|---|---|
+| ID | MKT-01b |
+| Título | O conector do Mercado Livre lê os avisos do canal, traduz cada tópico para um pedido de reconsulta na fila e busca os avisos que o canal não conseguiu entregar; nenhum dado nasce do corpo do aviso |
+| Tamanho | P |
+| Marco | M1 — Conectar e vincular |
+| Status | Draft (a revisar) |
+| Requisitos | [Plano](../integracoes/marketplaces/00-plano.md) §2.2 (princípio 1), §6 e §10 · [benchmark](../integracoes/marketplaces/01-benchmark.md) §3 (item 6), §4 (Avisos, Prazo do aviso, Limite de taxa) e §6 (o que ficou sem fonte) · [modelo de dados](../integracoes/marketplaces/02-modelo-de-dados.md) §5.1 (avisos) e §10 (pontos 2 e 17) · [fluxos](../integracoes/marketplaces/03-fluxos.md) §4 e §6.3 · [telas](../integracoes/marketplaces/04-telas.md) §12 · [ADR 0060](../adr/0060-marketplaces-base-de-canais.md) §4 e §5 · [ADR 0031](../adr/0031-recepcao-de-webhooks.md) §2 · MKT-00c, MKT-00d |
+| Dependências | MKT-00c, MKT-00d |
+| Bloqueia | MKT-01e |
+| Repositórios | ERP |
+| Ordem | 5 do marco M1 (em paralelo com a MKT-01a) |
+
+> **Texto de tela.** Diz-se **"aviso do canal"**. A pessoa não vê tópico, recurso nem número de tentativas.
+
+## User story
+Como **dono de uma empresa que vende no Mercado Livre**, quero **que o sistema fique sabendo na hora do que muda na minha conta e vá conferir no canal antes de mexer em qualquer coisa**, para **receber as novidades sem atraso e sem que um aviso falso altere os meus dados**.
+
+## Contexto (conferido no código em 03/12/2026)
+- **O corpo do aviso nunca é verdade.** É regra de todo provedor (ADR 0031 §2) e está na interface do handler: ele "reconsulta a fonte antes de qualquer efeito" (`src/BuildingBlocks/BemAqui.BuildingBlocks/Webhooks/WebhookProcessing.cs:36-43`).
+- **A base já recebe e roteia.** A MKT-00c entrega `POST /webhooks/{canal}` no domínio central, o validador "vendedor conhecido", a gravação em `shared.webhook_events` com o outbox e a porta `IChannelNoticeSink`; a MKT-00d entrega a fila (`ISyncQueue`), a junção de pedidos repetidos, o orçamento de chamadas e a saúde.
+- **Dedupe.** O provedor pode declarar uma chave composta quando o canal não manda id de entrega (`Webhooks/WebhookProviders.cs:39-40`), como o Inter faz.
+- **Processamento.** O `ProcessWebhookEventJob` é `TenantJob`, marca `Ignored` quando o módulo dono não está liberado (`WebhookProcessing.cs:138-141`) e para depois de 10 tentativas com aviso (`:73-77`).
+- **Recorrentes.** Varredura periódica é um `GlobalRecurringJob` que enfileira um `TenantJob` por tenant com o módulo liberado (`Jobs/GlobalRecurringJob.cs:21-24`).
+- **O que se levantou do canal, só por trecho de busca** (benchmark §4): tópicos `orders_v2`, `shipments`, `items`, `questions`, `messages` e `payments`; o aviso traz recurso, tópico e número de tentativas; resposta em até 500 ms; depois de 8 tentativas em 1 hora o aviso é dado como perdido e fica 2 dias numa lista de perdidos; o aviso não é assinado. **Ficou sem fonte** (benchmark §6): os endereços de origem dos avisos e o tópico de reclamações.
+- **Executores de reconsulta.** Nesta altura do marco só existe o de anúncio (`FetchListing`, MKT-00e); os de pedido e de envio chegam no marco M3.
+
+## Glossário
+- **Tópico:** o assunto do aviso, como o canal o chama.
+- **Tópico neutro:** o assunto traduzido pelo conector (`Order`, `Shipment`, `Listing`…), que o núcleo entende.
+- **Recurso:** o que o aviso manda reler; dele o conector extrai só o id.
+- **Avisos perdidos:** os que o canal desistiu de entregar e guarda por pouco tempo numa lista consultável.
+
+## Critérios de aceite
+
+### Regressão: módulo desligado, nada muda
+1. **Dado** um tenant com `marketplaces` ou `marketplace_mercadolivre` desligado, **quando** chega um aviso do Mercado Livre para o vendedor dele, **então** o aviso é gravado como **ignorado** com o motivo, nenhum pedido de reconsulta nasce, nenhum token é decifrado e a busca de avisos perdidos não roda para ele; para os demais tenants nada muda (teste: integração desligando cada módulo).
+
+### Ler o aviso
+2. **Dado** um aviso montado no formato do canal, **quando** o conector o lê (`ParseNotification`), **então** devolve o vendedor, o aplicativo, o tópico neutro, o id do recurso e o instante de envio; campos a mais são ignorados (teste: unidade com um aviso montado por tópico).
+3. **[Segurança]** **Dado** um corpo com JSON quebrado, campo ausente, tipo errado ou recurso fora do formato esperado do tópico (endereço completo, `..`, texto longo), **quando** chega, **então** o conector o declara inválido e o roteador responde 200 e descarta; o recurso **nunca é usado como endereço**: só o id extraído e validado segue adiante (teste: unidade com corpos montados maliciosos).
+4. **[Segurança]** **Dado** um aviso cujo aplicativo não é o nosso, ou cujo vendedor não está ativo no índice, **quando** chega, **então** é descartado com a mesma resposta do aceito, sem revelar se a conta existe (teste: integração; a comparação das respostas é a da MKT-00c, repetida com o corpo deste canal).
+5. **Dado** dois avisos iguais (mesmo tópico, recurso e instante de envio), **quando** chegam, **então** existe um evento só; **dado** vários avisos do mesmo recurso em instantes diferentes, **então** existe **um** pedido de reconsulta pendente (teste: integração).
+
+### Do tópico à reconsulta
+6. **Dado** um aviso aceito, **quando** o handler roda, **então** o tópico vira pedido de chamada na fila: anúncio → `FetchListing`, pedido → `FetchOrder`, envio → `FetchShipment`, com a chave de junção pelo recurso e a origem `Webhook`; tópico que o ERP não usa (perguntas, mensagens) ou desconhecido fica `Ignored` com "Tópico não usado"; tópico cujo executor ainda não existe nesta versão fica `Ignored` com "Sem reconsulta para este tópico nesta versão" (teste: integração por tópico).
+7. **[Segurança]** **Dado** um aviso com o vendedor de A apontando um recurso que é de B, **quando** a reconsulta roda, **então** ela usa o token da conta de A, o canal nega ou devolve recurso de outro vendedor, o conector devolve erro neutro e **nada é gravado** em A nem em B; em nenhum caso um dado é gravado a partir do corpo do aviso (teste: integração com dois tenants e o servidor falso do canal).
+8. **[Segurança]** **Dado** uma rajada de avisos forjados para um vendedor conhecido, **quando** chegam, **então** o limite de taxa do roteador corta por IP, a fila mantém no máximo um pedido pendente por recurso e, acima do teto de pedidos pendentes originados de aviso por conta (configuração), os novos são descartados com um evento de saúde; o orçamento de chamadas da conta nunca é ultrapassado (teste: integração contando as chamadas ao servidor falso).
+
+### Avisos perdidos
+9. **Dado** uma conta `Connected`, **quando** o recorrente de conferência dispara, **então** um `TenantJob` por tenant (com `tenantId`) enfileira a consulta dos avisos perdidos desde a última marca (`ListMissedNoticesAsync`), e cada um vira o mesmo pedido de reconsulta do CA 6; a janela, a paginação e a frequência vêm de `Limits` (teste: integração com a lista montada).
+10. **Dado** a consulta de perdidos trazendo algo que nenhum aviso entregou, **quando** termina, **então** nasce o evento de saúde `WebhookGap` com a contagem, e a marca avança só depois de enfileirar tudo (teste: integração, inclusive com falha no meio).
+
+### Configuração do canal
+11. **Dado** os números e nomes do canal (nomes dos tópicos, prazo de resposta do aviso, tentativas, permanência dos perdidos, formato do recurso por tópico), **quando** procuro por eles, **então** estão só no conector, em `Limits` e no mapa de tópicos, marcados **"a confirmar na documentação oficial"**; o prazo de resposta declarado é o usado na medição da MKT-00c, repetida com o corpo deste canal e registrada nesta história (teste: varredura do nome de canal; carga fora do PR).
+12. **[Segurança]** **Dado** o repositório, **quando** a varredura roda, **então** os avisos de teste são montados, com ids fictícios, sem id de vendedor, de pedido ou de anúncio reais (teste: varredura de dado real da MKT-01a).
+
+### Tela e ajuda
+13. **Dado** a tela "Eventos recebidos" e a Saúde da integração, **quando** abro, **então** os avisos aparecem com o provedor "Mercado Livre" e a Saúde mostra, em "Números do dia", os avisos recebidos e os recuperados pela conferência, com carregando, vazio ("Nenhum aviso recebido ainda.") e erro; a 400 px os números ficam em uma coluna; `Ajuda/canais-saude.md` explica "aviso do canal" e a conferência no mesmo commit; o evento `WebhookGap` oferece o próximo passo "Ver o que foi recuperado" (teste: Vitest; cobertura de ajuda).
+
+## Regras de negócio e técnicas
+- **Aviso só dispara reconsulta.** O handler entrega conta, tópico neutro e id; a fila relê o canal com o token da conta dona.
+- **O recurso é um id, não um endereço.** O conector monta a chamada a partir do id validado, nos hosts fixos do canal.
+- **Mapa de tópicos é do conector.** O núcleo só conhece tópicos neutros; tópico novo do canal não quebra nada: fica ignorado.
+- **A conferência cobre o que se perde.** Aviso descartado, atrasado ou nunca enviado é recuperado pela lista de perdidos e, depois, pela varredura de cada assunto (anúncios na MKT-00e; pedidos no marco M3).
+- **Jobs sempre com `tenantId`**, conferindo os dois módulos e a situação da conta no início.
+- **Sem migration.** Usa `shared.webhook_events`, `sync_requests` e `health_events`.
+- **Nenhum dado real** e nenhum número de canal fora do conector.
+
+## O que muda
+- **Conector do Mercado Livre:** `ParseNotification`, o mapa tópico → tópico neutro, `ListMissedNoticesAsync`, a capacidade `MissedNotifications` e os limites do aviso.
+- **Webhooks:** provedor `mercadolivre` no registro, com o validador "vendedor conhecido", a chave composta de dedupe, o handler da base e o dono `marketplaces`.
+- **Fila:** ligação tópico neutro → tipo de pedido; teto de pedidos pendentes originados de aviso.
+- **Jobs:** recorrente de conferência dos avisos perdidos e o `TenantJob` dele; marca da última conferência por conta (em `connector_settings`).
+- **Saúde:** eventos `WebhookGap` e o contador de avisos do dia.
+- **Tabelas, contratos entre módulos e permissões:** nenhum novo.
+
+## Telas e estados
+- **Eventos recebidos** (Configurações → Integrações): avisos do Mercado Livre na lista existente.
+- **Saúde da integração:** "Números do dia" com avisos recebidos e recuperados.
+
+## Plano de testes
+- **Unidade:** leitura do aviso por tópico; corpos inválidos; extração e validação do id; mapa de tópicos.
+- **Integração (Testcontainers):** `MercadoLivreNoticeTests` com avisos montados e servidor HTTP falso: dedupe, junção, cada tópico, tópico sem executor, vendedor trocado (dois tenants), rajada, perdidos com e sem falha no meio, módulos desligados.
+- **Segurança:** nenhum dado gravado a partir do corpo; resposta uniforme; varredura de dado real.
+- **Carga (fora do PR):** tempo de resposta da recepção com o corpo do canal.
+- **Vitest:** números do dia na Saúde.
+- Sem teste de padrão repetido. **Sem E2E** (MKT-01z).
+
+## Fora do escopo
+- O que a reconsulta de pedido e de envio grava: **MKT-00j**, **MKT-01e** e **MKT-01g**. Anúncio: **MKT-00e** e **MKT-01c**.
+- Reclamações e devoluções: **MKT-01i**.
+- Perguntas e mensagens do comprador (não fazem parte do plano).
+- A varredura de estoque e de pedidos por data: **MKT-00g** e marco M3.
+- E2E e homologação: **MKT-01z**.
+
+## Pontos em aberto
+- **Aviso sem assinatura (modelo §10, ponto 2).** Premissa: validador "vendedor conhecido" e reconsulta sempre.
+- **Prazo de resposta (modelo §10, ponto 17; ADR 0060, ponto 4).** Premissa: medir com o corpo deste canal; a caixa de entrada no catálogo só entra se a medição reprovar.
+- **Cadastro do aplicativo (D-01).** Os tópicos são marcados no cadastro do aplicativo no canal; sem ele, tudo é testado com avisos montados.
+- **Novo — aviso de pagamento.** O levantamento lista o tópico `payments`, e o plano não diz o que fazer com ele. Premissa: tratado como "reler o pedido" só se o aviso trouxer o pedido de forma inequívoca; senão, ignorado, e a mudança de pagamento chega pelo aviso do pedido e pela varredura.
+- **Novo — tópico de reclamações sem fonte** (benchmark §6). Premissa: fora desta história; entra na MKT-01i com a documentação conferida.
+- **Novo — teto de pedidos pendentes vindos de aviso.** Não está no modelo. Premissa: configuração por conta, com evento de saúde ao atingir, para aviso forjado não lotar a fila.
+- **Novo — endereços de origem** (benchmark §6). Premissa: sem lista de IP; se o canal publicar as faixas, viram configuração do conector.
+- **Novo — onde guardar a marca da última conferência.** O modelo não tem a coluna. Premissa: em `channel_accounts.connector_settings`, que já é o lugar do que é só daquele canal.
+
+## Change Log
+| Data | Versão | Descrição | Autor |
+|---|---|---|---|
+| 03/12/2026 | 0.1 | História escrita a partir do plano de marketplaces (marco M1), com o contexto conferido no código. | Claude |
