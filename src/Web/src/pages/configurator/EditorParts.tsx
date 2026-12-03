@@ -39,17 +39,21 @@ export type StepTab = 'perguntas' | 'dados-tecnicos' | 'calculos' | 'regras-de-m
 
 /**
  * Roteiro de montagem (CA 33): 1 Perguntas → 2 Dados técnicos → 3 Cálculos → 4 Regras de material → 5 Verificações → 6 Simular → 7 Liberar. Cada passo diz a situação
- * ("12 perguntas", "2 valores não cadastrados", "3 a validar") e leva à aba e ao campo certos; o passo Simular chega na próxima história.
+ * ("12 perguntas", "2 valores não cadastrados", "3 a validar") e leva à aba e ao campo certos; o passo Simular abre o painel ("nenhum cenário" ou "12 de 15 cenários iguais ao esperado").
  */
 const STEP_TAB: Record<number, string> = { 1: 'perguntas', 2: 'dados-tecnicos', 3: 'calculos', 4: 'regras-de-material', 5: 'verificacoes' }
 
-export function Roadmap({ draft, active, onGo, canRelease, onRelease, released }: {
+export function Roadmap({ draft, active, onGo, canRelease, onRelease, released, onSimulate, simulateHint, simulateOk }: {
   draft: Draft
   active: string
   onGo: (tab: StepTab, focusId?: string) => void
   canRelease: boolean
   onRelease: () => void
   released: boolean
+  onSimulate: () => void
+  /** "nenhum cenário" ou "12 de 15 cenários iguais ao esperado" (CFG-02b CA 33). */
+  simulateHint: string
+  simulateOk: boolean
 }) {
   const h = healthOf(draft)
   const empty = h.emptyConstants + h.emptyCells
@@ -66,7 +70,7 @@ export function Roadmap({ draft, active, onGo, canRelease, onRelease, released }
     { n: 3, label: 'Cálculos', hint: draft.variables.length === 0 ? 'opcional' : plural(draft.variables.length, 'cálculo', 'cálculos'), tone: draft.variables.some((v) => (v.issues?.length ?? 0) > 0) ? 'warn' : draft.variables.length > 0 ? 'ok' : 'todo', onClick: () => onGo('calculos') },
     { n: 4, label: 'Regras de material', hint: !draft.productRule ? 'defina o Produto' : plural(draft.lines.length, 'regra', 'regras'), tone: !draft.productRule || draft.lines.length === 0 ? 'todo' : rulesBroken ? 'warn' : 'ok', onClick: () => onGo('regras-de-material') },
     { n: 5, label: 'Verificações', hint: draft.checks.length === 0 ? 'opcional' : plural(draft.checks.length, 'verificação', 'verificações'), tone: draft.checks.some((c) => (c.issues?.length ?? 0) > 0) ? 'warn' : draft.checks.length > 0 ? 'ok' : 'todo', onClick: () => onGo('verificacoes') },
-    { n: 6, label: 'Simular', hint: 'em breve nesta tela', tone: 'soon' },
+    { n: 6, label: 'Simular', hint: simulateHint, tone: simulateOk ? 'ok' : 'todo', onClick: onSimulate },
     { n: 7, label: 'Liberar', hint: released ? 'revisão liberada' : canRelease ? 'liberar a revisão' : h.questions === 0 ? 'precisa de uma pergunta' : 'sem permissão para liberar', tone: released ? 'ok' : 'todo', onClick: canRelease ? onRelease : undefined },
   ]
   return (
@@ -94,7 +98,7 @@ export function Roadmap({ draft, active, onGo, canRelease, onRelease, released }
 }
 
 /** "Liberar revisão" (CA 28): resumo, erros que impedem e o aviso de responsabilidade completo; o 2FA recente é pedido no ato (diálogo padrão). */
-export function ReleaseDialog({ detail, revision, dirty, open, onOpenChange, onRelease, onGoFinding }: {
+export function ReleaseDialog({ detail, revision, dirty, open, onOpenChange, onRelease, onGoFinding, scenarioNote }: {
   detail: ConfiguratorDetail
   revision: RevisionView
   dirty: boolean
@@ -103,6 +107,8 @@ export function ReleaseDialog({ detail, revision, dirty, open, onOpenChange, onR
   onRelease: () => Promise<unknown>
   /** Leva ao lugar onde se corrige o problema (aba e regra). */
   onGoFinding?: (tab: string, id: string | null) => void
+  /** "3 de 15 cenários com diferença": só informa, não trava a liberação (CFG-02b CA 20). */
+  scenarioNote?: string | null
 }) {
   const preview = useGetConfiguratorReleasePreview(detail.id, revision.id, { query: { enabled: open && !dirty, gcTime: 0 } })
   const data = preview.data
@@ -129,6 +135,7 @@ export function ReleaseDialog({ detail, revision, dirty, open, onOpenChange, onR
               <li>{data.constantsEmpty} {data.constantsEmpty === 1 ? 'valor não cadastrado' : 'valores não cadastrados'}</li>
               <li>{data.inactiveItems} {data.inactiveItems === 1 ? 'item inativo' : 'itens inativos'}</li>
             </ul>
+            {scenarioNote ? <p role="note" className="rounded-md border border-border bg-muted px-2 py-1">{scenarioNote}</p> : null}
             {otherProblems.length > 0 ? <ul aria-label="Problemas que impedem a liberação" className="list-disc space-y-0.5 pl-5 text-crit-ink">{otherProblems.map((p) => <li key={p}>{p}</li>)}</ul> : null}
             {(data.findings ?? []).length > 0 ? (
               <ul aria-label="O que corrigir antes de liberar" className="space-y-1">

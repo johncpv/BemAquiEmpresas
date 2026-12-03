@@ -9,6 +9,7 @@ import type { ConstantDoc } from './constantDoc';
 import type { LineDoc } from './lineDoc';
 import type { ProductRuleDoc } from './productRuleDoc';
 import type { QuestionDoc } from './questionDoc';
+import type { ScenarioDoc } from './scenarioDoc';
 import type { VariableDoc } from './variableDoc';
 
 export interface DefinitionDoc {
@@ -19,4 +20,5 @@ export interface DefinitionDoc {
   productRule?: null | ProductRuleDoc;
   lines?: LineDoc[];
   checks?: CheckDoc[];
+  scenarios?: ScenarioDoc[];
 }
