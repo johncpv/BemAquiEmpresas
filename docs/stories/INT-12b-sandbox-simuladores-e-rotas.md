@@ -5,7 +5,7 @@
 | ID | INT-12b (segunda de três: [INT-12a](INT-12a-sandbox-empresa-de-teste.md), [INT-12c](INT-12c-sandbox-zerar-cota-fila.md)) |
 | Título | Na empresa de teste, o banco e o emissor fiscal deixam de ser barrados e passam a ser **simulados** (sem rede); artefatos simulados impagáveis e com marca d'água; `ISandboxBank`; rotas `pay`, `overdue` e `statement-lines` |
 | Tamanho | M |
-| Status | Rascunho (aguardando revisão) |
+| Status | Ready para quando a INT-08a entrar (revisada; decisões do PO em 03/12/2026) |
 | Requisitos | [ADR 0058](../adr/0058-api-de-integracao-financeira-para-aplicativos-parceiros.md) §14, §18 · ADR 0032 · ADR 0027 · [plano](../integracoes/api-financeira/00-plano.md) R11 · INT-12a |
 | Dependências | INT-12a; INT-07b e INT-08a (título por `externalId` e cobrança); INT-14a só para `statement-lines` (CA 11) |
 | Bloqueia | INT-17 (checklist conferido no sandbox), INT-99 |
@@ -113,7 +113,9 @@ Atualizar `Ajuda/plataforma-empresa-de-teste.md`, a do Banco Inter e a da integr
 | T16 | Onde pôr a marca d'água | No ponto único de renderização | Quatro documentos não usam o `PdfDocumentFrame` |
 | T17 | Nota simulada | Chave com DV inválido; `tpAmb` só no XML | A chave não tem campo de ambiente |
 
-## Decisões do PO (pendentes)
+## Decisões do PO
+
+**Decididas em 03/12/2026: o PO aprovou todas as recomendações.**
 | # | Dúvida | Recomendação | Se decidir o contrário |
 |---|---|---|---|
 | **P11** | Botão "Simular pagamento" na tela do boleto, só em empresa de teste | **Não agora**; a simulação é pela API | Incluir aqui |
@@ -127,4 +129,5 @@ Atualizar `Ajuda/plataforma-empresa-de-teste.md`, a do Banco Inter e a da integr
 Sandbox do Inter e homologação da SEFAZ; relógio de teste; simulação pela tela (P11); rota de simulação de nota (CA 12); zerar, cota e fila (INT-12c).
 
 ## Change Log
+- 03/12/2026: PO aprovou todas as recomendações.
 - 03/12/2026: **criada na divisão da INT-12** (revisão adversarial, I14), Rascunho. Incorpora **B1** (o emissor simulado é devolvido pelo `FiscalEmitterAccess` antes da configuração; a integração Simulada tem `Environment` e `BankCode` próprios e os três pontos do banco a tratam sem decifrar) e **I12** (chave de acesso com DV inválido e `tpAmb` só no XML; boleto sem ITF e sem QR; marca d'água por varredura de todo `IDocument`). O CA 41 da versão única (sem rota de nota) virou o CA 12, com o registro no adendo da ADR.

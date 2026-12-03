@@ -5,7 +5,7 @@
 | ID | INT-12c (terceira de três: [INT-12a](INT-12a-sandbox-empresa-de-teste.md), [INT-12b](INT-12b-sandbox-simuladores-e-rotas.md)) |
 | Título | "Zerar dados de teste" recriando o banco da empresa de teste, com um role do PostgreSQL que só alcança bancos de teste; cota de banco e de arquivos; fila `sandbox` em servidor de jobs dedicado |
 | Tamanho | M |
-| Status | Rascunho (aguardando revisão). **Não começa sem adendo de ADR aceito e revisão de segurança própria** (é o primeiro código do sistema que apaga um banco) |
+| Status | Revisada; decisões do PO em 03/12/2026. **Não começa sem adendo de ADR aceito e revisão de segurança própria** (é o primeiro código do sistema que apaga um banco) |
 | Requisitos | [ADR 0058](../adr/0058-api-de-integracao-financeira-para-aplicativos-parceiros.md) §18 · ADR 0006 (jobs com `tenantId`) · ADR 0007 (segredos) · FND-03a (provisionamento) · INT-12a |
 | Dependências | INT-12a |
 | Bloqueia | nada do M1. A INT-17 depende do ponto O5 |
@@ -126,7 +126,9 @@ Atualizar `Ajuda/plataforma-empresa-de-teste.md` (zerar: o que apaga e o que fic
 | T18 | Quem apaga | Role `bemaqui_sandbox_reaper` | O `provisioner` alcança todo tenant |
 | T19 | Repetição do job | Nenhuma automática; retomada manual com o mesmo `requestId` | Um `DROP` não pode ser repetido às cegas |
 
-## Decisões do PO (pendentes)
+## Decisões do PO
+
+**Decididas em 03/12/2026: o PO aprovou todas as recomendações.**
 | # | Dúvida | Recomendação | Se decidir o contrário |
 |---|---|---|---|
 | **P2** | Zerar recria o banco: apaga também usuários e a conexão | **Sim** | Limpeza seletiva por origem: outra história, com revisão própria |
@@ -144,4 +146,5 @@ Atualizar `Ajuda/plataforma-empresa-de-teste.md` (zerar: o que apaga e o que fic
 Limpeza seletiva; excluir a empresa de teste do catálogo; suspensão automática por inatividade (INT-15); correção do O9 para as empresas reais.
 
 ## Change Log
+- 03/12/2026: PO aprovou todas as recomendações.
 - 03/12/2026: **criada na divisão da INT-12** (revisão adversarial, I14), Rascunho. Incorpora **B2** (`run_id` no log de etapas; e-mail do Proprietário no catálogo), **B3** (role `bemaqui_sandbox_reaper`, conferência no deploy, guarda com nome em três fontes, situação e identificador do pedido), **I1** (sem nova tentativa; retomada manual), **I4** (arquivos na cota e pasta apagada), **I7** (servidor de jobs dedicado; T9 fechada), **I8** (convite do zerar fora do teto), **I9** (409 em empresa suspensa) e o menor do CA 30.4 (janela coberta pelo 503 e pelo TTL de 30 s).

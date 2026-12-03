@@ -5,7 +5,7 @@
 | ID | INT-12a (primeira de três: [INT-12b](INT-12b-sandbox-simuladores-e-rotas.md) simuladores e rotas por recurso; [INT-12c](INT-12c-sandbox-zerar-cota-fila.md) zerar, cota e fila) |
 | Título | Empresa de teste marcada no catálogo (imutável), provisionada com host fixo e dados de exemplo sem dado pessoal; credencial de teste valendo só nela e a de produção só em empresa real; banco, emissor e demais saídas **barrados**; e-mail só de conta; faixa "Ambiente de teste"; rota de aviso de exemplo |
 | Tamanho | M |
-| Status | Rascunho (aguardando revisão) |
+| Status | Ready (revisada; decisões do PO em 03/12/2026). Deploy em produção depende do domínio do SaaS e do certificado curinga (O1) |
 | Requisitos | [ADR 0058](../adr/0058-api-de-integracao-financeira-para-aplicativos-parceiros.md) §2, §3, §15, §17, §18 e adendos da INT-11 · [ADR 0053](../adr/0053-aplicativos-conectados.md) · ADR 0032 · ADR 0027 · ADR 0034 · ADR 0046 · ADR 0009 · [INT-06a-2](INT-06a2-aplicativos-parceiros-motor.md) (CA 10 e 11) · [INT-06b](INT-06b-integracoes-lista-de-aplicativos.md) (CA 3, D5, D9) · [INT-11](INT-11-cadastro-aplicativo-parceiro-plataforma.md) (CA 12, 15, 16; O3 e O5) · [plano](../integracoes/api-financeira/00-plano.md) §7, §8 e R11 |
 | Dependências | INT-11 (em revisão, implementada em 03/12/2026) |
 | Bloqueia | INT-12b, INT-12c, INT-16 (seção "Ambiente de teste" do guia), SQD-00a |
@@ -245,7 +245,9 @@ Sem repetir teste de padrão. Rodar `--filter-class "*Sandbox*"` e as classes de
 
 (T3, T4, T8, T9 e T10 da primeira versão foram para a INT-12b e a INT-12c.)
 
-## Decisões do PO (pendentes; recomendação em negrito)
+## Decisões do PO
+
+**Decididas em 03/12/2026: o PO aprovou todas as recomendações.**
 
 | # | Dúvida | Recomendação | Se decidir o contrário |
 |---|---|---|---|
@@ -276,6 +278,7 @@ Sem repetir teste de padrão. Rodar `--filter-class "*Sandbox*"` e as classes de
 - Sandbox criado pelo parceiro (API-01); guia (INT-16); checklist (INT-17); saúde (INT-15); termo de parceiro; E2E (INT-99).
 
 ## Change Log
+- 03/12/2026: PO aprovou todas as recomendações.
 - 03/12/2026: **revisão adversarial incorporada** (continua Rascunho, aguardando revisão). A história única foi dividida em três (I14). Nesta parte:
   - **B1:** `SandboxEffects` deixa de ser "o único lugar"; os pontos de decisão ficam listados e banco e emissor são **barrados** aqui (simulador na 12b). **B2/B3 (parte da 12a):** coluna `sandbox_owner_email`; `CHECK` do nome do banco e gatilho de `key` e `db_name`.
   - **I2:** `IPlatformEmailTransport` para o `CatalogAlertSink`. **I3:** listas completas (IA, CNPJ com limite, CLI isenta, SMTP e `MySqlConnector` à mão); webhooks da empresa barrados (O6 fechado). **I4:** prefixo e teto de arquivos; importação fiscal, leitura de PDF e IA desligadas. **I5:** host fixo e sufixo reservado. **I6:** `AcceptedStatuses`, Suspenso com conexão viva preservado, varredura só de comparações, padrão `Homologated` corrigido, primeira parte recusada em teste. **I8:** travas do convite. **I10:** um aplicativo por empresa de teste. **I11:** CPF só da lista (P7b). **I13:** `Platform:Sandbox:Enabled` desligado por padrão.
