@@ -324,6 +324,44 @@ public class ConfiguratorDefinitionTests(TenancyFixture tenancy) : IClassFixture
     }
 
     [Fact]
+    public async Task Regra_quebrada_grava_Com_erro_e_excluir_calculo_em_uso_pede_confirmacao()
+    {
+        var (main, _) = await TenantsAsync();
+        var owner = await ActorAsync(main, Host);
+        var (id, rev) = await CreateAsync(owner);
+        var view = await JsonAsync(await owner.GetAsync(RevisionUrl(id, rev)));
+        var (finished, component) = await SeedItemsAsync(main);
+        var area = new { id = (Guid?)null, key = "area", label = "Área", ruleKind = "Free", ruleKindVersion = 1, ruleParams = new { formula = "largura_mm * 2" }, inSpecification = false };
+        var usesArea = new { id = (Guid?)null, item = FixedItemRule(component), quantity = new { ruleKind = "Free", ruleKindVersion = 1, ruleParams = new { formula = "area" } } };
+        var body = new
+        {
+            version = Version(view),
+            definition = new { schemaVersion = 1, questions = new[] { Question() }, constants = Array.Empty<object>(), productRule = FixedItemRule(finished), variables = new[] { area }, lines = new[] { usesArea } },
+            tables = Array.Empty<object>(), removedTableIds = Array.Empty<Guid>(),
+        };
+        var saved = await JsonAsync(await owner.PutAsJsonAsync(RevisionUrl(id, rev), body));
+        var variable = saved.GetProperty("definition").GetProperty("variables")[0];
+        variable.GetProperty("formula").GetString().Should().NotBeNullOrWhiteSpace();
+        variable.GetProperty("phrase").GetString().Should().NotBeNull();
+        saved.GetProperty("insights").GetProperty("usage").GetArrayLength().Should().BeGreaterThan(0);
+        var variableId = variable.GetProperty("id").GetGuid();
+
+        var refused = await owner.PostAsJsonAsync($"{RevisionUrl(id, rev)}/variables/{variableId}/delete", new { version = Version(saved), confirmUse = false });
+        refused.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        Code(await JsonAsync(refused)).Should().Be("in_use");
+
+        var deleted = await owner.PostAsJsonAsync($"{RevisionUrl(id, rev)}/variables/{variableId}/delete", new { version = Version(saved), confirmUse = true });
+        deleted.StatusCode.Should().Be(HttpStatusCode.OK, await deleted.Content.ReadAsStringAsync());
+        var after = await JsonAsync(deleted);
+        after.GetProperty("definition").GetProperty("variables").GetArrayLength().Should().Be(0);
+        after.GetProperty("definition").GetProperty("lines")[0].GetProperty("quantity").GetProperty("issues").GetArrayLength().Should().BeGreaterThan(0, "a regra que usava o cálculo fica Com erro");
+
+        var preview = await JsonAsync(await owner.GetAsync($"{RevisionUrl(id, rev)}/release-preview"));
+        preview.GetProperty("canRelease").GetBoolean().Should().BeFalse();
+        preview.GetProperty("findings").GetArrayLength().Should().BeGreaterThan(0);
+    }
+
+    [Fact]
     public async Task Outro_tenant_e_outro_configurador_dao_404_e_a_auditoria_e_por_resumo()
     {
         var (main, foreign) = await TenantsAsync();

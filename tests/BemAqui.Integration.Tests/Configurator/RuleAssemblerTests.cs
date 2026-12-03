@@ -15,7 +15,7 @@ public class RuleAssemblerTests
     private static JsonElement Json(string text) => JsonDocument.Parse(text).RootElement.Clone();
 
     private static VariableDoc Fixed(Guid id, string key, string quantity = "2") =>
-        new() { Id = id, Key = key, Label = key, RuleKind = "Fixed", RuleKindVersion = 1, RuleParams = Json("{\"quantity\":{\"number\":" + quantity + "}}") };
+        new() { Id = id, Key = key, Label = key, RuleKind = "Fixed", RuleKindVersion = 1, RuleParams = Json("{\"quantity\":" + quantity + "}") };
 
     private static VariableDoc Free(Guid id, string key, string formula) =>
         new() { Id = id, Key = key, Label = key, RuleKind = "Free", RuleKindVersion = 1, RuleParams = Json("{\"formula\":\"" + formula + "\"}") };
@@ -55,29 +55,28 @@ public class RuleAssemblerTests
     }
 
     [Fact]
-    public void Formula_livre_com_nome_desconhecido_recusa_se_e_nova_e_fica_com_erro_se_nao_mudou()
+    public void Formula_livre_com_nome_desconhecido_grava_Com_erro_sem_travar_o_salvar_nem_a_regra_vizinha()
     {
         var broken = Free(VarA, "area", "naoexiste + 1");
+        var fine = Fixed(VarB, "folga");
 
-        var fresh = new ValidationBag();
-        Run(Doc(broken), null, fresh);
-        fresh.IsEmpty.Should().BeFalse("regra nova ou editada com erro recusa o salvar");
+        var bag = new ValidationBag();
+        var result = Run(Doc(broken, fine), null, bag);
 
-        var kept = new ValidationBag();
-        var result = Run(Doc(broken), Doc(broken), kept);
-        kept.IsEmpty.Should().BeTrue(kept.First);
-        result.Definition.Variables.Single().Issues.Should().NotBeNullOrEmpty("regra que não mudou fica Com erro, sem travar o salvar");
+        bag.IsEmpty.Should().BeTrue(bag.First);
+        result.Definition.Variables.Single(v => v.Key == "area").Issues.Should().NotBeNullOrEmpty();
+        result.Definition.Variables.Single(v => v.Key == "folga").Issues.Should().BeNullOrEmpty();
     }
 
     [Fact]
-    public void Calculos_que_se_citam_em_ciclo_nao_derrubam_a_montagem()
+    public void Calculos_que_se_citam_em_ciclo_ficam_Com_erro_e_a_montagem_nao_cai()
     {
         var bag = new ValidationBag();
 
-        var act = () => Run(Doc(Free(VarA, "a1", "b1 + 1"), Free(VarB, "b1", "a1 + 1")), null, bag);
+        var result = Run(Doc(Free(VarA, "a1", "b1 + 1"), Free(VarB, "b1", "a1 + 1")), null, bag);
 
-        act.Should().NotThrow();
-        bag.IsEmpty.Should().BeFalse("ciclo é erro de regra nova");
+        result.Definition.Variables.Should().OnlyContain(v => v.Issues != null && v.Issues.Count > 0);
+        result.Definition.Variables.SelectMany(v => v.Issues!).Should().Contain(i => i.Code == EngineErrorCodes.Cycle);
     }
 
     [Fact]
