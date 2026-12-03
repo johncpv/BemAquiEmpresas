@@ -17,3 +17,8 @@ Escolher quais empresas enxergam o aplicativo e acompanhar a conexão e o últim
 
 ## O que a tabela diz
 Empresa, liberado em, por quem, o módulo, a conexão ("Conectado", "Não conectado", "Precisa autorizar de novo") e o **último uso**. No topo, a **Última chamada** do aplicativo. O último uso é atualizado no máximo uma vez por minuto por empresa: serve para saber se o aplicativo está em uso, não para auditoria. Empresa que não respondeu a tempo aparece como "indisponível".
+
+## Perguntas frequentes
+**Liberei, mas a empresa não vê o aplicativo.** Confira o módulo **Aplicativos parceiros** da empresa: sem ele, o aplicativo não aparece. A liberação em si vale na hora.
+
+**Retirei por engano.** Libere de novo depois que a retirada terminar. O Proprietário precisa conectar outra vez: a conexão antiga não volta.

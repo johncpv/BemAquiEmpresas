@@ -9,7 +9,7 @@ modulo: plataforma
 ## Para que serve
 Cadastrar os aplicativos de parceiros que podem conectar às empresas deste ambiente, acompanhar a situação de cada um e chegar ao que pede ação. Cada ambiente (o SaaS e cada ambiente dedicado) tem os seus aplicativos e as suas credenciais.
 
-## O caminho completo
+## Como usar
 1. **Cadastrar** o aplicativo em **Novo aplicativo**. Ele nasce em **Rascunho**, sem credencial e sem empresa.
 2. **Liberar para teste** e gerar a **credencial de teste**.
 3. **Enviar para homologação** quando o parceiro terminar a integração.

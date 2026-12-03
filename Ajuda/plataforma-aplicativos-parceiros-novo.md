@@ -9,7 +9,7 @@ modulo: plataforma
 ## Para que serve
 Cadastrar o aplicativo de um parceiro. Ele nasce em **Rascunho**, sem credencial e sem empresa liberada.
 
-## Os campos
+## Como usar
 - **Nome**: o que o Proprietário vê ao autorizar. Use letras latinas (com acento), números, espaço e `. , - & ( ) ' /`. Não pode repetir o de outro aplicativo nem conter "Conecta" ou "BemAqui".
 - **Identificador** (`client_id`): vem sugerido a partir do nome. **Não muda depois de criado**, porque o parceiro o usa em toda chamada. Letras minúsculas, números, ponto, hífen e sublinhado; não pode começar por `conecta`, `bemaqui`, `teste-` nem `outro-`.
 - **Descrição**: até 500 caracteres. Aparece na página do aplicativo para a empresa.

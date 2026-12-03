@@ -18,14 +18,17 @@ public class PartnerAppValidationTests
         string[] urls = ["https://exemplo.test/cb", "http://exemplo.test/cb", "https://exemplo.test/cb#x", "https://u:p@exemplo.test/cb", "https://*.exemplo.test/cb", "nao-e-url"];
         string[] events = ["billing_slip.issued", "billing_slip.paid", "ping", "nao.existe", "app.disconnected"];
         var accepted = 0;
+
+        // Em 3 de 4 vezes cada campo fica com o valor válido (o primeiro da lista), para a geração produzir muitos registros aceitos.
+        string Pick(string[] values) => random.Next(4) == 0 ? values[random.Next(values.Length)] : values[0];
         for (var i = 0; i < 2000; i++)
         {
             var record = Valid("ex-" + i) with
             {
-                RedirectUris = [.. Enumerable.Range(0, random.Next(0, 3)).Select(_ => urls[random.Next(urls.Length)])],
-                StartUrl = urls[random.Next(urls.Length)],
-                AllowedScopes = [.. Enumerable.Range(0, random.Next(0, 3)).Select(_ => scopes[random.Next(scopes.Length)])],
-                EventTypes = [.. Enumerable.Range(0, random.Next(0, 2)).Select(_ => events[random.Next(events.Length)])],
+                RedirectUris = [.. Enumerable.Range(0, random.Next(4) == 0 ? random.Next(0, 3) : 1).Select(_ => Pick(urls))],
+                StartUrl = Pick(urls),
+                AllowedScopes = [.. Enumerable.Range(0, random.Next(4) == 0 ? random.Next(0, 3) : 1).Select(_ => Pick(scopes))],
+                EventTypes = [.. Enumerable.Range(0, random.Next(4) == 0 ? 1 : 0).Select(_ => events[random.Next(events.Length)])],
                 WebhookUrl = random.Next(3) == 0 ? "https://8.8.8.8/avisos" : string.Empty,
             };
             if (PartnerAppRules.Validate(record).Count > 0)

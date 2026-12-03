@@ -9,8 +9,8 @@ modulo: plataforma
 ## Para que serve
 Acompanhar e mudar a situação do aplicativo, ajustar o cadastro e o logo e ver o histórico de tudo que foi feito com ele.
 
-## Situação e próximo passo
-O cartão **Situação** mostra a situação atual, desde quando, quem mudou, o motivo e **um** botão, o do próximo passo:
+## Como usar
+Comece pelo cartão **Situação**. Ele mostra a situação atual, desde quando, quem mudou, o motivo e **um** botão, o do próximo passo:
 - **Liberar para teste** (Rascunho), com o cadastro completo.
 - **Enviar para homologação** (Em teste), com a credencial de teste gerada.
 - **Homologar** (Em homologação), com o 2FA e a observação do que foi conferido. **Voltar para teste** pede um motivo.
