@@ -8,7 +8,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BemAqui.Host.Cli;
 
-public sealed record TenantMigrationReport(string Tenant, string? From, string? To, bool Success, TimeSpan Duration, string? Error);
+/// <summary>Resultado por tenant; <paramref name="Sandbox"/>: empresa de teste (INT-12a CA 31: falha dela não falha a rodada).</summary>
+public sealed record TenantMigrationReport(string Tenant, string? From, string? To, bool Success, TimeSpan Duration, string? Error, bool Sandbox = false);
 
 /// <summary>
 /// Migra todos os tenants (ativos e suspensos) do catálogo. Falha em um não impede os outros; o relatório
@@ -21,7 +22,8 @@ public sealed class TenantMigrationRunner(CatalogDbContext catalog, ITenantDatab
     {
         var tenants = await catalog.Tenants
             .Where(t => t.Status != TenantLifecycle.Provisioning)
-            .OrderBy(t => t.Key)
+            .OrderBy(t => t.IsSandbox) // INT-12a CA 31: empresas reais primeiro; as de teste depois
+            .ThenBy(t => t.Key)
             .ToListAsync(cancellationToken);
 
         var reports = new List<TenantMigrationReport>();
@@ -44,11 +46,11 @@ public sealed class TenantMigrationRunner(CatalogDbContext catalog, ITenantDatab
                     }
                 }
 
-                reports.Add(new TenantMigrationReport(tenant.Key, from, to, true, Stopwatch.GetElapsedTime(started), null));
+                reports.Add(new TenantMigrationReport(tenant.Key, from, to, true, Stopwatch.GetElapsedTime(started), null, tenant.IsSandbox));
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                reports.Add(new TenantMigrationReport(tenant.Key, tenant.SchemaVersion, null, false, Stopwatch.GetElapsedTime(started), ex.Message));
+                reports.Add(new TenantMigrationReport(tenant.Key, tenant.SchemaVersion, null, false, Stopwatch.GetElapsedTime(started), ex.Message, tenant.IsSandbox));
             }
         }
 

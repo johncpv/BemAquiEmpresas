@@ -90,6 +90,7 @@ public sealed partial class AttachmentService
     {
         ArgumentNullException.ThrowIfNull(file);
         using var buffer = new MemoryStream(file.Content, writable: false);
+        storagePrefix = SandboxPrefix(storagePrefix); // INT-12a CA 15
         var path = storagePrefix is null ? await storage.SaveAsync(buffer, cancellationToken) : await storage.SaveAsync(buffer, storagePrefix, cancellationToken);
         var now = clock.GetUtcNow();
         var attachment = new Attachment

@@ -112,6 +112,8 @@ public static class CliCommand
         }
 
         var failed = reports.Count(r => !r.Success);
+        // INT-12a CA 31: falha só em empresa de teste vira alerta, sem falhar o código de saída (o deploy das empresas reais segue).
+        var failedReal = reports.Count(r => !r.Success && !r.Sandbox);
         if (failed > 0)
         {
             var details = string.Join(Environment.NewLine, reports.Select(r => (r.Success ? "OK     " : "FALHOU ") + r.Tenant + " " + (r.Error ?? r.To)));
@@ -121,7 +123,7 @@ public static class CliCommand
         await output.WriteLineAsync(failed == 0
             ? $"Migração concluída: {reports.Count} tenant(s)."
             : $"Migração com falha em {failed} de {reports.Count} tenant(s). A API responde 503 para eles até migrar.");
-        return failed == 0 ? 0 : 2;
+        return failedReal == 0 ? 0 : 2;
     }
 
     /// <summary>
@@ -199,7 +201,8 @@ public static class CliCommand
             args.Get("host") ?? string.Empty,
             args.Get("owner-email") ?? string.Empty,
             args.Get("plan"),
-            args.Has("resume"));
+            args.Has("resume"),
+            Sandbox: args.Has("sandbox")); // INT-12a CA 4: sem 2FA (quem roda a CLI já está no servidor); o host é montado pelo serviço
 
         var result = await services.GetRequiredService<ProvisioningService>().ProvisionAsync(request);
         foreach (var step in result.Steps)

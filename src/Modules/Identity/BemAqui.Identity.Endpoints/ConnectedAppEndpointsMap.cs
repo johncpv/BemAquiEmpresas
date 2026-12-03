@@ -162,6 +162,11 @@ internal static class ConnectedAppEndpointsMap
         }
 
         var form = await http.Request.ReadFormAsync(ct);
+        if (await service.EnvironmentMismatchAsync(http.Request.Headers.Authorization.ToString(), ct) is { } wrongEnvironment)
+        {
+            return OAuthFailure(http, wrongEnvironment); // INT-12a CA 23: só pelo prefixo, antes do hash
+        }
+
         var app = await service.AuthenticateClientAsync(http.Request.Headers.Authorization.ToString(), Field(form, "client_id"), ct);
         if (app is null)
         {
@@ -197,6 +202,11 @@ internal static class ConnectedAppEndpointsMap
         }
 
         var form = await http.Request.ReadFormAsync(ct);
+        if (await service.EnvironmentMismatchAsync(http.Request.Headers.Authorization.ToString(), ct) is { } wrongEnvironment)
+        {
+            return OAuthFailure(http, wrongEnvironment); // INT-12a CA 23: só pelo prefixo, antes do hash
+        }
+
         var app = await service.AuthenticateClientAsync(http.Request.Headers.Authorization.ToString(), Field(form, "client_id"), ct);
         if (app is null)
         {

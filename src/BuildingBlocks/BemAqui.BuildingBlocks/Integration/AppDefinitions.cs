@@ -154,7 +154,8 @@ public sealed record AppDefinition
 
     public IReadOnlyList<AppSecretHash> SecretHashes { get; init; } = [];
 
-    public AppStatus Status { get; init; } = AppStatus.Homologated;
+    /// <summary>Situação, sem padrão (INT-12a CA 22): definição sem situação não compila; o padrão antigo (Homologado) falhava aberto.</summary>
+    public required AppStatus Status { get; init; }
 
     /// <summary>Aplicativo parceiro do catálogo: só autentica e chama no tenant que o liberou (<c>catalog.tenant_partner_apps</c>, INT-06a-2 CA 7).</summary>
     public bool RequiresTenantRelease { get; init; }

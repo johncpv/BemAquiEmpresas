@@ -46,3 +46,6 @@ Só o Proprietário salva e testa. Quem só vê as Configurações enxerga a tel
 **Mudou o endereço do Emissor e a integração voltou para "Aguardando o teste"?** Clique em **Testar conexão**: aprovado, ela volta a ficar **Ativa** no endereço novo.
 
 **Uma nota está "esperando a SEFAZ". Preciso emitir de novo?** Não. O sistema confere a nota sozinho a cada 10 minutos e nunca emite de novo; se a espera passar de 2 horas, quem edita o Fiscal recebe um aviso.
+
+## No ambiente de teste
+Numa empresa de teste, a integração fiscal fica **Indisponível no ambiente de teste**: a chave do Emissor e o certificado não são aceitos e nenhuma nota é emitida. A importação de notas de entrada também fica desligada.

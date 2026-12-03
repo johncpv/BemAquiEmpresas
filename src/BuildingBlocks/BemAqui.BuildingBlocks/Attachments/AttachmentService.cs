@@ -99,6 +99,27 @@ public sealed partial class AttachmentService(
 {
     private const int HeadSize = 4096;
 
+    /// <summary>
+    /// Arquivos da empresa de teste sempre debaixo do prefixo do tenant (INT-12a CA 15): o backup exclui o prefixo e a INT-12c apaga a pasta. Empresa real
+    /// segue com o prefixo pedido (ou nenhum), como hoje.
+    /// </summary>
+    private string? SandboxPrefix(string? requested) =>
+        services.GetService(typeof(BemAqui.BuildingBlocks.Tenancy.TenantContextHolder)) is BemAqui.BuildingBlocks.Tenancy.TenantContextHolder { Resolved: { IsSandbox: true } sandbox }
+            ? sandbox.Tenant.Id.ToString("N")
+            : requested;
+
+    /// <summary>Teto por arquivo da empresa de teste (INT-12a CA 15, <c>Platform:Sandbox:MaxUploadMb</c>, padrão 5 MB).</summary>
+    private Error? SandboxSizeRefusal(long length)
+    {
+        if (services.GetService(typeof(BemAqui.BuildingBlocks.Tenancy.TenantContextHolder)) is not BemAqui.BuildingBlocks.Tenancy.TenantContextHolder { Resolved.IsSandbox: true })
+        {
+            return null;
+        }
+
+        var mb = (services.GetService(typeof(Microsoft.Extensions.Options.IOptions<BemAqui.BuildingBlocks.Sandbox.SandboxOptions>)) as Microsoft.Extensions.Options.IOptions<BemAqui.BuildingBlocks.Sandbox.SandboxOptions>)?.Value.MaxUploadMb ?? 5;
+        return length > mb * 1024L * 1024L ? Error.Validation("attachment.size", "No ambiente de teste, o arquivo precisa ter até " + mb + " MB.") : null;
+    }
+
     public async Task<Result<AttachmentDto>> UploadAsync(string ownerType, Guid ownerId, string fileName, Stream content, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(content);
@@ -124,6 +145,11 @@ public sealed partial class AttachmentService(
         if (buffer.Length == 0 || buffer.Length > AttachmentPolicy.MaxSize)
         {
             return Error.Validation("attachment.size", "O arquivo precisa ter até 25 MB e não pode estar vazio.");
+        }
+
+        if (SandboxSizeRefusal(buffer.Length) is { } sandboxTooLarge)
+        {
+            return sandboxTooLarge;
         }
 
         var head = buffer.GetBuffer().AsSpan(0, (int)Math.Min(HeadSize, buffer.Length));
@@ -152,7 +178,7 @@ public sealed partial class AttachmentService(
         buffer.Position = 0;
         var sha256 = Convert.ToHexStringLower(await SHA256.HashDataAsync(buffer, cancellationToken));
         buffer.Position = 0;
-        var path = await storage.SaveAsync(buffer, cancellationToken);
+        var path = SandboxPrefix(null) is { } sandboxPrefix ? await storage.SaveAsync(buffer, sandboxPrefix, cancellationToken) : await storage.SaveAsync(buffer, cancellationToken);
 
         buffer.Position = 0;
         var scan = await scanner.ScanAsync(buffer, cancellationToken);

@@ -76,6 +76,12 @@ public sealed partial class BankIntegrationService(
     /// </summary>
     public async Task<Result<BankIntegration>> EffectsAllowedAsync(Guid bankAccountId, CancellationToken cancellationToken = default)
     {
+        // INT-12a CA 11: primeira conferência; empresa de teste (ou sem tenant resolvido) nunca chega ao banco.
+        if (SandboxRefusal(BemAqui.BuildingBlocks.Sandbox.SandboxErrors.BankMessage) is { } sandboxRefused)
+        {
+            return sandboxRefused;
+        }
+
         var integration = await db.BankIntegrations.AsNoTracking().FirstOrDefaultAsync(i => i.BankAccountId == bankAccountId, cancellationToken);
         if (integration is null)
         {
@@ -86,6 +92,13 @@ public sealed partial class BankIntegrationService(
     }
 
     private bool ProductionAllowed => tenant.Resolved?.BankProductionAllowed == true;
+
+    /// <summary>
+    /// Banco barrado no ambiente de teste (INT-12a CA 11 e 12): 409 <c>live_only</c> em empresa de teste e sem tenant resolvido (falha fechada). Antes de ler
+    /// conta, credencial ou certificado.
+    /// </summary>
+    private Error? SandboxRefusal(string message) =>
+        BemAqui.BuildingBlocks.Sandbox.SandboxEffects.RefusesBarred(tenant.Resolved) ? BemAqui.BuildingBlocks.Sandbox.SandboxErrors.LiveOnly(message) : null;
 
     private Guid TenantId => tenant.Tenant?.Id ?? throw new InvalidOperationException("Integração bancária fora do escopo de um tenant.");
 
@@ -159,6 +172,11 @@ public sealed partial class BankIntegrationService(
     /// <summary>Abre a credencial gravada (decifrada só agora, para montar o handler, CA 5 e 9). Quem chama descarta.</summary>
     public InterCredentials Open(BankIntegration integration)
     {
+        if (BemAqui.BuildingBlocks.Sandbox.SandboxEffects.RefusesBarred(tenant.Resolved))
+        {
+            throw new BemAqui.BuildingBlocks.Sandbox.SandboxRefusedException(BemAqui.BuildingBlocks.Sandbox.SandboxEffects.Bank);
+        }
+
         var scope = SecretScope.ForTenant(TenantId);
         var clientId = secrets.Unprotect(scope, SecretKind.InterCredentials, integration.Id, integration.ClientIdCipher!).Reveal();
         var clientSecret = secrets.Unprotect(scope, SecretKind.InterCredentials, integration.Id, integration.ClientSecretCipher!);

@@ -46,6 +46,12 @@ public sealed class AppRateLimitOptions
 
     public int WritesPerMinute { get; set; } = 120;
 
+    /// <summary>Leituras por minuto por conexão numa empresa de teste (INT-12a CA 30, P8).</summary>
+    public int SandboxReadsPerMinute { get; set; } = 120;
+
+    /// <summary>Escritas por minuto por conexão numa empresa de teste (INT-12a CA 30, P8); vale também para <c>sandbox/events</c> (CA 29).</summary>
+    public int SandboxWritesPerMinute { get; set; } = 30;
+
     /// <summary><c>/oauth/token</c> e <c>/oauth/revoke</c>, por IP e cliente (o hash do <c>client_id</c> informado, exista ou não; INT-06a-2 CA 12).</summary>
     public int TokenPerMinute { get; set; } = 30;
 
@@ -230,8 +236,13 @@ public static class AuthRateLimiting
             {
                 var write = !HttpMethods.IsGet(http.Request.Method) && !HttpMethods.IsHead(http.Request.Method);
                 var connection = BemAqui.BuildingBlocks.Security.AppClaims.ConnectionOf(http.User)?.ToString() ?? "ip:" + (http.Connection.RemoteIpAddress?.ToString() ?? "-");
-                return RateLimitPartition.GetFixedWindowLimiter("app-api|" + TenantKey(http) + "|" + connection + "|" + (write ? "w" : "r"),
-                    _ => new FixedWindowRateLimiterOptions { PermitLimit = Math.Max(1, write ? appLimits.WritesPerMinute : appLimits.ReadsPerMinute), Window = TimeSpan.FromMinutes(1), QueueLimit = 0 });
+                // INT-12a CA 30: empresa de teste tem tetos próprios (a marca vem do catálogo, pelo tenant resolvido no pedido).
+                var sandbox = http.RequestServices.GetService<BemAqui.BuildingBlocks.Tenancy.TenantContextHolder>()?.Resolved?.IsSandbox == true;
+                var permits = sandbox
+                    ? (write ? appLimits.SandboxWritesPerMinute : appLimits.SandboxReadsPerMinute)
+                    : (write ? appLimits.WritesPerMinute : appLimits.ReadsPerMinute);
+                return RateLimitPartition.GetFixedWindowLimiter("app-api|" + TenantKey(http) + "|" + connection + "|" + (write ? "w" : "r") + (sandbox ? "|sbx" : string.Empty),
+                    _ => new FixedWindowRateLimiterOptions { PermitLimit = Math.Max(1, permits), Window = TimeSpan.FromMinutes(1), QueueLimit = 0 });
             });
             o.OnRejected = async (context, cancellationToken) =>
             {

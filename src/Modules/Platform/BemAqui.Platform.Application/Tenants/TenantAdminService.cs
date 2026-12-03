@@ -1,11 +1,14 @@
 using System.Text.Json;
 using BemAqui.BuildingBlocks.Paging;
 using BemAqui.BuildingBlocks.Persistence.Auditing;
+using BemAqui.BuildingBlocks.Sandbox;
 using BemAqui.BuildingBlocks.Tenancy;
+using BemAqui.Platform.Application.Auth;
 using BemAqui.Platform.Application.Provisioning;
 using BemAqui.Platform.Domain;
 using BemAqui.SharedKernel;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace BemAqui.Platform.Application.Tenants;
 
@@ -21,22 +24,44 @@ public interface IPlatformTenantsDb
 
     DbSet<AuditEntry> AuditEntries { get; }
 
+    DbSet<SandboxInviteAddress> SandboxInviteAddresses { get; }
+
+    DbSet<TenantPartnerApp> TenantPartnerApps { get; }
+
+    DbSet<PartnerApp> PartnerApps { get; }
+
+    Microsoft.EntityFrameworkCore.Infrastructure.DatabaseFacade Database { get; }
+
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }
 
-public sealed record TenantRow(Guid Id, string Key, string LegalName, string? TradeName, string? Document, string? PrimaryHost, string? Plan, string Status, string? SchemaVersion, DateTimeOffset CreatedAt);
+/// <summary>Linha da lista de tenants; <c>IsSandbox</c> marca a empresa de teste (chip "Teste", INT-12a CA 7).</summary>
+public sealed record TenantRow(Guid Id, string Key, string LegalName, string? TradeName, string? Document, string? PrimaryHost, string? Plan, string Status, string? SchemaVersion, DateTimeOffset CreatedAt,
+    bool IsSandbox = false);
 
 public sealed record ProvisioningLogRow(string Step, string Status, string? Message, DateTimeOffset At);
 
 public sealed record TenantDetail(TenantRow Tenant, IReadOnlyList<string> Domains, IReadOnlyList<ProvisioningLogRow> Log, IReadOnlyList<string> Steps);
 
 /// <summary>Tela de tenants do super admin (FND-03b): lista, detalhe com o log por etapa, validação, suspender e reativar.</summary>
-public sealed partial class TenantAdminService(IPlatformTenantsDb db, ITenantResolver resolver, TimeProvider clock)
+public sealed partial class TenantAdminService(IPlatformTenantsDb db, ITenantResolver resolver, TimeProvider clock, IOptions<SandboxOptions> sandboxOptions,
+    PlatformAuthService auth)
 {
-    public async Task<PagedList<TenantRow>> ListAsync(PageRequest page, string? q, CancellationToken cancellationToken = default)
+    /// <summary>Filtro "Tipo" da lista (INT-12a CA 7): <c>teste</c> ou <c>real</c>; outro valor, todos.</summary>
+    public const string KindSandbox = "teste";
+
+    public const string KindReal = "real";
+
+    public async Task<PagedList<TenantRow>> ListAsync(PageRequest page, string? q, string? kind = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(page);
         var tenants = db.Tenants.AsNoTracking();
+        tenants = kind switch
+        {
+            KindSandbox => tenants.Where(t => t.IsSandbox),
+            KindReal => tenants.Where(t => !t.IsSandbox),
+            _ => tenants,
+        };
         if (!string.IsNullOrWhiteSpace(q))
         {
             var term = "%" + q.Trim().ToLowerInvariant() + "%";
@@ -69,7 +94,7 @@ public sealed partial class TenantAdminService(IPlatformTenantsDb db, ITenantRes
         var domains = await db.TenantDomains.Where(d => d.TenantId == row.Id).OrderByDescending(d => d.IsPrimary).Select(d => d.Host).ToListAsync(cancellationToken);
         var log = await db.ProvisioningLogs.Where(l => l.TenantId == row.Id).OrderBy(l => l.At)
             .Select(l => new ProvisioningLogRow(l.Step, l.Status.ToString(), l.Message, l.At)).ToListAsync(cancellationToken);
-        return new TenantDetail(row, domains, log, ProvisioningSteps.Ordered);
+        return new TenantDetail(row, domains, log, ProvisioningSteps.For(row.IsSandbox));
     }
 
     public async Task<IReadOnlyList<string>> PlansAsync(CancellationToken cancellationToken = default) =>
@@ -128,5 +153,5 @@ public sealed partial class TenantAdminService(IPlatformTenantsDb db, ITenantRes
             t.Id, t.Key, t.LegalName, t.TradeName, t.Document,
             db.TenantDomains.Where(d => d.TenantId == t.Id && d.IsPrimary).Select(d => d.Host).FirstOrDefault(),
             db.Plans.Where(p => p.Id == t.PlanId).Select(p => p.Name).FirstOrDefault(),
-            t.Status.ToString(), t.SchemaVersion, t.CreatedAt));
+            t.Status.ToString(), t.SchemaVersion, t.CreatedAt, t.IsSandbox));
 }

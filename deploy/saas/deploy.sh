@@ -72,7 +72,7 @@ fi
 
 # 3. Dump antes de migrar: catálogo e cada banco de tenant, conferidos.
 install -d -m 0700 "$DUMPS"
-dbs="catalog $(docker exec bqe-saas-postgres psql -U postgres -d postgres -Atc "select datname from pg_database where datname like 'tenant\_%' order by 1")" \
+dbs="catalog $(docker exec bqe-saas-postgres psql -U postgres -d postgres -Atc "select datname from pg_database where datname like 'tenant\_%' and datname not like 'tenant\_sbx\_%' order by 1")" \
   || { set_tag "$previous"; restore_compose; echo "Não foi possível listar os bancos. Nada mudou." >&2; exit 1; }
 for db in $dbs; do
   f="$DUMPS/$db-$T.dump"

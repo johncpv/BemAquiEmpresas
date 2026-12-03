@@ -41,7 +41,7 @@ public sealed class PlatformModule : IModule
                 }
 
                 var logo = brand?.LogoVersion is { } version ? "/api/v1/public/tenant-logo?v=" + version : null;
-                return Results.Ok(new TenantPublicContext(brand?.Name ?? t.TradeName ?? t.LegalName, logo, t.Tenant.Status.ToString()));
+                return Results.Ok(new TenantPublicContext(brand?.Name ?? t.TradeName ?? t.LegalName, logo, t.Tenant.Status.ToString(), t.IsSandbox));
             })
             .AllowAnonymous()
             .WithName("GetTenantPublicContext").Produces<TenantPublicContext>()
@@ -56,4 +56,5 @@ public sealed class PlatformModule : IModule
     }
 }
 
-public sealed record TenantPublicContext(string Name, string? LogoUrl, string Status);
+/// <summary>Contexto da tela de login; <paramref name="Sandbox"/> liga a faixa "Ambiente de teste" (INT-12a CA 18), lido só do catálogo.</summary>
+public sealed record TenantPublicContext(string Name, string? LogoUrl, string Status, bool Sandbox = false);

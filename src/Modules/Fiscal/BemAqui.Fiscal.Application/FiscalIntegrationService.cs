@@ -128,6 +128,11 @@ public sealed class FiscalIntegrationService(
     public async Task<Result<FiscalIntegrationView>> SaveAsync(SaveFiscalIntegrationRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        if (BemAqui.BuildingBlocks.Sandbox.SandboxEffects.RefusesBarred(tenant))
+        {
+            return BemAqui.BuildingBlocks.Sandbox.SandboxErrors.LiveOnly(BemAqui.BuildingBlocks.Sandbox.SandboxErrors.FiscalMessage); // INT-12a CA 11
+        }
+
         var settings = await db.FiscalIntegrationSettings.FirstOrDefaultAsync(cancellationToken);
         var url = FiscalBaseUrl.Resolve(request.BaseUrl, options.Value);
         if (Validate(request, settings, url) is { } invalid)
@@ -208,6 +213,11 @@ public sealed class FiscalIntegrationService(
     /// <summary>"Testar conexão" (CA 8 e 9): chama o <c>GET /me</c> com a chave salva; aprovado, liga a integração; recusado, diz o motivo.</summary>
     public async Task<Result<FiscalConnectionTest>> TestAsync(CancellationToken cancellationToken = default)
     {
+        if (BemAqui.BuildingBlocks.Sandbox.SandboxEffects.RefusesBarred(tenant))
+        {
+            return BemAqui.BuildingBlocks.Sandbox.SandboxErrors.LiveOnly(BemAqui.BuildingBlocks.Sandbox.SandboxErrors.FiscalMessage); // INT-12a CA 11
+        }
+
         var settings = await db.FiscalIntegrationSettings.FirstOrDefaultAsync(cancellationToken);
         if (settings?.ApiKeyCipher is null)
         {

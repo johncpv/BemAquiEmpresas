@@ -22,6 +22,8 @@ public class PartnerAppRulesTests
         ReleasedPartnerApps = new HashSet<string>(released, StringComparer.Ordinal),
     };
 
+    private static ResolvedTenant SandboxTenant(params string[] released) => Tenant(released) with { IsSandbox = true };
+
     /// <summary>INT-06b CA 11: o consentimento nunca mostra "{ação} em {módulo}" para um escopo do contrato do parceiro.</summary>
     [Fact]
     public void Todo_escopo_do_contrato_do_parceiro_tem_texto_proprio_e_nao_o_generico()
@@ -169,15 +171,65 @@ public class PartnerAppRulesTests
         PartnerAppRules.IsAvailable(app with { Status = AppStatus.Suspended }, Tenant()).Should().BeFalse();
     }
 
+    /// <summary>INT-12a CA 20: matriz 2 × 2 (ambiente da credencial × tipo da empresa), dentro do vencimento; sem tenant, nenhum.</summary>
     [Fact]
-    public void Segredos_aceitos_sao_os_de_producao_dentro_do_vencimento()
+    public void Segredos_aceitos_seguem_o_ambiente_da_empresa_dentro_do_vencimento()
     {
         var app = PartnerAppRules.Load(Record(secrets:
         [
             new AppSecretHash("a"), new AppSecretHash("b", Now.AddHours(1)), new AppSecretHash("c", Now.AddSeconds(-1)),
-            new AppSecretHash("d", null, AppCredentialEnvironment.Test),
+            new AppSecretHash("d", null, AppCredentialEnvironment.Test), new AppSecretHash("e", Now.AddSeconds(-1), AppCredentialEnvironment.Test),
         ])).Definition!;
-        PartnerAppRules.AcceptedSecrets(app, Now).Select(h => h.Hash).Should().Equal(["a", "b"]);
+        PartnerAppRules.AcceptedSecrets(app, Tenant(), Now).Select(h => h.Hash).Should().Equal(["a", "b"]);
+        PartnerAppRules.AcceptedSecrets(app, SandboxTenant(), Now).Select(h => h.Hash).Should().Equal(["d"]);
+        PartnerAppRules.AcceptedSecrets(app, null, Now).Should().BeEmpty();
+    }
+
+    /// <summary>INT-12a CA 21: fonte única das situações.</summary>
+    [Fact]
+    public void Situacoes_aceitas_dependem_do_tipo_da_empresa()
+    {
+        PartnerAppRules.AcceptedStatuses(Tenant()).Should().BeEquivalentTo([AppStatus.Homologated]);
+        PartnerAppRules.AcceptedStatuses(SandboxTenant()).Should().BeEquivalentTo([AppStatus.Testing, AppStatus.Certifying, AppStatus.Homologated]);
+        PartnerAppRules.AcceptedStatuses(null).Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(AppStatus.Homologated, true, true)]
+    [InlineData(AppStatus.Testing, true, true)]
+    [InlineData(AppStatus.Certifying, true, true)]
+    [InlineData(AppStatus.Testing, false, false)]
+    [InlineData(AppStatus.Suspended, true, false)]
+    [InlineData(AppStatus.Draft, true, false)]
+    public void Em_empresa_de_teste_vale_em_teste_e_em_homologacao_se_liberado(AppStatus status, bool released, bool available)
+    {
+        var app = PartnerAppRules.Load(Record(status: status)).Definition!;
+        PartnerAppRules.IsAvailable(app, released ? SandboxTenant("parceiro-x") : SandboxTenant()).Should().Be(available);
+    }
+
+    /// <summary>INT-12a CA 22: a primeira parte (o Conecta) não depende de liberação; em empresa de teste é recusada de forma explícita.</summary>
+    [Fact]
+    public void Primeira_parte_e_recusada_em_empresa_de_teste()
+    {
+        var app = PartnerAppRules.Load(Record()).Definition! with { RequiresTenantRelease = false, IsFirstParty = true };
+        PartnerAppRules.IsAvailable(app, SandboxTenant()).Should().BeFalse();
+        PartnerAppRules.IsAvailable(app with { IsFirstParty = false }, SandboxTenant()).Should().BeFalse("sem liberação por empresa também não");
+        PartnerAppRules.IsAvailable(app with { IsFirstParty = true, RequiresTenantRelease = true }, SandboxTenant("parceiro-x")).Should().BeFalse();
+    }
+
+    /// <summary>INT-12a CA 23: só pelo prefixo; sem prefixo conhecido ou sem tenant segue o caminho normal.</summary>
+    [Theory]
+    [InlineData("bqa_test_abc", false, "sandbox_only")]
+    [InlineData("bqa_live_abc", false, null)]
+    [InlineData("bqa_live_abc", true, "live_only")]
+    [InlineData("bqa_test_abc", true, null)]
+    [InlineData("outro", true, null)]
+    [InlineData("outro", false, null)]
+    [InlineData("", true, null)]
+    public void Ambiente_errado_e_decidido_pelo_prefixo(string secret, bool sandbox, string? expected)
+    {
+        PartnerAppRules.EnvironmentMismatch(secret, sandbox ? SandboxTenant() : Tenant()).Should().Be(expected);
+        PartnerAppRules.EnvironmentMismatch(secret, null).Should().BeNull();
     }
 
     [Fact]

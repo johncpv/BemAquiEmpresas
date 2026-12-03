@@ -48,6 +48,7 @@ public class AppDefinitionTests(TenancyFixture tenancy) : IClassFixture<TenancyF
         ClientId = id,
         Name = name,
         IsFirstParty = firstParty,
+        Status = AppStatus.Homologated,
         RequiredModule = AppModule,
         Contracts = new HashSet<string>(contracts, StringComparer.Ordinal),
         AllowedScopes = ["catalog.view", "parties.view", "finance.view"],

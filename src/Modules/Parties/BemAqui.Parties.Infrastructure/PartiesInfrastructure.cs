@@ -28,6 +28,7 @@ public static class PartiesInfrastructure
             MaxImagePixels: AttachmentImageLimits.LogoMaxPixels));
         services.TryAddScoped<IPartyImport, PartyImport>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Tenancy.IProfileSeedPackage, PartiesRetailSeedPackage>()); // PERF-04
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<BemAqui.BuildingBlocks.Sandbox.ISandboxSeedPackage, PartiesSandboxSeedPackage>()); // INT-12a CA 8
         services.TryAddScoped<CnpjLookupService>();
         services.TryAddScoped<ICnpjLookup, BrasilApiCnpjLookup>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.Finance.Contracts.IPaymentTermUsageProvider, PartyPaymentTermUsage>());

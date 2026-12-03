@@ -42,7 +42,7 @@ public sealed class PartnerAppReleaseService(
     public static Error AlreadyReleased { get; } = Error.Conflict("partner_app_already_released", "Este aplicativo já está liberado para esta empresa.");
 
     public static Error NotAllowed { get; } = Error.Conflict("partner_app_release_not_allowed",
-        "Só um aplicativo homologado pode ser liberado para uma empresa. A empresa de teste chega com o ambiente de teste.");
+        "Empresa real só recebe aplicativo homologado. Empresa de teste recebe aplicativo em teste, em homologação ou homologado.");
 
     public static Error WithdrawalPending { get; } = Error.Conflict("partner_app_withdrawal_pending",
         "A retirada anterior ainda não terminou nesta empresa. Tente de novo em instantes.");
@@ -85,7 +85,10 @@ public sealed class PartnerAppReleaseService(
         return new PartnerAppReleasesView(result, pending, last);
     }
 
-    /// <summary>"Liberar para empresa" (CA 16): só empresa ativa, aplicativo Homologado (empresa de teste só com a INT-12), sem liberação nem retirada pendente.</summary>
+    /// <summary>
+    /// "Liberar para empresa" (CA 16): só empresa ativa, aplicativo Homologado (empresa de teste também Em teste e Em homologação, INT-12a CA 25, e um aplicativo
+    /// só por empresa de teste), sem liberação nem retirada pendente.
+    /// </summary>
     public async Task<Result<PartnerAppReleaseRow>> ReleaseAsync(Guid adminId, string clientId, string? tenantKey, string? totpCode, string? ip,
         CancellationToken cancellationToken = default)
     {
@@ -101,7 +104,7 @@ public sealed class PartnerAppReleaseService(
             return Error.Validation(Error.Codes.Validation, "Escolha uma empresa ativa.", new Dictionary<string, string[]> { ["tenantKey"] = ["Escolha uma empresa ativa."] });
         }
 
-        if (await RefusalAsync(current.Status, current.Id, tenant.Id, cancellationToken) is { } refused)
+        if (await RefusalAsync(current.Status, current.Id, tenant, cancellationToken) is { } refused)
         {
             return refused;
         }
@@ -120,7 +123,13 @@ public sealed class PartnerAppReleaseService(
                 return PartnerAppSupport.NotFound;
             }
 
-            if (await RefusalAsync(app.Status, app.Id, tenant.Id, cancellationToken) is { } again)
+            if (tenant.IsSandbox)
+            {
+                // INT-12a CA 25: trava na linha do tenant; dois pedidos de aplicativos diferentes para a mesma empresa de teste se enfileiram aqui.
+                await Db.Database.ExecuteSqlAsync($"SELECT id FROM catalog.tenants WHERE id = {tenant.Id} FOR UPDATE", cancellationToken);
+            }
+
+            if (await RefusalAsync(app.Status, app.Id, tenant, cancellationToken) is { } again)
             {
                 return again;
             }
@@ -238,11 +247,20 @@ public sealed class PartnerAppReleaseService(
         jobs.Create<PartnerAppWithdrawnJob>(j => j.ExecuteAsync(tenantId, args, CancellationToken.None), state);
     }
 
-    private async Task<Error?> RefusalAsync(PartnerAppStatus status, Guid appId, Guid tenantId, CancellationToken cancellationToken)
+    /// <summary>Uma empresa de teste aceita um aplicativo só (INT-12a CA 25, P5).</summary>
+    public static Error SandboxAppLimit => BemAqui.BuildingBlocks.Sandbox.SandboxErrors.AppLimit;
+
+    private async Task<Error?> RefusalAsync(PartnerAppStatus status, Guid appId, Tenant tenant, CancellationToken cancellationToken)
     {
-        if (!PartnerAppLifecycle.CanRelease(status, testTenant: false))
+        var tenantId = tenant.Id;
+        if (!PartnerAppLifecycle.CanRelease(status, tenant.IsSandbox))
         {
             return NotAllowed;
+        }
+
+        if (tenant.IsSandbox && await Db.TenantPartnerApps.AnyAsync(r => r.TenantId == tenantId && r.PartnerAppId != appId, cancellationToken))
+        {
+            return SandboxAppLimit;
         }
 
         if (await Db.TenantPartnerApps.AnyAsync(r => r.TenantId == tenantId && r.PartnerAppId == appId, cancellationToken))

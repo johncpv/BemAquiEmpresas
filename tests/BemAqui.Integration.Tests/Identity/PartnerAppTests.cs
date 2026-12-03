@@ -65,6 +65,7 @@ public class PartnerAppTests(TenancyFixture tenancy) : IClassFixture<TenancyFixt
         ClientId = id,
         Name = id,
         IsFirstParty = false,
+        Status = AppStatus.Homologated,
         RequiredModule = ModuleCatalog.ConectaCode,
         Contracts = new HashSet<string>(StringComparer.Ordinal) { AppContracts.IntegrationV1 },
         AllowedScopes = ["parties.view", "parties.create", "quotes.create", "sales.view"],

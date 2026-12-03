@@ -14,9 +14,12 @@ using Microsoft.AspNetCore.Routing;
 
 namespace BemAqui.Platform.Endpoints;
 
-/// <summary>Pedido da tela "Provisionar tenant"; <c>Profiles</c> é o passo "Perfil de negócio" e "Segmento" (PERF-02).</summary>
-public sealed record ProvisionTenantRequest(string Key, string LegalName, string? TradeName, string? Document, string Host, string OwnerEmail, string? Plan,
-    IReadOnlyList<ProfileChoice>? Profiles = null);
+/// <summary>
+/// Pedido da tela "Provisionar tenant"; <c>Profiles</c> é o passo "Perfil de negócio" e "Segmento" (PERF-02). <c>Sandbox</c> e <c>TotpCode</c> (INT-12a CA 4 e
+/// 5): empresa de teste, com 2FA de novo; com ela, <c>Host</c> é proibido (o servidor monta).
+/// </summary>
+public sealed record ProvisionTenantRequest(string Key, string LegalName, string? TradeName, string? Document, string? Host, string OwnerEmail, string? Plan,
+    IReadOnlyList<ProfileChoice>? Profiles = null, bool Sandbox = false, string? TotpCode = null);
 
 public sealed record SuspendTenantRequest(string Reason);
 
@@ -36,8 +39,8 @@ internal static class PlatformTenantEndpoints
             .WithName("ListPlans").Produces<IReadOnlyList<string>>();
 
         var tenants = platform.MapGroup("/tenants");
-        tenants.MapGet(string.Empty, async (int? page, int? pageSize, string? sort, string? q, TenantAdminService service, CancellationToken ct) =>
-                Results.Ok(await service.ListAsync(new PageRequest(page ?? 1, pageSize ?? PageRequest.DefaultPageSize, sort).Normalize(), q, ct)))
+        tenants.MapGet(string.Empty, async (int? page, int? pageSize, string? sort, string? q, string? kind, TenantAdminService service, CancellationToken ct) =>
+                Results.Ok(await service.ListAsync(new PageRequest(page ?? 1, pageSize ?? PageRequest.DefaultPageSize, sort).Normalize(), q, kind, ct)))
             .WithName("ListTenants").Produces<PagedList<TenantRow>>();
 
         tenants.MapGet("/{key}", async (string key, TenantAdminService service, CancellationToken ct) => (await service.GetAsync(key, ct)).ToHttpResult())
@@ -45,15 +48,39 @@ internal static class PlatformTenantEndpoints
 
         tenants.MapPost(string.Empty, async (ProvisionTenantRequest body, ClaimsPrincipal user, HttpContext http, TenantAdminService service, IBackgroundJobClient jobs, CancellationToken ct) =>
             {
-                var request = new ProvisionRequest(body.Key?.Trim() ?? string.Empty, body.LegalName, body.Document, body.Host, body.OwnerEmail?.Trim() ?? string.Empty, body.Plan, TradeName: body.TradeName,
-                    Profiles: body.Profiles?.Select(p => p with { Code = p.Code?.Trim() ?? string.Empty, Segment = string.IsNullOrWhiteSpace(p.Segment) ? null : p.Segment.Trim() }).ToList(),
-                    RequestedBy: AdminId(user));
+                var request = new ProvisionRequest(body.Key?.Trim() ?? string.Empty, body.LegalName, body.Document, body.Host ?? string.Empty, body.OwnerEmail?.Trim() ?? string.Empty,
+                    body.Sandbox ? null : body.Plan, TradeName: body.Sandbox ? null : body.TradeName,
+                    Profiles: body.Sandbox ? null : body.Profiles?.Select(p => p with { Code = p.Code?.Trim() ?? string.Empty, Segment = string.IsNullOrWhiteSpace(p.Segment) ? null : p.Segment.Trim() }).ToList(),
+                    RequestedBy: AdminId(user), Sandbox: body.Sandbox);
+                if (body.Sandbox && await service.SandboxPreflightAsync(ct) is { } closed)
+                {
+                    return closed.ToProblem();
+                }
+
                 if (await service.ValidateNewAsync(request, ct) is { } invalid)
                 {
                     return invalid.ToProblem();
                 }
 
-                await service.AuditAsync(request.Key, "TenantProvisionRequested", AdminId(user), Ip(http), new { request.Key, request.LegalName, request.Host, request.Plan, request.Profiles }, ct);
+                // INT-12a P14: a empresa de teste cria um Proprietário externo dentro do SaaS; 2FA de novo, fora de transação.
+                if (body.Sandbox)
+                {
+                    if (AdminId(user) is not { } adminId)
+                    {
+                        return Results.Unauthorized();
+                    }
+
+                    if (await service.StepUpAsync(adminId, body.TotpCode, TenantAdminService.ActionSandboxProvision, Ip(http), ct) is { } denied)
+                    {
+                        return denied.ToProblem();
+                    }
+
+                    request = request with { Host = string.Empty, LegalName = ProvisioningService.SandboxLegalName(request.LegalName) };
+                }
+
+                await service.AuditAsync(request.Key, "TenantProvisionRequested", AdminId(user), Ip(http), request.Sandbox
+                    ? new { request.Key, request.LegalName, sandbox = true, ownerEmail = request.OwnerEmail }
+                    : new { request.Key, request.LegalName, request.Host, request.Plan, request.Profiles }, ct);
                 jobs.Create<ProvisionTenantJob>(j => j.ExecuteAsync(request, CancellationToken.None), new EnqueuedState(JobQueues.Maintenance));
                 return Results.Accepted("/api/v1/platform/tenants/" + request.Key, new ProvisionAccepted(request.Key));
             })
@@ -67,6 +94,16 @@ internal static class PlatformTenantEndpoints
                 return Results.Accepted("/api/v1/platform/tenants/" + key, new ProvisionAccepted(key));
             })
             .WithName("ResumeTenantProvisioning").Produces<ProvisionAccepted>(StatusCodes.Status202Accepted);
+
+        // INT-12a CA 7 e 14: aba "Ambiente de teste" e endereços de convite aprovados (404 fora de empresa de teste, antes do 2FA).
+        tenants.MapGet("/{key}/sandbox", async (string key, TenantAdminService service, CancellationToken ct) => (await service.GetSandboxAsync(key, ct)).ToHttpResult())
+            .WithName("GetTenantSandbox").Produces<SandboxView>();
+
+        tenants.MapPost("/{key}/sandbox/invite-addresses", async (string key, ApproveSandboxInviteAddressRequest body, ClaimsPrincipal user, HttpContext http, TenantAdminService service,
+                CancellationToken ct) => AdminId(user) is { } adminId
+                    ? (await service.ApproveInviteAddressAsync(key, body.Email, body.TotpCode, adminId, Ip(http), ct)).ToHttpResult()
+                    : Results.Unauthorized())
+            .WithName("ApproveTenantSandboxInviteAddress").Produces<SandboxView>();
 
         tenants.MapPost("/{key}/suspend", async (string key, SuspendTenantRequest body, ClaimsPrincipal user, HttpContext http, TenantAdminService service, CancellationToken ct) =>
                 (await service.SuspendAsync(key, body.Reason, AdminId(user), Ip(http), ct)).ToHttpResult())

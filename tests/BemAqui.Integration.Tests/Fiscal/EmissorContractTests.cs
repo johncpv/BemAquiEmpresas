@@ -57,8 +57,16 @@ public sealed class EmissorContractTests : IAsyncLifetime
 
     private IFiscalEmitter Emitter(EmissorFiscalRateGate gate, FiscalIntegrationOptions options, string key = FakeEmissorServer.ValidKey, Guid? tenantId = null) =>
         new EmissorFiscalEmitterFactory(new FakeEmissorHttpClients(_server), Options.Create(options), gate,
-                new IntegrationHealthTracker(new CapturingAlertSink(), Options.Create(new AlertOptions())), TimeProvider.System, _logs)
+                new IntegrationHealthTracker(new CapturingAlertSink(), Options.Create(new AlertOptions())), TimeProvider.System, _logs, LiveTenant(tenantId ?? Guid.Parse("0199f1a2-0000-7000-8000-000000000001")))
             .Create(new FiscalEmitterConnection(BaseUrl, new Secret(key), tenantId ?? Guid.Parse("0199f1a2-0000-7000-8000-000000000001")));
+
+    /// <summary>Empresa real resolvida no escopo (INT-12a CA 11: o emissor exige; a recusa no ambiente de teste fica no SandboxEgressTests).</summary>
+    internal static BemAqui.BuildingBlocks.Tenancy.TenantContextHolder LiveTenant(Guid id)
+    {
+        var holder = new BemAqui.BuildingBlocks.Tenancy.TenantContextHolder();
+        holder.Set(new BemAqui.BuildingBlocks.Tenancy.ResolvedTenant(new BemAqui.BuildingBlocks.Tenancy.TenantInfo(id, "a", BemAqui.BuildingBlocks.Tenancy.TenantStatus.Active), "A", null, "a.localhost", "x"));
+        return holder;
+    }
 
     private static NfeIssueRequest Request(string scenario) => FiscalSamples.Sample(scenario);
 
@@ -302,7 +310,7 @@ public sealed class EmissorHomologContractTests
 
     private static IFiscalEmitter Emitter() =>
         new EmissorFiscalEmitterFactory(new RealHttpClients(), Options.Create(new FiscalIntegrationOptions()), Gate, new IntegrationHealthTracker(new CapturingAlertSink(), Options.Create(new AlertOptions())),
-            TimeProvider.System, new ListLogger<EmissorFiscalHttpEmitter>()).Create(new FiscalEmitterConnection(new Uri(Url!), new Secret(Key!), Guid.Empty));
+            TimeProvider.System, new ListLogger<EmissorFiscalHttpEmitter>(), EmissorContractTests.LiveTenant(Guid.Empty)).Create(new FiscalEmitterConnection(new Uri(Url!), new Secret(Key!), Guid.Empty));
 
     private sealed class RealHttpClients : IHttpClientFactory
     {

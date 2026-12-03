@@ -36,6 +36,12 @@ public sealed partial class SendEmailJob(ITenantDirectory directory, ITenantScop
 {
     public const int MaxAttempts = 3;
 
+    /// <summary>Assunto de todo e-mail de empresa de teste (INT-12a CA 14).</summary>
+    public const string SandboxSubjectPrefix = "[TESTE] ";
+
+    /// <summary>Nome da empresa nos e-mails de empresa de teste (texto fixo, CA 14).</summary>
+    public const string SandboxTenantName = "uma empresa de teste do BemAqui";
+
     protected override async Task RunAsync(IServiceProvider services, TenantInfo tenant, SendEmailArgs args, CancellationToken cancellationToken)
     {
         var db = services.GetRequiredService<BemAquiDbContext>();
@@ -47,7 +53,10 @@ public sealed partial class SendEmailJob(ITenantDirectory directory, ITenantScop
         }
 
         // Guarda por template (FIN-09 CA 5): a situação do documento é conferida de novo no momento do envio.
-        foreach (var guard in services.GetServices<IEmailSendGuard>().Where(g => string.Equals(g.Template, log.Template, StringComparison.Ordinal)))
+        // INT-12a CA 14: a guarda de todos os modelos (ambiente de teste) roda primeiro.
+        foreach (var guard in services.GetServices<IEmailSendGuard>()
+                     .Where(g => g.Template == IEmailSendGuard.AllTemplates || string.Equals(g.Template, log.Template, StringComparison.Ordinal))
+                     .OrderBy(g => g.Template == IEmailSendGuard.AllTemplates ? 0 : 1))
         {
             if (await guard.SkipReasonAsync(log, cancellationToken) is { } reason)
             {
@@ -82,16 +91,31 @@ public sealed partial class SendEmailJob(ITenantDirectory directory, ITenantScop
         {
             var model = ToModel(log.Model);
             // O modelo de quem não informou a empresa ganha o nome do tenant (o indexador lança sem a chave: usar TryGetValue).
+            var resolved = services.GetRequiredService<TenantContextHolder>().Resolved;
             if (!model.TryGetValue("tenant_name", out var tenantName) || tenantName is null)
             {
-                var resolved = services.GetRequiredService<TenantContextHolder>().Resolved;
                 model["tenant_name"] = resolved?.TradeName ?? resolved?.LegalName;
             }
+
+            var sandbox = resolved?.IsSandbox == true;
+            if (sandbox)
+            {
+                // INT-12a CA 14 (I8): texto fixo. O nome digitado por quem convida e o nome da empresa (editável pelo Proprietário) não vão no e-mail.
+                model["inviter_name"] = null;
+                model["tenant_name"] = SandboxTenantName;
+            }
+
             var content = services.GetRequiredService<EmailTemplateRenderer>().Render(log.Template, model);
+            if (sandbox)
+            {
+                content = content with { Subject = SandboxSubjectPrefix + content.Subject };
+            }
+
             log.Subject = content.Subject;
             var outgoing = new OutgoingEmail(log.To, content)
             {
-                Cc = log.Cc?.Split(',', StringSplitOptions.RemoveEmptyEntries) ?? [], ReplyTo = log.ReplyTo, FromName = log.FromName, Attachments = files,
+                Cc = log.Cc?.Split(',', StringSplitOptions.RemoveEmptyEntries) ?? [], ReplyTo = sandbox ? null : log.ReplyTo, FromName = sandbox ? null : log.FromName,
+                Attachments = files, TenantId = tenant.Id, SandboxCleared = sandbox,
             };
             await services.GetRequiredService<IEmailTransport>().SendAsync(outgoing, cancellationToken);
             log.Status = EmailStatus.Sent;

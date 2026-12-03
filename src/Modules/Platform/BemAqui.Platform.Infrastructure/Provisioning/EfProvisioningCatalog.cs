@@ -37,6 +37,45 @@ public sealed class EfProvisioningCatalog(CatalogDbContext db, TimeProvider cloc
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    /// <summary>Chave fixa da trava consultiva do teto de empresas de teste (INT-12a CA 6).</summary>
+    public const long SandboxLimitLock = 0x0B0A_12A0;
+
+    public async Task<bool> AddSandboxTenantAsync(Tenant tenant, int maxTenants, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(tenant);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({SandboxLimitLock})", cancellationToken);
+        if (await db.Tenants.CountAsync(t => t.IsSandbox, cancellationToken) >= maxTenants)
+        {
+            return false;
+        }
+
+        db.Tenants.Add(tenant);
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return true;
+    }
+
+    /// <summary>Nome do plano fixo das empresas de teste.</summary>
+    public const string SandboxPlan = "Sandbox";
+
+    public async Task<Guid> EnsureSandboxPlanAsync(IReadOnlyCollection<string> modules, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(modules);
+        var plan = await db.Plans.FirstOrDefaultAsync(p => p.Name == SandboxPlan, cancellationToken);
+        if (plan is null)
+        {
+            plan = new Plan { Name = SandboxPlan };
+            db.Plans.Add(plan);
+        }
+
+        var current = await db.PlanModules.Where(m => m.PlanId == plan.Id).ToListAsync(cancellationToken);
+        db.PlanModules.RemoveRange(current.Where(m => !modules.Contains(m.ModuleCode)));
+        db.PlanModules.AddRange(modules.Where(code => current.All(m => m.ModuleCode != code)).Select(code => new PlanModule { PlanId = plan.Id, ModuleCode = code }));
+        await db.SaveChangesAsync(cancellationToken);
+        return plan.Id;
+    }
+
     public Task SaveAsync(CancellationToken cancellationToken) => db.SaveChangesAsync(cancellationToken);
 
     public async Task<IReadOnlySet<string>> CompletedStepsAsync(Guid tenantId, CancellationToken cancellationToken) =>

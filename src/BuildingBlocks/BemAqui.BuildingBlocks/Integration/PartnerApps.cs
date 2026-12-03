@@ -194,24 +194,79 @@ public static partial class PartnerAppRules
         return type.Type != OutboundWebhookCatalog.Ping && (app.IsFirstParty || type.Module is null || !ForbiddenModules.Contains(type.Module));
     }
 
+    private static readonly IReadOnlySet<AppStatus> LiveStatuses = new HashSet<AppStatus> { AppStatus.Homologated };
+
+    private static readonly IReadOnlySet<AppStatus> SandboxStatuses = new HashSet<AppStatus> { AppStatus.Testing, AppStatus.Certifying, AppStatus.Homologated };
+
+    private static readonly IReadOnlySet<AppStatus> NoStatuses = new HashSet<AppStatus>();
+
+    /// <summary>Prefixo do segredo de teste (ADR 0058 §18, INT-11 CA 15).</summary>
+    public const string TestSecretPrefix = "bqa_test_";
+
+    /// <summary>Prefixo do segredo de produção.</summary>
+    public const string LiveSecretPrefix = "bqa_live_";
+
     /// <summary>
-    /// O aplicativo pode autenticar e chamar agora (CA 7 e 13): homologado e, se parceiro do catálogo, liberado para o tenant. Conferido a cada requisição, fora do cache
-    /// do token; a situação e a liberação vêm da foto do catálogo e do <see cref="ResolvedTenant"/>.
+    /// Fonte única das situações que valem (INT-12a CA 21): empresa real → só Homologado; empresa de teste → Em teste, Em homologação e Homologado; sem tenant →
+    /// nenhuma. A regra do Suspenso com conexão viva (D5 da INT-06b) é somada só na lista de aplicativos (<c>PartnerAppAccess</c>).
+    /// </summary>
+    public static IReadOnlySet<AppStatus> AcceptedStatuses(ResolvedTenant? tenant) => tenant switch
+    {
+        null => NoStatuses,
+        { IsSandbox: true } => SandboxStatuses,
+        _ => LiveStatuses,
+    };
+
+    /// <summary>
+    /// O aplicativo pode autenticar e chamar agora (CA 7 e 13; INT-12a CA 21 e 22): situação aceita pelo tipo de empresa e, se parceiro do catálogo, liberado para o
+    /// tenant. Em empresa de teste, aplicativo de primeira parte (o Conecta) é recusado de forma explícita: ele não depende de liberação por empresa.
+    /// Conferido a cada requisição, fora do cache do token; a situação e a liberação vêm da foto do catálogo e do <see cref="ResolvedTenant"/>.
     /// </summary>
     public static bool IsAvailable(AppDefinition app, ResolvedTenant? tenant)
     {
         ArgumentNullException.ThrowIfNull(app);
-        return app.Status == AppStatus.Homologated && (!app.RequiresTenantRelease || tenant?.IsPartnerAppReleased(app.ClientId) == true);
+        if (tenant is null || (tenant.IsSandbox && (app.IsFirstParty || !app.RequiresTenantRelease)))
+        {
+            return false;
+        }
+
+        return AcceptedStatuses(tenant).Contains(app.Status) && (!app.RequiresTenantRelease || tenant.IsPartnerAppReleased(app.ClientId));
     }
 
     /// <summary>
-    /// Hashes que valem no <c>/oauth/token</c> agora (CA 10 e 11): os do aplicativo, dentro do vencimento de cada um, e só de credencial de produção até a INT-12
-    /// criar o tenant de teste.
+    /// Hashes que valem no <c>/oauth/token</c> agora (CA 10 e 11; INT-12a CA 20): os do aplicativo, dentro do vencimento de cada um, do ambiente da empresa —
+    /// empresa de teste, só os de teste; empresa real, só os de produção; sem tenant, nenhum.
     /// </summary>
-    public static IEnumerable<AppSecretHash> AcceptedSecrets(AppDefinition app, DateTimeOffset now)
+    public static IEnumerable<AppSecretHash> AcceptedSecrets(AppDefinition app, ResolvedTenant? tenant, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(app);
-        return app.SecretHashes.Where(h => h.Environment == AppCredentialEnvironment.Production && h.IsValidAt(now));
+        if (tenant is null)
+        {
+            return [];
+        }
+
+        var environment = tenant.IsSandbox ? AppCredentialEnvironment.Test : AppCredentialEnvironment.Production;
+        return app.SecretHashes.Where(h => h.Environment == environment && h.IsValidAt(now));
+    }
+
+    /// <summary>
+    /// Segredo do ambiente errado (INT-12a CA 23): decide só pelo prefixo do texto recebido, antes de qualquer hash e sem olhar o <c>client_id</c> (sem oráculo).
+    /// <c>bqa_test_</c> em empresa real → <c>sandbox_only</c>; <c>bqa_live_</c> em empresa de teste → <c>live_only</c>; sem prefixo conhecido ou sem tenant → null
+    /// (segue o caminho normal, que recusa sem tenant).
+    /// </summary>
+    public static string? EnvironmentMismatch(string? secret, ResolvedTenant? tenant)
+    {
+        if (tenant is null || string.IsNullOrEmpty(secret))
+        {
+            return null;
+        }
+
+        if (!tenant.IsSandbox && secret.StartsWith(TestSecretPrefix, StringComparison.Ordinal))
+        {
+            return Sandbox.SandboxErrors.SandboxOnlyCode;
+        }
+
+        return tenant.IsSandbox && secret.StartsWith(LiveSecretPrefix, StringComparison.Ordinal) ? Sandbox.SandboxErrors.LiveOnlyCode : null;
     }
 
     /// <summary>

@@ -56,16 +56,32 @@ public sealed class OAuthTokenService(
 
     /// <summary>
     /// Autentica o cliente pelo <c>Authorization: Basic</c>; 20 falhas em 5 min no tenant geram o alerta <c>integration_auth_failures</c> (CA 19). O segredo é
-    /// conferido em tempo constante só contra os hashes de produção ainda válidos do próprio aplicativo (INT-06a-2 CA 10 e 11). Parceiro fora de Homologado,
+    /// conferido em tempo constante só contra os hashes ainda válidos do próprio aplicativo e do ambiente da empresa (INT-06a-2 CA 10 e 11; INT-12a CA 20). Parceiro fora de Homologado,
     /// não liberado para o tenant ou sem linha (nunca conectado pela tela) responde <c>invalid_client</c>, sem criar a linha (CA 7, 8 e 13).
     /// </summary>
+    /// <summary>
+    /// Segredo com o prefixo do ambiente errado (INT-12a CA 23): decide só pelo texto recebido, antes de qualquer hash e sem procurar o <c>client_id</c>, para que a
+    /// resposta seja igual com segredo certo ou errado, aplicativo real ou inventado. Conta como falha de autenticação. Null = segue o caminho normal.
+    /// </summary>
+    public async Task<OAuthError?> EnvironmentMismatchAsync(string? authorization, CancellationToken cancellationToken)
+    {
+        if (OAuthRules.ParseBasic(authorization) is not { } credentials
+            || PartnerAppRules.EnvironmentMismatch(credentials.Secret, tenant.Resolved) is not { } code)
+        {
+            return null;
+        }
+
+        await CountFailureAsync(cancellationToken);
+        return OAuthError.WrongEnvironment(code);
+    }
+
     public async Task<ClientAuthentication?> AuthenticateClientAsync(string? authorization, string? formClientId, CancellationToken cancellationToken)
     {
         var basic = OAuthRules.ParseBasic(authorization);
         if (basic is { } credentials)
         {
             var definition = apps.Find(credentials.ClientId);
-            var matches = OAuthRules.SecretMatches(credentials.Secret, definition is null ? DecoyHashes : PartnerAppRules.AcceptedSecrets(definition, clock.GetUtcNow()), clock.GetUtcNow());
+            var matches = OAuthRules.SecretMatches(credentials.Secret, definition is null ? DecoyHashes : PartnerAppRules.AcceptedSecrets(definition, tenant.Resolved, clock.GetUtcNow()), clock.GetUtcNow());
             if (definition is not null && matches
                 && (formClientId is null || string.Equals(formClientId, definition.ClientId, StringComparison.Ordinal))
                 && PartnerAppRules.IsAvailable(definition, tenant.Resolved)

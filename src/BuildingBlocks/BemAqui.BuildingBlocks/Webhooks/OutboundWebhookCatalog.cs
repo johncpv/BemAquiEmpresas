@@ -104,10 +104,23 @@ public static class OutboundWebhookBody
 {
     public const int MaxBytes = 64 * 1024;
 
+    /// <summary>
+    /// Marca do aviso de exemplo do ambiente de teste no <c>resource</c> gravado (INT-12a CA 29): sem migration nos bancos dos tenants. O corpo tira a marca
+    /// e leva <c>"sample": true</c> no fim do envelope (campo novo, compatível com o contrato 1).
+    /// </summary>
+    public const string SamplePrefix = "sample:";
+
     public static byte[] Build(Guid eventId, string type, DateTimeOffset occurredAt, string tenant, Guid connectionId, string data, string resource)
     {
         ArgumentNullException.ThrowIfNull(type);
         ArgumentNullException.ThrowIfNull(data);
+        ArgumentNullException.ThrowIfNull(resource);
+        var sample = resource.StartsWith(SamplePrefix, StringComparison.Ordinal);
+        if (sample)
+        {
+            resource = resource[SamplePrefix.Length..];
+        }
+
         using var buffer = new MemoryStream();
         using (var writer = new Utf8JsonWriter(buffer))
         {
@@ -121,6 +134,11 @@ public static class OutboundWebhookBody
             writer.WritePropertyName("data");
             writer.WriteRawValue(data, skipInputValidation: false);
             writer.WriteString("resource", resource);
+            if (sample)
+            {
+                writer.WriteBoolean("sample", true);
+            }
+
             writer.WriteEndObject();
         }
 
@@ -146,6 +164,13 @@ public static class OutboundWebhookSigner
 
     /// <summary>INT-04 CA 4: id da conexão, fora da assinatura, para o recebedor achar o segredo sem ler corpo ainda não autenticado.</summary>
     public const string ConnectionHeader = "BemAqui-Connection";
+
+    /// <summary>Ambiente da empresa que mandou o aviso (INT-12a CA 16): <c>test</c> ou <c>live</c>.</summary>
+    public const string EnvironmentHeader = "BemAqui-Environment";
+
+    public const string EnvironmentTest = "test";
+
+    public const string EnvironmentLive = "live";
     public const string UserAgent = "BemAqui-Webhooks/1";
 
     public static string Sign(string secret, long timestamp, ReadOnlySpan<byte> body)

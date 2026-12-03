@@ -38,22 +38,61 @@ public sealed record OutgoingEmail(string To, RenderedEmail Content, string? Log
     public string? FromName { get; init; }
 
     public IReadOnlyList<EmailAttachment> Attachments { get; init; } = [];
+
+    /// <summary>Empresa dona do e-mail (INT-12a CA 10): o transporte dos tenants recusa sem ela (falha fechada).</summary>
+    public Guid? TenantId { get; init; }
+
+    /// <summary>Liberado pela guarda do ambiente de teste (só o <see cref="SendEmailJob"/> marca, depois da <see cref="SandboxEmailGuard"/>).</summary>
+    public bool SandboxCleared { get; init; }
 }
 
 public sealed record EmailAttachment(string FileName, string ContentType, byte[] Content);
 
+/// <summary>Transporte dos e-mails das empresas (fila <c>email</c>): exige o tenant do e-mail.</summary>
 public interface IEmailTransport
 {
     Task SendAsync(OutgoingEmail email, CancellationToken cancellationToken);
 }
 
-/// <summary>Envio por SMTP (MailKit). O logo vai inline (cid) a partir do armazenamento interno; nenhuma URL é buscada.</summary>
-public sealed class SmtpEmailTransport(IOptions<EmailOptions> options) : IEmailTransport
+/// <summary>Transporte dos alertas de plataforma (INT-12a CA 10, I2): escopo próprio e explícito, sem tenant. Só o alerta da plataforma usa.</summary>
+public interface IPlatformEmailTransport
+{
+    Task SendAsync(OutgoingEmail email, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// SMTP dos tenants. Segunda barreira do ambiente de teste (INT-12a CA 10 e 14): sem tenant, tenant desconhecido ou empresa de teste com e-mail não liberado
+/// pela guarda, recusa antes de abrir a conexão.
+/// </summary>
+public sealed class SmtpEmailTransport(IOptions<EmailOptions> options, IServiceProvider services) : IEmailTransport
 {
     public async Task SendAsync(OutgoingEmail email, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(email);
-        var settings = options.Value;
+        if (email.TenantId is not { } tenantId
+            || services.GetService(typeof(Tenancy.ITenantResolver)) is not Tenancy.ITenantResolver resolver
+            || await resolver.FindByIdAsync(tenantId, cancellationToken) is not { } tenant
+            || (tenant.IsSandbox && !email.SandboxCleared))
+        {
+            throw new Sandbox.SandboxRefusedException(Sandbox.SandboxEffects.BusinessEmail);
+        }
+
+        await SmtpSender.SendAsync(options.Value, email, cancellationToken);
+    }
+}
+
+/// <summary>SMTP dos alertas de plataforma (sem tenant).</summary>
+public sealed class SmtpPlatformEmailTransport(IOptions<EmailOptions> options) : IPlatformEmailTransport
+{
+    public Task SendAsync(OutgoingEmail email, CancellationToken cancellationToken) => SmtpSender.SendAsync(options.Value, email, cancellationToken);
+}
+
+/// <summary>Envio por SMTP (MailKit). O logo vai inline (cid) a partir do armazenamento interno; nenhuma URL é buscada.</summary>
+internal static class SmtpSender
+{
+    public static async Task SendAsync(EmailOptions settings, OutgoingEmail email, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(email);
         var message = new MimeMessage();
         message.From.Add(new MailboxAddress(email.FromName ?? settings.FromName, settings.FromAddress));
         message.To.Add(MailboxAddress.Parse(email.To));

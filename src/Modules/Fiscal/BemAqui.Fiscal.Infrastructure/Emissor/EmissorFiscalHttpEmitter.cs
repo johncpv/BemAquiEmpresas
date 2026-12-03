@@ -16,7 +16,8 @@ using Microsoft.Extensions.Options;
 namespace BemAqui.Fiscal.Infrastructure.Emissor;
 
 /// <summary>Cria o adaptador HTTP de uma conexão (cliente nomeado <c>emissor-fiscal</c>: sem redirect e sem log do HttpClient).</summary>
-internal sealed class EmissorFiscalEmitterFactory(IHttpClientFactory clients, IOptions<FiscalIntegrationOptions> options, EmissorFiscalRateGate gate, IntegrationHealthTracker health, TimeProvider clock, ILogger<EmissorFiscalHttpEmitter> logger)
+internal sealed class EmissorFiscalEmitterFactory(IHttpClientFactory clients, IOptions<FiscalIntegrationOptions> options, EmissorFiscalRateGate gate, IntegrationHealthTracker health, TimeProvider clock, ILogger<EmissorFiscalHttpEmitter> logger,
+    BemAqui.BuildingBlocks.Tenancy.ITenantContext tenant)
     : IFiscalEmitterFactory
 {
     public const string ClientName = "emissor-fiscal";
@@ -24,6 +25,13 @@ internal sealed class EmissorFiscalEmitterFactory(IHttpClientFactory clients, IO
     public IFiscalEmitter Create(FiscalEmitterConnection connection)
     {
         ArgumentNullException.ThrowIfNull(connection);
+        // INT-12a CA 11: última barreira do emissor; empresa de teste, sem tenant resolvido ou conexão de outro tenant não criam o cliente (falha fechada).
+        var resolved = BemAqui.BuildingBlocks.Sandbox.SandboxEffects.Of(tenant);
+        if (!BemAqui.BuildingBlocks.Sandbox.SandboxEffects.IsLive(resolved) || resolved!.Tenant.Id != connection.TenantId)
+        {
+            throw new BemAqui.BuildingBlocks.Sandbox.SandboxRefusedException(BemAqui.BuildingBlocks.Sandbox.SandboxEffects.FiscalEmitter);
+        }
+
         var client = clients.CreateClient(ClientName);
         client.BaseAddress = connection.BaseUrl;
         client.Timeout = Timeout.InfiniteTimeSpan; // o limite é por chamada (CA 4), com o cancelamento abaixo

@@ -10,7 +10,7 @@ modulo: plataforma
 Escolher quais empresas enxergam o aplicativo e acompanhar a conexão e o último uso de cada uma.
 
 ## Como usar
-- **Liberar para empresa**: procure a empresa (só as ativas aparecem) e confirme com o código do autenticador. Só aplicativo **Homologado** é liberado para uma empresa; a empresa de teste chega com o ambiente de teste. A liberação vale na hora.
+- **Liberar para empresa**: procure a empresa (só as ativas aparecem) e confirme com o código do autenticador. Empresa real recebe só aplicativo **Homologado**. Empresa de teste (chip **Teste**) recebe aplicativo Em teste, Em homologação ou Homologado, e **um aplicativo só**. A liberação vale na hora.
 - **Módulo da empresa**: o aplicativo só aparece para a empresa que tem o módulo **Aplicativos parceiros**. Liberar o aplicativo não liga o módulo: se ele estiver desligado, a linha mostra "Módulo desligado" e o diálogo leva aos módulos da empresa.
 - **Retirar liberação**: pede o motivo e o código. A conexão da empresa é encerrada **agora** e não volta sozinha: se liberar de novo, o Proprietário terá de conectar outra vez. O Proprietário recebe o aviso "o BemAqui retirou este aplicativo da empresa", sem o motivo.
 - **Retiradas em andamento**: se o banco da empresa não respondeu na hora, o acesso já está cortado e o encerramento termina sozinho em instantes. **Tentar de novo** reenvia o encerramento. Enquanto houver retirada em andamento, a empresa não pode ser liberada de novo.

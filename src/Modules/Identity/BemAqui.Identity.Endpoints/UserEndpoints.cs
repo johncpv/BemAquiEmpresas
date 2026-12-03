@@ -28,7 +28,7 @@ public sealed record MyModule(
 /// </summary>
 public sealed record MyPermissionsResponse(
     IReadOnlyList<string> Permissions, bool IsOwner, string Version, IReadOnlyList<MyModule> Modules, IReadOnlyList<string> Profiles,
-    IReadOnlyDictionary<string, string> AreaLabels, IReadOnlyDictionary<string, string> Vocabulary);
+    IReadOnlyDictionary<string, string> AreaLabels, IReadOnlyDictionary<string, string> Vocabulary, bool Sandbox = false);
 
 /// <summary>
 /// Usuários (FND-06c, módulo <c>identity</c>): ver com <c>identity.view</c>, convidar com <c>identity.create</c> e o
@@ -99,7 +99,7 @@ internal static class UserEndpoints
                 var vocabulary = tenant.Resolved?.Vocabulary ?? new Dictionary<string, string>(StringComparer.Ordinal);
                 return Results.Ok(new MyPermissionsResponse(effective.Permissions.Order(StringComparer.Ordinal).ToList(), effective.IsOwner, effective.Version, modules,
                     (tenant.Resolved?.Profiles ?? new HashSet<string>()).Order(StringComparer.Ordinal).ToList(),
-                    BusinessVocabulary.AreaLabels(vocabulary), vocabulary));
+                    BusinessVocabulary.AreaLabels(vocabulary), vocabulary, tenant.Resolved?.IsSandbox == true)); // INT-12a CA 18: a faixa vem do catálogo
             })
             .WithTags("Identidade").AllowPinSession().WithName("GetMyPermissions").Produces<MyPermissionsResponse>();
 

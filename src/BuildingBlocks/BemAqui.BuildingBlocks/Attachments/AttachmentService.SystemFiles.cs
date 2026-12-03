@@ -21,6 +21,7 @@ public sealed partial class AttachmentService
         ArgumentNullException.ThrowIfNull(content);
         using var buffer = new MemoryStream(content, writable: false);
         var sha256 = Convert.ToHexStringLower(SHA256.HashData(content));
+        storagePrefix = SandboxPrefix(storagePrefix); // INT-12a CA 15
         var path = storagePrefix is null ? await storage.SaveAsync(buffer, cancellationToken) : await storage.SaveAsync(buffer, storagePrefix, cancellationToken);
         buffer.Position = 0;
         var scan = await scanner.ScanAsync(buffer, cancellationToken);

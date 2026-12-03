@@ -64,9 +64,19 @@ public sealed record OAuthTokenResponse(
 /// <summary>Erro do OAuth (RFC 6749 §5.2): corpo uniforme.</summary>
 public sealed record OAuthError(
     [property: JsonPropertyName("error")] string Error,
-    [property: JsonPropertyName("error_description")] string Description)
+    [property: JsonPropertyName("error_description")] string Description,
+    [property: JsonPropertyName("code")][property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Code = null)
 {
     public bool IsClientError => Error == InvalidClient;
+
+    /// <summary>
+    /// Segredo do ambiente errado (INT-12a CA 23): 401 <c>invalid_client</c> com <c>code</c> <c>sandbox_only</c> ou <c>live_only</c>, decidido só pelo prefixo.
+    /// </summary>
+    public static OAuthError WrongEnvironment(string code) => new(InvalidClient,
+        code == BemAqui.BuildingBlocks.Sandbox.SandboxErrors.SandboxOnlyCode
+            ? "Credencial de teste: vale só em empresa de teste."
+            : "Credencial de produção: não vale em empresa de teste.",
+        code);
 
     public const string InvalidClient = "invalid_client";
     public const string InvalidGrant = "invalid_grant";

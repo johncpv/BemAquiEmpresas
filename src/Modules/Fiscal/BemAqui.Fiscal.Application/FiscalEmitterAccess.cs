@@ -22,6 +22,12 @@ public sealed class FiscalEmitterAccess(IFiscalDb db, ISecretProtector secrets, 
     /// <summary>Emissor pronto para uso; com <paramref name="requireActive"/> falso, vale também antes do primeiro teste aprovado.</summary>
     public async Task<Result<IFiscalEmitter>> CurrentAsync(bool requireActive = true, CancellationToken cancellationToken = default)
     {
+        // INT-12a CA 11: primeira conferência; empresa de teste (ou sem tenant resolvido) nunca chega ao emissor.
+        if (BemAqui.BuildingBlocks.Sandbox.SandboxEffects.RefusesBarred(tenant))
+        {
+            return BemAqui.BuildingBlocks.Sandbox.SandboxErrors.LiveOnly(BemAqui.BuildingBlocks.Sandbox.SandboxErrors.FiscalMessage);
+        }
+
         var settings = await db.FiscalIntegrationSettings.AsNoTracking().FirstOrDefaultAsync(cancellationToken);
         if (settings?.ApiKeyCipher is null)
         {

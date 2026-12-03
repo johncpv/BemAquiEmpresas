@@ -41,6 +41,7 @@ public static class WebhooksServiceCollectionExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<OutboundDeliveryScheduler>();
         services.AddScoped<OutboundSubscriptionService>();
+        services.AddScoped<SandboxSampleEventService>(); // INT-12a CA 29
         services.AddScoped<Integration.IOutboundSubscriptions>(sp => sp.GetRequiredService<OutboundSubscriptionService>());
         services.AddScoped<Integration.IOutboundWebhookPublisher, OutboundWebhookPublisher>();
         services.AddScoped<OutboundWebhooksAdmin>();

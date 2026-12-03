@@ -58,6 +58,12 @@ public sealed record ResolvedTenant(TenantInfo Tenant, string LegalName, string?
     public IReadOnlySet<string> ReleasedPartnerApps { get; init; } = new HashSet<string>(StringComparer.Ordinal);
 
     public bool IsPartnerAppReleased(string clientId) => ReleasedPartnerApps.Contains(clientId);
+
+    /// <summary>
+    /// Empresa de teste (INT-12a CA 2): lida só de <c>catalog.tenants.is_sandbox</c> pelo resolvedor do catálogo. Nenhum cabeçalho, corpo, parâmetro, claim nem
+    /// configuração de tenant decide isto. Com <c>Platform:Sandbox:Enabled</c> desligado, a empresa de teste chega como suspensa (CA 3).
+    /// </summary>
+    public bool IsSandbox { get; init; }
 }
 
 /// <summary>Resolve o tenant pelo host ou pelo id, com cache; <see cref="Invalidate"/> é chamado ao mudar o catálogo.</summary>

@@ -22,6 +22,12 @@ public sealed partial class TenantModuleService
             return Error.NotFound(Error.Codes.NotFound, "Empresa não encontrada.");
         }
 
+        // INT-12a CA 13: o Conecta (primeira parte) nunca é liberado para empresa de teste.
+        if (tenant.IsSandbox && changes.Any(c => c.Released && string.Equals(c.Code, ModuleCatalog.ConectaCode, StringComparison.Ordinal)))
+        {
+            return BemAqui.BuildingBlocks.Sandbox.SandboxErrors.LiveOnly("O Conecta não é liberado para empresa de teste.");
+        }
+
         await ApplyPlanAsync(tenantId, tenant.PlanId, cancellationToken);
         var plan = await PlanModulesAsync(tenant.PlanId, cancellationToken);
         var profile = await ProfileModulesAsync(tenantId, cancellationToken);
@@ -55,6 +61,12 @@ public sealed partial class TenantModuleService
         if (tenant is null || !await db.Plans.AnyAsync(p => p.Id == planId, cancellationToken))
         {
             return Error.NotFound(Error.Codes.NotFound, "Empresa ou plano não encontrado.");
+        }
+
+        // INT-12a P9: o plano da empresa de teste é fixo (o do ambiente de teste).
+        if (tenant.IsSandbox)
+        {
+            return BemAqui.BuildingBlocks.Sandbox.SandboxErrors.LiveOnly("O plano da empresa de teste é fixo.");
         }
 
         var before = tenant.PlanId;

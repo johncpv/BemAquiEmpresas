@@ -19,6 +19,9 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
 
     public DbSet<TenantDomain> TenantDomains => Set<TenantDomain>();
 
+    /// <summary>Endereços de convite aprovados nas empresas de teste (INT-12a CA 14).</summary>
+    public DbSet<SandboxInviteAddress> SandboxInviteAddresses => Set<SandboxInviteAddress>();
+
     public DbSet<Plan> Plans => Set<Plan>();
 
     public DbSet<ProvisioningLog> ProvisioningLogs => Set<ProvisioningLog>();
@@ -90,6 +93,8 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             b.Property(e => e.WebhookKey).HasMaxLength(32);
             b.HasIndex(e => e.WebhookKey).IsUnique();
             b.Property(e => e.FiscalEnvironmentAllowed).HasConversion<string>().HasMaxLength(16);
+            // INT-12a CA 1: marca da empresa de teste e o e-mail do Proprietário (as garantias fortes são gatilho e CHECK, na migration).
+            b.Property(e => e.SandboxOwnerEmail).HasMaxLength(320);
             b.HasOne<Plan>().WithMany().HasForeignKey(e => e.PlanId).OnDelete(DeleteBehavior.Restrict);
             b.HasMany(e => e.Domains).WithOne().HasForeignKey(d => d.TenantId).OnDelete(DeleteBehavior.Cascade);
         });
@@ -247,6 +252,14 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             b.HasIndex(e => e.SecretHash).IsUnique();
             b.HasIndex(e => new { e.PartnerAppId, e.Environment });
             b.HasOne<PartnerApp>().WithMany().HasForeignKey(e => e.PartnerAppId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<SandboxInviteAddress>(b =>
+        {
+            b.ToTable("sandbox_invite_addresses");
+            b.Property(e => e.Email).HasMaxLength(320);
+            b.HasIndex(e => new { e.TenantId, e.Email }).IsUnique();
+            b.HasOne<Tenant>().WithMany().HasForeignKey(e => e.TenantId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<TenantPartnerApp>(b =>

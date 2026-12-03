@@ -820,6 +820,41 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                     b.ToTable("provisioning_logs", "catalog");
                 });
 
+            modelBuilder.Entity("BemAqui.Platform.Domain.SandboxInviteAddress", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("ApprovedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("approved_at");
+
+                    b.Property<Guid?>("ApprovedByAdminId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("approved_by_admin_id");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(320)
+                        .HasColumnType("character varying(320)")
+                        .HasColumnName("email");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_sandbox_invite_addresses");
+
+                    b.HasIndex("TenantId", "Email")
+                        .IsUnique()
+                        .HasDatabaseName("ix_sandbox_invite_addresses_tenant_id_email");
+
+                    b.ToTable("sandbox_invite_addresses", "catalog");
+                });
+
             modelBuilder.Entity("BemAqui.Platform.Domain.Tenant", b =>
                 {
                     b.Property<Guid>("Id")
@@ -857,6 +892,10 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                         .HasColumnType("character varying(16)")
                         .HasColumnName("fiscal_environment_allowed");
 
+                    b.Property<bool>("IsSandbox")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_sandbox");
+
                     b.Property<string>("Key")
                         .IsRequired()
                         .HasMaxLength(63)
@@ -876,6 +915,11 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                     b.Property<Guid?>("PlanId")
                         .HasColumnType("uuid")
                         .HasColumnName("plan_id");
+
+                    b.Property<string>("SandboxOwnerEmail")
+                        .HasMaxLength(320)
+                        .HasColumnType("character varying(320)")
+                        .HasColumnName("sandbox_owner_email");
 
                     b.Property<string>("SchemaVersion")
                         .HasMaxLength(150)
@@ -1158,6 +1202,16 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_provisioning_logs_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("BemAqui.Platform.Domain.SandboxInviteAddress", b =>
+                {
+                    b.HasOne("BemAqui.Platform.Domain.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_sandbox_invite_addresses_tenants_tenant_id");
                 });
 
             modelBuilder.Entity("BemAqui.Platform.Domain.Tenant", b =>
