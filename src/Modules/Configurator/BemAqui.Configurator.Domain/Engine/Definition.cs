@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace BemAqui.Configurator.Domain.Engine;
 
 /// <summary>Tipo estático de uma fórmula (03 §2). <see cref="Any"/> é o do <c>CONSULTAR</c> e o de uma fórmula que já tem erro: combina com qualquer outro.</summary>
@@ -11,6 +13,7 @@ public enum FormulaType
 }
 
 #pragma warning disable CA1720 // Os nomes são os do documento da definição (02-modelo-de-dados §2.1)
+[JsonConverter(typeof(JsonStringEnumConverter<QuestionKind>))]
 public enum QuestionKind
 {
     Integer,
@@ -40,6 +43,7 @@ public sealed record QuestionDef(
 /// <summary>Constante técnica: número editável; <c>null</c> é "Valor não cadastrado" (estado A definir).</summary>
 public sealed record ConstantDef(string Key, decimal? Value);
 
+[JsonConverter(typeof(JsonStringEnumConverter<TableKind>))]
 public enum TableKind
 {
     /// <summary>Procura pela combinação exata das colunas "Procurar por" (<c>BUSCAR</c>).</summary>
@@ -49,6 +53,7 @@ public enum TableKind
     Range,
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter<ColumnRole>))]
 public enum ColumnRole
 {
     /// <summary>"Procurar por": coluna da chave composta de uma tabela exata.</summary>

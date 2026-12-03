@@ -41,7 +41,7 @@ internal static partial class RuleGenerators
                 var shown = right.Phrase;
                 if (left.Source is { Question: { Kind: QuestionKind.Option, Options: { } options } } && right.IsLiteral)
                 {
-                    var option = options.FirstOrDefault(o => string.Equals(o, right.Text, StringComparison.OrdinalIgnoreCase));
+                    var option = options.FirstOrDefault(o => right.Text is not null && TableKeys.TextEquals(o, right.Text));
                     if (option is null)
                     {
                         c.Error(RuleErrorCodes.InvalidValue, $"'{right.Text}' não é uma opção da pergunta '{left.Phrase}'.", field);
