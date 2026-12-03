@@ -3,6 +3,9 @@
     <InternalsVisibleTo Include="BemAqui.Integration.Tests" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Samples/*.json" LogicalName="Samples.%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\..\BuildingBlocks\BemAqui.BuildingBlocks\BemAqui.BuildingBlocks.csproj" />
     <ProjectReference Include="..\BemAqui.Configurator.Domain\BemAqui.Configurator.Domain.csproj" />
     <ProjectReference Include="..\BemAqui.Configurator.Contracts\BemAqui.Configurator.Contracts.csproj" />

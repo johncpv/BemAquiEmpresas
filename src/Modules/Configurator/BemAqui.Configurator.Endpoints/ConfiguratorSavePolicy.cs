@@ -86,3 +86,18 @@ public sealed class ConfiguratorSimulatePolicy() : ConfiguratorRatePolicy(Name, 
     /// <summary>Todas as simulações do usuário dividem a mesma cota, qualquer que seja a revisão.</summary>
     protected override string Scope(HttpContext httpContext) => "simulate";
 }
+
+/// <summary>
+/// Política nomeada <c>configurator-import</c> (CFG-02e CA 10): a prévia e a importação leem e conferem o arquivo inteiro e regeram toda regra pronta, então
+/// valem 10 por minuto por tenant e usuário (<see cref="ConfiguratorImportOptions"/>), prévia e importação na mesma cota.
+/// </summary>
+public sealed class ConfiguratorImportPolicy() : ConfiguratorRatePolicy(Name, Message, "configurator_import_rate_limited")
+{
+    public const string Name = "configurator-import";
+    public const string Message = "Muitas importações seguidas. Aguarde um instante para importar de novo.";
+
+    protected override int Permit(HttpContext httpContext) => httpContext.RequestServices.GetService<IOptions<ConfiguratorImportOptions>>()?.Value.PermitPerMinute ?? 10;
+
+    /// <summary>Prévia, importação de configurador novo e de nova revisão e prévia do exemplo dividem a mesma cota.</summary>
+    protected override string Scope(HttpContext httpContext) => "import";
+}

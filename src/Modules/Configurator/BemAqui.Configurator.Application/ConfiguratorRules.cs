@@ -41,3 +41,11 @@ public sealed class ConfiguratorSimulateOptions
 
     public int PermitPerMinute { get; set; } = 30;
 }
+
+/// <summary>Limite de taxa da prévia e da importação (CFG-02e CA 10): por tenant e usuário; o padrão é de 10 por minuto.</summary>
+public sealed class ConfiguratorImportOptions
+{
+    public const string Section = "Configurator:Import";
+
+    public int PermitPerMinute { get; set; } = 10;
+}

@@ -24,6 +24,9 @@ public sealed record ChangeSummary(
     RuleChanges? Rules = null,
     ScenarioChanges? Scenarios = null)
 {
+    /// <summary>De onde veio o conteúdo, quando o ato é uma importação (CFG-02e): <c>file</c> ou <c>sample:{chave}</c>. A tela mostra o chip "Exemplo" até a primeira gravação feita pela pessoa.</summary>
+    public string? Source { get; init; }
+
     /// <summary>Compara o antes e o depois, elemento a elemento pelo id estável (as tabelas, pela chave estável da tabela).</summary>
     public static ChangeSummary Between(DefinitionDoc before, IReadOnlyList<TableDoc> tablesBefore, DefinitionDoc after, IReadOnlyList<TableDoc> tablesAfter, string? previousHash, string newHash)
     {

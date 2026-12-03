@@ -59,6 +59,12 @@ public sealed class ConfiguratorInventoryPorts(IItems items, IItemUnits units)
         return unitIds.Count == 0 ? new HashSet<Guid>() : (await units.CodesAsync(unitIds, cancellationToken)).Keys.ToHashSet();
     }
 
+    /// <summary>Código de cada unidade pedida (a exportação leva a unidade da regra pelo código); a que não existe fica de fora.</summary>
+    public Task<IReadOnlyDictionary<Guid, string>> UnitCodesAsync(IReadOnlyCollection<Guid> unitIds, CancellationToken cancellationToken = default) => units.CodesAsync(unitIds, cancellationToken);
+
+    /// <summary>Unidades ativas pelo código (a importação traz a unidade da regra pelo código); o que não existe fica de fora.</summary>
+    public Task<IReadOnlyDictionary<string, Guid>> UnitIdsByCodesAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken = default) => units.IdsByCodesAsync(codes, cancellationToken);
+
     /// <summary>Conversões de unidade dos itens para a unidade de estoque (fator "quanto 1 desta unidade vale na de estoque").</summary>
     public async Task<IUnitConverter> LoadUnitConverterAsync(IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken = default)
     {

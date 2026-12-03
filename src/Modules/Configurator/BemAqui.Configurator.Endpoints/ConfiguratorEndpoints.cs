@@ -31,6 +31,20 @@ internal static class ConfiguratorEndpoints
             })
             .RequirePermission("configurator.view").WithName("ListRuleKinds").Produces<RuleKindsDescription>();
 
+        // CFG-02e CA 12 e 13: exemplos embarcados (conteúdo igual para todo tenant, sem dado do tenant). Só quem cria configurador usa; a prévia lê o arquivo do
+        // próprio produto (a chave só escolhe da lista) e passa pelo mesmo caminho da importação, com a mesma cota de taxa.
+        configurator.MapGet("/samples", () => Results.Ok(ConfiguratorRevisionService.ListSamples()))
+            .RequirePermission("configurator.create").WithName("ListConfiguratorSamples").Produces<IReadOnlyList<SampleInfo>>();
+        configurator.MapPost("/samples/{key}/preview", async (string key, HttpRequest request, ConfiguratorRevisionService service, IOptions<JsonOptions> json, CancellationToken ct) =>
+            {
+                var read = await ReadLimitedJsonAsync<ImportInput>(request, json.Value.SerializerOptions, ct, MaxSampleBodyBytes);
+                return read.Error is { } refused ? refused : (await service.PreviewImportAsync(read.Body! with { File = null, SampleKey = key }, null, ct)).ToHttpResult();
+            })
+            .Accepts<ImportInput>("application/json")
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxSampleBodyBytes))
+            .RequirePermission("configurator.create").RequireRateLimiting(ConfiguratorImportPolicy.Name)
+            .WithName("PreviewConfiguratorSample").Produces<ImportPreview>().ProducesProblem(StatusCodes.Status429TooManyRequests);
+
         MapConfigurators(configurator.MapGroup("/configurators"));
         // Busca de item para a célula da tabela (CA 22): é coisa do editor, então pede edição (e não só leitura).
         configurator.MapGet("/items", async (string? q, ConfiguratorService service, CancellationToken ct) => Results.Ok(await service.ItemChoicesAsync(q, ct)))
@@ -56,6 +70,44 @@ internal static class ConfiguratorEndpoints
         routes.MapPost(string.Empty, async (ConfiguratorCreateInput input, ConfiguratorService service, CancellationToken ct) =>
                 (await service.CreateAsync(input, ct)).ToHttpResult(saved => Results.Created(Base + saved.Id, saved)))
             .RequirePermission("configurator.create").RequireIdempotencyKey().WithName("CreateConfigurator").Produces<ConfiguratorDetail>(StatusCodes.Status201Created);
+        // CFG-02e: importar um arquivo. A prévia não grava nada; "configurator.create" cria um configurador novo e "configurator.edit", a nova revisão de um existente.
+        // O corpo é lido aqui, com teto, antes de desserializar (413 acima); o arquivo em si tem até 2 MB (422 acima). Prévia e importação dividem a cota de taxa.
+        routes.MapPost("/import/preview", async (HttpRequest request, ConfiguratorRevisionService service, IOptions<JsonOptions> json, CancellationToken ct) =>
+            {
+                var read = await ReadLimitedJsonAsync<ImportInput>(request, json.Value.SerializerOptions, ct, MaxImportBodyBytes);
+                return read.Error is { } refused ? refused : (await service.PreviewImportAsync(read.Body!, null, ct)).ToHttpResult();
+            })
+            .Accepts<ImportInput>("application/json")
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxImportBodyBytes))
+            .RequirePermission("configurator.create").RequireRateLimiting(ConfiguratorImportPolicy.Name)
+            .WithName("PreviewImportConfigurator").Produces<ImportPreview>().ProducesProblem(StatusCodes.Status429TooManyRequests);
+        routes.MapPost("/import", async (HttpRequest request, ConfiguratorRevisionService service, IOptions<JsonOptions> json, CancellationToken ct) =>
+            {
+                var read = await ReadLimitedJsonAsync<ImportInput>(request, json.Value.SerializerOptions, ct, MaxImportBodyBytes);
+                return read.Error is { } refused ? refused : (await service.ImportAsync(read.Body!, null, ct)).ToHttpResult(saved => Results.Created(Base + saved.ConfiguratorId, saved));
+            })
+            .Accepts<ImportInput>("application/json")
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxImportBodyBytes))
+            .RequirePermission("configurator.create").RequireRateLimiting(ConfiguratorImportPolicy.Name).RequireIdempotencyKey()
+            .WithName("ImportConfigurator").Produces<ImportResult>(StatusCodes.Status201Created).ProducesProblem(StatusCodes.Status429TooManyRequests);
+        routes.MapPost("/{id:guid}/import/preview", async (Guid id, HttpRequest request, ConfiguratorRevisionService service, IOptions<JsonOptions> json, CancellationToken ct) =>
+            {
+                var read = await ReadLimitedJsonAsync<ImportInput>(request, json.Value.SerializerOptions, ct, MaxImportBodyBytes);
+                return read.Error is { } refused ? refused : (await service.PreviewImportAsync(read.Body!, id, ct)).ToHttpResult();
+            })
+            .Accepts<ImportInput>("application/json")
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxImportBodyBytes))
+            .RequirePermission("configurator.edit").RequireRateLimiting(ConfiguratorImportPolicy.Name)
+            .WithName("PreviewImportConfiguratorRevision").Produces<ImportPreview>().ProducesProblem(StatusCodes.Status429TooManyRequests);
+        routes.MapPost("/{id:guid}/import", async (Guid id, HttpRequest request, ConfiguratorRevisionService service, IOptions<JsonOptions> json, CancellationToken ct) =>
+            {
+                var read = await ReadLimitedJsonAsync<ImportInput>(request, json.Value.SerializerOptions, ct, MaxImportBodyBytes);
+                return read.Error is { } refused ? refused : (await service.ImportAsync(read.Body!, id, ct)).ToHttpResult(saved => Results.Created($"{Base}{saved.ConfiguratorId}/revisions/{saved.RevisionId}", saved));
+            })
+            .Accepts<ImportInput>("application/json")
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxImportBodyBytes))
+            .RequirePermission("configurator.edit").RequireRateLimiting(ConfiguratorImportPolicy.Name).RequireIdempotencyKey()
+            .WithName("ImportConfiguratorRevision").Produces<ImportResult>(StatusCodes.Status201Created).ProducesProblem(StatusCodes.Status429TooManyRequests);
         routes.MapGet("/{id:guid}", async (Guid id, ConfiguratorService service, CancellationToken ct) => (await service.GetAsync(id, ct)).ToHttpResult())
             .RequirePermission("configurator.view").WithName("GetConfigurator").Produces<ConfiguratorDetail>();
         routes.MapPut("/{id:guid}", async (Guid id, ConfiguratorUpdateInput input, ConfiguratorService service, CancellationToken ct) => (await service.UpdateAsync(id, input, ct)).ToHttpResult())
@@ -127,6 +179,17 @@ internal static class ConfiguratorEndpoints
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxSimulateBodyBytes))
             .RequirePermission("configurator.view").RequireRateLimiting(ConfiguratorSimulatePolicy.Name)
             .WithName("SimulateConfiguratorRevision").Produces<SimulationView>().ProducesProblem(StatusCodes.Status429TooManyRequests);
+        // CFG-02e CA 1 e 2: exportar entrega o segredo industrial do tenant, então pede "approve" e 2FA recente (403 two_factor_required), fica na auditoria com o
+        // hash do arquivo e sai como anexo, sem cache e sem farejar o tipo.
+        revisions.MapGet("/export", async (Guid id, Guid revisionId, HttpContext http, ConfiguratorRevisionService service, CancellationToken ct) =>
+                (await service.ExportAsync(id, revisionId, ct)).ToHttpResult(file =>
+                {
+                    http.Response.Headers["X-Content-Type-Options"] = "nosniff";
+                    http.Response.Headers.CacheControl = "no-store";
+                    return Results.File(file.Content, "application/json; charset=utf-8", file.FileName);
+                }))
+            .RequirePermission("configurator.approve").RequireRecentTwoFactor()
+            .WithName("ExportConfiguratorRevision").Produces<byte[]>(StatusCodes.Status200OK, "application/json");
         // E-1: liberar pede 2FA recente (antes da chave de idempotência, para a recusa não gastá-la).
         revisions.MapPost("/release", async (Guid id, Guid revisionId, VersionInput input, ConfiguratorRevisionService service, CancellationToken ct) =>
                 (await service.ReleaseAsync(id, revisionId, input, ct)).ToHttpResult())
@@ -146,9 +209,18 @@ internal static class ConfiguratorEndpoints
 
     private const int MaxSimulateBodyBytes = 16 * 1024;
 
+    /// <summary>Corpo da prévia do exemplo: só código, nome e itens escolhidos.</summary>
+    private const int MaxSampleBodyBytes = 64 * 1024;
+
+    /// <summary>Corpo da importação: o arquivo (até 2 MB, conferido depois) dentro de um JSON, com folga para o escape de aspas e quebras de linha.</summary>
+    private const int MaxImportBodyBytes = 6 * 1024 * 1024;
+
     private static IResult TooLarge(int maxBytes) => maxBytes == RegistryLimits.MaxBodyBytes
         ? Results.Problem(statusCode: StatusCodes.Status413PayloadTooLarge, title: "O conteúdo enviado passa de 2 MB.",
             detail: "O conteúdo enviado passa de 2 MB. Divida as tabelas em mais de um salvamento.", extensions: new Dictionary<string, object?> { ["code"] = "payload_too_large" })
+        : maxBytes == MaxImportBodyBytes
+        ? Results.Problem(statusCode: StatusCodes.Status413PayloadTooLarge, title: "O arquivo é grande demais.",
+            detail: "O arquivo é grande demais. Um arquivo do configurador tem até 2 MB.", extensions: new Dictionary<string, object?> { ["code"] = "payload_too_large" })
         : Results.Problem(statusCode: StatusCodes.Status413PayloadTooLarge, title: "O conteúdo enviado é grande demais.",
             detail: "O conteúdo enviado é grande demais para esta ação. Recarregue a tela e tente de novo.", extensions: new Dictionary<string, object?> { ["code"] = "payload_too_large" });
 
