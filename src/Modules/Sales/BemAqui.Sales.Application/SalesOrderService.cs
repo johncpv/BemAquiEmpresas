@@ -396,7 +396,8 @@ public sealed partial class SalesOrderService(
             order.ReceivableId, order.Subtotal, order.OrderDiscount, order.DiscountTotal, order.Total, order.HoldUntil, order.Note, order.CancelReason, order.CreatedAt, order.UpdatedAt,
             NextStep(order.Status), problems, lineViews, charge,
             transitions.Select(t => new SalesOrderTimelineEntry(t.At, t.FromStatus, t.ToStatus, t.Action, ActorName(t, names), t.Reason)).ToList(), order.Version,
-            PriceFloor: PriceFloorView(order, lineViews, names, Involved(transitions.Select(t => (t.Action, t.ActorId, t.At)), order.PriceFloorRequestedBy)));
+            PriceFloor: PriceFloorView(order, lineViews, names, Involved(transitions.Select(t => (t.Action, t.ActorId, t.At)), order.PriceFloorRequestedBy)),
+            SourceAppId: order.SourceAppId);
     }
 
     /// <summary>Lista agrupada pelo próximo passo (com a contagem de cada grupo no filtro), mais recente primeiro; até 200 pedidos.</summary>

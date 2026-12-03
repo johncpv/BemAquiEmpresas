@@ -110,10 +110,14 @@ public sealed class OutboundSubscriptionService(
         return new PendingWebhookSecret(secret, 1);
     }
 
+    /// <summary>Tipos da definição do aplicativo, sem o <c>ping</c> e, para parceiro, sem os de módulo proibido (INT-06a-2 CA 17).</summary>
     private static IEnumerable<OutboundEventType> DefaultEvents(AppDefinition app) =>
-        app.DefaultEventTypes.Count == 0
-            ? OutboundWebhookCatalog.All.Where(t => t.Type != OutboundWebhookCatalog.Ping)
-            : app.DefaultEventTypes.Select(OutboundWebhookCatalog.Find).OfType<OutboundEventType>().Where(t => t.Type != OutboundWebhookCatalog.Ping);
+        (app.DefaultEventTypes.Count == 0 ? OutboundWebhookCatalog.All : app.DefaultEventTypes.Select(OutboundWebhookCatalog.Find).OfType<OutboundEventType>())
+        .Where(t => PartnerAppRules.IsEventAllowed(app, t));
+
+    /// <summary>Inscrição por id, só do aplicativo <paramref name="clientId"/> quando informado (INT-06a-2 CA 27: id de outro aplicativo = 404).</summary>
+    private IQueryable<OutboundSubscription> ById(Guid id, string? clientId) =>
+        db.OutboundSubscriptions.Where(s => s.Id == id && (clientId == null || s.ClientId == clientId));
 
     public async Task<PendingWebhookSecret?> PendingSecretAsync(Guid connectionId, CancellationToken cancellationToken = default)
     {
@@ -213,10 +217,13 @@ public sealed class OutboundSubscriptionService(
     }
 
     /// <summary>Mudar URL e tipos (CA 4): só no ERP, com <c>conecta.edit</c>; URL na lista de hosts (CA 16) e tipos dentro da concessão.</summary>
-    public async Task<Result> UpdateAsync(Guid id, OutboundSubscriptionInput input, CancellationToken cancellationToken = default)
+    public Task<Result> UpdateAsync(Guid id, OutboundSubscriptionInput input, CancellationToken cancellationToken = default) => UpdateAsync(id, input, null, cancellationToken);
+
+    /// <summary>Como acima, só na inscrição do aplicativo <paramref name="clientId"/> (INT-06a-2 CA 27).</summary>
+    public async Task<Result> UpdateAsync(Guid id, OutboundSubscriptionInput input, string? clientId, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
-        var subscription = await db.OutboundSubscriptions.FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
+        var subscription = await ById(id, clientId).FirstOrDefaultAsync(cancellationToken);
         if (subscription is null)
         {
             return NotFound();
@@ -238,7 +245,7 @@ public sealed class OutboundSubscriptionService(
 
         var requested = (input.Events ?? []).Distinct(StringComparer.Ordinal).ToList();
         var granted = await access.GrantedScopesAsync(subscription.ConnectionId, cancellationToken);
-        var refused = requested.Where(t => OutboundWebhookCatalog.Find(t) is not { } def || def.Type == OutboundWebhookCatalog.Ping || !OutboundWebhookCatalog.Allowed(def, granted)).ToList();
+        var refused = requested.Where(t => OutboundWebhookCatalog.Find(t) is not { } def || !PartnerAppRules.IsEventAllowed(app, def) || !OutboundWebhookCatalog.Allowed(def, granted)).ToList();
         if (refused.Count > 0)
         {
             return Error.Validation(Error.Codes.Validation, "Avisos fora do que o aplicativo pode ver: " + string.Join(", ", refused) + ".",
@@ -252,9 +259,12 @@ public sealed class OutboundSubscriptionService(
     }
 
     /// <summary>"Trocar segredo" (CA 6): o novo sai no próximo <c>/oauth/token</c>; o anterior vale 24 h, ou para na hora com <paramref name="immediate"/>.</summary>
-    public async Task<Result<OutboundSecretRotation>> RotateAsync(Guid id, bool immediate, CancellationToken cancellationToken = default)
+    public Task<Result<OutboundSecretRotation>> RotateAsync(Guid id, bool immediate, CancellationToken cancellationToken = default) =>
+        RotateAsync(id, immediate, null, cancellationToken);
+
+    public async Task<Result<OutboundSecretRotation>> RotateAsync(Guid id, bool immediate, string? clientId, CancellationToken cancellationToken = default)
     {
-        var subscription = await db.OutboundSubscriptions.FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
+        var subscription = await ById(id, clientId).FirstOrDefaultAsync(cancellationToken);
         if (subscription is null)
         {
             return NotFound();
@@ -285,9 +295,11 @@ public sealed class OutboundSubscriptionService(
     }
 
     /// <summary>"Enviar teste" (CA 12): um <c>ping</c> pela mesma esteira.</summary>
-    public async Task<Result<Guid>> TestAsync(Guid id, CancellationToken cancellationToken = default)
+    public Task<Result<Guid>> TestAsync(Guid id, CancellationToken cancellationToken = default) => TestAsync(id, null, cancellationToken);
+
+    public async Task<Result<Guid>> TestAsync(Guid id, string? clientId, CancellationToken cancellationToken = default)
     {
-        var subscription = await db.OutboundSubscriptions.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
+        var subscription = await ById(id, clientId).AsNoTracking().FirstOrDefaultAsync(cancellationToken);
         if (subscription is null)
         {
             return NotFound();
@@ -315,7 +327,8 @@ public sealed record OutboundSubscriptionInput(string? Url, IReadOnlyList<string
 public sealed record OutboundSecretRotation(DateTimeOffset RotatedAt, DateTimeOffset? PreviousValidUntil);
 
 /// <summary>Publicador do catálogo (CA 7): grava o aviso e uma entrega por inscrição que assina o tipo, na transação do consumidor do módulo dono.</summary>
-public sealed class OutboundWebhookPublisher(BemAquiDbContext db, OutboundSubscriptionService subscriptions, OutboundDeliveryScheduler scheduler, TimeProvider clock)
+public sealed class OutboundWebhookPublisher(BemAquiDbContext db, OutboundSubscriptionService subscriptions, OutboundDeliveryScheduler scheduler, TimeProvider clock,
+    IAppDefinitions apps, IConnectedAppAccess access)
     : IOutboundWebhookPublisher
 {
     public async Task PublishAsync(OutboundWebhookMessage message, CancellationToken cancellationToken = default)
@@ -335,10 +348,20 @@ public sealed class OutboundWebhookPublisher(BemAquiDbContext db, OutboundSubscr
         }
 
         var type = message.Type;
-        var targets = await db.OutboundSubscriptions.AsNoTracking()
-            .Where(s => s.Status != OutboundSubscriptionStatus.Ended && s.Events.Contains(type))
-            .Select(s => new { s.Id, s.Status })
-            .ToListAsync(cancellationToken);
+        // INT-06a-2 CA 18: aviso de recurso de um aplicativo vai só para a inscrição dele; dono que não se acha não recebe ninguém (falha fechada).
+        string? owner = null;
+        if (message.OwnerAppId is { } ownerAppId && (owner = await access.ClientIdOfAsync(ownerAppId, cancellationToken)) is null)
+        {
+            return;
+        }
+
+        // CA 17: tipo proibido a parceiro nunca vai para a inscrição dele, mesmo que tenha entrado por fora.
+        var targets = (await db.OutboundSubscriptions.AsNoTracking()
+                .Where(s => s.Status != OutboundSubscriptionStatus.Ended && s.Events.Contains(type) && (owner == null || s.ClientId == owner))
+                .Select(s => new { s.Id, s.Status, s.ClientId })
+                .ToListAsync(cancellationToken))
+            .Where(s => apps.Find(s.ClientId) is not { } app || PartnerAppRules.IsEventAllowed(app, definition)) // sem definição: a entrega sai como hoje e o envio a pula
+            .ToList();
         if (targets.Count == 0)
         {
             return;

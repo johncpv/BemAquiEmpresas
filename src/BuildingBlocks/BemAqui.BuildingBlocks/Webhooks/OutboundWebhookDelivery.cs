@@ -133,11 +133,19 @@ public sealed partial class OutboundWebhookDeliveryJob(ITenantDirectory director
         var definition = OutboundWebhookCatalog.Find(evt.Type);
         var resolved = services.GetRequiredService<TenantContextHolder>().Resolved;
         // Módulo do aplicativo da inscrição (a definição dele), não o do Conecta fixo.
-        var appModule = services.GetRequiredService<IAppDefinitions>().Find(subscription.ClientId)?.RequiredModule;
-        if (appModule is null)
+        var app = services.GetRequiredService<IAppDefinitions>().Find(subscription.ClientId);
+        if (app is null)
         {
             return "Aplicativo desconhecido";
         }
+
+        // INT-06a-2 CA 13: aplicativo suspenso (ou parceiro sem liberação) segura a entrega (Held); a varredura solta quando ele volta.
+        if (!PartnerAppRules.IsAvailable(app, resolved))
+        {
+            return HeldMarker;
+        }
+
+        var appModule = app.RequiredModule;
 
         if (resolved?.IsReleased(appModule) != true || (definition?.Module is { } module && !resolved.IsReleased(module)))
         {

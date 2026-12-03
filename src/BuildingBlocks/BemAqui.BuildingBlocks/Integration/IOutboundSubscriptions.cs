@@ -60,6 +60,9 @@ public interface IConnectedAppAccess
 
     /// <summary>Aplicativos com conexão não revogada (CAT-03a: escolher o aplicativo da tabela de preço). Só id e nome.</summary>
     Task<IReadOnlyList<ConnectedAppInfo>> AppsAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<ConnectedAppInfo>>([]);
+
+    /// <summary><c>client_id</c> da linha do aplicativo (dono do aviso, INT-06a-2 CA 18), ou null se não existe.</summary>
+    Task<string?> ClientIdOfAsync(Guid appId, CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);
 }
 
 /// <summary>Conexão do Conecta vista pelo ERP: id, aplicativo e se está ativa.</summary>
@@ -78,5 +81,8 @@ public interface IOutboundWebhookPublisher
     Task PublishAsync(OutboundWebhookMessage message, CancellationToken cancellationToken = default);
 }
 
-/// <summary>Tipo público, id do recurso (para o <c>resource</c>), quando aconteceu e o <c>data</c> (chaves em snake_case do catálogo).</summary>
-public sealed record OutboundWebhookMessage(string Type, Guid ResourceId, DateTimeOffset OccurredAt, IReadOnlyDictionary<string, object?> Data);
+/// <summary>
+/// Tipo público, id do recurso (para o <c>resource</c>), quando aconteceu e o <c>data</c> (chaves em snake_case do catálogo). <paramref name="OwnerAppId"/>
+/// (INT-06a-2 CA 18): o aplicativo dono do recurso (<c>identity.connected_apps.id</c>); com ele, só a inscrição desse aplicativo recebe o aviso.
+/// </summary>
+public sealed record OutboundWebhookMessage(string Type, Guid ResourceId, DateTimeOffset OccurredAt, IReadOnlyDictionary<string, object?> Data, Guid? OwnerAppId = null);

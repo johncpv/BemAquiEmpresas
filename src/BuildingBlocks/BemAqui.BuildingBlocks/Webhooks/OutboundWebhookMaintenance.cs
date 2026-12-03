@@ -1,3 +1,4 @@
+using BemAqui.BuildingBlocks.Integration;
 using BemAqui.BuildingBlocks.Jobs;
 using BemAqui.BuildingBlocks.Persistence;
 using BemAqui.BuildingBlocks.Tenancy;
@@ -12,7 +13,8 @@ public sealed record OutboundWebhookSweepArgs;
 
 /// <summary>
 /// Varredor <c>outbound-webhooks-sweep</c> (CA 7): entrega <c>Pending</c> parada há mais de 5 min, ou <c>Retrying</c> com a hora da tentativa
-/// passada há mais de 5 min (job perdido), volta à fila. O job é idempotente pela entrega.
+/// passada há mais de 5 min (job perdido), volta à fila. O job é idempotente pela entrega. INT-06a-2 CA 13: entrega retida (<c>Held</c>) de inscrição
+/// ativa cujo aplicativo voltou a ficar disponível (homologado e liberado) volta à fila.
 /// </summary>
 public sealed partial class OutboundWebhookSweepJob(ITenantDirectory directory, ITenantScopeFactory scopes, ILogger<OutboundWebhookSweepJob> logger)
     : TenantJob<OutboundWebhookSweepArgs>(directory, scopes, logger)
@@ -29,6 +31,7 @@ public sealed partial class OutboundWebhookSweepJob(ITenantDirectory directory, 
             .Where(d => (d.Status == OutboundDeliveryStatus.Pending && d.LastQueuedAt < cutoff && d.NextAttemptAt < cutoff)
                 || (d.Status == OutboundDeliveryStatus.Retrying && d.NextAttemptAt < cutoff))
             .OrderBy(d => d.CreatedAt).Take(BatchSize).ToListAsync(cancellationToken);
+        stale.AddRange(await ReleasableAsync(services, db, cancellationToken));
         if (stale.Count == 0)
         {
             return;
@@ -36,6 +39,7 @@ public sealed partial class OutboundWebhookSweepJob(ITenantDirectory directory, 
 
         foreach (var delivery in stale)
         {
+            delivery.Status = delivery.Status == OutboundDeliveryStatus.Held ? OutboundDeliveryStatus.Pending : delivery.Status;
             delivery.LastQueuedAt = now;
             delivery.NextAttemptAt = now;
         }
@@ -56,6 +60,18 @@ public sealed partial class OutboundWebhookSweepJob(ITenantDirectory directory, 
         }
 
         LogRequeued(logger, stale.Count, tenant.Key);
+    }
+
+    /// <summary>Retidas de inscrição <c>Active</c> (a retenção veio do aplicativo, não da conexão) cujo aplicativo está disponível de novo.</summary>
+    private static async Task<List<OutboundDelivery>> ReleasableAsync(IServiceProvider services, BemAquiDbContext db, CancellationToken cancellationToken)
+    {
+        var apps = services.GetRequiredService<IAppDefinitions>();
+        var resolved = services.GetRequiredService<TenantContextHolder>().Resolved;
+        var available = apps.All.Where(a => PartnerAppRules.IsAvailable(a, resolved)).Select(a => a.ClientId).ToList();
+        return await db.OutboundDeliveries
+            .Where(d => d.Status == OutboundDeliveryStatus.Held
+                && db.OutboundSubscriptions.Any(s => s.Id == d.SubscriptionId && s.Status == OutboundSubscriptionStatus.Active && available.Contains(s.ClientId)))
+            .OrderBy(d => d.CreatedAt).Take(BatchSize).ToListAsync(cancellationToken);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Avisos de saída: {Count} entregas paradas recolocadas na fila no tenant {Tenant}.")]

@@ -28,7 +28,7 @@ public static class IdempotencyFilter
         return builder.AddEndpointFilter(async (context, next) =>
         {
             var http = context.HttpContext;
-            if (!Guid.TryParse(http.Request.Headers[Header].ToString(), out var key) || key == Guid.Empty)
+            if (!Guid.TryParse(http.Request.Headers[Header].ToString(), out var sent) || sent == Guid.Empty)
             {
                 // Aplicativo conectado (INT-03 CA 12): 400, erro do cliente da API; pessoa segue com o 422 do formulário.
                 return ConnectionOf(http) is not null
@@ -37,6 +37,7 @@ public static class IdempotencyFilter
                     : Error.Validation("idempotency_key_required", "Envie o cabeçalho Idempotency-Key.").ToProblem();
             }
 
+            var key = StoredKey(http, sent);
             var db = http.RequestServices.GetRequiredService<BemAquiDbContext>();
             var json = http.RequestServices.GetRequiredService<IOptions<JsonOptions>>().Value.SerializerOptions;
             var scope = Scope(http);
@@ -119,6 +120,29 @@ public static class IdempotencyFilter
 
         var user = http.RequestServices.GetService<Identity.ICurrentUser>()?.UserId;
         return http.Request.Method + " " + route + " " + (user?.ToString() ?? "-");
+    }
+
+    /// <summary>
+    /// Chave gravada (INT-06a-2 CA 19, sem migration): a do Conecta e a de pessoa ficam como vieram; a de aplicativo parceiro é prefixada pelo
+    /// <c>client_id</c>, derivada como os 16 primeiros bytes do SHA-256 de "{client_id}:{chave}". Assim a chave de um aplicativo nunca colide com a de outro
+    /// (B nunca recebe 409 nem a resposta de A).
+    /// </summary>
+    public static Guid StoredKey(HttpContext http, Guid sent)
+    {
+        ArgumentNullException.ThrowIfNull(http);
+        if (ConnectionOf(http) is null || http.RequestServices.GetService<Security.ConnectedAppContext>()?.Current is not { IsFirstParty: false } grant)
+        {
+            return sent;
+        }
+
+        return PartnerKey(grant.ClientId, sent);
+    }
+
+    public static Guid PartnerKey(string clientId, Guid sent)
+    {
+        ArgumentNullException.ThrowIfNull(clientId);
+        var hash = System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(clientId + ":" + sent.ToString("D")));
+        return new Guid(hash.AsSpan(0, 16));
     }
 
     /// <summary>Claim da conexão do aplicativo conectado no token (ADR 0053 §4).</summary>

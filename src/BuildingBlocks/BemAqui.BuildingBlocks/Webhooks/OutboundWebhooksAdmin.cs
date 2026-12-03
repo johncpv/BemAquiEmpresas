@@ -156,9 +156,16 @@ public sealed class OutboundWebhooksAdmin(
             d.Status is OutboundDeliveryStatus.Pending or OutboundDeliveryStatus.Retrying ? d.NextAttemptAt : null,
             canEdit && !purged && d.Status is OutboundDeliveryStatus.Delivered or OutboundDeliveryStatus.DeadLettered, purged);
 
-    public async Task<Result<OutboundDeliveryDetail>> DetailAsync(Guid id, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Entrega por id. Com <paramref name="clientId"/> (a página de um aplicativo), só a entrega de inscrição daquele aplicativo; a de outro responde 404
+    /// (INT-06a-2 CA 27).
+    /// </summary>
+    public Task<Result<OutboundDeliveryDetail>> DetailAsync(Guid id, CancellationToken cancellationToken = default) => DetailAsync(id, null, cancellationToken);
+
+    public async Task<Result<OutboundDeliveryDetail>> DetailAsync(Guid id, string? clientId, CancellationToken cancellationToken = default)
     {
-        var delivery = await db.OutboundDeliveries.AsNoTracking().FirstOrDefaultAsync(d => d.Id == id, cancellationToken);
+        var delivery = await db.OutboundDeliveries.AsNoTracking()
+            .FirstOrDefaultAsync(d => d.Id == id && (clientId == null || db.OutboundSubscriptions.Any(s => s.Id == d.SubscriptionId && s.ClientId == clientId)), cancellationToken);
         if (delivery is null)
         {
             return NotFound();
@@ -175,9 +182,13 @@ public sealed class OutboundWebhooksAdmin(
     }
 
     /// <summary>"Reenviar" (CA 11): nova série com o mesmo id e corpo, auditada.</summary>
-    public async Task<Result> ResendAsync(Guid id, CancellationToken cancellationToken = default)
+    public Task<Result> ResendAsync(Guid id, CancellationToken cancellationToken = default) => ResendAsync(id, null, cancellationToken);
+
+    /// <summary>Como acima, só na entrega de inscrição do aplicativo <paramref name="clientId"/> (INT-06a-2 CA 27).</summary>
+    public async Task<Result> ResendAsync(Guid id, string? clientId, CancellationToken cancellationToken = default)
     {
-        var delivery = await db.OutboundDeliveries.FirstOrDefaultAsync(d => d.Id == id, cancellationToken);
+        var delivery = await db.OutboundDeliveries
+            .FirstOrDefaultAsync(d => d.Id == id && (clientId == null || db.OutboundSubscriptions.Any(s => s.Id == d.SubscriptionId && s.ClientId == clientId)), cancellationToken);
         if (delivery is null)
         {
             return NotFound();
@@ -242,18 +253,20 @@ public static class OutboundWebhookEndpoints
         group.MapGet("/deliveries", async (string? type, string? status, DateOnly? from, DateOnly? to, int? page, int? pageSize, OutboundWebhooksAdmin admin, IAppDefinitions apps, CancellationToken ct) =>
                 Results.Ok(await admin.ListAsync(apps.Conecta.ClientId, new OutboundDeliveryFilter(type, status, from, to), new PageRequest(page ?? 1, pageSize ?? PageRequest.DefaultPageSize), ct)))
             .RequirePermission("conecta.view").WithName("ListOutboundDeliveries").Produces<OutboundDeliveryList>();
-        group.MapGet("/deliveries/{id:guid}", async (Guid id, OutboundWebhooksAdmin admin, CancellationToken ct) => (await admin.DetailAsync(id, ct)).ToHttpResult())
+        group.MapGet("/deliveries/{id:guid}", async (Guid id, OutboundWebhooksAdmin admin, IAppDefinitions apps, CancellationToken ct) =>
+                (await admin.DetailAsync(id, apps.Conecta.ClientId, ct)).ToHttpResult())
             .RequirePermission("conecta.view").WithName("GetOutboundDelivery").Produces<OutboundDeliveryDetail>();
-        group.MapPost("/deliveries/{id:guid}/resend", async (Guid id, OutboundWebhooksAdmin admin, CancellationToken ct) => (await admin.ResendAsync(id, ct)).ToHttpResult())
+        group.MapPost("/deliveries/{id:guid}/resend", async (Guid id, OutboundWebhooksAdmin admin, IAppDefinitions apps, CancellationToken ct) =>
+                (await admin.ResendAsync(id, apps.Conecta.ClientId, ct)).ToHttpResult())
             .RequirePermission("conecta.edit").WithName("ResendOutboundDelivery");
-        group.MapPut("/subscriptions/{id:guid}", async (Guid id, OutboundSubscriptionInput input, OutboundSubscriptionService service, CancellationToken ct) =>
-                (await service.UpdateAsync(id, input, ct)).ToHttpResult())
+        group.MapPut("/subscriptions/{id:guid}", async (Guid id, OutboundSubscriptionInput input, OutboundSubscriptionService service, IAppDefinitions apps, CancellationToken ct) =>
+                (await service.UpdateAsync(id, input, apps.Conecta.ClientId, ct)).ToHttpResult())
             .RequirePermission("conecta.edit").WithName("UpdateOutboundSubscription");
-        group.MapPost("/subscriptions/{id:guid}/test", async (Guid id, OutboundSubscriptionService service, CancellationToken ct) =>
-                (await service.TestAsync(id, ct)).ToHttpResult(deliveryId => Results.Ok(new OutboundTestResult(deliveryId))))
+        group.MapPost("/subscriptions/{id:guid}/test", async (Guid id, OutboundSubscriptionService service, IAppDefinitions apps, CancellationToken ct) =>
+                (await service.TestAsync(id, apps.Conecta.ClientId, ct)).ToHttpResult(deliveryId => Results.Ok(new OutboundTestResult(deliveryId))))
             .RequirePermission("conecta.edit").WithName("TestOutboundSubscription").Produces<OutboundTestResult>();
-        group.MapPost("/subscriptions/{id:guid}/secret/rotate", async (Guid id, RotateOutboundSecretRequest request, OutboundSubscriptionService service, CancellationToken ct) =>
-                (await service.RotateAsync(id, request?.Immediate == true, ct)).ToHttpResult())
+        group.MapPost("/subscriptions/{id:guid}/secret/rotate", async (Guid id, RotateOutboundSecretRequest request, OutboundSubscriptionService service, IAppDefinitions apps, CancellationToken ct) =>
+                (await service.RotateAsync(id, request?.Immediate == true, apps.Conecta.ClientId, ct)).ToHttpResult())
             .RequirePermission("conecta.edit").WithName("RotateOutboundSecret").Produces<OutboundSecretRotation>();
 
         var integration = api.MapGroup("/integration/webhooks").WithTags("Integração (aplicativos)").RequireRateLimiting(ConnectedAppEndpoints.RateLimitPolicy);

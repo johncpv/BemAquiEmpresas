@@ -316,7 +316,7 @@ public class AppDefinitionTests(TenancyFixture tenancy) : IClassFixture<TenancyF
     }
 
     [Fact]
-    public async Task Linha_de_aplicativo_sem_definicao_autentica_com_o_modulo_da_linha_e_deixa_aviso_com_o_client_id()
+    public async Task Linha_de_aplicativo_sem_definicao_responde_401_nunca_vira_primeira_parte_e_deixa_aviso_com_o_client_id()
     {
         var owner = await OwnerAsync();
         await SetModulesAsync((AppModule, true), ("conecta", true));
@@ -339,12 +339,16 @@ public class AppDefinitionTests(TenancyFixture tenancy) : IClassFixture<TenancyF
         scope.ServiceProvider.GetRequiredService<IAppDefinitions>().Find(clientId).Should().BeNull();
         var captured = new WarningCapture();
         var result = await ActivatorUtilities.CreateInstance<AppTokenAuthenticator>(scope.ServiceProvider, captured).AuthenticateAsync(token, null);
-        result.Status.Should().Be(AppTokenStatus.Valid);
-        result.Grant!.RequiredModule.Should().Be(AppModule, "o fallback usa o módulo gravado na linha");
-        result.Grant.IsFirstParty.Should().BeTrue();
-        result.Grant.IsConecta.Should().BeFalse();
-        captured.Messages.Should().Contain(w => w.Contains(clientId, StringComparison.Ordinal) && w.Contains("sem definição", StringComparison.Ordinal), "o fallback deixa aviso estruturado com o client_id");
+        result.Status.Should().Be(AppTokenStatus.Invalid, "INT-06a-2 CA 26: sem definição não há fallback");
+        result.Grant.Should().BeNull("nunca recebe primeira parte nem integration-v1");
+        captured.Messages.Should().Contain(w => w.Contains(clientId, StringComparison.Ordinal) && w.Contains("sem definição", StringComparison.Ordinal), "a recusa deixa aviso estruturado com o client_id");
         captured.Messages.Should().NotContain(w => w.Contains(token, StringComparison.Ordinal), "sem segredo no log");
+
+        var client = Factory.CreateClient();
+        client.DefaultRequestHeaders.Host = HostA;
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        (await client.GetAsync("/api/v1/integration/connection")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await client.GetAsync("/api/v1/integration/customers/" + Guid.NewGuid())).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
     [Fact]
@@ -394,7 +398,15 @@ public class AppDefinitionTests(TenancyFixture tenancy) : IClassFixture<TenancyF
             subscriptionId = await db.OutboundSubscriptions.Where(s => s.ConnectionId == alfa.ConnectionId).Select(s => s.Id).SingleAsync();
         }
 
-        async Task<Guid> PingAsync() => (await BodyAsync(await owner.Client.PostAsync($"/api/v1/outbound-webhooks/subscriptions/{subscriptionId}/test", null), HttpStatusCode.OK)).GetProperty("deliveryId").GetGuid();
+        // INT-06a-2 CA 27: a página do Conecta não age na inscrição de alfa (404); o teste é disparado pelo serviço, sem filtro de aplicativo.
+        (await owner.Client.PostAsync($"/api/v1/outbound-webhooks/subscriptions/{subscriptionId}/test", null)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        async Task<Guid> PingAsync()
+        {
+            await using var scope = await ScopeAsync();
+            var created = await scope.ServiceProvider.GetRequiredService<OutboundSubscriptionService>().TestAsync(subscriptionId, "alfa");
+            created.IsSuccess.Should().BeTrue();
+            return created.Value;
+        }
         async Task<OutboundDelivery> RunAsync(Guid deliveryId)
         {
             await using var scope = await ScopeAsync();

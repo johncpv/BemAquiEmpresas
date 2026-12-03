@@ -21,7 +21,11 @@ public sealed class IntegrationLookupOptions
 
     public int LookupPerMinute { get; set; } = 30;
 
+    /// <summary>Teto diário do tenant, somando todos os aplicativos (INT-06a-2 CA 22: o teto atual vira global); é também o do aplicativo primeira parte.</summary>
     public int LookupDailyCap { get; set; } = 2000;
+
+    /// <summary>Teto diário de cada aplicativo parceiro no tenant (INT-06a-2 CA 22): um parceiro esgotar o dele não para o Conecta.</summary>
+    public int PartnerLookupDailyCap { get; set; } = 500;
 
     public int LookupAnomalyDocumentsPerHour { get; set; } = 50;
 }
@@ -42,6 +46,7 @@ public sealed class IntegrationLookupGuard(IOptionsMonitor<IntegrationLookupOpti
 
     private readonly ConcurrentDictionary<string, Window> _minute = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<Guid, Window> _daily = new();
+    private readonly ConcurrentDictionary<string, Window> _appDaily = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, HourSet> _documents = new(StringComparer.Ordinal);
 
     private sealed class Window
@@ -60,10 +65,16 @@ public sealed class IntegrationLookupGuard(IOptionsMonitor<IntegrationLookupOpti
     private IntegrationLookupOptions Limits => options.CurrentValue;
 
     /// <summary>Confere sem gastar (o <c>POST /customers</c> recusa antes de gravar quando o limite já acabou).</summary>
-    public LookupDecision Peek(Guid tenantId, Guid connectionId) => Decide(tenantId, connectionId, consume: false);
+    public LookupDecision Peek(Guid tenantId, Guid connectionId) => Decide(tenantId, connectionId, null, consume: false);
 
     /// <summary>Gasta uma busca do minuto da conexão e do dia do tenant; acima de qualquer um, recusa sem gastar.</summary>
-    public LookupDecision Acquire(Guid tenantId, Guid connectionId) => Decide(tenantId, connectionId, consume: true);
+    public LookupDecision Acquire(Guid tenantId, Guid connectionId) => Decide(tenantId, connectionId, null, consume: true);
+
+    /// <summary>Como <see cref="Peek(Guid, Guid)"/>, contando também o teto diário do aplicativo (INT-06a-2 CA 22).</summary>
+    public LookupDecision Peek(Guid tenantId, Guid connectionId, string clientId, bool firstParty) => Decide(tenantId, connectionId, (clientId, firstParty), consume: false);
+
+    /// <summary>Como <see cref="Acquire(Guid, Guid)"/>, contando também o teto diário do aplicativo (INT-06a-2 CA 22).</summary>
+    public LookupDecision Acquire(Guid tenantId, Guid connectionId, string clientId, bool firstParty) => Decide(tenantId, connectionId, (clientId, firstParty), consume: true);
 
     /// <summary>Registra o hash do documento buscado; true na primeira vez que a conexão passa do limite de distintos na hora (o alerta sai uma vez).</summary>
     public bool TrackDocument(Guid tenantId, Guid connectionId, string hash)
@@ -91,14 +102,18 @@ public sealed class IntegrationLookupGuard(IOptionsMonitor<IntegrationLookupOpti
         }
     }
 
-    private LookupDecision Decide(Guid tenantId, Guid connectionId, bool consume)
+    private LookupDecision Decide(Guid tenantId, Guid connectionId, (string ClientId, bool FirstParty)? app, bool consume)
     {
         Prune();
         var now = clock.GetUtcNow();
         var minute = _minute.GetOrAdd(tenantId.ToString("N") + "|" + connectionId.ToString("N"), _ => new Window { Start = now });
         var day = _daily.GetOrAdd(tenantId, _ => new Window { Start = BusinessTime.StartOfDayUtc(BusinessTime.Today(clock)) });
+        // Sem aplicativo (chamada antiga), a janela do aplicativo é a do tenant: nada muda.
+        var appDay = app is { } a ? _appDaily.GetOrAdd(tenantId.ToString("N") + "|" + a.ClientId, _ => new Window { Start = BusinessTime.StartOfDayUtc(BusinessTime.Today(clock)) }) : day;
+        var appCap = app is { FirstParty: false } ? Limits.PartnerLookupDailyCap : Limits.LookupDailyCap;
         lock (day)
         {
+            lock (appDay)
             lock (minute)
             {
                 if (now - minute.Start >= TimeSpan.FromMinutes(1))
@@ -114,7 +129,13 @@ public sealed class IntegrationLookupGuard(IOptionsMonitor<IntegrationLookupOpti
                     day.Count = 0;
                 }
 
-                if (day.Count >= Math.Max(1, Limits.LookupDailyCap))
+                if (appDay.Start != today)
+                {
+                    appDay.Start = today;
+                    appDay.Count = 0;
+                }
+
+                if (day.Count >= Math.Max(1, Limits.LookupDailyCap) || appDay.Count >= Math.Max(1, appCap))
                 {
                     return new LookupDecision(false, today.AddDays(1) - now);
                 }
@@ -128,6 +149,10 @@ public sealed class IntegrationLookupGuard(IOptionsMonitor<IntegrationLookupOpti
                 {
                     minute.Count++;
                     day.Count++;
+                    if (!ReferenceEquals(appDay, day))
+                    {
+                        appDay.Count++;
+                    }
                 }
 
                 return LookupDecision.Ok;
@@ -183,7 +208,7 @@ public sealed class IntegrationLookupService(
             return IntegrationApi.NotFound();
         }
 
-        var decision = guard.Acquire(keys.Tenant, keys.Connection);
+        var decision = guard.Acquire(keys.Tenant, keys.Connection, keys.ClientId, keys.FirstParty);
         if (!decision.Allowed)
         {
             return IntegrationApi.RateLimited(decision.RetryAfter);
@@ -201,7 +226,7 @@ public sealed class IntegrationLookupService(
             return IntegrationApi.NotFound();
         }
 
-        var decision = guard.Peek(keys.Tenant, keys.Connection);
+        var decision = guard.Peek(keys.Tenant, keys.Connection, keys.ClientId, keys.FirstParty);
         return decision.Allowed ? null : IntegrationApi.RateLimited(decision.RetryAfter);
     }
 
@@ -210,15 +235,15 @@ public sealed class IntegrationLookupService(
     {
         if (Keys() is { } keys)
         {
-            guard.Acquire(keys.Tenant, keys.Connection);
+            guard.Acquire(keys.Tenant, keys.Connection, keys.ClientId, keys.FirstParty);
             await RecordAsync(keys, "document", document, cancellationToken);
         }
     }
 
-    private (Guid Tenant, Guid Connection)? Keys() =>
-        tenant.Tenant is { } t && app.Current is { } grant ? (t.Id, grant.ConnectionId) : null;
+    private (Guid Tenant, Guid Connection, string ClientId, bool FirstParty)? Keys() =>
+        tenant.Tenant is { } t && app.Current is { } grant ? (t.Id, grant.ConnectionId, grant.ClientId, grant.IsFirstParty) : null;
 
-    private async Task RecordAsync((Guid Tenant, Guid Connection) keys, string kind, string term, CancellationToken ct)
+    private async Task RecordAsync((Guid Tenant, Guid Connection, string ClientId, bool FirstParty) keys, string kind, string term, CancellationToken ct)
     {
         var hash = IntegrationData.TermHash(keys.Tenant, kind, term);
         await audit.RecordReadAsync(AuditEntity, keys.Connection.ToString(), kind + ":" + hash, ct);
