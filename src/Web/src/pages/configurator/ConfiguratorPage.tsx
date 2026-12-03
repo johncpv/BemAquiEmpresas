@@ -8,7 +8,7 @@ import {
   inactivateConfigurator, releaseConfiguratorRevision, reviseConfiguratorRevision, saveConfiguratorRevision, searchConfiguratorItems, useGetConfigurator, useGetConfiguratorRevision,
   validateConfiguratorConstants,
 } from '@/api/generated/bemaqui'
-import type { RevisionView } from '@/api/generated/model'
+import type { ConfiguratorDetail, RevisionView } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
 import { useIdempotencyKey } from '@/api/idempotency'
 import type { ComboOption } from '@/components/form/combobox'
@@ -62,7 +62,7 @@ export function ConfiguratorPage() {
   return <Editor key={`${revisionQuery.data.id}:${nonce}`} detail={detail} revision={revisionQuery.data} reload={reload} />
 }
 
-type Detail = NonNullable<ReturnType<typeof useGetConfigurator>['data']>
+type Detail = ConfiguratorDetail
 
 function Editor({ detail, revision, reload }: { detail: Detail; revision: RevisionView; reload: () => Promise<void> }) {
   const client = useQueryClient()
@@ -186,8 +186,8 @@ function Editor({ detail, revision, reload }: { detail: Detail; revision: Revisi
                   {canEdit ? <MenuItem onSelect={() => setEditing(true)}>Editar dados do configurador</MenuItem> : null}
                   {isDraft && canDelete && detail.releasedRevisionId ? <MenuItem onSelect={() => setDiscarding(true)}>Descartar rascunho</MenuItem> : null}
                   {canDelete && detail.canDelete ? <MenuItem onSelect={() => setDeleting(true)}>Excluir configurador</MenuItem> : null}
-                  {canEdit && !detail.canDelete && detail.isActive ? <MenuItem onSelect={() => void inactivateConfigurator(detail.id).then(reload).then(() => notifySuccess('Configurador inativado'))}>Inativar configurador</MenuItem> : null}
-                  {canEdit && !detail.isActive ? <MenuItem onSelect={() => void activateConfigurator(detail.id).then(reload).then(() => notifySuccess('Configurador ativado'))}>Ativar configurador</MenuItem> : null}
+                  {canDelete && !detail.canDelete && detail.isActive ? <MenuItem onSelect={() => void inactivateConfigurator(detail.id, { version: detail.version }).then(reload).then(() => notifySuccess('Configurador inativado'))}>Inativar configurador</MenuItem> : null}
+                  {canDelete && !detail.isActive ? <MenuItem onSelect={() => void activateConfigurator(detail.id, { version: detail.version }).then(reload).then(() => notifySuccess('Configurador ativado'))}>Ativar configurador</MenuItem> : null}
                 </Menu.Content>
               </Menu.Portal>
             </Menu.Root>
@@ -258,7 +258,7 @@ function Editor({ detail, revision, reload }: { detail: Detail; revision: Revisi
         onConfirm={async () => { await discardConfiguratorRevision(detail.id, revision.id, { version: view.version }); setBase(draft); await reload() }} />
       <ConfirmDialog destructive open={deleting} onOpenChange={setDeleting} verb="Excluir configurador" done="Configurador excluído" title={`Excluir o configurador ${detail.code}?`}
         description="Ele não tem nenhuma revisão liberada. A exclusão é lógica e fica na auditoria." onReload={reload}
-        onConfirm={async () => { await deleteConfigurator(detail.id); setBase(draft); await client.invalidateQueries({ queryKey: getListConfiguratorsQueryKey() }); await navigate({ to: '/app/configurador/modelos' } as never) }} />
+        onConfirm={async () => { await deleteConfigurator(detail.id, { version: detail.version }); setBase(draft); await client.invalidateQueries({ queryKey: getListConfiguratorsQueryKey() }); await navigate({ to: '/app/configurador/modelos' } as never) }} />
       {editing ? <EditDetailsDialog detail={detail} open onOpenChange={setEditing} onSaved={reload} /> : null}
       <HistoryDialog detailId={detail.id} open={history} onOpenChange={setHistory} />
     </>

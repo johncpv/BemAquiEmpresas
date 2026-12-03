@@ -18,7 +18,7 @@ vi.mock('@/api/generated/bemaqui', () => ({
   getListConfiguratorsQueryKey: () => ['configurators'],
   saveConfiguratorRevision: (...args: unknown[]) => state.save(...args),
   getConfiguratorRevision: (...args: unknown[]) => state.current(...args),
-  searchConfiguratorItems: vi.fn(async () => []),
+  searchConfiguratorItems: vi.fn(async () => []), resolveConfiguratorItems: vi.fn(async () => []),
   reviseConfiguratorRevision: vi.fn(), releaseConfiguratorRevision: vi.fn(), discardConfiguratorRevision: vi.fn(), validateConfiguratorConstants: vi.fn(),
   deleteConfigurator: vi.fn(), inactivateConfigurator: vi.fn(), activateConfigurator: vi.fn(), updateConfigurator: vi.fn(),
 }))
@@ -78,7 +78,7 @@ describe('editor do configurador (CFG-01b)', () => {
   it('sair com alteração não salva avisa com os três verbos; "Continuar editando" fica na tela (CA 27)', async () => {
     const router = renderEditor()
     await edit('Largura do portão')
-    await act(async () => { void router.navigate({ to: '/fora' }) })
+    await act(async () => { void router.navigate({ to: '/fora' as never }) })
     expect(await screen.findByText('Há alterações não salvas')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Salvar rascunho', hidden: false })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Sair sem salvar' })).toBeTruthy()
@@ -91,7 +91,7 @@ describe('editor do configurador (CFG-01b)', () => {
   it('"Sair sem salvar" segue para a outra tela', async () => {
     const router = renderEditor()
     await edit('Largura do portão')
-    await act(async () => { void router.navigate({ to: '/fora' }) })
+    await act(async () => { void router.navigate({ to: '/fora' as never }) })
     fireEvent.click(await screen.findByRole('button', { name: 'Sair sem salvar' }))
     expect(await screen.findByText('Outra tela')).toBeTruthy()
   })

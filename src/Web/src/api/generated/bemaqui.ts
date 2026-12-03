@@ -261,6 +261,7 @@ import type {
   DecisionInput,
   DecisionsCard,
   DeclineCancellationInput,
+  DeleteConfiguratorParams,
   DeleteQuoteParams,
   DeleteStageTemplateParams,
   DeleteTermsTemplateParams,
@@ -1234,6 +1235,7 @@ import type {
   ReservationDetail,
   ResetOperationPinRequest,
   ResetPasswordRequest,
+  ResolveItemsInput,
   ResolveProductPriceParams,
   ResubmitInput,
   ResumeSubscriptionInput,
@@ -134305,7 +134307,7 @@ export const getSearchConfiguratorItemsQueryKey = (params?: SearchConfiguratorIt
     }
 
 
-export const getSearchConfiguratorItemsQueryOptions = <TData = Awaited<ReturnType<typeof searchConfiguratorItems>>, TError = unknown>(params?: SearchConfiguratorItemsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchConfiguratorItems>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+export const getSearchConfiguratorItemsQueryOptions = <TData = Awaited<ReturnType<typeof searchConfiguratorItems>>, TError = ProblemDetails>(params?: SearchConfiguratorItemsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchConfiguratorItems>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -134324,10 +134326,10 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type SearchConfiguratorItemsQueryResult = NonNullable<Awaited<ReturnType<typeof searchConfiguratorItems>>>
-export type SearchConfiguratorItemsQueryError = unknown
+export type SearchConfiguratorItemsQueryError = ProblemDetails
 
 
-export function useSearchConfiguratorItems<TData = Awaited<ReturnType<typeof searchConfiguratorItems>>, TError = unknown>(
+export function useSearchConfiguratorItems<TData = Awaited<ReturnType<typeof searchConfiguratorItems>>, TError = ProblemDetails>(
  params: undefined |  SearchConfiguratorItemsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchConfiguratorItems>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof searchConfiguratorItems>>,
@@ -134337,7 +134339,7 @@ export function useSearchConfiguratorItems<TData = Awaited<ReturnType<typeof sea
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useSearchConfiguratorItems<TData = Awaited<ReturnType<typeof searchConfiguratorItems>>, TError = unknown>(
+export function useSearchConfiguratorItems<TData = Awaited<ReturnType<typeof searchConfiguratorItems>>, TError = ProblemDetails>(
  params?: SearchConfiguratorItemsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchConfiguratorItems>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof searchConfiguratorItems>>,
@@ -134347,12 +134349,12 @@ export function useSearchConfiguratorItems<TData = Awaited<ReturnType<typeof sea
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useSearchConfiguratorItems<TData = Awaited<ReturnType<typeof searchConfiguratorItems>>, TError = unknown>(
+export function useSearchConfiguratorItems<TData = Awaited<ReturnType<typeof searchConfiguratorItems>>, TError = ProblemDetails>(
  params?: SearchConfiguratorItemsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchConfiguratorItems>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 
-export function useSearchConfiguratorItems<TData = Awaited<ReturnType<typeof searchConfiguratorItems>>, TError = unknown>(
+export function useSearchConfiguratorItems<TData = Awaited<ReturnType<typeof searchConfiguratorItems>>, TError = ProblemDetails>(
  params?: SearchConfiguratorItemsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchConfiguratorItems>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
@@ -134369,6 +134371,88 @@ export function useSearchConfiguratorItems<TData = Awaited<ReturnType<typeof sea
 
 
 
+
+export const getResolveConfiguratorItemsUrl = () => {
+
+
+
+
+  return `/api/v1/configurator/items/resolve`
+}
+
+export const resolveConfiguratorItems = async (resolveItemsInput: ResolveItemsInput, options?: Parameters<typeof apiFetch>[1]): Promise<ConfiguratorItemChoice[]> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<ConfiguratorItemChoice[]>(getResolveConfiguratorItemsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(resolveItemsInput)
+  }
+);}
+
+
+
+
+
+export const getResolveConfiguratorItemsMutationKey = () => ['resolveConfiguratorItems'] as const;
+
+export const getResolveConfiguratorItemsMutationOptions = <TError = ProblemDetails,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resolveConfiguratorItems>>, TError,ResolveConfiguratorItemsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof resolveConfiguratorItems>>, TError,ResolveConfiguratorItemsMutationVariables, TContext> => {
+
+const mutationKey = getResolveConfiguratorItemsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof resolveConfiguratorItems>>, ResolveConfiguratorItemsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  resolveConfiguratorItems(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ResolveConfiguratorItemsMutationResult = NonNullable<Awaited<ReturnType<typeof resolveConfiguratorItems>>>
+    export type ResolveConfiguratorItemsMutationBody = ResolveItemsInput
+    export type ResolveConfiguratorItemsMutationError = ProblemDetails
+    export type ResolveConfiguratorItemsMutationVariables = {data: ResolveItemsInput}
+
+    export const useResolveConfiguratorItems = <TError = ProblemDetails,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resolveConfiguratorItems>>, TError,ResolveConfiguratorItemsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof resolveConfiguratorItems>>,
+        TError,
+        ResolveConfiguratorItemsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getResolveConfiguratorItemsMutationOptions(options), queryClient);
+    }
 
 export const getListConfiguratorsUrl = (params?: ListConfiguratorsParams,) => {
   const normalizedParams = new URLSearchParams();
@@ -134732,17 +134816,26 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getUpdateConfiguratorMutationOptions(options), queryClient);
     }
 
-export const getDeleteConfiguratorUrl = (id: string,) => {
+export const getDeleteConfiguratorUrl = (id: string,
+    params: DeleteConfiguratorParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/v1/configurator/configurators/${id}`
+  return stringifiedParams.length > 0 ? `/api/v1/configurator/configurators/${id}?${stringifiedParams}` : `/api/v1/configurator/configurators/${id}`
 }
 
-export const deleteConfigurator = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+export const deleteConfigurator = async (id: string,
+    params: DeleteConfiguratorParams, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
 
-  return apiFetch<void>(getDeleteConfiguratorUrl(id),
+  return apiFetch<void>(getDeleteConfiguratorUrl(id,params),
   {
     ...options,
     method: 'DELETE'
@@ -134772,9 +134865,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
       const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteConfigurator>>, DeleteConfiguratorMutationVariables> = (props) => {
-          const {id} = props ?? {};
+          const {id,params} = props ?? {};
 
-          return  deleteConfigurator(id,requestOptions)
+          return  deleteConfigurator(id,params,requestOptions)
         }
 
 
@@ -134787,7 +134880,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteConfiguratorMutationResult = NonNullable<Awaited<ReturnType<typeof deleteConfigurator>>>
 
     export type DeleteConfiguratorMutationError = unknown
-    export type DeleteConfiguratorMutationVariables = {id: string}
+    export type DeleteConfiguratorMutationVariables = {id: string;params: DeleteConfiguratorParams}
 
     export const useDeleteConfigurator = <TError = unknown,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteConfigurator>>, TError,DeleteConfiguratorMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
@@ -134808,14 +134901,29 @@ export const getInactivateConfiguratorUrl = (id: string,) => {
   return `/api/v1/configurator/configurators/${id}/inactivate`
 }
 
-export const inactivateConfigurator = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<ConfiguratorDetail> => {
+export const inactivateConfigurator = async (id: string,
+    versionInput: VersionInput, options?: Parameters<typeof apiFetch>[1]): Promise<ConfiguratorDetail> => {
 
-  return apiFetch<ConfiguratorDetail>(getInactivateConfiguratorUrl(id),
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<ConfiguratorDetail>(getInactivateConfiguratorUrl(id),
   {
     ...options,
-    method: 'POST'
-
-
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(versionInput)
   }
 );}
 
@@ -134840,9 +134948,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
       const mutationFn: MutationFunction<Awaited<ReturnType<typeof inactivateConfigurator>>, InactivateConfiguratorMutationVariables> = (props) => {
-          const {id} = props ?? {};
+          const {id,data} = props ?? {};
 
-          return  inactivateConfigurator(id,requestOptions)
+          return  inactivateConfigurator(id,data,requestOptions)
         }
 
 
@@ -134853,9 +134961,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type InactivateConfiguratorMutationResult = NonNullable<Awaited<ReturnType<typeof inactivateConfigurator>>>
-
+    export type InactivateConfiguratorMutationBody = VersionInput
     export type InactivateConfiguratorMutationError = unknown
-    export type InactivateConfiguratorMutationVariables = {id: string}
+    export type InactivateConfiguratorMutationVariables = {id: string;data: VersionInput}
 
     export const useInactivateConfigurator = <TError = unknown,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof inactivateConfigurator>>, TError,InactivateConfiguratorMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
@@ -134876,14 +134984,29 @@ export const getActivateConfiguratorUrl = (id: string,) => {
   return `/api/v1/configurator/configurators/${id}/activate`
 }
 
-export const activateConfigurator = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<ConfiguratorDetail> => {
+export const activateConfigurator = async (id: string,
+    versionInput: VersionInput, options?: Parameters<typeof apiFetch>[1]): Promise<ConfiguratorDetail> => {
 
-  return apiFetch<ConfiguratorDetail>(getActivateConfiguratorUrl(id),
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<ConfiguratorDetail>(getActivateConfiguratorUrl(id),
   {
     ...options,
-    method: 'POST'
-
-
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(versionInput)
   }
 );}
 
@@ -134908,9 +135031,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
       const mutationFn: MutationFunction<Awaited<ReturnType<typeof activateConfigurator>>, ActivateConfiguratorMutationVariables> = (props) => {
-          const {id} = props ?? {};
+          const {id,data} = props ?? {};
 
-          return  activateConfigurator(id,requestOptions)
+          return  activateConfigurator(id,data,requestOptions)
         }
 
 
@@ -134921,9 +135044,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type ActivateConfiguratorMutationResult = NonNullable<Awaited<ReturnType<typeof activateConfigurator>>>
-
+    export type ActivateConfiguratorMutationBody = VersionInput
     export type ActivateConfiguratorMutationError = unknown
-    export type ActivateConfiguratorMutationVariables = {id: string}
+    export type ActivateConfiguratorMutationVariables = {id: string;data: VersionInput}
 
     export const useActivateConfigurator = <TError = unknown,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof activateConfigurator>>, TError,ActivateConfiguratorMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}

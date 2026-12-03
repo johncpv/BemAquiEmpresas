@@ -6,7 +6,7 @@ import { newConstant, newTable } from './configurator'
 import { TechnicalDataTab } from './TechnicalDataTab'
 
 vi.mock('@/api/generated/bemaqui', () => ({
-  searchConfiguratorItems: vi.fn(async ({ q }: { q?: string }) => (q === 'MP-1' ? [{ id: 'item-1', code: 'MP-1', name: 'Chapa', unitCode: 'KG' }] : [])),
+  resolveConfiguratorItems: vi.fn(async ({ codes }: { codes: string[] }) => codes.filter((c) => c === 'MP-1').map(() => ({ id: 'item-1', code: 'MP-1', name: 'Chapa', unitCode: 'KG' }))),
 }))
 
 function Harness({ initialConstants = [], initialTables = [], dirty = false, onValidate = vi.fn(async () => undefined) }: { initialConstants?: ConstantDoc[]; initialTables?: TableDoc[]; dirty?: boolean; onValidate?: (ids: string[]) => Promise<unknown> }) {

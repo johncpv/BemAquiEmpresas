@@ -1,17 +1,21 @@
-import { searchConfiguratorItems } from '@/api/generated/bemaqui'
+import { resolveConfiguratorItems } from '@/api/generated/bemaqui'
 import type { TableDoc } from '@/api/generated/model'
 import { ColumnKind } from '@/api/generated/model'
+import { LIMITS } from './configurator'
 import type { ItemInfo } from './TableGrid'
 
-/** Busca o item pelo código exato (maiúsculas e minúsculas iguais); nulo quando não existe entre os ativos. */
-export async function resolveItemCode(code: string): Promise<{ id: string; info: ItemInfo } | null> {
-  const found = await searchConfiguratorItems({ q: code })
-  const hit = found.find((i) => i.code.toLowerCase() === code.toLowerCase())
-  return hit ? { id: hit.id, info: { code: hit.code, name: hit.name, isActive: true } } : null
-}
+/** Códigos por chamada de `POST /configurator/items/resolve` (o teto do servidor). */
+const BATCH = 100
 
-/** Resolve os códigos distintos das colunas de item de uma matriz colada; devolve `código em minúsculas → id` e o que for novo para a tela. */
+/**
+ * Resolve os códigos distintos das colunas de item de uma matriz colada, em lotes de {@link BATCH} (uma chamada por lote, em sequência);
+ * devolve `código em minúsculas → id` (nulo se não existe entre os ativos) e o que for novo para a tela. Matriz acima do limite de linhas
+ * da tabela não consulta nada: a tela já recusa a colagem.
+ */
 export async function resolveItemColumns(matrix: string[][], columns: TableDoc['columns'], offset = 0): Promise<{ ids: Map<string, string | null>; infos: Map<string, ItemInfo> }> {
+  const ids = new Map<string, string | null>()
+  const infos = new Map<string, ItemInfo>()
+  if (matrix.length > LIMITS.rows) return { ids, infos }
   const codes = new Set<string>()
   columns.forEach((column, c) => {
     if (column.kind !== ColumnKind.Item) return
@@ -20,12 +24,15 @@ export async function resolveItemColumns(matrix: string[][], columns: TableDoc['
       if (raw !== '') codes.add(raw)
     }
   })
-  const ids = new Map<string, string | null>()
-  const infos = new Map<string, ItemInfo>()
-  await Promise.all([...codes].map(async (code) => {
-    const hit = await resolveItemCode(code)
-    ids.set(code.toLowerCase(), hit?.id ?? null)
-    if (hit) infos.set(hit.id, hit.info)
-  }))
+  const all = [...codes]
+  for (let i = 0; i < all.length; i += BATCH) {
+    const batch = all.slice(i, i + BATCH)
+    const found = await resolveConfiguratorItems({ codes: batch })
+    for (const code of batch) {
+      const hit = found.find((f) => f.code === code)
+      ids.set(code.toLowerCase(), hit?.id ?? null)
+      if (hit) infos.set(hit.id, { code: hit.code, name: hit.name, isActive: true })
+    }
+  }
   return { ids, infos }
 }
