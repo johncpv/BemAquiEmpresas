@@ -83,7 +83,7 @@ public sealed partial class SalesOrderService
             return charged.Error!;
         }
 
-        return await InTransactionAsync(async () =>
+        return await InTransactionAsync(order.Id, async () =>
         {
             var now = clock.GetUtcNow();
             var hold = BusinessTime.StartOfDayUtc(SalesOrderRules.ChargeHoldDate(input.DueDate).AddDays(1));
@@ -144,7 +144,7 @@ public sealed partial class SalesOrderService
             }
         }
 
-        return await InTransactionAsync(async () =>
+        return await InTransactionAsync(order.Id, async () =>
         {
             var now = clock.GetUtcNow();
             var from = order.Status;
@@ -216,11 +216,15 @@ public sealed partial class SalesOrderService
             }
         }
 
-        return await InTransactionAsync(async () =>
+        return await InTransactionAsync(order.Id, async () =>
         {
-            // Primeira coisa da transação: a trava da linha do pedido (mesma ordem da baixa do boleto, HandleSettledAsync). Se a baixa ganhou a corrida,
-            // o xmin lido acima não vale mais e o SaveChanges abaixo responde 409 (pedido mudou), sem deadlock.
-            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM sales.orders WHERE id = {order.Id} FOR UPDATE", cancellationToken);
+            // A trava do pedido já foi tomada por InTransactionAsync. Se a baixa ganhou a corrida, relê o pedido e recusa com 409 antes de mexer em reserva e título.
+            await db.Entry(order).ReloadAsync(cancellationToken);
+            if (order.Version != input.Version)
+            {
+                return Stale();
+            }
+
             var now = clock.GetUtcNow();
             var from = order.Status;
             if (paid)
@@ -288,7 +292,7 @@ public sealed partial class SalesOrderService
             return Error.Conflict("bank_slip_method_missing", NoSlipMethodMessage);
         }
 
-        return await InTransactionAsync(async () =>
+        return await InTransactionAsync(order.Id, async () =>
         {
             var now = clock.GetUtcNow();
             var lines = await db.SalesOrderLines.Where(l => l.OrderId == order.Id).OrderBy(l => l.LineNumber).ToListAsync(cancellationToken);
@@ -325,7 +329,7 @@ public sealed partial class SalesOrderService
             return InvalidTransition(order, SalesOrderAction.Refund);
         }
 
-        return await InTransactionAsync(async () =>
+        return await InTransactionAsync(order.Id, async () =>
         {
             var refunded = await charges.RefundAsync(order.Id, reason, cancellationToken);
             if (refunded.IsFailure)
@@ -350,7 +354,7 @@ public sealed partial class SalesOrderService
     {
         // Trava a linha do pedido antes de tocar em reserva, venda ou estoque: o cancelamento faz o mesmo (ver CancelAsync), na mesma ordem, e as duas
         // transações deixam de se cruzar (deadlock 40P01 entre a baixa do boleto e o cancelamento ao mesmo tempo).
-        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM sales.orders WHERE receivable_id = {receivableId} FOR UPDATE", cancellationToken);
+        await LockOrderByReceivableAsync(receivableId, cancellationToken);
         var order = await db.SalesOrders.FirstOrDefaultAsync(o => o.ReceivableId == receivableId, cancellationToken);
         if (order is null)
         {
@@ -395,6 +399,7 @@ public sealed partial class SalesOrderService
     /// <summary>Boleto cancelado ou vencido sem pagamento (CA 6): o pedido aguardando volta a aberto, com o prazo de reserva de pessoa ou de aplicativo.</summary>
     public async Task HandleSlipReleasedAsync(Guid receivableId, bool expired, CancellationToken cancellationToken = default)
     {
+        await LockOrderByReceivableAsync(receivableId, cancellationToken);
         var order = await db.SalesOrders.FirstOrDefaultAsync(o => o.ReceivableId == receivableId && o.Status == SalesOrderStatus.AwaitingPayment, cancellationToken);
         if (order is null || (await charges.FindAsync(order.Id, cancellationToken))?.Status == ReceivableStatus.Paid)
         {
@@ -424,6 +429,7 @@ public sealed partial class SalesOrderService
         foreach (var id in due)
         {
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+            await LockOrderAsync(id, cancellationToken);
             var order = await db.SalesOrders.FirstAsync(o => o.Id == id, cancellationToken);
             if (order.Status is not (SalesOrderStatus.Open or SalesOrderStatus.AwaitingPayment) || order.HoldUntil >= now)
             {
@@ -448,9 +454,9 @@ public sealed partial class SalesOrderService
                 await transaction.CommitAsync(cancellationToken);
                 done++;
             }
-            catch (DbUpdateConcurrencyException)
+            catch (Exception ex) when (ex is DbUpdateConcurrencyException || BemAqui.BuildingBlocks.Web.ConcurrencyExceptionHandler.IsLostRace(ex))
             {
-                // Pago ou cancelado ao mesmo tempo: fica para a próxima rodada, que relê o pedido.
+                // Pago ou cancelado ao mesmo tempo (ou deadlock/serialização): fica para a próxima rodada, que relê o pedido.
                 await transaction.RollbackAsync(cancellationToken);
             }
         }

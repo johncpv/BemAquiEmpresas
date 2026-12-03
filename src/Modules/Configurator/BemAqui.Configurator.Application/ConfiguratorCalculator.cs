@@ -18,6 +18,11 @@ public sealed class ConfiguratorCalculator(ConfiguratorCalculationGate gate, IOp
     /// <summary>Prazo zero cancela na hora (sem depender do temporizador do pool, que atrasa sob carga); os demais usam <see cref="CancellationTokenSource.CancelAfter(TimeSpan)"/>.</summary>
     private static void ArmDeadline(CancellationTokenSource deadline, TimeSpan timeout)
     {
+        if (timeout == Timeout.InfiniteTimeSpan)
+        {
+            return; // sem prazo
+        }
+
         if (timeout <= TimeSpan.Zero)
         {
             deadline.Cancel();
