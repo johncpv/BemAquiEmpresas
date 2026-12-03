@@ -185,7 +185,7 @@ public sealed partial class SalesOrderService(
             return built.Error!;
         }
 
-        return await InTransactionAsync(async () =>
+        return await InTransactionAsync(order.Id, async () =>
         {
             var now = clock.GetUtcNow();
             // Revisão de segurança A1/B2: só mudança de preço, quantidade ou desconto mexe na aprovação do mínimo (observação, cliente ou local, não).
@@ -318,7 +318,7 @@ public sealed partial class SalesOrderService(
             return floorError;
         }
 
-        return await InTransactionAsync(async () =>
+        return await InTransactionAsync(order.Id, async () =>
         {
             var now = clock.GetUtcNow();
             var hold = now.AddHours(order.FromApp ? settings.AppHoldHours : settings.HoldHours);
@@ -552,11 +552,23 @@ public sealed partial class SalesOrderService(
     }
 
     /// <summary>Roda a ação numa transação (ou na de quem chama); conflito de <c>xmin</c> vira 409 "Recarregar" e nada muda.</summary>
-    private async Task<Result<SalesOrderDetail>> InTransactionAsync(Func<Task<Result<Guid>>> work, CancellationToken ct)
+    /// <summary>
+    /// Trava a linha do pedido (FOR UPDATE). Todo caminho que muda o pedido, a reserva ou a venda trava o pedido PRIMEIRO, na mesma ordem, para a baixa do
+    /// boleto, o cancelamento, o prazo e os demais não se cruzarem em deadlock (40P01). Quem perde a corrida cai no xmin do pedido e responde 409.
+    /// </summary>
+    private Task<int> LockOrderAsync(Guid orderId, CancellationToken ct) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM sales.orders WHERE id = {orderId} FOR UPDATE", ct);
+
+    /// <summary>Mesma trava, a partir do título (consumidores de eventos da cobrança só conhecem o recebível).</summary>
+    private Task<int> LockOrderByReceivableAsync(Guid receivableId, CancellationToken ct) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM sales.orders WHERE receivable_id = {receivableId} FOR UPDATE", ct);
+
+    private async Task<Result<SalesOrderDetail>> InTransactionAsync(Guid orderId, Func<Task<Result<Guid>>> work, CancellationToken ct)
     {
         Result<Guid> result;
         if (db.Database.CurrentTransaction is not null)
         {
+            await LockOrderAsync(orderId, ct);
             result = await work();
         }
         else
@@ -564,6 +576,7 @@ public sealed partial class SalesOrderService(
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
             try
             {
+                await LockOrderAsync(orderId, ct);
                 result = await work();
                 if (result.IsSuccess)
                 {

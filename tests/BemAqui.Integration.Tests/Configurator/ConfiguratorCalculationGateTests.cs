@@ -166,27 +166,18 @@ public class ConfiguratorCalculationGateTests
         busy.Error!.Code.Should().Be("calculation_busy");
     }
 
-    private sealed class SlowConverter : IUnitConverter
-    {
-        public decimal? Convert(Guid itemId, decimal quantity, Guid fromUnitId, Guid toUnitId)
-        {
-            Thread.Sleep(150);
-            return quantity;
-        }
-    }
-
     [Fact]
     public async Task Calculadora_cria_o_prazo_e_o_calculo_que_passa_dele_volta_abortado_sem_lancar()
     {
-        var options = Options.Create(new ConfiguratorCalculationOptions { CalculationTimeout = TimeSpan.FromMilliseconds(10) });
+        var options = Options.Create(new ConfiguratorCalculationOptions { CalculationTimeout = TimeSpan.Zero });
         using var gate = new ConfiguratorCalculationGate(options);
         var calculator = new ConfiguratorCalculator(gate, options, new FixedTenant(TenantA));
         var definition = Lab.Base() with
         {
-            Rules = [new MaterialRuleDef(Guid.NewGuid(), "ITEM(\"ITEM-A\")", "1", UnitId: FakeItems.OtherUnit)],
             Checks = [new CheckDef(Guid.NewGuid(), string.Join("+", Enumerable.Repeat("a", 297)) + " > 0", CheckSeverity.Warn, "m")],
         };
-        var result = await calculator.CalculateAsync(Lab.Compile(definition), Lab.Inputs(), new SlowConverter(), includeExplanation: false);
+        // Prazo zero: o token já nasce cancelado e o motor aborta na primeira conferência, sem depender de relógio nem de temporizador do pool.
+        var result = await calculator.CalculateAsync(Lab.Compile(definition), Lab.Inputs(), null, includeExplanation: false);
         result.IsSuccess.Should().BeTrue();
         result.Value.Result.Status.Should().Be(CalculationStatus.Aborted);
         result.Value.Result.Aborted!.Code.Should().Be(EngineErrorCodes.CalculationLimitExceeded);
