@@ -118,4 +118,17 @@ public class RegistryTablesTests
         var table = new TableDoc(null, null, "t", "T", TableKind.Exact, null, [Column("a", ColumnRole.Lookup, ColumnKind.Item), Column("v", ColumnRole.Value)], []);
         Check(table).Fields.Should().ContainKey("tables[0].columns[0].kind");
     }
+
+    [Fact]
+    public void Coluna_nova_com_a_chave_de_uma_liberada_e_tipo_diferente_da_key_locked()
+    {
+        var id = Guid.CreateVersion7();
+        var original = Exact("motor", ["modelo"], ["potencia"], [], id);
+        var released = original with { Columns = original.Columns.Select(c => c with { Id = Guid.CreateVersion7() }).ToList() };
+        var reborn = released with { Columns = [Column("modelo", ColumnRole.Lookup, ColumnKind.Text), Column("potencia", ColumnRole.Value, ColumnKind.Text)] };
+
+        var locked = Validate(Doc(), [reborn], Context(existingTables: [released], referenceTables: [released]));
+        locked.Bag.KeyLocked.Should().BeTrue();
+        locked.Bag.Fields.Should().ContainKey("tables[0].columns[1].kind");
+    }
 }

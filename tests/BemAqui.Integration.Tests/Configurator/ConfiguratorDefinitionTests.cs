@@ -273,7 +273,14 @@ public class ConfiguratorDefinitionTests(TenancyFixture tenancy) : IClassFixture
         var discarded = await owner.PostAsJsonAsync($"{RevisionUrl(id, draftId)}/discard", new { version = Version(draft) });
         discarded.StatusCode.Should().BeOneOf(HttpStatusCode.OK, HttpStatusCode.NoContent);
         (await owner.GetAsync(RevisionUrl(id, rev))).StatusCode.Should().Be(HttpStatusCode.OK);
-        (await owner.DeleteAsync($"{Api}/{id}")).StatusCode.Should().Be(HttpStatusCode.Conflict, "com revisão liberada só inativa");
+        var current = await JsonAsync(await owner.GetAsync($"{Api}/{id}"));
+        (await owner.DeleteAsync($"{Api}/{id}?version={Version(current)}")).StatusCode.Should().Be(HttpStatusCode.Conflict, "com revisão liberada só inativa");
+
+        // O aviso aceito fica copiado na revisão liberada e não muda quando o cabeçalho muda depois.
+        var accepted = await WithDbAsync(main, db => db.ConfiguratorRevisions.Where(r => r.Id == rev).Select(r => r.ResponsibilityNoticeAccepted).SingleAsync());
+        accepted.Should().Be(current.GetProperty("responsibilityNotice").GetString());
+        (await owner.PutAsJsonAsync($"{Api}/{id}", new { name = "Portão", description = "x", responsibilityNotice = "Aviso novo", version = Version(current) })).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await WithDbAsync(main, db => db.ConfiguratorRevisions.Where(r => r.Id == rev).Select(r => r.ResponsibilityNoticeAccepted).SingleAsync())).Should().Be(accepted);
     }
 
     [Fact]
@@ -398,5 +405,97 @@ public class ConfiguratorDefinitionTests(TenancyFixture tenancy) : IClassFixture
         var response = await owner.GetAsync(Api);
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         Code(await JsonAsync(response)).Should().Be("module_not_released");
+    }
+
+    [Fact]
+    public async Task Limite_de_taxa_nao_se_contorna_variando_o_formato_do_guid_na_rota()
+    {
+        var (main, _) = await TenantsAsync();
+        await using var limited = tenancy.Factory.WithWebHostBuilder(b => b.UseSetting("Configurator:Save:PermitPerMinute", "2"));
+        var owner = await ActorAsync(main, Host, factory: limited);
+        var (id, rev) = await CreateAsync(owner);
+        var view = await JsonAsync(await owner.GetAsync(RevisionUrl(id, rev)));
+        var urls = new[] { RevisionUrl(id, rev), $"{Api}/{id:N}/revisions/{rev:N}", $"{Api}/{id.ToString().ToUpperInvariant()}/revisions/{rev}", $"{Api}/{id}/revisions/{rev:N}" };
+        var statuses = new List<HttpStatusCode>();
+        foreach (var url in urls)
+        {
+            statuses.Add((await owner.PutAsJsonAsync(url, Save(Version(view), [Question()]))).StatusCode);
+        }
+
+        statuses.Should().Contain(HttpStatusCode.TooManyRequests, "as quatro grafias da mesma rota dividem a mesma partição");
+    }
+
+    [Fact]
+    public async Task Tabela_em_tabelas_e_em_removidas_ao_mesmo_tempo_da_422()
+    {
+        var (main, _) = await TenantsAsync();
+        var owner = await ActorAsync(main, Host);
+        var (id, rev) = await CreateAsync(owner);
+        var view = await JsonAsync(await owner.GetAsync(RevisionUrl(id, rev)));
+        var saved = await JsonAsync(await owner.PutAsJsonAsync(RevisionUrl(id, rev), Save(Version(view), [Question()], tables: [RangeTable()])));
+        var table = saved.GetProperty("tables")[0];
+        var tableId = table.GetProperty("id").GetGuid();
+        var body = new
+        {
+            version = Version(saved),
+            definition = new { schemaVersion = 1, questions = new[] { Question() }, constants = Array.Empty<object>() },
+            tables = new[] { table },
+            removedTableIds = new[] { tableId },
+        };
+        var response = await owner.PutAsJsonAsync(RevisionUrl(id, rev), body);
+        response.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity, await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Inativar_ativar_e_excluir_conferem_a_versao_aberta_e_ativar_pede_delete()
+    {
+        var (main, _) = await TenantsAsync();
+        var owner = await ActorAsync(main, Host);
+        var (id, _) = await CreateAsync(owner);
+        var detail = await JsonAsync(await owner.GetAsync($"{Api}/{id}"));
+        var version = Version(detail);
+
+        var stale = await owner.PostAsJsonAsync($"{Api}/{id}/inactivate", new { version = version + 5 });
+        stale.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        Code(await JsonAsync(stale)).Should().Be("concurrency_conflict");
+        (await owner.DeleteAsync($"{Api}/{id}?version={version + 5}")).StatusCode.Should().Be(HttpStatusCode.Conflict);
+
+        var inactivated = await owner.PostAsJsonAsync($"{Api}/{id}/inactivate", new { version });
+        inactivated.StatusCode.Should().Be(HttpStatusCode.OK, await inactivated.Content.ReadAsStringAsync());
+        var after = await JsonAsync(inactivated);
+        (await owner.PostAsJsonAsync($"{Api}/{id}/activate", new { version })).StatusCode.Should().Be(HttpStatusCode.Conflict, "a versão aberta ficou velha");
+        (await owner.PostAsJsonAsync($"{Api}/{id}/activate", new { version = Version(after) })).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Busca_exige_termo_minimo_e_resolve_codigos_em_lote_com_teto()
+    {
+        var (main, _) = await TenantsAsync();
+        var owner = await ActorAsync(main, Host);
+        var code = "CFG-" + Guid.NewGuid().ToString("N")[..8];
+        var inactive = "CFG-I" + Guid.NewGuid().ToString("N")[..8];
+        await WithDbAsync(main, async db =>
+        {
+            var unit = await db.Units.Select(u => u.Id).FirstAsync();
+            foreach (var (c, active) in new[] { (code, true), (inactive, false) })
+            {
+                db.Items.Add(new BemAqui.Inventory.Domain.Item { Type = BemAqui.Inventory.Contracts.ItemType.Merchandise, Code = c, Name = "Chapa " + c, UnitId = unit, IsActive = active, CreatedAt = DateTimeOffset.UtcNow });
+            }
+
+            await db.SaveChangesAsync();
+            return 0;
+        });
+
+        (await JsonAsync(await owner.GetAsync("/api/v1/configurator/items?q=C"))).GetArrayLength().Should().Be(0, "termo de 1 caractere não busca");
+        (await JsonAsync(await owner.GetAsync("/api/v1/configurator/items?q=" + code))).GetArrayLength().Should().Be(1);
+
+        var resolved = await owner.PostAsJsonAsync("/api/v1/configurator/items/resolve", new { codes = new[] { code, inactive, "NAO-EXISTE-1", code } });
+        resolved.StatusCode.Should().Be(HttpStatusCode.OK, await resolved.Content.ReadAsStringAsync());
+        var list = await JsonAsync(resolved);
+        list.GetArrayLength().Should().Be(1, "só o item ativo que existe volta");
+        list[0].GetProperty("code").GetString().Should().Be(code);
+
+        var tooMany = await owner.PostAsJsonAsync("/api/v1/configurator/items/resolve", new { codes = Enumerable.Range(0, 101).Select(n => "X-" + n).ToArray() });
+        tooMany.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
     }
 }

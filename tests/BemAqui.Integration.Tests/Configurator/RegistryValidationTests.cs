@@ -171,4 +171,40 @@ public class RegistryValidationTests
         Validate(Doc(constants: [Constant("k", "K", 0.1234567m)])).Bag.Fields.Should().ContainKey("constants[0].value");
         Validate(Doc(constants: [Constant("k", "K", 1_000_000_000_000m)])).Bag.Fields.Should().ContainKey("constants[0].value");
     }
+
+    [Fact]
+    public void Constante_validada_volta_a_validar_quando_muda_a_chave_a_unidade_ou_trocam_as_chaves()
+    {
+        var a = Guid.CreateVersion7();
+        var b = Guid.CreateVersion7();
+        var by = Guid.CreateVersion7();
+        var at = DateTimeOffset.UtcNow;
+        ConstantDoc Valid(string key, decimal value, Guid id) => Constant(key, key, value, id) with { ValidationStatus = ValidationStatus.Validated, ValidatedAt = at, ValidatedBy = by };
+        var existing = Doc(constants: [Valid("folga", 2m, a), Valid("perda", 3m, b)]);
+
+        var swapped = Validate(Doc(constants: [Constant("perda", "perda", 2m, a), Constant("folga", "folga", 3m, b)]), context: Context(existing));
+        swapped.Content.Definition.Constants.Should().OnlyContain(c => c.ValidationStatus == ValidationStatus.ToValidate, "trocar as chaves entre constantes de mesmo valor não herda a validação");
+
+        var renamed = Validate(Doc(constants: [Constant("folga_nova", "folga", 2m, a)]), context: Context(existing));
+        renamed.Content.Definition.Constants.Single().ValidationStatus.Should().Be(ValidationStatus.ToValidate);
+
+        var otherUnit = Validate(Doc(constants: [Constant("folga", "folga", 2m, a) with { UnitLabel = "m" }]), context: Context(existing));
+        otherUnit.Content.Definition.Constants.Single().ValidationStatus.Should().Be(ValidationStatus.ToValidate);
+
+        var same = Validate(Doc(constants: [Constant("folga", "Rótulo novo", 2m, a)]), context: Context(existing));
+        same.Content.Definition.Constants.Single().ValidationStatus.Should().Be(ValidationStatus.Validated, "só rótulo mudou");
+    }
+
+    [Fact]
+    public void Pergunta_nova_com_a_chave_de_uma_liberada_e_tipo_diferente_da_key_locked()
+    {
+        var released = Doc([Number("largura_mm", "Largura", id: Guid.CreateVersion7())]);
+        var context = Context(released, released);
+
+        var otherType = Validate(Doc([Number("largura_mm", "Largura", QuestionKind.Integer)]), context: context);
+        otherType.Bag.KeyLocked.Should().BeTrue();
+        otherType.Bag.Fields.Should().ContainKey("questions[0].kind");
+
+        Validate(Doc([Number("largura_mm", "Largura")]), context: context).Bag.KeyLocked.Should().BeFalse("mesmo tipo é só uma pergunta nova");
+    }
 }
