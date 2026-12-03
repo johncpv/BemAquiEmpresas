@@ -189,8 +189,16 @@ public sealed partial class CatalogPartnerAppCatalog(
         }
     }
 
+    // O contêiner descarta duas vezes (registro concreto e pela interface): o segundo descarte não faz nada.
+    private int _disposeCount;
+
     public void Dispose()
     {
+        if (Interlocked.Increment(ref _disposeCount) != 1)
+        {
+            return;
+        }
+
         _disposed.Cancel();
         _disposed.Dispose();
         _running.Dispose();

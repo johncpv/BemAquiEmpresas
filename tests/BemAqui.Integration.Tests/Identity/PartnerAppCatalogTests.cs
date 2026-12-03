@@ -140,6 +140,15 @@ public class PartnerAppCatalogTests
         catalog.Current.Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task Descarte_duplo_do_conteiner_nao_lanca_e_recarga_depois_dele_nao_lanca()
+    {
+        var catalog = Catalog(new FakeStore(), new FakeAlerts(() => null), new ManualClock());
+        catalog.Dispose();
+        catalog.Invoking(c => c.Dispose()).Should().NotThrow("o contêiner descarta pelo registro concreto e pela interface");
+        await catalog.Invoking(c => c.RefreshAsync()).Should().NotThrowAsync();
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
