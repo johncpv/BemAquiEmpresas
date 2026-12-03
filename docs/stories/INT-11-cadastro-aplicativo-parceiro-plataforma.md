@@ -5,7 +5,7 @@
 | ID | INT-11 |
 | Título | Plataforma → Aplicativos parceiros: o super admin cadastra o aplicativo, define retornos, avisos e escopos, conduz a situação (Rascunho, Em teste, Em homologação, Homologado, Suspenso), gera e troca a credencial de teste e de produção e libera o aplicativo para cada empresa |
 | Tamanho | M |
-| Status | Rascunho (aguardando revisão) |
+| Status | Ready (revisada; decisões do PO em 03/12/2026) |
 | Requisitos | [ADR 0058](../adr/0058-api-de-integracao-financeira-para-aplicativos-parceiros.md) §2, §3, §4, §6, §22 e adendo da INT-06b (§3 e §4) · [ADR 0053](../adr/0053-aplicativos-conectados.md) · ADR 0008 · ADR 0009 · ADR 0046 · [FND-13](FND-13-autenticacao-super-admin.md) · [FND-03b](FND-03b-tela-super-admin-tenants.md) · [INT-06a-2](INT-06a2-aplicativos-parceiros-motor.md) (CA 1, 4, 10, 11 e 13; correções M1 e B4) · [INT-06b](INT-06b-integracoes-lista-de-aplicativos.md) (CA 19, D3, D6, pendência B4 e "Fora do escopo") · [plano](../integracoes/api-financeira/00-plano.md) §4.1 e §7 |
 | Dependências | INT-06a-2 (Done, 15aa4681) e INT-06b (Done, 5379e341) |
 | Bloqueia | INT-12 (sandbox), INT-15, INT-16, INT-17 |
@@ -143,7 +143,7 @@ O que o pedido e o backlog supunham e **não é assim** (ajustado aqui):
     - `RevokeForWithdrawalAsync` faz, numa **transação explícita** do banco do tenant (o `AppConnectionLifecycle.RevokeAsync` revoga os tokens com `ExecuteUpdateAsync`, que não entra no `SaveChanges`): revoga toda conexão não revogada do aplicativo **criada até o instante da retirada**, com os tokens; **invalida os códigos de autorização e as intenções de conexão pendentes** daquele aplicativo no tenant (senão um consentimento em andamento viraria conexão depois de liberar de novo); usa o motivo novo `AppConnectionReason.ReleaseWithdrawn` e o texto "Desconectada: o BemAqui retirou este aplicativo da empresa."; chama o `RevokeAsync` com **`notifyOwners: false`** e manda **só** a notificação do CA 22 (uma, e não duas); audita no tenant com a origem "Plataforma", **sem o motivo** escrito pelo super admin (ele fica só no catálogo);
     - o aviso `app.disconnected` **sai** para o parceiro: `SkipReasonAsync` o entrega antes de conferir liberação ou situação (comportamento de hoje);
     - se a empresa for liberada de novo depois da confirmação, a conexão antiga **não** volta: a página do aplicativo mostra "Não conectado" e **Conectar** (o `appCardState` da INT-06b trata `ReleaseWithdrawn` como "Não conectado"; teste de Vitest). Antes da confirmação, liberar de novo é recusado (CA 16);
-    - **"retirada pendente"** é a auditoria `PartnerAppReleaseWithdrawn` daquele par aplicativo e empresa sem `PartnerAppWithdrawalConfirmed` depois dela (T12). A aba Empresas mostra essas linhas em "Retiradas em andamento", com **Tentar de novo** (reenfileira o job).
+    - **"retirada pendente"** é uma linha própria no catálogo (par aplicativo e empresa, instante da retirada, confirmada em), gravada na retirada e fechada quando a revogação no tenant é confirmada (T12). A auditoria continua registrando os dois fatos, mas não comanda o fluxo. A aba Empresas mostra essas linhas em "Retiradas em andamento", com **Tentar de novo** (reenfileira o job).
     **Testes (um por caso):** (a) retirada com o tenant no ar revoga no próprio pedido, antes de o job rodar; (b) com o banco do tenant falhando no pedido, a resposta leva `revoked: false`, liberar de novo responde 409 `partner_app_withdrawal_pending`, e o job conclui e libera a trava; (c) com a empresa suspensa, o job revoga pelo `OnSkippedAsync`; (d) código de autorização emitido antes da retirada não vira conexão depois; (e) só uma notificação aos Proprietários; (f) job repetido não faz nada a mais.
     **Ordem de deploy (`ReleaseWithdrawn`):** a coluna é texto, então não há migration, mas um binário antigo **não lê** o valor novo. O valor só passa a ser gravado depois de o binário novo estar no ar em **todos** os processos do ambiente (API e *worker* sobem juntos no deploy). Se for preciso voltar a versão depois de alguma retirada, o roteiro de volta troca antes `status_reason = 'ReleaseWithdrawn'` por `'DisconnectedByApp'` nos tenants (registrar em `docs/operacao/deploy.md` na implementação).
 
@@ -242,7 +242,7 @@ Grupo `/api/v1/platform/partner-apps`, etiqueta "Plataforma", sessão do super a
 - **Nada novo no módulo `partner_apps` do tenant.** Permissões e seed não mudam: a plataforma não usa `ModuleCatalog` (FND-13).
 - **Nome de parceiro não entra em `src/` nem em `Ajuda/`** (`PartnerNameRulesTests`): testes e exemplos usam "Aplicativo Exemplo" e `aplicativo-exemplo`. O nome real só existe como dado, no catálogo.
 - **Sem cor literal;** chips pelos tokens de estado; datas em `America/Sao_Paulo`; números com `tabular-nums`.
-- **Sem migration.** Nem no catálogo, nem em tenant. `AppConnectionReason.ReleaseWithdrawn` cabe na coluna de texto atual (24), com a ordem de deploy do CA 18. A versão de concorrência é o `xmin` (coluna de sistema). A "retirada pendente" é lida da auditoria (T12).
+- **Migration só aditiva no catálogo (T12); nada em tenant.** `AppConnectionReason.ReleaseWithdrawn` cabe na coluna de texto atual (24), com a ordem de deploy do CA 18. A versão de concorrência é o `xmin` (coluna de sistema). A "retirada pendente" é a única exceção: migration **aditiva** no catálogo (T12).
 - **Registro da decisão:** ao implementar, adendo na ADR 0058, depois do OK do PO: **§2** (mudanças de situação permitidas; "Homologar" e credencial de produção **antes** do checklist da INT-17, se a P14 for confirmada, porque hoje o texto diz o contrário); **§3** (no máximo dois segredos vivos por ambiente, prefixo do segredo, revogação imediata; liberação retirada revoga a conexão; a entrega retém aviso quando o host mudou); **§4** (o gate do `/oauth/*` decide pelo tipo do id); **§18** (a liberação por empresa desta story não cumpre "teste só em tenant de teste": a regra é de autenticação e fica com a INT-12).
 
 ## Telas e estados
@@ -423,13 +423,15 @@ Sem repetir teste de padrão: as rotas anônimas, a cobertura da ajuda e a arqui
 | T7 | Formato do segredo | 256 bits, base64url, prefixo por ambiente | Entropia suficiente para SHA-256 sem sal; prefixo ajuda varredura e evita troca de ambiente |
 | T8 | Identificador na URL da plataforma | `client_id` | É imutável e é o que o operador conhece |
 | T9 | Concorrência | `xmin` como versão (EF Core com Npgsql), e não o `updated_at`; trava da linha do aplicativo nas credenciais | O relógio da aplicação pode repetir; o `xmin` muda a cada gravação e não pede migration |
-| T12 | Onde fica a "retirada pendente" | Na auditoria do catálogo: `PartnerAppReleaseWithdrawn` sem `PartnerAppWithdrawalConfirmed` depois | Sem migration. Alternativa mais limpa, se a revisão preferir: tabela ou coluna própria (migration aditiva no catálogo) |
+| T12 | Onde fica a "retirada pendente" | Tabela própria no catálogo (`partner_app_withdrawals`: client_id, tenant, withdrawn_at, confirmed_at), migration aditiva | Decidido pelo orquestrador em 03/12/2026: auditoria é registro, não estado de fluxo; ler o pendente da auditoria seria frágil |
 | T13 | Ordem do 2FA | Pré-condições só de leitura → `VerifyStepUpAsync` fora de transação → transação da mudança | `VerifyStepUpAsync` grava no mesmo contexto; é o padrão de `ConectaRegistrationService.RevokeAsync` |
 | T14 | Retirada da liberação | Revogar no próprio pedido; job como segunda tentativa, também em tenant não Ativo; trava para liberar de novo | O `TenantJob` pula tenant não Ativo sem nova tentativa; sem isso a conexão antiga poderia voltar |
 | T10 | Gate do `/oauth/*` (ponto aberto da INT-06b) | Resolver aqui, pelo tipo do id (CA 28) | A enumeração só passa a ter valor quando existe cadastro real, que nasce nesta story; a mudança é pequena e tem teste |
 | T11 | Limite de taxa (B4) | Política por usuário nas rotas de página do parceiro (CA 27) | Era o que a revisão pediu; o `/oauth/token` e a API já têm limite por cliente, por IP e por conexão |
 
-## Decisões a confirmar pelo PO
+## Decisões do PO
+
+**Decididas em 03/12/2026: o PO aprovou todas as recomendações (P1 a P14).** A coluna "Se o PO decidir o contrário" fica só como registro.
 
 | # | Dúvida | Recomendação | Se o PO decidir o contrário |
 |---|---|---|---|
@@ -466,6 +468,7 @@ Sem repetir teste de padrão: as rotas anônimas, a cobertura da ajuda e a arqui
 - E2E (INT-99).
 
 ## Change Log
+- 03/12/2026: **Ready.** PO aprovou P1 a P14 como recomendado. T12 trocada: a retirada pendente fica em tabela própria do catálogo (migration aditiva), e não lida da auditoria. Adendo de 03/12/2026 na ADR 0058 §2 (P14).
 - 03/12/2026: **criada (Rascunho, aguardando revisão)**, a partir do backlog (CA 1 a 8), da ADR 0058 e do código entregue pela INT-06a-2 e pela INT-06b (main 0cf6b89b).
   - **Conferência com o código:** o esquema do catálogo já cobre tudo (sem migration); o 2FA da plataforma é o `VerifyStepUpAsync`, e não o `RequireRecentTwoFactor`; a "última chamada" não está no catálogo; a URL de avisos é gravada na inscrição ao conectar; os 2 min da foto só valem com o catálogo ilegível.
   - **Herdados resolvidos aqui:** retirar a liberação revoga a conexão (P1, a confirmar); limite de taxa nas rotas de página do parceiro (B4); suspensão aplicada no próprio pedido com o pior caso documentado; gate do `/oauth/*` sem diferença entre `client_id` conhecido e desconhecido com o módulo desligado.

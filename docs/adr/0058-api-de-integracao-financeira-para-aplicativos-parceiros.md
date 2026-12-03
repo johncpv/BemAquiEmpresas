@@ -131,6 +131,7 @@ Requisito novo do PO (01/12/2026): do lado do ERP isso é **produto**. Outros in
 ## Adendos a outras ADRs
 
 - **INT-06b (03/12/2026) — §3:** o `client_id` do aplicativo é imutável e o aplicativo nunca é apagado (gatilhos no catálogo: `client_id` não muda; só um Rascunho nunca promovido pode ser excluído; o resto se suspende). **§4:** conectar e desconectar um aplicativo parceiro exige `settings.edit` **e** `partner_apps.edit`; a lista e a página exigem `partner_apps.view`.
+- **INT-11 (03/12/2026, decisão do PO) — §2:** até o checklist guiado da INT-17 existir, a homologação é a confirmação do super admin com 2FA e observação obrigatória, e a credencial de produção pode ser gerada depois dela. Quando a INT-17 entrar, homologações novas passam pelo checklist; as já feitas não mudam. Retirar a liberação de uma empresa revoga as conexões dela; trocar a URL de avisos retém as entregas até a empresa autorizar de novo.
 - **ADR 0053 §2 (cliente):** além do Conecta, passam a existir aplicativos parceiros, com **segredo por aplicativo e por ambiente**, vindos do catálogo.
 - **ADR 0053 §4 e §12 (módulo):** o esquema `App` deixa de exigir `conecta` fixo e passa a exigir o módulo do aplicativo.
 - **ADR 0053 §5 (escopos):** a lista deixa de ser única; cada aplicativo tem a sua. `ConnectedAppScopes.Conecta` continua sendo a do Conecta.
