@@ -23,3 +23,8 @@ Mostrar os avisos que o ERP manda ao aplicativo quando algo muda (um pedido, um 
 - **Parado**: falhou várias vezes. Use **Reenviar**.
 - **Retido**: a conexão está suspensa. O aviso espera e não sai.
 - **Ignorado**: o aviso não saiu porque a conexão acabou ou o aplicativo perdeu a permissão de ver aquele dado.
+
+## Perguntas frequentes
+**Por que a aba está vazia?** Os avisos aparecem quando o ERP avisa o aplicativo. Sem conexão, ou com o aplicativo sem endereço de avisos, não há o que mostrar.
+
+**Reenviar duplica o aviso?** Não. O aviso sai com o mesmo id, e o aplicativo deve ignorar um id que já recebeu.
