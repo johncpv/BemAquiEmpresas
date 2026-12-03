@@ -28,17 +28,16 @@ public sealed class ConnectedAppMaintenance(IIdentityDb db, AppConnectionLifecyc
         var changed = new List<AppConnection>();
         foreach (var connection in open)
         {
-            // Por conexão: o módulo, os textos e o link são os do aplicativo dela (INT-06a-1 CA 8). Linha sem definição segue o módulo da própria linha
-            // e os textos do Conecta, como antes da INT-06a.
+            // Por conexão: o módulo, os textos e o link são os do aplicativo dela (INT-06a-1 CA 8). Linha sem definição (INT-06a-2 CA 26) é pulada: nada
+            // de módulo da linha nem de textos do Conecta; o token dela já responde 401 e a definição pode voltar (catálogo fora do ar).
             var row = rows.GetValueOrDefault(connection.AppId);
-            var definition = apps.Find(row?.ClientId);
-            if (definition is null)
+            if (apps.Find(row?.ClientId) is not { } app)
             {
-                IntegrationMetrics.DefinitionFallback(logger, row?.ClientId, "reconsent");
+                IntegrationMetrics.DefinitionMissing(logger, row?.ClientId, "reconsent");
+                continue;
             }
 
-            var app = definition ?? apps.Conecta;
-            var released = tenant.Resolved?.IsReleased(definition?.RequiredModule ?? row?.RequiredModule ?? app.RequiredModule);
+            var released = tenant.Resolved?.IsReleased(app.RequiredModule);
             if (released is { } on)
             {
                 connection.MarkModuleOff(!on, now);

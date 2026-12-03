@@ -124,6 +124,9 @@ public sealed record AppDefinition
 
     public AppStatus Status { get; init; } = AppStatus.Homologated;
 
+    /// <summary>Aplicativo parceiro do catálogo: só autentica e chama no tenant que o liberou (<c>catalog.tenant_partner_apps</c>, INT-06a-2 CA 7).</summary>
+    public bool RequiresTenantRelease { get; init; }
+
     public required AppNotificationTexts Notifications { get; init; }
 
     /// <summary>Tela do ERP para onde as notificações do aplicativo levam.</summary>

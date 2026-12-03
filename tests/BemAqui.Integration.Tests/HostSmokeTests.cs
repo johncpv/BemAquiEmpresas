@@ -3,6 +3,7 @@ using BemAqui.Host.Health;
 using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Npgsql;
@@ -32,6 +33,8 @@ public class HostSmokeTests(PostgresFixture postgres)
             b.UseSetting("Agenda:SourceTimeoutMs", "5000");
             b.UseSetting("Storage:Root", Path.Combine(Path.GetTempPath(), "bemaqui-test-files"));
             b.UseSetting("Auth:SigningKey", BemAqui.Integration.Tests.Tenancy.TestTokens.SigningKeyBase64);
+            // INT-06a-2 CA 26: as linhas de aplicativo de teste (teste-*, outro-*) têm definição; sem ela, o token responde 401.
+            b.ConfigureTestServices(LegacyTestAppDefinitions.Register);
         });
 
     [Fact]

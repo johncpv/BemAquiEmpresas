@@ -168,18 +168,21 @@ public static class IntegrationMetrics
     private static readonly Meter Meter = new(MeterName);
     private static readonly Counter<long> Limited = Meter.CreateCounter<long>("integration_rate_limited", description: "Chamadas de aplicativo recusadas pelo limite de uso");
 
-    private static readonly Counter<long> Fallback = Meter.CreateCounter<long>("integration_app_definition_fallback", description: "Linhas de aplicativo sem definição que caíram no comportamento anterior à INT-06a");
+    private static readonly Counter<long> Missing = Meter.CreateCounter<long>("integration_app_definition_missing", description: "Linhas de aplicativo sem definição recusadas (INT-06a-2 CA 26)");
 
-    private static readonly Action<Microsoft.Extensions.Logging.ILogger, string, string, Exception?> FallbackWarning = Microsoft.Extensions.Logging.LoggerMessage.Define<string, string>(
-        Microsoft.Extensions.Logging.LogLevel.Warning, new Microsoft.Extensions.Logging.EventId(6101, "AppDefinitionFallback"),
-        "Aplicativo sem definição (client_id {ClientId}) em {Origin}: usando o módulo da própria linha e o comportamento anterior");
+    private static readonly Action<Microsoft.Extensions.Logging.ILogger, string, string, Exception?> MissingWarning = Microsoft.Extensions.Logging.LoggerMessage.Define<string, string>(
+        Microsoft.Extensions.Logging.LogLevel.Warning, new Microsoft.Extensions.Logging.EventId(6101, "AppDefinitionMissing"),
+        "Aplicativo sem definição (client_id {ClientId}) em {Origin}: recusado (parceiro retirado, catálogo fora do ar ou definição que falhou ao carregar)");
 
-    /// <summary>Linha de aplicativo sem definição (só em teste e em banco antigo): segue o fallback, mas deixa aviso e contador (a INT-06a-2 troca por 401).</summary>
-    public static void DefinitionFallback(Microsoft.Extensions.Logging.ILogger logger, string? clientId, string origin)
+    /// <summary>
+    /// Linha de aplicativo sem definição (INT-06a-2 CA 26): o token responde 401 <c>invalid_token</c>, a rotina pula a conexão e nada vira primeira parte. Fica
+    /// aviso e contador.
+    /// </summary>
+    public static void DefinitionMissing(Microsoft.Extensions.Logging.ILogger logger, string? clientId, string origin)
     {
         ArgumentNullException.ThrowIfNull(logger);
-        FallbackWarning(logger, clientId ?? "-", origin, null);
-        Fallback.Add(1, new KeyValuePair<string, object?>("origin", origin));
+        MissingWarning(logger, clientId ?? "-", origin, null);
+        Missing.Add(1, new KeyValuePair<string, object?>("origin", origin));
     }
 
     public static void RateLimited(HttpContext http)

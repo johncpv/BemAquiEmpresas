@@ -80,13 +80,13 @@ public static partial class PartnerAppRules
     }
 
     /// <summary>
-    /// O aplicativo pode autenticar e chamar agora (CA 7 e 13): homologado e, se parceiro, liberado para o tenant. Conferido a cada requisição, fora do cache
+    /// O aplicativo pode autenticar e chamar agora (CA 7 e 13): homologado e, se parceiro do catálogo, liberado para o tenant. Conferido a cada requisição, fora do cache
     /// do token; a situação e a liberação vêm da foto do catálogo e do <see cref="ResolvedTenant"/>.
     /// </summary>
     public static bool IsAvailable(AppDefinition app, ResolvedTenant? tenant)
     {
         ArgumentNullException.ThrowIfNull(app);
-        return app.Status == AppStatus.Homologated && (app.IsFirstParty || tenant?.IsPartnerAppReleased(app.ClientId) == true);
+        return app.Status == AppStatus.Homologated && (!app.RequiresTenantRelease || tenant?.IsPartnerAppReleased(app.ClientId) == true);
     }
 
     /// <summary>
@@ -135,6 +135,7 @@ public static partial class PartnerAppRules
             ClientId = record.ClientId!,
             Name = record.Name,
             IsFirstParty = false,
+            RequiresTenantRelease = true,
             RequiredModule = ModuleCatalog.PartnerAppsCode,
             Contracts = new HashSet<string>(StringComparer.Ordinal) { AppContracts.PartnerFinanceV1 },
             AllowedScopes = scopes,
@@ -184,6 +185,7 @@ public static partial class PartnerAppRules
         return uris;
     }
 
-    [GeneratedRegex("^[a-z0-9][a-z0-9._-]{2,63}$")]
+    // Até 40 caracteres: o tamanho de identity.connected_apps.client_id.
+    [GeneratedRegex("^[a-z0-9][a-z0-9._-]{2,39}$")]
     private static partial Regex ClientIdPattern();
 }

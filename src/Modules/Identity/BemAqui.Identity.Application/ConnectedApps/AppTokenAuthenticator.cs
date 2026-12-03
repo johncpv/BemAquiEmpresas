@@ -11,14 +11,16 @@ namespace BemAqui.Identity.Application.ConnectedApps;
 /// <summary>
 /// Esquema <c>App</c> (INT-01 CA 15 e 17): acha o token de acesso pelo hash, confere validade, conexão <c>Active</c> e autorizador ativo, e devolve a
 /// concessão. Autorizador desativado sem a suspensão gravada (caminho que não passou pelo <c>UserLifecycle</c>) suspende aqui. O último uso e o IP
-/// são gravados no máximo uma vez por minuto, fora da auditoria.
+/// são gravados no máximo uma vez por minuto, fora da auditoria. A definição do aplicativo é lida <b>a cada requisição</b>, fora do cache do token
+/// (INT-06a-2 CA 13, 15 e 26): sem definição, fora de Homologado ou parceiro não liberado para o tenant respondem 401 <c>invalid_token</c>; a concessão do
+/// parceiro é limitada aos escopos permitidos atuais dele.
 /// </summary>
 public sealed class AppTokenAuthenticator(
     IIdentityDb db,
     IAppDefinitions apps,
     AppConnectionCache cache,
     AppConnectionLifecycle lifecycle,
-    ITenantContext tenant,
+    TenantContextHolder tenant,
     TimeProvider clock,
     ILogger<AppTokenAuthenticator> logger) : IConnectedAppAuthenticator
 {
@@ -33,7 +35,7 @@ public sealed class AppTokenAuthenticator(
         var hash = OpaqueToken.Hash(accessToken);
         if (cache.TryGet(current.Id, hash, out var cached) && cached is not null)
         {
-            return cached;
+            return Bind(cached);
         }
 
         var now = clock.GetUtcNow();
@@ -43,7 +45,7 @@ public sealed class AppTokenAuthenticator(
                 join a in db.ConnectedApps.AsNoTracking() on c.AppId equals a.Id
                 join u in db.Users.AsNoTracking() on c.GrantorUserId equals u.Id
                 where t.TokenHash == hash && t.Kind == AppTokenKind.Access && t.RevokedAt == null && t.ExpiresAt > now
-                select new { c.Id, c.AppId, a.ClientId, a.RequiredModule, c.Status, c.StatusReason, c.GrantedScopes, c.GrantorUserId, GrantorName = u.Name, GrantorStatus = u.Status })
+                select new { c.Id, c.AppId, a.ClientId, c.Status, c.StatusReason, c.GrantedScopes, c.GrantorUserId, GrantorName = u.Name, GrantorStatus = u.Status })
             .FirstOrDefaultAsync(cancellationToken);
         if (row is null)
         {
@@ -69,26 +71,46 @@ public sealed class AppTokenAuthenticator(
         var limit = now - AppConnection.TouchInterval;
         await db.AppConnections.Where(c => c.Id == row.Id && (c.LastUsedAt == null || c.LastUsedAt < limit))
             .ExecuteUpdateAsync(s => s.SetProperty(c => c.LastUsedAt, now).SetProperty(c => c.LastUsedIp, ip), cancellationToken);
-        var result = new AppTokenResult(AppTokenStatus.Valid, Grant(row.Id, row.AppId, row.ClientId, row.RequiredModule, row.GrantorUserId, row.GrantorName, row.GrantedScopes));
+        var result = new AppTokenResult(AppTokenStatus.Valid,
+            new ConnectedAppGrant(row.Id, row.AppId, row.ClientId, row.ClientId, row.GrantorUserId, row.GrantorName, row.GrantedScopes.ToHashSet(StringComparer.Ordinal)));
         cache.Set(current.Id, hash, row.Id, result);
-        return result;
+        return Bind(result);
     }
 
     /// <summary>
-    /// Concessão com o módulo, o contrato e a primeira parte da <b>definição</b> do aplicativo (INT-06a-1 CA 4, 10 e 12). Linha de aplicativo sem
-    /// definição (só existe em teste e em banco antigo) segue o que valia antes da INT-06a: módulo da própria linha e o contrato <c>integration-v1</c>.
-    /// A INT-06a-2 troca isto por 401 <c>invalid_token</c>.
+    /// Concessão com o módulo, o contrato e a primeira parte da <b>definição atual</b> do aplicativo (INT-06a-1 CA 4, 10 e 12). Linha sem definição nunca
+    /// recebe primeira parte nem contrato: 401 (INT-06a-2 CA 26). Aplicativo fora de Homologado ou parceiro sem liberação no tenant: 401 (CA 7 e 13).
+    /// O parceiro fica com a concessão ∩ os escopos permitidos atuais dele (CA 15); o Conecta segue como hoje.
     /// </summary>
-    private ConnectedAppGrant Grant(Guid connectionId, Guid appId, string clientId, string rowModule, Guid grantorId, string grantorName, string[] scopes)
+    private AppTokenResult Bind(AppTokenResult result)
     {
-        var set = scopes.ToHashSet(StringComparer.Ordinal);
-        if (apps.Find(clientId) is { } definition)
+        if (result.Status != AppTokenStatus.Valid || result.Grant is not { } grant)
         {
-            return new ConnectedAppGrant(connectionId, appId, clientId, definition.Name, grantorId, grantorName, set, definition.RequiredModule, definition.IsFirstParty, definition.Contracts,
-                IsConecta: string.Equals(definition.ClientId, apps.Conecta.ClientId, StringComparison.Ordinal));
+            return result;
         }
 
-        IntegrationMetrics.DefinitionFallback(logger, clientId, "token");
-        return new ConnectedAppGrant(connectionId, appId, clientId, clientId, grantorId, grantorName, set, rowModule, true, AppContracts.All);
+        if (apps.Find(grant.ClientId) is not { } definition)
+        {
+            IntegrationMetrics.DefinitionMissing(logger, grant.ClientId, "token");
+            return AppTokenResult.Invalid;
+        }
+
+        if (!PartnerAppRules.IsAvailable(definition, tenant.Resolved))
+        {
+            return AppTokenResult.Invalid;
+        }
+
+        var scopes = definition.IsFirstParty
+            ? grant.Scopes
+            : grant.Scopes.Where(s => definition.AllowedScopes.Contains(s, StringComparer.Ordinal)).ToHashSet(StringComparer.Ordinal);
+        return new AppTokenResult(AppTokenStatus.Valid, grant with
+        {
+            AppName = definition.Name,
+            Scopes = scopes,
+            RequiredModule = definition.RequiredModule,
+            IsFirstParty = definition.IsFirstParty,
+            Contracts = definition.Contracts,
+            IsConecta = string.Equals(definition.ClientId, apps.Conecta.ClientId, StringComparison.Ordinal),
+        });
     }
 }
