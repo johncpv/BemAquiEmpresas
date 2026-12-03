@@ -29,7 +29,8 @@ public partial class SandboxEgressRulesTests
     private static partial Regex StatusComparison();
 
     private static IEnumerable<(string Path, string Text)> Sources() =>
-        Directory.EnumerateFiles(Path.Combine(Solution.RootDirectory, "src"), "*.cs", SearchOption.AllDirectories)
+        Directory.EnumerateDirectories(Path.Combine(Solution.RootDirectory, "src")).Where(d => Path.GetFileName(d) != "Web") // o front (e o node_modules) fica fora
+            .SelectMany(d => Directory.EnumerateFiles(d, "*.cs", SearchOption.AllDirectories))
             .Where(f => !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar, StringComparison.Ordinal)
                 && !f.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar, StringComparison.Ordinal)
                 && !f.Contains(Path.DirectorySeparatorChar + "Web" + Path.DirectorySeparatorChar, StringComparison.Ordinal))
@@ -68,8 +69,8 @@ public partial class SandboxEgressRulesTests
         {
             foreach (var line in text.Split('\n').Where(l => RawEgress().IsMatch(l)))
             {
-                // Handler primário de um cliente registrado (a varredura acima já cobre o nome do cliente).
-                if (line.Contains("ConfigurePrimaryHttpMessageHandler", StringComparison.Ordinal))
+                // Handler primário de um cliente registrado (a varredura acima já cobre o nome do cliente) e socket Unix local (IPC, não sai da máquina).
+                if (line.Contains("ConfigurePrimaryHttpMessageHandler", StringComparison.Ordinal) || line.Contains("AddressFamily.Unix", StringComparison.Ordinal))
                 {
                     continue;
                 }

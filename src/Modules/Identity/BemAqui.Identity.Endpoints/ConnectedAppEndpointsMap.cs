@@ -151,6 +151,12 @@ internal static class ConnectedAppEndpointsMap
     private static async Task<IResult> TokenAsync(HttpContext http, OAuthTokenService service, IAppDefinitions apps, CancellationToken ct)
     {
         NoStore(http);
+        // INT-12a CA 23: o ambiente errado responde só pelo prefixo do segredo, antes de tudo (módulo, corpo, client_id e hash).
+        if (await service.EnvironmentMismatchAsync(http.Request.Headers.Authorization.ToString(), ct) is { } wrongEnvironment)
+        {
+            return OAuthFailure(http, wrongEnvironment);
+        }
+
         if (AnyAppModuleGate(http, apps) is { } closed)
         {
             return closed;
@@ -162,10 +168,6 @@ internal static class ConnectedAppEndpointsMap
         }
 
         var form = await http.Request.ReadFormAsync(ct);
-        if (await service.EnvironmentMismatchAsync(http.Request.Headers.Authorization.ToString(), ct) is { } wrongEnvironment)
-        {
-            return OAuthFailure(http, wrongEnvironment); // INT-12a CA 23: só pelo prefixo, antes do hash
-        }
 
         var app = await service.AuthenticateClientAsync(http.Request.Headers.Authorization.ToString(), Field(form, "client_id"), ct);
         if (app is null)
@@ -191,6 +193,12 @@ internal static class ConnectedAppEndpointsMap
     private static async Task<IResult> RevokeAsync(HttpContext http, OAuthTokenService service, IAppDefinitions apps, CancellationToken ct)
     {
         NoStore(http);
+        // INT-12a CA 23: o ambiente errado responde só pelo prefixo do segredo, antes de tudo (módulo, corpo, client_id e hash).
+        if (await service.EnvironmentMismatchAsync(http.Request.Headers.Authorization.ToString(), ct) is { } wrongEnvironment)
+        {
+            return OAuthFailure(http, wrongEnvironment);
+        }
+
         if (AnyAppModuleGate(http, apps) is { } closed)
         {
             return closed;
@@ -202,10 +210,6 @@ internal static class ConnectedAppEndpointsMap
         }
 
         var form = await http.Request.ReadFormAsync(ct);
-        if (await service.EnvironmentMismatchAsync(http.Request.Headers.Authorization.ToString(), ct) is { } wrongEnvironment)
-        {
-            return OAuthFailure(http, wrongEnvironment); // INT-12a CA 23: só pelo prefixo, antes do hash
-        }
 
         var app = await service.AuthenticateClientAsync(http.Request.Headers.Authorization.ToString(), Field(form, "client_id"), ct);
         if (app is null)

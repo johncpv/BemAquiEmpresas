@@ -46,6 +46,7 @@ public static class SandboxEffects
     public const string ConectaRegistration = "registro-conecta";
     public const string PlatformAlerts = "alertas-plataforma";
     public const string LegacyImport = "migracao-mariadb";
+    public const string Antivirus = "antivirus-local";
 
     public static IReadOnlyList<SandboxEgress> All { get; } =
     [
@@ -63,6 +64,7 @@ public static class SandboxEffects
         new(ConectaRegistration, SandboxEgressKind.Platform, "HttpConectaRegistrationClient (registro do ambiente, só no painel da plataforma)", "Não é por tenant."),
         new(PlatformAlerts, SandboxEgressKind.Platform, "CatalogAlertSink pelo IPlatformEmailTransport", "Alerta aos super admins, com transporte próprio; o transporte dos tenants continua exigindo tenant."),
         new(LegacyImport, SandboxEgressKind.Exempt, "MariaDbSnapshotSource (CLI de migração)", "Roda só pela CLI, no servidor, fora da API."),
+        new(Antivirus, SandboxEgressKind.Exempt, "ClamAvScanner", "Antivírus da própria stack (rede interna do compose): o arquivo não sai do servidor."),
     ];
 
     /// <summary>
@@ -87,6 +89,9 @@ public static class SandboxEffects
         ["SmtpEmailTransport"] = BusinessEmail + " / " + AccountEmail + ": SMTP dos tenants; exige tenant e, em empresa de teste, o e-mail liberado pela guarda.",
         ["SmtpPlatformEmailTransport"] = PlatformAlerts + ": SMTP dos alertas de plataforma.",
         ["MariaDbSnapshotSource"] = LegacyImport + ": MySqlConnector, só na CLI.",
+        ["ClamAvScanner"] = Antivirus + ": TCP ao clamd interno da stack.",
+        ["ClamAvHealthCheck"] = Antivirus + ": PING ao clamd interno da stack (health check, sem tenant).",
+        ["OutboundUrlGuard"] = PartnerWebhooks + ": conexão do handler dos avisos (ConnectCallback que confere o IP); a entrega decide antes, pela empresa e pelo aplicativo.",
         ["SocketsInterHandlerFactory"] = Bank + ": handler mTLS do Inter (SocketsHttpHandler montado à mão); o InterApiClient recusa antes de montá-lo.",
         ["InterApiClient"] = Bank + ": invoker do handler mTLS (HttpMessageInvoker); recusa empresa de teste ou desconhecida antes de montar o handler.",
         ["SocketPdfInvoiceReader"] = IncomingFiscal + ": socket Unix ao worker local de leitura de PDF; o IncomingInvoiceService recusa antes.",

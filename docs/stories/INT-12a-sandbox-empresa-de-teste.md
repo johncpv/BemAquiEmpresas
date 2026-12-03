@@ -288,6 +288,9 @@ Sem repetir teste de padrão. Rodar `--filter-class "*Sandbox*"` e as classes de
   - Middleware de certificado recusa toda escrita sob `/settings/integrations/inter` e `/fiscal/settings/certificate` (não só as rotas multipart), antes de ler o corpo.
   - Webhooks da empresa: `Update`, `Rotate` e `Test` do lado da empresa recusam na empresa de teste.
   - SaaS: `Platform__Sandbox__Enabled` entra no compose como `${SANDBOX_ENABLED:-false}` (liga no `.env` depois do vhost `*.sandbox`), `HostSuffix` `sandbox.bemaquiapp.com.br`; detalhes em `docs/operacao/ambiente-de-teste.md`.
+  - `/oauth/token` e `/oauth/revoke`: a recusa pelo prefixo vem antes até do gate de módulo de aplicativo (empresa de teste sem aplicativo liberado responde `live_only`, não 403), conforme "antes de qualquer comparação" do CA 23.
+  - A varredura de saída do CA 17 ignora socket Unix local (IPC) e lista à mão o antivírus interno (ClamAV, isento) e o connect do handler dos avisos.
+  - Front: a caixa "Empresa de teste" aparece sempre (o front não sabe se o sandbox está ligado; desligado, o servidor responde 409 `sandbox_disabled`); o sufixo do endereço não é exposto ("Montado pelo sistema").
   - Detector de dado pessoal da ADR 0058 §15 ainda não existe: o teste de integração aplica um detector simples (CPF válido, e-mail fora de `exemplo.invalid`, telefone) sobre o que o pacote grava.
 - 03/12/2026: PO aprovou todas as recomendações.
 - 03/12/2026: **revisão adversarial incorporada** (continua Rascunho, aguardando revisão). A história única foi dividida em três (I14). Nesta parte:

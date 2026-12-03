@@ -569,7 +569,9 @@ public class PartnerAppTests(TenancyFixture tenancy) : IClassFixture<TenancyFixt
     public void Contrato_partner_finance_v1_exige_cada_escopo_do_parceiro_em_alguma_rota()
     {
         var routes = Factory.Services.GetRequiredService<Microsoft.AspNetCore.Routing.EndpointDataSource>().Endpoints.OfType<Microsoft.AspNetCore.Routing.RouteEndpoint>()
-            .Where(e => e.Metadata.GetMetadata<BemAqui.BuildingBlocks.Web.ConnectedAppEndpointAttribute>()?.Contract == AppContracts.PartnerFinanceV1).ToList();
+            .Where(e => e.Metadata.GetMetadata<BemAqui.BuildingBlocks.Web.ConnectedAppEndpointAttribute>()?.Contract == AppContracts.PartnerFinanceV1)
+            .Where(e => !("/" + e.RoutePattern.RawText?.TrimStart('/')).StartsWith(BemAqui.BuildingBlocks.Sandbox.SandboxRoutes.Prefix, StringComparison.OrdinalIgnoreCase)) // INT-12a CA 28: o grupo do sandbox fica fora
+            .ToList();
         if (routes.Count == 0)
         {
             return; // INT-07a: as rotas entram e o teste passa a valer.
