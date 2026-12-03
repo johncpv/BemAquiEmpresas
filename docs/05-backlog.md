@@ -1315,7 +1315,7 @@ Ordem dentro do bloco: PRC-00 → REC-01a → REC-01b → REC-01c → REC-01d �
   - o motor de estoque publica `ItemAverageCostChanged` (outbox); com ele, o custo-hora do cargo, a estrutura padrão liberada e a ficha gravada disparam o recálculo por job Hangfire por tenant (com `tenantId`, idempotente, agrupado), inclusive das fichas que usam o item como componente;
   - lista "Preços a revisar" e sino para quem tem `catalog.edit_price`: margem abaixo da meta, abaixo do mínimo ou sugerido mudou acima do limite; "Aplicar sugerido" (um ou em lote, com prévia) ou "Manter preço"; a tabela nunca muda sozinha por causa do custo;
   - orçamento em rascunho ganha a faixa "O custo de N itens mudou" com "Atualizar custos"; enviado, contrato, pedido confirmado, venda e assinatura nunca mudam.
-- **ENG-03 [ ] Estrutura padrão do produto acabado (M)** — depende de PRC-02
+- **ENG-03 [x] Estrutura padrão do produto acabado (M)** — depende de PRC-02 — [story](stories/ENG-03-estrutura-padrao-do-produto.md)
   - BOM-modelo por item acabado, da Engenharia, com revisão e liberação; alimenta o material da ficha por contrato (`IStandardBoms`, sem cópia: "Da estrutura padrão, rev. N") e vira o ponto de partida da BOM da OS (o ENG-02 passa a copiar também dela);
   - sem estrutura padrão, a BOM da OS e o orçamento da Fábrica seguem como hoje; teste de regressão do perfil `factory`.
 - **CAT-09 [x] Kit (M)** — depende de PRC-02 e CAT-03a — [story](stories/CAT-09-kit.md)
@@ -1324,6 +1324,59 @@ Ordem dentro do bloco: PRC-00 → REC-01a → REC-01b → REC-01c → REC-01d �
 **Financeiro, continuação da FIN-10a**
 - **FIN-10b [ ] Autoconfirmação configurável da conciliação (P, Draft a revisar)** — depende de FIN-10a — [story](stories/FIN-10b-autoconfirmacao-da-conciliacao.md)
   - CA: "Quem importou o extrato pode confirmar a conciliação?" com Nunca / Só o Proprietário / Qualquer aprovador; selo e modo em todos os caminhos que chamam a segregação (conciliar, lançar e baixar pela linha, cartões e aceite em lote); "Qualquer aprovador" exige `finance.approve`, mantém o teto `ofx_bank_entry_cap` e tem CA de segurança contra fraude de extrato.
+
+---
+
+## Pós-go-live: Configurador de produto
+
+Pedido do PO de 02/12/2026 ([plano](produto/configurador/00-plano.md), [benchmark](produto/configurador/01-benchmark.md), [revisão independente](produto/configurador/05-revisao.md), [ADR 0059](adr/0059-configurador-de-produto-motor-declarativo.md), **aceita** em 02/12/2026). Fábrica sob encomenda calcula a lista de materiais de cada pedido numa planilha e copia o resultado à mão para o orçamento, a BOM e o checklist. O configurador recebe as respostas da obra e entrega produto, especificação e lista de materiais como **sugestão a validar pelo responsável técnico**, com quem validou registrado. **É produto genérico:** nada do tenant piloto entra em código, seed ou teste. **É módulo próprio e opcional** (`configurator`, fora de todos os perfis): fábrica de produto padronizado segue como hoje, sem vê-lo.
+
+**Antes de codar:** nada pendente do PO: a ADR 0059 foi aceita e as decisões de [duvidas.md](produto/configurador/duvidas.md) confirmadas em 02/12/2026. As pendências da área técnica do tenant piloto (P-34 e P-35) só bloqueiam a implantação. As histórias já passaram pela revisão independente de segurança, UX e arquitetura (02/12/2026). **Não repetir teste de padrão.** **E2E só na CFG-E1 e na CFG-E2.** Toda migration é aditiva, exceto a CFG-05b, que pede ADR própria.
+
+**Duas entregas (decisão do PO de 02/12/2026).** A primeira já aposenta a planilha; a segunda completa o plano, e as histórias dela são priorizadas uma a uma.
+
+| Entrega | Ordem | Resultado |
+|---|---|---|
+| 1 — Configurar com regras prontas (6 a 8 semanas) | CFG-01a → CFG-01c → CFG-01b → CFG-02a → CFG-02b → CFG-02e → CFG-03a → CFG-03b → CFG-03d → CFG-04a → CFG-E1 | A Engenharia monta o configurador com regras prontas e simula; o vendedor configura no orçamento; a Engenharia valida com 2FA; a BOM da OS nasce em rascunho do memorial |
+| 2 — Plano completo (3 a 4 semanas) | CFG-02c, CFG-02d, CFG-03c, CFG-04b, CFG-04c, CFG-05a, CFG-06, CFG-E2 (independentes entre si) | Casos de teste que travam a liberação, editor avançado, fila na Minha pauta, revisão depois da visita técnica, checklist de Qualidade pelo contrato, fabricado × comprado, roteiro pela configuração |
+| Bloqueada | CFG-05b | Espera ADR própria (OS de fabricação sem item de projeto e planejamento finito) |
+
+### Entrega 1
+
+- **CFG-01a [ ] Módulo `configurator` e motor de regras (G)** — [story](stories/CFG-01a-modulo-configurador-e-motor-de-regras.md)
+  - Módulo fora de todos os perfis, oculto por padrão, com as ações `view/create/edit/approve/delete` e `configure`; motor de expressões próprio e fechado (sem executar código), com limites, estados "Fora das regras" e "Valor não cadastrado" e explicação por linha.
+- **CFG-01c [ ] Regras prontas: geradores (M)** — depende de CFG-01a — [story](stories/CFG-01c-regras-prontas-geradores.md)
+  - Os tipos de regra em português claro ("Uma por…", "Conta simples", "Comprimento com folga", "Peças por comprimento", "Escolher pela faixa", "Valor conforme a condição" e os demais), cada um gerando a fórmula no servidor.
+- **CFG-01b [ ] Configurador: perguntas, constantes e tabelas técnicas (G)** — depende de CFG-01a — [story](stories/CFG-01b-configurador-perguntas-parametros-tabelas.md)
+  - Cadastro com revisão e liberação (2FA no ato); definição guardada como documento; tabela técnica com "Colar da planilha".
+- **CFG-02a [ ] Cálculos, regras de material e verificações por regras prontas (G)** — depende de CFG-01b e CFG-01c — [story](stories/CFG-02a-calculos-materiais-verificacoes-por-regras-prontas.md)
+  - Regra de material lida como frase: qual item, quanto e quando entra; fórmula livre só como modo avançado.
+- **CFG-02b [ ] Simular, com cenários (M)** — depende de CFG-02a — [story](stories/CFG-02b-simular.md)
+  - Resultado na hora, "Por quê?" em cada linha, cenários salvos e comparação com a lista esperada.
+- **CFG-02e [ ] Exportar e importar configurador, com um exemplo pronto (M)** — depende de CFG-02a — [story](stories/CFG-02e-exportar-e-importar-configurador.md)
+  - Arquivo com esquema validado; "Começar por um exemplo" no vazio da lista.
+- **CFG-03a [ ] Memorial de cálculo: calcular, validar e ajustar (G)** — depende de CFG-02b — [story](stories/CFG-03a-configuracao-calcular-validar-ajustar.md)
+  - Sugestão a validar; validação nominal com 2FA no ato, ajuste manual com motivo, "Pedir validação" e lista "A validar".
+- **CFG-03b [ ] "Configurar" no item do orçamento (G)** — depende de CFG-03a — [story](stories/CFG-03b-configurar-no-orcamento.md)
+  - Produto recomendado, custo e preço sugerido com confirmação; trava de envio ou aprovação conforme o parâmetro do tenant (padrão: antes de enviar).
+- **CFG-03d [ ] Especificação no PDF e no contrato (M)** — depende de CFG-03b — [story](stories/CFG-03d-especificacao-no-pdf-e-no-contrato.md)
+  - Bloco próprio no PDF do orçamento e do contrato; o contrato guarda o memorial vendido.
+- **CFG-04a [ ] BOM da OS pelo memorial validado (M)** — depende de CFG-03d — [story](stories/CFG-04a-bom-da-os-pela-configuracao.md)
+  - "Criar pelo memorial" na aba BOM, sempre em rascunho, com a liberação de hoje.
+- **CFG-E1 [ ] Fechamento da Entrega 1 (P)** — [story](stories/CFG-E1-fechamento-da-entrega-1.md)
+  - E2E do fluxo principal, rodada completa do CI e roteiro de implantação no tenant piloto (importação do configurador e conferência do gabarito).
+
+### Entrega 2
+
+- **CFG-02c [ ] Casos de teste e trava na liberação (M)** — [story](stories/CFG-02c-casos-de-teste-e-trava-na-liberacao.md)
+- **CFG-02d [ ] Editor avançado e comparar revisões (M)** — [story](stories/CFG-02d-editor-avancado-e-comparar-revisoes.md)
+- **CFG-03c [ ] Fila de validação na Minha pauta e avisos (P)** — [story](stories/CFG-03c-2fa-no-ato-e-fila-de-validacao.md)
+- **CFG-04b [ ] Revisão depois da visita técnica e aviso de aditivo (M)** — [story](stories/CFG-04b-revisao-pos-visita-e-aviso-de-aditivo.md)
+- **CFG-04c [ ] Checklist de Qualidade conforme o contrato (P)** — [story](stories/CFG-04c-checklist-de-qualidade-conforme-contrato.md)
+- **CFG-05a [ ] "Como é suprido" no item: fabricado × comprado (M)** — não depende do módulo `configurator` — [story](stories/CFG-05a-como-e-suprido-fabricado-comprado.md)
+- **CFG-05b [ ] Estrutura de componente e OS dos conjuntos (G, bloqueada por ADR)** — depende de CFG-05a — [story](stories/CFG-05b-estrutura-de-componente-e-os-dos-conjuntos.md)
+- **CFG-06 [ ] Roteiro pela configuração (M)** — [story](stories/CFG-06-roteiro-pela-configuracao.md)
+- **CFG-E2 [ ] Fechamento da Entrega 2 (P)** — [story](stories/CFG-E2-fechamento-da-entrega-2.md)
 
 ---
 
