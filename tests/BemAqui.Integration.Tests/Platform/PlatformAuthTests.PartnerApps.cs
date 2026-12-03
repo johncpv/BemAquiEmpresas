@@ -108,6 +108,17 @@ public partial class PlatformAuthTests
         return Code(admin.Secret);
     }
 
+    /// <summary>Zera o contador de falhas e o bloqueio do super admin (a varredura de 2FA erra o código de propósito em toda rota).</summary>
+    private async Task ResetStepUpFailuresAsync(string email)
+    {
+        await using var connection = new Npgsql.NpgsqlConnection(tenancy.CatalogConnection);
+        await connection.OpenAsync();
+        await using var command = new Npgsql.NpgsqlCommand(
+            "UPDATE catalog.platform_admins SET access_failed_count = 0, lockout_end = NULL WHERE normalized_email = @e", connection);
+        command.Parameters.AddWithValue("e", email.ToLowerInvariant());
+        await command.ExecuteNonQueryAsync();
+    }
+
     private static string NewClientId() => "exemplo-" + Guid.NewGuid().ToString("N")[..8];
 
     private static object Input(string clientId, string? name = null, string[]? scopes = null) => new
@@ -525,9 +536,13 @@ public partial class PlatformAuthTests
 
         foreach (var (route, call) in withTotp)
         {
+            // A varredura confere a decisão de cada rota; o bloqueio depois de 5 erros é provado em Codigo_errado_nao_muda_nada_do_aplicativo_e_conta_a_falha_ate_bloquear.
+            await ResetStepUpFailuresAsync(admin.Email);
             var response = await call();
             (await ProblemCodeAsync(response)).Should().Be("auth.2fa_invalid_code", route + " → " + (int)response.StatusCode);
         }
+
+        await ResetStepUpFailuresAsync(admin.Email);
 
         // B2: voltar para Rascunho também pede o código, e depois disso alterar e descartar continuam presos.
         var other = NewClientId();
