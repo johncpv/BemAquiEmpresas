@@ -27,8 +27,17 @@ internal static class ConnectedAppEndpointsMap
                 ?? (await service.StartAsync(user.UserId!.Value, Host(http), input?.PairingCode, input?.ClientId, ct)).ToHttpResult())
             .RequirePermission("settings.edit").WithName("StartConectaConnection").Produces<ConnectStart>();
         oauth.MapPost("/authorize/inspect", async (AuthorizeRequest request, HttpContext http, ICurrentUser user, IAppDefinitions apps, OAuthAuthorizeService service, CancellationToken ct) =>
-                AppModuleGate(http, apps.Find(request.ClientId))
-                ?? Results.Ok(await service.InspectAsync(request, user.UserId!.Value, Host(http), ct)))
+            {
+                if (AppModuleGate(http, apps.Find(request.ClientId)) is { } gate)
+                {
+                    return gate;
+                }
+
+                // INT-06b CA 8: aplicativo parceiro exige também partner_apps.edit (a conferência é do serviço).
+                return await service.CheckPartnerEditAsync(apps.Find(request.ClientId), user.UserId!.Value, ct) is { } denied
+                    ? denied.ToProblem()
+                    : Results.Ok(await service.InspectAsync(request, user.UserId!.Value, Host(http), ct));
+            })
             .RequirePermission("settings.edit").RequireRateLimiting(ConnectedAppEndpoints.ConsentRateLimitPolicy).WithName("InspectOAuthAuthorize").Produces<AuthorizeInspection>();
         oauth.MapPost("/authorize/consent", async (AuthorizeConsentInput input, HttpContext http, ICurrentUser user, IAppDefinitions apps, OAuthAuthorizeService service, CancellationToken ct) =>
                 AppModuleGate(http, apps.Find(input.Request.ClientId))
@@ -44,19 +53,51 @@ internal static class ConnectedAppEndpointsMap
         oauth.MapPost("/revoke", RevokeAsync).AllowAnonymous().RequireRateLimiting(ConnectedAppEndpoints.TokenRateLimitPolicy).WithName("OAuthRevoke");
 
         var apps = api.MapGroup("/connected-apps").WithTags("Aplicativos conectados").WithMetadata(new RequiresAppModuleMetadata());
-        apps.MapGet(string.Empty, async (AppConnectService service, CancellationToken ct) => Results.Ok(await service.ListAsync(ct)))
-            .RequirePermission("settings.view").WithName("ListConnectedApps").Produces<IReadOnlyList<ConnectedAppListItem>>();
+        // INT-06b CA 2: a lista é filtrada no servidor, por aplicativo, pelas permissões de quem pede (o Conecta com conecta.view ou settings.view; os parceiros com partner_apps.view).
+        apps.MapGet(string.Empty, async (ICurrentUser user, AppConnectService service, CancellationToken ct) => Results.Ok(await service.ListAsync(user.UserId!.Value, ct)))
+            .RequireAnyPermissionOf("settings.view", "conecta.view", "partner_apps.view").WithName("ListConnectedApps").Produces<IReadOnlyList<ConnectedAppListItem>>();
         apps.MapGet("/conecta", async (AppConnectService service, CancellationToken ct) => Results.Ok(await service.PageAsync(ct)))
             .RequireModule(ModuleCatalog.ConectaCode).RequireAnyPermissionOf("settings.view", "conecta.view").WithName("GetConectaConnection").Produces<ConnectedAppPage>();
         apps.MapPost("/{id:guid}/revoke", async (Guid id, ICurrentUser user, AppConnectService service, CancellationToken ct) =>
                 (await service.RevokeAsync(id, user.UserId!.Value, ct)).ToHttpResult())
             .RequirePermission("settings.edit").WithName("RevokeConnectedApp");
 
+        // INT-06b: página, logo e desconectar do aplicativo parceiro. Toda rota passa pela guarda do clientId (PartnerAppAccess, CA 7): 404 sempre igual.
+        var partners = api.MapGroup("/connected-apps/partners").WithTags("Aplicativos conectados").RequireModule(ModuleCatalog.PartnerAppsCode);
+        partners.MapGet("/{clientId}", async (string clientId, ICurrentUser user, AppConnectService service, CancellationToken ct) =>
+                (await service.PartnerPageAsync(clientId, user.UserId!.Value, ct)).ToHttpResult())
+            .RequirePermission("partner_apps.view").WithName("GetPartnerApp").Produces<PartnerAppPage>();
+        partners.MapGet("/{clientId}/logo", PartnerLogoAsync)
+            .RequirePermission("partner_apps.view").WithName("GetPartnerAppLogo").Produces(StatusCodes.Status200OK, contentType: "image/png");
+        partners.MapPost("/{clientId}/disconnect", async (string clientId, ICurrentUser user, AppConnectService service, CancellationToken ct) =>
+                (await service.DisconnectPartnerAsync(clientId, user.UserId!.Value, ct)).ToHttpResult())
+            .RequirePermission("settings.edit").RequirePermission("partner_apps.edit").WithName("DisconnectPartnerApp");
+
         var integration = api.MapGroup("/integration").WithTags("Integração (aplicativos)").RequireRateLimiting(ConnectedAppEndpoints.RateLimitPolicy);
         integration.MapGet("/connection", async (HttpContext http, AppConnectService service, CancellationToken ct) =>
                 AppClaims.ConnectionOf(http.User) is { } id && await service.SelfAsync(id, ct) is { } view ? Results.Ok(view) : ConnectedAppEndpoints.InvalidToken())
             .RequireConnectedAppSelf(AppContracts.IntegrationV1).WithName("GetIntegrationConnection").Produces<IntegrationConnectionView>();
         return api;
+    }
+
+    /// <summary>
+    /// Logo do aplicativo parceiro (INT-06b CA 5): mesma guarda da página; só PNG ou JPEG (outro tipo, SVG inclusive, e aplicativo sem logo respondem o mesmo 404);
+    /// <c>nosniff</c>, CSP fechada, cache privado de 5 min e ETag (<c>If-None-Match</c> responde 304).
+    /// </summary>
+    private static async Task<IResult> PartnerLogoAsync(string clientId, HttpContext http, IPartnerAppAccess access, IPartnerAppLogos logos, CancellationToken ct)
+    {
+        var app = await access.FindVisibleAsync(clientId, ct);
+        if (app is null || !app.HasLogo || await logos.GetAsync(app.ClientId, ct) is not { } logo
+            || logo.ContentType is not ("image/png" or "image/jpeg"))
+        {
+            return PartnerAppAccess.NotFound.ToProblem();
+        }
+
+        http.Response.Headers.XContentTypeOptions = "nosniff";
+        http.Response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
+        http.Response.Headers.CacheControl = "private, max-age=300";
+        var etag = new Microsoft.Net.Http.Headers.EntityTagHeaderValue("\"" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(logo.Content))[..32] + "\"");
+        return Results.File(logo.Content, logo.ContentType, entityTag: etag);
     }
 
     /// <summary>403 <c>module_not_released</c> quando o módulo do aplicativo não está liberado no tenant do host; aplicativo desconhecido segue (o serviço recusa).</summary>

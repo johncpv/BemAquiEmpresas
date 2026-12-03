@@ -276,7 +276,8 @@ public class PartnerAppTests(TenancyFixture tenancy) : IClassFixture<TenancyFixt
         await AddPartnerAsync(id, release: true, scopes: ["parties.view", "conecta.send_whatsapp", "settings.edit", "identity.view", "kiosk.view", "nao.existe"],
             events: [OutboundWebhookCatalog.WhatsAppMessageRequested, "billing_slip.issued"], secrets: new Secret(id + "-s"));
         await AddPartnerAsync(http, release: true, startUrl: "http://" + http + ".test/iniciar", secrets: new Secret(http + "-s"));
-        var impostor = await AddPartnerAsync(Apps.Conecta.ClientId, release: true, scopes: ["parties.view"], secrets: new Secret("impostor-" + id));
+        // INT-06b CA 19: o impostor nasce em Rascunho e nunca sai dele, a única situação cuja linha o gatilho do catálogo deixa apagar na limpeza.
+        var impostor = await AddPartnerAsync(Apps.Conecta.ClientId, release: true, status: PartnerAppStatus.Draft, scopes: ["parties.view"], secrets: new Secret("impostor-" + id));
 
         var loaded = Apps.Find(id)!;
         loaded.AllowedScopes.Should().Equal(["parties.view"], "CA 4: proibido a parceiro, reservado ou fora do catálogo sai na carga");
@@ -795,6 +796,9 @@ public class PartnerAppTests(TenancyFixture tenancy) : IClassFixture<TenancyFixt
     {
         await using var scope = Factory.Services.CreateAsyncScope();
         var sql = CatalogPartnerAppStore.AppsQuery(scope.ServiceProvider.GetRequiredService<IPartnerAppsDb>()).ToQueryString();
-        sql.Should().NotContainEquivalentOf("logo").And.NotContainEquivalentOf("technical_contact");
+        // INT-06b CA 5: a foto passa a saber se há logo (IS NOT NULL), e só isso: os bytes e o tipo continuam fora da consulta.
+        var withoutPresence = System.Text.RegularExpressions.Regex.Replace(sql, @"[\w"".]*logo""? IS NOT NULL", string.Empty, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        sql.Should().ContainEquivalentOf("IS NOT NULL");
+        withoutPresence.Should().NotContainEquivalentOf("logo").And.NotContainEquivalentOf("technical_contact");
     }
 }

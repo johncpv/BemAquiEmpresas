@@ -28,7 +28,7 @@ public sealed class CatalogPartnerAppStore(IPartnerAppsDb db) : IPartnerAppStore
 {
     /// <summary>Colunas que a foto usa (a carga a cada 30 s nunca lê o logo nem o contato técnico).</summary>
     public sealed record AppRow(Guid Id, string ClientId, string Name, PartnerAppStatus Status, string[] RedirectUris, string StartUrl, string WebhookUrl,
-        string[] WebhookAllowedHosts, string[] AllowedScopes, string[] EventTypes, bool RequiresPairing);
+        string[] WebhookAllowedHosts, string[] AllowedScopes, string[] EventTypes, bool RequiresPairing, string Description, bool HasLogo);
 
     /// <summary>A consulta dos aplicativos da foto, projetada (público para o teste conferir o SQL).</summary>
     public static IQueryable<AppRow> AppsQuery(IPartnerAppsDb db)
@@ -36,7 +36,7 @@ public sealed class CatalogPartnerAppStore(IPartnerAppsDb db) : IPartnerAppStore
         ArgumentNullException.ThrowIfNull(db);
         return db.PartnerApps.AsNoTracking().OrderBy(a => a.ClientId)
             .Select(a => new AppRow(a.Id, a.ClientId, a.Name, a.Status, a.RedirectUris, a.StartUrl, a.WebhookUrl, a.WebhookAllowedHosts, a.AllowedScopes, a.EventTypes,
-                a.RequiresPairing));
+                a.RequiresPairing, a.Description, a.Logo != null));
     }
 
     public async Task<IReadOnlyList<PartnerAppRecord>> LoadAsync(DateTimeOffset now, CancellationToken cancellationToken = default)
@@ -47,7 +47,8 @@ public sealed class CatalogPartnerAppStore(IPartnerAppsDb db) : IPartnerAppStore
         return apps.Select(a => new PartnerAppRecord(a.ClientId, a.Name, Status(a.Status), a.RedirectUris, a.StartUrl, a.WebhookUrl, a.WebhookAllowedHosts, a.AllowedScopes,
                 a.EventTypes, a.RequiresPairing,
                 secrets[a.Id].Select(s => new AppSecretHash(s.SecretHash, s.ExpiresAt,
-                    s.Environment == PartnerAppEnvironment.Production ? AppCredentialEnvironment.Production : AppCredentialEnvironment.Test)).ToList()))
+                    s.Environment == PartnerAppEnvironment.Production ? AppCredentialEnvironment.Production : AppCredentialEnvironment.Test)).ToList(),
+                a.Description, a.HasLogo))
             .ToList();
     }
 

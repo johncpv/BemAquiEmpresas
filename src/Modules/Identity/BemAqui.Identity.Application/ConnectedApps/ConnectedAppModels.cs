@@ -41,7 +41,8 @@ public sealed record AuthorizeInspection(
     string? AccountLabel,
     string? TenantName,
     IReadOnlyList<AppScopeView> Granted,
-    IReadOnlyList<AppScopeView> NotHeld)
+    IReadOnlyList<AppScopeView> NotHeld,
+    string? SettingsPath = null)
 {
     public const string Consent = "consent";
     public const string Error = "error";
@@ -93,8 +94,40 @@ public sealed record AppConnectionView(
 /// <summary>Página Configurações → Integrações → Conecta: o aplicativo, o que ele pode pedir e a última conexão (ativa, suspensa ou a revogada mais recente).</summary>
 public sealed record ConnectedAppPage(string ClientId, string Name, bool Configured, IReadOnlyList<AppScopeView> AllowedScopes, AppConnectionView? Connection);
 
-/// <summary>Linha de "Aplicativos conectados" (CA 20).</summary>
-public sealed record ConnectedAppListItem(string ClientId, string Name, AppConnectionView? Connection);
+/// <summary>
+/// Cartão da lista Configurações → Integrações → Aplicativos (INT-06b CA 2): o Conecta (<c>first_party</c>) e os parceiros (<c>partner</c>) que a pessoa pode ver,
+/// com ou sem conexão. <see cref="AppStatus"/> é <c>Homologated</c> ou <c>Suspended</c>; <see cref="Path"/> é a tela do aplicativo no ERP. Nunca traz
+/// endereço de retorno, de início ou de avisos, segredo, contato técnico nem o motivo escrito pela plataforma.
+/// </summary>
+public sealed record ConnectedAppListItem(
+    string ClientId,
+    string Name,
+    AppConnectionView? Connection,
+    string Kind,
+    string Description,
+    bool HasLogo,
+    string AppStatus,
+    string Path)
+{
+    public const string FirstParty = "first_party";
+    public const string Partner = "partner";
+}
+
+/// <summary>
+/// Página de um aplicativo parceiro (INT-06b CA 7 e 9). <see cref="AllowedScopes"/> é o que o aplicativo poderia receber de quem está vendo e
+/// <see cref="NotHeld"/> o que ficaria de fora (módulo da empresa ou acesso de quem vê), calculados no servidor.
+/// </summary>
+public sealed record PartnerAppPage(
+    string ClientId,
+    string Name,
+    string Description,
+    bool HasLogo,
+    string AppStatus,
+    bool Configured,
+    bool RequiresPairing,
+    IReadOnlyList<AppScopeView> AllowedScopes,
+    IReadOnlyList<AppScopeView> NotHeld,
+    AppConnectionView? Connection);
 
 /// <summary>A própria conexão vista pelo aplicativo (<c>GET /api/v1/integration/connection</c>).</summary>
 public sealed record IntegrationConnectionView(

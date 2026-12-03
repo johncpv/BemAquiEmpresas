@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using BemAqui.BuildingBlocks.Modules;
 using BemAqui.BuildingBlocks.Tenancy;
 using BemAqui.BuildingBlocks.Webhooks;
+using BemAqui.SharedKernel;
 
 namespace BemAqui.BuildingBlocks.Integration;
 
@@ -20,7 +21,34 @@ public sealed record PartnerAppRecord(
     IReadOnlyList<string> AllowedScopes,
     IReadOnlyList<string> EventTypes,
     bool RequiresPairing,
-    IReadOnlyList<AppSecretHash> SecretHashes);
+    IReadOnlyList<AppSecretHash> SecretHashes,
+    string Description = "",
+    bool HasLogo = false);
+
+/// <summary>Logo do aplicativo parceiro (só PNG ou JPEG chega à tela, INT-06b CA 5).</summary>
+public sealed record PartnerAppLogo(byte[] Content, string ContentType);
+
+/// <summary>Leitura do logo sob demanda (INT-06b CA 5): nunca na foto de 30 s. Implementada na Plataforma, com cache de 5 min.</summary>
+public interface IPartnerAppLogos
+{
+    /// <summary>O logo do aplicativo do catálogo, ou null (sem logo ou aplicativo desconhecido).</summary>
+    Task<PartnerAppLogo?> GetAsync(string clientId, CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// Guarda única do <c>clientId</c> da URL nas rotas de uma pessoa sobre um aplicativo parceiro (INT-06b CA 7): devolve a definição só quando o aplicativo
+/// existe, não é o Conecta, está liberado para o tenant e a lista o mostra; senão null (a rota responde 404, sempre igual).
+/// </summary>
+public interface IPartnerAppAccess
+{
+    Task<AppDefinition?> FindVisibleAsync(string? clientId, CancellationToken cancellationToken = default);
+}
+
+/// <summary>Erros das rotas de pessoa sobre um aplicativo parceiro: um só corpo para todo caso de "não visível" (INT-06b CA 7).</summary>
+public static class PartnerAppErrors
+{
+    public static Error NotFound { get; } = Error.NotFound(Error.Codes.NotFound, "Aplicativo não encontrado.");
+}
 
 /// <summary>Definição carregada e o que a carga recusou ou tirou (vai para o alerta da plataforma, sem segredo).</summary>
 public sealed record PartnerAppLoad(AppDefinition? Definition, IReadOnlyList<string> Problems);
@@ -181,6 +209,8 @@ public static partial class PartnerAppRules
             ClientId = record.ClientId!,
             Name = record.Name,
             IsFirstParty = false,
+            Description = record.Description ?? string.Empty,
+            HasLogo = record.HasLogo,
             RequiresTenantRelease = true,
             RequiredModule = ModuleCatalog.PartnerAppsCode,
             Contracts = new HashSet<string>(StringComparer.Ordinal) { AppContracts.PartnerFinanceV1 },

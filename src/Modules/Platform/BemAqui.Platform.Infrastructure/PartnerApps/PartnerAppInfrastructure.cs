@@ -262,6 +262,8 @@ public static class PartnerAppSetup
         services.TryAddScoped<IPartnerAppStore, CatalogPartnerAppStore>();
         services.TryAddSingleton<CatalogPartnerAppCatalog>();
         services.TryAddSingleton<IPartnerAppCatalog>(sp => sp.GetRequiredService<CatalogPartnerAppCatalog>());
+        services.AddMemoryCache();
+        services.TryAddSingleton<IPartnerAppLogos, CatalogPartnerAppLogos>();
         services.AddHostedService<PartnerAppRefresher>();
         return services;
     }
