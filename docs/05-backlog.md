@@ -1340,7 +1340,7 @@ Pedido do PO de 02/12/2026 ([plano](produto/configurador/00-plano.md), [benchmar
 
 ### Entrega 1
 
-- **CFG-01a [ ] Módulo `configurator` e motor de regras (G)** — [story](stories/CFG-01a-modulo-configurador-e-motor-de-regras.md)
+- **CFG-01a [x] Módulo `configurator` e motor de regras (G)** — [story](stories/CFG-01a-modulo-configurador-e-motor-de-regras.md)
   - Módulo fora de todos os perfis, oculto por padrão, com as ações `view/create/edit/approve/delete` e `configure`; motor de expressões próprio e fechado (sem executar código), com limites, estados "Fora das regras" e "Valor não cadastrado" e explicação por linha.
 - **CFG-01c [ ] Regras prontas: geradores (M)** — depende de CFG-01a — [story](stories/CFG-01c-regras-prontas-geradores.md)
   - Os tipos de regra em português claro ("Uma por…", "Conta simples", "Comprimento com folga", "Peças por comprimento", "Escolher pela faixa", "Valor conforme a condição" e os demais), cada um gerando a fórmula no servidor.
