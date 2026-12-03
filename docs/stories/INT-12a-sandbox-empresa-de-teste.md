@@ -5,7 +5,7 @@
 | ID | INT-12a (primeira de três: [INT-12b](INT-12b-sandbox-simuladores-e-rotas.md) simuladores e rotas por recurso; [INT-12c](INT-12c-sandbox-zerar-cota-fila.md) zerar, cota e fila) |
 | Título | Empresa de teste marcada no catálogo (imutável), provisionada com host fixo e dados de exemplo sem dado pessoal; credencial de teste valendo só nela e a de produção só em empresa real; banco, emissor e demais saídas **barrados**; e-mail só de conta; faixa "Ambiente de teste"; rota de aviso de exemplo |
 | Tamanho | M |
-| Status | Ready (revisada; decisões do PO em 03/12/2026). Deploy em produção depende do domínio do SaaS e do certificado curinga (O1) |
+| Status | Em revisão (implementada em 03/12/2026; decisões do PO em 03/12/2026). Deploy em produção depende do domínio do SaaS e do certificado curinga (O1) |
 | Requisitos | [ADR 0058](../adr/0058-api-de-integracao-financeira-para-aplicativos-parceiros.md) §2, §3, §15, §17, §18 e adendos da INT-11 · [ADR 0053](../adr/0053-aplicativos-conectados.md) · ADR 0032 · ADR 0027 · ADR 0034 · ADR 0046 · ADR 0009 · [INT-06a-2](INT-06a2-aplicativos-parceiros-motor.md) (CA 10 e 11) · [INT-06b](INT-06b-integracoes-lista-de-aplicativos.md) (CA 3, D5, D9) · [INT-11](INT-11-cadastro-aplicativo-parceiro-plataforma.md) (CA 12, 15, 16; O3 e O5) · [plano](../integracoes/api-financeira/00-plano.md) §7, §8 e R11 |
 | Dependências | INT-11 (em revisão, implementada em 03/12/2026) |
 | Bloqueia | INT-12b, INT-12c, INT-16 (seção "Ambiente de teste" do guia), SQD-00a |
@@ -278,6 +278,17 @@ Sem repetir teste de padrão. Rodar `--filter-class "*Sandbox*"` e as classes de
 - Sandbox criado pelo parceiro (API-01); guia (INT-16); checklist (INT-17); saúde (INT-15); termo de parceiro; E2E (INT-99).
 
 ## Change Log
+- 03/12/2026: **implementada (Em revisão)**, branch `feat/int-12a-sandbox`. Decisões tomadas na implementação (a opção mais segura quando a história e o código divergiam):
+  - Endereços aprovados para convite em tabela nova do catálogo (`catalog.sandbox_invite_addresses`); gatilho extra garante domínio único e host fixo da empresa de teste (além dos `CHECK` do CA 1).
+  - Aviso de exemplo marcado pelo prefixo `sample:` no `resource` guardado (sem migration de tenant); o corpo sai sem o prefixo e com `"sample": true` no fim.
+  - Teto de empresas de teste conferido no endpoint e de novo sob `pg_advisory_xact_lock` no registro; um aplicativo por empresa de teste com `SELECT … FOR UPDATE` na linha do tenant.
+  - Plano fixo da empresa de teste inclui `dashboard` e `identity` além da lista da P9 (sem eles a empresa não abre). Trocar o plano e liberar o `conecta` numa empresa de teste respondem 409 `live_only`.
+  - Barreira da IA no `HttpAiProvider` (todos os provedores); cota diária de CNPJ/CEP em memória por processo.
+  - E-mail: transporte dividido — o SMTP dos tenants exige o tenant do e-mail (falha fechada) e o alerta da plataforma usa `IPlatformEmailTransport`.
+  - Middleware de certificado recusa toda escrita sob `/settings/integrations/inter` e `/fiscal/settings/certificate` (não só as rotas multipart), antes de ler o corpo.
+  - Webhooks da empresa: `Update`, `Rotate` e `Test` do lado da empresa recusam na empresa de teste.
+  - SaaS: `Platform__Sandbox__Enabled` entra no compose como `${SANDBOX_ENABLED:-false}` (liga no `.env` depois do vhost `*.sandbox`), `HostSuffix` `sandbox.bemaquiapp.com.br`; detalhes em `docs/operacao/ambiente-de-teste.md`.
+  - Detector de dado pessoal da ADR 0058 §15 ainda não existe: o teste de integração aplica um detector simples (CPF válido, e-mail fora de `exemplo.invalid`, telefone) sobre o que o pacote grava.
 - 03/12/2026: PO aprovou todas as recomendações.
 - 03/12/2026: **revisão adversarial incorporada** (continua Rascunho, aguardando revisão). A história única foi dividida em três (I14). Nesta parte:
   - **B1:** `SandboxEffects` deixa de ser "o único lugar"; os pontos de decisão ficam listados e banco e emissor são **barrados** aqui (simulador na 12b). **B2/B3 (parte da 12a):** coluna `sandbox_owner_email`; `CHECK` do nome do banco e gatilho de `key` e `db_name`.
