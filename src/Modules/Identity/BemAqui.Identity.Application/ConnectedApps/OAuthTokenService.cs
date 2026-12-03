@@ -142,10 +142,12 @@ public sealed class OAuthTokenService(
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        var redeemed = await db.AppAuthorizationCodes.Where(c => c.Id == grant.Id && c.UsedAt == null).ExecuteUpdateAsync(s => s.SetProperty(c => c.UsedAt, now), cancellationToken);
+        // Uso único e prazo no mesmo UPDATE (INT-11 B1): a retirada que vence o código entre a leitura acima e aqui faz o resgate falhar.
+        var redeemed = await db.AppAuthorizationCodes.Where(c => c.Id == grant.Id && c.UsedAt == null && c.ExpiresAt > now)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.UsedAt, now), cancellationToken);
         if (redeemed == 0)
         {
-            return InvalidGrant("Código já usado.");
+            return InvalidGrant("Código já usado ou vencido.");
         }
 
         // CA 12: no máximo uma conexão não revogada por aplicativo. A anterior sai antes do índice único receber a nova; tudo na mesma transação.

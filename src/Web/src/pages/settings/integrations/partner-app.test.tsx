@@ -84,6 +84,10 @@ describe('regras da lista e da página de aplicativos (INT-06b CA 4 e 14)', () =
     })
     expect(appCardState({ appStatus: 'Suspended', connection: connection() as never }, 'X')).toMatchObject({ chip: 'Suspenso pelo BemAqui', band: 'crit', action: 'disconnect' })
     expect(appCardState({ appStatus: 'Suspended' }, 'X')).toMatchObject({ chip: 'Suspenso pelo BemAqui', action: 'none' })
+    // INT-11 CA 18: o BemAqui retirou o aplicativo; liberado de novo, a conexão antiga não volta: Não conectado e Conectar.
+    expect(appCardState({ appStatus: 'Homologated', connection: connection({ status: 'Revoked', reason: 'ReleaseWithdrawn' }) as never }, 'X')).toMatchObject({
+      chip: 'Não conectado', tone: 'neutral', band: null, action: 'connect',
+    })
     expect(appCardState({ appStatus: 'Homologated', connection: connection({ canGain: [{ text: 'A' }] }) as never }, 'X').support).toBe('Há acessos novos para autorizar.')
   })
 
@@ -330,6 +334,15 @@ describe('Autorizar um aplicativo parceiro (INT-06b CA 11)', () => {
     renderPage(() => <OAuthAuthorizePage />)
     const failed = await screen.findByRole('link', { name: 'Ir para Integrações → Conecta' })
     expect(failed.getAttribute('href')).toBe('/app/configuracoes/integracoes/conecta')
+  })
+
+  it('sem o módulo dos parceiros (INT-11 CA 28): a tela padrão de módulo não liberado, e não o erro genérico', async () => {
+    vi.spyOn(browser, 'search').mockReturnValue('?client_id=nao-existe&intent=i1')
+    vi.mocked(api.inspectOAuthAuthorize).mockRejectedValue(new ApiError(403, { detail: 'x', code: 'module_not_released', module: 'partner_apps' }))
+    renderPage(() => <OAuthAuthorizePage />)
+    expect(await screen.findByText('Funcionalidade não liberada nessa versão do sistema.')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Aplicativos parceiros' })).toBeTruthy()
+    expect(screen.queryByText(/Não foi possível conferir o pedido/)).toBeNull()
   })
 
   it('parceiro: título e erro ficam neutros enquanto o servidor não confirma o aplicativo', async () => {

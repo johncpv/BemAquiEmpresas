@@ -61,6 +61,9 @@ import { ModulePage, NotFound } from '@/pages/ModulePage'
 import { getPlatformCurrentAdmin } from '@/api/generated/bemaqui'
 import { PlatformLayout } from '@/platform/PlatformLayout'
 import { PlatformConectaPage } from '@/platform/PlatformConectaPage'
+import { NewPartnerAppPage } from '@/platform/partner-apps/NewPartnerAppPage'
+import { PartnerAppDetailPage } from '@/platform/partner-apps/PartnerAppDetailPage'
+import { PartnerAppsPage } from '@/platform/partner-apps/PartnerAppsPage'
 import { PlatformLoginPage } from '@/platform/PlatformLoginPage'
 import { PlatformSetPasswordPage } from '@/platform/PlatformSetPasswordPage'
 import { TenantDetailPage } from '@/platform/TenantDetailPage'
@@ -617,6 +620,9 @@ const platformIndexRoute = createRoute({ getParentRoute: () => platformRoute, pa
 const tenantsRoute = createRoute({ getParentRoute: () => platformRoute, path: 'tenants', component: TenantsPage })
 const platformConectaRoute = createRoute({ getParentRoute: () => platformRoute, path: 'conecta', component: PlatformConectaPage })
 const tenantRoute = createRoute({ getParentRoute: () => platformRoute, path: 'tenants/$key', component: TenantDetailPage, validateSearch: (s: Record<string, unknown>): { aba?: string } => ({ aba: text(s.aba) }) })
+const platformPartnerAppsRoute = createRoute({ getParentRoute: () => platformRoute, path: 'aplicativos-parceiros', component: PartnerAppsPage })
+const platformNewPartnerAppRoute = createRoute({ getParentRoute: () => platformRoute, path: 'aplicativos-parceiros/novo', component: NewPartnerAppPage })
+const platformPartnerAppRoute = createRoute({ getParentRoute: () => platformRoute, path: 'aplicativos-parceiros/$clientId', component: PartnerAppDetailPage, validateSearch: (s: Record<string, unknown>): { aba?: string } => ({ aba: text(s.aba) }) })
 
 // Superfícies com layout próprio (02-arquitetura §4): /fab operador, /tv painel. /portal reservado.
 // App do operador (PRD-03a): fila em /fab e a etapa em /fab/etapa/$stepId. Sem sessão, a entrada do tablet (/fab/entrar, PRD-03b):
@@ -676,7 +682,7 @@ export const routeTree = rootRoute.addChildren([
     recurringRevenueRoute, ...devRoutes, moduleRoute, moduleTabRoute]),
   platformLoginRoute,
   platformPasswordRoute,
-  platformRoute.addChildren([platformIndexRoute, tenantsRoute, tenantRoute, platformConectaRoute]),
+  platformRoute.addChildren([platformIndexRoute, tenantsRoute, tenantRoute, platformPartnerAppsRoute, platformNewPartnerAppRoute, platformPartnerAppRoute, platformConectaRoute]),
   fabEntryRoute,
   fabRoute.addChildren([fabQueueRoute, fabStepRoute, fabQualityRoute, fabQualityStepRoute, fabTimeClockRoute, fabAssetRoute, fabMaintenanceRoute]),
   countingRoute.addChildren([countingIndexRoute]),

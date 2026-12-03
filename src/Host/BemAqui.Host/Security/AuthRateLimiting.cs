@@ -57,6 +57,9 @@ public sealed class AppRateLimitOptions
 
     /// <summary>Conferir, autorizar e cancelar o consentimento, por usuário.</summary>
     public int ConsentPerMinute { get; set; } = 10;
+
+    /// <summary>Página, logo e desconectar do aplicativo parceiro, por usuário no tenant (INT-11 CA 27). Conta antes da guarda do <c>clientId</c>.</summary>
+    public int PartnerPagesPerMinute { get; set; } = 120;
 }
 
 /// <summary>
@@ -220,6 +223,9 @@ public static class AuthRateLimiting
             o.AddPolicy(BemAqui.BuildingBlocks.Web.ConnectedAppEndpoints.ConsentRateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
                 "oauth-consent|" + TenantKey(http) + "|" + (http.RequestServices.GetService<ICurrentUser>()?.UserId?.ToString() ?? http.Connection.RemoteIpAddress?.ToString() ?? "-"),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = Math.Max(1, appLimits.ConsentPerMinute), Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+            o.AddPolicy(BemAqui.BuildingBlocks.Web.ConnectedAppEndpoints.PartnerPagesRateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
+                "partner-pages|" + TenantKey(http) + "|" + (http.RequestServices.GetService<ICurrentUser>()?.UserId?.ToString() ?? http.Connection.RemoteIpAddress?.ToString() ?? "-"),
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = Math.Max(1, appLimits.PartnerPagesPerMinute), Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
             o.AddPolicy(BemAqui.BuildingBlocks.Web.ConnectedAppEndpoints.RateLimitPolicy, http =>
             {
                 var write = !HttpMethods.IsGet(http.Request.Method) && !HttpMethods.IsHead(http.Request.Method);

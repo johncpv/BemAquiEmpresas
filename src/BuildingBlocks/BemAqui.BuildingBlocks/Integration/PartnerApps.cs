@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 using BemAqui.BuildingBlocks.Modules;
 using BemAqui.BuildingBlocks.Tenancy;
@@ -62,7 +64,53 @@ public interface IPartnerAppCatalog
     /// <summary>Definições já passadas pelas regras de carga (<see cref="PartnerAppRules.Load"/>).</summary>
     IReadOnlyList<AppDefinition> Current { get; }
 
+    /// <summary>Instante (UTC) da última carga bem-sucedida da foto; null antes da primeira. A entrega de aviso de parceiro exige foto recente (B5).</summary>
+    DateTimeOffset? LoadedAt { get; }
+
     Task RefreshAsync(CancellationToken cancellationToken = default);
+}
+
+/// <summary>O que a validação do cadastro precisa saber do ambiente (INT-11 CA 6): o <c>client_id</c> do Conecta e os hosts que nunca recebem aviso.</summary>
+public sealed record PartnerAppValidationContext(string? ConectaClientId, IReadOnlyCollection<string> ForbiddenWebhookHosts);
+
+/// <summary>Fato que a plataforma avisa aos Proprietários das empresas com conexão viva do aplicativo (INT-11 CA 22).</summary>
+public enum PartnerAppNotice
+{
+    Suspended,
+    Reactivated,
+    WebhookChanged,
+    NameChanged,
+}
+
+/// <summary>Conexão do aplicativo numa empresa, como a aba Empresas da plataforma mostra (INT-11 CA 3 e 17).</summary>
+public enum PartnerAppConnectionState
+{
+    NotConnected,
+    Connected,
+    NeedsReauthorization,
+}
+
+/// <summary>Uso do aplicativo numa empresa (INT-11 CA 3): situação da conexão e o último uso aproximado.</summary>
+public sealed record PartnerAppTenantUsage(PartnerAppConnectionState Connection, DateTimeOffset? LastUsedAt);
+
+/// <summary>
+/// O que a plataforma faz dentro do banco de um tenant sobre um aplicativo parceiro (INT-11): a plataforma não lê tabela de tenant; quem implementa é o
+/// Identity, chamado num escopo do tenant (<see cref="ITenantScopeFactory"/>).
+/// </summary>
+public interface IPartnerAppTenantOps
+{
+    /// <summary>Conexão e último uso do aplicativo nesta empresa (só leitura).</summary>
+    Task<PartnerAppTenantUsage> UsageAsync(string clientId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Retirada da liberação (CA 18): invalida códigos de autorização e intenções não usados e revoga, numa transação, toda conexão não revogada do aplicativo
+    /// criada até <paramref name="cutoff"/> (o instante da execução, revisão B1) com os tokens; avisa os Proprietários uma vez. Idempotente. Devolve quantas
+    /// conexões foram revogadas.
+    /// </summary>
+    Task<int> RevokeForWithdrawalAsync(string clientId, DateTimeOffset cutoff, CancellationToken cancellationToken = default);
+
+    /// <summary>Avisa os Proprietários (CA 22), só se a empresa tem conexão não revogada do aplicativo. Uma vez por conexão e fato (<paramref name="at"/>).</summary>
+    Task NotifyOwnersAsync(string clientId, PartnerAppNotice notice, DateTimeOffset at, string? previousName, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -242,6 +290,228 @@ public static partial class PartnerAppRules
         // Sem tipos válidos, a inscrição nasce sem aviso de negócio (nunca "todos do catálogo", que é a regra do Conecta).
         return new PartnerAppLoad(draft with { DefaultEventTypes = events.Count > 0 ? events : [OutboundWebhookCatalog.AppDisconnected] }, problems);
     }
+
+    /// <summary>Prefixos de <c>client_id</c> que o cadastro recusa (INT-11 CA 6): primeira parte e os do ambiente de teste e dos exemplos.</summary>
+    public static readonly IReadOnlyList<string> ReservedClientIdPrefixes = [ModuleCatalog.ConectaCode, "bemaqui", "teste-", "outro-"];
+
+    /// <summary>Partes do nome que o cadastro recusa (INT-11 CA 6): o nome aparece no consentimento do Proprietário.</summary>
+    public static readonly IReadOnlyList<string> ReservedNameParts = [ModuleCatalog.ConectaCode, "bemaqui"];
+
+    public const int MaxRedirectUris = 10;
+    public const int MaxUrlLength = 500;
+    public const int MaxNameLength = 100;
+    public const int MaxDescriptionLength = 500;
+
+    /// <summary><c>client_id</c> no formato aceito (o mesmo da carga e da rota).</summary>
+    public static bool IsClientIdFormat(string? clientId) => clientId is not null && ClientIdPattern().IsMatch(clientId);
+
+    /// <summary><c>client_id</c> reservado: o do Conecta (comparação ordinal) ou começando por um prefixo reservado.</summary>
+    public static bool IsReservedClientId(string clientId, string? conectaClientId)
+    {
+        ArgumentNullException.ThrowIfNull(clientId);
+        return string.Equals(clientId, conectaClientId, StringComparison.Ordinal)
+            || ReservedClientIdPrefixes.Any(p => clientId.StartsWith(p, StringComparison.Ordinal));
+    }
+
+    /// <summary>Nome como é gravado (INT-11 CA 6): NFKC e aparado. Formas de compatibilidade (largura total, ligaduras) viram o caractere comum.</summary>
+    public static string NormalizeName(string? name) => (name ?? string.Empty).Normalize(NormalizationForm.FormKC).Trim();
+
+    /// <summary>
+    /// Chave de comparação do nome (unicidade e nomes reservados): sem acento, minúsculas, só letras e dígitos. "Bem Aqui", "BEM-AQUI" e "bemaqui" dão a mesma
+    /// chave.
+    /// </summary>
+    public static string NameKey(string? name)
+    {
+        var decomposed = NormalizeName(name).Normalize(NormalizationForm.FormD);
+        var key = new StringBuilder(decomposed.Length);
+        foreach (var c in decomposed)
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark && char.IsLetterOrDigit(c))
+            {
+                key.Append(char.ToLowerInvariant(c));
+            }
+        }
+
+        return key.ToString();
+    }
+
+    /// <summary>Caractere permitido no nome: letra latina (com acento), dígito ASCII, espaço e a pontuação básica <c>. , - &amp; ( ) ' /</c>.</summary>
+    public static bool IsNameChar(char c) =>
+        c is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or (>= '0' and <= '9') or ' ' or '.' or ',' or '-' or '&' or '(' or ')' or '\'' or '/'
+        || (c is (>= 'À' and <= 'ɏ') or (>= 'Ḁ' and <= 'ỿ') && c is not ('×' or '÷') && char.IsLetter(c));
+
+    /// <summary>
+    /// Host da inscrição ainda aceito pela definição atual do aplicativo (INT-11 CA 7, decisão P13): o host de <paramref name="subscriptionUrl"/> está em
+    /// <see cref="AppDefinition.AllowedWebhookHosts"/>. Endereço ilegível ou aplicativo sem endereço de avisos = não aceito.
+    /// </summary>
+    public static bool IsWebhookHostCurrent(AppDefinition app, string? subscriptionUrl)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        return Uri.TryCreate(subscriptionUrl, UriKind.Absolute, out var uri)
+            && app.AllowedWebhookHosts().Contains(uri.Host, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Host da plataforma quando <c>Platform:Host</c> não está configurado (nunca recebe aviso de parceiro, CA 6).</summary>
+    public const string DefaultPlatformHost = "plataforma.bemaquiapp.com.br";
+
+    /// <summary>
+    /// Forma canônica de um host para comparar com a lista proibida (revisão B4): IDN em punycode, sem o ponto final e em minúsculas. "Exemplo.COM.",
+    /// "exemplo.com" e a forma Unicode do mesmo domínio dão a mesma chave. Ilegível = vazio.
+    /// </summary>
+    public static string NormalizeHost(string? host)
+    {
+        if (string.IsNullOrWhiteSpace(host) || !Uri.TryCreate("https://" + host.Trim() + "/", UriKind.Absolute, out var uri))
+        {
+            return string.Empty;
+        }
+
+        return uri.IdnHost.TrimEnd('.').ToLowerInvariant();
+    }
+
+    /// <summary>Host da lista proibida (plataforma e domínios de empresa), comparado pela forma canônica (<see cref="NormalizeHost"/>).</summary>
+    public static bool IsForbiddenHost(string? host, IEnumerable<string> forbiddenHosts)
+    {
+        ArgumentNullException.ThrowIfNull(forbiddenHosts);
+        var key = NormalizeHost(host);
+        return key.Length > 0 && forbiddenHosts.Any(f => string.Equals(NormalizeHost(f), key, StringComparison.Ordinal));
+    }
+
+    /// <summary>Host que o cadastro de parceiro recusa pela forma (B4): IP literal (v4 ou v6) ou nome terminado em ponto.</summary>
+    public static bool IsRefusedHostForm(Uri uri)
+    {
+        ArgumentNullException.ThrowIfNull(uri);
+        return uri.HostNameType is UriHostNameType.IPv4 or UriHostNameType.IPv6 || uri.Host.EndsWith('.');
+    }
+
+    /// <summary>
+    /// Validação da gravação pela plataforma (INT-11 CA 6): as mesmas regras que a carga aplica, só que recusando em vez de remover. Devolve, por campo (nome
+    /// do campo da API), a mensagem em português; vazio = válido. Unicidade de nome e de <c>client_id</c> é conferida pelo serviço, dentro da transação.
+    /// Todo registro aceito aqui carrega em <see cref="Load"/> sem problema nenhum (teste de propriedade).
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> Validate(PartnerAppRecord record, PartnerAppValidationContext? context = null)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        var problems = new Dictionary<string, string>(StringComparer.Ordinal);
+        var forbiddenHosts = context?.ForbiddenWebhookHosts ?? [];
+
+        if (!IsClientIdFormat(record.ClientId))
+        {
+            problems["clientId"] = "Use de 3 a 40 letras minúsculas, números, ponto, hífen ou sublinhado, começando por letra ou número.";
+        }
+        else if (IsReservedClientId(record.ClientId, context?.ConectaClientId))
+        {
+            problems["clientId"] = "Este identificador é reservado. Escolha outro.";
+        }
+
+        var name = record.Name ?? string.Empty;
+        if (!string.Equals(name, NormalizeName(name), StringComparison.Ordinal) || name.Length is < 2 or > MaxNameLength)
+        {
+            problems["name"] = "Informe um nome de 2 a 100 caracteres.";
+        }
+        else if (!name.All(IsNameChar))
+        {
+            problems["name"] = "Use só letras, números, espaço e . , - & ( ) ' /.";
+        }
+        else if (ReservedNameParts.Any(p => NameKey(name).Contains(p, StringComparison.Ordinal)))
+        {
+            problems["name"] = "O nome não pode conter Conecta nem BemAqui.";
+        }
+
+        var description = record.Description ?? string.Empty;
+        if (description.Length > MaxDescriptionLength || description.Any(c => char.IsControl(c) && c is not ('\n' or '\r')))
+        {
+            problems["description"] = "Use até 500 caracteres de texto simples.";
+        }
+
+        if (UrlProblem(record.StartUrl) is not null)
+        {
+            problems["startUrl"] = "Informe um endereço https completo, sem usuário e senha, de até 500 caracteres.";
+        }
+
+        var uris = record.RedirectUris ?? [];
+        if (uris.Count is < 1 or > MaxRedirectUris)
+        {
+            problems["redirectUris"] = "Informe de 1 a 10 endereços de retorno.";
+        }
+        else if (uris.FirstOrDefault(u => UrlProblem(u) is not null || u.Contains('#', StringComparison.Ordinal) || u.Contains('*', StringComparison.Ordinal)) is { } bad)
+        {
+            problems["redirectUris"] = "O retorno " + Cut(bad) + " não serve: use https completo, sem #, sem * e sem usuário e senha.";
+        }
+        else if (uris.Distinct(StringComparer.Ordinal).Count() != uris.Count)
+        {
+            problems["redirectUris"] = "Há endereço de retorno repetido.";
+        }
+
+        var webhook = record.WebhookUrl ?? string.Empty;
+        if (webhook.Length > 0)
+        {
+            var host = Uri.TryCreate(webhook, UriKind.Absolute, out var parsed) ? parsed.Host : null;
+            if (host is null || webhook.Length > MaxUrlLength || UrlProblem(webhook) is not null || WebhookProblem(record with { WebhookAllowedHosts = [host] }) is not null
+                || record.WebhookAllowedHosts.Any(h => !string.Equals(h, host, StringComparison.OrdinalIgnoreCase)))
+            {
+                problems["webhookUrl"] = "Use um endereço https público, na porta 443, sem usuário e senha, de até 500 caracteres.";
+            }
+            else if (IsRefusedHostForm(parsed!))
+            {
+                problems["webhookUrl"] = "Use um nome de domínio, sem IP e sem ponto no final.";
+            }
+            else if (IsForbiddenHost(host, forbiddenHosts))
+            {
+                problems["webhookUrl"] = "O endereço de avisos não pode ser da plataforma nem de uma empresa do BemAqui.";
+            }
+        }
+        else if (record.WebhookAllowedHosts.Count > 0)
+        {
+            problems["webhookUrl"] = "Sem endereço de avisos não há host de avisos.";
+        }
+
+        var scopes = record.AllowedScopes ?? [];
+        if (scopes.Count == 0)
+        {
+            problems["allowedScopes"] = "Escolha pelo menos um escopo.";
+        }
+        else if (scopes.FirstOrDefault(s => !IsScopeAllowed(s ?? string.Empty)) is { } refused)
+        {
+            problems["allowedScopes"] = "O escopo " + Cut(refused) + " não pode ser dado a aplicativo parceiro.";
+        }
+        else if (scopes.Distinct(StringComparer.Ordinal).Count() != scopes.Count)
+        {
+            problems["allowedScopes"] = "Há escopo repetido.";
+        }
+
+        var events = record.EventTypes ?? [];
+        if (events.Count > 0 && webhook.Length == 0)
+        {
+            problems["eventTypes"] = "Sem endereço de avisos, não marque tipos de aviso.";
+        }
+        else if (events.FirstOrDefault(e => !IsPartnerEventAllowed(e, [.. scopes])) is { } refusedEvent)
+        {
+            problems["eventTypes"] = "O tipo de aviso " + Cut(refusedEvent) + " não pode ser dado a este aplicativo (fora do contrato ou sem o escopo dele).";
+        }
+        else if (events.Distinct(StringComparer.Ordinal).Count() != events.Count)
+        {
+            problems["eventTypes"] = "Há tipo de aviso repetido.";
+        }
+
+        return problems;
+    }
+
+    /// <summary>Tipo de aviso que o cadastro aceita para um parceiro com estes escopos: do catálogo, permitido a parceiro e com o escopo dele entre os do aplicativo.</summary>
+    public static bool IsPartnerEventAllowed(string? type, IReadOnlyCollection<string> allowedScopes)
+    {
+        ArgumentNullException.ThrowIfNull(allowedScopes);
+        return type is not null && OutboundWebhookCatalog.Find(type) is { } known && known.Type != OutboundWebhookCatalog.Ping
+            && (known.Module is null || !ForbiddenModules.Contains(known.Module)) && IsPartnerEventScope(known)
+            && (known.Scope is null || allowedScopes.Contains(known.Scope, StringComparer.Ordinal));
+    }
+
+    private static string? UrlProblem(string? url) =>
+        string.IsNullOrEmpty(url) || url.Length > MaxUrlLength || !Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps
+        || !string.IsNullOrEmpty(uri.UserInfo) || url.Any(char.IsWhiteSpace)
+            ? "url"
+            : null;
+
+    private static string Cut(string? value) => value is null ? string.Empty : value.Length > 60 ? value[..60] + "…" : value;
 
     private static List<string> RedirectUris(PartnerAppRecord record, List<string> problems)
     {

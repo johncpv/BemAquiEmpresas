@@ -47,6 +47,9 @@ public static class ConnectedAppEndpoints
     /// <summary>Conferir, autorizar e cancelar o consentimento: 10 por minuto por usuário (INT-01 CA 19).</summary>
     public const string ConsentRateLimitPolicy = "oauth-consent";
 
+    /// <summary>Rotas de pessoa da página do aplicativo parceiro (<c>/connected-apps/partners/*</c>): 120 por minuto por usuário no tenant (INT-11 CA 27).</summary>
+    public const string PartnerPagesRateLimitPolicy = "partner-app-pages";
+
     public const string OAuthPathPrefix = "/api/v1/oauth";
 
     /// <summary>

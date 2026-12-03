@@ -71,6 +71,8 @@ export function appCardState(app: { appStatus: string; connection?: CardConnecti
   if (c.reason === 'CredentialReuse') {
     return { chip: 'Desconectado por segurança', tone: 'crit', support: `O ${name} usou uma credencial antiga.`, band: 'crit', action: 'reconnect' }
   }
+  // INT-11 CA 18: o BemAqui retirou o aplicativo da empresa; liberado de novo, a conexão antiga não volta e começa do zero.
+  if (c.reason === 'ReleaseWithdrawn') return { chip: 'Não conectado', tone: 'neutral', support: 'Pronto para conectar.', band: null, action: 'connect' }
   return { chip: 'Não conectado', tone: 'neutral', support: 'Pronto para conectar.', band: null, action: 'reconnect' }
 }
 

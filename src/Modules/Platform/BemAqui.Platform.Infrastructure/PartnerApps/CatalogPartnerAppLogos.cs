@@ -15,8 +15,8 @@ public sealed class CatalogPartnerAppLogos(IServiceScopeFactory scopes, IMemoryC
 {
     public static readonly TimeSpan CacheTime = TimeSpan.FromMinutes(5);
 
-    /// <summary>Teto do logo servido; maior que isso é tratado como "sem logo" (o envio é da INT-11, que também limita).</summary>
-    public const int MaxBytes = 1024 * 1024;
+    /// <summary>Teto do logo servido; maior que isso é tratado como "sem logo" (o envio da INT-11 limita igual).</summary>
+    public const int MaxBytes = PartnerAppLogoRules.MaxBytes;
 
     private static ReadOnlySpan<byte> PngSignature => [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
@@ -25,7 +25,7 @@ public sealed class CatalogPartnerAppLogos(IServiceScopeFactory scopes, IMemoryC
     public async Task<PartnerAppLogo?> GetAsync(string clientId, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(clientId);
-        var key = "partner-app-logo:" + clientId;
+        var key = PartnerAppLogoRules.CacheKey(clientId);
         if (cache.TryGetValue(key, out PartnerAppLogo? cached))
         {
             return cached;

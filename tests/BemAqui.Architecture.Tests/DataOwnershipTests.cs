@@ -16,6 +16,8 @@ public partial class DataOwnershipTests
     private static readonly Dictionary<string, string> BulkWriteAllowlist = new(StringComparer.Ordinal)
     {
         ["Platform/BemAqui.Platform.Application/Auth/PlatformAuthService.TwoFactor.cs"] = "anti-replay do TOTP e códigos de recuperação da plataforma",
+        ["Platform/BemAqui.Platform.Application/PartnerApps/PartnerAppSupport.cs"] = "só travas, nenhuma escrita: SELECT … FOR UPDATE da linha do aplicativo parceiro e pg_advisory_xact_lock da unicidade de nome e client_id (INT-11 CA 11 e M5); a gravação vai pela entidade rastreada com a auditoria do catálogo",
+        ["Platform/BemAqui.Platform.Application/PartnerApps/PartnerAppReleaseService.cs"] = "confirmação da retirada da liberação (INT-11 CA 18, T12): UPDATE condicional (confirmed_at IS NULL) para o pedido e o job, que podem confirmar juntos, fecharem uma vez só; quem fecha grava a auditoria PartnerAppWithdrawalConfirmed na mesma transação",
         ["Platform/BemAqui.Platform.Application/Conecta/ConectaRegistrationService.cs"] = "prova de domínio do registro no Conecta (INT-05): uso único por UPDATE condicional e expurgo das vencidas; tabela efêmera, sem dado de negócio, e a ação fica na auditoria do catálogo",
         ["Identity/BemAqui.Identity.Application/TwoFactorService.cs"] = "troca dos códigos de recuperação",
         ["Identity/BemAqui.Identity.Application/TwoFactorService.Challenge.cs"] = "anti-replay do TOTP e uso do código de recuperação",
@@ -25,7 +27,8 @@ public partial class DataOwnershipTests
         // INT-01 (ADR 0053): credenciais de uso único do OAuth e tokens opacos não são dado de negócio nem auditáveis; a trilha é a conexão (rastreada e
         // auditada) e as entradas explícitas da auditoria (consentimento, conexão, revogação).
         ["Identity/BemAqui.Identity.Application/ConnectedApps/OAuthAuthorizeService.cs"] = "intenção de conexão consumida por UPDATE condicional (used_at IS NULL) na transação do código: dois consentimentos simultâneos, um ganha (INT-01 CA 7); o consentimento é auditado pela entrada AppConsentGranted",
-        ["Identity/BemAqui.Identity.Application/ConnectedApps/OAuthTokenService.cs"] = "código de autorização resgatado por UPDATE condicional (used_at IS NULL), uso único sob concorrência (INT-01 CA 11); a conexão nasce rastreada e auditada",
+        ["Identity/BemAqui.Identity.Application/ConnectedApps/OAuthTokenService.cs"] = "código de autorização resgatado por UPDATE condicional (used_at IS NULL e expires_at no futuro), uso único sob concorrência (INT-01 CA 11, INT-11 B1); a conexão nasce rastreada e auditada",
+        ["Identity/BemAqui.Identity.Application/ConnectedApps/PartnerAppTenantOps.cs"] = "retirada da liberação (INT-11 CA 18, B1): códigos de autorização e intenções não usados vencidos por UPDATE condicional (used_at IS NULL), que espera a troca de código em andamento e faz a seguinte falhar; não são dado de negócio nem auditáveis, e a revogação das conexões vai pela entidade rastreada e auditada",
         ["Identity/BemAqui.Identity.Application/ConnectedApps/AppConnectionLifecycle.cs"] = "tokens opacos da conexão revogados juntos (revoked_at) na transação que revoga a conexão rastreada e auditada (INT-01 CA 13, 21 e 22)",
         ["Identity/BemAqui.Identity.Application/ConnectedApps/AppTokenAuthenticator.cs"] = "último uso e IP da conexão, no máximo 1 vez por minuto, fora da auditoria como o last_seen_at da TV (INT-01 CA 18)",
         ["Identity/BemAqui.Identity.Application/ConnectedApps/ConnectedAppJobs.cs"] = "expurgo diário de tokens, códigos e intenções vencidos ou revogados há 30 dias (INT-01, LGPD); o IP da conexão sai pela entidade rastreada",

@@ -23,12 +23,12 @@ internal static class ConnectedAppEndpointsMap
     {
         var oauth = api.MapGroup("/oauth").WithTags("Aplicativos conectados").WithMetadata(new RequiresAppModuleMetadata());
         oauth.MapPost("/connect", async (ConnectStartInput? input, HttpContext http, ICurrentUser user, IAppDefinitions apps, OAuthAuthorizeService service, CancellationToken ct) =>
-                AppModuleGate(http, apps.Find(input?.ClientId ?? apps.Conecta.ClientId))
+                ClientGate(http, apps, input?.ClientId)
                 ?? (await service.StartAsync(user.UserId!.Value, Host(http), input?.PairingCode, input?.ClientId, ct)).ToHttpResult())
             .RequirePermission("settings.edit").WithName("StartConectaConnection").Produces<ConnectStart>();
         oauth.MapPost("/authorize/inspect", async (AuthorizeRequest request, HttpContext http, ICurrentUser user, IAppDefinitions apps, OAuthAuthorizeService service, CancellationToken ct) =>
             {
-                if (AppModuleGate(http, apps.Find(request.ClientId)) is { } gate)
+                if (ClientGate(http, apps, request.ClientId) is { } gate)
                 {
                     return gate;
                 }
@@ -40,11 +40,11 @@ internal static class ConnectedAppEndpointsMap
             })
             .RequirePermission("settings.edit").RequireRateLimiting(ConnectedAppEndpoints.ConsentRateLimitPolicy).WithName("InspectOAuthAuthorize").Produces<AuthorizeInspection>();
         oauth.MapPost("/authorize/consent", async (AuthorizeConsentInput input, HttpContext http, ICurrentUser user, IAppDefinitions apps, OAuthAuthorizeService service, CancellationToken ct) =>
-                AppModuleGate(http, apps.Find(input.Request.ClientId))
+                ClientGate(http, apps, input.Request.ClientId)
                 ?? (await service.ConsentAsync(input, user.UserId!.Value, Host(http), AuthEndpoints.Ip(http), ct)).ToHttpResult())
             .RequirePermission("settings.edit").RequireRateLimiting(ConnectedAppEndpoints.ConsentRateLimitPolicy).WithName("ConsentOAuthAuthorize").Produces<AuthorizeRedirect>();
         oauth.MapPost("/authorize/deny", async (AuthorizeRequest request, HttpContext http, ICurrentUser user, IAppDefinitions apps, OAuthAuthorizeService service, CancellationToken ct) =>
-                AppModuleGate(http, apps.Find(request.ClientId))
+                ClientGate(http, apps, request.ClientId)
                 ?? (await service.DenyAsync(request, user.UserId!.Value, Host(http), AuthEndpoints.Ip(http), ct)).ToHttpResult())
             .RequirePermission("settings.edit").RequireRateLimiting(ConnectedAppEndpoints.ConsentRateLimitPolicy).WithName("DenyOAuthAuthorize").Produces<AuthorizeRedirect>();
 
@@ -63,7 +63,8 @@ internal static class ConnectedAppEndpointsMap
             .RequirePermission("settings.edit").WithName("RevokeConnectedApp");
 
         // INT-06b: página, logo e desconectar do aplicativo parceiro. Toda rota passa pela guarda do clientId (PartnerAppAccess, CA 7): 404 sempre igual.
-        var partners = api.MapGroup("/connected-apps/partners").WithTags("Aplicativos conectados").RequireModule(ModuleCatalog.PartnerAppsCode);
+        var partners = api.MapGroup("/connected-apps/partners").WithTags("Aplicativos conectados").RequireModule(ModuleCatalog.PartnerAppsCode)
+            .RequireRateLimiting(ConnectedAppEndpoints.PartnerPagesRateLimitPolicy); // INT-11 CA 27: por usuário, antes da guarda do clientId
         partners.MapGet("/{clientId}", async (string clientId, ICurrentUser user, AppConnectService service, CancellationToken ct) =>
                 (await service.PartnerPageAsync(clientId, user.UserId!.Value, ct)).ToHttpResult())
             .RequirePermission("partner_apps.view").WithName("GetPartnerApp").Produces<PartnerAppPage>();
@@ -100,7 +101,21 @@ internal static class ConnectedAppEndpointsMap
         return Results.File(logo.Content, logo.ContentType, entityTag: etag);
     }
 
-    /// <summary>403 <c>module_not_released</c> quando o módulo do aplicativo não está liberado no tenant do host; aplicativo desconhecido segue (o serviço recusa).</summary>
+    /// <summary>
+    /// Gate de pessoa do <c>/oauth/connect</c> e do consentimento (INT-11 CA 28): decide o módulo pelo <b>tipo do id</b>, não pela existência da definição.
+    /// Ausente (nulo, vazio ou só espaços) ou igual ao do Conecta (ordinal) → módulo do Conecta; definição de configuração que não é de catálogo (sem
+    /// liberação por empresa) → o módulo dela; qualquer outro valor (parceiro conhecido, desconhecido, em Rascunho ou fora do formato) → <c>partner_apps</c>.
+    /// Sem o módulo, a resposta é a mesma para todos e não serve para descobrir quais <c>client_id</c> existem no catálogo.
+    /// </summary>
+    private static IResult? ClientGate(HttpContext http, IAppDefinitions apps, string? clientId)
+    {
+        var module = string.IsNullOrWhiteSpace(clientId) || string.Equals(clientId, apps.Conecta.ClientId, StringComparison.Ordinal)
+            ? apps.Conecta.RequiredModule
+            : apps.Find(clientId) is { RequiresTenantRelease: false } configured ? configured.RequiredModule : ModuleCatalog.PartnerAppsCode;
+        return ModuleEndpoints.IsReleased(http, module) ? null : ModuleEndpoints.NotReleased(module);
+    }
+
+    /// <summary>403 <c>module_not_released</c> quando o módulo do aplicativo autenticado não está liberado no tenant do host.</summary>
     private static IResult? AppModuleGate(HttpContext http, AppDefinition? app) =>
         app is not null && !ModuleEndpoints.IsReleased(http, app.RequiredModule) ? ModuleEndpoints.NotReleased(app.RequiredModule) : null;
 

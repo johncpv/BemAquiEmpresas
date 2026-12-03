@@ -58,12 +58,23 @@ public sealed partial class OutboundWebhookDeliveryJob(ITenantDirectory director
         var evt = await db.OutboundEvents.AsNoTracking().FirstAsync(e => e.Id == delivery.EventId, cancellationToken);
         var subscription = await db.OutboundSubscriptions.FirstAsync(s => s.Id == delivery.SubscriptionId, cancellationToken);
 
+        if (!await PartnerPhotoFreshAsync(services, subscription.ClientId, cancellationToken))
+        {
+            // B5: a foto dos parceiros deste processo está velha e o catálogo não respondeu; nada sai com o cadastro de antes. Tenta de novo depois, sem mudar a entrega.
+            services.GetRequiredService<OutboundDeliveryScheduler>().Enqueue(tenant.Id, delivery.Id, StalePhotoRetry);
+            return;
+        }
+
         var skip = await SkipReasonAsync(services, tenant, evt, subscription, cancellationToken);
         if (skip is not null)
         {
-            if (skip == HeldMarker)
+            if (skip.StartsWith(HeldMarker, StringComparison.Ordinal))
             {
                 delivery.Status = OutboundDeliveryStatus.Held;
+                if (skip.Length > HeldMarker.Length)
+                {
+                    delivery.LastError = OutboundDelivery.Cut(skip[HeldMarker.Length..]); // INT-11 CA 7: o motivo da retenção aparece na lista de avisos
+                }
             }
             else
             {
@@ -114,12 +125,82 @@ public sealed partial class OutboundWebhookDeliveryJob(ITenantDirectory director
 
     private const string HeldMarker = "\u0000held";
 
+    /// <summary>INT-11 CA 7 (decisão P13): o host da inscrição saiu do cadastro do aplicativo; nada vai ao endereço antigo.</summary>
+    public const string WebhookHostChangedReason = "Endereço de avisos mudou: autorize de novo";
+
+    /// <summary>INT-11 B4: endereço da inscrição na lista proibida (plataforma, domínio de empresa) ou com host em forma recusada (IP, ponto final).</summary>
+    public const string ForbiddenHostReason = "Endereço de avisos não permitido";
+
+    /// <summary>Nova tentativa quando a foto não pôde ser recarregada (catálogo fora do ar) e ainda tem a definição de antes.</summary>
+    public static readonly TimeSpan StalePhotoRetry = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// INT-11 B5: a entrega de parceiro confere o host e os escopos pela foto <b>deste</b> processo, que pode ter perdido o aviso do catálogo (até 30 s) ou estar
+    /// na tolerância de catálogo fora do ar (até 2 min). Foto mais velha que <see cref="OutboundWebhookOptions.PartnerPhotoMaxAge"/>: recarrega antes. Não
+    /// conseguiu e a foto ainda tem a definição de antes: falso (a entrega espera, nada sai pelo cadastro velho). Sem a definição, segue: a regra de definição
+    /// ausente retém. Inscrição que não é de parceiro (o Conecta e as definições de configuração) não depende da foto.
+    /// </summary>
+    private static async Task<bool> PartnerPhotoFreshAsync(IServiceProvider services, string clientId, CancellationToken cancellationToken)
+    {
+        var apps = services.GetRequiredService<IAppDefinitions>();
+        if (services.GetService<IPartnerAppCatalog>() is not { } catalog || string.Equals(clientId, apps.Conecta.ClientId, StringComparison.Ordinal)
+            || apps.Find(clientId) is { RequiresTenantRelease: false })
+        {
+            return true;
+        }
+
+        var clock = services.GetRequiredService<TimeProvider>();
+        var maxAge = services.GetRequiredService<IOptions<OutboundWebhookOptions>>().Value.PartnerPhotoMaxAge;
+        var before = catalog.LoadedAt;
+        if (before is { } loaded && clock.GetUtcNow() - loaded <= maxAge)
+        {
+            return true;
+        }
+
+        await catalog.RefreshAsync(cancellationToken);
+        return (catalog.LoadedAt is { } reloaded && reloaded != before) || apps.Find(clientId) is null;
+    }
+
+    /// <summary>
+    /// INT-11 B4: a lista proibida do cadastro conferida de novo na entrega (o domínio pode ter virado de uma empresa depois do cadastro), pela forma canônica do
+    /// host: IP literal ou ponto final, o host da plataforma e qualquer domínio de empresa.
+    /// </summary>
+    private static async Task<bool> ForbiddenHostAsync(IServiceProvider services, string? url, CancellationToken cancellationToken)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || PartnerAppRules.IsRefusedHostForm(uri))
+        {
+            return true;
+        }
+
+        var host = PartnerAppRules.NormalizeHost(uri.Host);
+        var platform = services.GetService<Microsoft.Extensions.Configuration.IConfiguration>()?["Platform:Host"];
+        if (host.Length == 0 || PartnerAppRules.IsForbiddenHost(host, [string.IsNullOrWhiteSpace(platform) ? PartnerAppRules.DefaultPlatformHost : platform]))
+        {
+            return true;
+        }
+
+        return services.GetService<ITenantResolver>() is { } resolver && await resolver.ResolveByHostAsync(host, cancellationToken) is not null;
+    }
+
+    public const string ScopeWithdrawnReason = "Escopo retirado do aplicativo";
+
+    public const string TypeWithdrawnReason = "Tipo de aviso retirado do aplicativo";
+
     /// <summary>CA 3 e 8: inscrição encerrada ou suspensa, conexão inativa, módulo não liberado ou escopo perdido.</summary>
     private static async Task<string?> SkipReasonAsync(IServiceProvider services, TenantInfo tenant, OutboundEvent evt, OutboundSubscription subscription, CancellationToken cancellationToken)
     {
+        var apps = services.GetRequiredService<IAppDefinitions>();
         if (evt.Type == OutboundWebhookCatalog.AppDisconnected)
         {
-            return null; // o último aviso da conexão revogada sai mesmo com a inscrição Ended
+            // O último aviso da conexão revogada sai mesmo com a inscrição Ended; nunca para um host que saiu do cadastro do parceiro (INT-11 CA 7).
+            if (apps.Find(subscription.ClientId) is not { RequiresTenantRelease: true } partner)
+            {
+                return null;
+            }
+
+            return !PartnerAppRules.IsWebhookHostCurrent(partner, subscription.Url) ? WebhookHostChangedReason
+                : await ForbiddenHostAsync(services, subscription.Url, cancellationToken) ? ForbiddenHostReason
+                : null;
         }
 
         switch (subscription.Status)
@@ -133,7 +214,6 @@ public sealed partial class OutboundWebhookDeliveryJob(ITenantDirectory director
         var definition = OutboundWebhookCatalog.Find(evt.Type);
         var resolved = services.GetRequiredService<TenantContextHolder>().Resolved;
         // Módulo do aplicativo da inscrição (a definição dele), não o do Conecta fixo.
-        var apps = services.GetRequiredService<IAppDefinitions>();
         var app = apps.Find(subscription.ClientId);
         if (app is null)
         {
@@ -152,6 +232,31 @@ public sealed partial class OutboundWebhookDeliveryJob(ITenantDirectory director
         if (!PartnerAppRules.IsAvailable(app, resolved))
         {
             return app.Status == AppStatus.Homologated ? "Aplicativo não liberado para a empresa" : "Aplicativo indisponível";
+        }
+
+        // INT-11 CA 7, só para parceiro do catálogo (o Conecta não muda): o cadastro atual manda. Host trocado retém (nada vai ao endereço antigo); escopo ou
+        // tipo de aviso retirado do aplicativo pula, já no aviso seguinte.
+        if (app.RequiresTenantRelease)
+        {
+            if (!PartnerAppRules.IsWebhookHostCurrent(app, subscription.Url))
+            {
+                return HeldMarker + WebhookHostChangedReason;
+            }
+
+            if (await ForbiddenHostAsync(services, subscription.Url, cancellationToken))
+            {
+                return ForbiddenHostReason;
+            }
+
+            if (definition?.Scope is { } eventScope && !app.AllowedScopes.Contains(eventScope, StringComparer.Ordinal))
+            {
+                return ScopeWithdrawnReason;
+            }
+
+            if (evt.Type != OutboundWebhookCatalog.Ping && !app.DefaultEventTypes.Contains(evt.Type, StringComparer.Ordinal))
+            {
+                return TypeWithdrawnReason;
+            }
         }
 
         var appModule = app.RequiredModule;

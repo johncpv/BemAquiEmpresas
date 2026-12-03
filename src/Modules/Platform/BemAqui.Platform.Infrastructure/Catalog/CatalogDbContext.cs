@@ -51,6 +51,9 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
 
     public DbSet<TenantPartnerApp> TenantPartnerApps => Set<TenantPartnerApp>();
 
+    /// <summary>Retiradas da liberação ainda não confirmadas no tenant (INT-11 CA 18, T12).</summary>
+    public DbSet<PartnerAppWithdrawal> PartnerAppWithdrawals => Set<PartnerAppWithdrawal>();
+
     /// <summary>Auditoria das alterações do catálogo (ex.: suspensão de tenant), imutável como a dos tenants.</summary>
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 
@@ -232,6 +235,8 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             b.Property(e => e.WebhookUrl).HasMaxLength(500);
             b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
             b.Property(e => e.StatusReason).HasMaxLength(300);
+            // INT-11 CA 11: o xmin (coluna de sistema) é a versão da linha; nada muda no esquema.
+            b.Property(e => e.Version).IsRowVersion();
         });
 
         modelBuilder.Entity<PartnerAppSecret>(b =>
@@ -251,6 +256,16 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             b.HasIndex(e => e.PartnerAppId);
             b.HasOne<Tenant>().WithMany().HasForeignKey(e => e.TenantId).OnDelete(DeleteBehavior.Cascade);
             b.HasOne<PartnerApp>().WithMany().HasForeignKey(e => e.PartnerAppId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // INT-11 CA 18 (T12): retirada pendente por (aplicativo, empresa); a aberta trava liberar de novo.
+        modelBuilder.Entity<PartnerAppWithdrawal>(b =>
+        {
+            b.ToTable("partner_app_withdrawals");
+            b.HasIndex(e => new { e.PartnerAppId, e.TenantId });
+            b.HasIndex(e => e.ConfirmedAt);
+            b.HasOne<PartnerApp>().WithMany().HasForeignKey(e => e.PartnerAppId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<Tenant>().WithMany().HasForeignKey(e => e.TenantId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<TenantDomain>(b =>

@@ -20,4 +20,6 @@ Conectar um aplicativo parceiro ao ERP, ver o que ele poderá fazer em nome da e
 ## Perguntas frequentes
 **Quem pode conectar e desconectar?** Só o Proprietário. Os outros usuários veem a página, mas os botões ficam desabilitados.
 
+**O BemAqui retirou o aplicativo da empresa.** A conexão foi encerrada e o aplicativo some da lista. Se ele voltar, a página mostra "Não conectado" e é preciso **Conectar** de novo: a conexão antiga não volta.
+
 **Por que não consigo conectar?** O aplicativo pode ainda não estar pronto neste ambiente, ou o BemAqui pode tê-lo pausado. A página diz qual dos dois e o que fazer.

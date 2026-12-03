@@ -57,6 +57,32 @@ public sealed record AppNotificationTexts(
     string SubscriptionEnded,
     string SubscriptionInactive)
 {
+    /// <summary>Texto da conexão revogada pela retirada da liberação (INT-11 CA 18), gravado na conexão e mostrado na tela do tenant.</summary>
+    public const string ReleaseWithdrawnReason = "Desconectada: o BemAqui retirou este aplicativo da empresa.";
+
+    /// <summary>Lista de Aplicativos do tenant (INT-06b), destino do aviso de retirada.</summary>
+    public const string PartnerListPath = "/app/configuracoes/integracoes/aplicativos";
+
+    /// <summary>
+    /// Avisos da plataforma aos Proprietários sobre um aplicativo parceiro (INT-11 CA 22): textos fixos, com o nome do aplicativo e nunca o motivo escrito pelo
+    /// super admin (CA 20).
+    /// </summary>
+    public static string PartnerNotice(PartnerAppNotice notice, string name, string? previousName = null)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        return notice switch
+        {
+            PartnerAppNotice.Suspended => name + ": o BemAqui pausou este aplicativo. Ele não lê nem envia dados até a volta.",
+            PartnerAppNotice.Reactivated => name + ": voltou a funcionar. A conexão continua a mesma.",
+            PartnerAppNotice.WebhookChanged => name + ": o endereço de avisos mudou. Autorize de novo para ele voltar a receber avisos.",
+            PartnerAppNotice.NameChanged => (previousName ?? "O aplicativo") + " agora se chama " + name + ". A conexão continua a mesma.",
+            _ => throw new ArgumentOutOfRangeException(nameof(notice)),
+        };
+    }
+
+    /// <summary>Aviso aos Proprietários quando a plataforma retira o aplicativo da empresa (INT-11 CA 22): leva à lista de Aplicativos.</summary>
+    public static string PartnerWithdrawn(string name) => name + ": o BemAqui retirou este aplicativo da empresa. A conexão foi encerrada.";
+
     /// <summary>Os textos de um aplicativo pelo nome dele. <paramref name="type"/> é a categoria da notificação (filtro e ícone da central).</summary>
     public static AppNotificationTexts For(string type, string name)
     {

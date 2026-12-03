@@ -69,7 +69,8 @@ public sealed class AppConnectionLifecycle(
     public static string Day(DateTimeOffset at) => BusinessTime.ToBusiness(at).ToString("dd/MM", CultureInfo.InvariantCulture);
 
     /// <summary>Revoga a conexão e todos os tokens dela (sem gravar: quem chama grava na mesma transação e depois chama <see cref="AfterSave"/>).</summary>
-    public async Task<bool> RevokeAsync(AppConnection connection, AppConnectionReason reason, string text, Guid? by, bool notifyOwners, CancellationToken cancellationToken)
+    public async Task<bool> RevokeAsync(AppConnection connection, AppConnectionReason reason, string text, Guid? by, bool notifyOwners, CancellationToken cancellationToken,
+        string? origin = null)
     {
         ArgumentNullException.ThrowIfNull(connection);
         var now = clock.GetUtcNow();
@@ -80,7 +81,7 @@ public sealed class AppConnectionLifecycle(
 
         await db.AppTokens.Where(t => t.ConnectionId == connection.Id && t.RevokedAt == null).ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now), cancellationToken);
         events.Publish(new AppConnectionRevoked(connection.Id, connection.AppId));
-        Audit(connection.Id, "AppConnectionRevoked", by, new { reason = reason.ToString(), text });
+        Audit(connection.Id, "AppConnectionRevoked", by, new { reason = reason.ToString(), text }, origin: origin);
         if (notifyOwners)
         {
             var app = await DefinitionAsync(connection.AppId, cancellationToken);
@@ -160,7 +161,7 @@ public sealed class AppConnectionLifecycle(
         }
     }
 
-    public void Audit(Guid entityId, string action, Guid? userId, object details, string? ip = null, string entity = nameof(AppConnection)) =>
+    public void Audit(Guid entityId, string action, Guid? userId, object details, string? ip = null, string entity = nameof(AppConnection), string? origin = null) =>
         db.AuditEntries.Add(new AuditEntry
         {
             Entity = entity,
@@ -169,6 +170,7 @@ public sealed class AppConnectionLifecycle(
             UserId = userId,
             At = clock.GetUtcNow(),
             Ip = ip,
+            Origin = origin,
             Changes = JsonSerializer.Serialize(details),
         });
 }
