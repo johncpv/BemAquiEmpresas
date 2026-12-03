@@ -2,7 +2,7 @@ using FluentAssertions;
 
 namespace BemAqui.Architecture.Tests;
 
-/// <summary>ENG-01 (ADR 0006): o Engineering só conversa com a Produção (centros) e o Estoque (produtos) pelos Contracts.</summary>
+/// <summary>ENG-01 (ADR 0006): o Engineering só conversa com a Produção (centros), o Estoque (produtos) e, a partir da CFG-01a, o Configurador pelos Contracts.</summary>
 public class EngineeringRulesTests
 {
     [Fact]
@@ -14,7 +14,9 @@ public class EngineeringRulesTests
             .Select(t => $"BemAqui.{t.Module}.{t.Layer}")
             .Distinct()
             .ToList();
-        others.Should().BeEquivalentTo(["BemAqui.Production.Contracts", "BemAqui.Inventory.Contracts"]);
+        // CFG-01a (A-12): a Engenharia pode ler o memorial pelo Configurator.Contracts (dependência de mão única); a referência chega com a CFG-03.
+        others.Should().Contain(["BemAqui.Production.Contracts", "BemAqui.Inventory.Contracts"])
+            .And.BeSubsetOf(["BemAqui.Production.Contracts", "BemAqui.Inventory.Contracts", "BemAqui.Configurator.Contracts"]);
     }
 
     /// <summary>

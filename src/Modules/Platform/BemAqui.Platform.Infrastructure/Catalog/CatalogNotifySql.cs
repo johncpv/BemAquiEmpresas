@@ -34,7 +34,7 @@ public static class CatalogNotifySql
     /// <summary>Backfill da FND-06: todo plano existente recebe todos os módulos; todo tenant herda do seu plano.</summary>
     public static string BackfillModules =>
         "INSERT INTO catalog.plan_modules (id, plan_id, module_code) SELECT gen_random_uuid(), p.id, m.code FROM catalog.plans p CROSS JOIN (VALUES "
-        + string.Join(", ", BemAqui.BuildingBlocks.Modules.ModuleCatalog.All.Select(m => "('" + m.Code + "')"))
+        + string.Join(", ", BemAqui.BuildingBlocks.Modules.ModuleCatalog.PlanEligible.Select(m => "('" + m.Code + "')"))
         + ") AS m(code) ON CONFLICT DO NOTHING; "
         + "INSERT INTO catalog.tenant_modules (id, tenant_id, module_code, enabled, is_exception, released_at, updated_at) "
         + "SELECT gen_random_uuid(), t.id, pm.module_code, true, false, now(), now() FROM catalog.tenants t JOIN catalog.plan_modules pm ON pm.plan_id = t.plan_id ON CONFLICT DO NOTHING;";
