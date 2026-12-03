@@ -31,4 +31,6 @@ export interface RevisionView {
   items: ItemLabel[];
   health: RevisionHealth;
   insights: RuleInsights;
+  /** @nullable */
+  importOrigin?: string | null;
 }

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ensureSession } from '@/auth/session-guard'
-import { apiFetch, ApiError, renewSession } from './http'
+import { apiDownload, apiFetch, ApiError, renewSession } from './http'
+import { setStepUpHandler } from './step-up'
 import { getAccessToken, setAccessToken } from './session'
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -65,5 +66,28 @@ describe('mutator do Orval (FND-09c CA 3)', () => {
     const error = await apiFetch('/api/v1/x', { method: 'POST' }).catch((e: unknown) => e)
     expect(error).toMatchObject({ status: 422, code: 'validation', message: 'Inválido.', fields: { email: ['x'] } })
     expect(headersOf(fetchMock, 0).get('X-CSRF')).toBe('1')
+  })
+
+  it('download com 403 two_factor_required pede o código e repete uma vez (CFG-02e)', async () => {
+    const asked = vi.fn().mockResolvedValue(true)
+    setStepUpHandler(asked)
+    const fetchMock = vi.fn().mockResolvedValueOnce(json(403, { code: 'two_factor_required', enrolled: true })).mockResolvedValueOnce(new Response('{}', { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => undefined }))
+    try {
+      await apiDownload('/api/v1/x/export', 'a.json')
+      expect(asked).toHaveBeenCalledWith(true)
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+    } finally {
+      setStepUpHandler(null)
+    }
+  })
+
+  it('download recusado sem 2FA vira ApiError e não repete', async () => {
+    setStepUpHandler(null)
+    const fetchMock = vi.fn().mockResolvedValueOnce(json(403, { code: 'two_factor_required' }))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(apiDownload('/api/v1/x/export', 'a.json')).rejects.toMatchObject({ status: 403, code: 'two_factor_required' })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 })

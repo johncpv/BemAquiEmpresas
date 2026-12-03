@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using BemAqui.Configurator.Domain.Engine;
 using BemAqui.Configurator.Domain.Registry;
 using BemAqui.Configurator.Domain.RuleKinds;
@@ -6,6 +7,7 @@ using BemAqui.Configurator.Domain.RuleKinds;
 namespace BemAqui.Configurator.Domain.Portable;
 
 /// <summary>Como o item do arquivo se encontra no Estoque do tenant (CFG-02e CA 5).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<ItemSituation>))]
 public enum ItemSituation
 {
     /// <summary>Casou pelo código com um item ativo e compatível.</summary>

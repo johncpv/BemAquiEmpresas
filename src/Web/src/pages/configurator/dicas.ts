@@ -21,4 +21,7 @@ export const CONFIGURATOR_DICAS = {
   pendencia: 'Uma linha ou valor que as regras não souberam calcular: fora das regras, valor não cadastrado ou erro de cálculo. Fica de fora da lista até ser resolvido.',
   foraDasRegras: 'Nenhuma regra cobre estas respostas (por exemplo, nenhuma faixa da tabela atende). A obra precisa de ajuste manual.',
   porQue: 'Mostra a regra em frase, a fórmula, os valores usados e, em tabela, a linha escolhida.',
+  itensNaoEncontrados: 'O arquivo traz o código do item, não o cadastro. Quem não tem o mesmo código no seu Estoque fica sem par; escolha um item seu ou cadastre o item e importe de novo. O sistema nunca cria item sozinho.',
+  exemplo: 'Um configurador completo de "Portão sob medida" para aprender mexendo, com perguntas, tabelas, regras, verificações e cenários. Os itens do exemplo não existem no seu Estoque: use os seus ou cadastre.',
+  exportar: 'Baixa a revisão em um arquivo JSON para guardar ou levar a outro ambiente. Sai sem custo, preço, usuário nem dados do tenant, e pede o código de verificação em duas etapas.',
 } as const

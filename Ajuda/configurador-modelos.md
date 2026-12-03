@@ -14,6 +14,7 @@ Um configurador transforma as respostas de uma obra em lista de materiais. Aqui 
 - A situação pode ser **Rascunho** (ainda não foi liberado), **Liberado rev. N** (a versão em uso) ou **Rascunho da rev. N+1** (há uma versão liberada e outra em edição).
 - Use a busca para achar por código ou nome.
 - **Novo configurador** pede o código, o nome, a descrição e o aviso de responsabilidade. O código não muda depois de criado.
+- **Importar arquivo** cria um configurador a partir de um arquivo exportado pelo BemAqui, e **Começar por um exemplo** cria o "Portão sob medida" para você aprender mexendo. Veja os detalhes em "Importar arquivo e exemplo".
 - Clique numa linha para abrir o configurador.
 
 ## Perguntas frequentes

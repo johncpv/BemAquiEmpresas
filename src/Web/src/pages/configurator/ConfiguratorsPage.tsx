@@ -10,12 +10,14 @@ import { useTableSearch } from '@/components/data-table/table-search'
 import { ApiError } from '@/api/http'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { StatusChip } from '@/components/ui/status-chip'
+import * as Menu from '@radix-ui/react-dropdown-menu'
 import { Dica } from '@/help/Dica'
 import { formatInstantDate } from '@/lib/format'
 import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
 import { DEFAULT_NOTICE, editorPath, situationChips } from './configurator'
 import { CONFIGURATOR_DICAS } from './dicas'
+import { ImportConfigurator } from './ImportConfigurator'
 
 const primary = 'rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground'
 const field = 'w-full rounded-md border border-input bg-card px-3 py-2 text-sm aria-[invalid=true]:border-crit'
@@ -47,14 +49,44 @@ export function ConfiguratorsPage() {
     <>
       <PageHeading title="Configuradores"
         description={<span className="inline-flex items-center">O modelo de cada família de produto: perguntas da obra, dados técnicos e regras.<Dica nome="Configurador" texto={CONFIGURATOR_DICAS.configurador} /></span>}
-        actions={canCreate ? <NewConfigurator /> : undefined} />
+        actions={canCreate ? <CreateActions /> : undefined} />
       <DataTable label="Configuradores" columns={columns} query={query} getRowId={(r) => r.id} searchPlaceholder="Buscar pelo código ou nome"
         empty={{
           title: 'Nenhum configurador ainda.',
           description: 'Um configurador transforma as respostas de uma obra em lista de materiais.',
-          action: canCreate ? <NewConfigurator /> : undefined,
+          action: canCreate ? <CreateActions empty /> : undefined,
         }} />
     </>
+  )
+}
+
+/**
+ * Três jeitos de começar (CFG-02e CA 12): "Novo configurador", "Importar arquivo" e "Começar por um exemplo". Com a lista vazia os três aparecem
+ * como botões; com a lista cheia, o exemplo fica no menu "Mais ações" para não competir com o principal.
+ */
+function CreateActions({ empty = false }: { empty?: boolean }) {
+  const [importing, setImporting] = useState(false)
+  const [sample, setSample] = useState(false)
+  const secondary = 'rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold'
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <NewConfigurator />
+      <button type="button" className={secondary} onClick={() => setImporting(true)}>Importar arquivo</button>
+      {empty ? (
+        <button type="button" className={secondary} onClick={() => setSample(true)}>Começar por um exemplo<Dica nome="Exemplo" texto={CONFIGURATOR_DICAS.exemplo} /></button>
+      ) : (
+        <Menu.Root>
+          <Menu.Trigger className={secondary}>Mais ações</Menu.Trigger>
+          <Menu.Portal>
+            <Menu.Content align="end" className="z-40 min-w-52 rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-lg">
+              <Menu.Item onSelect={() => setSample(true)} className="cursor-pointer rounded-sm px-2 py-1.5 text-sm outline-none data-[highlighted]:bg-muted">Começar por um exemplo</Menu.Item>
+            </Menu.Content>
+          </Menu.Portal>
+        </Menu.Root>
+      )}
+      {importing ? <ImportConfigurator open onOpenChange={setImporting} /> : null}
+      {sample ? <ImportConfigurator open onOpenChange={setSample} sampleKey="portao-sob-medida" /> : null}
+    </span>
   )
 }
 

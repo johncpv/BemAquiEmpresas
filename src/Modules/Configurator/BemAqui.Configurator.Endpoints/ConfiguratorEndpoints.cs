@@ -81,11 +81,8 @@ internal static class ConfiguratorEndpoints
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxImportBodyBytes))
             .RequirePermission("configurator.create").RequireRateLimiting(ConfiguratorImportPolicy.Name)
             .WithName("PreviewImportConfigurator").Produces<ImportPreview>().ProducesProblem(StatusCodes.Status429TooManyRequests);
-        routes.MapPost("/import", async (HttpRequest request, ConfiguratorRevisionService service, IOptions<JsonOptions> json, CancellationToken ct) =>
-            {
-                var read = await ReadLimitedJsonAsync<ImportInput>(request, json.Value.SerializerOptions, ct, MaxImportBodyBytes);
-                return read.Error is { } refused ? refused : (await service.ImportAsync(read.Body!, null, ct)).ToHttpResult(saved => Results.Created(Base + saved.ConfiguratorId, saved));
-            })
+        routes.MapPost("/import", async (ImportInput input, ConfiguratorRevisionService service, CancellationToken ct) =>
+                (await service.ImportAsync(input, null, ct)).ToHttpResult(saved => Results.Created(Base + saved.ConfiguratorId, saved)))
             .Accepts<ImportInput>("application/json")
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxImportBodyBytes))
             .RequirePermission("configurator.create").RequireRateLimiting(ConfiguratorImportPolicy.Name).RequireIdempotencyKey()
@@ -99,11 +96,8 @@ internal static class ConfiguratorEndpoints
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxImportBodyBytes))
             .RequirePermission("configurator.edit").RequireRateLimiting(ConfiguratorImportPolicy.Name)
             .WithName("PreviewImportConfiguratorRevision").Produces<ImportPreview>().ProducesProblem(StatusCodes.Status429TooManyRequests);
-        routes.MapPost("/{id:guid}/import", async (Guid id, HttpRequest request, ConfiguratorRevisionService service, IOptions<JsonOptions> json, CancellationToken ct) =>
-            {
-                var read = await ReadLimitedJsonAsync<ImportInput>(request, json.Value.SerializerOptions, ct, MaxImportBodyBytes);
-                return read.Error is { } refused ? refused : (await service.ImportAsync(read.Body!, id, ct)).ToHttpResult(saved => Results.Created($"{Base}{saved.ConfiguratorId}/revisions/{saved.RevisionId}", saved));
-            })
+        routes.MapPost("/{id:guid}/import", async (Guid id, ImportInput input, ConfiguratorRevisionService service, CancellationToken ct) =>
+                (await service.ImportAsync(input, id, ct)).ToHttpResult(saved => Results.Created($"{Base}{saved.ConfiguratorId}/revisions/{saved.RevisionId}", saved)))
             .Accepts<ImportInput>("application/json")
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxImportBodyBytes))
             .RequirePermission("configurator.edit").RequireRateLimiting(ConfiguratorImportPolicy.Name).RequireIdempotencyKey()
