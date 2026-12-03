@@ -337,6 +337,7 @@ export * from './conectaRegistrationPage';
 export * from './conectaRegistrationRow';
 export * from './configuratorCreateInput';
 export * from './configuratorDetail';
+export * from './configuratorItemChoice';
 export * from './configuratorSummary';
 export * from './configuratorUpdateInput';
 export * from './confirmAdjustmentInput';

@@ -34,7 +34,7 @@ internal static class ConfiguratorEndpoints
         MapConfigurators(configurator.MapGroup("/configurators"));
         // Busca de item para a célula da tabela (CA 22): é coisa do editor, então pede edição (e não só leitura).
         configurator.MapGet("/items", async (string? q, ConfiguratorService service, CancellationToken ct) => Results.Ok(await service.ItemChoicesAsync(q, ct)))
-            .RequirePermission("configurator.edit").WithName("SearchConfiguratorItems").Produces<IReadOnlyList<ItemChoice>>();
+            .RequirePermission("configurator.edit").WithName("SearchConfiguratorItems").Produces<IReadOnlyList<ConfiguratorItemChoice>>();
         return api;
     }
 

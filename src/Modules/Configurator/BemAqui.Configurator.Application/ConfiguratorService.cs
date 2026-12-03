@@ -148,11 +148,11 @@ public sealed class ConfiguratorService(IConfiguratorDb db, IItems items, ICurre
     }
 
     /// <summary>Busca de item para a célula da tabela (CA 22): ativos, por código ou nome, até 20.</summary>
-    public async Task<IReadOnlyList<ItemChoice>> ItemChoicesAsync(string? q, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<ConfiguratorItemChoice>> ItemChoicesAsync(string? q, CancellationToken cancellationToken = default)
     {
         var term = q is { Length: > 100 } ? q[..100] : q;
         var found = await items.SearchAsync(null, term, SearchLimit * 2, cancellationToken);
-        return found.Where(i => i.IsActive && !i.IsDeleted).Take(SearchLimit).Select(i => new ItemChoice(i.Id, i.Code, i.Name, i.UnitCode)).ToList();
+        return found.Where(i => i.IsActive && !i.IsDeleted).Take(SearchLimit).Select(i => new ConfiguratorItemChoice(i.Id, i.Code, i.Name, i.UnitCode)).ToList();
     }
 
     internal static string? Code(ValidationBag bag, string? raw)

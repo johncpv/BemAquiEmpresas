@@ -53692,7 +53692,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/ItemChoice"
+                    "$ref": "#/components/schemas/ConfiguratorItemChoice"
                   }
                 }
               }
@@ -68109,6 +68109,30 @@
             "items": {
               "$ref": "#/components/schemas/RevisionSummary"
             }
+          }
+        }
+      },
+      "ConfiguratorItemChoice": {
+        "required": [
+          "id",
+          "code",
+          "name",
+          "unitCode"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "unitCode": {
+            "type": "string"
           }
         }
       },

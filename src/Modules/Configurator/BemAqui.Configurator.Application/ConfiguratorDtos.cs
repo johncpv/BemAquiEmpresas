@@ -86,4 +86,4 @@ public sealed record ReleasePreview(
     IReadOnlyList<string> Problems,
     string ResponsibilityNotice);
 
-public sealed record ItemChoice(Guid Id, string Code, string Name, string UnitCode);
+public sealed record ConfiguratorItemChoice(Guid Id, string Code, string Name, string UnitCode);

@@ -217,6 +217,7 @@ import type {
   ConectaRegistrationRow,
   ConfiguratorCreateInput,
   ConfiguratorDetail,
+  ConfiguratorItemChoice,
   ConfiguratorUpdateInput,
   ConfirmAdjustmentInput,
   ConfirmFiscalSettingsRequest,
@@ -134282,9 +134283,9 @@ export const getSearchConfiguratorItemsUrl = (params?: SearchConfiguratorItemsPa
   return stringifiedParams.length > 0 ? `/api/v1/configurator/items?${stringifiedParams}` : `/api/v1/configurator/items`
 }
 
-export const searchConfiguratorItems = async (params?: SearchConfiguratorItemsParams, options?: Parameters<typeof apiFetch>[1]): Promise<ItemChoice[]> => {
+export const searchConfiguratorItems = async (params?: SearchConfiguratorItemsParams, options?: Parameters<typeof apiFetch>[1]): Promise<ConfiguratorItemChoice[]> => {
 
-  return apiFetch<ItemChoice[]>(getSearchConfiguratorItemsUrl(params),
+  return apiFetch<ConfiguratorItemChoice[]>(getSearchConfiguratorItemsUrl(params),
   {
     ...options,
     method: 'GET'
