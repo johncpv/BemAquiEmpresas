@@ -375,6 +375,12 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
 
     public DbSet<BemAqui.Configurator.Domain.Registry.ConfiguratorTable> ConfiguratorTables => Set<BemAqui.Configurator.Domain.Registry.ConfiguratorTable>();
 
+    public DbSet<BemAqui.Configurator.Domain.Memorials.Configuration> Configurations => Set<BemAqui.Configurator.Domain.Memorials.Configuration>();
+
+    public DbSet<BemAqui.Configurator.Domain.Memorials.ConfigurationLine> ConfigurationLines => Set<BemAqui.Configurator.Domain.Memorials.ConfigurationLine>();
+
+    public DbSet<BemAqui.Configurator.Domain.Memorials.ConfigurationCheck> ConfigurationChecks => Set<BemAqui.Configurator.Domain.Memorials.ConfigurationCheck>();
+
     public DbSet<BemAqui.Purchasing.Domain.PurchaseRequest> PurchaseRequests => Set<BemAqui.Purchasing.Domain.PurchaseRequest>();
 
     public DbSet<BemAqui.Purchasing.Domain.PurchaseRequestLine> PurchaseRequestLines => Set<BemAqui.Purchasing.Domain.PurchaseRequestLine>();

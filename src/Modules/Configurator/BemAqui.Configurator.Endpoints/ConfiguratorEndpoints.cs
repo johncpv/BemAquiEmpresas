@@ -47,9 +47,10 @@ internal static class ConfiguratorEndpoints
             .WithName("PreviewConfiguratorSample").Produces<ImportPreview>().ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         MapConfigurators(configurator.MapGroup("/configurators"));
-        // Busca de item para a célula da tabela (CA 22): é coisa do editor, então pede edição (e não só leitura).
+        configurator.MapGroup("/configurations").MapConfigurations();
+        // Busca de item para a célula da tabela (CA 22) e para o ajuste de linha do memorial (CFG-03a): pede edição ou aprovação (e não só leitura).
         configurator.MapGet("/items", async (string? q, ConfiguratorService service, CancellationToken ct) => Results.Ok(await service.ItemChoicesAsync(q, ct)))
-            .RequirePermission("configurator.edit").RequireRateLimiting(ConfiguratorLookupPolicy.Name)
+            .RequireAnyPermission("configurator.edit", "configurator.approve").RequireRateLimiting(ConfiguratorLookupPolicy.Name)
             .WithName("SearchConfiguratorItems").Produces<IReadOnlyList<ConfiguratorItemChoice>>().ProducesProblem(StatusCodes.Status429TooManyRequests);
         // Colagem da planilha: resolve até 100 códigos exatos por chamada (uma consulta só), com o mesmo limite de taxa da busca.
         configurator.MapPost("/items/resolve", async (ResolveItemsInput input, ConfiguratorService service, CancellationToken ct) => (await service.ResolveItemsAsync(input, ct)).ToHttpResult())
@@ -231,7 +232,7 @@ internal static class ConfiguratorEndpoints
     private static IResult BadBody() => Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Não foi possível ler o conteúdo enviado.",
         detail: "Não foi possível ler o conteúdo enviado. Recarregue a tela e tente de novo.", extensions: new Dictionary<string, object?> { ["code"] = "invalid_body" });
 
-    private static async Task<(T? Body, IResult? Error)> ReadLimitedJsonAsync<T>(HttpRequest request, JsonSerializerOptions options, CancellationToken ct, int maxBytes = RegistryLimits.MaxBodyBytes)
+    internal static async Task<(T? Body, IResult? Error)> ReadLimitedJsonAsync<T>(HttpRequest request, JsonSerializerOptions options, CancellationToken ct, int maxBytes = RegistryLimits.MaxBodyBytes)
         where T : class
     {
         if (request.ContentLength > maxBytes)

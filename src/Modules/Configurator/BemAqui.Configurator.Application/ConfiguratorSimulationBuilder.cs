@@ -99,7 +99,7 @@ internal sealed class SimulationBuilder
         return text.StartsWith("Erro: ", StringComparison.Ordinal) ? "Erro de cálculo: " + text["Erro: ".Length..] : text;
     }
 
-    private static PendingKind KindOf(Value value) => value.Kind switch
+    internal static PendingKind KindOf(Value value) => value.Kind switch
     {
         ValueKind.Consult => PendingKind.Consult,
         ValueKind.ToDefine => PendingKind.ToDefine,
@@ -107,7 +107,7 @@ internal sealed class SimulationBuilder
         _ => PendingKind.None,
     };
 
-    private static string Text(Value value, int? decimals, QuestionDoc? question = null) => value.Kind switch
+    internal static string Text(Value value, int? decimals, QuestionDoc? question = null) => value.Kind switch
     {
         ValueKind.Number => Numbers.Format(decimals is { } d ? Math.Round(value.Number, d, MidpointRounding.AwayFromZero) : value.Number),
         ValueKind.Logical => value.Flag ? "Sim" : "Não",
@@ -116,7 +116,7 @@ internal sealed class SimulationBuilder
         _ => Friendly(value.Describe()),
     };
 
-    private static string OptionLabel(QuestionDoc? question, string value) => question?.Options?.FirstOrDefault(o => o.Value == value)?.Label ?? value;
+    internal static string OptionLabel(QuestionDoc? question, string value) => question?.Options?.FirstOrDefault(o => o.Value == value)?.Label ?? value;
 
     // ---- especificação ----
 

@@ -27,4 +27,10 @@ public interface IUserDirectory
 
     /// <summary>E-mail do usuário ativo, para avisos por e-mail (FIN-03b CA 16).</summary>
     Task<string?> EmailOfAsync(Guid userId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Registro profissional do cadastro do usuário (CFG-03a, S-6), gravado por quem administra usuários e copiado para o memorial de cálculo na validação.
+    /// Nulo quando o cadastro não tem.
+    /// </summary>
+    Task<string?> ProfessionalRegisterAsync(Guid userId, CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);
 }

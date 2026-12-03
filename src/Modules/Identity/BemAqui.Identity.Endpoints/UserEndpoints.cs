@@ -59,6 +59,10 @@ internal static class UserEndpoints
         users.MapPut("/{id:guid}/groups", async (Guid id, SetUserGroupsRequest request, ICurrentUser user, UserService service, CancellationToken ct) =>
                 (await service.SetGroupsAsync(id, request.GroupIds, user.UserId!.Value, ct)).ToHttpResult())
             .RequirePermission("identity.edit").WithName("SetUserGroups");
+        // CFG-03a (S-6): registro profissional copiado para o memorial de cálculo na validação; só quem administra usuários grava.
+        users.MapPut("/{id:guid}/professional-register", async (Guid id, SetProfessionalRegisterRequest request, UserService service, CancellationToken ct) =>
+                (await service.SetProfessionalRegisterAsync(id, request, ct)).ToHttpResult())
+            .RequirePermission("identity.edit").WithName("SetUserProfessionalRegister");
 
         var security = api.MapGroup("/settings/security").WithTags("Configurações").RequireModule("settings");
         security.MapGet(string.Empty, async (SecuritySettings settings, CancellationToken ct) => Results.Ok(await settings.GetAsync(ct)))

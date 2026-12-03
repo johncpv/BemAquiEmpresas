@@ -29,6 +29,7 @@ public sealed class ConfiguratorModule : IModule
             o.AddPolicy<string, ConfiguratorSimulatePolicy>(ConfiguratorSimulatePolicy.Name);
             o.AddPolicy<string, ConfiguratorImportPolicy>(ConfiguratorImportPolicy.Name);
             o.AddPolicy<string, ConfiguratorExportPolicy>(ConfiguratorExportPolicy.Name);
+            o.AddPolicy<string, ConfiguratorCalculatePolicy>(ConfiguratorCalculatePolicy.Name);
         });
         services.AddTransient<IStartupFilter, ConfiguratorBodyLimitStartupFilter>();
     }

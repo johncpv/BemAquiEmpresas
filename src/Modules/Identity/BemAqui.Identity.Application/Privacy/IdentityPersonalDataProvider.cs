@@ -71,7 +71,7 @@ public sealed class IdentityPersonalDataProvider(
             new PersonalDataBlock("Usuário", "identity.users", [PersonalDataRecord.Of(
                 ("Nome", user.Name), ("E-mail", user.Email), ("Situação", user.Status switch { UserStatus.Active => "Ativo", UserStatus.Inactive => "Desativado", _ => "Convidado" }),
                 ("Verificação em duas etapas", PersonalDataMask.YesNo(user.TotpEnabled)), ("Último acesso", PersonalDataMask.At(user.LastLoginAt)),
-                ("Grupos", string.Join(", ", groups)))]),
+                ("Grupos", string.Join(", ", groups)), ("Registro profissional", user.ProfessionalRegister))]),
             new PersonalDataBlock("Acessos registrados", "identity.refresh_tokens", sessions.Select(s => PersonalDataRecord.Of(s.CreatedAt,
                 ("Entrada em", PersonalDataMask.At(s.CreatedAt)), ("IP", s.CreatedByIp), ("Tipo", s.SessionKind switch { SessionKind.Pin => "PIN no aparelho da fábrica", SessionKind.PosPin => "PIN no caixa do PDV", _ => "E-mail e senha" }),
                 ("Endereço", s.Host), ("Encerrada em", PersonalDataMask.At(s.RevokedAt)))).ToList()),

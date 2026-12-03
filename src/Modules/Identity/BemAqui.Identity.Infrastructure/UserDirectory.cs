@@ -34,6 +34,9 @@ internal sealed class UserDirectory(IIdentityDb db, IPermissionService permissio
     public Task<string?> DisplayNameAsync(Guid userId, CancellationToken cancellationToken = default) =>
         db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => (string?)u.Name).FirstOrDefaultAsync(cancellationToken);
 
+    public Task<string?> ProfessionalRegisterAsync(Guid userId, CancellationToken cancellationToken = default) =>
+        db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.ProfessionalRegister).FirstOrDefaultAsync(cancellationToken);
+
     public async Task<IReadOnlyList<Guid>> GroupMembersAsync(Guid groupId, CancellationToken cancellationToken = default) =>
         await (from ug in db.UserGroups
                join u in db.Users on ug.UserId equals u.Id

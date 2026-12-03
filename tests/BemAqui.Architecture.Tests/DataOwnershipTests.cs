@@ -15,6 +15,7 @@ public partial class DataOwnershipTests
     /// </summary>
     private static readonly Dictionary<string, string> BulkWriteAllowlist = new(StringComparer.Ordinal)
     {
+        ["Configurator/BemAqui.Configurator.Application/ConfigurationService.Edit.cs"] = "recalcular o memorial em sugestão (CFG-03a CA 9 e 10, A-5): apaga as linhas e verificações calculadas, que não são auditadas por entidade, e grava as novas na mesma transação; o descarte de ajustes manuais vai para a auditoria como AdjustmentsDiscarded e a validação grava as linhas finais no evento Validated",
         ["Platform/BemAqui.Platform.Application/Auth/PlatformAuthService.TwoFactor.cs"] = "anti-replay do TOTP e códigos de recuperação da plataforma",
         ["Platform/BemAqui.Platform.Application/PartnerApps/PartnerAppSupport.cs"] = "só travas, nenhuma escrita: SELECT … FOR UPDATE da linha do aplicativo parceiro e pg_advisory_xact_lock da unicidade de nome e client_id (INT-11 CA 11 e M5); a gravação vai pela entidade rastreada com a auditoria do catálogo",
         ["Platform/BemAqui.Platform.Application/PartnerApps/PartnerAppReleaseService.cs"] = "confirmação da retirada da liberação (INT-11 CA 18, T12): UPDATE condicional (confirmed_at IS NULL) para o pedido e o job, que podem confirmar juntos, fecharem uma vez só; quem fecha grava a auditoria PartnerAppWithdrawalConfirmed na mesma transação",

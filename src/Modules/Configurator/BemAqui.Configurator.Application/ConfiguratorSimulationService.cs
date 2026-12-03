@@ -112,13 +112,13 @@ public sealed partial class ConfiguratorSimulationService(
         return SimulationBuilder.Build(revision, doc, definition!, inputs, output, comparison, found, ignored);
     }
 
-    private static Result<SimulationView> InvalidInputs(Dictionary<string, List<string>> errors)
+    internal static Result<SimulationView> InvalidInputs(Dictionary<string, List<string>> errors)
     {
         var fields = errors.ToDictionary(e => "inputs." + e.Key, e => e.Value.ToArray(), StringComparer.Ordinal);
         return Error.Validation("validation", errors.Values.First()[0], fields);
     }
 
-    private static void Add(Dictionary<string, List<string>> errors, string key, string message)
+    internal static void Add(Dictionary<string, List<string>> errors, string key, string message)
     {
         if (errors.Count >= RegistryLimits.MaxErrors && !errors.ContainsKey(key))
         {
@@ -135,7 +135,7 @@ public sealed partial class ConfiguratorSimulationService(
 
     // ---- entradas ----
 
-    private static Dictionary<string, InputValue> FromJson(DefinitionDoc doc, IReadOnlyDictionary<string, JsonElement> answers, Dictionary<string, List<string>> errors)
+    internal static Dictionary<string, InputValue> FromJson(DefinitionDoc doc, IReadOnlyDictionary<string, JsonElement> answers, Dictionary<string, List<string>> errors)
     {
         var result = new Dictionary<string, InputValue>(StringComparer.Ordinal);
         if (answers.Count > EngineLimits.MaxQuestions)
