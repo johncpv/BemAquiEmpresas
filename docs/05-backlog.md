@@ -1361,7 +1361,7 @@ Pedido do PO de 02/12/2026 ([plano](produto/configurador/00-plano.md), [benchmar
   - Os tipos de regra em português claro ("Uma por…", "Conta simples", "Comprimento com folga", "Peças por comprimento", "Escolher pela faixa", "Valor conforme a condição" e os demais), cada um gerando a fórmula no servidor.
 - **CFG-01b [x] Configurador: perguntas, constantes e tabelas técnicas (G)** — depende de CFG-01a — [story](stories/CFG-01b-configurador-perguntas-parametros-tabelas.md)
   - Cadastro com revisão e liberação (2FA no ato); definição guardada como documento; tabela técnica com "Colar da planilha".
-- **CFG-02a [ ] Cálculos, regras de material e verificações por regras prontas (G)** — depende de CFG-01b e CFG-01c — [story](stories/CFG-02a-calculos-materiais-verificacoes-por-regras-prontas.md)
+- **CFG-02a [x] Cálculos, regras de material e verificações por regras prontas (G)** — depende de CFG-01b e CFG-01c — [story](stories/CFG-02a-calculos-materiais-verificacoes-por-regras-prontas.md)
   - Regra de material lida como frase: qual item, quanto e quando entra; fórmula livre só como modo avançado.
 - **CFG-02b [ ] Simular, com cenários (M)** — depende de CFG-02a — [story](stories/CFG-02b-simular.md)
   - Resultado na hora, "Por quê?" em cada linha, cenários salvos e comparação com a lista esperada.
