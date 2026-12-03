@@ -468,6 +468,28 @@ Sem repetir teste de padrão: as rotas anônimas, a cobertura da ajuda e a arqui
 - E2E (INT-99).
 
 ## Change Log
+- 03/12/2026: **revisão de segurança independente incorporada e falhas da rodada corrigidas** (continua Em revisão).
+  - **B1 (CA 18 d):** o resgate do código confere `used_at IS NULL` **e** `expires_at > agora` no mesmo UPDATE. A retirada passa a vencer os códigos e intenções não usados **antes** de revogar (UPDATE condicional: espera a troca em andamento e faz a seguinte falhar), com `expires_at = created_at` (vencido antes de qualquer "agora" de quem troca), e revoga as conexões criadas até o **instante da execução**, não o da retirada. Isso é seguro porque liberar de novo só é possível depois da confirmação. O job confere antes se a retirada ainda está aberta e não faz nada se já foi confirmada. Substitui o desvio anterior "ExpiresAt = instante da retirada".
+  - **B2:** o job da retirada é **agendado antes** da tentativa no pedido (atraso de 1 min, maior que o teto de 10 s da tentativa), então cancelar o pedido ou derrubar o processo não deixa a retirada sem job. A confirmação depois de revogar usa `CancellationToken.None`. Não foi feita a varredura recorrente opcional.
+  - **B3:** a troca e a remoção do logo, quando o 2FA não foi pedido, conferem depois da trava se o aplicativo continua nunca promovido e com a mesma versão. Se não, respondem 409 (`Changed`). Sem teste automatizado, porque a janela entre a leitura e a trava não tem ponto de interceptação.
+  - **B4:** o host de avisos é comparado pela forma canônica (`IdnHost`, sem o ponto final, em minúsculas). O cadastro de parceiro recusa IP literal e host terminado em ponto. **Mudança de regra:** o teste que aceitava `https://8.8.8.8/...` passou a esperar recusa. A entrega confere a lista de novo (host da plataforma e domínio de empresa pelo `ITenantResolver`) e pula a entrega com "Endereço de avisos não permitido".
+  - **B5:** a entrega de aviso de parceiro exige a foto do catálogo com no máximo `Integrations:OutboundWebhooks:PartnerPhotoMaxAge` (padrão 10 s). Se estiver mais velha, recarrega antes de conferir host e escopos. Se não conseguir recarregar e a foto ainda tiver a definição antiga, reagenda em 30 s sem mudar a entrega. `IPartnerAppCatalog.LoadedAt` foi acrescentado.
+  - **Arquitetura:** `"conecta"` nas listas reservadas do cadastro virou `ModuleCatalog.ConectaCode`. As allowlists mudaram com o motivo registrado no teste. Em `PersonalDataInventoryTests`, entrou `PartnerAppNoticeArgs.PreviousName`: é o nome comercial anterior de um aplicativo, público, e o aviso de troca de nome precisa levá-lo porque o catálogo já tem o novo. Em `DataOwnershipTests` (escrita em massa), entraram três arquivos:
+    - `PartnerAppTenantOps.cs`: UPDATE condicional de códigos e intenções, que não são auditáveis e fecham a corrida do B1; a revogação continua pela entidade rastreada.
+    - `PartnerAppReleaseService.cs`: a confirmação da retirada usa UPDATE condicional para que o pedido e o job fechem uma vez só, com a auditoria na mesma transação.
+    - `PartnerAppSupport.cs`: só travas (`FOR UPDATE` e `pg_advisory_xact_lock`), sem escrita.
+
+    Os três já estavam no código desde o primeiro commit; a mensagem do FluentAssertions mostrava só o primeiro item da lista.
+  - **Testes corrigidos:** a busca de segredo nos argumentos de job ignora o `CancellationToken`. A varredura de 2FA mudou em três pontos: manda um `PUT` com mudança real (`PUT` sem mudança responde 200 sem gravar, por desenho), gera credencial num aplicativo sem segredo vivo (as pré-condições vêm antes do 2FA) e zera o contador de falhas entre as rotas (o bloqueio depois de 5 erros tem teste próprio). `ConnectedAppTests` espera 403 `module_not_released` para `client_id` desconhecido em tenant sem `partner_apps` (CA 28, mudança de asserção já declarada).
+  - **Testes novos:** corrida da troca de código com a retirada e job agendado antes da tentativa (B1/B2); host proibido em outra forma, IP literal e ponto final (B4, unidade); entrega que recarrega a foto velha e lista proibida na entrega (B5/B4).
+  - **Rodadas (Docker, mesmo filtro da rodada que falhou):**
+    - antes: 978 testes, 9 falhas;
+    - depois das correções: 988 testes, 4 falhas (2 por falta de memória da VM, a allowlist e a varredura do 2FA);
+    - reexecução das 4 classes: 101 testes, 1 falha;
+    - `PlatformAuthTests` sozinho: 41 testes, 1 falha;
+    - **rodada final: 988 testes, 0 falha.**
+
+    Os testes de Hangfire e de provisionamento passaram em todas as rodadas; não precisaram de mudança.
 - 03/12/2026: **implementada (Em revisão)**, branch `feat/int-11-cadastro-parceiros`. CA 1 a 28 entregues; desvios e decisões, todos pela opção mais segura:
   - **Contrato:** a retirada pendente sai numa lista própria (`PartnerAppReleasesView.PendingWithdrawals`), e não num campo da linha de liberação; a aba mostra "Retiradas em andamento" com **Tentar de novo**.
   - **Retirada (CA 18):** códigos de autorização e intenções pendentes são invalidados por `ExpiresAt = instante da retirada`, e não por `UsedAt` (marcar como usado dispararia a regra de reuso, que revoga a conexão nova). A auditoria do tenant leva a origem "Plataforma" e nenhum motivo.
