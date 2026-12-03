@@ -15,6 +15,18 @@ public sealed record PreparedCalculation(CompiledDefinition Definition, IReadOnl
 
 public sealed class ConfiguratorCalculator(ConfiguratorCalculationGate gate, IOptions<ConfiguratorCalculationOptions> options, ITenantContext tenant)
 {
+    /// <summary>Prazo zero cancela na hora (sem depender do temporizador do pool, que atrasa sob carga); os demais usam <see cref="CancellationTokenSource.CancelAfter(TimeSpan)"/>.</summary>
+    private static void ArmDeadline(CancellationTokenSource deadline, TimeSpan timeout)
+    {
+        if (timeout <= TimeSpan.Zero)
+        {
+            deadline.Cancel();
+            return;
+        }
+
+        deadline.CancelAfter(timeout);
+    }
+
     public async Task<Result<CalculationOutput>> CalculateAsync(
         CompiledDefinition definition,
         IReadOnlyDictionary<string, InputValue> inputs,
@@ -33,7 +45,7 @@ public sealed class ConfiguratorCalculator(ConfiguratorCalculationGate gate, IOp
 
         using var lease = entered.Value;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        deadline.CancelAfter(options.Value.CalculationTimeout);
+        ArmDeadline(deadline, options.Value.CalculationTimeout);
         return ConfiguratorEngine.Calculate(definition, inputs, converter, new CalculationOptions { IncludeExplanation = includeExplanation }, deadline.Token);
     }
 
@@ -63,7 +75,7 @@ public sealed class ConfiguratorCalculator(ConfiguratorCalculationGate gate, IOp
         }
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        deadline.CancelAfter(options.Value.CalculationTimeout);
+        ArmDeadline(deadline, options.Value.CalculationTimeout);
         return ConfiguratorEngine.Calculate(prepared.Value.Definition, prepared.Value.Inputs, prepared.Value.Converter, new CalculationOptions { IncludeExplanation = includeExplanation }, deadline.Token);
     }
 }
