@@ -53396,6 +53396,26 @@
         }
       }
     },
+    "/api/v1/configurator/rule-kinds": {
+      "get": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "ListRuleKinds",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleKindsDescription"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/settings/import-runs": {
       "get": {
         "tags": [
@@ -65520,6 +65540,21 @@
           }
         }
       },
+      "ChoiceSpec": {
+        "required": [
+          "value",
+          "label"
+        ],
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
       "CloseInventoryCountInput": {
         "required": [
           "uncountedPolicy",
@@ -73228,6 +73263,98 @@
             ]
           },
           "target": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "FieldSpec": {
+        "required": [
+          "name",
+          "label",
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "required": {
+            "type": "boolean",
+            "default": true
+          },
+          "default": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "min": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "max": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "minExclusive": {
+            "type": "boolean",
+            "default": false
+          },
+          "decimals": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "minItems": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "maxItems": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "choices": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ChoiceSpec"
+            }
+          },
+          "fields": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/FieldSpec"
+            }
+          },
+          "hint": {
             "type": [
               "null",
               "string"
@@ -123795,6 +123922,77 @@
           }
         }
       },
+      "RuleKindDescription": {
+        "required": [
+          "kind",
+          "version",
+          "name",
+          "explanation",
+          "example",
+          "isReadyRule",
+          "fields"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          },
+          "explanation": {
+            "type": "string"
+          },
+          "example": {
+            "type": "string"
+          },
+          "isReadyRule": {
+            "type": "boolean"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldSpec"
+            }
+          }
+        }
+      },
+      "RuleKindsDescription": {
+        "required": [
+          "sites"
+        ],
+        "type": "object",
+        "properties": {
+          "sites": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleSiteDescription"
+            }
+          }
+        }
+      },
+      "RuleSiteDescription": {
+        "required": [
+          "site",
+          "kinds"
+        ],
+        "type": "object",
+        "properties": {
+          "site": {
+            "type": "string"
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleKindDescription"
+            }
+          }
+        }
+      },
       "SalaryChangeInput": {
         "required": [
           "newSalary",
@@ -141786,6 +141984,9 @@
     },
     {
       "name": "Cat\u00E1logo"
+    },
+    {
+      "name": "Configurador"
     },
     {
       "name": "Painel do propriet\u00E1rio"
