@@ -12,12 +12,12 @@ namespace BemAqui.Identity.Application.ConnectedApps;
 /// Reavaliação da conexão antes de cada aviso (INT-02 CA 8, ADR 0053 §6): conexão <c>Active</c>, autorizador ativo e o escopo na concessão ∩
 /// permissões atuais do autorizador (que já se limitam aos módulos liberados). Perda de permissão vale no envio seguinte.
 /// </summary>
-public sealed class ConnectedAppAccess(IIdentityDb db, IPermissionService permissions, Microsoft.Extensions.Options.IOptions<ConnectedAppOptions> options) : IConnectedAppAccess
+public sealed class ConnectedAppAccess(IIdentityDb db, IPermissionService permissions, IAppDefinitions apps) : IConnectedAppAccess
 {
     /// <summary>Conexão do Conecta não revogada, a mais recente (ATD-06a CA 2 e 6).</summary>
     public async Task<ConectaConnectionInfo?> ConectaConnectionAsync(CancellationToken cancellationToken = default)
     {
-        var clientId = options.Value.ClientId;
+        var clientId = apps.Conecta.ClientId;
         var connection = await db.AppConnections.AsNoTracking()
             .Where(c => c.Status != AppConnectionStatus.Revoked && db.ConnectedApps.Any(a => a.Id == c.AppId && a.ClientId == clientId))
             .OrderByDescending(c => c.ConnectedAt).Select(c => new { c.Id, c.AppId, c.Status }).FirstOrDefaultAsync(cancellationToken);

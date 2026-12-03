@@ -63,7 +63,7 @@ internal static class IntegrationCustomerEndpoints
     public static void MapIntegrationCustomers(this IEndpointRouteBuilder api)
     {
         var customers = api.MapIntegrationGroup().MapGroup("/customers");
-        customers.MapGet(string.Empty, SearchAsync).RequirePermission("parties.view").WithName("IntegrationSearchCustomers").Produces<IReadOnlyList<IntegrationCustomer>>();
+        customers.MapGet(string.Empty, SearchAsync).RequirePermission("parties.view").RequireFirstPartyApp().WithName("IntegrationSearchCustomers").Produces<IReadOnlyList<IntegrationCustomer>>();
         customers.MapGet("/{id:guid}", async (Guid id, IParties parties, IOrderCharges charges, IAuditWriter audit, CancellationToken ct) =>
             {
                 if (await CustomerAsync(id, parties, ct) is not { } party)
@@ -78,9 +78,9 @@ internal static class IntegrationCustomerEndpoints
         customers.MapPost(string.Empty, CreateAsync).RequirePermission("parties.create").RequireIdempotencyKey().WithName("IntegrationCreateCustomer")
             .Produces<IntegrationCustomer>(StatusCodes.Status201Created);
         customers.MapPatch("/{id:guid}", PatchAsync).RequirePermission("parties.edit").WithName("IntegrationPatchCustomer").Produces<IntegrationCustomer>();
-        customers.MapPost("/{id:guid}/identity-challenges", ChallengeAsync).RequirePermission("parties.view").RequireIdempotencyKey()
+        customers.MapPost("/{id:guid}/identity-challenges", ChallengeAsync).RequirePermission("parties.view").RequireFirstPartyApp().RequireIdempotencyKey()
             .WithName("IntegrationCreateIdentityChallenge").Produces<IntegrationIdentityChallenge>(StatusCodes.Status201Created);
-        customers.MapPost("/{id:guid}/identity-challenges/{challengeId:guid}/verify", VerifyAsync).RequirePermission("parties.view")
+        customers.MapPost("/{id:guid}/identity-challenges/{challengeId:guid}/verify", VerifyAsync).RequirePermission("parties.view").RequireFirstPartyApp()
             .WithName("IntegrationVerifyIdentityChallenge").Produces<IntegrationIdentityVerification>();
     }
 

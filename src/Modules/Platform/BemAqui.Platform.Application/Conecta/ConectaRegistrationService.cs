@@ -26,6 +26,7 @@ public sealed class ConectaRegistrationService(
     IConectaRegistrationState state,
     ISecretProtector secrets,
     IOptions<ConectaRegistrationOptions> options,
+    BemAqui.BuildingBlocks.Integration.IAppDefinitions apps,
     TimeProvider clock)
 {
     /// <summary>Limite por IP da prova de domínio (CA 15): 20 por minuto.</summary>
@@ -232,7 +233,7 @@ public sealed class ConectaRegistrationService(
 
     private string? Invalid(ConectaRegisterResponse response)
     {
-        if (response.EnvironmentId == Guid.Empty || !string.Equals(response.ClientId, Options.ClientId, StringComparison.Ordinal))
+        if (response.EnvironmentId == Guid.Empty || !string.Equals(response.ClientId, apps.Conecta.ClientId, StringComparison.Ordinal))
         {
             return "ambiente ou cliente";
         }

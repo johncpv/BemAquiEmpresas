@@ -48,8 +48,13 @@ public static class AppClaims
     }
 }
 
-/// <summary>Concessão da conexão em uso no request (o que o esquema <c>App</c> achou pelo hash do token).</summary>
-public sealed record ConnectedAppGrant(Guid ConnectionId, Guid AppId, string ClientId, string AppName, Guid GrantorId, string GrantorName, IReadOnlySet<string> Scopes);
+/// <summary>
+/// Concessão da conexão em uso no request (o que o esquema <c>App</c> achou pelo hash do token). <paramref name="RequiredModule"/>,
+/// <paramref name="IsFirstParty"/> e <paramref name="Contracts"/> vêm da definição do aplicativo (INT-06a-1) e valem para as três camadas da rota.
+/// <paramref name="IsConecta"/> é a origem "Conecta" dos pedidos de venda e de orçamento: o aplicativo é o da definição reservada do Conecta (CA 10).
+/// </summary>
+public sealed record ConnectedAppGrant(Guid ConnectionId, Guid AppId, string ClientId, string AppName, Guid GrantorId, string GrantorName, IReadOnlySet<string> Scopes,
+    string RequiredModule = "", bool IsFirstParty = false, IReadOnlySet<string>? Contracts = null, bool IsConecta = false);
 
 /// <summary>
 /// Conexão do request (escopo do request): o esquema <c>App</c> preenche; a permissão efetiva do autorizador passa a ser limitada à concessão

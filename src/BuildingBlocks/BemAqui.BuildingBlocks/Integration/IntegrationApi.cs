@@ -12,7 +12,7 @@ namespace BemAqui.BuildingBlocks.Integration;
 
 /// <summary>
 /// API de integração v1 (INT-03, ADR 0053): o grupo <c>/api/v1/integration</c> de cada módulo dono. Toda rota exige o principal de aplicativo
-/// (esquema <c>App</c>, módulo <c>conecta</c>), a política única <c>app-api</c> e responde sem cache (dado pessoal). Cada rota soma o
+/// (esquema <c>App</c>, módulo do aplicativo, contrato <c>integration-v1</c>), a política única <c>app-api</c> e responde sem cache (dado pessoal). Cada rota soma o
 /// <c>RequirePermission</c> do escopo; o grupo não acessa tabela nenhuma: chama o serviço ou o contrato do módulo dono.
 /// </summary>
 public static class IntegrationApi
@@ -26,7 +26,7 @@ public static class IntegrationApi
     {
         ArgumentNullException.ThrowIfNull(api);
         var group = api.MapGroup("/integration").WithTags(Tag).RequireRateLimiting(ConnectedAppEndpoints.RateLimitPolicy);
-        group.RequireConnectedApp();
+        group.RequireConnectedApp(AppContracts.IntegrationV1);
         group.AddEndpointFilter(async (context, next) =>
         {
             context.HttpContext.Response.Headers.CacheControl = "no-store";
@@ -167,6 +167,20 @@ public static class IntegrationMetrics
 
     private static readonly Meter Meter = new(MeterName);
     private static readonly Counter<long> Limited = Meter.CreateCounter<long>("integration_rate_limited", description: "Chamadas de aplicativo recusadas pelo limite de uso");
+
+    private static readonly Counter<long> Fallback = Meter.CreateCounter<long>("integration_app_definition_fallback", description: "Linhas de aplicativo sem definição que caíram no comportamento anterior à INT-06a");
+
+    private static readonly Action<Microsoft.Extensions.Logging.ILogger, string, string, Exception?> FallbackWarning = Microsoft.Extensions.Logging.LoggerMessage.Define<string, string>(
+        Microsoft.Extensions.Logging.LogLevel.Warning, new Microsoft.Extensions.Logging.EventId(6101, "AppDefinitionFallback"),
+        "Aplicativo sem definição (client_id {ClientId}) em {Origin}: usando o módulo da própria linha e o comportamento anterior");
+
+    /// <summary>Linha de aplicativo sem definição (só em teste e em banco antigo): segue o fallback, mas deixa aviso e contador (a INT-06a-2 troca por 401).</summary>
+    public static void DefinitionFallback(Microsoft.Extensions.Logging.ILogger logger, string? clientId, string origin)
+    {
+        ArgumentNullException.ThrowIfNull(logger);
+        FallbackWarning(logger, clientId ?? "-", origin, null);
+        Fallback.Add(1, new KeyValuePair<string, object?>("origin", origin));
+    }
 
     public static void RateLimited(HttpContext http)
     {

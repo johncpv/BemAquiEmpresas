@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using BemAqui.BuildingBlocks.Identity;
+using BemAqui.BuildingBlocks.Integration;
 using BemAqui.BuildingBlocks.Messaging;
 using BemAqui.BuildingBlocks.Notifications;
 using BemAqui.BuildingBlocks.Persistence.Auditing;
@@ -9,27 +10,45 @@ using BemAqui.BuildingBlocks.Time;
 using BemAqui.Identity.Contracts;
 using BemAqui.Identity.Domain;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace BemAqui.Identity.Application.ConnectedApps;
 
 /// <summary>
 /// Vida da conexão (INT-01 CA 12 a 14, 17, 21 e 22): revogar e suspender com os tokens, o evento, a auditoria e o aviso aos Proprietários na
-/// mesma gravação; depois da gravação, o cache do token cai. Os textos são os da tela (CA 20).
+/// mesma gravação; depois da gravação, o cache do token cai. Os textos, o tipo e o link das notificações são os da definição do aplicativo da conexão
+/// (INT-06a-1 CA 8); os da tela são os do CA 20.
 /// </summary>
 public sealed class AppConnectionLifecycle(
     IIdentityDb db,
     IEventPublisher events,
     INotificationService notifications,
     IUserDirectory users,
+    IAppDefinitions apps,
     AppConnectionCache cache,
-    TimeProvider clock)
+    TimeProvider clock,
+    ILogger<AppConnectionLifecycle> logger)
 {
-    public const string PageLink = "/app/configuracoes/integracoes/conecta";
-    public const string NotificationType = "conecta";
+    // Textos do Conecta com o nome padrão (referência dos testes e da ajuda); quem grava a revogação usa os da definição do aplicativo da conexão.
+    public static readonly string ReuseText = AppNotificationTexts.For(ConfiguredAppDefinitions.NotificationType, "Conecta").ReuseText;
+    public static readonly string ByAppText = AppNotificationTexts.For(ConfiguredAppDefinitions.NotificationType, "Conecta").ByAppText;
+    public static readonly string ModuleOffText = AppNotificationTexts.For(ConfiguredAppDefinitions.NotificationType, "Conecta").ModuleOffText;
 
-    public const string ReuseText = "Desconectada por segurança: o Conecta usou uma credencial antiga.";
-    public const string ByAppText = "Desconectada pelo Conecta";
-    public const string ModuleOffText = "Desconectada porque o módulo Conecta ficou desligado por mais de 30 dias.";
+    /// <summary>
+    /// Definição do aplicativo da conexão. Linha de aplicativo sem definição (só em teste e em banco antigo) fica com os textos do Conecta, como antes
+    /// da INT-06a; a INT-06a-2 deixa de aceitar esse caso.
+    /// </summary>
+    public async Task<AppDefinition> DefinitionAsync(Guid appId, CancellationToken cancellationToken)
+    {
+        var clientId = await db.ConnectedApps.AsNoTracking().Where(a => a.Id == appId).Select(a => a.ClientId).FirstOrDefaultAsync(cancellationToken);
+        if (apps.Find(clientId) is { } definition)
+        {
+            return definition;
+        }
+
+        IntegrationMetrics.DefinitionFallback(logger, clientId, "lifecycle");
+        return apps.Conecta;
+    }
 
     public static string ByUserText(string? name, DateTimeOffset at) => "Desconectada por " + (name ?? "um Proprietário") + " em " + Day(at);
 
@@ -52,7 +71,8 @@ public sealed class AppConnectionLifecycle(
         Audit(connection.Id, "AppConnectionRevoked", by, new { reason = reason.ToString(), text });
         if (notifyOwners)
         {
-            await NotifyOwnersAsync("Conecta: " + text, cancellationToken);
+            var app = await DefinitionAsync(connection.AppId, cancellationToken);
+            await NotifyOwnersAsync(app, app.Notifications.OwnerPrefix + text, cancellationToken);
         }
 
         return true;
@@ -68,7 +88,7 @@ public sealed class AppConnectionLifecycle(
 
         events.Publish(new AppConnectionSuspended(connection.Id, connection.AppId));
         Audit(connection.Id, "AppConnectionSuspended", null, new { reason = reason.ToString() });
-        await NotifyOwnersAsync(ownerText, cancellationToken);
+        await NotifyOwnersAsync(await DefinitionAsync(connection.AppId, cancellationToken), ownerText, cancellationToken);
         return true;
     }
 
@@ -90,8 +110,9 @@ public sealed class AppConnectionLifecycle(
         var name = await users.DisplayNameAsync(userId, cancellationToken) ?? "quem autorizou";
         foreach (var connection in active)
         {
+            var app = await DefinitionAsync(connection.AppId, cancellationToken);
             await SuspendAsync(connection, AppConnectionReason.GrantorInactive,
-                "Conecta suspenso: " + name + ", que autorizou a conexão, perdeu o acesso. Autorize de novo.", cancellationToken);
+                string.Format(CultureInfo.InvariantCulture, app.Notifications.GrantorSuspendedFormat, name), cancellationToken);
         }
 
         await db.SaveChangesAsync(cancellationToken);
@@ -101,21 +122,29 @@ public sealed class AppConnectionLifecycle(
     /// <summary>2FA do autorizador zerado: não suspende, só avisa os Proprietários com "Ver conexão" (CA 17).</summary>
     public async Task NotifyTwoFactorResetAsync(Guid userId, CancellationToken cancellationToken = default)
     {
-        if (!await db.AppConnections.AnyAsync(c => c.GrantorUserId == userId && c.Status == AppConnectionStatus.Active, cancellationToken))
+        var appIds = await db.AppConnections.Where(c => c.GrantorUserId == userId && c.Status == AppConnectionStatus.Active).Select(c => c.AppId).Distinct()
+            .ToListAsync(cancellationToken);
+        if (appIds.Count == 0)
         {
             return;
         }
 
         var name = await users.DisplayNameAsync(userId, cancellationToken) ?? "quem autorizou";
-        await NotifyOwnersAsync("O 2FA de " + name + ", que autorizou o Conecta, foi zerado em " + Day(clock.GetUtcNow()) + ". Ver conexão.", cancellationToken);
+        foreach (var appId in appIds)
+        {
+            var app = await DefinitionAsync(appId, cancellationToken);
+            await NotifyOwnersAsync(app, string.Format(CultureInfo.InvariantCulture, app.Notifications.TwoFactorResetFormat, name, Day(clock.GetUtcNow())), cancellationToken);
+        }
+
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task NotifyOwnersAsync(string title, CancellationToken cancellationToken)
+    public async Task NotifyOwnersAsync(AppDefinition app, string title, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(app);
         foreach (var owner in await users.OwnerIdsAsync(cancellationToken))
         {
-            notifications.Notify(owner, NotificationType, title, PageLink);
+            notifications.Notify(owner, app.Notifications.Type, title, app.SettingsPath);
         }
     }
 

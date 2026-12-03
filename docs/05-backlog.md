@@ -817,7 +817,7 @@ Decisões do PO de 30/11 e 01/12/2026 ([plano](integracoes/api-financeira/00-pla
 
 | Marco | Ordem | Entrega |
 |---|---|---|
-| M1 — Base de parceiros | INT-06a → INT-06b → INT-11 → INT-12 | Um segundo aplicativo conecta, com credencial de teste e sandbox |
+| M1 — Base de parceiros | INT-06a-1 → INT-06a-2 → INT-06b → INT-11 → INT-12 | Um segundo aplicativo conecta, com credencial de teste e sandbox |
 | M2 — Cadastro e cobrança | INT-13 → INT-07a → INT-07b → INT-08a → INT-10 → INT-08b | Cliente, contrato e título pela API; boleto com Pix; avisos e releitura |
 | M3 — Caixa | BNK-04 → INT-14a → INT-14b | Lote diário conciliado com o extrato |
 | M4 — Competência | INT-09a → INT-09b → REC-01g → FIN-11 | Fechamento com trava, assinatura por quantidade, DRE por centro de custo |
@@ -831,23 +831,20 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
 
 **Feature A1 — Vários aplicativos, cada um com os seus escopos**
 
-- **INT-06a [ ] Vários aplicativos conectados (motor): registro de aplicativos, módulo e escopos por aplicativo, sem mudar o Conecta (M)** — ordem 1 — depende da ADR 0058 aceita — [story](stories/INT-06a-varios-aplicativos-motor.md)
-  - **Como** operador da plataforma, **quero** que a base de aplicativos conectados aceite mais de um aplicativo, cada um com credencial, módulo e escopos próprios, **para** ligar parceiros ao ERP sem tocar no Conecta.
-  - **CA:**
-    1. Dado o Conecta conectado num tenant, quando esta story sobe, então a conexão continua ativa, o token renova e o documento `integration-v1` não tem diferença (teste de contrato).
-    2. Dado um aplicativo parceiro no registro, quando ele troca o código no `/oauth/token` com o segredo dele, então recebe token; com o segredo de outro aplicativo, 401 `invalid_client`.
-    3. Dado um token de aplicativo parceiro, quando chama rota de integração, então a rota exige o módulo **do aplicativo** (`partner_apps`) e o escopo; tenant sem o módulo responde 403 `module_not_released`.
-    4. Dado um aplicativo que não está liberado para o tenant, quando alguém tenta conectar ou chamar, então 403 `app_not_released`.
-    5. Dado o cadastro de escopos permitidos de um aplicativo, quando inclui `*.approve`, `finance.pay` ou outra ação nunca concedida, então o registro é recusado.
-    6. Dado dois aplicativos no mesmo tenant, quando usam o mesmo `externalId` ou a mesma `Idempotency-Key`, então um não vê nem altera o recurso do outro (404 igual).
-    7. Dado o catálogo de avisos, quando um aplicativo se inscreve, então só assina os tipos que o cadastro dele e a concessão permitem.
-    8. Dado o repositório, quando o teste de varredura roda, então falha se o nome de um parceiro aparecer em `src/`.
-  - **Escopos e permissões:** módulo novo `partner_apps` (`view`, `edit`) no `ModuleCatalog`, fora de todos os perfis; seed patch para o Proprietário. Nenhum escopo novo de negócio.
-  - **Auditoria:** conexão, troca de token recusada e chamada gravam o aplicativo ("Integração {aplicativo} (autorizada por Fulano)").
-  - **Ajuda:** sem tela nova. Atualiza a ajuda de Integrações só se algum texto citar "o único aplicativo".
-  - **Não faz:** tela (INT-06b), cadastro pela plataforma (INT-11), rota financeira nova.
+- A INT-06a foi dividida em 06a-1 e 06a-2 depois da [revisão de arquitetura e segurança de 02/12/2026](revisoes/2026-12-02-revisao-int-06a.md); a ADR 0058 ganhou o §22 (contrato por rota).
 
-- **INT-06b [ ] Integrações: lista de aplicativos, página por aplicativo, consentimento e avisos por aplicativo (M)** — ordem 2 — depende de INT-06a — [story](stories/INT-06b-integracoes-lista-de-aplicativos.md)
+- **INT-06a-1 [ ] Definição do aplicativo: o Conecta deixa de ser fixo no código, sem mudar comportamento (M)** — ordem 1 — [story](stories/INT-06a1-definicao-do-aplicativo.md)
+  - **Como** operador da plataforma, **quero** que tudo o que hoje é "do Conecta" venha de uma definição de aplicativo, **para** ligar outros aplicativos depois sem que o Conecta perceba mudança.
+  - **CA (resumo):** suítes do Conecta sem asserção alterada e `integration-v1` sem diferença; sem migration; camada 1, `/oauth/*`, avisos de saída, administração dos avisos, manutenção diária, conexão própria, origem e auditoria lendo a definição; contrato por rota (`integration-v1`) e rotas exclusivas da primeira parte; reservas num lugar só; `client_id` do Conecta reservado.
+  - **Não faz:** catálogo, parceiro, tela.
+
+- **INT-06a-2 [ ] Aplicativos parceiros no motor: catálogo, liberação por empresa, segredo por credencial e isolamento (M)** — ordem 2 — depende de INT-06a-1 — [story](stories/INT-06a2-aplicativos-parceiros-motor.md)
+  - **Como** operador da plataforma, **quero** que o motor aceite aplicativos parceiros, cada um com credencial, módulo, escopos e contrato próprios, isolados entre si, **para** ligar parceiros sem código por parceiro.
+  - **CA (resumo):** tabelas do catálogo com o esquema completo; Conecta resolvido primeiro e imune a catálogo fora do ar; módulo `partner_apps`; liberação por empresa no `ResolvedTenant`; segredo por credencial com vencimento; credencial de teste recusada até a INT-12; `client_id` desconhecido sem enumeração; suspensão em até 30 s com avisos retidos; concessão e permissão efetiva com os permitidos atuais; parceiro barrado fora do `partner-finance-v1`; avisos com dono; idempotência, `externalId`, conexão, inscrição e tetos isolados por aplicativo; varredura de nomes por hash.
+  - **Escopos e permissões:** módulo novo `partner_apps` (`view`, `edit`), fora de todos os perfis. Nenhum escopo novo de negócio.
+  - **Não faz:** tela (INT-06b), cadastro pela plataforma (INT-11), sandbox (INT-12), rota financeira.
+
+- **INT-06b [ ] Integrações: lista de aplicativos, página por aplicativo, consentimento e avisos por aplicativo (M)** — ordem 2 — depende de INT-06a-2 — [story](stories/INT-06b-integracoes-lista-de-aplicativos.md)
   - **Como** Proprietário, **quero** ver os aplicativos disponíveis para a minha empresa e conectar cada um vendo o que ele poderá fazer, **para** decidir com segurança quem acessa o financeiro.
   - **CA:**
     1. Dado `partner_apps.view`, quando abro Configurações → Integrações, então vejo o Conecta (se liberado) e cada aplicativo parceiro liberado, com nome, logo, situação em chip e "Conectado em dd/mm por Fulano".

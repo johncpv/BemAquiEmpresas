@@ -60,7 +60,8 @@ public sealed class ConnectedAppAuthenticationHandler(IOptionsMonitor<Authentica
 }
 
 /// <summary>
-/// Policy <c>connected-app</c>: principal de aplicativo do tenant do host (sem <c>sub</c>), módulo <c>conecta</c> liberado (camada 1). As rotas de
+/// Policy <c>connected-app</c>: principal de aplicativo do tenant do host (sem <c>sub</c>), módulo do aplicativo liberado (camada 1, lido da concessão),
+/// contrato da rota na definição do aplicativo e, nas rotas só da primeira parte, aplicativo primeira parte (ADR 0058 §22). As rotas de
 /// negócio somam o <c>RequirePermission</c>, que o <see cref="PermissionHandler"/> avalia com a concessão ∩ as permissões atuais do autorizador.
 /// </summary>
 public sealed record ConnectedAppRequirement : IAuthorizationRequirement;
@@ -76,18 +77,36 @@ public sealed class ConnectedAppRequirementHandler : AuthorizationHandler<Connec
         }
 
         var resolved = http.RequestServices.GetRequiredService<TenantContextHolder>().Resolved;
-        if (resolved?.IsReleased(ConnectedAppEndpoints.ModuleCode) != true)
+        var grant = http.RequestServices.GetRequiredService<ConnectedAppContext>().Current;
+        var endpoint = http.GetEndpoint();
+        var user = context.User;
+        if (!AppClaims.IsApp(user) || grant is null || resolved is null || !Guid.TryParse(user.FindFirst(AppClaims.Tenant)?.Value, out var tenantId) || tenantId != resolved.Tenant.Id)
         {
-            context.Fail(new AuthorizationFailureReason(this, PermissionHandler.NotReleasedReason + ":" + ConnectedAppEndpoints.ModuleCode));
             return Task.CompletedTask;
         }
 
-        var user = context.User;
-        if (AppClaims.IsApp(user) && Guid.TryParse(user.FindFirst(AppClaims.Tenant)?.Value, out var tenantId) && tenantId == resolved.Tenant.Id)
+        // Camada 1 por aplicativo: o módulo é o da definição do aplicativo do token.
+        if (!resolved.IsReleased(grant.RequiredModule))
         {
-            context.Succeed(requirement);
+            context.Fail(new AuthorizationFailureReason(this, PermissionHandler.NotReleasedReason + ":" + grant.RequiredModule));
+            return Task.CompletedTask;
         }
 
+        // ADR 0058 §22: contrato da rota e rotas exclusivas da primeira parte.
+        var contract = endpoint?.Metadata.GetMetadata<ConnectedAppEndpointAttribute>()?.Contract;
+        if (contract is null || grant.Contracts?.Contains(contract) != true)
+        {
+            context.Fail(new AuthorizationFailureReason(this, PermissionHandler.InsufficientScopeReason + ":" + (contract ?? "contract")));
+            return Task.CompletedTask;
+        }
+
+        if (endpoint?.Metadata.GetMetadata<FirstPartyOnlyMetadata>() is not null && !grant.IsFirstParty)
+        {
+            context.Fail(new AuthorizationFailureReason(this, PermissionHandler.InsufficientScopeReason + ":first_party"));
+            return Task.CompletedTask;
+        }
+
+        context.Succeed(requirement);
         return Task.CompletedTask;
     }
 }

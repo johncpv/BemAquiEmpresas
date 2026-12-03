@@ -1,0 +1,146 @@
+namespace BemAqui.BuildingBlocks.Integration;
+
+/// <summary>
+/// Contratos de rota de aplicativo (ADR 0058 §22): toda rota com <c>RequireConnectedApp</c> ou <c>RequireConnectedAppSelf</c> declara o dela, e a
+/// definição do aplicativo lista os que ele pode chamar. O <c>integration-v1</c> é o do Conecta (INT-03).
+/// </summary>
+public static class AppContracts
+{
+    public const string IntegrationV1 = "integration-v1";
+
+    public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal) { IntegrationV1 };
+}
+
+public enum AppStatus
+{
+    /// <summary>Aplicativo liberado para conectar e chamar a API.</summary>
+    Homologated,
+    Suspended,
+}
+
+/// <summary>SHA-256 aceito do segredo do aplicativo e até quando vale (null = sem vencimento).</summary>
+public sealed record AppSecretHash(string Hash, DateTimeOffset? ExpiresAt = null)
+{
+    public bool IsValidAt(DateTimeOffset now) => ExpiresAt is null || ExpiresAt > now;
+}
+
+/// <summary>
+/// Textos e tipo das notificações da vida da conexão (INT-01 CA 20, revisão da INT-06a): saem da definição, não de uma constante do Conecta.
+/// <see cref="For"/> monta os do Conecta a partir do nome dele; os formatos com <c>{0}</c> e <c>{1}</c> são preenchidos por quem avisa.
+/// </summary>
+public sealed record AppNotificationTexts(
+    string Type,
+    string OwnerPrefix,
+    string ReuseText,
+    string ByAppText,
+    string ModuleOffText,
+    string ReconsentSuspended,
+    string ReconsentNoticeFormat,
+    string GrantorSuspendedFormat,
+    string TwoFactorResetFormat,
+    string SecretRotated,
+    string SecretRotatedNow,
+    string SubscriptionEnded,
+    string SubscriptionInactive)
+{
+    /// <summary>Os textos de um aplicativo pelo nome dele. <paramref name="type"/> é a categoria da notificação (filtro e ícone da central).</summary>
+    public static AppNotificationTexts For(string type, string name)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        ArgumentNullException.ThrowIfNull(name);
+        var format = name.Replace("{", "{{", StringComparison.Ordinal).Replace("}", "}}", StringComparison.Ordinal);
+        return new AppNotificationTexts(
+            type,
+            name + ": ",
+            "Desconectada por segurança: o " + name + " usou uma credencial antiga.",
+            "Desconectada pelo " + name,
+            "Desconectada porque o módulo " + name + " ficou desligado por mais de 30 dias.",
+            name + ": autorização vencida. Autorize de novo para continuar.",
+            format + ": a autorização vence em {0}. Autorize de novo para não parar.",
+            format + " suspenso: {0}, que autorizou a conexão, perdeu o acesso. Autorize de novo.",
+            "O 2FA de {0}, que autorizou o " + format + ", foi zerado em {1}. Ver conexão.",
+            "O segredo dos avisos do " + name + " foi trocado. O anterior vale por mais 24 horas.",
+            "O segredo dos avisos do " + name + " foi trocado e o anterior parou de valer na hora.",
+            "A inscrição foi encerrada. Conecte o " + name + " de novo.",
+            "A conexão com o " + name + " não está ativa.");
+    }
+}
+
+/// <summary>
+/// Definição de um aplicativo conectado (ADR 0058 §3, INT-06a-1): tudo o que o servidor de autorização, o esquema <c>App</c>, os avisos de saída, a
+/// manutenção e a trilha precisam saber do aplicativo. Hoje só o Conecta existe, montado da configuração e do registro do ambiente; a INT-06a-2 soma
+/// o catálogo como segunda fonte, sem mudar quem consome.
+/// </summary>
+public sealed record AppDefinition
+{
+    public required string ClientId { get; init; }
+
+    public required string Name { get; init; }
+
+    /// <summary>Aplicativo da casa (o Conecta): pode chamar as rotas que só fazem sentido para ele (opt-out de WhatsApp, código de identidade, busca por documento).</summary>
+    public bool IsFirstParty { get; init; }
+
+    /// <summary>Módulo que o tenant precisa ter liberado para o aplicativo conectar e chamar (camada 1).</summary>
+    public required string RequiredModule { get; init; }
+
+    /// <summary>Contratos de rota que o aplicativo pode chamar (<see cref="AppContracts"/>).</summary>
+    public IReadOnlySet<string> Contracts { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+
+    /// <summary>Escopos que o aplicativo pode pedir (a concessão sai da interseção com o que quem autoriza tem).</summary>
+    public IReadOnlyList<string> AllowedScopes { get; init; } = [];
+
+    public IReadOnlyList<string> RedirectUris { get; init; } = [];
+
+    /// <summary>Página do aplicativo que pede login e volta ao <c>/oauth/authorize</c> do tenant.</summary>
+    public string StartUrl { get; init; } = string.Empty;
+
+    /// <summary>"Conectar" pede o código de pareamento gerado no aplicativo (INT-04 CA 9).</summary>
+    public bool RequiresPairing { get; init; }
+
+    /// <summary>Endereço que recebe os avisos de saída; vazio = a conexão nasce sem inscrição.</summary>
+    public string WebhookUrl { get; init; } = string.Empty;
+
+    /// <summary>Hosts aceitos para a URL da inscrição; vazio = só o host de <see cref="WebhookUrl"/>.</summary>
+    public IReadOnlyList<string> WebhookAllowedHosts { get; init; } = [];
+
+    /// <summary>Tipos de aviso da inscrição nova; vazio = todos os do catálogo, limitados à concessão.</summary>
+    public IReadOnlyList<string> DefaultEventTypes { get; init; } = [];
+
+    public IReadOnlyList<AppSecretHash> SecretHashes { get; init; } = [];
+
+    public AppStatus Status { get; init; } = AppStatus.Homologated;
+
+    public required AppNotificationTexts Notifications { get; init; }
+
+    /// <summary>Tela do ERP para onde as notificações do aplicativo levam.</summary>
+    public required string SettingsPath { get; init; }
+
+    /// <summary>Configurado = início, retorno e algum segredo aceito.</summary>
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(StartUrl) && RedirectUris.Count > 0 && SecretHashes.Count > 0;
+
+    public IReadOnlyList<string> AllowedWebhookHosts()
+    {
+        if (WebhookAllowedHosts.Count > 0)
+        {
+            return WebhookAllowedHosts;
+        }
+
+        return Uri.TryCreate(WebhookUrl, UriKind.Absolute, out var uri) ? [uri.Host] : [];
+    }
+}
+
+/// <summary>
+/// Definições dos aplicativos conectados. Síncrona e em memória, como o <see cref="IConectaRegistrationState"/>: quem a implementa mantém o cache e a
+/// invalidação. O <c>client_id</c> do Conecta é reservado: a definição dele vem sempre da configuração, antes de qualquer outra fonte.
+/// </summary>
+public interface IAppDefinitions
+{
+    /// <summary>O Conecta (aplicativo primeira parte), da configuração do ambiente e do registro dele (INT-05).</summary>
+    AppDefinition Conecta { get; }
+
+    /// <summary>A definição do <c>client_id</c>, ou null se não é um aplicativo conhecido.</summary>
+    AppDefinition? Find(string? clientId);
+
+    /// <summary>Todas as definições conhecidas, o Conecta primeiro.</summary>
+    IReadOnlyList<AppDefinition> All { get; }
+}

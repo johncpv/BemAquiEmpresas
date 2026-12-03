@@ -74,6 +74,29 @@ public sealed class PermissionHandler : AuthorizationHandler<PermissionRequireme
             return;
         }
 
+        // Rota de aplicativo (INT-06a-1 CA 4): o módulo exigido é o da definição do aplicativo do token, lido da concessão.
+        // Rota de pessoa de /oauth e /connected-apps: sem nenhum módulo de aplicativo liberado, 403 já aqui; o do aplicativo do pedido o serviço confere.
+        if (http.GetEndpoint()?.Metadata.GetMetadata<RequiresAppModuleMetadata>() is not null)
+        {
+            if (http.RequestServices.GetRequiredService<BemAqui.BuildingBlocks.Security.ConnectedAppContext>().Current is { } appGrant)
+            {
+                if (resolved?.IsReleased(appGrant.RequiredModule) != true)
+                {
+                    context.Fail(new AuthorizationFailureReason(this, NotReleasedReason + ":" + appGrant.RequiredModule));
+                    return;
+                }
+            }
+            else
+            {
+                var definitions = http.RequestServices.GetRequiredService<BemAqui.BuildingBlocks.Integration.IAppDefinitions>();
+                if (!definitions.All.Any(a => resolved?.IsReleased(a.RequiredModule) == true))
+                {
+                    context.Fail(new AuthorizationFailureReason(this, NotReleasedReason + ":" + definitions.Conecta.RequiredModule));
+                    return;
+                }
+            }
+        }
+
         // Alternativas de módulos diferentes (RequireAnyPermissionOf): basta um dos módulos estar liberado; o da rota vale também aberto
         // pelo recurso.
         if (!requirement.Alternatives.Any(a => IsOpen(resolved, owner, a[..a.IndexOf('.', StringComparison.Ordinal)])))
