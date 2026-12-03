@@ -132,6 +132,12 @@ sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=<sha anterior>/' .env && docker compose up -d 
 ```
 As migrations seguem o padrão expand/contract, então a versão anterior aceita o schema mais novo.
 
+**Valor novo de enum gravado em texto (INT-11, `AppConnectionReason.ReleaseWithdrawn`):** um binário anterior à INT-11 não lê esse valor em `identity.app_connections.status_reason`. Se for preciso voltar a uma versão anterior à INT-11 depois de alguma retirada de liberação de aplicativo parceiro, rode antes, em cada banco de tenant:
+```sql
+UPDATE identity.app_connections SET status_reason = 'DisconnectedByApp' WHERE status_reason = 'ReleaseWithdrawn';
+```
+O valor só passa a ser gravado com o binário novo no ar na API e no worker (sobem juntos no deploy). A tabela `catalog.partner_app_withdrawals` é aditiva e não atrapalha a versão anterior.
+
 # Produção (GOL-01a, ADR 0034) — fase 2, NÃO está em uso
 
 > Desde 02/11/2026 a produção é a stack da homologação (seção do topo). Esta seção vale para o ambiente novo da **fase 2**, depois do go-live, junto com o B2. O `adm-dolibarr.conf` não será mais usado (Dolibarr desligado).
