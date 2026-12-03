@@ -5,7 +5,7 @@
 | ID | INT-06b |
 | Título | Configurações → Integrações → Aplicativos passa a listar os aplicativos liberados para a empresa; cada aplicativo parceiro tem a sua página com conectar, consentimento com os escopos dele, eventos enviados, autorizar de novo e desconectar; a página do Conecta não muda |
 | Tamanho | M |
-| Status | Em revisão (implementada em 03/12/2026; Done só depois de produção) |
+| Status | Done (em produção 03/12/2026, 5379e341) |
 | Requisitos | [ADR 0058](../adr/0058-api-de-integracao-financeira-para-aplicativos-parceiros.md) §3 a §6 e §22 · [ADR 0053](../adr/0053-aplicativos-conectados.md) §9 e §10 · [INT-01](INT-01-aplicativos-conectados.md) CA 20 e 21 · [INT-02](INT-02-webhooks-de-saida.md) · [INT-06a-2](INT-06a2-aplicativos-parceiros-motor.md) (pendência B2) · ADR 0044 (layout) · ADR 0046 (módulo oculto) · [plano](../integracoes/api-financeira/00-plano.md) §4.1 e §7 |
 | Dependências | INT-06a-2 (Done, em produção 03/12/2026, 15aa4681) |
 | Bloqueia | INT-11, INT-13, INT-15 |
