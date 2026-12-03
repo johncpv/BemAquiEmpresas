@@ -827,7 +827,7 @@ Decisões do PO de 30/11 e 01/12/2026 ([plano](integracoes/api-financeira/00-pla
 
 | Marco | Ordem | Entrega |
 |---|---|---|
-| M1 — Base de parceiros | INT-06a-1 → INT-06a-2 → INT-06b → INT-11 → INT-12 | Um segundo aplicativo conecta, com credencial de teste e sandbox |
+| M1 — Base de parceiros | INT-06a-1 → INT-06a-2 → INT-06b → INT-11 → INT-12a | Um segundo aplicativo conecta, com credencial de teste e sandbox |
 | M2 — Cadastro e cobrança | INT-13 → INT-07a → INT-07b → INT-08a → INT-10 → INT-08b | Cliente, contrato e título pela API; boleto com Pix; avisos e releitura |
 | M3 — Caixa | BNK-04 → INT-14a → INT-14b | Lote diário conciliado com o extrato |
 | M4 — Competência | INT-09a → INT-09b → REC-01g → FIN-11 | Fechamento com trava, assinatura por quantidade, DRE por centro de custo |
@@ -892,22 +892,30 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
   - **Herdado da INT-06b:** aplicativo nunca é apagado e o `client_id` nunca muda (gatilhos no catálogo); a tela não tem "Excluir", só descartar Rascunho nunca promovido. Decidir se retirar a liberação de uma empresa revoga a conexão dela (recomendado).
   - **Não faz:** autocadastro pelo parceiro (API-01), checklist (INT-17), cobrança do parceiro.
 
-- **INT-12 [ ] Sandbox: empresa de teste, dados de exemplo, banco e emissor simulados e rotas de simulação (M)** — ordem 4 — depende de INT-11
-  - **Como** desenvolvedor de um parceiro, **quero** um ambiente de teste que se comporta como produção, **para** desenvolver e homologar sem banco, prefeitura nem dado real.
-  - **CA:**
-    1. Dado o super admin, quando provisiona um tenant com "Empresa de teste", então ele nasce marcado como teste, com plano de contas, centros de custo, conta bancária, conta de gateway e item recorrente de exemplo, e com o módulo `partner_apps` liberado.
-    2. Dado um tenant de teste, quando qualquer tela abre, então mostra a faixa "Ambiente de teste" e nenhum e-mail, boleto ou nota sai para fora (banco e emissor simulados).
-    3. Dado credencial de teste, quando tenta conectar num tenant real, então 403 `sandbox_only`; credencial de produção num tenant de teste, o mesmo.
-    4. Dado um título de teste, quando o aplicativo chama `POST /integration/sandbox/receivables/{externalId}/pay` (ou `/overdue`), então o título é baixado (ou vence) e o aviso sai como em produção.
-    5. Dado um lote de teste, quando chama `POST /integration/sandbox/statement-lines`, então linhas de extrato simuladas entram na conta para testar a conciliação.
-    6. Dado um tenant real, quando alguém chama `/integration/sandbox/*`, então 404.
-    7. Dado "Zerar dados de teste" pelo super admin, com 2FA, então os dados da integração do tenant de teste são apagados e o seed volta; em tenant real o botão não existe e a rota responde 404.
-  - **Escopos e permissões:** super admin para provisionar e zerar; as rotas de simulação exigem `finance.create`.
-  - **Auditoria:** provisionamento, zerar e cada simulação.
-  - **Ajuda:** `Ajuda/plataforma-empresa-de-teste.md`; seção "Ambiente de teste" no guia do integrador (INT-16).
-  - **Não faz:** banco ou prefeitura de homologação reais; dados de teste em tenant real.
+- A INT-12 foi dividida em três depois da revisão adversarial de 03/12/2026 (a confirmar pelo PO, P1 da INT-12a): as rotas de simulação por título e por extrato dependem de recursos do M2 e do M3, e o código que apaga banco não entra no M1.
 
-- **INT-17 [ ] Homologação: checklist conferido pelo sistema e promoção a produção (P)** — ordem 20 — depende de INT-12, INT-15 e de todas as rotas do Épico B
+- **INT-12a [ ] Sandbox: empresa de teste, credencial por ambiente e nada sai para fora (M)** — ordem 4 — depende de INT-11 — `Rascunho (aguardando revisão)` — [story](stories/INT-12a-sandbox-empresa-de-teste.md)
+  - **Como** desenvolvedor de um parceiro, **quero** uma empresa de teste onde o meu aplicativo conecta com a credencial de teste, **para** desenvolver sem tocar em empresa real.
+  - **CA (resumo; os 33 CA estão na story):** `catalog.tenants.is_sandbox` imutável, amarrado à chave `sbx-` e ao nome do banco por `CHECK`; `Platform:Sandbox:Enabled` desligado por padrão (ligado só no SaaS); provisionamento com 2FA, host fixo `{chave}.{sufixo}` (sufixo recusado para empresa real), e-mail do Proprietário no catálogo, teto de 20 e dados de exemplo sem pessoa física; credencial de teste só autentica em empresa de teste e a de produção só em empresa real (ADR 0058 §18), com resposta decidida pelo prefixo; aplicativo Em teste e Em homologação vale só em empresa de teste (`AcceptedStatuses`); um aplicativo por empresa de teste; banco, emissor, WhatsApp, IA e webhooks da empresa **barrados** (409 `live_only`), certificado recusado antes de ler o arquivo; e-mail só de conta, com travas no convite; faixa "Ambiente de teste"; `POST /integration/sandbox/events` (404 em empresa real, antes da autenticação); limite de taxa próprio; bancos de teste fora do backup.
+  - **Escopos e permissões:** super admin para provisionar (2FA); a rota de simulação exige o escopo do tipo de aviso.
+  - **Auditoria:** provisionamento (com o e-mail do Proprietário), endereço de convite aprovado e cada aviso de exemplo.
+  - **Ajuda:** `Ajuda/plataforma-empresa-de-teste.md`; conteúdo para a seção "Ambiente de teste" do guia (INT-16).
+  - **Não faz:** simuladores e rotas por recurso (INT-12b); zerar, cota e fila (INT-12c). Até a INT-12c, recomeçar é criar outra empresa de teste.
+
+- **INT-12b [ ] Sandbox: banco e emissor simulados, marca d'água e rotas de simulação por recurso (M)** — depende de INT-12a, INT-07b e INT-08a (`statement-lines`: INT-14a) — `Rascunho (aguardando revisão)` — [story](stories/INT-12b-sandbox-simuladores-e-rotas.md)
+  - **Como** desenvolvedor de um parceiro, **quero** simular pagamento, vencimento e extrato, **para** testar a integração de ponta a ponta sem banco nem prefeitura.
+  - **CA (resumo; os 15 CA estão na story):** integração Simulada com `Environment` e `BankCode` próprios, tratada sem decifrar credencial e recusada em empresa real; `FiscalEmitterAccess` devolve o emissor simulado antes de olhar a configuração; boleto sem código de barras e sem QR, nota com chave de DV inválido e XML sem assinatura; marca d'água em todo PDF, por varredura de todo `IDocument`; `ISandboxBank` pelo caminho do aviso do banco; `POST /integration/sandbox/receivables/{externalId}/pay` e `/overdue`, `POST /integration/sandbox/statement-lines`; nota sem rota de simulação.
+  - **Escopos e permissões:** `finance.create` nas rotas de simulação.
+  - **Não faz:** sandbox do Inter e homologação da SEFAZ; simulação pela tela.
+
+- **INT-12c [ ] Sandbox: zerar dados de teste, cota de dados e fila própria (M)** — depende de INT-12a — fora do M1 — `Rascunho (aguardando revisão)`; **exige adendo de ADR e revisão de segurança próprios antes de codar** — [story](stories/INT-12c-sandbox-zerar-cota-fila.md)
+  - **Como** operador da plataforma, **quero** zerar uma empresa de teste e limitar o que ela consome, **para** o sandbox não pesar no SaaS nem pôr um banco real em risco.
+  - **CA (resumo; os 14 CA estão na story):** `run_id` no log de etapas do provisionamento; role `bemaqui_sandbox_reaper`, membro só dos roles `tenant_sbx_*`, com conferência no deploy; "Zerar dados de teste" com 2FA e chave digitada, recriando o banco (guarda de cinco condições, job sem nova tentativa, retomada manual, 409 em empresa suspensa, 404 em empresa real); cota de 500 MB de banco mais arquivos (403 `sandbox_quota_exceeded`); fila `sandbox` em servidor de jobs dedicado com 1 *worker*.
+  - **Escopos e permissões:** super admin, com 2FA no zerar.
+  - **Auditoria:** zerar pedido, concluído e falho; cota estourada.
+  - **Não faz:** limpeza seletiva; dados de teste em tenant real.
+
+- **INT-17 [ ] Homologação: checklist conferido pelo sistema e promoção a produção (P)** — ordem 20 — depende de INT-12b, INT-15 e de todas as rotas do Épico B
   - **Como** operador da plataforma, **quero** ver quais itens do checklist o parceiro já cumpriu no sandbox, **para** liberar produção com evidência e não por conversa.
   - **CA:**
     1. Dado um aplicativo Em homologação, quando abro o checklist, então cada item do plano §8 aparece como Cumprido, Pendente ou Manual, com a evidência (data e chamada).
