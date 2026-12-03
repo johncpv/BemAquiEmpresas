@@ -93,6 +93,8 @@ public class PartnerAppTests(TenancyFixture tenancy) : IClassFixture<TenancyFixt
         b.UseSetting("Integrations:AppRateLimit:ConsentPerMinute", "100000"); // a varredura do CA 28 faz 16 pedidos de consentimento seguidos
         // Sem tolerância: a primeira leitura que falha já esvazia a foto (a tolerância de 2 min é provada em PartnerAppCatalogTests).
         b.UseSetting("Integrations:PartnerApps:StaleGrace", "00:00:00");
+        // INT-11 B5: toda entrega de parceiro recarrega a foto antes de conferir o host (em produção, só a foto com mais de 10 s).
+        b.UseSetting("Integrations:OutboundWebhooks:PartnerPhotoMaxAge", "00:00:00");
         b.ConfigureTestServices(s =>
         {
             var state = tenancy.State<CatalogSwitch>();
@@ -859,6 +861,46 @@ public class PartnerAppTests(TenancyFixture tenancy) : IClassFixture<TenancyFixt
         await RefreshAsync();
         await RunDeliveryAsync(deliveryId);
         (await DeliveryAsync(deliveryId)).Status.Should().Be(OutboundDeliveryStatus.Skipped);
+    }
+
+    /// <summary>
+    /// INT-11 B5 e B4 (entrega): o endereço mudou no catálogo e a foto deste processo ainda não sabe (o aviso do catálogo não chegou): a entrega recarrega a foto
+    /// antes e retém, sem ir ao endereço antigo (sem esperar o aviso do catálogo nem a recarga de 30 s). Endereço que virou domínio de uma empresa depois do
+    /// cadastro: pulada.
+    /// </summary>
+    [Fact]
+    public async Task Entrega_do_parceiro_recarrega_a_foto_velha_e_confere_a_lista_proibida()
+    {
+        await SetModulesAsync((ModuleCatalog.PartnerAppsCode, true), ("finance", true));
+        var id = NewId("foto");
+        var url = "https://" + id + ".test/avisos";
+        var appId = await AddPartnerAsync(id, release: true, scopes: ["finance.view"], events: ["billing_slip.issued"], webhookUrl: url, secrets: new Secret(id + "-s"));
+        var partner = await ConnectAsync(await OwnerAsync(), id, "finance.view");
+        var deliveryId = await PartnerDeliveryAsync(partner, id, url, "billing_slip.issued");
+
+        await CatalogAsync(async db => (await db.PartnerApps.SingleAsync(a => a.Id == appId)).WebhookUrl = "https://novo-" + id + ".test/avisos");
+        await RunDeliveryAsync(deliveryId);
+        var held = await DeliveryAsync(deliveryId);
+        held.Status.Should().Be(OutboundDeliveryStatus.Held, "a entrega recarregou a foto e não foi ao endereço antigo");
+        held.LastError.Should().Be(OutboundWebhookDeliveryJob.WebhookHostChangedReason);
+
+        // B4: o host de avisos do parceiro passa a ser domínio de uma empresa depois do cadastro.
+        var other = NewId("dom");
+        var domain = "empresa-" + other + ".test";
+        await AddPartnerAsync(other, release: true, scopes: ["finance.view"], events: ["billing_slip.issued"], webhookUrl: "https://" + domain + "/avisos",
+            secrets: new Secret(other + "-s"));
+        await CatalogAsync(db =>
+        {
+            db.TenantDomains.Add(new TenantDomain { TenantId = tenancy.TenantB.Id, Host = domain });
+            return Task.CompletedTask;
+        });
+        await RefreshAsync();
+        var otherPartner = await ConnectAsync(await OwnerAsync(), other, "finance.view");
+        var otherDelivery = await PartnerDeliveryAsync(otherPartner, other, "https://" + domain + "/avisos", "billing_slip.issued");
+        await RunDeliveryAsync(otherDelivery);
+        var skipped = await DeliveryAsync(otherDelivery);
+        skipped.Status.Should().Be(OutboundDeliveryStatus.Skipped);
+        skipped.LastError.Should().Be(OutboundWebhookDeliveryJob.ForbiddenHostReason);
     }
 
     /// <summary>

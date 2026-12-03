@@ -89,6 +89,31 @@ public class PartnerAppValidationTests
         var context = new PartnerAppValidationContext("conecta", ["app.exemplo.com.br", "8.8.4.4"]);
         PartnerAppRules.Validate(Valid() with { WebhookUrl = "https://8.8.4.4/avisos" }, context).Should().ContainKey("webhookUrl");
         PartnerAppRules.Validate(Valid() with { WebhookUrl = "https://10.0.0.1/avisos" }).Should().ContainKey("webhookUrl", "rede privada");
-        PartnerAppRules.Validate(Valid() with { WebhookUrl = "https://8.8.8.8/avisos" }, context).Should().BeEmpty();
+        PartnerAppRules.Validate(Valid() with { WebhookUrl = "https://avisos.exemplo.test/avisos" }, context).Should().BeEmpty();
+    }
+
+    /// <summary>Revisão B4: a lista proibida compara pela forma canônica (caixa, ponto final, IDN) e o parceiro não usa IP literal nem ponto final.</summary>
+    [Theory]
+    [InlineData("https://APP.Exemplo.com.br/avisos")]
+    [InlineData("https://app.exemplo.com.br./avisos")]
+    [InlineData("https://xn--caf-dma.exemplo.com.br/avisos")]
+    [InlineData("https://café.exemplo.com.br/avisos")]
+    [InlineData("https://8.8.8.8/avisos")]
+    [InlineData("https://[2001:4860:4860::8888]/avisos")]
+    [InlineData("https://avisos.exemplo.test./avisos")]
+    public void Host_proibido_em_outra_forma_ou_IP_literal_e_recusado(string url)
+    {
+        var context = new PartnerAppValidationContext("conecta", ["app.exemplo.com.br", "café.exemplo.com.br"]);
+        PartnerAppRules.Validate(Valid() with { WebhookUrl = url }, context).Should().ContainKey("webhookUrl");
+    }
+
+    [Fact]
+    public void Forma_canonica_do_host_ignora_caixa_ponto_final_e_IDN()
+    {
+        PartnerAppRules.NormalizeHost("App.Exemplo.COM.").Should().Be("app.exemplo.com");
+        PartnerAppRules.NormalizeHost("café.exemplo.com").Should().Be(PartnerAppRules.NormalizeHost("xn--caf-dma.exemplo.com")).And.Be("xn--caf-dma.exemplo.com");
+        PartnerAppRules.IsForbiddenHost("APP.exemplo.com.br.", ["app.exemplo.com.br"]).Should().BeTrue();
+        PartnerAppRules.IsForbiddenHost("outro.exemplo.com.br", ["app.exemplo.com.br"]).Should().BeFalse();
+        PartnerAppRules.NormalizeHost("não é host").Should().BeEmpty();
     }
 }

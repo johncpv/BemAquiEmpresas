@@ -53,14 +53,20 @@ public partial class PlatformAuthTests
             get => _down;
             set => _down = value;
         }
+
+        /// <summary>Chamado no começo de cada revogação (B2: prova a ordem entre o job agendado e a tentativa no pedido).</summary>
+        public Action<string>? BeforeRevoke { get; set; }
     }
 
     private sealed class SwitchableOps(IPartnerAppTenantOps inner, PartnerOpsSwitch state) : IPartnerAppTenantOps
     {
         public Task<PartnerAppTenantUsage> UsageAsync(string clientId, CancellationToken cancellationToken = default) => inner.UsageAsync(clientId, cancellationToken);
 
-        public Task<int> RevokeForWithdrawalAsync(string clientId, DateTimeOffset withdrawnAt, CancellationToken cancellationToken = default) =>
-            state.Down ? throw new InvalidOperationException("banco do tenant fora do ar") : inner.RevokeForWithdrawalAsync(clientId, withdrawnAt, cancellationToken);
+        public Task<int> RevokeForWithdrawalAsync(string clientId, DateTimeOffset cutoff, CancellationToken cancellationToken = default)
+        {
+            state.BeforeRevoke?.Invoke(clientId);
+            return state.Down ? throw new InvalidOperationException("banco do tenant fora do ar") : inner.RevokeForWithdrawalAsync(clientId, cutoff, cancellationToken);
+        }
 
         public Task NotifyOwnersAsync(string clientId, PartnerAppNotice notice, DateTimeOffset at, string? previousName, CancellationToken cancellationToken = default) =>
             inner.NotifyOwnersAsync(clientId, notice, at, previousName, cancellationToken);
@@ -411,7 +417,8 @@ public partial class PlatformAuthTests
             logs = string.Join('\n', sink.Events.Select(e => e.RenderMessage(System.Globalization.CultureInfo.InvariantCulture) + " " + string.Join(' ', e.Properties.Select(p => p.Value.ToString()))));
         }
 
-        var jobs = string.Join('\n', tenancy.State<PartnerJobs>().Created.SelectMany(j => j.Args).Select(a => JsonSerializer.Serialize(a)));
+        var jobs = string.Join('\n', tenancy.State<PartnerJobs>().Created.SelectMany(j => j.Args).Where(a => a is not CancellationToken)
+            .Select(a => JsonSerializer.Serialize(a)));
         foreach (var leak in leaks)
         {
             reads.Should().NotContain(leak);
@@ -492,7 +499,7 @@ public partial class PlatformAuthTests
 
         var withTotp = new Dictionary<string, Func<Task<HttpResponseMessage>>>(StringComparer.Ordinal)
         {
-            ["PUT /{clientId}"] = () => client.PutAsJsonAsync($"{PartnerApps}/{id}", new { app = Input(id), version }),
+            ["PUT /{clientId}"] = () => client.PutAsJsonAsync($"{PartnerApps}/{id}", new { app = Input(id, name: "Nome Novo " + id[^8..]), version }),
             ["PUT /{clientId}/logo"] = () => client.PutAsync($"{PartnerApps}/{id}/logo", Logo(Png(16, 16))),
             ["POST /{clientId}/logo/remove"] = () => client.PostAsJsonAsync($"{PartnerApps}/{id}/logo/remove", new { }),
             ["POST /{clientId}/transitions"] = () => client.PostAsJsonAsync($"{PartnerApps}/{id}/transitions", new { to = "Suspended", reason = "Teste.", version }),
@@ -714,6 +721,93 @@ public partial class PlatformAuthTests
             .Should().Be(AppConnectionReason.ReleaseWithdrawn, "(c) com a empresa suspensa, o job revoga pelo OnSkippedAsync");
         (await OkAsync(await client.GetAsync($"{PartnerApps}/{id}/releases"))).GetProperty("pendingWithdrawals").GetArrayLength().Should().Be(0);
         await OkAsync(await client.PostAsJsonAsync($"{PartnerApps}/{id}/releases", new { tenantKey = tenancy.TenantB.Key, totpCode = await FreshCodeAsync(admin) }));
+    }
+
+    /// <summary>
+    /// Revisão B1 e B2, com a corrida simulada na ordem: a revogação no pedido falha; uma troca de código que escapou entre a retirada e o job cria uma conexão
+    /// <b>depois</b> do instante da retirada; o job revoga essa conexão também (o corte é o instante da execução), vence o código emitido antes da retirada, e a
+    /// troca dele depois é recusada. Liberar de novo não traz nada de volta e o job repetido não faz nada. O job é agendado antes da tentativa no pedido.
+    /// </summary>
+    [Fact]
+    public async Task Troca_de_codigo_em_corrida_com_a_retirada_nao_escapa_e_o_job_nasce_antes_da_tentativa()
+    {
+        var admin = await AdminWithSessionAsync();
+        var client = PartnerClient(admin);
+        var id = NewClientId();
+        await HomologatedAsync(admin, id);
+        await ReleaseModuleAsync(tenancy.TenantA.Id, true);
+        await OkAsync(await client.PostAsJsonAsync($"{PartnerApps}/{id}/releases", new { tenantKey = tenancy.TenantA.Key, totpCode = await FreshCodeAsync(admin) }));
+        await EnsureAppRowAsync(tenancy.TenantA.Id, id);
+
+        // Código emitido antes da retirada, com verificador PKCE conhecido.
+        var code = OpaqueToken.New();
+        var verifier = "verificador-" + Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N");
+        var redirect = "https://" + id + ".test/cb";
+        var (owner, _) = await tenancy.SeedUserAsync(tenancy.TenantA, "int11b1" + Guid.NewGuid().ToString("N")[..10] + "@teste.com");
+        Guid appRowId;
+        await using (var scope = await TenantScopeAsync(tenancy.TenantA.Id))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<IIdentityDb>();
+            appRowId = await db.ConnectedApps.Where(a => a.ClientId == id).Select(a => a.Id).SingleAsync();
+            var now = DateTimeOffset.UtcNow;
+            db.AppAuthorizationCodes.Add(new AppAuthorizationCode
+            {
+                CodeHash = OpaqueToken.Hash(code), AppId = appRowId, UserId = owner, RedirectUri = redirect, CodeChallenge = OAuthRules.Challenge(verifier), Scopes = ["parties.view"],
+                CreatedAt = now, ExpiresAt = now + AppAuthorizationCode.Lifetime,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var jobs = tenancy.State<PartnerJobs>();
+        var ops = tenancy.State<PartnerOpsSwitch>();
+        bool? scheduledBefore = null;
+        ops.BeforeRevoke = c => scheduledBefore ??= c == id ? jobs.Created.Any(j => j.Type == typeof(PartnerAppWithdrawnJob) && JobOf(j, id)) : (bool?)null;
+        ops.Down = true;
+        JsonElement withdrawn;
+        try
+        {
+            withdrawn = await OkAsync(await client.PostAsJsonAsync($"{PartnerApps}/{id}/releases/{tenancy.TenantA.Key}/withdraw",
+                new { reason = "Contrato encerrado.", totpCode = await FreshCodeAsync(admin) }));
+        }
+        finally
+        {
+            ops.Down = false;
+            ops.BeforeRevoke = null;
+        }
+
+        withdrawn.GetProperty("revoked").GetBoolean().Should().BeFalse();
+        scheduledBefore.Should().BeTrue("B2: a segunda tentativa nasce antes da tentativa no pedido");
+
+        // A troca que escapou: conexão criada depois do instante da retirada (antes, o corte era withdrawnAt e ela ficava viva).
+        Guid escaped;
+        await using (var scope = await TenantScopeAsync(tenancy.TenantA.Id))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<IIdentityDb>();
+            var connection = AppConnection.Create(appRowId, owner, ["parties.view"], "Loja de teste", DateTimeOffset.UtcNow);
+            db.AppConnections.Add(connection);
+            await db.SaveChangesAsync();
+            escaped = connection.Id;
+        }
+
+        await RunJobsAsync<PartnerAppWithdrawnJob>(j => JobOf(j, id));
+        (await TenantQueryAsync(tenancy.TenantA.Id, db => db.AppConnections.AsNoTracking().SingleAsync(c => c.Id == escaped))).StatusReason
+            .Should().Be(AppConnectionReason.ReleaseWithdrawn, "B1: o corte é o instante da execução do job");
+
+        await using (var scope = await TenantScopeAsync(tenancy.TenantA.Id))
+        {
+            var sp = scope.ServiceProvider;
+            var app = await sp.GetRequiredService<IIdentityDb>().ConnectedApps.SingleAsync(a => a.Id == appRowId);
+            var outcome = await sp.GetRequiredService<OAuthTokenService>().ExchangeCodeAsync(new ClientAuthentication(app, sp.GetRequiredService<IAppDefinitions>().Find(id)!),
+                code, redirect, verifier, null);
+            outcome.Error.Should().NotBeNull("B1: o código emitido antes da retirada venceu");
+            outcome.Error!.Error.Should().Be(OAuthError.InvalidGrant);
+        }
+
+        (await TenantQueryAsync(tenancy.TenantA.Id, db => db.AppConnections.AnyAsync(c => c.AppId == appRowId && c.Status != AppConnectionStatus.Revoked))).Should().BeFalse();
+        await OkAsync(await client.PostAsJsonAsync($"{PartnerApps}/{id}/releases", new { tenantKey = tenancy.TenantA.Key, totpCode = await FreshCodeAsync(admin) }));
+        await RunJobsAsync<PartnerAppWithdrawnJob>(j => JobOf(j, id));
+        (await TenantQueryAsync(tenancy.TenantA.Id, db => db.AppConnections.AnyAsync(c => c.AppId == appRowId && c.Status != AppConnectionStatus.Revoked)))
+            .Should().BeFalse("liberar de novo não traz a conexão de volta e o job já confirmado não faz nada");
     }
 
     /// <summary>

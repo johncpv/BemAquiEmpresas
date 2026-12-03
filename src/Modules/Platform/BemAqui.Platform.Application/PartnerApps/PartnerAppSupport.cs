@@ -81,7 +81,7 @@ public sealed class PartnerAppSupport(IPartnerAppsDb db, PlatformAuthService aut
     {
         var hosts = await db.TenantDomains.AsNoTracking().Select(d => d.Host).ToListAsync(cancellationToken);
         var platform = configuration["Platform:Host"];
-        hosts.Add(string.IsNullOrWhiteSpace(platform) ? "plataforma.bemaquiapp.com.br" : platform.Trim());
+        hosts.Add(string.IsNullOrWhiteSpace(platform) ? PartnerAppRules.DefaultPlatformHost : platform.Trim());
         return new PartnerAppValidationContext(apps.Conecta.ClientId, hosts);
     }
 

@@ -44,9 +44,12 @@ public sealed partial class CatalogPartnerAppCatalog(
     private Task? _pending;
     private volatile IReadOnlyList<AppDefinition> _current = [];
     private DateTimeOffset? _lastGood;
+    private long _loadedAtTicks;
     private string _lastProblems = string.Empty;
 
     public IReadOnlyList<AppDefinition> Current => _current;
+
+    public DateTimeOffset? LoadedAt => Volatile.Read(ref _loadedAtTicks) is var ticks and > 0 ? new DateTimeOffset(ticks, TimeSpan.Zero) : null;
 
     public Task RefreshAsync(CancellationToken cancellationToken = default)
     {
@@ -155,6 +158,7 @@ public sealed partial class CatalogPartnerAppCatalog(
 
         _current = definitions;
         _lastGood = clock.GetUtcNow();
+        Volatile.Write(ref _loadedAtTicks, _lastGood.Value.UtcTicks);
         return problems;
     }
 

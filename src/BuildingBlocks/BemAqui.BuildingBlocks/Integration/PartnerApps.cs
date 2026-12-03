@@ -64,6 +64,9 @@ public interface IPartnerAppCatalog
     /// <summary>Definições já passadas pelas regras de carga (<see cref="PartnerAppRules.Load"/>).</summary>
     IReadOnlyList<AppDefinition> Current { get; }
 
+    /// <summary>Instante (UTC) da última carga bem-sucedida da foto; null antes da primeira. A entrega de aviso de parceiro exige foto recente (B5).</summary>
+    DateTimeOffset? LoadedAt { get; }
+
     Task RefreshAsync(CancellationToken cancellationToken = default);
 }
 
@@ -100,10 +103,11 @@ public interface IPartnerAppTenantOps
     Task<PartnerAppTenantUsage> UsageAsync(string clientId, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Retirada da liberação (CA 18): revoga, numa transação, toda conexão não revogada do aplicativo criada até <paramref name="withdrawnAt"/> com os tokens,
-    /// invalida códigos de autorização e intenções pendentes e avisa os Proprietários uma vez. Idempotente. Devolve quantas conexões foram revogadas.
+    /// Retirada da liberação (CA 18): invalida códigos de autorização e intenções não usados e revoga, numa transação, toda conexão não revogada do aplicativo
+    /// criada até <paramref name="cutoff"/> (o instante da execução, revisão B1) com os tokens; avisa os Proprietários uma vez. Idempotente. Devolve quantas
+    /// conexões foram revogadas.
     /// </summary>
-    Task<int> RevokeForWithdrawalAsync(string clientId, DateTimeOffset withdrawnAt, CancellationToken cancellationToken = default);
+    Task<int> RevokeForWithdrawalAsync(string clientId, DateTimeOffset cutoff, CancellationToken cancellationToken = default);
 
     /// <summary>Avisa os Proprietários (CA 22), só se a empresa tem conexão não revogada do aplicativo. Uma vez por conexão e fato (<paramref name="at"/>).</summary>
     Task NotifyOwnersAsync(string clientId, PartnerAppNotice notice, DateTimeOffset at, string? previousName, CancellationToken cancellationToken = default);
@@ -288,10 +292,10 @@ public static partial class PartnerAppRules
     }
 
     /// <summary>Prefixos de <c>client_id</c> que o cadastro recusa (INT-11 CA 6): primeira parte e os do ambiente de teste e dos exemplos.</summary>
-    public static readonly IReadOnlyList<string> ReservedClientIdPrefixes = ["conecta", "bemaqui", "teste-", "outro-"];
+    public static readonly IReadOnlyList<string> ReservedClientIdPrefixes = [ModuleCatalog.ConectaCode, "bemaqui", "teste-", "outro-"];
 
     /// <summary>Partes do nome que o cadastro recusa (INT-11 CA 6): o nome aparece no consentimento do Proprietário.</summary>
-    public static readonly IReadOnlyList<string> ReservedNameParts = ["conecta", "bemaqui"];
+    public static readonly IReadOnlyList<string> ReservedNameParts = [ModuleCatalog.ConectaCode, "bemaqui"];
 
     public const int MaxRedirectUris = 10;
     public const int MaxUrlLength = 500;
@@ -345,6 +349,38 @@ public static partial class PartnerAppRules
         ArgumentNullException.ThrowIfNull(app);
         return Uri.TryCreate(subscriptionUrl, UriKind.Absolute, out var uri)
             && app.AllowedWebhookHosts().Contains(uri.Host, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Host da plataforma quando <c>Platform:Host</c> não está configurado (nunca recebe aviso de parceiro, CA 6).</summary>
+    public const string DefaultPlatformHost = "plataforma.bemaquiapp.com.br";
+
+    /// <summary>
+    /// Forma canônica de um host para comparar com a lista proibida (revisão B4): IDN em punycode, sem o ponto final e em minúsculas. "Exemplo.COM.",
+    /// "exemplo.com" e a forma Unicode do mesmo domínio dão a mesma chave. Ilegível = vazio.
+    /// </summary>
+    public static string NormalizeHost(string? host)
+    {
+        if (string.IsNullOrWhiteSpace(host) || !Uri.TryCreate("https://" + host.Trim() + "/", UriKind.Absolute, out var uri))
+        {
+            return string.Empty;
+        }
+
+        return uri.IdnHost.TrimEnd('.').ToLowerInvariant();
+    }
+
+    /// <summary>Host da lista proibida (plataforma e domínios de empresa), comparado pela forma canônica (<see cref="NormalizeHost"/>).</summary>
+    public static bool IsForbiddenHost(string? host, IEnumerable<string> forbiddenHosts)
+    {
+        ArgumentNullException.ThrowIfNull(forbiddenHosts);
+        var key = NormalizeHost(host);
+        return key.Length > 0 && forbiddenHosts.Any(f => string.Equals(NormalizeHost(f), key, StringComparison.Ordinal));
+    }
+
+    /// <summary>Host que o cadastro de parceiro recusa pela forma (B4): IP literal (v4 ou v6) ou nome terminado em ponto.</summary>
+    public static bool IsRefusedHostForm(Uri uri)
+    {
+        ArgumentNullException.ThrowIfNull(uri);
+        return uri.HostNameType is UriHostNameType.IPv4 or UriHostNameType.IPv6 || uri.Host.EndsWith('.');
     }
 
     /// <summary>
@@ -415,7 +451,11 @@ public static partial class PartnerAppRules
             {
                 problems["webhookUrl"] = "Use um endereço https público, na porta 443, sem usuário e senha, de até 500 caracteres.";
             }
-            else if (forbiddenHosts.Contains(host, StringComparer.OrdinalIgnoreCase))
+            else if (IsRefusedHostForm(parsed!))
+            {
+                problems["webhookUrl"] = "Use um nome de domínio, sem IP e sem ponto no final.";
+            }
+            else if (IsForbiddenHost(host, forbiddenHosts))
             {
                 problems["webhookUrl"] = "O endereço de avisos não pode ser da plataforma nem de uma empresa do BemAqui.";
             }

@@ -13,9 +13,11 @@ public sealed record PartnerAppWithdrawnArgs(string ClientId, DateTimeOffset Wit
 public sealed record PartnerAppNoticeArgs(string ClientId, PartnerAppNotice Notice, DateTimeOffset At, string? PreviousName);
 
 /// <summary>
-/// Segunda tentativa da retirada da liberação (INT-11 CA 18, T14), sempre enfileirada: revoga as conexões do aplicativo criadas até a retirada e confirma no
-/// catálogo. Idempotente; o erro sobe para o Hangfire tentar de novo. O <see cref="TenantJob{TArgs}"/> pula tenant que não está Ativo: aqui o
-/// <see cref="OnSkippedAsync"/> revoga do mesmo jeito (revogar só reduz acesso).
+/// Segunda tentativa da retirada da liberação (INT-11 CA 18, T14), sempre agendada: se a retirada ainda está aberta no catálogo, revoga as conexões do
+/// aplicativo criadas até o instante da execução (revisão B1: pega também a que uma troca de código em corrida criou depois da retirada) e confirma. Já
+/// confirmada, não faz nada, e por isso não alcança conexão de uma liberação nova (liberar de novo só depois da confirmação). Idempotente; o erro sobe para o
+/// Hangfire tentar de novo. O <see cref="TenantJob{TArgs}"/> pula tenant que não está Ativo: aqui o <see cref="OnSkippedAsync"/> revoga do mesmo jeito
+/// (revogar só reduz acesso).
 /// </summary>
 public sealed class PartnerAppWithdrawnJob(ITenantDirectory directory, ITenantScopeFactory scopes, TimeProvider clock, ILogger<PartnerAppWithdrawnJob> logger)
     : TenantJob<PartnerAppWithdrawnArgs>(directory, scopes, logger)
@@ -29,9 +31,14 @@ public sealed class PartnerAppWithdrawnJob(ITenantDirectory directory, ITenantSc
     private async Task RevokeAsync(IServiceProvider services, TenantInfo tenant, PartnerAppWithdrawnArgs args, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(args);
-        var count = await services.GetRequiredService<IPartnerAppTenantOps>().RevokeForWithdrawalAsync(args.ClientId, args.WithdrawnAt, cancellationToken);
-        await PartnerAppWithdrawals.ConfirmAsync(services.GetRequiredService<IPartnerAppsDb>(), args.ClientId, tenant.Id, args.WithdrawnAt, count, "job", clock.GetUtcNow(),
-            cancellationToken);
+        var catalog = services.GetRequiredService<IPartnerAppsDb>();
+        if (!await PartnerAppWithdrawals.IsOpenAsync(catalog, args.ClientId, tenant.Id, args.WithdrawnAt, cancellationToken))
+        {
+            return;
+        }
+
+        var count = await services.GetRequiredService<IPartnerAppTenantOps>().RevokeForWithdrawalAsync(args.ClientId, clock.GetUtcNow(), cancellationToken);
+        await PartnerAppWithdrawals.ConfirmAsync(catalog, args.ClientId, tenant.Id, args.WithdrawnAt, count, "job", clock.GetUtcNow(), cancellationToken);
     }
 }
 

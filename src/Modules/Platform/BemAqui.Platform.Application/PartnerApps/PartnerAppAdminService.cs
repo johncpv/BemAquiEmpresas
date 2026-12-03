@@ -239,7 +239,18 @@ public sealed class PartnerAppAdminService(PartnerAppSupport support, IBackgroun
 
         await using (var transaction = await Db.Database.BeginTransactionAsync(cancellationToken))
         {
-            var app = (await support.LockAsync(current.Id, cancellationToken))!;
+            var app = await support.LockAsync(current.Id, cancellationToken);
+            if (app is null)
+            {
+                return PartnerAppSupport.NotFound;
+            }
+
+            // B3: o 2FA foi decidido pela leitura de antes da trava. Sem 2FA, nada pode ter mudado desde então (inclusive sair de Rascunho em paralelo).
+            if (!current.EverPromoted && (app.EverPromoted || app.Version != current.Version))
+            {
+                return PartnerAppSupport.Changed;
+            }
+
             app.Logo = bytes;
             app.LogoContentType = type;
             app.UpdatedAt = support.Now;

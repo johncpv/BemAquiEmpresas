@@ -43,11 +43,14 @@ public sealed class PartnerAppTenantOps(
     }
 
     /// <summary>
-    /// Retirada da liberação (CA 18), numa transação explícita do tenant: revoga toda conexão não revogada do aplicativo criada até a retirada (com os tokens,
-    /// motivo <see cref="AppConnectionReason.ReleaseWithdrawn"/>), expira os códigos de autorização e as intenções de conexão pendentes criados até lá e avisa
-    /// os Proprietários uma vez. Idempotente: na segunda vez não há o que revogar e ninguém é avisado de novo.
+    /// Retirada da liberação (CA 18), numa transação explícita do tenant. <paramref name="cutoff"/> é o instante da execução, não o da retirada: liberar de novo
+    /// só é possível depois da confirmação, então tudo o que existe até aqui é da liberação retirada (revisão B1). Primeiro inutiliza os códigos de autorização
+    /// e as intenções ainda não usados, por UPDATE condicional: uma troca de código em andamento segura a linha e o UPDATE espera ela terminar; a troca que
+    /// chega depois encontra o código vencido. Só então revoga toda conexão não revogada do aplicativo criada até o corte (com os tokens, motivo
+    /// <see cref="AppConnectionReason.ReleaseWithdrawn"/>), inclusive a que uma troca em corrida acabou de criar, e avisa os Proprietários uma vez.
+    /// Idempotente: na segunda vez não há o que revogar e ninguém é avisado de novo.
     /// </summary>
-    public async Task<int> RevokeForWithdrawalAsync(string clientId, DateTimeOffset withdrawnAt, CancellationToken cancellationToken = default)
+    public async Task<int> RevokeForWithdrawalAsync(string clientId, DateTimeOffset cutoff, CancellationToken cancellationToken = default)
     {
         var appId = await AppIdAsync(clientId, cancellationToken);
         if (appId is null)
@@ -59,7 +62,13 @@ public sealed class PartnerAppTenantOps(
         var revoked = new List<AppConnection>();
         await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
         {
-            var open = await db.AppConnections.Where(c => c.AppId == appId && c.Status != AppConnectionStatus.Revoked && c.ConnectedAt <= withdrawnAt)
+            // Consentimento em andamento não vira conexão (M11, B1): vence no instante em que nasceu, antes de qualquer "agora" de quem tenta trocar.
+            await db.AppAuthorizationCodes.Where(c => c.AppId == appId && c.UsedAt == null && c.ExpiresAt > c.CreatedAt)
+                .ExecuteUpdateAsync(s => s.SetProperty(c => c.ExpiresAt, c => c.CreatedAt), cancellationToken);
+            await db.AppConnectIntents.Where(i => i.AppId == appId && i.UsedAt == null && i.ExpiresAt > i.CreatedAt)
+                .ExecuteUpdateAsync(s => s.SetProperty(i => i.ExpiresAt, i => i.CreatedAt), cancellationToken);
+
+            var open = await db.AppConnections.Where(c => c.AppId == appId && c.Status != AppConnectionStatus.Revoked && c.ConnectedAt <= cutoff)
                 .ToListAsync(cancellationToken);
             foreach (var connection in open)
             {
@@ -69,12 +78,6 @@ public sealed class PartnerAppTenantOps(
                     revoked.Add(connection);
                 }
             }
-
-            // Consentimento em andamento não vira conexão depois de liberar de novo (M11): o código e a intenção expiram agora.
-            await db.AppAuthorizationCodes.Where(c => c.AppId == appId && c.UsedAt == null && c.CreatedAt <= withdrawnAt && c.ExpiresAt > withdrawnAt)
-                .ExecuteUpdateAsync(s => s.SetProperty(c => c.ExpiresAt, withdrawnAt), cancellationToken);
-            await db.AppConnectIntents.Where(i => i.AppId == appId && i.UsedAt == null && i.CreatedAt <= withdrawnAt && i.ExpiresAt > withdrawnAt)
-                .ExecuteUpdateAsync(s => s.SetProperty(i => i.ExpiresAt, withdrawnAt), cancellationToken);
 
             if (revoked.Count > 0)
             {

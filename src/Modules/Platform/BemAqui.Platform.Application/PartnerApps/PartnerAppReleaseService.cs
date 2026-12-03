@@ -14,7 +14,7 @@ namespace BemAqui.Platform.Application.PartnerApps;
 
 /// <summary>
 /// Aba Empresas (INT-11 CA 3 e 16 a 18): quem enxerga o aplicativo. Liberar e retirar pedem 2FA de novo e, depois do commit, invalidam o cache do resolvedor de
-/// tenant neste processo. Retirar revoga as conexões da empresa no próprio pedido; o <see cref="PartnerAppWithdrawnJob"/> é sempre enfileirado como segunda
+/// tenant neste processo. Retirar revoga as conexões da empresa no próprio pedido; o <see cref="PartnerAppWithdrawnJob"/> é sempre agendado como segunda
 /// tentativa, e enquanto a revogação não é confirmada, liberar de novo a mesma empresa é recusado.
 /// </summary>
 public sealed class PartnerAppReleaseService(
@@ -32,6 +32,12 @@ public sealed class PartnerAppReleaseService(
 
     /// <summary>Teto da revogação dentro do pedido (CA 18): passado, a resposta leva <c>revoked: false</c> e o job conclui.</summary>
     public static readonly TimeSpan RevokeLimit = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// Espera da segunda tentativa (revisão B2): o job é agendado <b>antes</b> da tentativa no pedido, para que cancelamento ou queda do processo não deixe a
+    /// retirada sem job; o atraso (bem maior que o <see cref="RevokeLimit"/>) evita que as duas rodem juntas. Já confirmada, o job não faz nada.
+    /// </summary>
+    public static readonly TimeSpan SecondAttemptDelay = TimeSpan.FromMinutes(1);
 
     public static Error AlreadyReleased { get; } = Error.Conflict("partner_app_already_released", "Este aplicativo já está liberado para esta empresa.");
 
@@ -134,7 +140,7 @@ public sealed class PartnerAppReleaseService(
 
     /// <summary>
     /// "Retirar liberação" (CA 18, decisão P1): apaga a liberação e abre a retirada pendente numa transação do catálogo; invalida o resolvedor; revoga no tenant
-    /// dentro do pedido e, se der certo, confirma. O job é sempre enfileirado depois, como segunda tentativa.
+    /// dentro do pedido e, se der certo, confirma. O job é agendado antes da tentativa, como segunda (B2).
     /// </summary>
     public async Task<Result<PartnerAppWithdrawResult>> WithdrawAsync(Guid adminId, string clientId, string tenantKey, string? reason, string? totpCode, string? ip,
         CancellationToken cancellationToken = default)
@@ -182,6 +188,8 @@ public sealed class PartnerAppReleaseService(
         resolver.Invalidate();
         cache.Remove(UsageKey(current.ClientId));
 
+        // B2: a segunda tentativa nasce antes da primeira; cancelar o pedido ou derrubar o processo daqui em diante não deixa a retirada sem job.
+        Enqueue(tenant.Id, current.ClientId, withdrawnAt, SecondAttemptDelay);
         var revoked = false;
         try
         {
@@ -189,17 +197,17 @@ public sealed class PartnerAppReleaseService(
             limit.CancelAfter(RevokeLimit);
             var info = new TenantInfo(tenant.Id, tenant.Key, TenantStatus.Active);
             await using var scope = await scopes.CreateScopeAsync(info, limit.Token);
-            var count = await scope.ServiceProvider.GetRequiredService<IPartnerAppTenantOps>().RevokeForWithdrawalAsync(current.ClientId, withdrawnAt, limit.Token);
-            await PartnerAppWithdrawals.ConfirmAsync(Db, current.ClientId, tenant.Id, withdrawnAt, count, "pedido", support.Now, cancellationToken);
+            var count = await scope.ServiceProvider.GetRequiredService<IPartnerAppTenantOps>().RevokeForWithdrawalAsync(current.ClientId, support.Now, limit.Token);
+            // Revogado no tenant: a confirmação não depende mais do pedido (cancelar agora deixaria a revogação feita e a retirada aberta).
+            await PartnerAppWithdrawals.ConfirmAsync(Db, current.ClientId, tenant.Id, withdrawnAt, count, "pedido", support.Now, CancellationToken.None);
             revoked = true;
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            // O acesso já está cortado pela falta da liberação; o job conclui (CA 18).
+            // O acesso já está cortado pela falta da liberação; o job agendado conclui (CA 18).
             Db.ChangeTracker.Clear();
         }
 
-        Enqueue(tenant.Id, current.ClientId, withdrawnAt);
         return new PartnerAppWithdrawResult(revoked);
     }
 
@@ -223,10 +231,11 @@ public sealed class PartnerAppReleaseService(
         return Result.Success();
     }
 
-    private void Enqueue(Guid tenantId, string clientId, DateTimeOffset withdrawnAt)
+    private void Enqueue(Guid tenantId, string clientId, DateTimeOffset withdrawnAt, TimeSpan? delay = null)
     {
         var args = new PartnerAppWithdrawnArgs(clientId, withdrawnAt);
-        jobs.Create<PartnerAppWithdrawnJob>(j => j.ExecuteAsync(tenantId, args, CancellationToken.None), new EnqueuedState(BemAqui.BuildingBlocks.Jobs.JobQueues.Default));
+        IState state = delay is { } wait ? new ScheduledState(wait) : new EnqueuedState(BemAqui.BuildingBlocks.Jobs.JobQueues.Default);
+        jobs.Create<PartnerAppWithdrawnJob>(j => j.ExecuteAsync(tenantId, args, CancellationToken.None), state);
     }
 
     private async Task<Error?> RefusalAsync(PartnerAppStatus status, Guid appId, Guid tenantId, CancellationToken cancellationToken)
@@ -304,6 +313,16 @@ public sealed class PartnerAppReleaseService(
 /// <summary>Confirmação da retirada no catálogo (CA 18): fecha a pendente uma vez só e audita quantas conexões foram revogadas e por onde.</summary>
 public static class PartnerAppWithdrawals
 {
+    /// <summary>Há retirada deste aplicativo nesta empresa, feita até <paramref name="withdrawnAt"/>, ainda sem confirmação (o job só age nesse caso, B1).</summary>
+    public static async Task<bool> IsOpenAsync(IPartnerAppsDb db, string clientId, Guid tenantId, DateTimeOffset withdrawnAt, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        return await (from w in db.PartnerAppWithdrawals.AsNoTracking()
+                      join a in db.PartnerApps.AsNoTracking() on w.PartnerAppId equals a.Id
+                      where a.ClientId == clientId && w.TenantId == tenantId && w.WithdrawnAt <= withdrawnAt && w.ConfirmedAt == null
+                      select w.Id).AnyAsync(cancellationToken);
+    }
+
     public static async Task<bool> ConfirmAsync(IPartnerAppsDb db, string clientId, Guid tenantId, DateTimeOffset withdrawnAt, int revoked, string via, DateTimeOffset now,
         CancellationToken cancellationToken)
     {

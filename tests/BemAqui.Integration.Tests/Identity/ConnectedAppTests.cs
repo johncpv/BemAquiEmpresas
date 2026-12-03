@@ -291,7 +291,9 @@ public class ConnectedAppTests(TenancyFixture tenancy) : IClassFixture<TenancyFi
     {
         var owner = await OwnerAsync();
         var intent = await IntentAsync(owner);
-        foreach (var bad in new[] { Request(intent, clientId: "outro"), Request(intent, redirect: Redirect + "/"), Request(intent, method: "plain") })
+        // INT-11 CA 28 (mudança de asserção declarada na story): neste tenant o partner_apps não está liberado; id que não é do Conecta para no gate do módulo.
+        (await ProblemCodeAsync(await InspectAsync(owner, Request(intent, clientId: "outro")), HttpStatusCode.Forbidden)).Should().Be("module_not_released");
+        foreach (var bad in new[] { Request(intent, redirect: Redirect + "/"), Request(intent, method: "plain") })
         {
             var local = await OkAsync(await InspectAsync(owner, bad));
             local.GetProperty("outcome").GetString().Should().Be("error");

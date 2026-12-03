@@ -16,6 +16,12 @@ public sealed class OutboundWebhookOptions
 
     /// <summary>Envios simultâneos por instância (CA 13).</summary>
     public int MaxConcurrentPerInstance { get; set; } = 32;
+
+    /// <summary>
+    /// Idade máxima da foto dos aplicativos parceiros para entregar aviso de parceiro (INT-11 B5, padrão 10 s): mais velha, a entrega recarrega a foto antes de
+    /// conferir o host e os escopos.
+    /// </summary>
+    public TimeSpan PartnerPhotoMaxAge { get; set; } = TimeSpan.FromSeconds(10);
 }
 
 /// <summary>Seção <c>Integrations:Conecta</c>: o endereço que recebe os avisos do Conecta, os tipos padrão e os hosts aceitos (CA 1, 4 e 16).</summary>
