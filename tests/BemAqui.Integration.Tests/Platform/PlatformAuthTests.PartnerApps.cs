@@ -496,6 +496,10 @@ public partial class PlatformAuthTests
         await OkAsync(await client.PostAsJsonAsync($"{PartnerApps}/{id}/releases", new { tenantKey = tenancy.TenantA.Key, totpCode = await FreshCodeAsync(admin) }));
         var version = (await DetailAsync(client, id)).GetProperty("version").GetUInt32();
         var secretId = (await OkAsync(await client.GetAsync($"{PartnerApps}/{id}/credentials"))).EnumerateArray().First().GetProperty("id").GetGuid();
+        // Gerar só passa das pré-condições (sem segredo vivo no ambiente) antes de pedir o código: o aplicativo acima já tem os dois.
+        var fresh = NewClientId();
+        await OkAsync(await client.PostAsJsonAsync(PartnerApps, Input(fresh)));
+        await OkAsync(await MoveAsync(client, fresh, "Testing"));
 
         var withTotp = new Dictionary<string, Func<Task<HttpResponseMessage>>>(StringComparer.Ordinal)
         {
@@ -503,7 +507,7 @@ public partial class PlatformAuthTests
             ["PUT /{clientId}/logo"] = () => client.PutAsync($"{PartnerApps}/{id}/logo", Logo(Png(16, 16))),
             ["POST /{clientId}/logo/remove"] = () => client.PostAsJsonAsync($"{PartnerApps}/{id}/logo/remove", new { }),
             ["POST /{clientId}/transitions"] = () => client.PostAsJsonAsync($"{PartnerApps}/{id}/transitions", new { to = "Suspended", reason = "Teste.", version }),
-            ["POST /{clientId}/credentials/{environment}/generate"] = () => client.PostAsJsonAsync($"{PartnerApps}/{id}/credentials/test/generate", new { }),
+            ["POST /{clientId}/credentials/{environment}/generate"] = () => client.PostAsJsonAsync($"{PartnerApps}/{fresh}/credentials/test/generate", new { }),
             ["POST /{clientId}/credentials/{environment}/rotate"] = () => client.PostAsJsonAsync($"{PartnerApps}/{id}/credentials/production/rotate", new { }),
             ["POST /{clientId}/credentials/{secretId:guid}/revoke"] = () => client.PostAsJsonAsync($"{PartnerApps}/{id}/credentials/{secretId}/revoke", new { reason = "Teste." }),
             ["POST /{clientId}/releases"] = () => client.PostAsJsonAsync($"{PartnerApps}/{id}/releases", new { tenantKey = tenancy.TenantB.Key }),

@@ -16,6 +16,8 @@ public partial class DataOwnershipTests
     private static readonly Dictionary<string, string> BulkWriteAllowlist = new(StringComparer.Ordinal)
     {
         ["Platform/BemAqui.Platform.Application/Auth/PlatformAuthService.TwoFactor.cs"] = "anti-replay do TOTP e códigos de recuperação da plataforma",
+        ["Platform/BemAqui.Platform.Application/PartnerApps/PartnerAppSupport.cs"] = "só travas, nenhuma escrita: SELECT … FOR UPDATE da linha do aplicativo parceiro e pg_advisory_xact_lock da unicidade de nome e client_id (INT-11 CA 11 e M5); a gravação vai pela entidade rastreada com a auditoria do catálogo",
+        ["Platform/BemAqui.Platform.Application/PartnerApps/PartnerAppReleaseService.cs"] = "confirmação da retirada da liberação (INT-11 CA 18, T12): UPDATE condicional (confirmed_at IS NULL) para o pedido e o job, que podem confirmar juntos, fecharem uma vez só; quem fecha grava a auditoria PartnerAppWithdrawalConfirmed na mesma transação",
         ["Platform/BemAqui.Platform.Application/Conecta/ConectaRegistrationService.cs"] = "prova de domínio do registro no Conecta (INT-05): uso único por UPDATE condicional e expurgo das vencidas; tabela efêmera, sem dado de negócio, e a ação fica na auditoria do catálogo",
         ["Identity/BemAqui.Identity.Application/TwoFactorService.cs"] = "troca dos códigos de recuperação",
         ["Identity/BemAqui.Identity.Application/TwoFactorService.Challenge.cs"] = "anti-replay do TOTP e uso do código de recuperação",
