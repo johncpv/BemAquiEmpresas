@@ -165,7 +165,7 @@ public partial class PlatformAuthTests
         (await service.RemoveProfileAsync(tenant.Id, BusinessProfileCatalog.Factory, null, null)).IsSuccess.Should().BeTrue();
         var plan = new Plan { Name = "Loja " + Guid.NewGuid().ToString("N")[..6] };
         db.Plans.Add(plan);
-        db.PlanModules.AddRange(ModuleCatalog.All.Where(m => m.Code != "assets").Select(m => new PlanModule { PlanId = plan.Id, ModuleCode = m.Code }));
+        db.PlanModules.AddRange(ModuleCatalog.PlanEligible.Where(m => m.Code != "assets").Select(m => new PlanModule { PlanId = plan.Id, ModuleCode = m.Code }));
         await db.SaveChangesAsync();
         (await service.ChangePlanAsync(tenant.Id, plan.Id, null)).IsSuccess.Should().BeTrue();
 
