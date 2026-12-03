@@ -5,7 +5,6 @@ using BemAqui.BuildingBlocks.Tenancy;
 using BemAqui.Identity.Domain;
 using BemAqui.SharedKernel;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 
 namespace BemAqui.Identity.Application.ConnectedApps;
 
@@ -15,7 +14,7 @@ namespace BemAqui.Identity.Application.ConnectedApps;
 /// </summary>
 public sealed class AppConnectService(
     IIdentityDb db,
-    IOptions<ConnectedAppOptions> options,
+    IAppDefinitions apps,
     OAuthAuthorizeService authorize,
     AppConnectionLifecycle lifecycle,
     IUserDirectory users,
@@ -23,20 +22,27 @@ public sealed class AppConnectService(
     IPermissionService permissions,
     TimeProvider clock)
 {
-    private ConnectedAppOptions App => options.Value;
-
+    /// <summary>Página do Conecta (Integrações → Conecta): a definição é a dele.</summary>
     public async Task<ConnectedAppPage> PageAsync(CancellationToken cancellationToken = default)
     {
-        var app = await authorize.EnsureAppAsync(cancellationToken);
-        var configured = App.IsConfigured;
-        return new ConnectedAppPage(app.ClientId, App.Name, configured, App.EffectiveScopes.Select(View).ToList(), await LatestAsync(app.Id, cancellationToken));
+        var definition = apps.Conecta;
+        var app = await authorize.EnsureAppAsync(definition, cancellationToken);
+        return new ConnectedAppPage(app.ClientId, definition.Name, definition.IsConfigured, definition.AllowedScopes.Select(View).ToList(), await LatestAsync(app, definition, cancellationToken));
     }
 
     public async Task<IReadOnlyList<ConnectedAppListItem>> ListAsync(CancellationToken cancellationToken = default)
     {
-        var app = await authorize.EnsureAppAsync(cancellationToken);
-        var latest = await LatestAsync(app.Id, cancellationToken);
-        return latest is null ? [] : [new ConnectedAppListItem(app.ClientId, App.Name, latest)];
+        var list = new List<ConnectedAppListItem>();
+        foreach (var definition in apps.All)
+        {
+            var app = await authorize.EnsureAppAsync(definition, cancellationToken);
+            if (await LatestAsync(app, definition, cancellationToken) is { } latest)
+            {
+                list.Add(new ConnectedAppListItem(app.ClientId, definition.Name, latest));
+            }
+        }
+
+        return list;
     }
 
     /// <summary>"Desconectar" (CA 21): conexão e tokens revogados na mesma gravação, cache invalidado, auditado e notificado.</summary>
@@ -64,15 +70,20 @@ public sealed class AppConnectService(
 
     public async Task<IntegrationConnectionView?> SelfAsync(Guid connectionId, CancellationToken cancellationToken = default)
     {
-        var connection = await db.AppConnections.AsNoTracking().FirstOrDefaultAsync(c => c.Id == connectionId, cancellationToken);
+        // O client_id é o do aplicativo da conexão do token, não o do Conecta (INT-06a-1 CA 9).
+        var connection = await (from c in db.AppConnections.AsNoTracking()
+                                join a in db.ConnectedApps.AsNoTracking() on c.AppId equals a.Id
+                                where c.Id == connectionId
+                                select new { Connection = c, a.ClientId }).FirstOrDefaultAsync(cancellationToken);
         return connection is null
             ? null
-            : new IntegrationConnectionView(connection.Id, App.ClientId, connection.Status.ToString(), connection.GrantedScopes, connection.AccountLabel, connection.ConnectedAt, connection.ReconsentDueAt);
+            : new IntegrationConnectionView(connection.Connection.Id, connection.ClientId, connection.Connection.Status.ToString(), connection.Connection.GrantedScopes,
+                connection.Connection.AccountLabel, connection.Connection.ConnectedAt, connection.Connection.ReconsentDueAt);
     }
 
-    private async Task<AppConnectionView?> LatestAsync(Guid appId, CancellationToken cancellationToken)
+    private async Task<AppConnectionView?> LatestAsync(ConnectedApp app, AppDefinition definition, CancellationToken cancellationToken)
     {
-        var connection = await db.AppConnections.AsNoTracking().Where(c => c.AppId == appId)
+        var connection = await db.AppConnections.AsNoTracking().Where(c => c.AppId == app.Id)
             .OrderBy(c => c.Status == AppConnectionStatus.Revoked ? 1 : 0).ThenByDescending(c => c.ConnectedAt).FirstOrDefaultAsync(cancellationToken);
         if (connection is null)
         {
@@ -81,7 +92,7 @@ public sealed class AppConnectService(
 
         var name = await users.DisplayNameAsync(connection.GrantorUserId, cancellationToken);
         var (status, reason) = Texts(connection, name);
-        var canGain = connection.Status == AppConnectionStatus.Active ? await CanGainAsync(connection, cancellationToken) : [];
+        var canGain = connection.Status == AppConnectionStatus.Active ? await CanGainAsync(connection, definition, cancellationToken) : [];
         return new AppConnectionView(connection.Id, connection.Status.ToString(), connection.StatusReason.ToString(), status, reason, connection.AccountLabel,
             connection.GrantorUserId, name, connection.ConnectedAt, connection.ReconsentDueAt, connection.LastUsedAt, connection.RevokedAt,
             connection.GrantedScopes.Select(View).ToList(), canGain);
@@ -91,11 +102,11 @@ public sealed class AppConnectService(
     /// "O Conecta pode ganhar" (INT-04 CA 8): escopos que hoje seriam concedidos (o aplicativo pode pedir e quem autorizou tem) e a concessão não tem, e
     /// tipos de aviso que a concessão permite e a inscrição não tem. "Autorizar de novo" cria a conexão nova com os escopos e a inscrição com os tipos, numa vez só.
     /// </summary>
-    private async Task<IReadOnlyList<AppScopeView>> CanGainAsync(AppConnection connection, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<AppScopeView>> CanGainAsync(AppConnection connection, AppDefinition definition, CancellationToken cancellationToken)
     {
         var granted = connection.GrantedScopes.ToHashSet(StringComparer.Ordinal);
         var held = await permissions.GetAsync(connection.GrantorUserId, cancellationToken);
-        var scopes = ConnectedAppScopes.Compute(App.EffectiveScopes.Where(s => !granted.Contains(s)), App.EffectiveScopes.ToList(), held.Has).Granted.Select(View).ToList();
+        var scopes = ConnectedAppScopes.Compute(definition.AllowedScopes.Where(s => !granted.Contains(s)), definition.AllowedScopes.ToList(), held.Has).Granted.Select(View).ToList();
         var events = (await subscriptions.MissingEventsAsync(connection.Id, granted, cancellationToken))
             .Select(t => new AppScopeView(t, "Receber o aviso “" + (BuildingBlocks.Webhooks.OutboundWebhookCatalog.Find(t)?.Label ?? t) + "”"));
         return [.. scopes, .. events];

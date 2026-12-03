@@ -5,7 +5,6 @@ using BemAqui.BuildingBlocks.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
 
 namespace BemAqui.Identity.Infrastructure;
 
@@ -95,20 +94,20 @@ public sealed class ConnectedAppSeeder : ITenantSeeder
     {
         ArgumentNullException.ThrowIfNull(tenantScope);
         var db = tenantScope.GetRequiredService<IIdentityDb>();
-        var options = tenantScope.GetRequiredService<IOptions<ConnectedAppOptions>>().Value;
-        var app = await db.ConnectedApps.FirstOrDefaultAsync(a => a.ClientId == options.ClientId, cancellationToken);
+        var definition = tenantScope.GetRequiredService<BemAqui.BuildingBlocks.Integration.IAppDefinitions>().Conecta;
+        var app = await db.ConnectedApps.FirstOrDefaultAsync(a => a.ClientId == definition.ClientId, cancellationToken);
         if (app is null)
         {
             db.ConnectedApps.Add(new ConnectedApp
             {
-                ClientId = options.ClientId, Name = options.Name, RequiredModule = options.RequiredModule,
+                ClientId = definition.ClientId, Name = definition.Name, RequiredModule = definition.RequiredModule,
                 CreatedAt = tenantScope.GetRequiredService<TimeProvider>().GetUtcNow(),
             });
         }
         else
         {
-            app.Name = options.Name;
-            app.RequiredModule = options.RequiredModule;
+            app.Name = definition.Name;
+            app.RequiredModule = definition.RequiredModule;
         }
 
         await db.SaveChangesAsync(cancellationToken);

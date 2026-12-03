@@ -1,3 +1,5 @@
+using System.Globalization;
+using BemAqui.BuildingBlocks.Integration;
 using BemAqui.BuildingBlocks.Jobs;
 using BemAqui.BuildingBlocks.Notifications;
 using BemAqui.BuildingBlocks.Tenancy;
@@ -11,26 +13,31 @@ namespace BemAqui.Identity.Application.ConnectedApps;
 
 /// <summary>
 /// Rotinas diárias da conexão (INT-01 CA 14 e regras): aviso 30 dias antes e suspensão aos 12 meses do consentimento; revogação depois de 30 dias
-/// com o módulo <c>conecta</c> desligado; tokens, códigos e intenções vencidos ou revogados apagados depois de 30 dias (LGPD).
+/// com o módulo do aplicativo desligado; tokens, códigos e intenções vencidos ou revogados apagados depois de 30 dias (LGPD).
 /// </summary>
 public sealed class ConnectedAppMaintenance(IIdentityDb db, AppConnectionLifecycle lifecycle, INotificationService notifications,
-    BemAqui.BuildingBlocks.Identity.IUserDirectory users, TenantContextHolder tenant, TimeProvider clock)
+    BemAqui.BuildingBlocks.Identity.IUserDirectory users, IAppDefinitions apps, TenantContextHolder tenant, TimeProvider clock)
 {
     public static readonly TimeSpan NoticeBefore = TimeSpan.FromDays(30);
 
     public async Task ReconsentAsync(CancellationToken cancellationToken = default)
     {
         var now = clock.GetUtcNow();
-        var released = tenant.Resolved?.IsReleased(ConnectedAppModule);
         var open = await db.AppConnections.Where(c => c.Status != AppConnectionStatus.Revoked).ToListAsync(cancellationToken);
+        var rows = await db.ConnectedApps.AsNoTracking().ToDictionaryAsync(a => a.Id, cancellationToken);
         var changed = new List<AppConnection>();
         foreach (var connection in open)
         {
+            // Por conexão: o módulo, os textos e o link são os do aplicativo dela (INT-06a-1 CA 8). Linha sem definição segue o módulo da própria linha
+            // e os textos do Conecta, como antes da INT-06a.
+            var row = rows.GetValueOrDefault(connection.AppId);
+            var app = apps.Find(row?.ClientId) ?? apps.Conecta;
+            var released = tenant.Resolved?.IsReleased(apps.Find(row?.ClientId)?.RequiredModule ?? row?.RequiredModule ?? app.RequiredModule);
             if (released is { } on)
             {
                 connection.MarkModuleOff(!on, now);
                 if (connection.ModuleOffSince is { } since && now - since > AppConnection.ModuleOffGrace
-                    && await lifecycle.RevokeAsync(connection, AppConnectionReason.ModuleOff, AppConnectionLifecycle.ModuleOffText, null, notifyOwners: true, cancellationToken))
+                    && await lifecycle.RevokeAsync(connection, AppConnectionReason.ModuleOff, app.Notifications.ModuleOffText, null, notifyOwners: true, cancellationToken))
                 {
                     changed.Add(connection);
                     continue;
@@ -44,7 +51,7 @@ public sealed class ConnectedAppMaintenance(IIdentityDb db, AppConnectionLifecyc
 
             if (connection.ReconsentDueAt <= now)
             {
-                if (await lifecycle.SuspendAsync(connection, AppConnectionReason.ReconsentDue, "Conecta: autorização vencida. Autorize de novo para continuar.", cancellationToken))
+                if (await lifecycle.SuspendAsync(connection, AppConnectionReason.ReconsentDue, app.Notifications.ReconsentSuspended, cancellationToken))
                 {
                     changed.Add(connection);
                 }
@@ -53,9 +60,9 @@ public sealed class ConnectedAppMaintenance(IIdentityDb db, AppConnectionLifecyc
             {
                 foreach (var owner in await users.OwnerIdsAsync(cancellationToken))
                 {
-                    await notifications.NotifyOnceAsync(owner, AppConnectionLifecycle.NotificationType,
-                        "Conecta: a autorização vence em " + AppConnectionLifecycle.Day(connection.ReconsentDueAt) + ". Autorize de novo para não parar.",
-                        AppConnectionLifecycle.PageLink, "conecta-reconsent:" + connection.Id, cancellationToken);
+                    await notifications.NotifyOnceAsync(owner, app.Notifications.Type,
+                        string.Format(CultureInfo.InvariantCulture, app.Notifications.ReconsentNoticeFormat, AppConnectionLifecycle.Day(connection.ReconsentDueAt)),
+                        app.SettingsPath, "conecta-reconsent:" + connection.Id, cancellationToken);
                 }
             }
         }
@@ -63,8 +70,6 @@ public sealed class ConnectedAppMaintenance(IIdentityDb db, AppConnectionLifecyc
         await db.SaveChangesAsync(cancellationToken);
         changed.ForEach(lifecycle.AfterSave);
     }
-
-    public const string ConnectedAppModule = "conecta";
 
     public async Task PurgeAsync(CancellationToken cancellationToken = default)
     {

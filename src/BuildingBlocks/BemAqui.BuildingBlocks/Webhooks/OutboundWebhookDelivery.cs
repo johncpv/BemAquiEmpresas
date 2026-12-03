@@ -34,7 +34,6 @@ public sealed partial class OutboundWebhookDeliveryJob(ITenantDirectory director
     : TenantJob<OutboundDeliveryJobArgs>(directory, scopes, logger)
 {
     public const string HttpClientName = "outbound-webhooks";
-    public const string ConectaModule = "conecta";
     public const string DeadLetterNotification = "outbound_webhook_dead_lettered";
     public static readonly TimeSpan Lease = TimeSpan.FromMinutes(2);
     public static readonly TimeSpan BusyRetry = TimeSpan.FromSeconds(5);
@@ -133,7 +132,9 @@ public sealed partial class OutboundWebhookDeliveryJob(ITenantDirectory director
 
         var definition = OutboundWebhookCatalog.Find(evt.Type);
         var resolved = services.GetRequiredService<TenantContextHolder>().Resolved;
-        if (resolved?.IsReleased(ConectaModule) != true || (definition?.Module is { } module && !resolved.IsReleased(module)))
+        // Módulo do aplicativo da inscrição (a definição dele), não o do Conecta fixo.
+        var appModule = services.GetRequiredService<IAppDefinitions>().Find(subscription.ClientId)?.RequiredModule;
+        if (appModule is null || resolved?.IsReleased(appModule) != true || (definition?.Module is { } module && !resolved.IsReleased(module)))
         {
             return "Módulo não liberado";
         }

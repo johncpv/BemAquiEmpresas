@@ -168,7 +168,7 @@ public static partial class ModuleCatalog
         // autorizar e desconectar exigem settings.edit (Proprietário); conecta.edit (não reservada) é dos avisos e do segredo (INT-02).
         // INT-04 (ADR 0053 §5 adendo, ADR 0003): send_whatsapp é o escopo do aplicativo para os avisos do ERP pelo WhatsApp do Conecta (não há módulo
         // whatsapp). Sem seed patch: nasce só com o Proprietário, que autoriza o Conecta.
-        new("conecta", "Conecta", ModuleAreas.System, 12, 170, "Liga o ERP ao Conecta: vender, cobrar e avisar o cliente pelo WhatsApp.", [StandardActions.View, StandardActions.Edit],
+        new(ConectaCode, "Conecta", ModuleAreas.System, 12, 170, "Liga o ERP ao Conecta: vender, cobrar e avisar o cliente pelo WhatsApp.", [StandardActions.View, StandardActions.Edit],
             [new("send_whatsapp", "Mandar WhatsApp pelo Conecta", "Mandar WhatsApp pelo Conecta: permitir que o Conecta envie os avisos do ERP (cobrança, pedido) pelo WhatsApp da empresa.")]),
     ];
 
@@ -177,6 +177,18 @@ public static partial class ModuleCatalog
     /// <c>ApproverRequiresTwoFactorRule</c>): liberam dinheiro sem terminar em <c>.approve</c>.
     /// </summary>
     public static IReadOnlySet<string> TwoFactorActions { get; } = new HashSet<string>(StringComparer.Ordinal) { "projects.register_acceptance" };
+
+    /// <summary>
+    /// Código do módulo <c>conecta</c> (ADR 0053 §12): o das telas do Conecta no ERP (Integrações → Conecta, avisos de saída e WhatsApp) e o que o
+    /// Conecta exige como <c>RequiredModule</c>. O de outro aplicativo vem da definição dele (<c>IAppDefinitions</c>), nunca desta constante.
+    /// </summary>
+    public const string ConectaCode = "conecta";
+
+    /// <summary>
+    /// Ações reservadas (ADR 0008): nunca concedidas a aplicativo conectado (<c>ConnectedAppScopes</c>) e que impedem o PIN (<c>PinProfile</c>). Fonte
+    /// única; <c>*.approve</c> e <c>TwoFactorActions</c> somam-se a ela onde a regra pede.
+    /// </summary>
+    public static IReadOnlyList<string> ReservedActions { get; } = ["finance.pay", "hr.view_sensitive", "hr.view_health", "identity.edit", "settings.edit"];
 
     public static ModuleDefinition? Find(string code) => All.FirstOrDefault(m => string.Equals(m.Code, code, StringComparison.Ordinal));
 

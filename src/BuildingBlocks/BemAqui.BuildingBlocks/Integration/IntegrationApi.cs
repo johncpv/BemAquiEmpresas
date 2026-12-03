@@ -12,7 +12,7 @@ namespace BemAqui.BuildingBlocks.Integration;
 
 /// <summary>
 /// API de integração v1 (INT-03, ADR 0053): o grupo <c>/api/v1/integration</c> de cada módulo dono. Toda rota exige o principal de aplicativo
-/// (esquema <c>App</c>, módulo <c>conecta</c>), a política única <c>app-api</c> e responde sem cache (dado pessoal). Cada rota soma o
+/// (esquema <c>App</c>, módulo do aplicativo, contrato <c>integration-v1</c>), a política única <c>app-api</c> e responde sem cache (dado pessoal). Cada rota soma o
 /// <c>RequirePermission</c> do escopo; o grupo não acessa tabela nenhuma: chama o serviço ou o contrato do módulo dono.
 /// </summary>
 public static class IntegrationApi
@@ -26,7 +26,7 @@ public static class IntegrationApi
     {
         ArgumentNullException.ThrowIfNull(api);
         var group = api.MapGroup("/integration").WithTags(Tag).RequireRateLimiting(ConnectedAppEndpoints.RateLimitPolicy);
-        group.RequireConnectedApp();
+        group.RequireConnectedApp(AppContracts.IntegrationV1);
         group.AddEndpointFilter(async (context, next) =>
         {
             context.HttpContext.Response.Headers.CacheControl = "no-store";

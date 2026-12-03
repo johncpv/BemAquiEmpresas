@@ -199,7 +199,7 @@ internal static class IntegrationOrderEndpoints
     internal static SalesOrderActor Actor(ConnectedAppContext app)
     {
         var grant = app.Current ?? throw new InvalidOperationException("Rota de aplicativo sem a concessão no request.");
-        var origin = string.Equals(grant.ClientId, ConnectedAppEndpoints.ModuleCode, StringComparison.Ordinal) ? SalesOrderOrigin.Conecta : SalesOrderOrigin.Api;
+        var origin = grant.IsConecta ? SalesOrderOrigin.Conecta : SalesOrderOrigin.Api;
         return new SalesOrderActor(origin, grant.GrantorId, grant.AppId, grant.AppName, grant.ConnectionId);
     }
 

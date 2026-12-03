@@ -9,9 +9,11 @@ using BemAqui.Identity.Contracts;
 using BemAqui.Identity.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
-using Microsoft.Extensions.Options;
 
 namespace BemAqui.Identity.Application.ConnectedApps;
+
+/// <summary>Cliente autenticado no <c>/oauth/token</c> ou <c>/oauth/revoke</c>: a linha do aplicativo no tenant e a definição dele.</summary>
+public sealed record ClientAuthentication(ConnectedApp App, AppDefinition Definition);
 
 public sealed record OAuthOutcome(OAuthTokenResponse? Response, OAuthError? Error)
 {
@@ -27,7 +29,7 @@ public sealed record OAuthOutcome(OAuthTokenResponse? Response, OAuthError? Erro
 /// </summary>
 public sealed class OAuthTokenService(
     IIdentityDb db,
-    IOptions<ConnectedAppOptions> options,
+    IAppDefinitions apps,
     OAuthAuthorizeService authorize,
     AppConnectionLifecycle lifecycle,
     IOutboundSubscriptions subscriptions,
@@ -45,19 +47,17 @@ public sealed class OAuthTokenService(
 
     private static readonly OAuthError InvalidClient = new(OAuthError.InvalidClient, "Autenticação do cliente recusada.");
 
-    private ConnectedAppOptions App => options.Value;
-
     /// <summary>Autentica o cliente pelo <c>Authorization: Basic</c>; 20 falhas em 5 min no tenant geram o alerta <c>integration_auth_failures</c> (CA 19).</summary>
-    public async Task<ConnectedApp?> AuthenticateClientAsync(string? authorization, string? formClientId, CancellationToken cancellationToken)
+    public async Task<ClientAuthentication?> AuthenticateClientAsync(string? authorization, string? formClientId, CancellationToken cancellationToken)
     {
         var basic = OAuthRules.ParseBasic(authorization);
         if (basic is { } credentials
-            && string.Equals(credentials.ClientId, App.ClientId, StringComparison.Ordinal)
-            && (formClientId is null || string.Equals(formClientId, App.ClientId, StringComparison.Ordinal))
-            && App.SecretMatches(credentials.Secret))
+            && apps.Find(credentials.ClientId) is { } definition
+            && (formClientId is null || string.Equals(formClientId, definition.ClientId, StringComparison.Ordinal))
+            && OAuthRules.SecretMatches(credentials.Secret, definition.SecretHashes, clock.GetUtcNow()))
         {
-            origin.Label = "Integração " + App.Name;
-            return await authorize.EnsureAppAsync(cancellationToken);
+            origin.Label = "Integração " + definition.Name;
+            return new ClientAuthentication(await authorize.EnsureAppAsync(definition, cancellationToken), definition);
         }
 
         await CountFailureAsync(cancellationToken);
@@ -85,9 +85,10 @@ public sealed class OAuthTokenService(
     }
 
     /// <summary>Troca do código (CA 11 e 12). Reapresentar o código revoga a conexão que ele criou.</summary>
-    public async Task<OAuthOutcome> ExchangeCodeAsync(ConnectedApp app, string? code, string? redirectUri, string? verifier, string? ip, CancellationToken cancellationToken = default)
+    public async Task<OAuthOutcome> ExchangeCodeAsync(ClientAuthentication client, string? code, string? redirectUri, string? verifier, string? ip, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(app);
+        ArgumentNullException.ThrowIfNull(client);
+        var app = client.App;
         if (string.IsNullOrEmpty(code))
         {
             return new OAuthError(OAuthError.InvalidRequest, "Código ausente.");
@@ -104,7 +105,7 @@ public sealed class OAuthTokenService(
         if (grant.UsedAt is not null)
         {
             if (grant.ConnectionId is { } issued && await db.AppConnections.FirstOrDefaultAsync(c => c.Id == issued, cancellationToken) is { } reused
-                && await lifecycle.RevokeAsync(reused, AppConnectionReason.CredentialReuse, AppConnectionLifecycle.ReuseText, null, notifyOwners: true, cancellationToken))
+                && await lifecycle.RevokeAsync(reused, AppConnectionReason.CredentialReuse, client.Definition.Notifications.ReuseText, null, notifyOwners: true, cancellationToken))
             {
                 await db.SaveChangesAsync(cancellationToken);
                 lifecycle.AfterSave(reused);
@@ -159,9 +160,10 @@ public sealed class OAuthTokenService(
     }
 
     /// <summary>Renovação rotativa (CA 13): par novo na mesma família; o substituído reapresentado depois de 10 s revoga a conexão e alerta.</summary>
-    public async Task<OAuthOutcome> RefreshAsync(ConnectedApp app, string? refreshToken, CancellationToken cancellationToken = default)
+    public async Task<OAuthOutcome> RefreshAsync(ClientAuthentication client, string? refreshToken, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(app);
+        ArgumentNullException.ThrowIfNull(client);
+        var app = client.App;
         if (string.IsNullOrEmpty(refreshToken) || !refreshToken.StartsWith(AppClaims.RefreshPrefix, StringComparison.Ordinal))
         {
             return InvalidGrant("Token de renovação inválido.");
@@ -178,7 +180,7 @@ public sealed class OAuthTokenService(
 
         if (current.ReplacedAt is { } replacedAt && now - replacedAt > AppToken.ReuseTolerance)
         {
-            if (await lifecycle.RevokeAsync(connection, AppConnectionReason.CredentialReuse, AppConnectionLifecycle.ReuseText, null, notifyOwners: true, cancellationToken))
+            if (await lifecycle.RevokeAsync(connection, AppConnectionReason.CredentialReuse, client.Definition.Notifications.ReuseText, null, notifyOwners: true, cancellationToken))
             {
                 await db.SaveChangesAsync(cancellationToken);
                 lifecycle.AfterSave(connection);
@@ -216,9 +218,10 @@ public sealed class OAuthTokenService(
     }
 
     /// <summary>RFC 7009 (CA 22): o aplicativo desconecta do lado dele. Token desconhecido também responde 200.</summary>
-    public async Task RevokeAsync(ConnectedApp app, string? token, CancellationToken cancellationToken = default)
+    public async Task RevokeAsync(ClientAuthentication client, string? token, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(app);
+        ArgumentNullException.ThrowIfNull(client);
+        var app = client.App;
         if (!AppClaims.IsAppToken(token))
         {
             return;
@@ -227,7 +230,7 @@ public sealed class OAuthTokenService(
         var hash = OpaqueToken.Hash(token!);
         var connectionId = await db.AppTokens.Where(t => t.TokenHash == hash).Select(t => (Guid?)t.ConnectionId).FirstOrDefaultAsync(cancellationToken);
         var connection = connectionId is null ? null : await db.AppConnections.FirstOrDefaultAsync(c => c.Id == connectionId && c.AppId == app.Id, cancellationToken);
-        if (connection is not null && await lifecycle.RevokeAsync(connection, AppConnectionReason.DisconnectedByApp, AppConnectionLifecycle.ByAppText, null, notifyOwners: true, cancellationToken))
+        if (connection is not null && await lifecycle.RevokeAsync(connection, AppConnectionReason.DisconnectedByApp, client.Definition.Notifications.ByAppText, null, notifyOwners: true, cancellationToken))
         {
             await db.SaveChangesAsync(cancellationToken);
             lifecycle.AfterSave(connection);

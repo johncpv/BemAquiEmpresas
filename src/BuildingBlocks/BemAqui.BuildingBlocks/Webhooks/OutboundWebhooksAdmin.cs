@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using BemAqui.BuildingBlocks.Identity;
+using BemAqui.BuildingBlocks.Integration;
 using BemAqui.BuildingBlocks.Paging;
 using BemAqui.BuildingBlocks.Persistence;
 using BemAqui.BuildingBlocks.Persistence.Auditing;
@@ -82,13 +83,15 @@ public sealed class OutboundWebhooksAdmin(
     private async Task<bool> CanEditAsync(CancellationToken cancellationToken) =>
         currentUser.UserId is { } id && (await permissions.GetAsync(id, cancellationToken)).Has(EditPermission);
 
-    private Task<OutboundSubscription?> CurrentAsync(CancellationToken cancellationToken) =>
-        db.OutboundSubscriptions.AsNoTracking().OrderBy(s => s.Status == OutboundSubscriptionStatus.Ended).ThenByDescending(s => s.CreatedAt).FirstOrDefaultAsync(cancellationToken);
+    private Task<OutboundSubscription?> CurrentAsync(string clientId, CancellationToken cancellationToken) =>
+        db.OutboundSubscriptions.AsNoTracking().Where(s => s.ClientId == clientId).OrderBy(s => s.Status == OutboundSubscriptionStatus.Ended).ThenByDescending(s => s.CreatedAt).FirstOrDefaultAsync(cancellationToken);
 
-    public async Task<OutboundWebhookSummary> SummaryAsync(CancellationToken cancellationToken = default)
+    /// <summary>Resumo da inscrição mais recente do aplicativo <paramref name="clientId"/> (a página do Conecta passa o do Conecta).</summary>
+    public async Task<OutboundWebhookSummary> SummaryAsync(string clientId, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(clientId);
         var canEdit = await CanEditAsync(cancellationToken);
-        var subscription = await CurrentAsync(cancellationToken);
+        var subscription = await CurrentAsync(clientId, cancellationToken);
         if (subscription is null || subscription.Status == OutboundSubscriptionStatus.Ended)
         {
             return new OutboundWebhookSummary(false, null, null, subscription?.Status.ToString(), true, null, 0, subscription?.LastSuccessAt, null, null, Options(null), canEdit);
@@ -108,12 +111,16 @@ public sealed class OutboundWebhooksAdmin(
         OutboundWebhookCatalog.All.Where(t => t.Type != OutboundWebhookCatalog.Ping)
             .Select(t => new OutboundEventOption(t.Type, t.Label, subscription?.Subscribes(t.Type) == true)).ToList();
 
-    public async Task<OutboundDeliveryList> ListAsync(OutboundDeliveryFilter filter, PageRequest page, CancellationToken cancellationToken = default)
+    /// <summary>Entregas das inscrições do aplicativo <paramref name="clientId"/>; o contador de parados também é só dele.</summary>
+    public async Task<OutboundDeliveryList> ListAsync(string clientId, OutboundDeliveryFilter filter, PageRequest page, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(clientId);
         ArgumentNullException.ThrowIfNull(filter);
         var canEdit = await CanEditAsync(cancellationToken);
         var query = from d in db.OutboundDeliveries.AsNoTracking()
                     join e in db.OutboundEvents.AsNoTracking() on d.EventId equals e.Id
+                    join s in db.OutboundSubscriptions.AsNoTracking() on d.SubscriptionId equals s.Id
+                    where s.ClientId == clientId
                     select new { d, e.Type, Purged = e.Data == null };
         var deadLettered = await query.CountAsync(x => x.d.Status == OutboundDeliveryStatus.DeadLettered, cancellationToken);
         if (!string.IsNullOrEmpty(filter.Type))
@@ -229,11 +236,11 @@ public static class OutboundWebhookEndpoints
     public static IEndpointRouteBuilder MapOutboundWebhookEndpoints(this IEndpointRouteBuilder api)
     {
         ArgumentNullException.ThrowIfNull(api);
-        var group = api.MapGroup("/outbound-webhooks").RequireModule(ConnectedAppEndpoints.ModuleCode).WithTags("Avisos de saída");
-        group.MapGet("/summary", async (OutboundWebhooksAdmin admin, CancellationToken ct) => Results.Ok(await admin.SummaryAsync(ct)))
+        var group = api.MapGroup("/outbound-webhooks").RequireModule(Modules.ModuleCatalog.ConectaCode).WithTags("Avisos de saída");
+        group.MapGet("/summary", async (OutboundWebhooksAdmin admin, IAppDefinitions apps, CancellationToken ct) => Results.Ok(await admin.SummaryAsync(apps.Conecta.ClientId, ct)))
             .RequirePermission("conecta.view").WithName("GetOutboundWebhookSummary").Produces<OutboundWebhookSummary>();
-        group.MapGet("/deliveries", async (string? type, string? status, DateOnly? from, DateOnly? to, int? page, int? pageSize, OutboundWebhooksAdmin admin, CancellationToken ct) =>
-                Results.Ok(await admin.ListAsync(new OutboundDeliveryFilter(type, status, from, to), new PageRequest(page ?? 1, pageSize ?? PageRequest.DefaultPageSize), ct)))
+        group.MapGet("/deliveries", async (string? type, string? status, DateOnly? from, DateOnly? to, int? page, int? pageSize, OutboundWebhooksAdmin admin, IAppDefinitions apps, CancellationToken ct) =>
+                Results.Ok(await admin.ListAsync(apps.Conecta.ClientId, new OutboundDeliveryFilter(type, status, from, to), new PageRequest(page ?? 1, pageSize ?? PageRequest.DefaultPageSize), ct)))
             .RequirePermission("conecta.view").WithName("ListOutboundDeliveries").Produces<OutboundDeliveryList>();
         group.MapGet("/deliveries/{id:guid}", async (Guid id, OutboundWebhooksAdmin admin, CancellationToken ct) => (await admin.DetailAsync(id, ct)).ToHttpResult())
             .RequirePermission("conecta.view").WithName("GetOutboundDelivery").Produces<OutboundDeliveryDetail>();
@@ -255,7 +262,7 @@ public static class OutboundWebhookEndpoints
                     ? Results.Ok(view)
                     : Results.Problem(detail: "A conexão não tem inscrição de avisos.", statusCode: StatusCodes.Status404NotFound, title: "Não encontrado",
                         extensions: new Dictionary<string, object?> { ["code"] = Error.Codes.NotFound }))
-            .RequireConnectedAppSelf().WithName("GetIntegrationWebhookSubscription").Produces<IntegrationWebhookSubscriptionView>();
+            .RequireConnectedAppSelf(AppContracts.IntegrationV1).WithName("GetIntegrationWebhookSubscription").Produces<IntegrationWebhookSubscriptionView>();
         return api;
     }
 }

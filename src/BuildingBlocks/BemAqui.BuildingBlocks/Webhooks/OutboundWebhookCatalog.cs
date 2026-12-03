@@ -50,7 +50,7 @@ public static class OutboundWebhookCatalog
         new("invoice.rejected", "fiscal.view", "fiscal", InvoiceResource, ["id", "type", "party_id"], "Nota rejeitada"),
         // INT-04 CA 7 (ADR 0053 §5): o ERP avisa "há mensagem"; o Conecta lê o destino na rota protegida pelo mesmo escopo (ATD-06a). Sem telefone,
         // nome ou variáveis no aviso.
-        new(WhatsAppMessageRequested, "conecta.send_whatsapp", "conecta", WhatsAppResource, ["id", "template", "not_after"], "Mensagem de WhatsApp pedida"),
+        new(WhatsAppMessageRequested, "conecta.send_whatsapp", Modules.ModuleCatalog.ConectaCode, WhatsAppResource, ["id", "template", "not_after"], "Mensagem de WhatsApp pedida"),
         new(AppDisconnected, null, null, ConnectionResource, ["connection_id"], "Aplicativo desconectado"),
         new(Ping, null, null, ConnectionResource, ["connection_id"], "Teste"),
     ];

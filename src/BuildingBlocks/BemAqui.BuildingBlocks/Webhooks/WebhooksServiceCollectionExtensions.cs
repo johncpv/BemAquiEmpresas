@@ -44,7 +44,7 @@ public static class WebhooksServiceCollectionExtensions
         services.AddScoped<Integration.IOutboundSubscriptions>(sp => sp.GetRequiredService<OutboundSubscriptionService>());
         services.AddScoped<Integration.IOutboundWebhookPublisher, OutboundWebhookPublisher>();
         services.AddScoped<OutboundWebhooksAdmin>();
-        services.AddAuditableEntity<OutboundSubscription>("conecta");
+        services.AddAuditableEntity<OutboundSubscription>("settings");
         services.AddHttpClient(OutboundWebhookDeliveryJob.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(10))
             .ConfigurePrimaryHttpMessageHandler(sp => OutboundUrlGuard.CreateHandler(OutboundSubscriptionService.PrivateAllowed(
                 sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<OutboundWebhookOptions>>().Value, sp.GetRequiredService<Microsoft.Extensions.Hosting.IHostEnvironment>())));

@@ -5,8 +5,11 @@ namespace BemAqui.Identity.Application.ConnectedApps;
 /// <summary>Início da conexão no ERP (CA 1): o front navega para o Conecta com o host do tenant e a intenção.</summary>
 public sealed record ConnectStart(string RedirectUrl);
 
-/// <summary>"Conectar" (INT-04 CA 9): o código de pareamento gerado no Conecta (<c>XXXX-XXXX</c>); opcional só em "Autorizar de novo".</summary>
-public sealed record ConnectStartInput(string? PairingCode);
+/// <summary>
+/// "Conectar" (INT-04 CA 9): o código de pareamento gerado no Conecta (<c>XXXX-XXXX</c>); opcional só em "Autorizar de novo". <paramref name="ClientId"/>
+/// é o aplicativo a conectar; sem ele, o Conecta (INT-06a-1 CA 5).
+/// </summary>
+public sealed record ConnectStartInput(string? PairingCode, string? ClientId = null);
 
 /// <summary>Pedido do <c>/oauth/authorize</c>, como chegou na URL; o front repassa sem alterar (CA 3).</summary>
 public sealed record AuthorizeRequest(

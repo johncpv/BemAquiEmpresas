@@ -1,4 +1,5 @@
 using BemAqui.BuildingBlocks.Identity;
+using BemAqui.BuildingBlocks.Integration;
 using BemAqui.BuildingBlocks.Modules;
 using BemAqui.BuildingBlocks.Security;
 using BemAqui.BuildingBlocks.Tenancy;
@@ -6,7 +7,6 @@ using BemAqui.BuildingBlocks.Web;
 using BemAqui.Identity.Domain;
 using BemAqui.SharedKernel;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 
 namespace BemAqui.Identity.Application.ConnectedApps;
 
@@ -17,7 +17,7 @@ namespace BemAqui.Identity.Application.ConnectedApps;
 /// </summary>
 public sealed class OAuthAuthorizeService(
     IIdentityDb db,
-    IOptions<ConnectedAppOptions> options,
+    IAppDefinitions apps,
     IPermissionService permissions,
     IStepUpTwoFactor stepUp,
     ITenantBranding branding,
@@ -30,9 +30,9 @@ public sealed class OAuthAuthorizeService(
     public const string IntentUsedMessage = "Este pedido de conexão já foi usado. Comece de novo em Integrações → Conecta.";
     public const string InvalidCodeMessage = "Código incorreto. Confira no aplicativo autenticador e tente de novo.";
     public const string EnrollMessage = "Para conectar, ative a verificação em duas etapas.";
-    public const string NotConfiguredMessage = "A conexão com o Conecta não está configurada neste ambiente. Fale com o suporte do BemAqui.";
+    public const string UnknownAppMessage = "O aplicativo que pediu a conexão não é conhecido por este ERP.";
 
-    private ConnectedAppOptions App => options.Value;
+    public static string NotConfiguredMessage(string appName) => "A conexão com o " + appName + " não está configurada neste ambiente. Fale com o suporte do BemAqui.";
 
     public const string PairingInvalidMessage = "Código de pareamento inválido. Confira no Conecta: são 8 letras e números, como ABCD-2345.";
     public const string PairingRequiredMessage = "Informe o código de pareamento gerado no Conecta.";
@@ -41,14 +41,21 @@ public sealed class OAuthAuthorizeService(
     /// "Conectar" (CA 1): cria a intenção e devolve o endereço do Conecta com o host do tenant e o valor opaco. INT-04 CA 9: o código de pareamento do
     /// Conecta vai como <c>pairing=</c>; é obrigatório quando não há conexão ativa ou suspensa (em "Autorizar de novo" o Conecta já conhece a conta).
     /// </summary>
-    public async Task<Result<ConnectStart>> StartAsync(Guid userId, string host, string? pairingCode = null, CancellationToken cancellationToken = default)
+    public async Task<Result<ConnectStart>> StartAsync(Guid userId, string host, string? pairingCode = null, string? clientId = null, CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(App.StartUrl) || !Uri.TryCreate(App.StartUrl, UriKind.Absolute, out _))
+        // Sem clientId o padrão é o Conecta (INT-06a-1 CA 5); aplicativo desconhecido não começa conexão.
+        var definition = apps.Find(clientId ?? apps.Conecta.ClientId);
+        if (definition is null)
         {
-            return Error.Unavailable("conecta_not_configured", NotConfiguredMessage);
+            return Error.Validation("invalid_client", UnknownAppMessage, new Dictionary<string, string[]> { ["clientId"] = [UnknownAppMessage] });
         }
 
-        var app = await EnsureAppAsync(cancellationToken);
+        if (string.IsNullOrWhiteSpace(definition.StartUrl) || !Uri.TryCreate(definition.StartUrl, UriKind.Absolute, out _))
+        {
+            return Error.Unavailable("conecta_not_configured", NotConfiguredMessage(definition.Name));
+        }
+
+        var app = await EnsureAppAsync(definition, cancellationToken);
         string? pairing = null;
         if (!string.IsNullOrWhiteSpace(pairingCode))
         {
@@ -58,7 +65,7 @@ public sealed class OAuthAuthorizeService(
                 return Error.Validation("pairing_code_invalid", PairingInvalidMessage, new Dictionary<string, string[]> { ["pairingCode"] = [PairingInvalidMessage] });
             }
         }
-        else if (!await db.AppConnections.AnyAsync(c => c.AppId == app.Id && c.Status != AppConnectionStatus.Revoked, cancellationToken))
+        else if (definition.RequiresPairing && !await db.AppConnections.AnyAsync(c => c.AppId == app.Id && c.Status != AppConnectionStatus.Revoked, cancellationToken))
         {
             return Error.Validation("pairing_code_required", PairingRequiredMessage, new Dictionary<string, string[]> { ["pairingCode"] = [PairingRequiredMessage] });
         }
@@ -76,7 +83,7 @@ public sealed class OAuthAuthorizeService(
             query.Add(new("pairing", pairing));
         }
 
-        return new ConnectStart(OAuthRules.AppendQuery(App.StartUrl, query));
+        return new ConnectStart(OAuthRules.AppendQuery(definition.StartUrl, query));
     }
 
     /// <summary>Confere o pedido e monta a tela (CA 3 a 6). No primeiro pedido válido, amarra a intenção a ele.</summary>
@@ -91,7 +98,7 @@ public sealed class OAuthAuthorizeService(
 
         var notHeld = check.Grant!.NotHeld.Select(View).ToList();
         var tenant = (await branding.GetAsync(cancellationToken)).Name;
-        return new AuthorizeInspection(AuthorizeInspection.Consent, null, null, null, App.Name, Label(request.AccountLabel), tenant,
+        return new AuthorizeInspection(AuthorizeInspection.Consent, null, null, null, check.Definition!.Name, Label(request.AccountLabel), tenant,
             check.Grant.Granted.Select(View).ToList(), notHeld);
     }
 
@@ -135,7 +142,7 @@ public sealed class OAuthAuthorizeService(
             Scopes = [.. check.Grant!.Granted], AccountLabel = Label(request.AccountLabel), CreatedAt = now, ExpiresAt = now + AppAuthorizationCode.Lifetime,
         });
         // Prova do consentimento (LGPD): quem, quando, IP e escopos; nunca o código.
-        lifecycle.Audit(check.App.Id, "AppConsentGranted", userId, new { app = App.ClientId, scopes = check.Grant.Granted, notHeld = check.Grant.NotHeld, account = Label(request.AccountLabel) }, ip, nameof(ConnectedApp));
+        lifecycle.Audit(check.App.Id, "AppConsentGranted", userId, new { app = check.Definition!.ClientId, scopes = check.Grant.Granted, notHeld = check.Grant.NotHeld, account = Label(request.AccountLabel) }, ip, nameof(ConnectedApp));
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return new AuthorizeRedirect(OAuthRules.AppendQuery(request.RedirectUri!, [new("code", code), new("state", request.State), new("iss", Issuer(host))]));
@@ -156,22 +163,22 @@ public sealed class OAuthAuthorizeService(
             intent.MarkUsed(clock.GetUtcNow());
         }
 
-        lifecycle.Audit(check.App!.Id, "AppConsentDenied", userId, new { app = App.ClientId }, ip, nameof(ConnectedApp));
+        lifecycle.Audit(check.App!.Id, "AppConsentDenied", userId, new { app = check.Definition!.ClientId }, ip, nameof(ConnectedApp));
         await db.SaveChangesAsync(cancellationToken);
         return new AuthorizeRedirect(ErrorRedirect(request, host, "access_denied"));
     }
 
-    private sealed record Check(AuthorizeInspection? Inspection, ConnectedApp? App, AppConnectIntent? Intent, AppScopeGrant? Grant);
+    private sealed record Check(AuthorizeInspection? Inspection, ConnectedApp? App, AppConnectIntent? Intent, AppScopeGrant? Grant, AppDefinition? Definition = null);
 
     private async Task<Check> CheckAsync(AuthorizeRequest request, Guid userId, string host, bool consent, CancellationToken cancellationToken)
     {
         // CA 3: cliente, URI exata e PKCE errados ficam no ERP; nunca redirecionam para um endereço não conferido.
-        if (!string.Equals(request.ClientId, App.ClientId, StringComparison.Ordinal))
+        if (apps.Find(request.ClientId) is not { } definition)
         {
-            return Local("invalid_client", "O aplicativo que pediu a conexão não é conhecido por este ERP.");
+            return Local("invalid_client", UnknownAppMessage);
         }
 
-        if (!OAuthRules.RedirectMatches(request.RedirectUri, App.RedirectUris.Where(u => u.StartsWith("https://", StringComparison.Ordinal))))
+        if (!OAuthRules.RedirectMatches(request.RedirectUri, definition.RedirectUris.Where(u => u.StartsWith("https://", StringComparison.Ordinal))))
         {
             return Local("invalid_redirect_uri", "O endereço de retorno do aplicativo não confere com o cadastrado. Nada foi enviado ao aplicativo.");
         }
@@ -182,7 +189,7 @@ public sealed class OAuthAuthorizeService(
         }
 
         // CA 4 e 5: a intenção é desta pessoa, deste aplicativo, válida, não usada e amarrada ao mesmo pedido.
-        var app = await EnsureAppAsync(cancellationToken);
+        var app = await EnsureAppAsync(definition, cancellationToken);
         var now = clock.GetUtcNow();
         var intentHash = string.IsNullOrEmpty(request.Intent) ? null : OpaqueToken.Hash(request.Intent);
         var intent = intentHash is null
@@ -211,18 +218,18 @@ public sealed class OAuthAuthorizeService(
 
         if (!string.Equals(request.ResponseType, "code", StringComparison.Ordinal))
         {
-            return new Check(Redirected(request, host, "unsupported_response_type"), app, intent, null);
+            return new Check(Redirected(request, host, "unsupported_response_type"), app, intent, null, definition);
         }
 
         var effective = await permissions.GetAsync(userId, cancellationToken);
-        var grant = ConnectedAppScopes.Compute(ConnectedAppScopes.Parse(request.Scope), App.EffectiveScopes.ToList(), effective.Has);
+        var grant = ConnectedAppScopes.Compute(ConnectedAppScopes.Parse(request.Scope), definition.AllowedScopes.ToList(), effective.Has);
         if (grant.Unknown.Count > 0 || grant.Granted.Count + grant.NotHeld.Count == 0)
         {
-            return new Check(Redirected(request, host, "invalid_scope"), app, intent, grant);
+            return new Check(Redirected(request, host, "invalid_scope"), app, intent, grant, definition);
         }
 
         // CA 9: concessão vazia (a pessoa não tem nada do que foi pedido) volta como access_denied.
-        return grant.Granted.Count == 0 ? new Check(Redirected(request, host, "access_denied"), app, intent, grant) : new Check(null, app, intent, grant);
+        return grant.Granted.Count == 0 ? new Check(Redirected(request, host, "access_denied"), app, intent, grant, definition) : new Check(null, app, intent, grant, definition);
     }
 
     private static Check Local(string code, string message) =>
@@ -245,12 +252,15 @@ public sealed class OAuthAuthorizeService(
     }
 
     /// <summary>A linha do aplicativo nasce pelo seeder; se faltar (tenant antigo antes do deploy), nasce aqui.</summary>
-    public async Task<ConnectedApp> EnsureAppAsync(CancellationToken cancellationToken)
+    public Task<ConnectedApp> EnsureAppAsync(CancellationToken cancellationToken) => EnsureAppAsync(apps.Conecta, cancellationToken);
+
+    public async Task<ConnectedApp> EnsureAppAsync(AppDefinition definition, CancellationToken cancellationToken)
     {
-        var app = await db.ConnectedApps.FirstOrDefaultAsync(a => a.ClientId == App.ClientId, cancellationToken);
+        ArgumentNullException.ThrowIfNull(definition);
+        var app = await db.ConnectedApps.FirstOrDefaultAsync(a => a.ClientId == definition.ClientId, cancellationToken);
         if (app is null)
         {
-            app = new ConnectedApp { ClientId = App.ClientId, Name = App.Name, RequiredModule = App.RequiredModule, CreatedAt = clock.GetUtcNow() };
+            app = new ConnectedApp { ClientId = definition.ClientId, Name = definition.Name, RequiredModule = definition.RequiredModule, CreatedAt = clock.GetUtcNow() };
             db.ConnectedApps.Add(app);
             await db.SaveChangesAsync(cancellationToken);
         }

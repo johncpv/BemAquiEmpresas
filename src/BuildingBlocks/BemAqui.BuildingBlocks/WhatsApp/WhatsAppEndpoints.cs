@@ -65,9 +65,9 @@ public static class WhatsAppEndpoints
         });
         self.MapPost("/whatsapp-opt-outs", async (IntegrationWhatsAppOptOutInput input, WhatsAppIntegrationService service, CancellationToken ct) =>
                 (await service.OptOutAsync(input, ct)).ToHttpResult())
-            .RequireConnectedAppSelf().RequireIdempotencyKey().WithName("IntegrationReportWhatsAppOptOut").Produces<IntegrationWhatsAppOptOutResult>();
+            .RequireConnectedAppSelf(AppContracts.IntegrationV1).RequireFirstPartyApp().RequireIdempotencyKey().WithName("IntegrationReportWhatsAppOptOut").Produces<IntegrationWhatsAppOptOutResult>();
 
-        var settings = api.MapGroup("/whatsapp-settings").RequireModule(ConnectedAppEndpoints.ModuleCode).WithTags("WhatsApp");
+        var settings = api.MapGroup("/whatsapp-settings").RequireModule(Modules.ModuleCatalog.ConectaCode).WithTags("WhatsApp");
         settings.MapGet(string.Empty, async (WhatsAppSettingsService service, CancellationToken ct) => Results.Ok(await service.GetAsync(ct)))
             .RequirePermission("settings.view").WithName("GetWhatsAppSettings").Produces<WhatsAppSettingsView>();
         settings.MapPut(string.Empty, async (WhatsAppSettingsInput input, ICurrentUser user, WhatsAppSettingsService service, CancellationToken ct) =>

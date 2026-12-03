@@ -16,8 +16,8 @@ public static class ConnectedAppScopes
         "finance.view", "fiscal.view", "projects.view", "quotes.create", "conecta.send_whatsapp",
     ];
 
-    private static readonly string[] NeverGranted =
-        ["finance.pay", "hr.view_sensitive", "hr.view_health", "identity.edit", "settings.edit", "pos.manage_devices"];
+    /// <summary>As reservadas do catálogo mais a que só o aplicativo nunca recebe (gerir aparelhos do PDV).</summary>
+    private static readonly string[] NeverGranted = [.. ModuleCatalog.ReservedActions, "pos.manage_devices"];
 
     private static readonly Dictionary<string, string> Texts = new(StringComparer.Ordinal)
     {

@@ -27,7 +27,7 @@ public sealed class ConnectedAppOptions
     /// <summary>Vazio = a lista da ADR 0053 (<see cref="ConnectedAppScopes.Conecta"/>).</summary>
     public string[] AllowedScopes { get; set; } = [];
 
-    public string RequiredModule { get; set; } = "conecta";
+    public string RequiredModule { get; set; } = ModuleCatalog.ConectaCode;
 
     public string ClientSecretHash { get; set; } = string.Empty;
 
@@ -36,18 +36,6 @@ public sealed class ConnectedAppOptions
 
     /// <summary>Configurado = início, retorno e algum hash (variável ou registro).</summary>
     public bool IsConfigured => !string.IsNullOrWhiteSpace(StartUrl) && RedirectUris.Length > 0 && (!string.IsNullOrWhiteSpace(ClientSecretHash) || RegisteredSecretHashes.Count > 0);
-
-    /// <summary>O segredo casa com a variável ou com um registro ativo, sempre em tempo constante por hash.</summary>
-    public bool SecretMatches(string? secret)
-    {
-        var matched = OAuthRules.SecretMatches(secret, ClientSecretHash);
-        foreach (var hash in RegisteredSecretHashes)
-        {
-            matched |= OAuthRules.SecretMatches(secret, hash);
-        }
-
-        return matched;
-    }
 
     /// <summary>
     /// Configuração efetiva (INT-05 CA 18): a variável do ambiente tem precedência; o registro no Conecta preenche o que está vazio e soma os hashes.
@@ -131,6 +119,19 @@ public static partial class OAuthRules
         var text = string.Join('|', new[] { state ?? string.Empty, challenge ?? string.Empty, redirectUri ?? string.Empty }
             .Select(p => p.Length.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" + p));
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+    }
+
+    /// <summary>O segredo casa com algum dos hashes aceitos que ainda valem, sempre em tempo constante por hash (sem curto-circuito).</summary>
+    public static bool SecretMatches(string? secret, IEnumerable<BemAqui.BuildingBlocks.Integration.AppSecretHash> hashes, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(hashes);
+        var matched = false;
+        foreach (var hash in hashes)
+        {
+            matched |= SecretMatches(secret, hash.Hash) && hash.IsValidAt(now);
+        }
+
+        return matched;
     }
 
     /// <summary>Segredo do cliente contra o SHA-256 configurado, em tempo constante. Sem hash configurado, recusa.</summary>

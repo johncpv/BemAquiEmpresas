@@ -55,7 +55,7 @@ public static class IntegrationQuoteEndpoints
     internal static QuoteRequestActor Actor(ConnectedAppContext app)
     {
         var grant = app.Current ?? throw new InvalidOperationException("Rota de aplicativo sem a concessão no request.");
-        var origin = string.Equals(grant.ClientId, ConnectedAppEndpoints.ModuleCode, StringComparison.Ordinal) ? QuoteOrigin.Conecta : QuoteOrigin.Api;
+        var origin = grant.IsConecta ? QuoteOrigin.Conecta : QuoteOrigin.Api;
         return new QuoteRequestActor(origin, grant.AppId, grant.AppName);
     }
 }

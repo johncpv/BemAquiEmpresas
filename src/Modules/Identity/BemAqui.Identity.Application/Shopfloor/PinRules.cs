@@ -67,12 +67,10 @@ public static class PinProfile
     public const string NotAllowedMessage = "Seu perfil não pode usar PIN.";
     public const string ChangedMessage = "Seu perfil mudou e não pode usar PIN. Entre com e-mail e senha.";
 
-    private static readonly string[] Reserved = ["finance.pay", "hr.view_sensitive", "hr.view_health", "identity.edit", "settings.edit"];
-
     public static bool IsSensitive(string permission)
     {
         ArgumentNullException.ThrowIfNull(permission);
-        return permission.EndsWith(".approve", StringComparison.Ordinal) || Reserved.Contains(permission, StringComparer.Ordinal)
+        return permission.EndsWith(".approve", StringComparison.Ordinal) || BemAqui.BuildingBlocks.Modules.ModuleCatalog.ReservedActions.Contains(permission, StringComparer.Ordinal)
             || BemAqui.BuildingBlocks.Modules.ModuleCatalog.TwoFactorActions.Contains(permission);
     }
 

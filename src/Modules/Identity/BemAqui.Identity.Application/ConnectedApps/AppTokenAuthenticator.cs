@@ -1,9 +1,9 @@
 using BemAqui.BuildingBlocks.Identity;
+using BemAqui.BuildingBlocks.Integration;
 using BemAqui.BuildingBlocks.Security;
 using BemAqui.BuildingBlocks.Tenancy;
 using BemAqui.Identity.Domain;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 
 namespace BemAqui.Identity.Application.ConnectedApps;
 
@@ -14,7 +14,7 @@ namespace BemAqui.Identity.Application.ConnectedApps;
 /// </summary>
 public sealed class AppTokenAuthenticator(
     IIdentityDb db,
-    IOptions<ConnectedAppOptions> options,
+    IAppDefinitions apps,
     AppConnectionCache cache,
     AppConnectionLifecycle lifecycle,
     ITenantContext tenant,
@@ -41,7 +41,7 @@ public sealed class AppTokenAuthenticator(
                 join a in db.ConnectedApps.AsNoTracking() on c.AppId equals a.Id
                 join u in db.Users.AsNoTracking() on c.GrantorUserId equals u.Id
                 where t.TokenHash == hash && t.Kind == AppTokenKind.Access && t.RevokedAt == null && t.ExpiresAt > now
-                select new { c.Id, c.AppId, a.ClientId, c.Status, c.StatusReason, c.GrantedScopes, c.GrantorUserId, GrantorName = u.Name, GrantorStatus = u.Status })
+                select new { c.Id, c.AppId, a.ClientId, a.RequiredModule, c.Status, c.StatusReason, c.GrantedScopes, c.GrantorUserId, GrantorName = u.Name, GrantorStatus = u.Status })
             .FirstOrDefaultAsync(cancellationToken);
         if (row is null)
         {
@@ -67,10 +67,22 @@ public sealed class AppTokenAuthenticator(
         var limit = now - AppConnection.TouchInterval;
         await db.AppConnections.Where(c => c.Id == row.Id && (c.LastUsedAt == null || c.LastUsedAt < limit))
             .ExecuteUpdateAsync(s => s.SetProperty(c => c.LastUsedAt, now).SetProperty(c => c.LastUsedIp, ip), cancellationToken);
-        var name = string.Equals(row.ClientId, options.Value.ClientId, StringComparison.Ordinal) ? options.Value.Name : row.ClientId;
-        var result = new AppTokenResult(AppTokenStatus.Valid,
-            new ConnectedAppGrant(row.Id, row.AppId, row.ClientId, name, row.GrantorUserId, row.GrantorName, row.GrantedScopes.ToHashSet(StringComparer.Ordinal)));
+        var result = new AppTokenResult(AppTokenStatus.Valid, Grant(row.Id, row.AppId, row.ClientId, row.RequiredModule, row.GrantorUserId, row.GrantorName, row.GrantedScopes));
         cache.Set(current.Id, hash, row.Id, result);
         return result;
+    }
+
+    /// <summary>
+    /// Concessão com o módulo, o contrato e a primeira parte da <b>definição</b> do aplicativo (INT-06a-1 CA 4, 10 e 12). Linha de aplicativo sem
+    /// definição (só existe em teste e em banco antigo) segue o que valia antes da INT-06a: módulo da própria linha e o contrato <c>integration-v1</c>.
+    /// A INT-06a-2 troca isto por 401 <c>invalid_token</c>.
+    /// </summary>
+    private ConnectedAppGrant Grant(Guid connectionId, Guid appId, string clientId, string rowModule, Guid grantorId, string grantorName, string[] scopes)
+    {
+        var set = scopes.ToHashSet(StringComparer.Ordinal);
+        return apps.Find(clientId) is { } definition
+            ? new ConnectedAppGrant(connectionId, appId, clientId, definition.Name, grantorId, grantorName, set, definition.RequiredModule, definition.IsFirstParty, definition.Contracts,
+                IsConecta: string.Equals(definition.ClientId, apps.Conecta.ClientId, StringComparison.Ordinal))
+            : new ConnectedAppGrant(connectionId, appId, clientId, clientId, grantorId, grantorName, set, rowModule, true, AppContracts.All);
     }
 }

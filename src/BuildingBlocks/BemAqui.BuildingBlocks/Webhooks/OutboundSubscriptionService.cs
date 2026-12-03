@@ -54,7 +54,7 @@ public sealed class OutboundSubscriptionService(
     BemAquiDbContext db,
     ITenantContext tenant,
     ISecretProtector secrets,
-    IOptions<ConectaWebhookOptions> conecta,
+    IAppDefinitions apps,
     IOptions<OutboundWebhookOptions> outbound,
     IHostEnvironment environment,
     OutboundDeliveryScheduler scheduler,
@@ -82,22 +82,23 @@ public sealed class OutboundSubscriptionService(
     public async Task<PendingWebhookSecret?> CreateForConnectionAsync(Guid connectionId, string clientId, Guid? replacedConnectionId, IReadOnlyCollection<string> grantedScopes, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(grantedScopes);
-        var options = conecta.Value;
-        if (string.IsNullOrWhiteSpace(options.WebhookUrl))
+        // URL, hosts e tipos são do aplicativo da conexão (INT-06a-1 CA 6); aplicativo sem URL de avisos fica sem inscrição.
+        var app = apps.Find(clientId);
+        if (app is null || string.IsNullOrWhiteSpace(app.WebhookUrl))
         {
             return null;
         }
 
-        if (OutboundUrlGuard.Validate(options.WebhookUrl, options.AllowedHosts(), AllowPrivate) is { } invalid)
+        if (OutboundUrlGuard.Validate(app.WebhookUrl, app.AllowedWebhookHosts(), AllowPrivate) is { } invalid)
         {
             // Falha da inscrição desfaz a conexão (CA 1): quem chama não grava.
-            throw new InvalidOperationException("Integrations:Conecta:WebhookUrl inválida: " + invalid);
+            throw new InvalidOperationException("WebhookUrl do aplicativo " + clientId + " inválida: " + invalid);
         }
 
         var now = clock.GetUtcNow();
-        var events = DefaultEvents(options).Where(t => OutboundWebhookCatalog.Allowed(t, grantedScopes)).Select(t => t.Type).ToList();
+        var events = DefaultEvents(app).Where(t => OutboundWebhookCatalog.Allowed(t, grantedScopes)).Select(t => t.Type).ToList();
         var secret = OutboundWebhookSigner.NewSecret();
-        db.OutboundSubscriptions.Add(OutboundSubscription.Create(connectionId, clientId, options.WebhookUrl, events,
+        db.OutboundSubscriptions.Add(OutboundSubscription.Create(connectionId, clientId, app.WebhookUrl, events,
             secrets.Protect(Scope, SecretKind.OutboundWebhookSecret, new Secret(secret)), now));
 
         // CA 2: conexão nova → inscrição nova → a anterior Ended, com as pendentes Skipped.
@@ -109,10 +110,10 @@ public sealed class OutboundSubscriptionService(
         return new PendingWebhookSecret(secret, 1);
     }
 
-    private static IEnumerable<OutboundEventType> DefaultEvents(ConectaWebhookOptions options) =>
-        options.DefaultEvents.Length == 0
+    private static IEnumerable<OutboundEventType> DefaultEvents(AppDefinition app) =>
+        app.DefaultEventTypes.Count == 0
             ? OutboundWebhookCatalog.All.Where(t => t.Type != OutboundWebhookCatalog.Ping)
-            : options.DefaultEvents.Select(OutboundWebhookCatalog.Find).OfType<OutboundEventType>().Where(t => t.Type != OutboundWebhookCatalog.Ping);
+            : app.DefaultEventTypes.Select(OutboundWebhookCatalog.Find).OfType<OutboundEventType>().Where(t => t.Type != OutboundWebhookCatalog.Ping);
 
     public async Task<PendingWebhookSecret?> PendingSecretAsync(Guid connectionId, CancellationToken cancellationToken = default)
     {
@@ -138,9 +139,9 @@ public sealed class OutboundSubscriptionService(
         ArgumentNullException.ThrowIfNull(grantedScopes);
         var subscription = await db.OutboundSubscriptions.AsNoTracking()
             .FirstOrDefaultAsync(s => s.ConnectionId == connectionId && s.Status != OutboundSubscriptionStatus.Ended, cancellationToken);
-        return subscription is null
+        return subscription is null || apps.Find(subscription.ClientId) is not { } app
             ? []
-            : DefaultEvents(conecta.Value).Where(t => OutboundWebhookCatalog.Allowed(t, grantedScopes) && !subscription.Subscribes(t.Type)).Select(t => t.Type).ToList();
+            : DefaultEvents(app).Where(t => OutboundWebhookCatalog.Allowed(t, grantedScopes) && !subscription.Subscribes(t.Type)).Select(t => t.Type).ToList();
     }
 
     public Task EndForConnectionAsync(Guid connectionId, CancellationToken cancellationToken = default) =>
@@ -221,13 +222,14 @@ public sealed class OutboundSubscriptionService(
             return NotFound();
         }
 
-        if (subscription.Status == OutboundSubscriptionStatus.Ended)
+        var app = apps.Find(subscription.ClientId);
+        if (subscription.Status == OutboundSubscriptionStatus.Ended || app is null)
         {
-            return Error.Conflict("outbound_subscription_ended", "A inscrição foi encerrada. Conecte o Conecta de novo.");
+            return Error.Conflict("outbound_subscription_ended", app is null ? "A inscrição foi encerrada." : app.Notifications.SubscriptionEnded);
         }
 
         var url = string.IsNullOrWhiteSpace(input.Url) ? subscription.Url : input.Url.Trim();
-        var invalid = url.Length > OutboundSubscription.MaxUrlLength ? OutboundUrlGuard.InvalidUrl : OutboundUrlGuard.Validate(url, conecta.Value.AllowedHosts(), AllowPrivate);
+        var invalid = url.Length > OutboundSubscription.MaxUrlLength ? OutboundUrlGuard.InvalidUrl : OutboundUrlGuard.Validate(url, app.AllowedWebhookHosts(), AllowPrivate);
         if (invalid is not null)
         {
             return Error.Validation(Error.Codes.Validation, invalid,
@@ -258,9 +260,10 @@ public sealed class OutboundSubscriptionService(
             return NotFound();
         }
 
-        if (subscription.Status == OutboundSubscriptionStatus.Ended)
+        var app = apps.Find(subscription.ClientId);
+        if (subscription.Status == OutboundSubscriptionStatus.Ended || app is null)
         {
-            return Error.Conflict("outbound_subscription_ended", "A inscrição foi encerrada. Conecte o Conecta de novo.");
+            return Error.Conflict("outbound_subscription_ended", app is null ? "A inscrição foi encerrada." : app.Notifications.SubscriptionEnded);
         }
 
         var now = clock.GetUtcNow();
@@ -271,9 +274,7 @@ public sealed class OutboundSubscriptionService(
         }
 
         subscription.Rotate(secrets.Protect(Scope, SecretKind.OutboundWebhookSecret, new Secret(OutboundWebhookSigner.NewSecret())), immediate, today, now);
-        var text = immediate
-            ? "O segredo dos avisos do Conecta foi trocado e o anterior parou de valer na hora."
-            : "O segredo dos avisos do Conecta foi trocado. O anterior vale por mais 24 horas.";
+        var text = immediate ? app.Notifications.SecretRotatedNow : app.Notifications.SecretRotated;
         foreach (var owner in await users.OwnerIdsAsync(cancellationToken))
         {
             notifications.Notify(owner, RotatedNotification, text, OutboundWebhookLinks.Sent);
@@ -294,7 +295,7 @@ public sealed class OutboundSubscriptionService(
 
         if (subscription.Status != OutboundSubscriptionStatus.Active)
         {
-            return Error.Conflict("outbound_subscription_inactive", "A conexão com o Conecta não está ativa.");
+            return Error.Conflict("outbound_subscription_inactive", apps.Find(subscription.ClientId)?.Notifications.SubscriptionInactive ?? "A conexão não está ativa.");
         }
 
         var now = clock.GetUtcNow();
@@ -365,5 +366,4 @@ public static class OutboundWebhookLinks
 {
     public const string Sent = WebhookLinks.Events + "?aba=enviados";
     public const string Stalled = Sent + "&situacao=DeadLettered";
-    public const string Conecta = "/app/configuracoes/integracoes/conecta";
 }

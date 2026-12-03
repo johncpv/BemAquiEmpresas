@@ -19,8 +19,6 @@ public sealed class ConectaRegistrationOptions
     /// <summary>Os endereços que o Conecta devolve (início, retorno e avisos) têm de terminar neste sufixo (CA 16).</summary>
     public string TrustedHostSuffix { get; set; } = ".bemaquiapp.com.br";
 
-    public string ClientId { get; set; } = "conecta";
-
     /// <summary>Só para mostrar "Configuração antiga (variável do servidor)" (CA 13); quem confere o segredo é o Identity.</summary>
     public string ClientSecretHash { get; set; } = string.Empty;
 

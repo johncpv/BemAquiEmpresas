@@ -139,6 +139,8 @@ public static class IdentityInfrastructure
         services.AddSingleton<Microsoft.Extensions.Options.IOptions<Application.ConnectedApps.ConnectedAppOptions>>(sp => new BemAqui.BuildingBlocks.Integration.EffectiveOptions<Application.ConnectedApps.ConnectedAppOptions>(
             () => Application.ConnectedApps.ConnectedAppOptions.Merge(sp.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<Application.ConnectedApps.ConnectedAppOptions>>().CurrentValue,
                 sp.GetService<BemAqui.BuildingBlocks.Integration.IConectaRegistrationState>()?.Current)));
+        // INT-06a-1: o Conecta é a única definição, montada das duas IOptions efetivas (mesmo cache e mesma invalidação de hoje).
+        services.TryAddSingleton<BemAqui.BuildingBlocks.Integration.IAppDefinitions, Application.ConnectedApps.ConfiguredAppDefinitions>();
         services.TryAddSingleton<Application.ConnectedApps.AppConnectionCache>();
         services.TryAddScoped<BemAqui.BuildingBlocks.Security.ConnectedAppContext>();
         services.TryAddScoped<BemAqui.BuildingBlocks.Integration.IConnectedAppAccess, Application.ConnectedApps.ConnectedAppAccess>();
@@ -149,7 +151,7 @@ public static class IdentityInfrastructure
         services.TryAddScoped<Application.ConnectedApps.ConnectedAppMaintenance>();
         services.TryAddScoped<BemAqui.BuildingBlocks.Identity.IConnectedAppAuthenticator, Application.ConnectedApps.AppTokenAuthenticator>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Tenancy.ITenantSeeder, ConnectedAppSeeder>());
-        services.AddAuditableEntity<AppConnection>("conecta");
+        services.AddAuditableEntity<AppConnection>("settings");
     }
 
     private static Task<BemAqui.SharedKernel.Error?> SystemOnly(IServiceProvider services, Guid ownerId, CancellationToken cancellationToken) =>
