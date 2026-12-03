@@ -89,6 +89,11 @@ public static class FormulaPrinter
                 builder.Append(Numbers.Format(number.Value));
                 return null;
             case TextNode text:
+                if (text.Value.Length > EngineLimits.MaxTextValueLength)
+                {
+                    return new FormulaError(EngineErrorCodes.LimitExceeded, $"O texto passa de {EngineLimits.MaxTextValueLength} caracteres.", 0, 0);
+                }
+
                 if (TextRules.Problem(text.Value) is { } problem)
                 {
                     return new FormulaError(EngineErrorCodes.InvalidText, problem, 0, 0);
@@ -183,7 +188,7 @@ public static class FormulaPrinter
 
     private static FormulaError? WriteCall(CallNode call, StringBuilder builder)
     {
-        if (!Names.IsValidFunction(call.Function))
+        if (!Names.IsValidFunction(call.Function) || call.Function is "VERDADEIRO" or "FALSO")
         {
             return new FormulaError(EngineErrorCodes.InvalidNode, $"'{Names.Safe(call.Function)}' não é um nome de função válido.", 0, 0);
         }

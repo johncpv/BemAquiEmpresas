@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 namespace BemAqui.Configurator.Domain.Engine;
 
 /// <summary>Fórmula analisada e conferida: a árvore, o tipo do resultado e os nomes que ela usa (base dos chips "usa:", CA 15).</summary>
@@ -85,12 +87,12 @@ public sealed class CompiledTable
     internal CompiledTable(TableDef definition, IReadOnlyDictionary<string, int> columns, IReadOnlyList<int> lookupColumns, int uptoColumn,
         IReadOnlyDictionary<string, int>? exactIndex, decimal[]? uptoValues)
     {
-        Definition = definition;
-        Columns = columns;
-        LookupColumns = lookupColumns;
+        Definition = Snapshot.Of(definition);
+        Columns = new Dictionary<string, int>(columns, StringComparer.Ordinal);
+        LookupColumns = lookupColumns.ToImmutableArray();
         UptoColumn = uptoColumn;
-        ExactIndex = exactIndex;
-        UptoValues = uptoValues;
+        UptoValues = uptoValues is null ? null : (decimal[])uptoValues.Clone();
+        ExactIndex = exactIndex is null ? null : new Dictionary<string, int>(exactIndex, StringComparer.Ordinal);
     }
 
     public TableDef Definition { get; }
@@ -121,16 +123,17 @@ public sealed class CompiledDefinition
         IReadOnlyDictionary<string, CompiledTable> tables,
         IReadOnlyDictionary<string, ItemInfo> items)
     {
-        Definition = definition;
-        Calculations = calculations;
+        // Cópia própria (B4): quem montou a definição pode mudar as listas depois; o interpretador nunca vê isso.
+        Definition = Snapshot.Of(definition);
+        Calculations = calculations.ToImmutableArray();
         Product = product;
-        Rules = rules;
-        Checks = checks;
-        Tables = tables;
-        Items = items;
+        Rules = rules.ToImmutableArray();
+        Checks = checks.ToImmutableArray();
+        Tables = new Dictionary<string, CompiledTable>(tables, StringComparer.Ordinal);
+        Items = new Dictionary<string, ItemInfo>(items, StringComparer.Ordinal);
         ItemsById = items.Values.GroupBy(i => i.Id).ToDictionary(g => g.Key, g => g.First());
-        Questions = definition.Questions.ToDictionary(q => q.Key, StringComparer.Ordinal);
-        Constants = definition.Constants.ToDictionary(c => c.Key, StringComparer.Ordinal);
+        Questions = Definition.Questions.ToDictionary(q => q.Key, StringComparer.Ordinal);
+        Constants = Definition.Constants.ToDictionary(c => c.Key, StringComparer.Ordinal);
     }
 
     public ConfiguratorDefinition Definition { get; }
@@ -157,6 +160,26 @@ public sealed class CompiledDefinition
 
     /// <summary>Códigos de item que o motor pode devolver; a aplicação os usa para buscar as conversões de unidade antes de calcular.</summary>
     public IReadOnlyCollection<string> ReferencedItemCodes => Items.Keys.ToList();
+}
+
+/// <summary>Cópia imutável das listas da definição, para a definição compilada não depender de coleções que o chamador ainda controla.</summary>
+internal static class Snapshot
+{
+    public static TableDef Of(TableDef table) => table with
+    {
+        Columns = table.Columns.ToImmutableArray(),
+        Rows = table.Rows.Select(r => (IReadOnlyList<TableCell>)r.ToImmutableArray()).ToImmutableArray(),
+    };
+
+    public static ConfiguratorDefinition Of(ConfiguratorDefinition definition) => definition with
+    {
+        Questions = definition.Questions.Select(q => q with { Options = q.Options?.ToImmutableArray() }).ToImmutableArray(),
+        Constants = definition.Constants.ToImmutableArray(),
+        Tables = definition.Tables.Select(Of).ToImmutableArray(),
+        Calculations = definition.Calculations.ToImmutableArray(),
+        Rules = definition.Rules.ToImmutableArray(),
+        Checks = definition.Checks.ToImmutableArray(),
+    };
 }
 
 /// <summary>Resultado da conferência (CA 14 e 15): a lista de erros e de avisos e, sem erro, a definição pronta para calcular.</summary>

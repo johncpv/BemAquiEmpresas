@@ -104,6 +104,12 @@ internal sealed class Interpreter
     private List<InputIssue> ValidateInputs(IReadOnlyDictionary<string, InputValue> inputs)
     {
         var issues = new List<InputIssue>();
+        if (inputs.Count > EngineLimits.MaxQuestions)
+        {
+            issues.Add(new InputIssue("entradas", $"São respostas demais: o limite é {EngineLimits.MaxQuestions}."));
+            return issues;
+        }
+
         foreach (var key in inputs.Keys.OrderBy(k => k, StringComparer.Ordinal))
         {
             if (!_def.Questions.ContainsKey(key))
@@ -136,6 +142,11 @@ internal sealed class Interpreter
 
     private static string? Problem(QuestionDef question, InputValue input)
     {
+        if (input.Kind == InputKind.Text && input.Text is null)
+        {
+            return "A resposta de texto está vazia (valor nulo).";
+        }
+
         switch (question.Kind)
         {
             case QuestionKind.Boolean:
@@ -841,7 +852,22 @@ internal sealed class Interpreter
             var quantity = entry.Quantity;
             if (unit != stockUnit)
             {
-                var converted = _converter?.Convert(item.Id, quantity, unit, stockUnit);
+                decimal? converted;
+                try
+                {
+                    converted = _converter?.Convert(item.Id, quantity, unit, stockUnit);
+                }
+                catch (OverflowException)
+                {
+                    return PendingLine(EngineErrorCodes.NumericOverflow, $"A conversão de unidade do item '{item.Code}' deu um número grande demais.");
+                }
+#pragma warning disable CA1031 // A porta é código de fora do motor: qualquer falha dela vira pendência da linha, nunca exceção.
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    return PendingLine(EngineErrorCodes.UnitConversionMissing, $"A conversão de unidade do item '{item.Code}' falhou.");
+                }
+#pragma warning restore CA1031
+
                 if (converted is null)
                 {
                     return PendingLine(EngineErrorCodes.UnitConversionMissing, $"Não há conversão cadastrada para o item '{item.Code}' entre a unidade da regra e a unidade de estoque.");

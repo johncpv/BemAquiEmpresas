@@ -129,6 +129,24 @@ public class ConfiguratorRulesTests
     public void Varredura_reprova_API_proibida(string source) =>
         ConfiguratorDomainRules.SourceViolations([("X.cs", source)]).Should().NotBeEmpty();
 
+    /// <summary>B7: o código dentro das chaves de um texto interpolado é código e precisa ser varrido (verbatim e bruto também).</summary>
+    [Theory]
+    [InlineData("var s = $\"{DateTime.Now}\";")]
+    [InlineData("var s = $@\"linha {DateTime.UtcNow:O} \"\"x\"\" \";")]
+    [InlineData("var s = @$\"{Guid.NewGuid()}\";")]
+    [InlineData("var s = $\"\"\"{Environment.TickCount}\"\"\";")]
+    [InlineData("var s = @\"texto\"\" \"; var r = new Random();")]
+    [InlineData("var s = \"\"\" aspas \" dentro \"\"\"; var r = new Random();")]
+    public void Varredura_reprova_codigo_em_texto_interpolado_e_depois_de_texto_verbatim_ou_bruto(string source) =>
+        ConfiguratorDomainRules.SourceViolations([("X.cs", source)]).Should().NotBeEmpty();
+
+    [Theory]
+    [InlineData("var s = @\"Não use Random nem \"\"File.Read\"\" aqui\";")]
+    [InlineData("var s = \"\"\"Random \" File.Read\"\"\";")]
+    [InlineData("var s = $\"valor {Math.Round(x, 4)} em reais\";")]
+    public void Varredura_aceita_texto_verbatim_bruto_e_interpolado_sem_API_proibida(string source) =>
+        ConfiguratorDomainRules.SourceViolations([("X.cs", source)]).Should().BeEmpty();
+
     [Theory]
     [InlineData("// DateTime.UtcNow no comentário não conta")]
     [InlineData("/* Activator.CreateInstance */ var a = 1;")]

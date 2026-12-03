@@ -158,8 +158,12 @@ public static class BusinessProfileCatalog
             : codes.Select(Find).OfType<BusinessProfileDefinition>().SelectMany(p => p.Modules).ToHashSet(StringComparer.Ordinal);
     }
 
-    /// <summary>No perfil: sem filtro (tenant sem perfil) ou o módulo está em algum perfil do tenant.</summary>
-    public static bool InProfile(IReadOnlySet<string>? profileModules, string moduleCode) => profileModules is null || profileModules.Contains(moduleCode);
+    /// <summary>
+    /// No perfil: sem filtro (tenant sem perfil) ou o módulo está em algum perfil do tenant. Módulo de exceção manual (<c>ManualOnly</c>) nunca
+    /// está em perfil, nem para o tenant sem perfil: sem a exceção ele fica oculto, não com cadeado (CFG-01a, revisão B5).
+    /// </summary>
+    public static bool InProfile(IReadOnlySet<string>? profileModules, string moduleCode) =>
+        profileModules is null ? ModuleCatalog.Find(moduleCode) is not { ManualOnly: true } : profileModules.Contains(moduleCode);
 
     /// <summary>Liberação herdada (sem exceção manual): no plano E em algum perfil (CA 5).</summary>
     public static bool Inherited(bool inPlan, bool inProfile) => inPlan && inProfile;

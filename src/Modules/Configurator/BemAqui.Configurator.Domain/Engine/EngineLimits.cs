@@ -41,6 +41,12 @@ public static class EngineLimits
 
     public const int MaxOptionsPerQuestion = 50;
 
+    /// <summary>Células de tabela somadas na definição inteira (as 50 tabelas de 2.000 x 30 passariam de 3 milhões).</summary>
+    public const int MaxCellsPerDefinition = 200_000;
+
+    /// <summary>Bytes (UTF-8) de texto de célula, de opção e de fórmula somados na definição inteira.</summary>
+    public const int MaxTextBytesPerDefinition = 4 * 1024 * 1024;
+
     public const int MaxTextValueLength = 200;
 
     /// <summary>Passos de interpretação por cálculo completo (CA 31 e 32).</summary>

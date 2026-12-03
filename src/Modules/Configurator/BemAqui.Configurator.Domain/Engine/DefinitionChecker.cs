@@ -65,7 +65,8 @@ public static class DefinitionChecker
                 || def.Constants.Any(c => c is null || c.Key is null)
                 || def.Calculations.Any(c => c is null || c.Key is null || c.Formula is null)
                 || def.Tables.Any(t => t is null || t.Key is null || t.Columns is null || t.Rows is null
-                    || t.Columns.Any(c => c is null || c.Key is null) || t.Rows.Any(r => r is null))
+                    || t.Columns.Any(c => c is null || c.Key is null)
+                    || t.Rows.Any(r => r is null || r.Any(c => c.Kind == CellKind.Text && c.Text is null)))
                 || def.Rules.Any(r => r is null || r.Item is null || r.Quantity is null)
                 || def.Checks.Any(c => c is null || c.Formula is null)
                 || (def.Product is not null && def.Product.Formula is null);
@@ -131,6 +132,7 @@ public static class DefinitionChecker
                 var quantity = RulePart(rule, rule.Quantity, "quantidade", FormulaType.Number);
                 var condition = RulePart(rule, rule.Condition, "condição", FormulaType.Logical);
                 var scrap = RulePart(rule, rule.Scrap, "perda", FormulaType.Number);
+                CheckGroup(rule);
                 if (item is not null && quantity is not null && (rule.Condition is null || condition is not null) && (rule.Scrap is null || scrap is not null))
                 {
                     rules.Add(new CompiledRule(rule, item, quantity, condition, scrap));
@@ -163,6 +165,29 @@ public static class DefinitionChecker
             }
 
             return Finish(new CompiledDefinition(def, compiledCalcs, product, rules, checks, tables, new Dictionary<string, ItemInfo>(_foundItems, StringComparer.Ordinal)));
+        }
+
+        /// <summary>O grupo da regra vai para a lista de materiais e para o texto do hash: sem controle, sem barra vertical, até 200 caracteres.</summary>
+        private void CheckGroup(MaterialRuleDef rule)
+        {
+            if (rule.Group is null)
+            {
+                return;
+            }
+
+            var loc = new FormulaLocation(LocationKind.MaterialRule, Id: rule.Id, Field: "grupo");
+            if (rule.Group.Length > EngineLimits.MaxTextValueLength)
+            {
+                Error(EngineErrorCodes.LimitExceeded, $"O grupo tem mais de {EngineLimits.MaxTextValueLength} caracteres.", loc);
+            }
+            else if (rule.Group.Contains('|', StringComparison.Ordinal))
+            {
+                Error(EngineErrorCodes.InvalidText, "O grupo não pode conter a barra vertical.", loc);
+            }
+            else if (TextRules.Problem(rule.Group) is { } problem)
+            {
+                Error(EngineErrorCodes.InvalidText, $"O grupo: {problem}", loc);
+            }
         }
 
         private CompiledFormula? RulePart(MaterialRuleDef rule, string? text, string field, FormulaType expected)
@@ -204,7 +229,57 @@ public static class DefinitionChecker
                 Limit(table.Rows.Count, EngineLimits.MaxRowsPerTable, $"linhas na tabela '{Names.Safe(table.Key)}'");
             }
 
+            if (ok)
+            {
+                ok = CheckVolume();
+            }
+
             return ok;
+        }
+
+        /// <summary>Volume global (M-4): células e bytes de texto somados, conferidos antes de montar qualquer tabela.</summary>
+        private bool CheckVolume()
+        {
+            var loc = new FormulaLocation(LocationKind.Definition);
+            long cells = 0;
+            foreach (var table in def.Tables)
+            {
+                foreach (var row in table.Rows)
+                {
+                    cells += row.Count;
+                }
+            }
+
+            if (cells > EngineLimits.MaxCellsPerDefinition)
+            {
+                Error(EngineErrorCodes.LimitExceeded, $"A definição tem {cells} células de tabela; o limite é {EngineLimits.MaxCellsPerDefinition}.", loc);
+                return false;
+            }
+
+            long bytes = 0;
+            foreach (var table in def.Tables)
+            {
+                foreach (var cell in table.Rows.SelectMany(r => r))
+                {
+                    if (cell.Kind == CellKind.Text)
+                    {
+                        bytes += Encoding.UTF8.GetByteCount(cell.Text!);
+                    }
+                }
+            }
+
+            foreach (var text in def.Questions.SelectMany(q => q.Options ?? []).Concat(def.Calculations.Select(c => c.Formula)))
+            {
+                bytes += Encoding.UTF8.GetByteCount(text);
+            }
+
+            if (bytes > EngineLimits.MaxTextBytesPerDefinition)
+            {
+                Error(EngineErrorCodes.LimitExceeded, $"A definição tem {bytes} bytes de texto; o limite é {EngineLimits.MaxTextBytesPerDefinition}.", loc);
+                return false;
+            }
+
+            return true;
         }
 
         private void RegisterNames()
@@ -436,6 +511,11 @@ public static class DefinitionChecker
             if (cell.Kind == CellKind.Text && cell.Text!.Length > EngineLimits.MaxTextValueLength)
             {
                 Error(EngineErrorCodes.LimitExceeded, $"A linha {row + 1} tem um texto com mais de {EngineLimits.MaxTextValueLength} caracteres.", loc);
+            }
+            else if (cell.Kind == CellKind.Text && TextRules.Problem(cell.Text!) is { } problem)
+            {
+                Error(EngineErrorCodes.InvalidText, $"A linha {row + 1}, coluna '{column.Key}': {problem}", loc);
+                return;
             }
 
             if (column.Type == FormulaType.Item && cell.Kind == CellKind.Text)

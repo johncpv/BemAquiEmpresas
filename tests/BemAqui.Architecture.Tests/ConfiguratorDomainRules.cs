@@ -87,6 +87,65 @@ public static partial class ConfiguratorDomainRules
             .Select(f => (Path.GetRelativePath(root, f).Replace(sep, '/'), File.ReadAllText(f)));
     }
 
+    /// <summary>
+    /// Trata o texto que começa na aspa de <paramref name="start"/>: literal comum, verbatim (<c>@"..."</c>) e bruto (<c>"""..."""</c>) perdem o
+    /// conteúdo; texto interpolado (<c>$"..."</c>) mantém o conteúdo, para o código dentro das chaves também ser varrido. Devolve o índice do
+    /// último caractere consumido.
+    /// </summary>
+    private static int StripString(string text, int start, StringBuilder builder)
+    {
+        var interpolated = false;
+        var verbatim = false;
+        for (var k = start - 1; k >= 0 && text[k] is '$' or '@'; k--)
+        {
+            interpolated |= text[k] == '$';
+            verbatim |= text[k] == '@';
+        }
+
+        if (string.CompareOrdinal(text, start, "\"\"\"", 0, 3) == 0)
+        {
+            var end = text.IndexOf("\"\"\"", start + 3, StringComparison.Ordinal);
+            end = end < 0 ? text.Length - 3 : end;
+            builder.Append('"').Append(interpolated ? text[(start + 3)..end] : string.Empty).Append('"');
+            return Math.Min(end + 2, text.Length - 1);
+        }
+
+        builder.Append('"');
+        var i = start + 1;
+        var content = new StringBuilder();
+        while (i < text.Length)
+        {
+            var c = text[i];
+            if (c == '"')
+            {
+                if (verbatim && i + 1 < text.Length && text[i + 1] == '"')
+                {
+                    content.Append("\"\"");
+                    i += 2;
+                    continue;
+                }
+
+                break;
+            }
+
+            if (c == '\n' && !verbatim)
+            {
+                break;
+            }
+
+            content.Append(c);
+            i++;
+            if (c == '\\' && !verbatim && i < text.Length)
+            {
+                content.Append(text[i]);
+                i++;
+            }
+        }
+
+        builder.Append(interpolated ? content.ToString() : string.Empty).Append('"');
+        return i;
+    }
+
     /// <summary>Tira comentários e o conteúdo de textos (mensagens em português não disparam a varredura); mantém as aspas e as quebras de linha.</summary>
     public static string StripCommentsAndStrings(string text)
     {
@@ -116,14 +175,7 @@ public static partial class ConfiguratorDomainRules
             }
             else if (c == '"')
             {
-                builder.Append('"');
-                i++;
-                while (i < text.Length && text[i] != '"' && text[i] != '\n')
-                {
-                    i += text[i] == '\\' ? 2 : 1;
-                }
-
-                builder.Append('"');
+                i = StripString(text, i, builder);
             }
             else
             {
