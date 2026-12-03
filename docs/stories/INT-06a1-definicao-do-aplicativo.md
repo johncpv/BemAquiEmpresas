@@ -81,3 +81,4 @@ Catálogo, aplicativo parceiro, liberação por tenant, segredo por credencial e
 
 ## Change Log
 - 02/12/2026: criada a partir da divisão da INT-06a, depois da revisão independente de arquitetura e segurança (achados C1–C4, A1–A3, M3–M6). Decisões do mantenedor: dividir a story; contrato por rota; auditoria das conexões no módulo `settings`; `client_id` do Conecta reservado.
+- 02/12/2026: concluída. `IAppDefinitions`/`AppDefinition` com o Conecta como única definição (configuração + registro da INT-05); camada 1, contrato por rota, avisos de saída, manutenção, notificações, auditoria em `settings` e origem de pedido/orçamento leem a definição. Sem migration e sem tela nova; `integration-v1` intacto; openapi interno só ganhou `clientId` opcional em `ConnectStartInput`.
