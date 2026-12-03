@@ -270,7 +270,7 @@ Sem repetir teste de padrão. Rodar `--filter-class "*Sandbox*"` e as classes de
 - **O1 — domínio, DNS e certificado** do sufixo (pendência do John). Sem isso a história não vai para produção: o host fixo depende dele.
 - **O3 — CNPJ sintético:** conferir a lista contra a base pública antes do merge.
 - **O4 — dado pessoal real mandado pelo parceiro:** a P7b cobre CPF; nome, e-mail e telefone dependem do guia e do termo de parceiro (que ainda não existe).
-- **O9 — `provisioner` é membro de todo role de tenant** (`PostgresTenantDatabaseAdmin.cs:43`): achado da revisão que existe **hoje**, fora desta história; tratado na INT-12c (B3), com proposta de story própria para as empresas reais.
+- **O9 — `provisioner` é membro de todo role de tenant** (`PostgresTenantDatabaseAdmin.cs:43`): achado da revisão que existe **hoje**, fora desta história; tratado na INT-12c (B3), com proposta de story própria para as empresas reais ([FND-17](FND-17-role-de-provisionamento-restrito.md), Rascunho).
 
 ## Fora do escopo
 - Simuladores, marca d'água e rotas `pay`, `overdue` e `statement-lines` (INT-12b).
