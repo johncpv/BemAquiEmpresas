@@ -1,10 +1,10 @@
-import type { ColumnDoc, ConfiguratorSummary, ConstantDoc, DefinitionDoc, QuestionDoc, RevisionView, SaveRevisionInput, TableDoc } from '@/api/generated/model'
+import type { CheckDoc, ColumnDoc, ConfiguratorSummary, ConstantDoc, DefinitionDoc, LineDoc, ProductRuleDoc, QuestionDoc, RevisionView, SaveRevisionInput, TableDoc, VariableDoc } from '@/api/generated/model'
 import { ColumnKind, ColumnRole, QuestionKind, TableKind } from '@/api/generated/model'
 import type { StatusTone } from '@/components/ui/status-chip'
 import { parseBrDecimal } from '@/lib/decimal'
 
 /** Limites do documento (03-linguagem §9; CA 35): a tela já recusa antes de o servidor recusar. */
-export const LIMITS = { questions: 100, constants: 200, tables: 50, columns: 30, rows: 2000, options: 50 } as const
+export const LIMITS = { questions: 100, constants: 200, tables: 50, columns: 30, rows: 2000, options: 50, variables: 300, lines: 500, checks: 100 } as const
 
 export const DEFAULT_NOTICE = 'Os cálculos deste configurador são uma sugestão feita pelas regras da empresa e precisam ser validados pela Engenharia. Não substituem o projeto técnico nem a ART.'
 
@@ -18,6 +18,10 @@ export interface Draft {
   questions: QuestionDoc[]
   constants: ConstantDoc[]
   tables: TableDoc[]
+  variables: VariableDoc[]
+  productRule: ProductRuleDoc | null
+  lines: LineDoc[]
+  checks: CheckDoc[]
 }
 
 /** Chave sugerida do rótulo (CA 11): sem acento, minúsculas com `_`, formato `[a-z][a-z0-9_]{0,39}`. */
@@ -63,6 +67,10 @@ export function draftFrom(view: Pick<RevisionView, 'definition' | 'tables'>): Dr
     questions: view.definition.questions.map((q) => ({ ...q })),
     constants: view.definition.constants.map((c) => ({ ...c })),
     tables: view.tables.map((t) => ({ ...t, columns: t.columns.map((c) => ({ ...c })), rows: fromWireRows(t.rows) })),
+    variables: (view.definition.variables ?? []).map((v) => ({ ...v })),
+    productRule: view.definition.productRule ? { ...view.definition.productRule } : null,
+    lines: (view.definition.lines ?? []).map((l) => ({ ...l })),
+    checks: (view.definition.checks ?? []).map((c) => ({ ...c })),
   }
 }
 
@@ -70,6 +78,7 @@ const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringif
 
 export function isDirty(base: Draft, draft: Draft): boolean {
   return !sameJson(base.questions, draft.questions) || !sameJson(base.constants, draft.constants) || !sameJson(base.tables, draft.tables)
+    || !sameJson(base.variables, draft.variables) || !sameJson(base.productRule, draft.productRule) || !sameJson(base.lines, draft.lines) || !sameJson(base.checks, draft.checks)
 }
 
 /** Corpo do "Salvar rascunho" (CA 26): a definição inteira e só as tabelas novas ou alteradas, cada uma com a versão que foi lida. */
@@ -94,6 +103,10 @@ export function buildSaveInput(view: Pick<RevisionView, 'version' | 'definition'
       max: q.kind === QuestionKind.Integer || q.kind === QuestionKind.Decimal ? q.max : null,
     })),
     constants: draft.constants,
+    variables: draft.variables,
+    productRule: draft.productRule,
+    lines: draft.lines,
+    checks: draft.checks,
   }
   return { input: { version: view.version, definition, tables, removedTableIds: removed }, sentIndexes }
 }

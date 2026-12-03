@@ -35,12 +35,14 @@ export function UnsavedGuard({ when, onSave }: { when: boolean; onSave: () => Pr
   )
 }
 
-export type StepTab = 'perguntas' | 'dados-tecnicos'
+export type StepTab = 'perguntas' | 'dados-tecnicos' | 'calculos' | 'regras-de-material' | 'verificacoes'
 
 /**
- * Roteiro de montagem (CA 33): 1 Perguntas → 2 Dados técnicos → 3 Regras de material → 4 Simular → 5 Liberar. Cada passo diz a situação
- * ("12 perguntas", "2 valores não cadastrados", "3 a validar") e leva à aba e ao campo certos; os passos 3 e 4 chegam nas próximas histórias.
+ * Roteiro de montagem (CA 33): 1 Perguntas → 2 Dados técnicos → 3 Cálculos → 4 Regras de material → 5 Verificações → 6 Simular → 7 Liberar. Cada passo diz a situação
+ * ("12 perguntas", "2 valores não cadastrados", "3 a validar") e leva à aba e ao campo certos; o passo Simular chega na próxima história.
  */
+const STEP_TAB: Record<number, string> = { 1: 'perguntas', 2: 'dados-tecnicos', 3: 'calculos', 4: 'regras-de-material', 5: 'verificacoes' }
+
 export function Roadmap({ draft, active, onGo, canRelease, onRelease, released }: {
   draft: Draft
   active: string
@@ -53,6 +55,7 @@ export function Roadmap({ draft, active, onGo, canRelease, onRelease, released }
   const empty = h.emptyConstants + h.emptyCells
   const firstEmptyConstant = draft.constants.findIndex((c) => c.value === null)
   const firstToValidate = draft.constants.findIndex((c) => c.validationStatus !== 'Validated')
+  const rulesBroken = [draft.productRule, ...draft.lines.flatMap((l) => [l.item, l.quantity, l.when])].some((p) => (p?.issues?.length ?? 0) > 0) || draft.lines.some((l) => (l.problems?.length ?? 0) > 0)
   const dataText = [empty > 0 ? plural(empty, 'valor não cadastrado', 'valores não cadastrados') : '', h.toValidate > 0 ? `${h.toValidate} a validar` : ''].filter(Boolean).join(' · ')
   const steps: { n: number; label: string; hint: string; tone: 'todo' | 'ok' | 'warn' | 'soon'; onClick?: () => void; aria?: string }[] = [
     { n: 1, label: 'Perguntas', hint: plural(h.questions, 'pergunta', 'perguntas'), tone: h.questions > 0 ? 'ok' : 'todo', onClick: () => onGo('perguntas') },
@@ -60,9 +63,11 @@ export function Roadmap({ draft, active, onGo, canRelease, onRelease, released }
       n: 2, label: 'Dados técnicos', hint: dataText || `${plural(h.constants, 'constante', 'constantes')} · ${plural(h.tables, 'tabela', 'tabelas')}`, tone: dataText ? 'warn' : 'ok',
       onClick: () => onGo('dados-tecnicos', firstEmptyConstant >= 0 ? `constante-${firstEmptyConstant}` : firstToValidate >= 0 ? `constante-${firstToValidate}` : undefined),
     },
-    { n: 3, label: 'Regras de material', hint: 'em breve nesta tela', tone: 'soon' },
-    { n: 4, label: 'Simular', hint: 'em breve nesta tela', tone: 'soon' },
-    { n: 5, label: 'Liberar', hint: released ? 'revisão liberada' : canRelease ? 'liberar a revisão' : h.questions === 0 ? 'precisa de uma pergunta' : 'sem permissão para liberar', tone: released ? 'ok' : 'todo', onClick: canRelease ? onRelease : undefined },
+    { n: 3, label: 'Cálculos', hint: draft.variables.length === 0 ? 'opcional' : plural(draft.variables.length, 'cálculo', 'cálculos'), tone: draft.variables.some((v) => (v.issues?.length ?? 0) > 0) ? 'warn' : draft.variables.length > 0 ? 'ok' : 'todo', onClick: () => onGo('calculos') },
+    { n: 4, label: 'Regras de material', hint: !draft.productRule ? 'defina o Produto' : plural(draft.lines.length, 'regra', 'regras'), tone: !draft.productRule || draft.lines.length === 0 ? 'todo' : rulesBroken ? 'warn' : 'ok', onClick: () => onGo('regras-de-material') },
+    { n: 5, label: 'Verificações', hint: draft.checks.length === 0 ? 'opcional' : plural(draft.checks.length, 'verificação', 'verificações'), tone: draft.checks.some((c) => (c.issues?.length ?? 0) > 0) ? 'warn' : draft.checks.length > 0 ? 'ok' : 'todo', onClick: () => onGo('verificacoes') },
+    { n: 6, label: 'Simular', hint: 'em breve nesta tela', tone: 'soon' },
+    { n: 7, label: 'Liberar', hint: released ? 'revisão liberada' : canRelease ? 'liberar a revisão' : h.questions === 0 ? 'precisa de uma pergunta' : 'sem permissão para liberar', tone: released ? 'ok' : 'todo', onClick: canRelease ? onRelease : undefined },
   ]
   return (
     <nav aria-label="Roteiro de montagem" className="sticky top-0 z-10 -mx-1 overflow-x-auto bg-background/95 px-1 py-2 backdrop-blur">
@@ -76,7 +81,7 @@ export function Roadmap({ draft, active, onGo, canRelease, onRelease, released }
               <span className="text-left"><span className="block text-sm font-semibold">{s.n} {s.label}</span><span className="block text-xs text-muted-foreground">{s.hint}</span></span>
             </>
           )
-          const classes = cn('flex items-center gap-2 rounded-md border px-3 py-1.5', (s.n === 1 && active === 'perguntas') || (s.n === 2 && active === 'dados-tecnicos') ? 'border-primary bg-primary-soft' : 'border-border bg-card', s.tone === 'soon' && 'opacity-70')
+          const classes = cn('flex items-center gap-2 rounded-md border px-3 py-1.5', STEP_TAB[s.n] === active ? 'border-primary bg-primary-soft' : 'border-border bg-card', s.tone === 'soon' && 'opacity-70')
           return (
             <li key={s.n}>
               {s.onClick ? <button type="button" onClick={s.onClick} className={classes}>{body}</button> : <div className={classes} aria-disabled={s.tone === 'soon' ? true : undefined}>{body}</div>}
@@ -89,16 +94,20 @@ export function Roadmap({ draft, active, onGo, canRelease, onRelease, released }
 }
 
 /** "Liberar revisão" (CA 28): resumo, erros que impedem e o aviso de responsabilidade completo; o 2FA recente é pedido no ato (diálogo padrão). */
-export function ReleaseDialog({ detail, revision, dirty, open, onOpenChange, onRelease }: {
+export function ReleaseDialog({ detail, revision, dirty, open, onOpenChange, onRelease, onGoFinding }: {
   detail: ConfiguratorDetail
   revision: RevisionView
   dirty: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
   onRelease: () => Promise<unknown>
+  /** Leva ao lugar onde se corrige o problema (aba e regra). */
+  onGoFinding?: (tab: string, id: string | null) => void
 }) {
   const preview = useGetConfiguratorReleasePreview(detail.id, revision.id, { query: { enabled: open && !dirty, gcTime: 0 } })
   const data = preview.data
+  const found = new Set((data?.findings ?? []).map((f) => f.message))
+  const otherProblems = (data?.problems ?? []).filter((p) => !found.has(p))
   const hasPrevious = !!detail.releasedRevisionId
   return (
     <ConfirmDialog open={open} onOpenChange={onOpenChange} size="lg" verb="Liberar revisão" done={`Revisão ${revision.revision} liberada`}
@@ -120,7 +129,18 @@ export function ReleaseDialog({ detail, revision, dirty, open, onOpenChange, onR
               <li>{data.constantsEmpty} {data.constantsEmpty === 1 ? 'valor não cadastrado' : 'valores não cadastrados'}</li>
               <li>{data.inactiveItems} {data.inactiveItems === 1 ? 'item inativo' : 'itens inativos'}</li>
             </ul>
-            {data.problems.length > 0 ? <ul aria-label="Problemas que impedem a liberação" className="list-disc space-y-0.5 pl-5 text-crit-ink">{data.problems.map((p) => <li key={p}>{p}</li>)}</ul> : null}
+            {otherProblems.length > 0 ? <ul aria-label="Problemas que impedem a liberação" className="list-disc space-y-0.5 pl-5 text-crit-ink">{otherProblems.map((p) => <li key={p}>{p}</li>)}</ul> : null}
+            {(data.findings ?? []).length > 0 ? (
+              <ul aria-label="O que corrigir antes de liberar" className="space-y-1">
+                {(data.findings ?? []).map((f, i) => (
+                  <li key={i} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-crit bg-crit-soft px-2 py-1 text-crit-ink">
+                    <span>{f.message}</span>
+                    {onGoFinding ? <button type="button" className={btn} onClick={() => { onOpenChange(false); onGoFinding(f.tab, f.id ?? null) }}>Corrigir</button> : null}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {(data.warnings ?? []).length > 0 ? <ul aria-label="Avisos" className="list-disc space-y-0.5 pl-5 text-warn-ink">{(data.warnings ?? []).map((w) => <li key={w}>{w}</li>)}</ul> : null}
             <figure className="rounded-md border border-border bg-muted p-3">
               <figcaption className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Aviso de responsabilidade<Dica nome="Liberar" texto={CONFIGURATOR_DICAS.liberar} /></figcaption>
               <blockquote className="whitespace-pre-line">{data.responsibilityNotice}</blockquote>
