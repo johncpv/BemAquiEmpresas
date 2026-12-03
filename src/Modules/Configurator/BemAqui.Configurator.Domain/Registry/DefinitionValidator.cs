@@ -62,6 +62,7 @@ public static partial class DefinitionValidator
         var definition = new DefinitionDoc(DefinitionDoc.CurrentSchemaVersion, questions, constants)
         {
             Variables = shapes.Variables, ProductRule = shapes.ProductRule, Lines = shapes.Lines, Checks = shapes.Checks,
+            Scenarios = Scenarios(input.Scenarios ?? [], context, bag),
         };
         return new ValidatedContent(definition, validatedTables, itemRefs);
     }

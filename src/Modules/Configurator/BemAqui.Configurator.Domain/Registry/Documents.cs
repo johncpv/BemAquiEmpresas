@@ -108,6 +108,9 @@ public sealed record DefinitionDoc(int SchemaVersion, IReadOnlyList<QuestionDoc>
     /// <summary>Verificações que bloqueiam ou alertam (CFG-02a).</summary>
     public IReadOnlyList<CheckDoc> Checks { get; init; } = [];
 
+    /// <summary>Cenários de teste (CFG-02b): respostas com nome e a lista esperada. Fora do <c>definition_hash</c>.</summary>
+    public IReadOnlyList<ScenarioDoc> Scenarios { get; init; } = [];
+
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? Extra { get; init; }
 }

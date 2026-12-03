@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace BemAqui.Configurator.Domain.Engine;
 
 public enum CalculationStatus
@@ -18,6 +20,7 @@ public sealed record InputIssue(string Key, string Message);
 /// <summary>Valor de um cálculo.</summary>
 public sealed record CalculatedValue(string Key, Value Value);
 
+[JsonConverter(typeof(JsonStringEnumConverter<PendingKind>))]
 public enum PendingKind
 {
     None,
@@ -52,6 +55,7 @@ public sealed record MaterialLine(
 /// <summary>Produto recomendado: o item, ou a pendência ("Depende da Engenharia" para o vendedor).</summary>
 public sealed record ProductResult(Guid? ItemId, string? ItemCode, PendingKind Pending, string? PendingReason);
 
+[JsonConverter(typeof(JsonStringEnumConverter<CheckState>))]
 public enum CheckState
 {
     Passed,

@@ -21,7 +21,8 @@ public sealed record ChangeSummary(
     Counts Constants,
     IReadOnlyList<TableChange> Tables,
     IReadOnlyList<ValidatedConstant>? ValidatedConstants = null,
-    RuleChanges? Rules = null)
+    RuleChanges? Rules = null,
+    ScenarioChanges? Scenarios = null)
 {
     /// <summary>Compara o antes e o depois, elemento a elemento pelo id estável (as tabelas, pela chave estável da tabela).</summary>
     public static ChangeSummary Between(DefinitionDoc before, IReadOnlyList<TableDoc> tablesBefore, DefinitionDoc after, IReadOnlyList<TableDoc> tablesAfter, string? previousHash, string newHash)
@@ -51,7 +52,7 @@ public sealed record ChangeSummary(
         }
 
         changes.AddRange(oldTables.Values.Select(t => new TableChange(t.Key, "removed", true, new Counts(0, 0, t.Rows.Count))));
-        return new ChangeSummary("saved", previousHash, newHash, questions, constants, changes, Rules: RuleChanges.Between(before, after));
+        return new ChangeSummary("saved", previousHash, newHash, questions, constants, changes, Rules: RuleChanges.Between(before, after), Scenarios: ScenarioChanges.Between(before.Scenarios, after.Scenarios));
     }
 
     private static Counts Diff<T>(IReadOnlyList<T> before, IReadOnlyList<T> after, Func<T, Guid?> id, Func<T, string> canonical)
@@ -163,6 +164,56 @@ public sealed record RuleChanges(Counts Variables, Counts Lines, Counts Checks, 
         if (items.Count < MaxItems)
         {
             items.Add(new RuleChangeItem(kind, change, label.Length > 80 ? label[..80] : label));
+        }
+    }
+}
+
+/// <summary>
+/// Cenários incluídos, alterados e excluídos numa gravação (CFG-02b CA 15): a auditoria guarda o resumo ("cenário incluído: {nome}"), nunca as
+/// respostas nem a lista esperada. <c>null</c> quando nada mudou.
+/// </summary>
+public sealed record ScenarioChanges(Counts Counts, IReadOnlyList<RuleChangeItem> Items)
+{
+    private const int MaxItems = 50;
+
+    public static ScenarioChanges? Between(IReadOnlyList<ScenarioDoc> before, IReadOnlyList<ScenarioDoc> after)
+    {
+        var old = before.Where(b => b.Id is not null).ToDictionary(b => b.Id!.Value);
+        var items = new List<RuleChangeItem>();
+        int added = 0, changed = 0;
+        foreach (var scenario in after)
+        {
+            if (scenario.Id is not { } id || !old.Remove(id, out var previous))
+            {
+                added++;
+                Note(items, "added", scenario.Name);
+            }
+            else if (!string.Equals(Canonical(previous), Canonical(scenario), StringComparison.Ordinal))
+            {
+                changed++;
+                Note(items, "changed", scenario.Name);
+            }
+        }
+
+        foreach (var gone in old.Values)
+        {
+            Note(items, "removed", gone.Name);
+        }
+
+        var counts = new Counts(added, changed, old.Count);
+        return counts.IsEmpty ? null : new ScenarioChanges(counts, items);
+    }
+
+    private static string Canonical(ScenarioDoc s) =>
+        string.Join('|', s.Name, s.Notes ?? string.Empty,
+            string.Join(',', (s.Answers ?? []).OrderBy(a => a.Key, StringComparer.Ordinal).Select(a => a.Key + "=" + a.Value)),
+            string.Join(',', (s.Expected ?? []).OrderBy(e => e.ItemId).Select(e => e.ItemId + "=" + Engine.Numbers.Format(e.Quantity))));
+
+    private static void Note(List<RuleChangeItem> items, string change, string label)
+    {
+        if (items.Count < MaxItems)
+        {
+            items.Add(new RuleChangeItem("scenario", change, label.Length > 80 ? label[..80] : label));
         }
     }
 }

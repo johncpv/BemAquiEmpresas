@@ -83,19 +83,97 @@ public sealed class ConfiguratorDefinitionLoader(IConfiguratorDb db, IItems item
         return await CompileAsync(revision, cancellationToken);
     }
 
-    private async Task<Result<CompiledDefinition>> CompileAsync(ConfiguratorRevision revision, CancellationToken cancellationToken)
+    /// <summary>
+    /// A definição de uma revisão já lida, para a simulação (CFG-02b CA 27): a liberada vigente vem do cache pelo <c>definition_hash</c>; as demais
+    /// (rascunho e substituída) são montadas a cada chamada, e no rascunho o cálculo de uma regra "Com erro" entra como valor "Fora das regras" para o
+    /// resto ser calculado (CA 5).
+    /// </summary>
+    public async Task<Result<CompiledDefinition>> CompileRevisionAsync(ConfiguratorRevision revision, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(revision);
+        if (revision.Status != RevisionStatus.Released)
+        {
+            return await CompileAsync(revision, cancellationToken, includeBroken: revision.IsDraft);
+        }
+
+        var tenantId = tenant.Tenant?.Id ?? throw new InvalidOperationException("A leitura do configurador exige um tenant resolvido.");
+        var key = ConfiguratorDefinitionCache.KeyOf(tenantId, revision.DefinitionHash);
+        if (cache.Find(key) is { } hit)
+        {
+            return hit;
+        }
+
+        var compiled = await CompileAsync(revision, cancellationToken);
+        if (compiled.IsSuccess)
+        {
+            cache.Store(key, compiled.Value);
+        }
+
+        return compiled;
+    }
+
+    private async Task<Result<CompiledDefinition>> CompileAsync(ConfiguratorRevision revision, CancellationToken cancellationToken, bool includeBroken = false)
     {
         var tables = (await db.ConfiguratorTables.AsNoTracking().Where(t => t.RevisionId == revision.Id).ToListAsync(cancellationToken))
             .Select(ConfiguratorRevisionService.ToDoc).OrderBy(t => t.Key, StringComparer.Ordinal).ToList();
         var ids = ConfiguratorRevisionService.ItemIdsOf(tables);
+        var codes = new HashSet<string>(StringComparer.Ordinal);
         var found = ids.Count == 0 ? [] : (await items.FindAsync(ids, cancellationToken)).Where(i => !i.IsDeleted).GroupBy(i => i.Id).ToDictionary(g => g.Key, g => g.First());
-        var engine = DefinitionMapper.ToEngine(revision.Definition, tables, id => found.GetValueOrDefault(id)?.Code);
+        var engine = DefinitionMapper.ToEngine(revision.Definition, tables, id => found.GetValueOrDefault(id)?.Code, includeBroken);
+        // Os itens que as fórmulas citam por código (ITEM("...")), vindos das regras prontas e das livres, também entram no Estoque lido.
+        foreach (var formula in FormulasOf(engine))
+        {
+            if (FormulaParser.Parse(formula) is { IsSuccess: true, Tree: { } tree })
+            {
+                codes.UnionWith(ConfiguratorRevisionService.ItemCodes(tree));
+            }
+        }
+
+        var extra = codes.Count == 0 ? [] : (await items.FindByCodesAsync(codes.ToList(), cancellationToken)).Where(i => !i.IsDeleted);
+        foreach (var item in extra)
+        {
+            found.TryAdd(item.Id, item);
+        }
+
         var byCode = found.Values.GroupBy(i => i.Code, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => new ItemInfo(g.First().Id, g.First().Code, g.First().IsActive, g.First().UnitId), StringComparer.Ordinal);
         var check = ConfiguratorEngine.Check(engine, new Lookup(byCode));
         return check.Compiled is { } compiled
             ? compiled
             : Error.Conflict("definition_invalid", "A definição deste configurador tem erro e não pode ser usada: " + (check.Errors is { Count: > 0 } ? check.Errors[0].Message : "confira os dados."));
+    }
+
+    private static IEnumerable<string> FormulasOf(ConfiguratorDefinition engine)
+    {
+        foreach (var calculation in engine.Calculations)
+        {
+            yield return calculation.Formula;
+        }
+
+        if (engine.Product is { } product)
+        {
+            yield return product.Formula;
+        }
+
+        foreach (var rule in engine.Rules)
+        {
+            yield return rule.Item;
+            yield return rule.Quantity;
+            if (rule.Condition is { } when)
+            {
+                yield return when;
+            }
+
+            if (rule.Scrap is { } scrap)
+            {
+                yield return scrap;
+            }
+        }
+
+        foreach (var check in engine.Checks)
+        {
+            yield return check.Formula;
+        }
     }
 
     private sealed class Lookup(IReadOnlyDictionary<string, ItemInfo> byCode) : IItemLookup

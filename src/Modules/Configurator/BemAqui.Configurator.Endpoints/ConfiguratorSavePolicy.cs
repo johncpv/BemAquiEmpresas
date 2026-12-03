@@ -71,3 +71,18 @@ public sealed class ConfiguratorLookupPolicy() : ConfiguratorRatePolicy(Name, Me
 
     protected override int Permit(HttpContext httpContext) => PermitPerMinute;
 }
+
+/// <summary>
+/// Política nomeada <c>configurator-simulate</c> (CFG-02b CA 26, revisão M-6): cada simulação roda o motor, então vale 30 por minuto por tenant e usuário
+/// (<see cref="ConfiguratorSimulateOptions"/>). Soma-se aos semáforos por tenant e global do <see cref="ConfiguratorCalculator"/>.
+/// </summary>
+public sealed class ConfiguratorSimulatePolicy() : ConfiguratorRatePolicy(Name, Message, "configurator_simulate_rate_limited")
+{
+    public const string Name = "configurator-simulate";
+    public const string Message = "Muitas simulações seguidas. Aguarde um instante para simular de novo.";
+
+    protected override int Permit(HttpContext httpContext) => httpContext.RequestServices.GetService<IOptions<ConfiguratorSimulateOptions>>()?.Value.PermitPerMinute ?? 30;
+
+    /// <summary>Todas as simulações do usuário dividem a mesma cota, qualquer que seja a revisão.</summary>
+    protected override string Scope(HttpContext httpContext) => "simulate";
+}
