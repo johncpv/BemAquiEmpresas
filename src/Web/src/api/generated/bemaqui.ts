@@ -50,6 +50,7 @@ import type {
   AddTenantProfileRequest,
   AddressData,
   AddressInput,
+  AdjustLineInput,
   AdjustmentActionResult,
   AgendaView,
   AgingProjectReport,
@@ -161,10 +162,12 @@ import type {
   BomUpdate,
   BomVersionInput,
   BusinessProfileView,
+  CalculateConfigurationInput,
   CalendarDetail,
   CalendarExceptionDetail,
   CalendarExceptionInput,
   CalendarInput,
+  CancelConfigurationInput,
   CancelInventoryCountInput,
   CancelInvoiceRequest,
   CancelPreviewInput,
@@ -215,8 +218,12 @@ import type {
   ConectaProofResponse,
   ConectaRegistrationPage,
   ConectaRegistrationRow,
+  ConfigurationVersionInput,
+  ConfigurationView,
   ConfiguratorCreateInput,
   ConfiguratorDetail,
+  ConfiguratorForm,
+  ConfiguratorFormQuestions,
   ConfiguratorItemChoice,
   ConfiguratorUpdateInput,
   ConfirmAdjustmentInput,
@@ -261,6 +268,7 @@ import type {
   DecisionInput,
   DecisionsCard,
   DeclineCancellationInput,
+  DefineProductInput,
   DeleteConfiguratorParams,
   DeleteQuoteParams,
   DeleteStageTemplateParams,
@@ -404,6 +412,7 @@ import type {
   GetCashFlowParams,
   GetCashForecastSummaryParams,
   GetCentersGanttParams,
+  GetConfigurationHistoryParams,
   GetConfiguratorHistoryParams,
   GetDashboardProjectResultCellParams,
   GetDashboardProjectResultParams,
@@ -633,6 +642,8 @@ import type {
   ListCalendarExceptionsParams,
   ListCardReceivablesToSettleParams,
   ListCashSessionsParams,
+  ListConfigurationFormsParams,
+  ListConfigurationsParams,
   ListConfiguratorsParams,
   ListContractsParams,
   ListDashboardProjectResultsParams,
@@ -857,6 +868,7 @@ import type {
   PagedListOfBalanceRow,
   PagedListOfBankAccountDetail,
   PagedListOfBomOrderSummary,
+  PagedListOfConfigurationRow,
   PagedListOfConfiguratorSummary,
   PagedListOfEmployeeDetail,
   PagedListOfGoodsReceiptSummary,
@@ -1212,6 +1224,7 @@ import type {
   ReadyToShipLine,
   ReadyToShipProject,
   ReasonInput,
+  RecalculateConfigurationInput,
   ReceiptLocationOption,
   ReceivableCollectionView,
   ReceivableDetail,
@@ -1349,6 +1362,7 @@ import type {
   SetGroupMembersRequest,
   SetOfflineCodeInput,
   SetPosPinInput,
+  SetProfessionalRegisterRequest,
   SetUserGroupsRequest,
   SettlementInput,
   SettlementView,
@@ -1538,7 +1552,9 @@ import type {
   VacationScheduleInput,
   VacationScheduleItem,
   VacationScheduleResult,
+  ValidateConfigurationInput,
   ValidateConstantsInput,
+  ValidationPreview,
   VariantsInput,
   VerifyIdentityInput,
   VerifyTwoFactorRequest,
@@ -11992,6 +12008,89 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getSetUserGroupsMutationOptions(options), queryClient);
+    }
+
+export const getSetUserProfessionalRegisterUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/identity/users/${id}/professional-register`
+}
+
+export const setUserProfessionalRegister = async (id: string,
+    setProfessionalRegisterRequest: SetProfessionalRegisterRequest, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<void>(getSetUserProfessionalRegisterUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(setProfessionalRegisterRequest)
+  }
+);}
+
+
+
+
+
+export const getSetUserProfessionalRegisterMutationKey = () => ['setUserProfessionalRegister'] as const;
+
+export const getSetUserProfessionalRegisterMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setUserProfessionalRegister>>, TError,SetUserProfessionalRegisterMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setUserProfessionalRegister>>, TError,SetUserProfessionalRegisterMutationVariables, TContext> => {
+
+const mutationKey = getSetUserProfessionalRegisterMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setUserProfessionalRegister>>, SetUserProfessionalRegisterMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  setUserProfessionalRegister(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetUserProfessionalRegisterMutationResult = NonNullable<Awaited<ReturnType<typeof setUserProfessionalRegister>>>
+    export type SetUserProfessionalRegisterMutationBody = SetProfessionalRegisterRequest
+    export type SetUserProfessionalRegisterMutationError = unknown
+    export type SetUserProfessionalRegisterMutationVariables = {id: string;data: SetProfessionalRegisterRequest}
+
+    export const useSetUserProfessionalRegister = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setUserProfessionalRegister>>, TError,SetUserProfessionalRegisterMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setUserProfessionalRegister>>,
+        TError,
+        SetUserProfessionalRegisterMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetUserProfessionalRegisterMutationOptions(options), queryClient);
     }
 
 export const getGetSecuritySettingsUrl = () => {
@@ -138264,6 +138363,1335 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getValidateConfiguratorConstantsMutationOptions(options), queryClient);
+    }
+
+export const getListConfigurationsUrl = (params?: ListConfigurationsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/configurator/configurations?${stringifiedParams}` : `/api/v1/configurator/configurations`
+}
+
+export const listConfigurations = async (params?: ListConfigurationsParams, options?: Parameters<typeof apiFetch>[1]): Promise<PagedListOfConfigurationRow> => {
+
+  return apiFetch<PagedListOfConfigurationRow>(getListConfigurationsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListConfigurationsQueryKey = (params?: ListConfigurationsParams,) => {
+    return [
+    `/api/v1/configurator/configurations`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListConfigurationsQueryOptions = <TData = Awaited<ReturnType<typeof listConfigurations>>, TError = unknown>(params?: ListConfigurationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listConfigurations>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListConfigurationsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listConfigurations>>> = ({ signal }) => listConfigurations(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listConfigurations>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListConfigurationsQueryResult = NonNullable<Awaited<ReturnType<typeof listConfigurations>>>
+export type ListConfigurationsQueryError = unknown
+
+
+export function useListConfigurations<TData = Awaited<ReturnType<typeof listConfigurations>>, TError = unknown>(
+ params: undefined |  ListConfigurationsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listConfigurations>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listConfigurations>>,
+          TError,
+          Awaited<ReturnType<typeof listConfigurations>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListConfigurations<TData = Awaited<ReturnType<typeof listConfigurations>>, TError = unknown>(
+ params?: ListConfigurationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listConfigurations>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listConfigurations>>,
+          TError,
+          Awaited<ReturnType<typeof listConfigurations>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListConfigurations<TData = Awaited<ReturnType<typeof listConfigurations>>, TError = unknown>(
+ params?: ListConfigurationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listConfigurations>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListConfigurations<TData = Awaited<ReturnType<typeof listConfigurations>>, TError = unknown>(
+ params?: ListConfigurationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listConfigurations>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListConfigurationsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSaveConfigurationUrl = () => {
+
+
+
+
+  return `/api/v1/configurator/configurations`
+}
+
+export const saveConfiguration = async (calculateConfigurationInput: CalculateConfigurationInput, options?: Parameters<typeof apiFetch>[1]): Promise<ConfigurationView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<ConfigurationView>(getSaveConfigurationUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(calculateConfigurationInput)
+  }
+);}
+
+
+
+
+
+export const getSaveConfigurationMutationKey = () => ['saveConfiguration'] as const;
+
+export const getSaveConfigurationMutationOptions = <TError = ProblemDetails,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveConfiguration>>, TError,SaveConfigurationMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof saveConfiguration>>, TError,SaveConfigurationMutationVariables, TContext> => {
+
+const mutationKey = getSaveConfigurationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof saveConfiguration>>, SaveConfigurationMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  saveConfiguration(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SaveConfigurationMutationResult = NonNullable<Awaited<ReturnType<typeof saveConfiguration>>>
+    export type SaveConfigurationMutationBody = CalculateConfigurationInput
+    export type SaveConfigurationMutationError = ProblemDetails
+    export type SaveConfigurationMutationVariables = {data: CalculateConfigurationInput}
+
+    export const useSaveConfiguration = <TError = ProblemDetails,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveConfiguration>>, TError,SaveConfigurationMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof saveConfiguration>>,
+        TError,
+        SaveConfigurationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSaveConfigurationMutationOptions(options), queryClient);
+    }
+
+export const getListConfigurationFormsUrl = (params?: ListConfigurationFormsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/configurator/configurations/configurators?${stringifiedParams}` : `/api/v1/configurator/configurations/configurators`
+}
+
+export const listConfigurationForms = async (params?: ListConfigurationFormsParams, options?: Parameters<typeof apiFetch>[1]): Promise<ConfiguratorForm[]> => {
+
+  return apiFetch<ConfiguratorForm[]>(getListConfigurationFormsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListConfigurationFormsQueryKey = (params?: ListConfigurationFormsParams,) => {
+    return [
+    `/api/v1/configurator/configurations/configurators`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListConfigurationFormsQueryOptions = <TData = Awaited<ReturnType<typeof listConfigurationForms>>, TError = unknown>(params?: ListConfigurationFormsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listConfigurationForms>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListConfigurationFormsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listConfigurationForms>>> = ({ signal }) => listConfigurationForms(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listConfigurationForms>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListConfigurationFormsQueryResult = NonNullable<Awaited<ReturnType<typeof listConfigurationForms>>>
+export type ListConfigurationFormsQueryError = unknown
+
+
+export function useListConfigurationForms<TData = Awaited<ReturnType<typeof listConfigurationForms>>, TError = unknown>(
+ params: undefined |  ListConfigurationFormsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listConfigurationForms>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listConfigurationForms>>,
+          TError,
+          Awaited<ReturnType<typeof listConfigurationForms>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListConfigurationForms<TData = Awaited<ReturnType<typeof listConfigurationForms>>, TError = unknown>(
+ params?: ListConfigurationFormsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listConfigurationForms>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listConfigurationForms>>,
+          TError,
+          Awaited<ReturnType<typeof listConfigurationForms>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListConfigurationForms<TData = Awaited<ReturnType<typeof listConfigurationForms>>, TError = unknown>(
+ params?: ListConfigurationFormsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listConfigurationForms>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListConfigurationForms<TData = Awaited<ReturnType<typeof listConfigurationForms>>, TError = unknown>(
+ params?: ListConfigurationFormsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listConfigurationForms>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListConfigurationFormsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetConfigurationFormUrl = (configuratorId: string,) => {
+
+
+
+
+  return `/api/v1/configurator/configurations/configurators/${configuratorId}`
+}
+
+export const getConfigurationForm = async (configuratorId: string, options?: Parameters<typeof apiFetch>[1]): Promise<ConfiguratorFormQuestions> => {
+
+  return apiFetch<ConfiguratorFormQuestions>(getGetConfigurationFormUrl(configuratorId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetConfigurationFormQueryKey = (configuratorId: string,) => {
+    return [
+    `/api/v1/configurator/configurations/configurators/${configuratorId}`
+    ] as const;
+    }
+
+
+export const getGetConfigurationFormQueryOptions = <TData = Awaited<ReturnType<typeof getConfigurationForm>>, TError = unknown>(configuratorId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getConfigurationForm>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetConfigurationFormQueryKey(configuratorId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getConfigurationForm>>> = ({ signal }) => getConfigurationForm(configuratorId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: configuratorId !== null && configuratorId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getConfigurationForm>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetConfigurationFormQueryResult = NonNullable<Awaited<ReturnType<typeof getConfigurationForm>>>
+export type GetConfigurationFormQueryError = unknown
+
+
+export function useGetConfigurationForm<TData = Awaited<ReturnType<typeof getConfigurationForm>>, TError = unknown>(
+ configuratorId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getConfigurationForm>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getConfigurationForm>>,
+          TError,
+          Awaited<ReturnType<typeof getConfigurationForm>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetConfigurationForm<TData = Awaited<ReturnType<typeof getConfigurationForm>>, TError = unknown>(
+ configuratorId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getConfigurationForm>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getConfigurationForm>>,
+          TError,
+          Awaited<ReturnType<typeof getConfigurationForm>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetConfigurationForm<TData = Awaited<ReturnType<typeof getConfigurationForm>>, TError = unknown>(
+ configuratorId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getConfigurationForm>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetConfigurationForm<TData = Awaited<ReturnType<typeof getConfigurationForm>>, TError = unknown>(
+ configuratorId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getConfigurationForm>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetConfigurationFormQueryOptions(configuratorId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCalculateConfigurationUrl = () => {
+
+
+
+
+  return `/api/v1/configurator/configurations/calculate`
+}
+
+export const calculateConfiguration = async (calculateConfigurationInput: CalculateConfigurationInput, options?: Parameters<typeof apiFetch>[1]): Promise<ConfigurationView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<ConfigurationView>(getCalculateConfigurationUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(calculateConfigurationInput)
+  }
+);}
+
+
+
+
+
+export const getCalculateConfigurationMutationKey = () => ['calculateConfiguration'] as const;
+
+export const getCalculateConfigurationMutationOptions = <TError = ProblemDetails,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof calculateConfiguration>>, TError,CalculateConfigurationMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof calculateConfiguration>>, TError,CalculateConfigurationMutationVariables, TContext> => {
+
+const mutationKey = getCalculateConfigurationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof calculateConfiguration>>, CalculateConfigurationMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  calculateConfiguration(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CalculateConfigurationMutationResult = NonNullable<Awaited<ReturnType<typeof calculateConfiguration>>>
+    export type CalculateConfigurationMutationBody = CalculateConfigurationInput
+    export type CalculateConfigurationMutationError = ProblemDetails
+    export type CalculateConfigurationMutationVariables = {data: CalculateConfigurationInput}
+
+    export const useCalculateConfiguration = <TError = ProblemDetails,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof calculateConfiguration>>, TError,CalculateConfigurationMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof calculateConfiguration>>,
+        TError,
+        CalculateConfigurationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCalculateConfigurationMutationOptions(options), queryClient);
+    }
+
+export const getGetConfigurationUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/configurator/configurations/${id}`
+}
+
+export const getConfiguration = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<ConfigurationView> => {
+
+  return apiFetch<ConfigurationView>(getGetConfigurationUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetConfigurationQueryKey = (id: string,) => {
+    return [
+    `/api/v1/configurator/configurations/${id}`
+    ] as const;
+    }
+
+
+export const getGetConfigurationQueryOptions = <TData = Awaited<ReturnType<typeof getConfiguration>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getConfiguration>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetConfigurationQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getConfiguration>>> = ({ signal }) => getConfiguration(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getConfiguration>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetConfigurationQueryResult = NonNullable<Awaited<ReturnType<typeof getConfiguration>>>
+export type GetConfigurationQueryError = unknown
+
+
+export function useGetConfiguration<TData = Awaited<ReturnType<typeof getConfiguration>>, TError = unknown>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getConfiguration>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getConfiguration>>,
+          TError,
+          Awaited<ReturnType<typeof getConfiguration>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetConfiguration<TData = Awaited<ReturnType<typeof getConfiguration>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getConfiguration>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getConfiguration>>,
+          TError,
+          Awaited<ReturnType<typeof getConfiguration>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetConfiguration<TData = Awaited<ReturnType<typeof getConfiguration>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getConfiguration>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetConfiguration<TData = Awaited<ReturnType<typeof getConfiguration>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getConfiguration>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetConfigurationQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetConfigurationHistoryUrl = (id: string,
+    params?: GetConfigurationHistoryParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/configurator/configurations/${id}/history?${stringifiedParams}` : `/api/v1/configurator/configurations/${id}/history`
+}
+
+export const getConfigurationHistory = async (id: string,
+    params?: GetConfigurationHistoryParams, options?: Parameters<typeof apiFetch>[1]): Promise<PagedListOfAuditEntryDto> => {
+
+  return apiFetch<PagedListOfAuditEntryDto>(getGetConfigurationHistoryUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetConfigurationHistoryQueryKey = (id: string,
+    params?: GetConfigurationHistoryParams,) => {
+    return [
+    `/api/v1/configurator/configurations/${id}/history`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetConfigurationHistoryQueryOptions = <TData = Awaited<ReturnType<typeof getConfigurationHistory>>, TError = unknown>(id: string,
+    params?: GetConfigurationHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getConfigurationHistory>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetConfigurationHistoryQueryKey(id,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getConfigurationHistory>>> = ({ signal }) => getConfigurationHistory(id,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getConfigurationHistory>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetConfigurationHistoryQueryResult = NonNullable<Awaited<ReturnType<typeof getConfigurationHistory>>>
+export type GetConfigurationHistoryQueryError = unknown
+
+
+export function useGetConfigurationHistory<TData = Awaited<ReturnType<typeof getConfigurationHistory>>, TError = unknown>(
+ id: string,
+    params: undefined |  GetConfigurationHistoryParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getConfigurationHistory>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getConfigurationHistory>>,
+          TError,
+          Awaited<ReturnType<typeof getConfigurationHistory>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetConfigurationHistory<TData = Awaited<ReturnType<typeof getConfigurationHistory>>, TError = unknown>(
+ id: string,
+    params?: GetConfigurationHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getConfigurationHistory>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getConfigurationHistory>>,
+          TError,
+          Awaited<ReturnType<typeof getConfigurationHistory>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetConfigurationHistory<TData = Awaited<ReturnType<typeof getConfigurationHistory>>, TError = unknown>(
+ id: string,
+    params?: GetConfigurationHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getConfigurationHistory>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetConfigurationHistory<TData = Awaited<ReturnType<typeof getConfigurationHistory>>, TError = unknown>(
+ id: string,
+    params?: GetConfigurationHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getConfigurationHistory>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetConfigurationHistoryQueryOptions(id,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getRecalculateConfigurationUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/configurator/configurations/${id}/recalculate`
+}
+
+export const recalculateConfiguration = async (id: string,
+    recalculateConfigurationInput: RecalculateConfigurationInput, options?: Parameters<typeof apiFetch>[1]): Promise<ConfigurationView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<ConfigurationView>(getRecalculateConfigurationUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(recalculateConfigurationInput)
+  }
+);}
+
+
+
+
+
+export const getRecalculateConfigurationMutationKey = () => ['recalculateConfiguration'] as const;
+
+export const getRecalculateConfigurationMutationOptions = <TError = ProblemDetails,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recalculateConfiguration>>, TError,RecalculateConfigurationMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof recalculateConfiguration>>, TError,RecalculateConfigurationMutationVariables, TContext> => {
+
+const mutationKey = getRecalculateConfigurationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof recalculateConfiguration>>, RecalculateConfigurationMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  recalculateConfiguration(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RecalculateConfigurationMutationResult = NonNullable<Awaited<ReturnType<typeof recalculateConfiguration>>>
+    export type RecalculateConfigurationMutationBody = RecalculateConfigurationInput
+    export type RecalculateConfigurationMutationError = ProblemDetails
+    export type RecalculateConfigurationMutationVariables = {id: string;data: RecalculateConfigurationInput}
+
+    export const useRecalculateConfiguration = <TError = ProblemDetails,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recalculateConfiguration>>, TError,RecalculateConfigurationMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof recalculateConfiguration>>,
+        TError,
+        RecalculateConfigurationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRecalculateConfigurationMutationOptions(options), queryClient);
+    }
+
+export const getAdjustConfigurationLineUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/configurator/configurations/${id}/lines`
+}
+
+export const adjustConfigurationLine = async (id: string,
+    adjustLineInput: AdjustLineInput, options?: Parameters<typeof apiFetch>[1]): Promise<ConfigurationView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<ConfigurationView>(getAdjustConfigurationLineUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(adjustLineInput)
+  }
+);}
+
+
+
+
+
+export const getAdjustConfigurationLineMutationKey = () => ['adjustConfigurationLine'] as const;
+
+export const getAdjustConfigurationLineMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adjustConfigurationLine>>, TError,AdjustConfigurationLineMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof adjustConfigurationLine>>, TError,AdjustConfigurationLineMutationVariables, TContext> => {
+
+const mutationKey = getAdjustConfigurationLineMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof adjustConfigurationLine>>, AdjustConfigurationLineMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  adjustConfigurationLine(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AdjustConfigurationLineMutationResult = NonNullable<Awaited<ReturnType<typeof adjustConfigurationLine>>>
+    export type AdjustConfigurationLineMutationBody = AdjustLineInput
+    export type AdjustConfigurationLineMutationError = unknown
+    export type AdjustConfigurationLineMutationVariables = {id: string;data: AdjustLineInput}
+
+    export const useAdjustConfigurationLine = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adjustConfigurationLine>>, TError,AdjustConfigurationLineMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof adjustConfigurationLine>>,
+        TError,
+        AdjustConfigurationLineMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAdjustConfigurationLineMutationOptions(options), queryClient);
+    }
+
+export const getDefineConfigurationProductUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/configurator/configurations/${id}/product`
+}
+
+export const defineConfigurationProduct = async (id: string,
+    defineProductInput: DefineProductInput, options?: Parameters<typeof apiFetch>[1]): Promise<ConfigurationView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<ConfigurationView>(getDefineConfigurationProductUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(defineProductInput)
+  }
+);}
+
+
+
+
+
+export const getDefineConfigurationProductMutationKey = () => ['defineConfigurationProduct'] as const;
+
+export const getDefineConfigurationProductMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof defineConfigurationProduct>>, TError,DefineConfigurationProductMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof defineConfigurationProduct>>, TError,DefineConfigurationProductMutationVariables, TContext> => {
+
+const mutationKey = getDefineConfigurationProductMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof defineConfigurationProduct>>, DefineConfigurationProductMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  defineConfigurationProduct(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DefineConfigurationProductMutationResult = NonNullable<Awaited<ReturnType<typeof defineConfigurationProduct>>>
+    export type DefineConfigurationProductMutationBody = DefineProductInput
+    export type DefineConfigurationProductMutationError = unknown
+    export type DefineConfigurationProductMutationVariables = {id: string;data: DefineProductInput}
+
+    export const useDefineConfigurationProduct = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof defineConfigurationProduct>>, TError,DefineConfigurationProductMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof defineConfigurationProduct>>,
+        TError,
+        DefineConfigurationProductMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDefineConfigurationProductMutationOptions(options), queryClient);
+    }
+
+export const getRequestConfigurationValidationUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/configurator/configurations/${id}/request-validation`
+}
+
+export const requestConfigurationValidation = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<ConfigurationView> => {
+
+  return apiFetch<ConfigurationView>(getRequestConfigurationValidationUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRequestConfigurationValidationMutationKey = () => ['requestConfigurationValidation'] as const;
+
+export const getRequestConfigurationValidationMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestConfigurationValidation>>, TError,RequestConfigurationValidationMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof requestConfigurationValidation>>, TError,RequestConfigurationValidationMutationVariables, TContext> => {
+
+const mutationKey = getRequestConfigurationValidationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof requestConfigurationValidation>>, RequestConfigurationValidationMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  requestConfigurationValidation(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RequestConfigurationValidationMutationResult = NonNullable<Awaited<ReturnType<typeof requestConfigurationValidation>>>
+
+    export type RequestConfigurationValidationMutationError = unknown
+    export type RequestConfigurationValidationMutationVariables = {id: string}
+
+    export const useRequestConfigurationValidation = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestConfigurationValidation>>, TError,RequestConfigurationValidationMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof requestConfigurationValidation>>,
+        TError,
+        RequestConfigurationValidationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRequestConfigurationValidationMutationOptions(options), queryClient);
+    }
+
+export const getGetConfigurationValidationPreviewUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/configurator/configurations/${id}/validation-preview`
+}
+
+export const getConfigurationValidationPreview = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<ValidationPreview> => {
+
+  return apiFetch<ValidationPreview>(getGetConfigurationValidationPreviewUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetConfigurationValidationPreviewQueryKey = (id: string,) => {
+    return [
+    `/api/v1/configurator/configurations/${id}/validation-preview`
+    ] as const;
+    }
+
+
+export const getGetConfigurationValidationPreviewQueryOptions = <TData = Awaited<ReturnType<typeof getConfigurationValidationPreview>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getConfigurationValidationPreview>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetConfigurationValidationPreviewQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getConfigurationValidationPreview>>> = ({ signal }) => getConfigurationValidationPreview(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getConfigurationValidationPreview>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetConfigurationValidationPreviewQueryResult = NonNullable<Awaited<ReturnType<typeof getConfigurationValidationPreview>>>
+export type GetConfigurationValidationPreviewQueryError = unknown
+
+
+export function useGetConfigurationValidationPreview<TData = Awaited<ReturnType<typeof getConfigurationValidationPreview>>, TError = unknown>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getConfigurationValidationPreview>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getConfigurationValidationPreview>>,
+          TError,
+          Awaited<ReturnType<typeof getConfigurationValidationPreview>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetConfigurationValidationPreview<TData = Awaited<ReturnType<typeof getConfigurationValidationPreview>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getConfigurationValidationPreview>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getConfigurationValidationPreview>>,
+          TError,
+          Awaited<ReturnType<typeof getConfigurationValidationPreview>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetConfigurationValidationPreview<TData = Awaited<ReturnType<typeof getConfigurationValidationPreview>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getConfigurationValidationPreview>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetConfigurationValidationPreview<TData = Awaited<ReturnType<typeof getConfigurationValidationPreview>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getConfigurationValidationPreview>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetConfigurationValidationPreviewQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getValidateConfigurationUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/configurator/configurations/${id}/validate`
+}
+
+export const validateConfiguration = async (id: string,
+    validateConfigurationInput: ValidateConfigurationInput, options?: Parameters<typeof apiFetch>[1]): Promise<ConfigurationView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<ConfigurationView>(getValidateConfigurationUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(validateConfigurationInput)
+  }
+);}
+
+
+
+
+
+export const getValidateConfigurationMutationKey = () => ['validateConfiguration'] as const;
+
+export const getValidateConfigurationMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof validateConfiguration>>, TError,ValidateConfigurationMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof validateConfiguration>>, TError,ValidateConfigurationMutationVariables, TContext> => {
+
+const mutationKey = getValidateConfigurationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof validateConfiguration>>, ValidateConfigurationMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  validateConfiguration(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ValidateConfigurationMutationResult = NonNullable<Awaited<ReturnType<typeof validateConfiguration>>>
+    export type ValidateConfigurationMutationBody = ValidateConfigurationInput
+    export type ValidateConfigurationMutationError = unknown
+    export type ValidateConfigurationMutationVariables = {id: string;data: ValidateConfigurationInput}
+
+    export const useValidateConfiguration = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof validateConfiguration>>, TError,ValidateConfigurationMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof validateConfiguration>>,
+        TError,
+        ValidateConfigurationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getValidateConfigurationMutationOptions(options), queryClient);
+    }
+
+export const getReviseConfigurationUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/configurator/configurations/${id}/revise`
+}
+
+export const reviseConfiguration = async (id: string,
+    configurationVersionInput: ConfigurationVersionInput, options?: Parameters<typeof apiFetch>[1]): Promise<ConfigurationView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<ConfigurationView>(getReviseConfigurationUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(configurationVersionInput)
+  }
+);}
+
+
+
+
+
+export const getReviseConfigurationMutationKey = () => ['reviseConfiguration'] as const;
+
+export const getReviseConfigurationMutationOptions = <TError = ProblemDetails,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviseConfiguration>>, TError,ReviseConfigurationMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reviseConfiguration>>, TError,ReviseConfigurationMutationVariables, TContext> => {
+
+const mutationKey = getReviseConfigurationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reviseConfiguration>>, ReviseConfigurationMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  reviseConfiguration(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReviseConfigurationMutationResult = NonNullable<Awaited<ReturnType<typeof reviseConfiguration>>>
+    export type ReviseConfigurationMutationBody = ConfigurationVersionInput
+    export type ReviseConfigurationMutationError = ProblemDetails
+    export type ReviseConfigurationMutationVariables = {id: string;data: ConfigurationVersionInput}
+
+    export const useReviseConfiguration = <TError = ProblemDetails,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviseConfiguration>>, TError,ReviseConfigurationMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof reviseConfiguration>>,
+        TError,
+        ReviseConfigurationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReviseConfigurationMutationOptions(options), queryClient);
+    }
+
+export const getCancelConfigurationUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/configurator/configurations/${id}/cancel`
+}
+
+export const cancelConfiguration = async (id: string,
+    cancelConfigurationInput: CancelConfigurationInput, options?: Parameters<typeof apiFetch>[1]): Promise<ConfigurationView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<ConfigurationView>(getCancelConfigurationUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(cancelConfigurationInput)
+  }
+);}
+
+
+
+
+
+export const getCancelConfigurationMutationKey = () => ['cancelConfiguration'] as const;
+
+export const getCancelConfigurationMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelConfiguration>>, TError,CancelConfigurationMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof cancelConfiguration>>, TError,CancelConfigurationMutationVariables, TContext> => {
+
+const mutationKey = getCancelConfigurationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof cancelConfiguration>>, CancelConfigurationMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  cancelConfiguration(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CancelConfigurationMutationResult = NonNullable<Awaited<ReturnType<typeof cancelConfiguration>>>
+    export type CancelConfigurationMutationBody = CancelConfigurationInput
+    export type CancelConfigurationMutationError = unknown
+    export type CancelConfigurationMutationVariables = {id: string;data: CancelConfigurationInput}
+
+    export const useCancelConfiguration = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelConfiguration>>, TError,CancelConfigurationMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof cancelConfiguration>>,
+        TError,
+        CancelConfigurationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCancelConfigurationMutationOptions(options), queryClient);
     }
 
 export const getListImportRunsUrl = (params?: ListImportRunsParams,) => {

@@ -188,7 +188,7 @@ export function SimulatePanel({ detail, revision, canEdit, tablet, runs, onRuns,
   )
 }
 
-function QuestionField({ question: q, value, error, suggestion, onChange }: { question: QuestionDoc; value: string; error?: string; suggestion?: { value: string; unit?: string | null }; onChange: (value: string) => void }) {
+export function QuestionField({ question: q, value, error, suggestion, onChange }: { question: QuestionDoc; value: string; error?: string; suggestion?: { value: string; unit?: string | null }; onChange: (value: string) => void }) {
   const id = `sim-${q.key}`
   const describedBy = [error ? `${id}-err` : '', suggestion && value.trim() === '' ? `${id}-sug` : '', q.helpText ? `${id}-help` : ''].filter(Boolean).join(' ') || undefined
   const common = { id, 'aria-invalid': !!error, 'aria-describedby': describedBy, className: input }

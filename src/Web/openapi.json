@@ -3826,6 +3826,40 @@
         }
       }
     },
+    "/api/v1/identity/users/{id}/professional-register": {
+      "put": {
+        "tags": [
+          "Usu\u00E1rios e acessos"
+        ],
+        "operationId": "SetUserProfessionalRegister",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetProfessionalRegisterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/settings/security": {
       "get": {
         "tags": [
@@ -55531,6 +55565,612 @@
         }
       }
     },
+    "/api/v1/configurator/configurations": {
+      "get": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "ListConfigurations",
+        "parameters": [
+          {
+            "name": "tab",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "requested",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedListOfConfigurationRow"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "SaveConfiguration",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalculateConfigurationInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigurationView"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurations/configurators": {
+      "get": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "ListConfigurationForms",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConfiguratorForm"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurations/configurators/{configuratorId}": {
+      "get": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "GetConfigurationForm",
+        "parameters": [
+          {
+            "name": "configuratorId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfiguratorFormQuestions"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurations/calculate": {
+      "post": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "CalculateConfiguration",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalculateConfigurationInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigurationView"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurations/{id}": {
+      "get": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "GetConfiguration",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigurationView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurations/{id}/history": {
+      "get": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "GetConfigurationHistory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedListOfAuditEntryDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurations/{id}/recalculate": {
+      "post": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "RecalculateConfiguration",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecalculateConfigurationInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigurationView"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurations/{id}/lines": {
+      "post": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "AdjustConfigurationLine",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdjustLineInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigurationView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurations/{id}/product": {
+      "post": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "DefineConfigurationProduct",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DefineProductInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigurationView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurations/{id}/request-validation": {
+      "post": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "RequestConfigurationValidation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigurationView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurations/{id}/validation-preview": {
+      "get": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "GetConfigurationValidationPreview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationPreview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurations/{id}/validate": {
+      "post": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "ValidateConfiguration",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ValidateConfigurationInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigurationView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurations/{id}/revise": {
+      "post": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "ReviseConfiguration",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigurationVersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigurationView"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurations/{id}/cancel": {
+      "post": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "CancelConfiguration",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelConfigurationInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigurationView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/settings/import-runs": {
       "get": {
         "tags": [
@@ -57584,6 +58224,60 @@
             "type": "string"
           },
           "segment": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "AdjustLineInput": {
+        "required": [
+          "version",
+          "kind",
+          "lineId",
+          "itemId",
+          "quantity",
+          "reason",
+          "group"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/LineAdjustmentKind"
+          },
+          "lineId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "itemId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "group": {
             "type": [
               "null",
               "string"
@@ -65409,6 +66103,25 @@
           }
         }
       },
+      "CalculateConfigurationInput": {
+        "required": [
+          "configuratorId",
+          "answers"
+        ],
+        "type": "object",
+        "properties": {
+          "configuratorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "answers": {
+            "type": [
+              "null",
+              "object"
+            ]
+          }
+        }
+      },
       "CalendarDetail": {
         "required": [
           "id",
@@ -65513,6 +66226,25 @@
             "items": {
               "$ref": "#/components/schemas/Weekday"
             }
+          }
+        }
+      },
+      "CancelConfigurationInput": {
+        "required": [
+          "version",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -69326,6 +70058,835 @@
           }
         }
       },
+      "ConfigurationAnswer": {
+        "required": [
+          "key",
+          "label",
+          "value",
+          "raw",
+          "unit",
+          "estimated",
+          "answeredBy"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "raw": {
+            "type": "string"
+          },
+          "unit": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "estimated": {
+            "type": "boolean"
+          },
+          "answeredBy": {
+            "$ref": "#/components/schemas/AnsweredBy"
+          }
+        }
+      },
+      "ConfigurationCheckView": {
+        "required": [
+          "id",
+          "severity",
+          "state",
+          "label",
+          "message",
+          "whyId"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/CheckSeverity"
+          },
+          "state": {
+            "$ref": "#/components/schemas/CheckState"
+          },
+          "label": {
+            "type": "string"
+          },
+          "message": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "whyId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ConfigurationIssue": {
+        "required": [
+          "kind",
+          "title",
+          "lineId"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "lineId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "ConfigurationLineView": {
+        "required": [
+          "id",
+          "sequence",
+          "group",
+          "item",
+          "quantity",
+          "scrapPct",
+          "source",
+          "pending",
+          "pendingReason",
+          "isAdjusted",
+          "overrideReason",
+          "originalItem",
+          "originalQuantity",
+          "originalPending",
+          "isRemoved",
+          "whyIds"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "sequence": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "group": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "item": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SimItem"
+              }
+            ]
+          },
+          "quantity": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "scrapPct": {
+            "type": "number",
+            "format": "double"
+          },
+          "source": {
+            "$ref": "#/components/schemas/LineSource"
+          },
+          "pending": {
+            "$ref": "#/components/schemas/PendingKind"
+          },
+          "pendingReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isAdjusted": {
+            "type": "boolean"
+          },
+          "overrideReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "originalItem": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SimItem"
+              }
+            ]
+          },
+          "originalQuantity": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "originalPending": {
+            "$ref": "#/components/schemas/PendingKind"
+          },
+          "isRemoved": {
+            "type": "boolean"
+          },
+          "whyIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ConfigurationNote": {
+        "required": [
+          "source",
+          "pending",
+          "title",
+          "reason",
+          "whyId"
+        ],
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "pending": {
+            "$ref": "#/components/schemas/PendingKind"
+          },
+          "title": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "whyId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ConfigurationOrigin": {
+        "enum": [
+          "Quote",
+          "Project",
+          "Standalone"
+        ]
+      },
+      "ConfigurationProduct": {
+        "required": [
+          "item",
+          "pending",
+          "reason",
+          "definedByEngineering",
+          "definedReason",
+          "whyId"
+        ],
+        "type": "object",
+        "properties": {
+          "item": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SimItem"
+              }
+            ]
+          },
+          "pending": {
+            "$ref": "#/components/schemas/PendingKind"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "definedByEngineering": {
+            "type": "boolean"
+          },
+          "definedReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "whyId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ConfigurationRow": {
+        "required": [
+          "id",
+          "rootId",
+          "number",
+          "revision",
+          "status",
+          "configuratorName",
+          "productCode",
+          "productName",
+          "origin",
+          "quoteItemId",
+          "calculatedByName",
+          "calculatedAt",
+          "validationRequestedAt",
+          "validationRequestedByName",
+          "validatedAt",
+          "validatedByName",
+          "hasPending",
+          "usesUnvalidated",
+          "rulesOutdated",
+          "blocked"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rootId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ConfigurationStatus"
+          },
+          "configuratorName": {
+            "type": "string"
+          },
+          "productCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "productName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "origin": {
+            "$ref": "#/components/schemas/ConfigurationOrigin"
+          },
+          "quoteItemId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "calculatedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "calculatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "validationRequestedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "validationRequestedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "validatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "validatedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "hasPending": {
+            "type": "boolean"
+          },
+          "usesUnvalidated": {
+            "type": "boolean"
+          },
+          "rulesOutdated": {
+            "type": "boolean"
+          },
+          "blocked": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ConfigurationSpecLine": {
+        "required": [
+          "key",
+          "label",
+          "value",
+          "unit",
+          "isCalculation",
+          "pending",
+          "estimated",
+          "whyId"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "unit": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isCalculation": {
+            "type": "boolean"
+          },
+          "pending": {
+            "$ref": "#/components/schemas/PendingKind"
+          },
+          "estimated": {
+            "type": "boolean"
+          },
+          "whyId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ConfigurationStatus": {
+        "enum": [
+          "Suggested",
+          "Validated",
+          "Superseded",
+          "Cancelled"
+        ]
+      },
+      "ConfigurationValue": {
+        "required": [
+          "key",
+          "label",
+          "value",
+          "unit",
+          "pending",
+          "whyId"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "unit": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pending": {
+            "$ref": "#/components/schemas/PendingKind"
+          },
+          "whyId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ConfigurationVersionInput": {
+        "required": [
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
+      },
+      "ConfigurationView": {
+        "required": [
+          "id",
+          "rootId",
+          "number",
+          "revision",
+          "status",
+          "isCurrent",
+          "version",
+          "configuratorId",
+          "configuratorCode",
+          "configuratorName",
+          "configuratorRevisionId",
+          "configuratorRevision",
+          "rulesOutdated",
+          "engineVersion",
+          "origin",
+          "quoteItemId",
+          "projectId",
+          "projectItemId",
+          "answers",
+          "estimatedKeys",
+          "product",
+          "specification",
+          "values",
+          "checks",
+          "lines",
+          "notes",
+          "issues",
+          "why",
+          "usesUnvalidated",
+          "unvalidatedConstants",
+          "hasPending",
+          "blocked",
+          "lineCount",
+          "adjustmentCount",
+          "resultHash",
+          "validatedHash",
+          "calculatedAt",
+          "calculatedByName",
+          "validationRequestedAt",
+          "validationRequestedByName",
+          "validatedAt",
+          "validatedByName",
+          "validationNotes",
+          "responsibleRegister",
+          "cancelledAt",
+          "cancelReason",
+          "canSeeExplanation",
+          "questions"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "rootId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "number": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ConfigurationStatus"
+          },
+          "isCurrent": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "configuratorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "configuratorCode": {
+            "type": "string"
+          },
+          "configuratorName": {
+            "type": "string"
+          },
+          "configuratorRevisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "configuratorRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rulesOutdated": {
+            "type": "boolean"
+          },
+          "engineVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/ConfigurationOrigin"
+          },
+          "quoteItemId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "projectId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "projectItemId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "answers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfigurationAnswer"
+            }
+          },
+          "estimatedKeys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "product": {
+            "$ref": "#/components/schemas/ConfigurationProduct"
+          },
+          "specification": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfigurationSpecLine"
+            }
+          },
+          "values": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ConfigurationValue"
+            }
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfigurationCheckView"
+            }
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfigurationLineView"
+            }
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfigurationNote"
+            }
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfigurationIssue"
+            }
+          },
+          "why": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SimWhy"
+            }
+          },
+          "usesUnvalidated": {
+            "type": "boolean"
+          },
+          "unvalidatedConstants": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "hasPending": {
+            "type": "boolean"
+          },
+          "blocked": {
+            "type": "boolean"
+          },
+          "lineCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "adjustmentCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "resultHash": {
+            "type": "string"
+          },
+          "validatedHash": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "calculatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "calculatedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "validationRequestedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "validationRequestedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "validatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "validatedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "validationNotes": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "responsibleRegister": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "cancelledAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "cancelReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "canSeeExplanation": {
+            "type": "boolean"
+          },
+          "questions": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/QuestionDoc"
+            }
+          }
+        }
+      },
       "ConfiguratorCreateInput": {
         "required": [
           "code",
@@ -69423,6 +70984,58 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/RevisionSummary"
+            }
+          }
+        }
+      },
+      "ConfiguratorForm": {
+        "required": [
+          "id",
+          "code",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "ConfiguratorFormQuestions": {
+        "required": [
+          "id",
+          "code",
+          "name",
+          "revision",
+          "questions"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuestionDoc"
             }
           }
         }
@@ -72279,6 +73892,30 @@
         ],
         "type": "object",
         "properties": {
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "DefineProductInput": {
+        "required": [
+          "version",
+          "itemId",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
           "reason": {
             "type": [
               "null",
@@ -88520,6 +90157,13 @@
           "PaymentOrder"
         ]
       },
+      "LineAdjustmentKind": {
+        "enum": [
+          "Change",
+          "Remove",
+          "Add"
+        ]
+      },
       "LineBankEntryInput": {
         "required": [
           "kind",
@@ -88749,6 +90393,12 @@
             "default": false
           }
         }
+      },
+      "LineSource": {
+        "enum": [
+          "Rule",
+          "Manual"
+        ]
       },
       "LinkableUser": {
         "required": [
@@ -98113,6 +99763,35 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/BomOrderSummary"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PagedListOfConfigurationRow": {
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfigurationRow"
             }
           },
           "page": {
@@ -122227,6 +123906,29 @@
         },
         "additionalProperties": false
       },
+      "RecalculateConfigurationInput": {
+        "required": [
+          "version",
+          "answers",
+          "discardAdjustments"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "answers": {
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "discardAdjustments": {
+            "type": "boolean"
+          }
+        }
+      },
       "ReceiptLocationOption": {
         "required": [
           "id",
@@ -131853,6 +133555,20 @@
           }
         },
         "additionalProperties": false
+      },
+      "SetProfessionalRegisterRequest": {
+        "required": [
+          "professionalRegister"
+        ],
+        "type": "object",
+        "properties": {
+          "professionalRegister": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
       },
       "SettlementInput": {
         "required": [
@@ -146060,6 +147776,12 @@
           "hasPosPin": {
             "type": "boolean",
             "default": false
+          },
+          "professionalRegister": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -146606,6 +148328,25 @@
           }
         }
       },
+      "ValidateConfigurationInput": {
+        "required": [
+          "version",
+          "notes"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "notes": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "ValidateConstantsInput": {
         "required": [
           "version",
@@ -146623,6 +148364,75 @@
               "type": "string",
               "format": "uuid"
             }
+          }
+        }
+      },
+      "ValidationPreview": {
+        "required": [
+          "version",
+          "canValidate",
+          "issues",
+          "adjustments",
+          "estimatedLabels",
+          "alerts",
+          "lineCount",
+          "bomMaxLines",
+          "responsibleRegister",
+          "responsibilityNotice",
+          "declaration"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "canValidate": {
+            "type": "boolean"
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfigurationIssue"
+            }
+          },
+          "adjustments": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "estimatedLabels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "alerts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "lineCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "bomMaxLines": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "responsibleRegister": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "responsibilityNotice": {
+            "type": "string"
+          },
+          "declaration": {
+            "type": "string"
           }
         }
       },

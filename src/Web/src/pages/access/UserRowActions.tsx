@@ -6,10 +6,12 @@ import type { UserRow } from '@/api/generated/model'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { notifyError, notifySuccess } from '@/components/ui/messages'
 import { UserGroupsDialog } from './UserGroupsDialog'
+import { UserRegisterDialog } from './UserRegisterDialog'
 
 /** Ações da linha (FND-06c CA 7, 9 e 11): grupos, reenviar/cancelar convite, desativar com confirmação e reativar. */
 export function UserRowActions({ user, refresh }: { user: UserRow; refresh: () => Promise<void> }) {
   const [groupsOpen, setGroupsOpen] = useState(false)
+  const [registerOpen, setRegisterOpen] = useState(false)
   const run = async (action: () => Promise<unknown>, done: string) => {
     try {
       await action()
@@ -40,6 +42,7 @@ export function UserRowActions({ user, refresh }: { user: UserRow; refresh: () =
         <Menu.Portal>
           <Menu.Content align="end" className="z-40 min-w-48 rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-lg">
             <Menu.Item className={item} onSelect={() => setGroupsOpen(true)}>Editar grupos</Menu.Item>
+            <Menu.Item className={item} onSelect={() => setRegisterOpen(true)}>Registro profissional</Menu.Item>
             {user.status === 'Invited' ? <Menu.Item className={item} onSelect={() => void run(() => resendInvite(user.id), 'Convite reenviado')}>Reenviar convite</Menu.Item> : null}
             {user.inviteOpen ? <Menu.Item className={item} onSelect={() => void run(() => cancelInvite(user.id), 'Convite cancelado')}>Cancelar convite</Menu.Item> : null}
             {user.status === 'Inactive' ? <Menu.Item className={item} onSelect={() => void run(() => reactivateUser(user.id), 'Reativado')}>Reativar</Menu.Item> : null}
@@ -47,6 +50,7 @@ export function UserRowActions({ user, refresh }: { user: UserRow; refresh: () =
         </Menu.Portal>
       </Menu.Root>
       <UserGroupsDialog user={user} open={groupsOpen} onOpenChange={setGroupsOpen} onSaved={refresh} />
+      <UserRegisterDialog user={user} open={registerOpen} onOpenChange={setRegisterOpen} onSaved={refresh} />
     </span>
   )
 }

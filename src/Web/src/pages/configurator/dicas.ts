@@ -24,4 +24,10 @@ export const CONFIGURATOR_DICAS = {
   itensNaoEncontrados: 'O arquivo traz o código do item, não o cadastro. Quem não tem o mesmo código no seu Estoque fica sem par; escolha um item seu ou cadastre o item e importe de novo. O sistema nunca cria item sozinho.',
   exemplo: 'Um configurador completo de "Portão sob medida" para aprender mexendo, com perguntas, tabelas, regras, verificações e cenários. Os itens do exemplo não existem no seu Estoque: use os seus ou cadastre.',
   exportar: 'Baixa a revisão em um arquivo JSON para guardar ou levar a outro ambiente. Sai sem custo, preço, usuário nem dados do tenant, e pede o código de verificação em duas etapas.',
+  memorial: 'O resultado do configurador para uma obra: respostas, produto, especificação e lista de materiais. Nasce como sugestão e só vale para a fábrica depois de validado pela Engenharia.',
+  estimado: 'Ninguém informou esta medida: o cálculo usou o valor inicial da pergunta. Informe a medida real e recalcule para tirar a marca.',
+  ajuste: 'Troca feita à mão pela Engenharia, sempre com motivo. O que o configurador tinha calculado fica guardado ao lado.',
+  validar: 'Torna o memorial válido para o orçamento e a fábrica. Pede o código da verificação em duas etapas e grava quem validou, quando e o registro profissional.',
+  regrasDesatualizadas: 'O configurador ganhou uma revisão nova depois deste cálculo. Recalcule para usar as regras vigentes antes de validar.',
+  valorAValidar: 'O cálculo usou uma constante técnica que ainda não foi conferida. A validação do memorial continua possível, mas confira o valor.',
 } as const
