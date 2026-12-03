@@ -183,7 +183,14 @@ public static partial class ModuleCatalog
         // whatsapp). Sem seed patch: nasce só com o Proprietário, que autoriza o Conecta.
         new(ConectaCode, "Conecta", ModuleAreas.System, 12, 170, "Liga o ERP ao Conecta: vender, cobrar e avisar o cliente pelo WhatsApp.", [StandardActions.View, StandardActions.Edit],
             [new("send_whatsapp", "Mandar WhatsApp pelo Conecta", "Mandar WhatsApp pelo Conecta: permitir que o Conecta envie os avisos do ERP (cobrança, pedido) pelo WhatsApp da empresa.")]),
+        // INT-06a-2 (ADR 0058 §4): aplicativos parceiros cadastrados pela plataforma. Fora de todos os perfis, liberado por empresa só por exceção manual
+        // (ADR 0046), como o conecta; é o RequiredModule de todo aplicativo parceiro. Sem seed patch: o Proprietário o recebe como todo módulo liberado.
+        new(PartnerAppsCode, "Aplicativos parceiros", ModuleAreas.System, 12, 175, "Liga o ERP a aplicativos parceiros homologados pela plataforma, com escopos e avisos próprios.",
+            [StandardActions.View, StandardActions.Edit], []),
     ];
+
+    /// <summary>Código do módulo dos aplicativos parceiros (ADR 0058 §4): o <c>RequiredModule</c> de todo parceiro vindo do catálogo.</summary>
+    public const string PartnerAppsCode = "partner_apps";
 
     /// <summary>
     /// Ações específicas que, como <c>*.approve</c> e <c>*.pay</c>, exigem 2FA no login de quem as tem (EXE-01a CA 26; regra
