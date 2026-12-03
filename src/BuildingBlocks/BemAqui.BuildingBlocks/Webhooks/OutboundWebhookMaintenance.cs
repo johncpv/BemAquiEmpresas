@@ -70,8 +70,13 @@ public sealed partial class OutboundWebhookSweepJob(ITenantDirectory directory, 
     {
         var apps = services.GetRequiredService<IAppDefinitions>();
         var available = apps.All.Where(a => a.Status == AppStatus.Homologated).Select(a => a.ClientId).ToList();
+        // INT-11 CA 7: inscrição de parceiro cujo host saiu do cadastro continua retida (autorizar de novo cria outra); não volta à fila a cada volta.
+        var partners = apps.All.Where(a => a.RequiresTenantRelease && a.Status == AppStatus.Homologated).Select(a => a.ClientId).ToList();
+        var stale = (await db.OutboundSubscriptions.AsNoTracking().Where(s => s.Status == OutboundSubscriptionStatus.Active && partners.Contains(s.ClientId))
+                .Select(s => new { s.Id, s.ClientId, s.Url }).ToListAsync(cancellationToken))
+            .Where(s => apps.Find(s.ClientId) is not { } app || !PartnerAppRules.IsWebhookHostCurrent(app, s.Url)).Select(s => s.Id).ToList();
         return await db.OutboundDeliveries
-            .Where(d => d.Status == OutboundDeliveryStatus.Held
+            .Where(d => d.Status == OutboundDeliveryStatus.Held && !stale.Contains(d.SubscriptionId)
                 && db.OutboundSubscriptions.Any(s => s.Id == d.SubscriptionId && s.Status == OutboundSubscriptionStatus.Active && available.Contains(s.ClientId)))
             .OrderBy(d => d.CreatedAt).Take(BatchSize).ToListAsync(cancellationToken);
     }

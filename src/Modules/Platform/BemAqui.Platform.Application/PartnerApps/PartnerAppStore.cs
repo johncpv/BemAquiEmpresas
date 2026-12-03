@@ -1,12 +1,29 @@
 using BemAqui.BuildingBlocks.Integration;
+using BemAqui.BuildingBlocks.Persistence.Auditing;
 using BemAqui.Platform.Domain;
 using Microsoft.EntityFrameworkCore;
 
 namespace BemAqui.Platform.Application.PartnerApps;
 
-/// <summary>Tabelas dos aplicativos parceiros no catálogo (INT-06a-2; a tela de cadastro é da INT-11).</summary>
+/// <summary>Tabelas dos aplicativos parceiros no catálogo (INT-06a-2) e o que a tela de cadastro da INT-11 lê e grava.</summary>
 public interface IPartnerAppsDb
 {
+    DbSet<Tenant> Tenants { get; }
+
+    DbSet<TenantDomain> TenantDomains { get; }
+
+    DbSet<PlatformAdmin> PlatformAdmins { get; }
+
+    DbSet<PartnerAppWithdrawal> PartnerAppWithdrawals { get; }
+
+    DbSet<AuditEntry> AuditEntries { get; }
+
+    Microsoft.EntityFrameworkCore.Infrastructure.DatabaseFacade Database { get; }
+
+    Microsoft.EntityFrameworkCore.ChangeTracking.ChangeTracker ChangeTracker { get; }
+
+    Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+
     DbSet<PartnerApp> PartnerApps { get; }
 
     DbSet<PartnerAppSecret> PartnerAppSecrets { get; }

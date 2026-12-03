@@ -265,6 +265,13 @@ public static class PartnerAppSetup
         services.AddMemoryCache();
         services.TryAddSingleton<IPartnerAppLogos, CatalogPartnerAppLogos>();
         services.AddHostedService<PartnerAppRefresher>();
+        // INT-11: Plataforma → Aplicativos parceiros.
+        services.TryAddScoped<PartnerAppSupport>();
+        services.TryAddScoped<PartnerAppAdminService>();
+        services.TryAddScoped<PartnerAppCredentialService>();
+        services.TryAddScoped<PartnerAppReleaseService>();
+        services.TryAddTransient<PartnerAppWithdrawnJob>();
+        services.TryAddTransient<PartnerAppStatusNoticeJob>();
         return services;
     }
 }

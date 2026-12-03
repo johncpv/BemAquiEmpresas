@@ -22,7 +22,8 @@ public enum PartnerAppEnvironment
 /// <summary>
 /// Aplicativo parceiro cadastrado pela plataforma (<c>catalog.partner_apps</c>, ADR 0058 §3). O esquema já tem tudo o que a INT-11 grava pela tela: nome,
 /// descrição, logo, contato técnico, URIs de retorno exatas, início da conexão, avisos, escopos e tipos permitidos e a situação com o motivo. O ERP lê daqui a
-/// definição do aplicativo (INT-06a-2); nesta story não há tela.
+/// definição do aplicativo (INT-06a-2); a tela é a Plataforma → Aplicativos parceiros (INT-11). Não é <c>IAuditable</c>: a auditoria é explícita, escrita pelo
+/// serviço da plataforma, para nunca gravar os bytes do logo (INT-11 CA 23).
 /// </summary>
 public sealed class PartnerApp : Entity
 {
@@ -32,7 +33,7 @@ public sealed class PartnerApp : Entity
 
     public string Description { get; set; } = string.Empty;
 
-    /// <summary>Logo enviado na tela da plataforma (PNG, JPEG ou SVG sanitizado, conferido na INT-11).</summary>
+    /// <summary>Logo enviado na tela da plataforma: só PNG ou JPEG, conferidos pela assinatura e pelas dimensões (INT-11 CA 8).</summary>
     public byte[]? Logo { get; set; }
 
     public string? LogoContentType { get; set; }
@@ -72,6 +73,25 @@ public sealed class PartnerApp : Entity
     public Guid? CreatedByAdminId { get; init; }
 
     public DateTimeOffset UpdatedAt { get; set; }
+
+    /// <summary>Versão da linha (o <c>xmin</c> do PostgreSQL, coluna de sistema): toda escrita pela tela confere a versão lida (INT-11 CA 11).</summary>
+    public uint Version { get; set; }
+
+    /// <summary>Já saiu de Rascunho alguma vez (o banco grava a data e não a deixa voltar a nula): a alteração passa a exigir 2FA (INT-11 CA 7).</summary>
+    public bool EverPromoted => StatusChangedAt is not null;
+
+    /// <summary>Só o Rascunho que nunca saiu de Rascunho é apagado (o gatilho do catálogo confere o mesmo).</summary>
+    public bool IsDiscardable => Status == PartnerAppStatus.Draft && StatusChangedAt is null;
+
+    /// <summary>Muda a situação com o motivo e quem mudou; a data é do banco (gatilho), aqui só a cópia em memória.</summary>
+    public void MoveTo(PartnerAppStatus status, string? reason, Guid adminId, DateTimeOffset now)
+    {
+        Status = status;
+        StatusReason = reason;
+        StatusChangedByAdminId = adminId;
+        StatusChangedAt = now;
+        UpdatedAt = now;
+    }
 }
 
 /// <summary>
@@ -110,4 +130,31 @@ public sealed class TenantPartnerApp : Entity
     public DateTimeOffset ReleasedAt { get; init; }
 
     public Guid? ReleasedByAdminId { get; init; }
+}
+
+/// <summary>
+/// Retirada da liberação ainda não confirmada no banco do tenant (<c>catalog.partner_app_withdrawals</c>, INT-11 CA 18 e T12): nasce na retirada e é fechada
+/// quando a revogação das conexões é confirmada (no pedido ou pelo job). Enquanto aberta, liberar de novo a mesma empresa é recusado.
+/// </summary>
+public sealed class PartnerAppWithdrawal : Entity
+{
+    public Guid PartnerAppId { get; init; }
+
+    public Guid TenantId { get; init; }
+
+    public DateTimeOffset WithdrawnAt { get; init; }
+
+    public Guid? WithdrawnByAdminId { get; init; }
+
+    public DateTimeOffset? ConfirmedAt { get; set; }
+}
+
+/// <summary>Segredo do aplicativo vivo: sem revogação e dentro do vencimento.</summary>
+public static class PartnerAppSecretRules
+{
+    public static bool IsLive(this PartnerAppSecret secret, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(secret);
+        return secret.RevokedAt is null && (secret.ExpiresAt is null || secret.ExpiresAt > now);
+    }
 }

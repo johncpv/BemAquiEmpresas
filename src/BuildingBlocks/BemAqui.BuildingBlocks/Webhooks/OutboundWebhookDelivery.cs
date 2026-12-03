@@ -61,9 +61,13 @@ public sealed partial class OutboundWebhookDeliveryJob(ITenantDirectory director
         var skip = await SkipReasonAsync(services, tenant, evt, subscription, cancellationToken);
         if (skip is not null)
         {
-            if (skip == HeldMarker)
+            if (skip.StartsWith(HeldMarker, StringComparison.Ordinal))
             {
                 delivery.Status = OutboundDeliveryStatus.Held;
+                if (skip.Length > HeldMarker.Length)
+                {
+                    delivery.LastError = OutboundDelivery.Cut(skip[HeldMarker.Length..]); // INT-11 CA 7: o motivo da retenção aparece na lista de avisos
+                }
             }
             else
             {
@@ -114,12 +118,23 @@ public sealed partial class OutboundWebhookDeliveryJob(ITenantDirectory director
 
     private const string HeldMarker = "\u0000held";
 
+    /// <summary>INT-11 CA 7 (decisão P13): o host da inscrição saiu do cadastro do aplicativo; nada vai ao endereço antigo.</summary>
+    public const string WebhookHostChangedReason = "Endereço de avisos mudou: autorize de novo";
+
+    public const string ScopeWithdrawnReason = "Escopo retirado do aplicativo";
+
+    public const string TypeWithdrawnReason = "Tipo de aviso retirado do aplicativo";
+
     /// <summary>CA 3 e 8: inscrição encerrada ou suspensa, conexão inativa, módulo não liberado ou escopo perdido.</summary>
     private static async Task<string?> SkipReasonAsync(IServiceProvider services, TenantInfo tenant, OutboundEvent evt, OutboundSubscription subscription, CancellationToken cancellationToken)
     {
+        var apps = services.GetRequiredService<IAppDefinitions>();
         if (evt.Type == OutboundWebhookCatalog.AppDisconnected)
         {
-            return null; // o último aviso da conexão revogada sai mesmo com a inscrição Ended
+            // O último aviso da conexão revogada sai mesmo com a inscrição Ended; nunca para um host que saiu do cadastro do parceiro (INT-11 CA 7).
+            return apps.Find(subscription.ClientId) is { RequiresTenantRelease: true } partner && !PartnerAppRules.IsWebhookHostCurrent(partner, subscription.Url)
+                ? WebhookHostChangedReason
+                : null;
         }
 
         switch (subscription.Status)
@@ -133,7 +148,6 @@ public sealed partial class OutboundWebhookDeliveryJob(ITenantDirectory director
         var definition = OutboundWebhookCatalog.Find(evt.Type);
         var resolved = services.GetRequiredService<TenantContextHolder>().Resolved;
         // Módulo do aplicativo da inscrição (a definição dele), não o do Conecta fixo.
-        var apps = services.GetRequiredService<IAppDefinitions>();
         var app = apps.Find(subscription.ClientId);
         if (app is null)
         {
@@ -152,6 +166,26 @@ public sealed partial class OutboundWebhookDeliveryJob(ITenantDirectory director
         if (!PartnerAppRules.IsAvailable(app, resolved))
         {
             return app.Status == AppStatus.Homologated ? "Aplicativo não liberado para a empresa" : "Aplicativo indisponível";
+        }
+
+        // INT-11 CA 7, só para parceiro do catálogo (o Conecta não muda): o cadastro atual manda. Host trocado retém (nada vai ao endereço antigo); escopo ou
+        // tipo de aviso retirado do aplicativo pula, já no aviso seguinte.
+        if (app.RequiresTenantRelease)
+        {
+            if (!PartnerAppRules.IsWebhookHostCurrent(app, subscription.Url))
+            {
+                return HeldMarker + WebhookHostChangedReason;
+            }
+
+            if (definition?.Scope is { } eventScope && !app.AllowedScopes.Contains(eventScope, StringComparer.Ordinal))
+            {
+                return ScopeWithdrawnReason;
+            }
+
+            if (evt.Type != OutboundWebhookCatalog.Ping && !app.DefaultEventTypes.Contains(evt.Type, StringComparer.Ordinal))
+            {
+                return TypeWithdrawnReason;
+            }
         }
 
         var appModule = app.RequiredModule;

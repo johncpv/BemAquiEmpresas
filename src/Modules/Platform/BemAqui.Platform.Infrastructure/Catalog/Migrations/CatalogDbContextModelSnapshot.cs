@@ -344,6 +344,12 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
 
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.PrimitiveCollection<string[]>("WebhookAllowedHosts")
                         .IsRequired()
                         .HasColumnType("text[]")
@@ -419,6 +425,48 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                         .HasDatabaseName("ix_partner_app_secrets_partner_app_id_environment");
 
                     b.ToTable("partner_app_secrets", "catalog");
+                });
+
+            modelBuilder.Entity("BemAqui.Platform.Domain.PartnerAppWithdrawal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("ConfirmedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("confirmed_at");
+
+                    b.Property<Guid>("PartnerAppId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("partner_app_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("WithdrawnAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("withdrawn_at");
+
+                    b.Property<Guid?>("WithdrawnByAdminId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("withdrawn_by_admin_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_partner_app_withdrawals");
+
+                    b.HasIndex("ConfirmedAt")
+                        .HasDatabaseName("ix_partner_app_withdrawals_confirmed_at");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_partner_app_withdrawals_tenant_id");
+
+                    b.HasIndex("PartnerAppId", "TenantId")
+                        .HasDatabaseName("ix_partner_app_withdrawals_partner_app_id_tenant_id");
+
+                    b.ToTable("partner_app_withdrawals", "catalog");
                 });
 
             modelBuilder.Entity("BemAqui.Platform.Domain.Plan", b =>
@@ -1043,6 +1091,23 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_partner_app_secrets_partner_apps_partner_app_id");
+                });
+
+            modelBuilder.Entity("BemAqui.Platform.Domain.PartnerAppWithdrawal", b =>
+                {
+                    b.HasOne("BemAqui.Platform.Domain.PartnerApp", null)
+                        .WithMany()
+                        .HasForeignKey("PartnerAppId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_partner_app_withdrawals_partner_apps_partner_app_id");
+
+                    b.HasOne("BemAqui.Platform.Domain.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_partner_app_withdrawals_tenants_tenant_id");
                 });
 
             modelBuilder.Entity("BemAqui.Platform.Domain.PlanModule", b =>
