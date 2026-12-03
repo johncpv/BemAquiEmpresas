@@ -8,7 +8,7 @@ using BemAqui.Host.Persistence;
 using BemAqui.Identity.Application;
 using BemAqui.Identity.Domain;
 using BemAqui.Integration.Tests.Tenancy;
-using BemAqui.Platform.Application;
+using BemAqui.Platform.Application.Modules;
 using BemAqui.Platform.Domain;
 using BemAqui.Platform.Infrastructure;
 using FluentAssertions;
