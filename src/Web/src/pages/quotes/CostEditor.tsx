@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { getLastMaterialCost, setQuoteItemCosts, useListQuotePositions, useListQuoteWorkCenters } from '@/api/generated/bemaqui'
-import type { CostType, QuoteCostDetail, QuoteCostLineView, QuoteItemCostView, QuotePricingMode } from '@/api/generated/model'
+import type { CostType, QuoteCostDetail, QuoteCostLineInput, QuoteCostLineView, QuoteItemCostView, QuotePricingMode } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
 import { FormError } from '@/components/form/form'
 import { PercentInput } from '@/components/form/inputs'
@@ -58,7 +58,7 @@ export function CostEditor({ quoteId, itemId, cost, mode, defaultPct, version, e
     setSaving(true)
     setError(undefined)
     try {
-      const kept = memorial.map((l) => ({ costType: l.costType, description: l.description ?? null, itemId: l.itemId ?? null, workCenterId: null, positionId: null, partyId: null, quantity: l.quantity, unitCost: l.unitCost }))
+      const kept: QuoteCostLineInput[] = memorial.map((l) => ({ costType: l.costType, description: l.description ?? null, itemId: l.itemId ?? null, workCenterId: null, positionId: null, partyId: null, quantity: l.quantity, unitCost: l.unitCost }))
       const lines = kept.concat(COST_SECTIONS.flatMap((s) => rows[s.type].map((r) => ({
         costType: s.type, description: r.description.trim() || null, itemId: r.item?.id ?? null, workCenterId: r.workCenterId || null, positionId: r.positionId || null, partyId: r.party?.id ?? null,
         quantity: s.type === 'Material' || s.type === 'Labor' ? num(r.quantity) : 1, unitCost: s.type === 'Labor' ? null : num(r.unitCost),

@@ -121770,7 +121770,10 @@
             ]
           },
           "materialCount": {
-            "type": "integer",
+            "type": [
+              "null",
+              "integer"
+            ],
             "format": "int32"
           },
           "materials": {
@@ -122342,6 +122345,12 @@
             "format": "double"
           },
           "costSource": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "origin": {
             "type": [
               "null",
               "string"

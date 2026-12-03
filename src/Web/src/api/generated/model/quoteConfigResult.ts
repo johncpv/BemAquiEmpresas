@@ -27,7 +27,8 @@ export interface QuoteConfigResult {
   suggestedUnitPrice: number | null;
   /** @nullable */
   priceMessage: string | null;
-  materialCount: number;
+  /** @nullable */
+  materialCount: number | null;
   /** @nullable */
   materials: QuoteConfigMaterial[] | null;
   /** @nullable */
