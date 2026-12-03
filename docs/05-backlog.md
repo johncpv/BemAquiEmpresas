@@ -1384,7 +1384,7 @@ Pedido do PO de 02/12/2026 ([plano](produto/configurador/00-plano.md), [benchmar
   - Arquivo com esquema validado; "Começar por um exemplo" no vazio da lista.
 - **CFG-03a [x] Memorial de cálculo: calcular, validar e ajustar (G)** — depende de CFG-02b — [story](stories/CFG-03a-configuracao-calcular-validar-ajustar.md)
   - Sugestão a validar; validação nominal com 2FA no ato, ajuste manual com motivo, "Pedir validação" e lista "A validar".
-- **CFG-03b [ ] "Configurar" no item do orçamento (G)** — depende de CFG-03a — [story](stories/CFG-03b-configurar-no-orcamento.md)
+- **CFG-03b [x] "Configurar" no item do orçamento (G)** — depende de CFG-03a — [story](stories/CFG-03b-configurar-no-orcamento.md)
   - Produto recomendado, custo e preço sugerido com confirmação; trava de envio ou aprovação conforme o parâmetro do tenant (padrão: antes de enviar).
 - **CFG-03d [ ] Especificação no PDF e no contrato (M)** — depende de CFG-03b — [story](stories/CFG-03d-especificacao-no-pdf-e-no-contrato.md)
   - Bloco próprio no PDF do orçamento e do contrato; o contrato guarda o memorial vendido.

@@ -21,7 +21,8 @@ namespace BemAqui.Commercial.Application.Documents;
 public sealed partial class QuoteDocumentService(
     ICommercialDb db, QuoteService quotes, IParties parties, IItems items, ICompanyIdentity company, PdfFrameFactory frames, IPdfRenderer renderer, AttachmentService attachments,
     IEmailSender email, EmailLogReader emailLogs, EmailDispatchLimiter limiter, ITenantParameters tenantParameters, IUserDirectory users, ICurrentUser currentUser,
-    IEventPublisher events, IAuditWriter audit, TimeProvider clock, QuoteTermsService terms, IPartyLogos partyLogos)
+    IEventPublisher events, IAuditWriter audit, TimeProvider clock, QuoteTermsService terms, IPartyLogos partyLogos,
+    QuoteConfigurationGate configGate)
 {
     public const string OwnerType = "Quote";
     public const int MaxItems = 300;

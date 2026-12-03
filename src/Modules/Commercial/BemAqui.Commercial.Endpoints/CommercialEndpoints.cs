@@ -49,6 +49,7 @@ internal static partial class CommercialEndpoints
                 (await service.PreviewAsync(id, input, ct)).ToHttpResult())
             .RequirePermission("quotes.view").WithName("PreviewQuoteTerms").Produces<BemAqui.BuildingBlocks.Terms.TermsPreview>();
         MapItems(quotes);
+        MapConfiguration(quotes);
         MapConditions(quotes);
         MapRevisions(quotes);
         MapScheduleSimulation(quotes);

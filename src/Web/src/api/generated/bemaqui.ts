@@ -1188,6 +1188,12 @@ import type {
   QualityStepDetail,
   QuoteConditions,
   QuoteConditionsInput,
+  QuoteConfigResult,
+  QuoteConfigUpdatePreview,
+  QuoteConfiguratorForm,
+  QuoteConfiguratorOption,
+  QuoteConfigureApplyInput,
+  QuoteConfigureInput,
   QuoteContractRef,
   QuoteCopyInput,
   QuoteCopyItemsInput,
@@ -42089,6 +42095,705 @@ export function useGetLastMaterialCost<TData = Awaited<ReturnType<typeof getLast
 
 
 
+
+export const getListQuoteConfiguratorsUrl = () => {
+
+
+
+
+  return `/api/v1/quotes/configurators`
+}
+
+export const listQuoteConfigurators = async ( options?: Parameters<typeof apiFetch>[1]): Promise<QuoteConfiguratorOption[]> => {
+
+  return apiFetch<QuoteConfiguratorOption[]>(getListQuoteConfiguratorsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListQuoteConfiguratorsQueryKey = () => {
+    return [
+    `/api/v1/quotes/configurators`
+    ] as const;
+    }
+
+
+export const getListQuoteConfiguratorsQueryOptions = <TData = Awaited<ReturnType<typeof listQuoteConfigurators>>, TError = unknown>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listQuoteConfigurators>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListQuoteConfiguratorsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listQuoteConfigurators>>> = ({ signal }) => listQuoteConfigurators({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listQuoteConfigurators>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListQuoteConfiguratorsQueryResult = NonNullable<Awaited<ReturnType<typeof listQuoteConfigurators>>>
+export type ListQuoteConfiguratorsQueryError = unknown
+
+
+export function useListQuoteConfigurators<TData = Awaited<ReturnType<typeof listQuoteConfigurators>>, TError = unknown>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listQuoteConfigurators>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listQuoteConfigurators>>,
+          TError,
+          Awaited<ReturnType<typeof listQuoteConfigurators>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListQuoteConfigurators<TData = Awaited<ReturnType<typeof listQuoteConfigurators>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listQuoteConfigurators>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listQuoteConfigurators>>,
+          TError,
+          Awaited<ReturnType<typeof listQuoteConfigurators>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListQuoteConfigurators<TData = Awaited<ReturnType<typeof listQuoteConfigurators>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listQuoteConfigurators>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListQuoteConfigurators<TData = Awaited<ReturnType<typeof listQuoteConfigurators>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listQuoteConfigurators>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListQuoteConfiguratorsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetQuoteConfiguratorFormUrl = (configuratorId: string,) => {
+
+
+
+
+  return `/api/v1/quotes/configurators/${configuratorId}`
+}
+
+export const getQuoteConfiguratorForm = async (configuratorId: string, options?: Parameters<typeof apiFetch>[1]): Promise<QuoteConfiguratorForm> => {
+
+  return apiFetch<QuoteConfiguratorForm>(getGetQuoteConfiguratorFormUrl(configuratorId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetQuoteConfiguratorFormQueryKey = (configuratorId: string,) => {
+    return [
+    `/api/v1/quotes/configurators/${configuratorId}`
+    ] as const;
+    }
+
+
+export const getGetQuoteConfiguratorFormQueryOptions = <TData = Awaited<ReturnType<typeof getQuoteConfiguratorForm>>, TError = unknown>(configuratorId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuoteConfiguratorForm>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetQuoteConfiguratorFormQueryKey(configuratorId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getQuoteConfiguratorForm>>> = ({ signal }) => getQuoteConfiguratorForm(configuratorId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: configuratorId !== null && configuratorId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getQuoteConfiguratorForm>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetQuoteConfiguratorFormQueryResult = NonNullable<Awaited<ReturnType<typeof getQuoteConfiguratorForm>>>
+export type GetQuoteConfiguratorFormQueryError = unknown
+
+
+export function useGetQuoteConfiguratorForm<TData = Awaited<ReturnType<typeof getQuoteConfiguratorForm>>, TError = unknown>(
+ configuratorId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuoteConfiguratorForm>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getQuoteConfiguratorForm>>,
+          TError,
+          Awaited<ReturnType<typeof getQuoteConfiguratorForm>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetQuoteConfiguratorForm<TData = Awaited<ReturnType<typeof getQuoteConfiguratorForm>>, TError = unknown>(
+ configuratorId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuoteConfiguratorForm>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getQuoteConfiguratorForm>>,
+          TError,
+          Awaited<ReturnType<typeof getQuoteConfiguratorForm>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetQuoteConfiguratorForm<TData = Awaited<ReturnType<typeof getQuoteConfiguratorForm>>, TError = unknown>(
+ configuratorId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuoteConfiguratorForm>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetQuoteConfiguratorForm<TData = Awaited<ReturnType<typeof getQuoteConfiguratorForm>>, TError = unknown>(
+ configuratorId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuoteConfiguratorForm>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetQuoteConfiguratorFormQueryOptions(configuratorId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCalculateQuoteConfigurationUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/quotes/${id}/configuration/calculate`
+}
+
+export const calculateQuoteConfiguration = async (id: string,
+    quoteConfigureInput: QuoteConfigureInput, options?: Parameters<typeof apiFetch>[1]): Promise<QuoteConfigResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<QuoteConfigResult>(getCalculateQuoteConfigurationUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(quoteConfigureInput)
+  }
+);}
+
+
+
+
+
+export const getCalculateQuoteConfigurationMutationKey = () => ['calculateQuoteConfiguration'] as const;
+
+export const getCalculateQuoteConfigurationMutationOptions = <TError = ProblemDetails,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof calculateQuoteConfiguration>>, TError,CalculateQuoteConfigurationMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof calculateQuoteConfiguration>>, TError,CalculateQuoteConfigurationMutationVariables, TContext> => {
+
+const mutationKey = getCalculateQuoteConfigurationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof calculateQuoteConfiguration>>, CalculateQuoteConfigurationMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  calculateQuoteConfiguration(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CalculateQuoteConfigurationMutationResult = NonNullable<Awaited<ReturnType<typeof calculateQuoteConfiguration>>>
+    export type CalculateQuoteConfigurationMutationBody = QuoteConfigureInput
+    export type CalculateQuoteConfigurationMutationError = ProblemDetails
+    export type CalculateQuoteConfigurationMutationVariables = {id: string;data: QuoteConfigureInput}
+
+    export const useCalculateQuoteConfiguration = <TError = ProblemDetails,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof calculateQuoteConfiguration>>, TError,CalculateQuoteConfigurationMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof calculateQuoteConfiguration>>,
+        TError,
+        CalculateQuoteConfigurationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCalculateQuoteConfigurationMutationOptions(options), queryClient);
+    }
+
+export const getApplyQuoteConfigurationUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/quotes/${id}/configuration/apply`
+}
+
+export const applyQuoteConfiguration = async (id: string,
+    quoteConfigureApplyInput: QuoteConfigureApplyInput, options?: Parameters<typeof apiFetch>[1]): Promise<QuoteDetail> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<QuoteDetail>(getApplyQuoteConfigurationUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(quoteConfigureApplyInput)
+  }
+);}
+
+
+
+
+
+export const getApplyQuoteConfigurationMutationKey = () => ['applyQuoteConfiguration'] as const;
+
+export const getApplyQuoteConfigurationMutationOptions = <TError = ProblemDetails,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof applyQuoteConfiguration>>, TError,ApplyQuoteConfigurationMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof applyQuoteConfiguration>>, TError,ApplyQuoteConfigurationMutationVariables, TContext> => {
+
+const mutationKey = getApplyQuoteConfigurationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof applyQuoteConfiguration>>, ApplyQuoteConfigurationMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  applyQuoteConfiguration(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ApplyQuoteConfigurationMutationResult = NonNullable<Awaited<ReturnType<typeof applyQuoteConfiguration>>>
+    export type ApplyQuoteConfigurationMutationBody = QuoteConfigureApplyInput
+    export type ApplyQuoteConfigurationMutationError = ProblemDetails
+    export type ApplyQuoteConfigurationMutationVariables = {id: string;data: QuoteConfigureApplyInput}
+
+    export const useApplyQuoteConfiguration = <TError = ProblemDetails,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof applyQuoteConfiguration>>, TError,ApplyQuoteConfigurationMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof applyQuoteConfiguration>>,
+        TError,
+        ApplyQuoteConfigurationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getApplyQuoteConfigurationMutationOptions(options), queryClient);
+    }
+
+export const getPreviewQuoteConfigurationUpdateUrl = (id: string,
+    itemId: string,) => {
+
+
+
+
+  return `/api/v1/quotes/${id}/items/${itemId}/configuration/update-preview`
+}
+
+export const previewQuoteConfigurationUpdate = async (id: string,
+    itemId: string, options?: Parameters<typeof apiFetch>[1]): Promise<QuoteConfigUpdatePreview> => {
+
+  return apiFetch<QuoteConfigUpdatePreview>(getPreviewQuoteConfigurationUpdateUrl(id,itemId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getPreviewQuoteConfigurationUpdateQueryKey = (id: string,
+    itemId: string,) => {
+    return [
+    `/api/v1/quotes/${id}/items/${itemId}/configuration/update-preview`
+    ] as const;
+    }
+
+
+export const getPreviewQuoteConfigurationUpdateQueryOptions = <TData = Awaited<ReturnType<typeof previewQuoteConfigurationUpdate>>, TError = unknown>(id: string,
+    itemId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewQuoteConfigurationUpdate>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPreviewQuoteConfigurationUpdateQueryKey(id,itemId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof previewQuoteConfigurationUpdate>>> = ({ signal }) => previewQuoteConfigurationUpdate(id,itemId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined && itemId !== null && itemId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof previewQuoteConfigurationUpdate>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type PreviewQuoteConfigurationUpdateQueryResult = NonNullable<Awaited<ReturnType<typeof previewQuoteConfigurationUpdate>>>
+export type PreviewQuoteConfigurationUpdateQueryError = unknown
+
+
+export function usePreviewQuoteConfigurationUpdate<TData = Awaited<ReturnType<typeof previewQuoteConfigurationUpdate>>, TError = unknown>(
+ id: string,
+    itemId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewQuoteConfigurationUpdate>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof previewQuoteConfigurationUpdate>>,
+          TError,
+          Awaited<ReturnType<typeof previewQuoteConfigurationUpdate>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function usePreviewQuoteConfigurationUpdate<TData = Awaited<ReturnType<typeof previewQuoteConfigurationUpdate>>, TError = unknown>(
+ id: string,
+    itemId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewQuoteConfigurationUpdate>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof previewQuoteConfigurationUpdate>>,
+          TError,
+          Awaited<ReturnType<typeof previewQuoteConfigurationUpdate>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function usePreviewQuoteConfigurationUpdate<TData = Awaited<ReturnType<typeof previewQuoteConfigurationUpdate>>, TError = unknown>(
+ id: string,
+    itemId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewQuoteConfigurationUpdate>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function usePreviewQuoteConfigurationUpdate<TData = Awaited<ReturnType<typeof previewQuoteConfigurationUpdate>>, TError = unknown>(
+ id: string,
+    itemId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewQuoteConfigurationUpdate>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getPreviewQuoteConfigurationUpdateQueryOptions(id,itemId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateQuoteConfiguredItemUrl = (id: string,
+    itemId: string,) => {
+
+
+
+
+  return `/api/v1/quotes/${id}/items/${itemId}/configuration/update`
+}
+
+export const updateQuoteConfiguredItem = async (id: string,
+    itemId: string,
+    versionInput: VersionInput, options?: Parameters<typeof apiFetch>[1]): Promise<QuoteDetail> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<QuoteDetail>(getUpdateQuoteConfiguredItemUrl(id,itemId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(versionInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateQuoteConfiguredItemMutationKey = () => ['updateQuoteConfiguredItem'] as const;
+
+export const getUpdateQuoteConfiguredItemMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateQuoteConfiguredItem>>, TError,UpdateQuoteConfiguredItemMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateQuoteConfiguredItem>>, TError,UpdateQuoteConfiguredItemMutationVariables, TContext> => {
+
+const mutationKey = getUpdateQuoteConfiguredItemMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateQuoteConfiguredItem>>, UpdateQuoteConfiguredItemMutationVariables> = (props) => {
+          const {id,itemId,data} = props ?? {};
+
+          return  updateQuoteConfiguredItem(id,itemId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateQuoteConfiguredItemMutationResult = NonNullable<Awaited<ReturnType<typeof updateQuoteConfiguredItem>>>
+    export type UpdateQuoteConfiguredItemMutationBody = VersionInput
+    export type UpdateQuoteConfiguredItemMutationError = unknown
+    export type UpdateQuoteConfiguredItemMutationVariables = {id: string;itemId: string;data: VersionInput}
+
+    export const useUpdateQuoteConfiguredItem = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateQuoteConfiguredItem>>, TError,UpdateQuoteConfiguredItemMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateQuoteConfiguredItem>>,
+        TError,
+        UpdateQuoteConfiguredItemMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateQuoteConfiguredItemMutationOptions(options), queryClient);
+    }
+
+export const getUnlinkQuoteConfigurationUrl = (id: string,
+    itemId: string,) => {
+
+
+
+
+  return `/api/v1/quotes/${id}/items/${itemId}/configuration/unlink`
+}
+
+export const unlinkQuoteConfiguration = async (id: string,
+    itemId: string,
+    versionInput: VersionInput, options?: Parameters<typeof apiFetch>[1]): Promise<QuoteDetail> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<QuoteDetail>(getUnlinkQuoteConfigurationUrl(id,itemId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(versionInput)
+  }
+);}
+
+
+
+
+
+export const getUnlinkQuoteConfigurationMutationKey = () => ['unlinkQuoteConfiguration'] as const;
+
+export const getUnlinkQuoteConfigurationMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unlinkQuoteConfiguration>>, TError,UnlinkQuoteConfigurationMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof unlinkQuoteConfiguration>>, TError,UnlinkQuoteConfigurationMutationVariables, TContext> => {
+
+const mutationKey = getUnlinkQuoteConfigurationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof unlinkQuoteConfiguration>>, UnlinkQuoteConfigurationMutationVariables> = (props) => {
+          const {id,itemId,data} = props ?? {};
+
+          return  unlinkQuoteConfiguration(id,itemId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UnlinkQuoteConfigurationMutationResult = NonNullable<Awaited<ReturnType<typeof unlinkQuoteConfiguration>>>
+    export type UnlinkQuoteConfigurationMutationBody = VersionInput
+    export type UnlinkQuoteConfigurationMutationError = unknown
+    export type UnlinkQuoteConfigurationMutationVariables = {id: string;itemId: string;data: VersionInput}
+
+    export const useUnlinkQuoteConfiguration = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unlinkQuoteConfiguration>>, TError,UnlinkQuoteConfigurationMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof unlinkQuoteConfiguration>>,
+        TError,
+        UnlinkQuoteConfigurationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUnlinkQuoteConfigurationMutationOptions(options), queryClient);
+    }
+
+export const getRequestQuoteConfigurationValidationUrl = (id: string,
+    itemId: string,) => {
+
+
+
+
+  return `/api/v1/quotes/${id}/items/${itemId}/configuration/request-validation`
+}
+
+export const requestQuoteConfigurationValidation = async (id: string,
+    itemId: string, options?: Parameters<typeof apiFetch>[1]): Promise<QuoteDetail> => {
+
+  return apiFetch<QuoteDetail>(getRequestQuoteConfigurationValidationUrl(id,itemId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRequestQuoteConfigurationValidationMutationKey = () => ['requestQuoteConfigurationValidation'] as const;
+
+export const getRequestQuoteConfigurationValidationMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestQuoteConfigurationValidation>>, TError,RequestQuoteConfigurationValidationMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof requestQuoteConfigurationValidation>>, TError,RequestQuoteConfigurationValidationMutationVariables, TContext> => {
+
+const mutationKey = getRequestQuoteConfigurationValidationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof requestQuoteConfigurationValidation>>, RequestQuoteConfigurationValidationMutationVariables> = (props) => {
+          const {id,itemId} = props ?? {};
+
+          return  requestQuoteConfigurationValidation(id,itemId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RequestQuoteConfigurationValidationMutationResult = NonNullable<Awaited<ReturnType<typeof requestQuoteConfigurationValidation>>>
+
+    export type RequestQuoteConfigurationValidationMutationError = unknown
+    export type RequestQuoteConfigurationValidationMutationVariables = {id: string;itemId: string}
+
+    export const useRequestQuoteConfigurationValidation = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestQuoteConfigurationValidation>>, TError,RequestQuoteConfigurationValidationMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof requestQuoteConfigurationValidation>>,
+        TError,
+        RequestQuoteConfigurationValidationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRequestQuoteConfigurationValidationMutationOptions(options), queryClient);
+    }
 
 export const getGetQuoteConditionsUrl = (id: string,) => {
 

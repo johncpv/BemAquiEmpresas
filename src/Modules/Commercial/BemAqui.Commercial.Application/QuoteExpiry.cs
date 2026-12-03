@@ -16,7 +16,7 @@ namespace BemAqui.Commercial.Application;
 /// Expiração e aviso de vencimento (COM-02 CA 10 a 13): enviado vencido vira Expirado e avisa o autor uma vez; vence em até 3
 /// dias avisa uma vez por data de validade (a prorrogação gera aviso novo). Rascunho não muda. Por tenant, só ids.
 /// </summary>
-public sealed class QuoteExpiry(ICommercialDb db, INotificationService notifications, IEventPublisher events, TimeProvider clock)
+public sealed class QuoteExpiry(ICommercialDb db, INotificationService notifications, IEventPublisher events, TimeProvider clock, QuoteService quotes)
 {
     public const string NotificationType = "quotes.validity";
 
@@ -32,6 +32,12 @@ public sealed class QuoteExpiry(ICommercialDb db, INotificationService notificat
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        // CFG-03b CA 28: o memorial não validado dos itens do orçamento vencido é cancelado.
+        foreach (var quote in expired)
+        {
+            await quotes.CancelMemorialsOfQuoteAsync(quote.Id, "Orçamento expirado", cancellationToken);
+        }
+
         foreach (var quote in expired.Where(q => q.CreatedBy != null))
         {
             await notifications.NotifyOnceAsync(quote.CreatedBy!.Value, NotificationType, $"{quote.Number} rev. {quote.Revision} expirou. Reabra com nova revisão se o cliente ainda quiser.",

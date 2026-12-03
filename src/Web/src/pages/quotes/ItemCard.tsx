@@ -8,17 +8,20 @@ import { Money } from '@/components/ui/money'
 import { Tag } from '@/components/ui/tag'
 import { BelowMinimumChip, MinimumPrice } from '@/components/ui/price-floor'
 import { Dica } from '@/help/Dica'
+import { ConfigurationBlock } from './ConfigurationBlock'
+import { ConfigurePanel } from './ConfigurePanel'
 import { CostEditor } from './CostEditor'
 import { SubscriptionTermsBlock } from './SubscriptionTermsBlock'
 import { ITEM_KINDS, pctLabel, priceSourceLabel, QUOTE_DICAS } from './quotes'
 
-interface Props { quote: QuoteDetail; item: QuoteItemView; costs?: QuoteCostDetail; editable: boolean; refresh: () => Promise<void> }
+interface Props { quote: QuoteDetail; item: QuoteItemView; costs?: QuoteCostDetail; editable: boolean; canConfigure?: boolean; refresh: () => Promise<void> }
 
 /**
  * Um item (CA 7, 14): descrição, quantidade e preço; preço digitado à mão com "Voltar ao sugerido"; composição expansível. PRC-03: chip de origem do
  * preço ("Da tabela", "Sugerido", "Digitado à mão") e, no preço da tabela, o sugerido ao lado com "Usar sugerido" (só para quem vê custo).
  */
-export function ItemCard({ quote, item, costs, editable, refresh }: Props) {
+export function ItemCard({ quote, item, costs, editable, canConfigure = false, refresh }: Props) {
+  const [panel, setPanel] = useState(false)
   const [description, setDescription] = useState(item.description)
   const [quantity, setQuantity] = useState<string | null>(String(item.quantity))
   const [price, setPrice] = useState<string | null>(String(item.unitPrice))
@@ -63,6 +66,9 @@ export function ItemCard({ quote, item, costs, editable, refresh }: Props) {
       </div>
       {error ? <p role="alert" className="text-xs text-crit-ink">{error}</p> : null}
       {/* REC-01a CA 2: o plano abre as condições da assinatura já preenchidas. */}
+      {item.configuration ? <ConfigurationBlock quote={quote} item={item} configuration={item.configuration} editable={editable} refresh={refresh} /> : null}
+      {!item.configuration && canConfigure && editable && item.kind !== 'Service' && !item.isSubscription ? <button type="button" onClick={() => setPanel(true)} className="text-xs font-semibold text-primary hover:underline">Configurar</button> : null}
+      {panel ? <ConfigurePanel quoteId={quote.id} version={quote.version} item={item} open={panel} onOpenChange={setPanel} onApplied={refresh} /> : null}
       {item.isSubscription ? <SubscriptionTermsBlock quoteId={quote.id} itemId={item.id} version={quote.version} editable={editable} refresh={refresh} /> : null}
       {open && cost && costs ? <CostEditor quoteId={quote.id} itemId={item.id} cost={cost} mode={costs.pricingMode} defaultPct={costs.defaultPct ?? null} version={quote.version} editable={editable} onSaved={refresh} /> : null}
     </li>

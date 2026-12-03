@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
-import { addQuoteItem, listQuoteItems } from '@/api/generated/bemaqui'
+import { useQuery } from '@tanstack/react-query'
+import { addQuoteItem, listQuoteConfigurators, listQuoteItems } from '@/api/generated/bemaqui'
 import type { ItemType, QuoteCostDetail, QuoteDetail, QuoteItemKind } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
 import { type ComboOption, Combobox } from '@/components/form/combobox'
@@ -10,6 +11,8 @@ import { EmptyState } from '@/components/ui/states'
 import { useQuickCreate } from '@/pages/quick-create/use-quick-create'
 import type { ItemDetail } from '@/api/generated/model'
 import { TYPE_LABELS } from '../inventory/item-labels'
+import { useCan } from '../use-can'
+import { ConfigurePanel } from './ConfigurePanel'
 import { ItemCard } from './ItemCard'
 import { ITEM_KINDS, ITEM_SEARCH_LIMIT, itemOptionHint, kindForItemType } from './quotes'
 
@@ -33,6 +36,11 @@ export function ItemsTab({ quote, costs, editable, refresh }: { quote: QuoteDeta
   const [quantity, setQuantity] = useState<string | null>('1')
   const [error, setError] = useState<string | undefined>()
   const quantityRef = useRef<HTMLInputElement>(null)
+  // CFG-03b CA 2: o botão "Configurar" só aparece com a permissão, o módulo liberado e ao menos um configurador pronto.
+  const mayConfigure = useCan('configurator.configure') && editable
+  const configurators = useQuery({ queryKey: ['quote-configurators'], queryFn: () => listQuoteConfigurators(), enabled: mayConfigure })
+  const canConfigure = mayConfigure && (configurators.data?.length ?? 0) > 0
+  const [configuring, setConfiguring] = useState(false)
 
   const pick = (option: ComboOption | null) => {
     const item = option as PickedItem | null
@@ -70,9 +78,11 @@ export function ItemsTab({ quote, costs, editable, refresh }: { quote: QuoteDeta
       <FormError message={error} />
       {quote.items.length === 0 ? <EmptyState title="Adicione o equipamento ou serviço que o cliente pediu." /> : (
         <ul className="space-y-3" aria-label="Itens do orçamento">
-          {quote.items.map((i) => <ItemCard key={`${i.id}-${quote.version}`} quote={quote} item={i} costs={costs} editable={editable} refresh={refresh} />)}
+          {quote.items.map((i) => <ItemCard key={`${i.id}-${quote.version}`} quote={quote} item={i} costs={costs} editable={editable} canConfigure={canConfigure} refresh={refresh} />)}
         </ul>
       )}
+      {canConfigure ? <div><button type="button" onClick={() => setConfiguring(true)} className="rounded-md border border-border px-3 py-2 text-sm font-semibold">Configurar novo item</button></div> : null}
+      {configuring ? <ConfigurePanel quoteId={quote.id} version={quote.version} open={configuring} onOpenChange={setConfiguring} onApplied={refresh} /> : null}
       {editable ? (
         <div className="space-y-2 rounded-md border border-dashed border-border p-3">
           {manual ? (

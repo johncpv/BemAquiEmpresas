@@ -73,7 +73,7 @@ public sealed partial class QuoteService
             ValidUntil = BusinessTime.Today(clock).AddDays(await commercialParameters.ValidityDaysAsync(cancellationToken)), CreatedAt = clock.GetUtcNow(), CreatedBy = currentUser.UserId,
         };
         db.Quotes.Add(quote);
-        await CopyLinesAsync(previous, quote, null, keepPrices: true, cancellationToken);
+        await CopyLinesAsync(previous, quote, null, keepPrices: true, inheritMemorial: true, cancellationToken);
         var milestones = await db.QuoteMilestones.AsNoTracking().Where(m => m.QuoteId == previous.Id).OrderBy(m => m.Sequence).ToListAsync(cancellationToken);
         db.QuoteMilestones.AddRange(milestones.Select(m => new QuoteMilestone
         {

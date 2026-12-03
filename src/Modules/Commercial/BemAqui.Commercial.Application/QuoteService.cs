@@ -26,7 +26,8 @@ public sealed partial class QuoteService(
     IUserDirectory users, TimeProvider clock, BemAqui.BuildingBlocks.Tenancy.TenantContextHolder tenant, BemAqui.Pricing.Contracts.IPricingPolicy pricingPolicy, MilestoneStages milestoneStages,
     QuotePricingSource pricingSource, QuoteSubscriptionPlans plans, IStageTemplates stageTemplates, BemAqui.BuildingBlocks.Persistence.Auditing.AuditOrigin auditOrigin,
     BemAqui.BuildingBlocks.Terms.TermsTemplateService termsTemplates, BemAqui.Pricing.Contracts.IMinimumPrices minimums,
-    BemAqui.BuildingBlocks.Notifications.INotificationService notifications, BemAqui.BuildingBlocks.Persistence.Auditing.IAuditWriter audit)
+    BemAqui.BuildingBlocks.Notifications.INotificationService notifications, BemAqui.BuildingBlocks.Persistence.Auditing.IAuditWriter audit,
+    BemAqui.Configurator.Contracts.IProductConfigurations configs, QuoteConfigurationGate configGate)
 {
     public const string DocType = "ORC";
 
@@ -82,12 +83,13 @@ public sealed partial class QuoteService(
         var subscribed = (await db.QuoteSubscriptions.AsNoTracking().Where(s => s.QuoteId == quote.Id).Select(s => s.QuoteItemId).ToListAsync(ct)).ToHashSet();
         var below = BelowLines(lines).ToHashSet();
         var showMinimum = await CanSeeMinimumAsync(ct);
+        var configurations = await ConfigurationViewsAsync(lines, ct);
         return new QuoteDetail(
             quote.Id, quote.Number, quote.Revision, quote.Status, quote.PartyId, party is null ? string.Empty : party.TradeName ?? party.LegalName, quote.ContactId, quote.SiteAddressId,
             quote.DeliveryDays, quote.Notes, quote.PricingMode,
             lines.Select((l, index) => new QuoteItemView(l.Id, l.Sequence, l.Kind, l.ItemId, l.ItemId is { } i ? itemNames.GetValueOrDefault(i)?.Name : null, l.Description, l.Quantity, l.UnitPrice,
                 l.PriceOverridden, QuotePricing.Money(l.Quantity * l.UnitPrice), l.ItemId is { } u ? itemNames.GetValueOrDefault(u)?.UnitCode : null, l.PriceSource, subscribed.Contains(l.Id), l.PriceListName,
-                showMinimum ? l.MinimumPrice : null, below.Contains(index))).ToList(),
+                showMinimum ? l.MinimumPrice : null, below.Contains(index), configurations.GetValueOrDefault(l.Id))).ToList(),
             quote.TotalPrice, quote.SentAt, quote.CreatedAt, quote.ValidUntil, quote.LostReason, quote.LostDetail,
             quote.IsCurrent, quote.ParentQuoteId,
             quote.CopiedFromQuoteId is { } from ? await db.Quotes.IgnoreQueryFilters().Where(x => x.Id == from).Select(x => x.Number).FirstOrDefaultAsync(ct) : null, quote.Version,

@@ -16,4 +16,6 @@ export interface CommercialParametersView {
   pricingManaged?: boolean;
   stageRiskDays?: number;
   timeRetroactiveDays?: number;
+  /** @nullable */
+  configurationGate?: string | null;
 }

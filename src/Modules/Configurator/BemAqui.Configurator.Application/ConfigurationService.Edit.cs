@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using BemAqui.BuildingBlocks.Persistence;
 using BemAqui.Configurator.Contracts;
 using BemAqui.Configurator.Domain.Engine;
@@ -80,19 +81,41 @@ public sealed partial class ConfigurationService
             return loaded.Error!;
         }
 
-        var configuration = loaded.Value;
+        if (await QuoteGuardAsync(loaded.Value, cancellationToken) is { } notDraft)
+        {
+            return notDraft;
+        }
+
+        var done = await RecalculateCoreAsync(loaded.Value, input.Answers, input.DiscardAdjustments, cancellationToken);
+        return done.IsFailure ? done.Error! : await GetAsync(id, cancellationToken);
+    }
+
+    /// <summary>
+    /// CFG-03b CA 22: memorial de orçamento só muda pelo orçamento em rascunho. As rotas do módulo (recalcular, cancelar, revisar) recusam com 409
+    /// <c>quote_not_draft</c> quando o item de origem é de orçamento enviado, aprovado, perdido ou superado; o Comercial muda pelo contrato.
+    /// </summary>
+    private async Task<Error?> QuoteGuardAsync(Configuration configuration, CancellationToken cancellationToken) =>
+        configuration.QuoteItemId is { } item && !await origins.AcceptsChangesAsync(item, cancellationToken)
+            ? Error.Conflict("quote_not_draft", "Este memorial é de um orçamento que não está em rascunho. Para mudar, crie uma revisão do orçamento.")
+            : null;
+
+    /// <summary>O recálculo do memorial em sugestão, sem a leitura da tela (usado pela rota e pelo contrato do orçamento).</summary>
+    internal async Task<Result<Configuration>> RecalculateCoreAsync(
+        Configuration configuration, IReadOnlyDictionary<string, JsonElement>? answers, bool discardAdjustments, CancellationToken cancellationToken)
+    {
+        var id = configuration.Id;
         var lines = await db.ConfigurationLines.AsNoTracking().Where(l => l.ConfigurationId == id).OrderBy(l => l.Sequence).ToListAsync(cancellationToken);
         var adjusted = lines.Where(l => l.IsAdjusted).ToList();
         var adjustments = adjusted.Count + (configuration.ProductDefinedReason is null ? 0 : 1);
-        if (adjustments > 0 && !input.DiscardAdjustments)
+        if (adjustments > 0 && !discardAdjustments)
         {
             var message = adjustments == 1 ? "Recalcular descarta 1 ajuste manual." : $"Recalcular descarta {adjustments} ajustes manuais.";
             return Error.Conflict("adjustments_will_be_discarded", message) with { Data = new Dictionary<string, object?> { ["adjustments"] = adjustments } };
         }
 
-        var computed = await ComputeAsync(configuration.ConfiguratorId, (doc, errors) => input.Answers is null
+        var computed = await ComputeAsync(configuration.ConfiguratorId, (doc, errors) => answers is null
             ? StoredAnswers(doc, configuration)
-            : ConfiguratorSimulationService.FromJson(doc, input.Answers, errors), cancellationToken);
+            : ConfiguratorSimulationService.FromJson(doc, answers, errors), cancellationToken);
         if (computed.IsFailure)
         {
             return computed.Error!;
@@ -102,7 +125,7 @@ public sealed partial class ConfigurationService
         var (calculation, newLines, checks) = ToMemorial(computed.Value, configuration.Id);
         try
         {
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+            await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
             await db.ConfigurationLines.Where(l => l.ConfigurationId == id).ExecuteDeleteAsync(cancellationToken);
             await db.ConfigurationChecks.Where(c => c.ConfigurationId == id).ExecuteDeleteAsync(cancellationToken);
             configuration.ApplyCalculation(calculation, now, currentUser.UserId);
@@ -123,14 +146,17 @@ public sealed partial class ConfigurationService
                 await db.SaveChangesAsync(cancellationToken);
             }
 
-            await transaction.CommitAsync(cancellationToken);
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(cancellationToken);
+            }
         }
         catch (DbUpdateConcurrencyException)
         {
             return ConfigurationRules.Stale();
         }
 
-        return await GetAsync(id, cancellationToken);
+        return configuration;
     }
 
     private static Dictionary<string, object?> Describe(ConfigurationLine line) => new()
@@ -336,6 +362,11 @@ public sealed partial class ConfigurationService
             return loaded.Error!;
         }
 
+        if (await QuoteGuardAsync(loaded.Value, cancellationToken) is { } notDraft)
+        {
+            return notDraft;
+        }
+
         var reason = Reason(input.Reason, out var reasonError);
         if (reasonError is not null)
         {
@@ -508,12 +539,26 @@ public sealed partial class ConfigurationService
             return ConfigurationRules.Stale();
         }
 
+        if (await QuoteGuardAsync(configuration, cancellationToken) is { } notDraft)
+        {
+            return notDraft;
+        }
+
+        var revised = await ReviseCoreAsync(configuration, null, cancellationToken);
+        return revised.IsFailure ? revised.Error! : await GetAsync(revised.Value.Id, cancellationToken);
+    }
+
+    /// <summary>A revisão seguinte do validado, com as respostas dadas (ou as gravadas), sem a leitura da tela (usado pela rota e pelo contrato do orçamento).</summary>
+    internal async Task<Result<Configuration>> ReviseCoreAsync(Configuration configuration, IReadOnlyDictionary<string, JsonElement>? answers, CancellationToken cancellationToken)
+    {
         if (await db.Configurations.AnyAsync(c => c.RootId == configuration.RootId && c.Status == ConfigurationStatus.Suggested, cancellationToken))
         {
             return Error.Conflict("revision_in_progress", "Já existe uma revisão deste memorial em sugestão. Abra-a para continuar.");
         }
 
-        var computed = await ComputeAsync(configuration.ConfiguratorId, (doc, _) => StoredAnswers(doc, configuration), cancellationToken);
+        var computed = await ComputeAsync(configuration.ConfiguratorId, (doc, errors) => answers is null
+            ? StoredAnswers(doc, configuration)
+            : ConfiguratorSimulationService.FromJson(doc, answers, errors), cancellationToken);
         if (computed.IsFailure)
         {
             return computed.Error!;
@@ -538,6 +583,6 @@ public sealed partial class ConfigurationService
             return Error.Conflict("revision_in_progress", "Outra pessoa revisou este memorial agora. Recarregue.");
         }
 
-        return await GetAsync(next.Id, cancellationToken);
+        return next;
     }
 }

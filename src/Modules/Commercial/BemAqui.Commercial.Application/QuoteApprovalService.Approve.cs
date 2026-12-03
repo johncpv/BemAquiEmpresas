@@ -82,6 +82,12 @@ public sealed partial class QuoteApprovalService
         quote.PartyLogoId = await partyLogos.CurrentAsync(quote.PartyId, cancellationToken);
         db.Entry(quote).Property(x => x.Version).OriginalValue = input.Version;
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        // CFG-03b CA 33: a trava lê o memorial na fonte, dentro da transação da aprovação, e refaz a comparação com o que está aplicado no item.
+        if (await configGate.CheckAsync(quote.Id, ConfigurationGateStage.Approve, cancellationToken) is { } gateError)
+        {
+            return gateError;
+        }
+
         var now = clock.GetUtcNow();
         quote.Status = QuoteStatus.Approved;
         quote.ApprovedAt = now;

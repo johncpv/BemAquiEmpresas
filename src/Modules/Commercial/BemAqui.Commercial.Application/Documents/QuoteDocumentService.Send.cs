@@ -23,7 +23,7 @@ public sealed partial class QuoteDocumentService
         var name = OneLine(info.TradeName ?? info.LegalName);
         return new QuoteSendDraft(to, $"Orçamento {quote.Number} rev. {quote.Revision} — {name}",
             $"Olá,\n\nSegue o orçamento {quote.Number} rev. {quote.Revision} em anexo.\n\nFicamos à disposição para qualquer dúvida.\n\n{name}",
-            contacts.Where(c => !string.IsNullOrWhiteSpace(c.Email)).Select(c => c.Email!).ToList());
+            contacts.Where(c => !string.IsNullOrWhiteSpace(c.Email)).Select(c => c.Email!).ToList(), quote.Status == QuoteStatus.Draft ? await configGate.SendNoticeAsync(quote.Id, cancellationToken) : null);
     }
 
     /// <summary>
@@ -48,6 +48,12 @@ public sealed partial class QuoteDocumentService
         if (quote.Status == QuoteStatus.Draft && await quotes.PriceFloorGateAsync(quote, cancellationToken) is { } floorError)
         {
             return floorError;
+        }
+
+        // CFG-03b CA 30 a 34: a trava do memorial de cálculo vale no envio do rascunho.
+        if (quote.Status == QuoteStatus.Draft && await configGate.CheckAsync(quote.Id, ConfigurationGateStage.Send, cancellationToken) is { } gateError)
+        {
+            return gateError;
         }
 
         var cc = Cc(input);

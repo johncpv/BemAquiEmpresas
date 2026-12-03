@@ -129,6 +129,8 @@ public static class HostEvents
             // (ADR 0025 §2); o que foi publicado antes do consumidor entra pela recomposição (D3, MaterialCostBackfillJob).
             .AddHandler<BemAqui.Inventory.Contracts.StockIssued, BemAqui.Commercial.Application.MaterialCostConsumer>()
             .AddHandler<BemAqui.Inventory.Contracts.StockReturned, BemAqui.Commercial.Application.MaterialCostConsumer>()
+            // CFG-03b CA 25 (A-11): o memorial validado só marca o item do orçamento que o aplicou, para a faixa "O memorial mudou depois de aplicado".
+            .AddHandler<BemAqui.Configurator.Contracts.ConfigurationValidated, BemAqui.Commercial.Application.ConfigurationValidatedConsumer>()
             // OS de instalação (COM-06).
             .AddHandler<BemAqui.Production.Contracts.InstallationStarted, BemAqui.Commercial.Application.InstallationConsumers>()
             .AddHandler<BemAqui.Production.Contracts.InstallationAccepted, BemAqui.Commercial.Application.InstallationConsumers>()

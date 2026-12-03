@@ -15295,6 +15295,342 @@
         }
       }
     },
+    "/api/v1/quotes/configurators": {
+      "get": {
+        "tags": [
+          "Or\u00E7amentos"
+        ],
+        "operationId": "ListQuoteConfigurators",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/QuoteConfiguratorOption"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/quotes/configurators/{configuratorId}": {
+      "get": {
+        "tags": [
+          "Or\u00E7amentos"
+        ],
+        "operationId": "GetQuoteConfiguratorForm",
+        "parameters": [
+          {
+            "name": "configuratorId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteConfiguratorForm"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/quotes/{id}/configuration/calculate": {
+      "post": {
+        "tags": [
+          "Or\u00E7amentos"
+        ],
+        "operationId": "CalculateQuoteConfiguration",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteConfigureInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteConfigResult"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/quotes/{id}/configuration/apply": {
+      "post": {
+        "tags": [
+          "Or\u00E7amentos"
+        ],
+        "operationId": "ApplyQuoteConfiguration",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteConfigureApplyInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteDetail"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/quotes/{id}/items/{itemId}/configuration/update-preview": {
+      "get": {
+        "tags": [
+          "Or\u00E7amentos"
+        ],
+        "operationId": "PreviewQuoteConfigurationUpdate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteConfigUpdatePreview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/quotes/{id}/items/{itemId}/configuration/update": {
+      "post": {
+        "tags": [
+          "Or\u00E7amentos"
+        ],
+        "operationId": "UpdateQuoteConfiguredItem",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/quotes/{id}/items/{itemId}/configuration/unlink": {
+      "post": {
+        "tags": [
+          "Or\u00E7amentos"
+        ],
+        "operationId": "UnlinkQuoteConfiguration",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/quotes/{id}/items/{itemId}/configuration/request-validation": {
+      "post": {
+        "tags": [
+          "Or\u00E7amentos"
+        ],
+        "operationId": "RequestQuoteConfigurationValidation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/quotes/{id}/conditions": {
       "get": {
         "tags": [
@@ -69321,6 +69657,12 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "configurationGate": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -69366,6 +69708,12 @@
             "type": "integer",
             "format": "int32",
             "default": 7
+          },
+          "configurationGate": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -121174,6 +121522,482 @@
           }
         }
       },
+      "QuoteConfigMaterial": {
+        "required": [
+          "itemId",
+          "code",
+          "name",
+          "unitCode",
+          "quantity",
+          "unitCost",
+          "total",
+          "noCost"
+        ],
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "unitCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "quantity": {
+            "type": "number",
+            "format": "double"
+          },
+          "unitCost": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "total": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "noCost": {
+            "type": "boolean"
+          }
+        }
+      },
+      "QuoteConfigOption": {
+        "required": [
+          "value",
+          "label"
+        ],
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
+      "QuoteConfigProblem": {
+        "required": [
+          "kind",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "QuoteConfigQuestion": {
+        "required": [
+          "key",
+          "label",
+          "kind",
+          "unit",
+          "required",
+          "min",
+          "max",
+          "options",
+          "defaultValue",
+          "group",
+          "answeredByEngineering",
+          "helpText"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "unit": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "min": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "max": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuoteConfigOption"
+            }
+          },
+          "defaultValue": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "group": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "answeredByEngineering": {
+            "type": "boolean"
+          },
+          "helpText": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "QuoteConfigResult": {
+        "required": [
+          "configuratorId",
+          "productItemId",
+          "productCode",
+          "productName",
+          "dependsOnEngineering",
+          "blocked",
+          "hasPending",
+          "problems",
+          "specification",
+          "estimatedCount",
+          "description",
+          "suggestedUnitPrice",
+          "priceMessage",
+          "materialCount",
+          "materials",
+          "unitCost",
+          "marginPct",
+          "anyNoCost"
+        ],
+        "type": "object",
+        "properties": {
+          "configuratorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productItemId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "productCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "productName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "dependsOnEngineering": {
+            "type": "boolean"
+          },
+          "blocked": {
+            "type": "boolean"
+          },
+          "hasPending": {
+            "type": "boolean"
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuoteConfigProblem"
+            }
+          },
+          "specification": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuoteConfigSpec"
+            }
+          },
+          "estimatedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "description": {
+            "type": "string"
+          },
+          "suggestedUnitPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "priceMessage": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "materialCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "materials": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/QuoteConfigMaterial"
+            }
+          },
+          "unitCost": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "marginPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "anyNoCost": {
+            "type": "boolean"
+          }
+        }
+      },
+      "QuoteConfigSpec": {
+        "required": [
+          "label",
+          "value",
+          "unit",
+          "estimated"
+        ],
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "unit": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "estimated": {
+            "type": "boolean"
+          }
+        }
+      },
+      "QuoteConfigUpdatePreview": {
+        "required": [
+          "beforeDescription",
+          "beforeUnitPrice",
+          "beforeProductName",
+          "after",
+          "priceKept",
+          "beforeMaterials"
+        ],
+        "type": "object",
+        "properties": {
+          "beforeDescription": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "beforeUnitPrice": {
+            "type": "number",
+            "format": "double"
+          },
+          "beforeProductName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "after": {
+            "$ref": "#/components/schemas/QuoteConfigResult"
+          },
+          "priceKept": {
+            "type": "boolean"
+          },
+          "beforeMaterials": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/QuoteConfigMaterial"
+            }
+          }
+        }
+      },
+      "QuoteConfiguratorForm": {
+        "required": [
+          "id",
+          "code",
+          "name",
+          "revision",
+          "questions"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuoteConfigQuestion"
+            }
+          }
+        }
+      },
+      "QuoteConfiguratorOption": {
+        "required": [
+          "id",
+          "code",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "QuoteConfigureApplyInput": {
+        "required": [
+          "configuratorId",
+          "itemId",
+          "answers",
+          "version",
+          "productItemId",
+          "confirmProductOverride",
+          "discardAdjustments"
+        ],
+        "type": "object",
+        "properties": {
+          "configuratorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "answers": {
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "productItemId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "confirmProductOverride": {
+            "type": "boolean"
+          },
+          "discardAdjustments": {
+            "type": "boolean"
+          }
+        }
+      },
+      "QuoteConfigureInput": {
+        "required": [
+          "configuratorId",
+          "itemId",
+          "answers"
+        ],
+        "type": "object",
+        "properties": {
+          "configuratorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "answers": {
+            "type": [
+              "null",
+              "object"
+            ]
+          }
+        }
+      },
       "QuoteContractRef": {
         "required": [
           "contractId"
@@ -122141,6 +122965,81 @@
           }
         }
       },
+      "QuoteItemConfiguration": {
+        "required": [
+          "configuratorId",
+          "number",
+          "appliedRevision",
+          "state",
+          "validatedByName",
+          "validationRequested",
+          "estimatedCount",
+          "specification",
+          "productOverridden",
+          "changed",
+          "changedAt",
+          "blocked",
+          "hasPending"
+        ],
+        "type": "object",
+        "properties": {
+          "configuratorId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "appliedRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "state": {
+            "type": "string"
+          },
+          "validatedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "validationRequested": {
+            "type": "boolean"
+          },
+          "estimatedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "specification": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuoteConfigSpec"
+            }
+          },
+          "productOverridden": {
+            "type": "boolean"
+          },
+          "changed": {
+            "type": "boolean"
+          },
+          "changedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "blocked": {
+            "type": "boolean"
+          },
+          "hasPending": {
+            "type": "boolean"
+          }
+        }
+      },
       "QuoteItemCostView": {
         "required": [
           "itemId",
@@ -122425,6 +123324,16 @@
           "belowMinimum": {
             "type": "boolean",
             "default": false
+          },
+          "configuration": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/QuoteItemConfiguration"
+              }
+            ]
           }
         }
       },
@@ -122996,6 +123905,12 @@
             "items": {
               "type": "string"
             }
+          },
+          "configurationNotice": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

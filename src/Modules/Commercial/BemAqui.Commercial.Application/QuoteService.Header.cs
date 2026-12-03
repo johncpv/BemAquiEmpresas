@@ -125,6 +125,12 @@ public sealed partial class QuoteService
             return floorError;
         }
 
+        // CFG-03b CA 30 a 34: a trava do memorial de cálculo (item que depende da Engenharia nunca segue).
+        if (await configGate.CheckAsync(quote.Id, ConfigurationGateStage.Send, cancellationToken) is { } gateError)
+        {
+            return gateError;
+        }
+
         quote.Status = QuoteStatus.Sent;
         quote.SentAt = clock.GetUtcNow();
         await db.SaveChangesAsync(cancellationToken);
