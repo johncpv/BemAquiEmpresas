@@ -1,0 +1,66 @@
+using System.Globalization;
+using System.Threading.RateLimiting;
+using BemAqui.BuildingBlocks.Tenancy;
+using BemAqui.Configurator.Application;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+
+namespace BemAqui.Configurator.Endpoints;
+
+/// <summary>
+/// Base das políticas de taxa do configurador: partição por tenant, usuário (<c>sub</c>) e padrão da rota (não o caminho cru: variar caixa ou formato do
+/// Guid não cria partição nova); acima do teto, 429 ProblemDetails com <c>Retry-After</c>.
+/// </summary>
+public abstract class ConfiguratorRatePolicy(string name, string message, string code) : IRateLimiterPolicy<string>
+{
+    private static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
+
+    public Func<OnRejectedContext, CancellationToken, ValueTask>? OnRejected { get; } = async (context, _) =>
+    {
+        var wait = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retry) ? retry : Window;
+        context.HttpContext.Response.Headers.RetryAfter = Math.Max(1, (int)Math.Ceiling(wait.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+        await Results.Problem(statusCode: StatusCodes.Status429TooManyRequests, title: message, detail: message,
+            extensions: new Dictionary<string, object?> { ["code"] = code }).ExecuteAsync(context.HttpContext);
+    };
+
+    protected abstract int Permit(HttpContext httpContext);
+
+    public RateLimitPartition<string> GetPartition(HttpContext httpContext)
+    {
+        ArgumentNullException.ThrowIfNull(httpContext);
+        var tenant = httpContext.RequestServices.GetService<ITenantContext>()?.Tenant?.Id.ToString() ?? "-";
+        var user = httpContext.User.FindFirst("sub")?.Value ?? "-";
+        var route = (httpContext.GetEndpoint() as Microsoft.AspNetCore.Routing.RouteEndpoint)?.RoutePattern.RawText ?? "-";
+        var permit = Math.Max(1, Permit(httpContext));
+        return RateLimitPartition.GetFixedWindowLimiter(name + "|" + tenant + "|" + user + "|" + route, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = permit,
+            Window = Window,
+            QueueLimit = 0,
+        });
+    }
+}
+
+/// <summary>
+/// Política nomeada <c>configurator-save</c> (CFG-01b CA 36, revisão A-3): o "Salvar rascunho" lê e confere o documento inteiro (e, nas próximas histórias,
+/// gera as regras prontas), então tem teto por tenant, usuário e rota: 20 por minuto (<see cref="ConfiguratorSaveOptions"/>).
+/// </summary>
+public sealed class ConfiguratorSavePolicy() : ConfiguratorRatePolicy(Name, Message, "configurator_save_rate_limited")
+{
+    public const string Name = "configurator-save";
+    public const string Message = "Muitas gravações seguidas. Aguarde um instante para salvar de novo.";
+
+    protected override int Permit(HttpContext httpContext) => httpContext.RequestServices.GetService<IOptions<ConfiguratorSaveOptions>>()?.Value.PermitPerMinute ?? 20;
+}
+
+/// <summary>Política nomeada <c>configurator-lookup</c> (revisão de segurança): busca de item e resolução de códigos em lote, 60 por minuto por tenant, usuário e rota.</summary>
+public sealed class ConfiguratorLookupPolicy() : ConfiguratorRatePolicy(Name, Message, "configurator_lookup_rate_limited")
+{
+    public const string Name = "configurator-lookup";
+    public const string Message = "Muitas buscas seguidas. Aguarde um instante para buscar de novo.";
+    public const int PermitPerMinute = 60;
+
+    protected override int Permit(HttpContext httpContext) => PermitPerMinute;
+}

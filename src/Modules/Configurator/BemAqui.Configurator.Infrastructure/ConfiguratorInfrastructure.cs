@@ -1,4 +1,6 @@
+using BemAqui.BuildingBlocks.Persistence.Auditing;
 using BemAqui.Configurator.Application;
+using BemAqui.Configurator.Domain.Registry;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -8,16 +10,27 @@ namespace BemAqui.Configurator.Infrastructure;
 public static class ConfiguratorInfrastructure
 {
     /// <summary>
-    /// Serviços do módulo: a porta de concorrência do cálculo (um semáforo por tenant e um global, de vida do processo), o executor com prazo
-    /// e as portas do motor sobre o Estoque. Sem tabela, sem migration e sem seeder nesta história (CFG-01b).
+    /// Serviços do módulo: a porta de concorrência do cálculo (um semáforo por tenant e um global, de vida do processo), o executor com prazo, as portas do
+    /// motor sobre o Estoque (CFG-01a) e, na CFG-01b, o cadastro, as revisões, o cache das definições compiladas e a auditoria das entidades.
     /// </summary>
     public static IServiceCollection AddConfiguratorInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         services.AddOptions<ConfiguratorCalculationOptions>().Bind(configuration.GetSection(ConfiguratorCalculationOptions.Section));
+        services.AddOptions<ConfiguratorCacheOptions>().Bind(configuration.GetSection(ConfiguratorCacheOptions.Section));
+        services.AddOptions<ConfiguratorSaveOptions>().Bind(configuration.GetSection(ConfiguratorSaveOptions.Section));
+        services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<ConfiguratorCalculationGate>();
+        services.TryAddSingleton<ConfiguratorDefinitionCache>();
         services.TryAddScoped<ConfiguratorCalculator>();
         services.TryAddScoped<ConfiguratorInventoryPorts>();
+        services.TryAddScoped<ConfiguratorService>();
+        services.TryAddScoped<ConfiguratorRevisionService>();
+        services.TryAddScoped<ConfiguratorDefinitionLoader>();
+
+        // A revisão é auditada por resumo (ela guarda os hashes e o resumo, não o documento); a tabela técnica não é auditada por entidade.
+        services.AddAuditableEntity<ProductConfigurator>("configurator");
+        services.AddAuditableEntity<ConfiguratorRevision>("configurator");
         return services;
     }
 }

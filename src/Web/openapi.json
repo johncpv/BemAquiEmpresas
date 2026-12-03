@@ -53669,6 +53669,725 @@
         }
       }
     },
+    "/api/v1/configurator/items": {
+      "get": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "SearchConfiguratorItems",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConfiguratorItemChoice"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/items/resolve": {
+      "post": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "ResolveConfiguratorItems",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveItemsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConfiguratorItemChoice"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurators": {
+      "get": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "ListConfigurators",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedListOfConfiguratorSummary"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "CreateConfigurator",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfiguratorCreateInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfiguratorDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurators/{id}": {
+      "get": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "GetConfigurator",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfiguratorDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "UpdateConfigurator",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfiguratorUpdateInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfiguratorDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "DeleteConfigurator",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "uint32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurators/{id}/inactivate": {
+      "post": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "InactivateConfigurator",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfiguratorDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurators/{id}/activate": {
+      "post": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "ActivateConfigurator",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfiguratorDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurators/{id}/history": {
+      "get": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "GetConfiguratorHistory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedListOfRelatedAuditEntryDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurators/{id}/revisions/{revisionId}": {
+      "get": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "GetConfiguratorRevision",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "revisionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "SaveConfiguratorRevision",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "revisionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveRevisionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionView"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurators/{id}/revisions/{revisionId}/release-preview": {
+      "get": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "GetConfiguratorReleasePreview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "revisionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleasePreview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurators/{id}/revisions/{revisionId}/release": {
+      "post": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "ReleaseConfiguratorRevision",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "revisionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurators/{id}/revisions/{revisionId}/revise": {
+      "post": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "ReviseConfiguratorRevision",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "revisionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurators/{id}/revisions/{revisionId}/discard": {
+      "post": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "DiscardConfiguratorRevision",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "revisionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurators/{id}/revisions/{revisionId}/constants/validate": {
+      "post": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "ValidateConfiguratorConstants",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "revisionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ValidateConstantsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/settings/import-runs": {
       "get": {
         "tags": [
@@ -56812,6 +57531,12 @@
             "format": "uint32"
           }
         }
+      },
+      "AnsweredBy": {
+        "enum": [
+          "Sales",
+          "Engineering"
+        ]
       },
       "AppConnectionView": {
         "required": [
@@ -66455,6 +67180,58 @@
           }
         }
       },
+      "ColumnDoc": {
+        "required": [
+          "id",
+          "key",
+          "label",
+          "kind",
+          "role",
+          "unitLabel"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ColumnKind"
+          },
+          "role": {
+            "$ref": "#/components/schemas/ColumnRole"
+          },
+          "unitLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ColumnKind": {
+        "enum": [
+          "Number",
+          "Text",
+          "Item"
+        ]
+      },
+      "ColumnRole": {
+        "enum": [
+          "Lookup",
+          "Value",
+          "Upto"
+        ]
+      },
       "CommercialCard": {
         "required": [
           "from",
@@ -67316,6 +68093,211 @@
           }
         }
       },
+      "ConfiguratorCreateInput": {
+        "required": [
+          "code",
+          "name",
+          "description",
+          "responsibilityNotice"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "responsibilityNotice": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ConfiguratorDetail": {
+        "required": [
+          "id",
+          "code",
+          "name",
+          "description",
+          "responsibilityNotice",
+          "isActive",
+          "version",
+          "createdAt",
+          "releasedRevisionId",
+          "draftRevisionId",
+          "canDelete",
+          "revisions"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "responsibilityNotice": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "releasedRevisionId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "draftRevisionId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "canDelete": {
+            "type": "boolean"
+          },
+          "revisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RevisionSummary"
+            }
+          }
+        }
+      },
+      "ConfiguratorItemChoice": {
+        "required": [
+          "id",
+          "code",
+          "name",
+          "unitCode"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "unitCode": {
+            "type": "string"
+          }
+        }
+      },
+      "ConfiguratorSummary": {
+        "required": [
+          "id",
+          "code",
+          "name",
+          "isActive",
+          "releasedRevision",
+          "releasedAt",
+          "draftRevision",
+          "questionCount"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "releasedRevision": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "releasedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "draftRevision": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "questionCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ConfiguratorUpdateInput": {
+        "required": [
+          "name",
+          "description",
+          "responsibilityNotice",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "responsibilityNotice": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
+      },
       "ConfirmAdjustmentInput": {
         "required": [
           "appliedPct",
@@ -67525,6 +68507,68 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "ConstantDoc": {
+        "required": [
+          "id",
+          "key",
+          "label",
+          "value",
+          "unitLabel",
+          "notes"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "unitLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "notes": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "validationStatus": {
+            "$ref": "#/components/schemas/ValidationStatus"
+          },
+          "validatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "validatedBy": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -70007,6 +71051,32 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "DefinitionDoc": {
+        "required": [
+          "schemaVersion",
+          "questions",
+          "constants"
+        ],
+        "type": "object",
+        "properties": {
+          "schemaVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuestionDoc"
+            }
+          },
+          "constants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConstantDoc"
+            }
           }
         }
       },
@@ -83724,6 +84794,30 @@
         },
         "additionalProperties": false
       },
+      "ItemLabel": {
+        "required": [
+          "id",
+          "code",
+          "name",
+          "isActive"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        }
+      },
       "ItemListItem": {
         "required": [
           "id",
@@ -92701,6 +93795,21 @@
           }
         }
       },
+      "OptionDoc": {
+        "required": [
+          "value",
+          "label"
+        ],
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
       "OrderChargeView": {
         "required": [
           "receivableId",
@@ -95268,6 +96377,35 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/BomOrderSummary"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PagedListOfConfiguratorSummary": {
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfiguratorSummary"
             }
           },
           "page": {
@@ -115579,6 +116717,115 @@
           }
         }
       },
+      "QuestionDoc": {
+        "required": [
+          "id",
+          "key",
+          "label",
+          "kind",
+          "unitLabel",
+          "isRequired",
+          "min",
+          "max",
+          "options",
+          "defaultValue",
+          "groupName",
+          "answeredBy",
+          "isCommercial",
+          "inSpecification",
+          "checkOnQuality",
+          "helpText"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/QuestionKind"
+          },
+          "unitLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isRequired": {
+            "type": "boolean"
+          },
+          "min": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "max": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "options": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/OptionDoc"
+            }
+          },
+          "defaultValue": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "groupName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "answeredBy": {
+            "$ref": "#/components/schemas/AnsweredBy"
+          },
+          "isCommercial": {
+            "type": "boolean"
+          },
+          "inSpecification": {
+            "type": "boolean"
+          },
+          "checkOnQuality": {
+            "type": "boolean"
+          },
+          "helpText": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "QuestionKind": {
+        "enum": [
+          "Integer",
+          "Decimal",
+          "Option",
+          "Boolean"
+        ]
+      },
       "QuoteAffectedMilestone": {
         "required": [
           "id",
@@ -120450,6 +121697,53 @@
           }
         }
       },
+      "ReleasePreview": {
+        "required": [
+          "revision",
+          "questions",
+          "constantsToValidate",
+          "constantsEmpty",
+          "inactiveItems",
+          "canRelease",
+          "problems",
+          "responsibilityNotice"
+        ],
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "questions": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "constantsToValidate": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "constantsEmpty": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "inactiveItems": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "canRelease": {
+            "type": "boolean"
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "responsibilityNotice": {
+            "type": "string"
+          }
+        }
+      },
       "ReopenInventoryCountInput": {
         "required": [
           "version"
@@ -121535,6 +122829,20 @@
           }
         }
       },
+      "ResolveItemsInput": {
+        "required": [
+          "codes"
+        ],
+        "type": "object",
+        "properties": {
+          "codes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "ResubmitInput": {
         "required": [
           "items",
@@ -122585,6 +123893,199 @@
           "AlreadyReversed",
           "IsReversal"
         ]
+      },
+      "RevisionHealth": {
+        "required": [
+          "questions",
+          "constants",
+          "constantsToValidate",
+          "constantsEmpty",
+          "tables",
+          "emptyValueCells",
+          "inactiveItems"
+        ],
+        "type": "object",
+        "properties": {
+          "questions": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "constants": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "constantsToValidate": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "constantsEmpty": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "tables": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "emptyValueCells": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "inactiveItems": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "RevisionStatus": {
+        "enum": [
+          "Draft",
+          "Released",
+          "Superseded"
+        ]
+      },
+      "RevisionSummary": {
+        "required": [
+          "id",
+          "revision",
+          "status",
+          "createdAt",
+          "releasedAt",
+          "releasedByName",
+          "questionCount",
+          "constantCount",
+          "tableCount"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RevisionStatus"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "releasedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "releasedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "questionCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "constantCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "tableCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "RevisionView": {
+        "required": [
+          "id",
+          "configuratorId",
+          "revision",
+          "status",
+          "isReadOnly",
+          "definition",
+          "tables",
+          "definitionHash",
+          "releasedAt",
+          "releasedByName",
+          "updatedAt",
+          "version",
+          "userNames",
+          "items",
+          "health"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "configuratorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RevisionStatus"
+          },
+          "isReadOnly": {
+            "type": "boolean"
+          },
+          "definition": {
+            "$ref": "#/components/schemas/DefinitionDoc"
+          },
+          "tables": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TableDoc"
+            }
+          },
+          "definitionHash": {
+            "type": "string"
+          },
+          "releasedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "releasedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "userNames": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemLabel"
+            }
+          },
+          "health": {
+            "$ref": "#/components/schemas/RevisionHealth"
+          }
+        }
       },
       "RevokeConectaRequest": {
         "required": [
@@ -126995,6 +128496,40 @@
           "version": {
             "type": "integer",
             "format": "uint32"
+          }
+        }
+      },
+      "SaveRevisionInput": {
+        "required": [
+          "version",
+          "definition",
+          "tables",
+          "removedTableIds"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "definition": {
+            "$ref": "#/components/schemas/DefinitionDoc"
+          },
+          "tables": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TableDoc"
+            }
+          },
+          "removedTableIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         }
       },
@@ -135622,6 +137157,71 @@
         },
         "additionalProperties": false
       },
+      "TableDoc": {
+        "required": [
+          "id",
+          "version",
+          "key",
+          "name",
+          "kind",
+          "notes",
+          "columns",
+          "rows"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "version": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "uint32"
+          },
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/TableKind"
+          },
+          "notes": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ColumnDoc"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "TableKind": {
+        "enum": [
+          "Exact",
+          "Range"
+        ]
+      },
       "TaxBracket": {
         "required": [
           "upTo",
@@ -141448,6 +143048,33 @@
             "format": "int32"
           }
         }
+      },
+      "ValidateConstantsInput": {
+        "required": [
+          "version",
+          "constantIds"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "constantIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "ValidationStatus": {
+        "enum": [
+          "ToValidate",
+          "Validated"
+        ],
+        "default": "ToValidate"
       },
       "VariantAttributeInput": {
         "required": [

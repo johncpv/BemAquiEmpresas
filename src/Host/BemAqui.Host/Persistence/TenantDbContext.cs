@@ -21,7 +21,7 @@ namespace BemAqui.Host.Persistence;
 /// DbContext único do banco de tenant (ADR 0006): tabelas compartilhadas da base e, conforme as stories
 /// avançam, as configurações de cada módulo. A conexão por tenant chega na FND-02.
 /// </summary>
-public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) : BemAquiDbContext(options), IIdentityDb, IPartiesDb, IMigrationDb, IFinanceDb, IInventoryDb, IProductionDb, IProductionPlanDb, IHrDb, BemAqui.Commercial.Application.ICommercialDb, BemAqui.Engineering.Application.IEngineeringDb, BemAqui.Purchasing.Application.IPurchasingDb, BemAqui.Fiscal.Application.IFiscalDb, BemAqui.Assets.Application.IAssetsDb, BemAqui.Catalog.Application.ICatalogDb, BemAqui.Sales.Application.ISalesDb, BemAqui.Pos.Application.IPosDb, BemAqui.Pricing.Application.IPricingDb
+public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) : BemAquiDbContext(options), IIdentityDb, IPartiesDb, IMigrationDb, IFinanceDb, IInventoryDb, IProductionDb, IProductionPlanDb, IHrDb, BemAqui.Commercial.Application.ICommercialDb, BemAqui.Engineering.Application.IEngineeringDb, BemAqui.Purchasing.Application.IPurchasingDb, BemAqui.Fiscal.Application.IFiscalDb, BemAqui.Assets.Application.IAssetsDb, BemAqui.Catalog.Application.ICatalogDb, BemAqui.Sales.Application.ISalesDb, BemAqui.Pos.Application.IPosDb, BemAqui.Pricing.Application.IPricingDb, BemAqui.Configurator.Application.IConfiguratorDb
 {
     public DbSet<User> Users => Set<User>();
 
@@ -368,6 +368,12 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
     public DbSet<BemAqui.Engineering.Domain.StandardBom> StandardBoms => Set<BemAqui.Engineering.Domain.StandardBom>();
 
     public DbSet<BemAqui.Engineering.Domain.StandardBomLine> StandardBomLines => Set<BemAqui.Engineering.Domain.StandardBomLine>();
+
+    public DbSet<BemAqui.Configurator.Domain.Registry.ProductConfigurator> Configurators => Set<BemAqui.Configurator.Domain.Registry.ProductConfigurator>();
+
+    public DbSet<BemAqui.Configurator.Domain.Registry.ConfiguratorRevision> ConfiguratorRevisions => Set<BemAqui.Configurator.Domain.Registry.ConfiguratorRevision>();
+
+    public DbSet<BemAqui.Configurator.Domain.Registry.ConfiguratorTable> ConfiguratorTables => Set<BemAqui.Configurator.Domain.Registry.ConfiguratorTable>();
 
     public DbSet<BemAqui.Purchasing.Domain.PurchaseRequest> PurchaseRequests => Set<BemAqui.Purchasing.Domain.PurchaseRequest>();
 

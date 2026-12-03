@@ -343,7 +343,7 @@ public static class DefinitionChecker
                 return;
             }
 
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var seen = new HashSet<string>(TableKeys.TextComparer);
             foreach (var option in choices)
             {
                 if (string.IsNullOrWhiteSpace(option))
