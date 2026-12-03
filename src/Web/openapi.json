@@ -1064,6 +1064,36 @@
         }
       }
     },
+    "/api/v1/integration/sandbox/events": {
+      "post": {
+        "tags": [
+          "Sandbox"
+        ],
+        "operationId": "IntegrationSendSandboxEvent",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SandboxEventRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SandboxEventResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/integration/whatsapp-messages/{id}": {
       "get": {
         "tags": [
@@ -1983,6 +2013,13 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -2080,6 +2117,76 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProvisionAccepted"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/tenants/{key}/sandbox": {
+      "get": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "GetTenantSandbox",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SandboxView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/tenants/{key}/sandbox/invite-addresses": {
+      "post": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "ApproveTenantSandboxInviteAddress",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveSandboxInviteAddressRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SandboxView"
                 }
               }
             }
@@ -60438,6 +60545,24 @@
           }
         }
       },
+      "ApproveSandboxInviteAddressRequest": {
+        "required": [
+          "email",
+          "totpCode"
+        ],
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "totpCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "ApproveStepInput": {
         "required": [
           "version"
@@ -94571,6 +94696,10 @@
             "additionalProperties": {
               "type": "string"
             }
+          },
+          "sandbox": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -96666,6 +96795,12 @@
           },
           "error_description": {
             "type": "string"
+          },
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "isClientError": {
             "type": "boolean"
@@ -118372,7 +118507,10 @@
             ]
           },
           "host": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "ownerEmail": {
             "type": "string"
@@ -118391,6 +118529,16 @@
             "items": {
               "$ref": "#/components/schemas/ProfileChoice"
             }
+          },
+          "sandbox": {
+            "type": "boolean",
+            "default": false
+          },
+          "totpCode": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -133756,6 +133904,131 @@
           }
         }
       },
+      "SandboxAppRow": {
+        "required": [
+          "clientId",
+          "name",
+          "status",
+          "technicalContactEmail"
+        ],
+        "type": "object",
+        "properties": {
+          "clientId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "technicalContactEmail": {
+            "type": "string"
+          }
+        }
+      },
+      "SandboxEventRequest": {
+        "required": [
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "SandboxEventResult": {
+        "required": [
+          "eventId",
+          "deliveryId"
+        ],
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "deliveryId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "SandboxInviteAddressRow": {
+        "required": [
+          "email",
+          "approvedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "approvedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SandboxView": {
+        "required": [
+          "key",
+          "name",
+          "status",
+          "createdAt",
+          "ownerEmail",
+          "host",
+          "app",
+          "approvedAddresses",
+          "maxApprovedAddresses"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ownerEmail": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "app": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SandboxAppRow"
+              }
+            ]
+          },
+          "approvedAddresses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SandboxInviteAddressRow"
+            }
+          },
+          "maxApprovedAddresses": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "SaveFiscalIntegrationRequest": {
         "required": [
           "baseUrl",
@@ -144592,6 +144865,10 @@
           },
           "status": {
             "type": "string"
+          },
+          "sandbox": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -144656,6 +144933,10 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "isSandbox": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -150375,6 +150656,9 @@
     },
     {
       "name": "Integra\u00E7\u00E3o (aplicativos)"
+    },
+    {
+      "name": "Sandbox"
     },
     {
       "name": "WhatsApp"

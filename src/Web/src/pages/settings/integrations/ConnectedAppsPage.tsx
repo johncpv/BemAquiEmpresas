@@ -4,6 +4,7 @@ import type { ConnectedAppListItem } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
 import { StatusChip } from '@/components/ui/status-chip'
+import { isTestApp } from '@/lib/sandbox'
 import { cn } from '@/lib/utils'
 import { ModuleNotReleased } from '@/pages/ModulePage'
 import { PageHeading } from '@/shell/PageHeading'
@@ -25,7 +26,7 @@ function AppCard({ app }: { app: ConnectedAppListItem }) {
       <div className="min-w-0 flex-1 space-y-1">
         <h2 className="truncate text-base font-semibold">{app.name}</h2>
         {app.description ? <p className="line-clamp-2 text-sm text-muted-foreground">{app.description}</p> : null}
-        <div className="pt-1"><StatusChip tone={state.tone}>{state.chip}</StatusChip></div>
+        <div className="flex flex-wrap gap-1 pt-1"><StatusChip tone={state.tone}>{state.chip}</StatusChip>{isTestApp(app.appStatus) ? <StatusChip tone="warn">Em teste</StatusChip> : null}</div>
         <p className="text-sm text-muted-foreground">{state.support}</p>
         {lastUse ? <p className="text-sm tabular-nums text-muted-foreground">{lastUse}</p> : null}
       </div>

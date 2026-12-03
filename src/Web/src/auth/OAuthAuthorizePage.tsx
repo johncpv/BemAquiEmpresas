@@ -8,6 +8,7 @@ import { InlineError, Skeleton } from '@/components/ui/states'
 import { ModuleNotReleasedNotice } from '@/pages/ModulePage'
 import { PARTNER_APPS_CODE, PARTNER_APPS_MODULE } from '@/pages/settings/integrations/partner-app'
 import { authorizeErrorText, authorizeRequestFrom, browser } from '@/pages/settings/integrations/conecta'
+import { TEST_CONNECTION_TEXT, useSandbox } from '@/lib/sandbox'
 import { AuthLayout } from './AuthLayout'
 import { primaryButton } from './styles'
 
@@ -44,6 +45,8 @@ export function OAuthAuthorizePage() {
   const [request] = useState(() => authorizeRequestFrom(new URLSearchParams(browser.search())))
   const isConecta = !request.clientId || request.clientId === CONECTA_CLIENT_ID
   const fallbackName = isConecta ? 'Conecta' : 'aplicativo'
+  // INT-12a CA 19: na empresa de teste o consentimento avisa que a conexão é de teste (aplicativo de primeira parte nunca autentica lá).
+  const sandbox = useSandbox()
   const [screen, setScreen] = useState<Screen>({ kind: 'loading' })
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
@@ -141,6 +144,7 @@ export function OAuthAuthorizePage() {
   return (
     <AuthLayout title={'Autorizar o ' + (inspection.appName ?? fallbackName)}>
       <div className="space-y-4 text-sm">
+        {sandbox && !isConecta ? <p role="note" className="rounded-md bg-warn-soft p-2 text-warn-ink">{TEST_CONNECTION_TEXT}</p> : null}
         <p>
           {inspection.accountLabel ? <>A conta <b>{inspection.accountLabel}</b> do {inspection.appName} </> : <>O {inspection.appName} </>}
           quer se conectar a <b>{inspection.tenantName ?? 'este ERP'}</b>.

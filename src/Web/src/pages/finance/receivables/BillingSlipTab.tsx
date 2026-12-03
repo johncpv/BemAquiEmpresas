@@ -16,6 +16,7 @@ import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
 import { StatusChip } from '@/components/ui/status-chip'
 import { Dica } from '@/help/Dica'
 import { formatDate, formatDateTime } from '@/lib/format'
+import { SANDBOX_EMAIL_LABEL, SANDBOX_EMAIL_REASON } from '@/lib/sandbox'
 import { BOLETO_DICAS, CANCEL_REASONS, type CancelReason, issuePhase, PHASE_TEXT, POLL_MS, slipStatus } from './billing-slips'
 
 const button = 'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-border px-3 py-2 text-sm font-semibold'
@@ -218,7 +219,7 @@ function CurrentSlip({ slip, receivable, canEdit, onDone, onNavigate }: { slip: 
         <section aria-label="Envios por e-mail">
           <h3 className="mb-1 text-sm font-semibold">Envios por e-mail</h3>
           <ul className="space-y-1 text-sm">
-            {slip.emails.map((e) => <li key={e.id} className="tabular-nums">{formatDateTime(e.createdAt)} · {e.to} · {e.sentAt ? 'Enviado' : e.error ? `Falhou: ${e.error}` : 'Na fila'}</li>)}
+            {slip.emails.map((e) => <li key={e.id} className="tabular-nums">{formatDateTime(e.createdAt)} · {e.to} · {e.sentAt ? 'Enviado' : e.error === SANDBOX_EMAIL_REASON ? SANDBOX_EMAIL_LABEL : e.error ? `Falhou: ${e.error}` : 'Na fila'}</li>)}
           </ul>
         </section>
       ) : null}

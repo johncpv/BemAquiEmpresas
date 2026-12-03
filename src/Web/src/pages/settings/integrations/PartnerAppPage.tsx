@@ -12,6 +12,7 @@ import { Dica } from '@/help/Dica'
 import { formatDateTime } from '@/lib/format'
 import { ModuleNotReleased } from '@/pages/ModulePage'
 import { PageHeading } from '@/shell/PageHeading'
+import { isTestApp, TEST_CONNECTION_TEXT, useSandbox } from '@/lib/sandbox'
 import { AppLogo } from './AppLogo'
 import { browser, normalizePairing } from './conecta'
 import { IntegrationsNav } from './IntegrationsNav'
@@ -98,6 +99,8 @@ function PartnerAppBody({ page, returned, gaveUp }: { page: PartnerAppView; retu
   const gain = active ? partnerGainText(page.name, connection?.canGain) : null
   const lastUse = lastUseText(connection?.lastUsedAt)
   const suspendedByPlatform = page.appStatus === 'Suspended'
+  // INT-12a CA 19: aplicativo ainda não homologado, numa empresa de teste.
+  const testConnection = useSandbox() && isTestApp(page.appStatus)
   const normalized = normalizePairing(pairing)
   const notReady = !page.configured
   const refresh = async () => {
@@ -178,7 +181,9 @@ function PartnerAppBody({ page, returned, gaveUp }: { page: PartnerAppView; retu
           <AppLogo clientId={page.clientId} name={page.name} hasLogo={page.hasLogo} partner size="lg" />
           <h2 id="app-situacao" className="text-base font-semibold">Situação</h2>
           <StatusChip tone={state.tone}>{state.chip}</StatusChip>
+          {testConnection ? <StatusChip tone="warn">Em teste</StatusChip> : null}
         </div>
+        {testConnection ? <p role="note" className="mt-2 rounded-md bg-warn-soft p-2 text-sm text-warn-ink">{TEST_CONNECTION_TEXT}</p> : null}
         {situation ? <p className="mt-2 text-sm text-muted-foreground">{situation}</p> : null}
         {connection && active ? (
           <p className="mt-2 text-sm text-muted-foreground">

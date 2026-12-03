@@ -17,6 +17,8 @@ export interface NavigationValue {
   areaLabels: Readonly<Record<string, string>>
   /** Perfis de negócio ativos do tenant (ADR 0046), para os recursos por perfil (adendo da PAG-01). */
   profiles?: readonly string[]
+  /** Empresa de teste (INT-12a CA 18): faixa, título "[TESTE]" e cartões "Indisponível no ambiente de teste". Use useSandbox (lib/sandbox). */
+  sandbox?: boolean
 }
 
 export const NavigationContext = createContext<NavigationValue | null>(null)

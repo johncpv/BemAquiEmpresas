@@ -4,6 +4,7 @@ import '../lib/zod'
 import '../styles/tokens.css'
 import '../index.css'
 import { AppProviders } from '@/api/AppProviders'
+import { PublicSandboxBanner } from '@/components/ui/sandbox-banner'
 import { registerPdvServiceWorker } from '@/pdv/app-update'
 import { bootPdv } from './boot'
 import { PdvApp } from './PdvApp'
@@ -18,6 +19,8 @@ registerPdvServiceWorker()
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <AppProviders>
+      {/* INT-12a CA 18: faixa da empresa de teste também no caixa. */}
+      <PublicSandboxBanner />
       <PdvApp boot={boot} />
     </AppProviders>
   </StrictMode>,

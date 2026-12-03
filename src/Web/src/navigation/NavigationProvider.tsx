@@ -11,7 +11,7 @@ import type { Vocabulary } from './vocabulary'
  */
 const NONE: Readonly<Record<string, string>> = {}
 
-export function NavigationProvider({ modules, isOwner: ownerOverride, profiles: profilesOverride, tenantName = 'Empresa', tenantLogo, areaLabels: areaLabelsOverride, vocabulary: vocabularyOverride, children }: { modules?: readonly PermissionModule[]; isOwner?: boolean; profiles?: readonly string[]; tenantName?: string; tenantLogo?: string | null; areaLabels?: Readonly<Record<string, string>>; vocabulary?: Vocabulary; children: ReactNode }) {
+export function NavigationProvider({ modules, isOwner: ownerOverride, profiles: profilesOverride, tenantName = 'Empresa', tenantLogo, areaLabels: areaLabelsOverride, vocabulary: vocabularyOverride, sandbox: publicSandbox = false, children }: { modules?: readonly PermissionModule[]; isOwner?: boolean; profiles?: readonly string[]; tenantName?: string; tenantLogo?: string | null; areaLabels?: Readonly<Record<string, string>>; vocabulary?: Vocabulary; sandbox?: boolean; children: ReactNode }) {
   const token = useSyncExternalStore(onSessionChange, getAccessToken, () => null)
   const query = useGetMyPermissions({ query: { enabled: !modules && !!token, staleTime: 60_000 } })
   const source = modules ?? query.data?.modules
@@ -24,7 +24,9 @@ export function NavigationProvider({ modules, isOwner: ownerOverride, profiles: 
     const areaLabels = (modules ? areaLabelsOverride : query.data?.areaLabels) ?? NONE
     const vocabulary = (modules ? vocabularyOverride : query.data?.vocabulary) ?? NONE
     const navigation = buildNavigation(source ?? [], isOwner, profiles, areaLabels)
-    return { ...navigation, isOwner, profiles, tenantName, tenantLogo, status, areaLabels, vocabulary, retry: () => void query.refetch() } as const
-  }, [source, modules, ownerOverride, profilesOverride, tenantName, tenantLogo, status, query, areaLabelsOverride, vocabularyOverride])
+    // INT-12a CA 18: empresa de teste pelo contexto público (login) ou por /me/permissions; os dois vêm só do catálogo.
+    const sandbox = publicSandbox || query.data?.sandbox === true
+    return { ...navigation, isOwner, profiles, tenantName, tenantLogo, status, areaLabels, vocabulary, sandbox, retry: () => void query.refetch() } as const
+  }, [source, modules, ownerOverride, profilesOverride, tenantName, tenantLogo, status, query, areaLabelsOverride, vocabularyOverride, publicSandbox])
   return <NavigationContext.Provider value={value}>{children}</NavigationContext.Provider>
 }

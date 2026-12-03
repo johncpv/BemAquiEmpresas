@@ -26,6 +26,36 @@
         }
       }
     },
+    "/api/v1/integration/sandbox/events": {
+      "post": {
+        "tags": [
+          "Sandbox"
+        ],
+        "operationId": "IntegrationSendSandboxEvent",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SandboxEventRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SandboxEventResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/integration/whatsapp-messages/{id}": {
       "get": {
         "tags": [
@@ -2485,12 +2515,46 @@
           "Paid",
           "Cancelled"
         ]
+      },
+      "SandboxEventRequest": {
+        "required": [
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "SandboxEventResult": {
+        "required": [
+          "eventId",
+          "deliveryId"
+        ],
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "deliveryId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
       }
     }
   },
   "tags": [
     {
       "name": "Integra\u00E7\u00E3o (aplicativos)"
+    },
+    {
+      "name": "Sandbox"
     }
   ],
   "x-error-codes": [

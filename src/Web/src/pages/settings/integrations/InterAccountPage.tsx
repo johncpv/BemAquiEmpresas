@@ -17,6 +17,8 @@ import { formatDateTime, formatInstantDate } from '@/lib/format'
 import { useNavigation } from '@/navigation/navigation-context'
 import { ModuleNotReleased } from '@/pages/ModulePage'
 import { PageHeading } from '@/shell/PageHeading'
+import { SandboxUnavailableCard } from '@/components/ui/sandbox-unavailable'
+import { useSandbox } from '@/lib/sandbox'
 import { useCanSettings } from '../use-can-settings'
 import { InterCredentialsForm } from './InterCredentialsForm'
 import { IntegrationsNav } from './IntegrationsNav'
@@ -115,7 +117,9 @@ export function InterAccountPage() {
   const canEdit = useCanSettings('edit')
   const { all } = useNavigation()
   const finance = all.find((m) => m.code === 'finance')
-  const query = useGetBankIntegration(contaId, { query: { retry: false } })
+  // INT-12a CA 11: na empresa de teste, só o cartão "Indisponível no ambiente de teste".
+  const sandboxTenant = useSandbox()
+  const query = useGetBankIntegration(contaId, { query: { retry: false, enabled: !sandboxTenant } })
   const [editing, setEditing] = useState<'save' | 'rotate' | null>(null)
   const [steps, setSteps] = useState<'saved' | 'tested' | null>(null)
   const [disabling, setDisabling] = useState(false)
@@ -152,6 +156,7 @@ export function InterAccountPage() {
     </>
   )
 
+  if (sandboxTenant) return <>{header}<SandboxUnavailableCard service="bank" /></>
   if (query.isPending) return <>{header}<div className="space-y-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-24" />)}</div></>
   if (query.isError || !detail) {
     const notFound = query.error instanceof ApiError && query.error.status === 404

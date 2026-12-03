@@ -17,6 +17,8 @@ import { formatDateTime, formatInstantDate } from '@/lib/format'
 import { useNavigation } from '@/navigation/navigation-context'
 import { ModuleNotReleased } from '@/pages/ModulePage'
 import { PageHeading } from '@/shell/PageHeading'
+import { SandboxUnavailableCard } from '@/components/ui/sandbox-unavailable'
+import { useSandbox } from '@/lib/sandbox'
 import { FiscalNav } from './FiscalNav'
 import { certificateStatus, DICAS } from './fiscal-settings'
 
@@ -30,7 +32,9 @@ const MAX_BYTES = 50 * 1024
  * BemAqui guarda só titular, CNPJ, validade e thumbprint.
  */
 export function FiscalCertificatePage() {
-  const query = useGetFiscalCertificate(undefined, { query: { retry: false, gcTime: 0 } })
+  // INT-12a CA 12: o certificado A1 é recusado antes de ser lido na empresa de teste; a tela não oferece o envio.
+  const sandbox = useSandbox()
+  const query = useGetFiscalCertificate(undefined, { query: { retry: false, gcTime: 0, enabled: !sandbox } })
   const { all } = useNavigation()
   const fiscal = all.find((m) => m.code === 'fiscal')
   if (fiscal?.locked || (query.error instanceof ApiError && query.error.code === 'module_not_released')) {
@@ -48,7 +52,7 @@ export function FiscalCertificatePage() {
       <FiscalNav />
       {/* Rota form (ADR 0044): a coluna de 896 px, alinhada ao título. */}
       <FormLayout>
-      {query.isPending ? <Skeleton className="h-64" /> : query.isError || !query.data ? (
+      {sandbox ? <SandboxUnavailableCard service="fiscal" /> : query.isPending ? <Skeleton className="h-64" /> : query.isError || !query.data ? (
         <ErrorState message={query.error instanceof ApiError ? query.error.message : undefined} onRetry={() => void query.refetch()} />
       ) : (
         <Certificate view={query.data} />
