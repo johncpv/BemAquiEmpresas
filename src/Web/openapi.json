@@ -67205,6 +67205,12 @@
               "null",
               "string"
             ]
+          },
+          "clientId": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

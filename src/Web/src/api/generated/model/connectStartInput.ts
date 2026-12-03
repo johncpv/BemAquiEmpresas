@@ -8,4 +8,6 @@
 export interface ConnectStartInput {
   /** @nullable */
   pairingCode: string | null;
+  /** @nullable */
+  clientId?: string | null;
 }
