@@ -34,7 +34,7 @@ public static class PlatformDashboard
             Authorization = [new PlatformDashboardAuthorization()],
             DashboardTitle = "BemAqui Plataforma: jobs",
             AppPath = "/",
-        });
+        }, app.Services.GetRequiredService<JobStorage>());
         return app;
     }
 
