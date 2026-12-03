@@ -62,7 +62,7 @@ internal static class RuleKindDefinitions
         {
             Kind = "Fixed", Version = 1, Name = "Quantidade fixa", Explanation = "Sempre a mesma quantidade.", Example = "4",
             Sites = CalcAndQuantity,
-            Fields = [new("quantity", "Quantidade", "number", Min: 0, MinExclusive: true, Decimals: 4)],
+            Fields = [new("quantity", "Quantidade", "number", Min: 0, MinExclusive: true, Max: 999_999_999_999m, Decimals: 4)],
             Build = RuleGenerators.Fixed,
         },
         new()
@@ -72,7 +72,7 @@ internal static class RuleKindDefinitions
             Fields =
             [
                 new("base", "Uma por", "reference"),
-                new("multiplier", "Multiplicar por", "number", false, "1", Min: 0, MinExclusive: true, Decimals: 4),
+                new("multiplier", "Multiplicar por", "number", false, "1", Min: 0, MinExclusive: true, Max: 999_999_999_999m, Decimals: 4),
             ],
             Build = RuleGenerators.PerUnit,
         },

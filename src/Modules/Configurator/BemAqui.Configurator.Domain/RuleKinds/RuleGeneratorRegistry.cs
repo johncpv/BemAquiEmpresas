@@ -50,6 +50,11 @@ public sealed class RuleGeneratorRegistry
     public RuleGeneration Generate(RuleSite site, string kind, int? version, JsonElement ruleParams, RuleScope scope)
     {
         ArgumentNullException.ThrowIfNull(scope);
+        if (scope.HasDuplicates)
+        {
+            return RuleGeneration.Fail(Names.Safe(kind), version ?? 0, [new(RuleErrorCodes.GeneratorDefect, "A definição tem nomes repetidos. Corrija a definição e tente de novo.", "scope")]);
+        }
+
         var latest = kind is null ? null : LatestVersion(kind);
         if (latest is null)
         {
@@ -68,38 +73,39 @@ public sealed class RuleGeneratorRegistry
         }
 
         var context = new RuleContext(site, scope);
-        RuleBuilt? built = null;
         try
         {
+            RuleBuilt? built = null;
             if (FieldReader.Open(context, ruleParams, "ruleParams", definition.Fields) is { } reader)
             {
                 built = definition.Build!(context, reader);
             }
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or FormatException or OverflowException or ArgumentException or KeyNotFoundException)
-        {
-            context.Error(RuleErrorCodes.GeneratorDefect, "A regra não pôde ser gerada com esses campos. Avise o suporte.", "ruleParams");
-            built = null;
-        }
 
-        if (context.Failed || built is null)
-        {
-            if (!context.Failed)
+            if (context.Failed || built is null)
             {
-                context.Error(RuleErrorCodes.GeneratorDefect, "A regra não gerou resultado. Avise o suporte.", "ruleParams");
+                if (!context.Failed)
+                {
+                    context.Error(RuleErrorCodes.GeneratorDefect, "A regra não gerou resultado. Avise o suporte.", "ruleParams");
+                }
+
+                return RuleGeneration.Fail(kind!, wanted, context.Errors);
             }
 
+            if (built.Tree is null)
+            {
+                return RuleGeneration.Ok(kind!, wanted, null, null, built.Phrase, built.Type);
+            }
+
+            var checkedFormula = RuleChecker.Run(context, built.Tree, RuleSites.Expected(site), definition.Kind == "Free" ? "ruleParams.formula" : "ruleParams");
+            return checkedFormula is null
+                ? RuleGeneration.Fail(kind!, wanted, context.Errors)
+                : RuleGeneration.Ok(kind!, wanted, built.Tree, checkedFormula.Value.Formula, built.Phrase, checkedFormula.Value.Type);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Defeito do gerador ou do escopo: nunca chega a quem chamou como exceção.
+            context.Error(RuleErrorCodes.GeneratorDefect, "A regra não pôde ser gerada com esses campos. Avise o suporte.", "ruleParams");
             return RuleGeneration.Fail(kind!, wanted, context.Errors);
         }
-
-        if (built.Tree is null)
-        {
-            return RuleGeneration.Ok(kind!, wanted, null, null, built.Phrase, built.Type);
-        }
-
-        var checkedFormula = RuleChecker.Run(context, built.Tree, RuleSites.Expected(site), definition.Kind == "Free" ? "ruleParams.formula" : "ruleParams");
-        return checkedFormula is null
-            ? RuleGeneration.Fail(kind!, wanted, context.Errors)
-            : RuleGeneration.Ok(kind!, wanted, built.Tree, checkedFormula.Value.Formula, built.Phrase, checkedFormula.Value.Type);
     }
 }

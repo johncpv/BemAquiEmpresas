@@ -371,7 +371,7 @@ public class RuleKindGeneratorTests
     }
 
     [Fact]
-    public void Cada_tipo_pronto_passa_pela_checagem_da_formula_livre()
+    public void Calculo_sem_tipo_conhecido_nao_serve_de_numero_na_checagem_da_formula_livre()
     {
         // Um cálculo sem tipo conhecido não é aceito como número: a checagem estática recusa, e nada é gravado.
         var scope = new RuleScope(
@@ -443,5 +443,61 @@ public class RuleKindGeneratorTests
             .Should().Contain(e => e.Code == EngineErrorCodes.LimitExceeded);
         Generate(RuleSite.Condition, "OnlyWhen", "{\"conditions\":[" + Cond(CalcText, "eq", Txt(string.Empty)) + "]}").Errors
             .Should().Contain(e => e.Code == RuleErrorCodes.InvalidValue);
+    }
+
+    // ---- revisão de segurança ----
+
+    [Fact]
+    public void Objeto_com_milhoes_de_campos_desconhecidos_gera_um_erro_so()
+    {
+        var json = "{" + string.Join(",", Enumerable.Range(0, 200_000).Select(i => "\"x" + i + "\":1")) + "}";
+        var result = Generate(RuleSite.Quantity, "Fixed", json);
+        result.IsSuccess.Should().BeFalse();
+        result.Errors.Should().HaveCount(1);
+
+        // Campo desconhecido sozinho: um erro, no campo.
+        Generate(RuleSite.Quantity, "Fixed", "{\"quantity\":1,\"zzz\":2}").Errors.Should().ContainSingle(e => e.Code == RuleErrorCodes.UnknownField);
+    }
+
+    [Fact]
+    public void Erros_por_geracao_tem_teto()
+    {
+        var cases = string.Join(",", Enumerable.Range(0, 200).Select(_ => "{\"conditions\":[],\"value\":" + Num(-1) + "}"));
+        var result = Generate(RuleSite.Calculation, "ValueByCondition", "{\"cases\":[" + cases + "],\"otherwise\":" + Num(1) + "}");
+        result.IsSuccess.Should().BeFalse();
+        result.Errors.Count.Should().BeLessThanOrEqualTo(20);
+    }
+
+    [Fact]
+    public void Quantidade_fixa_e_multiplicador_tem_teto()
+    {
+        Refused(RuleSite.Quantity, "Fixed", "{\"quantity\":1000000000000}", RuleErrorCodes.InvalidValue, "ruleParams.quantity");
+        Refused(RuleSite.Quantity, "PerUnit", "{\"base\":" + Ref(A) + ",\"multiplier\":1000000000000}", RuleErrorCodes.InvalidValue, "ruleParams.multiplier");
+        Generate(RuleSite.Quantity, "Fixed", "{\"quantity\":999999999999}").IsSuccess.Should().BeTrue();
+        RuleKindDefinitions.All.Single(d => d.Kind == "Fixed").Fields.Single().Max.Should().Be(999_999_999_999m);
+    }
+
+    [Fact]
+    public void Calculo_do_tipo_item_nao_serve_de_numero_na_formula_livre()
+    {
+        var scope = new RuleScope(
+            [ScopeValue.ForQuestion(A, "largura", new QuestionDef("a", QuestionKind.Decimal)), ScopeValue.ForCalculation(CalcNum, "calc_item", "peça", FormulaType.Item)],
+            [],
+            Items);
+        var result = Generate(RuleSite.Quantity, "Free", "{\"formula\":\"calc_item * 2\"}", scope);
+        result.IsSuccess.Should().BeFalse();
+        result.Errors.Should().Contain(e => e.Code == EngineErrorCodes.TypeMismatch);
+        Generate(RuleSite.Item, "Free", "{\"formula\":\"calc_item\"}", scope).IsSuccess.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Opcao_maliciosa_da_propria_pergunta_e_recusada()
+    {
+        var question = new QuestionDef("t", QuestionKind.Option, Options: ["ok", "a\"b"]);
+        var scope = new RuleScope([ScopeValue.ForQuestion(A, "tipo", question)], [], Items);
+        var result = Generate(RuleSite.Condition, "OnlyWhen", "{\"conditions\":[" + Cond(A, "eq", Txt("a\"b")) + "]}", scope);
+        result.IsSuccess.Should().BeFalse();
+        result.Tree.Should().BeNull();
+        result.Errors.Should().Contain(e => e.Code == EngineErrorCodes.InvalidText && e.Field.StartsWith("ruleParams.conditions[0].right", StringComparison.Ordinal));
     }
 }

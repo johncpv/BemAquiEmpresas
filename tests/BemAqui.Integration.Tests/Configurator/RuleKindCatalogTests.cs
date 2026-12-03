@@ -172,7 +172,91 @@ public class RuleKindCatalogTests
         // Árvore que o impressor recusa (texto com aspas) e árvore que não se lê de volta igual também.
         var quote = RuleGeneratorRegistry.Of([Demo(1, () => new Op(Formula.Text("a\"b"), "x", FormulaType.Text))]);
         quote.Generate(RuleSite.Quantity, "Demo", null, RuleParamsJson.Parse("{}"), Scope()).Errors.Should().Contain(e => e.Code == EngineErrorCodes.InvalidText);
+        // Duas multiplicações aninhadas se leem de volta iguais: o impressor põe os parênteses.
         var nested = RuleGeneratorRegistry.Of([Demo(1, () => new Op(Formula.Multiply(Formula.Name("a"), Formula.Multiply(Formula.Name("b"), Formula.Name("n"))), "x", FormulaType.Number))]);
         nested.Generate(RuleSite.Quantity, "Demo", null, RuleParamsJson.Parse("{}"), Scope()).IsSuccess.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Arvore_que_nao_se_le_de_volta_igual_e_defeito_do_gerador_CA_7()
+    {
+        // O impressor e o analisador concordam em tudo que o motor monta; o ramo é defesa contra divergência futura entre os dois.
+        // A releitura devolve outra árvore: a regra é recusada com defeito do gerador, no campo da regra.
+        var context = new RuleContext(RuleSite.Quantity, Scope());
+        var tree = Formula.Name("a");
+        var result = RuleChecker.Run(context, tree, FormulaType.Number, "ruleParams", _ => new ParseResult(Formula.Name("b"), null));
+        result.Should().BeNull();
+        context.Errors.Should().ContainSingle(e => e.Code == RuleErrorCodes.GeneratorDefect && e.Field == "ruleParams");
+
+        // E releitura que falha também.
+        var failing = new RuleContext(RuleSite.Quantity, Scope());
+        RuleChecker.Run(failing, tree, FormulaType.Number, "ruleParams", _ => new ParseResult(null, new FormulaError(EngineErrorCodes.FormulaSyntax, "x", 0, 0))).Should().BeNull();
+        failing.Errors.Should().ContainSingle(e => e.Code == RuleErrorCodes.GeneratorDefect);
+
+        // Releitura fiel passa.
+        RuleChecker.Run(new RuleContext(RuleSite.Quantity, Scope()), tree, FormulaType.Number, "ruleParams").Should().NotBeNull();
+    }
+
+    private static RuleGeneration Throwing(Func<Op> build, RuleScope? scope = null) =>
+        RuleGeneratorRegistry.Of([new RuleKindDefinition
+        {
+            Kind = "Demo", Version = 1, Name = "Demo", Explanation = "x", Example = "x", Sites = [RuleSite.Quantity], Fields = [],
+            Build = (_, _) => { var op = build(); return new RuleBuilt(op.Node, op.Phrase, FormulaType.Number); },
+        }]).Generate(RuleSite.Quantity, "Demo", null, RuleParamsJson.Parse("{}"), scope ?? Scope());
+
+    [Fact]
+    public void Gerador_que_lanca_qualquer_excecao_vira_erro_de_resultado()
+    {
+        foreach (Func<Op> build in new Func<Op>[]
+                 {
+                     () => Boom.Null(),
+                     () => new Op(Formula.Name("a"), Boom.Index()!.Name, FormulaType.Number),
+                     () => throw new InvalidCastException(),
+                     () => throw new NotSupportedException(),
+                 })
+        {
+            var result = Throwing(build);
+            result.IsSuccess.Should().BeFalse();
+            result.Errors.Should().ContainSingle(e => e.Code == RuleErrorCodes.GeneratorDefect);
+        }
+    }
+
+    [Fact]
+    public void Escopo_que_lanca_na_checagem_tambem_vira_erro_de_resultado()
+    {
+        // O catálogo de itens defeituoso explode dentro da checagem, fora do gerador.
+        var result = Throwing(() => new Op(Formula.Call("ITEM", Formula.Text("ITEM-A")), "x", FormulaType.Item), Scope(items: new ExplodingItems()));
+        result.IsSuccess.Should().BeFalse();
+        result.Errors.Should().Contain(e => e.Code == RuleErrorCodes.GeneratorDefect);
+    }
+
+    /// <summary>Defeitos de verdade (referência nula, índice fora), não exceções lançadas à mão.</summary>
+    private static class Boom
+    {
+        public static Op Null() => new(Formula.Name(((string?)Environment.GetEnvironmentVariable("BQ_NEVER_SET_X"))!.Trim()), "x", FormulaType.Number);
+
+        public static RuleItem? Index() => Array.Empty<RuleItem>()[Environment.ProcessorCount];
+    }
+
+    private sealed class ExplodingItems : IRuleItemCatalog
+    {
+        public RuleItem? Find(Guid itemId) => Boom.Index();
+
+        public RuleItem? FindByCode(string code) => Boom.Index();
+    }
+
+    [Fact]
+    public void Escopo_com_chave_ou_id_repetido_nao_lanca_e_a_geracao_recusa()
+    {
+        var duplicated = new RuleScope(
+            [
+                ScopeValue.ForQuestion(A, "largura", new QuestionDef("a", QuestionKind.Decimal)),
+                ScopeValue.ForQuestion(B, "altura", new QuestionDef("a", QuestionKind.Decimal)),
+            ],
+            [],
+            Items);
+        var result = RuleGeneratorRegistry.Default.Generate(RuleSite.Quantity, "Fixed", null, RuleParamsJson.Parse("{\"quantity\":1}"), duplicated);
+        result.IsSuccess.Should().BeFalse();
+        result.Errors.Should().ContainSingle(e => e.Code == RuleErrorCodes.GeneratorDefect && e.Field == "scope");
     }
 }

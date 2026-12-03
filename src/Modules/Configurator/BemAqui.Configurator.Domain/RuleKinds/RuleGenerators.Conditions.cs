@@ -48,6 +48,13 @@ internal static partial class RuleGenerators
                         return null;
                     }
 
+                    if (TextRules.Problem(option) is { } problem)
+                    {
+                        // A opção vem da definição da pergunta, não do formulário: confere do mesmo jeito antes de virar texto da fórmula.
+                        c.Error(EngineErrorCodes.InvalidText, problem, field + ".text");
+                        return null;
+                    }
+
                     node = Formula.Text(option);
                     shown = option;
                 }

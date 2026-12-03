@@ -16,7 +16,16 @@ internal sealed class RuleContext(RuleSite site, RuleScope scope)
 
     public bool Failed => _errors.Count > 0;
 
-    public void Error(string code, string message, string field) => _errors.Add(new RuleFieldError(code, message, field));
+    /// <summary>Teto de erros por geração: uma entrada hostil não vira milhões de erros.</summary>
+    public const int MaxErrors = 20;
+
+    public void Error(string code, string message, string field)
+    {
+        if (_errors.Count < MaxErrors)
+        {
+            _errors.Add(new RuleFieldError(code, message, field));
+        }
+    }
 }
 
 [Flags]
@@ -285,17 +294,25 @@ internal sealed class FieldReader
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var ok = true;
+        var count = 0;
         foreach (var property in _object.EnumerateObject())
         {
             if (_specs.All(s => s.Name != property.Name))
             {
                 _context.Error(RuleErrorCodes.UnknownField, $"Campo desconhecido: '{Names.Safe(property.Name)}'.", PathOf(Names.Safe(property.Name)));
-                ok = false;
+                return false;
             }
-            else if (!seen.Add(property.Name))
+
+            if (!seen.Add(property.Name))
             {
                 _context.Error(RuleErrorCodes.InvalidParams, $"O campo '{property.Name}' aparece mais de uma vez.", PathOf(property.Name));
-                ok = false;
+                return false;
+            }
+
+            if (++count > _specs.Count)
+            {
+                _context.Error(RuleErrorCodes.InvalidParams, "Há mais campos do que a regra descreve.", _path);
+                return false;
             }
         }
 

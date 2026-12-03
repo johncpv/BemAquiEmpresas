@@ -82,7 +82,7 @@ public sealed class RuleScope
         {
             if (!_values.TryAdd(value.Id, value) || !_valuesByKey.TryAdd(value.Key, value))
             {
-                throw new ArgumentException("Id ou chave de valor repetido no escopo.", nameof(values));
+                HasDuplicates = true;
             }
         }
 
@@ -90,12 +90,15 @@ public sealed class RuleScope
         {
             if (!_tables.TryAdd(table.Id, table) || !_tablesByKey.TryAdd(table.Table.Key, table))
             {
-                throw new ArgumentException("Id ou chave de tabela repetido no escopo.", nameof(tables));
+                HasDuplicates = true;
             }
         }
     }
 
     public IRuleItemCatalog Items { get; }
+
+    /// <summary>Id ou chave repetidos (definição inconsistente): não lança, e a geração recusa com defeito de escopo.</summary>
+    public bool HasDuplicates { get; }
 
     public ScopeValue? Value(Guid id) => _values.GetValueOrDefault(id);
 
