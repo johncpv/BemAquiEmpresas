@@ -28,6 +28,12 @@ public static class AlertKinds
     /// <summary>WhatsApp do ERP pelo Conecta (ATD-06a CA 2, 5 e 7): Conecta desconectado ou sem o escopo, falha depois das tentativas ou teto do dia.</summary>
     public const string WhatsApp = "whatsapp";
 
+    /// <summary>
+    /// Cadastro de aplicativo parceiro corrigido na carga do catálogo (INT-06a-2 CA 2 e 4): <c>client_id</c> reservado ignorado, escopo ou tipo de aviso
+    /// proibido removido, <c>StartUrl</c> fora de <c>https</c>.
+    /// </summary>
+    public const string PartnerAppDefinition = "partner_app_definition";
+
     /// <summary>Tipos que podem vir de fora da API, pela CLI <c>alert raise</c> (FND-10).</summary>
     public static readonly string[] External = [BackupFailed];
 }
