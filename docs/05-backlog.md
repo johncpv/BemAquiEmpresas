@@ -892,7 +892,8 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
   - **Herdado da INT-06b:** aplicativo nunca é apagado e o `client_id` nunca muda (gatilhos no catálogo); a tela não tem "Excluir", só descartar Rascunho nunca promovido. Decidir se retirar a liberação de uma empresa revoga a conexão dela (recomendado).
   - **Não faz:** autocadastro pelo parceiro (API-01), checklist (INT-17), cobrança do parceiro.
 
-- **INT-12 [ ] Sandbox: empresa de teste, dados de exemplo, banco e emissor simulados e rotas de simulação (M)** — ordem 4 — depende de INT-11
+- **INT-12 [ ] Sandbox: empresa de teste, dados de exemplo, banco e emissor simulados e rotas de simulação (M)** — ordem 4 — depende de INT-11 — `Rascunho (aguardando revisão)` — [story](stories/INT-12-sandbox.md)
+  - **Story detalhada em 03/12/2026 (rascunho):** as rotas de simulação por título e por extrato (CA 4 e 5) dependem de recursos do M2 e do M3, que ainda não existem; a story propõe dividir em INT-12a (base do sandbox, fecha o M1) e INT-12b (rotas por recurso). Decisões P1 a P13 pendentes do PO.
   - **Como** desenvolvedor de um parceiro, **quero** um ambiente de teste que se comporta como produção, **para** desenvolver e homologar sem banco, prefeitura nem dado real.
   - **CA:**
     1. Dado o super admin, quando provisiona um tenant com "Empresa de teste", então ele nasce marcado como teste, com plano de contas, centros de custo, conta bancária, conta de gateway e item recorrente de exemplo, e com o módulo `partner_apps` liberado.
