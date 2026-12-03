@@ -26,9 +26,22 @@ public interface IPartnerAppStore
 /// </summary>
 public sealed class CatalogPartnerAppStore(IPartnerAppsDb db) : IPartnerAppStore
 {
+    /// <summary>Colunas que a foto usa (a carga a cada 30 s nunca lê o logo nem o contato técnico).</summary>
+    public sealed record AppRow(Guid Id, string ClientId, string Name, PartnerAppStatus Status, string[] RedirectUris, string StartUrl, string WebhookUrl,
+        string[] WebhookAllowedHosts, string[] AllowedScopes, string[] EventTypes, bool RequiresPairing);
+
+    /// <summary>A consulta dos aplicativos da foto, projetada (público para o teste conferir o SQL).</summary>
+    public static IQueryable<AppRow> AppsQuery(IPartnerAppsDb db)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        return db.PartnerApps.AsNoTracking().OrderBy(a => a.ClientId)
+            .Select(a => new AppRow(a.Id, a.ClientId, a.Name, a.Status, a.RedirectUris, a.StartUrl, a.WebhookUrl, a.WebhookAllowedHosts, a.AllowedScopes, a.EventTypes,
+                a.RequiresPairing));
+    }
+
     public async Task<IReadOnlyList<PartnerAppRecord>> LoadAsync(DateTimeOffset now, CancellationToken cancellationToken = default)
     {
-        var apps = await db.PartnerApps.AsNoTracking().OrderBy(a => a.ClientId).ToListAsync(cancellationToken);
+        var apps = await AppsQuery(db).ToListAsync(cancellationToken);
         var secrets = (await db.PartnerAppSecrets.AsNoTracking().Where(s => s.RevokedAt == null && (s.ExpiresAt == null || s.ExpiresAt > now)).ToListAsync(cancellationToken))
             .ToLookup(s => s.PartnerAppId);
         return apps.Select(a => new PartnerAppRecord(a.ClientId, a.Name, Status(a.Status), a.RedirectUris, a.StartUrl, a.WebhookUrl, a.WebhookAllowedHosts, a.AllowedScopes,

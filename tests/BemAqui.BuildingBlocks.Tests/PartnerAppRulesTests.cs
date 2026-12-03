@@ -37,6 +37,48 @@ public class PartnerAppRulesTests
         load.Definition.Notifications.Type.Should().Be(PartnerAppRules.NotificationType);
     }
 
+    [Fact]
+    public void Carga_restringe_escopos_ao_contrato_do_parceiro_e_os_avisos_aos_escopos_dele()
+    {
+        // Escopos do catálogo que um aplicativo pode ter, mas fora do partner-finance-v1: saem na carga.
+        var load = PartnerAppRules.Load(Record(scopes: ["parties.view", "sales.create", "catalog.view", "quotes.create", "finance.view"],
+            events: ["billing_slip.issued", "invoice.authorized", OutboundWebhookCatalog.AppDisconnected]));
+        load.Definition!.AllowedScopes.Should().Equal(["parties.view", "finance.view"]);
+        load.Problems.Should().HaveCount(3).And.OnlyContain(p => p.Contains("fora do contrato", StringComparison.Ordinal));
+        load.Definition.DefaultEventTypes.Should().Equal(["billing_slip.issued", "invoice.authorized", OutboundWebhookCatalog.AppDisconnected]);
+        PartnerAppRules.PartnerFinanceV1Scopes.Should().OnlyContain(s => PartnerAppRules.IsScopeAllowed(s));
+
+        var outside = OutboundWebhookCatalog.All.Where(t => t.Scope is { } scope && !PartnerAppRules.PartnerFinanceV1Scopes.Contains(scope)).ToList();
+        outside.Should().NotBeEmpty("o catálogo tem aviso de escopo fora do contrato (o do WhatsApp, ao menos)");
+        PartnerAppRules.Load(Record(events: [.. outside.Select(t => t.Type)])).Definition!.DefaultEventTypes
+            .Should().Equal([OutboundWebhookCatalog.AppDisconnected], "aviso de escopo fora do contrato não entra na inscrição do parceiro");
+        outside.Should().OnlyContain(t => !PartnerAppRules.IsPartnerEventScope(t));
+    }
+
+    [Theory]
+    [InlineData("http://parceiro.test/avisos", new string[0])]
+    [InlineData("https://parceiro.test:8443/avisos", new string[0])]
+    [InlineData("https://usuario:senha@parceiro.test/avisos", new string[0])]
+    [InlineData("https://10.0.0.5/avisos", new string[0])]
+    [InlineData("https://outro.test/avisos", new[] { "parceiro.test" })]
+    [InlineData("https://parceiro.test/avisos", new[] { "parceiro.test", "127.0.0.1" })]
+    [InlineData("https://parceiro.test/avisos", new[] { "parceiro.test", "x/y" })]
+    [InlineData("https://parceiro.test/avisos", new[] { "parceiro.test", " " })]
+    [InlineData("", new[] { "169.254.169.254" })]
+    public void Endereco_ou_host_de_aviso_invalido_ignora_o_aplicativo_e_vira_problema(string webhookUrl, string[] hosts)
+    {
+        var load = PartnerAppRules.Load(Record() with { WebhookUrl = webhookUrl, WebhookAllowedHosts = hosts });
+        load.Definition.Should().BeNull();
+        load.Problems.Should().ContainSingle().Which.Should().StartWith("parceiro-x: ").And.EndWith("aplicativo ignorado");
+    }
+
+    [Theory]
+    [InlineData("", new string[0])]
+    [InlineData("https://parceiro.test/avisos", new string[0])]
+    [InlineData("https://hooks.parceiro.test/avisos", new[] { "hooks.parceiro.test", "parceiro.test" })]
+    public void Endereco_de_aviso_valido_ou_vazio_carrega(string webhookUrl, string[] hosts) =>
+        PartnerAppRules.Load(Record() with { WebhookUrl = webhookUrl, WebhookAllowedHosts = hosts }).Definition.Should().NotBeNull();
+
     [Theory]
     [InlineData("")]
     [InlineData("http://parceiro.test/iniciar")]

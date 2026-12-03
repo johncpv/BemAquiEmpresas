@@ -14,7 +14,7 @@ public sealed record OutboundWebhookSweepArgs;
 /// <summary>
 /// Varredor <c>outbound-webhooks-sweep</c> (CA 7): entrega <c>Pending</c> parada há mais de 5 min, ou <c>Retrying</c> com a hora da tentativa
 /// passada há mais de 5 min (job perdido), volta à fila. O job é idempotente pela entrega. INT-06a-2 CA 13: entrega retida (<c>Held</c>) de inscrição
-/// ativa cujo aplicativo voltou a ficar disponível (homologado e liberado) volta à fila.
+/// ativa cujo aplicativo voltou a ter definição e a Homologado volta à fila (o envio confere a liberação de novo).
 /// </summary>
 public sealed partial class OutboundWebhookSweepJob(ITenantDirectory directory, ITenantScopeFactory scopes, ILogger<OutboundWebhookSweepJob> logger)
     : TenantJob<OutboundWebhookSweepArgs>(directory, scopes, logger)
@@ -62,12 +62,14 @@ public sealed partial class OutboundWebhookSweepJob(ITenantDirectory directory, 
         LogRequeued(logger, stale.Count, tenant.Key);
     }
 
-    /// <summary>Retidas de inscrição <c>Active</c> (a retenção veio do aplicativo, não da conexão) cujo aplicativo está disponível de novo.</summary>
+    /// <summary>
+    /// Retidas de inscrição <c>Active</c> (a retenção veio do aplicativo, não da conexão) cujo aplicativo voltou a ter definição e a Homologado. A liberação
+    /// por empresa não entra aqui: o envio confere de novo e pula a entrega se o aplicativo não estiver liberado (entrega sem liberação nunca fica retida).
+    /// </summary>
     private static async Task<List<OutboundDelivery>> ReleasableAsync(IServiceProvider services, BemAquiDbContext db, CancellationToken cancellationToken)
     {
         var apps = services.GetRequiredService<IAppDefinitions>();
-        var resolved = services.GetRequiredService<TenantContextHolder>().Resolved;
-        var available = apps.All.Where(a => PartnerAppRules.IsAvailable(a, resolved)).Select(a => a.ClientId).ToList();
+        var available = apps.All.Where(a => a.Status == AppStatus.Homologated).Select(a => a.ClientId).ToList();
         return await db.OutboundDeliveries
             .Where(d => d.Status == OutboundDeliveryStatus.Held
                 && db.OutboundSubscriptions.Any(s => s.Id == d.SubscriptionId && s.Status == OutboundSubscriptionStatus.Active && available.Contains(s.ClientId)))

@@ -133,16 +133,25 @@ public sealed partial class OutboundWebhookDeliveryJob(ITenantDirectory director
         var definition = OutboundWebhookCatalog.Find(evt.Type);
         var resolved = services.GetRequiredService<TenantContextHolder>().Resolved;
         // Módulo do aplicativo da inscrição (a definição dele), não o do Conecta fixo.
-        var app = services.GetRequiredService<IAppDefinitions>().Find(subscription.ClientId);
+        var apps = services.GetRequiredService<IAppDefinitions>();
+        var app = apps.Find(subscription.ClientId);
         if (app is null)
         {
-            return "Aplicativo desconhecido";
+            // Sem definição agora (catálogo fora do ar, carga que recusou o cadastro): retida, nunca pulada de vez; a varredura solta quando a definição
+            // volta. O client_id do Conecta sempre tem definição (configuração).
+            return string.Equals(subscription.ClientId, apps.Conecta.ClientId, StringComparison.Ordinal) ? "Aplicativo desconhecido" : HeldMarker;
         }
 
-        // INT-06a-2 CA 13: aplicativo suspenso (ou parceiro sem liberação) segura a entrega (Held); a varredura solta quando ele volta.
-        if (!PartnerAppRules.IsAvailable(app, resolved))
+        // INT-06a-2 CA 13: só o aplicativo suspenso segura a entrega (Held); a varredura solta quando ele volta a Homologado.
+        if (app.Status == AppStatus.Suspended)
         {
             return HeldMarker;
+        }
+
+        // Fora de Homologado por outro motivo, ou parceiro sem liberação no tenant: pulada, como módulo desligado (a liberação de volta não reenvia o passado).
+        if (!PartnerAppRules.IsAvailable(app, resolved))
+        {
+            return app.Status == AppStatus.Homologated ? "Aplicativo não liberado para a empresa" : "Aplicativo indisponível";
         }
 
         var appModule = app.RequiredModule;

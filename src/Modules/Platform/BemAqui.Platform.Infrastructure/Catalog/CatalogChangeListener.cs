@@ -17,7 +17,19 @@ public sealed partial class CatalogChangeListener(
     private void Changed()
     {
         resolver.Invalidate();
-        _ = partners.RefreshAsync(CancellationToken.None); // nunca lança: a falha esvazia a foto e loga
+        _ = RefreshPartnersAsync(); // sem await (o aviso não espera a carga), mas com a exceção observada
+    }
+
+    private async Task RefreshPartnersAsync()
+    {
+        try
+        {
+            await partners.RefreshAsync(CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            LogPartnersFailed(logger, ex.GetType().Name);
+        }
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -56,4 +68,7 @@ public sealed partial class CatalogChangeListener(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Catálogo: LISTEN tenant_changed caiu; reconectando em 5 s (cache invalidado).")]
     private static partial void LogListenFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Catálogo: a recarga dos aplicativos parceiros pelo aviso falhou ({Error}); a recarga de 30 s tenta de novo.")]
+    private static partial void LogPartnersFailed(ILogger logger, string error);
 }

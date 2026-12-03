@@ -67,7 +67,7 @@ public class PartnerAppTests(TenancyFixture tenancy) : IClassFixture<TenancyFixt
         IsFirstParty = false,
         RequiredModule = ModuleCatalog.ConectaCode,
         Contracts = new HashSet<string>(StringComparer.Ordinal) { AppContracts.IntegrationV1 },
-        AllowedScopes = ["parties.view", "parties.create"],
+        AllowedScopes = ["parties.view", "parties.create", "quotes.create", "sales.view"],
         SecretHashes = [new AppSecretHash(Sha(id + "-segredo"))],
         Notifications = AppNotificationTexts.For(id, id),
         SettingsPath = "/app/" + id,
@@ -90,6 +90,8 @@ public class PartnerAppTests(TenancyFixture tenancy) : IClassFixture<TenancyFixt
         b.UseSetting("Integrations:Conecta:RedirectUris:0", "https://conecta.test/oauth/callback");
         b.UseSetting("Integrations:Conecta:ClientSecretHash", Sha(ConectaSecret));
         b.UseSetting("Integrations:AppRateLimit:TokenPerMinute", "100000");
+        // Sem tolerância: a primeira leitura que falha já esvazia a foto (a tolerância de 2 min é provada em PartnerAppCatalogTests).
+        b.UseSetting("Integrations:PartnerApps:StaleGrace", "00:00:00");
         b.ConfigureTestServices(s =>
         {
             var state = tenancy.State<CatalogSwitch>();
@@ -573,5 +575,226 @@ public class PartnerAppTests(TenancyFixture tenancy) : IClassFixture<TenancyFixt
             .SelectMany(p => p[BemAqui.BuildingBlocks.Web.ModuleEndpoints.PermissionPolicyPrefix.Length..].Split('|')).ToHashSet(StringComparer.Ordinal);
         PartnerAppRules.PartnerFinanceV1Scopes.Where(s => !required.Contains(s)).Should().BeEmpty("escopo de parceiro sem rota que o exija");
         routes.Should().NotContain(e => e.Metadata.GetMetadata<BemAqui.BuildingBlocks.Web.FirstPartyOnlyMetadata>() != null, "rota de parceiro não é só da primeira parte");
+    }
+
+    private async Task<OutboundDelivery> DeliveryAsync(Guid id)
+    {
+        await using var scope = await ScopeAsync();
+        return await scope.ServiceProvider.GetRequiredService<BemAqui.Host.Persistence.TenantDbContext>().OutboundDeliveries.AsNoTracking().SingleAsync(d => d.Id == id);
+    }
+
+    private async Task RunDeliveryAsync(Guid id) =>
+        await ActivatorUtilities.CreateInstance<OutboundWebhookDeliveryJob>(Factory.Services).ExecuteAsync(tenancy.TenantA.Id, new OutboundDeliveryJobArgs(id), CancellationToken.None);
+
+    private async Task SweepAsync() =>
+        await ActivatorUtilities.CreateInstance<OutboundWebhookSweepJob>(Factory.Services).ExecuteAsync(tenancy.TenantA.Id, new OutboundWebhookSweepArgs(), CancellationToken.None);
+
+    /// <summary>
+    /// CA 13 e revisão de segurança (M1, M3): só o aplicativo suspenso retém a entrega (<c>Held</c>), e a varredura a devolve à fila quando ele volta a
+    /// Homologado; definição ausente (catálogo fora do ar) também retém, nunca pula de vez; sem liberação no tenant a entrega é pulada, como módulo desligado.
+    /// </summary>
+    [Fact]
+    public async Task Entrega_do_parceiro_fica_retida_so_por_suspensao_ou_definicao_ausente_e_sem_liberacao_e_pulada()
+    {
+        await SetModulesAsync((ModuleCatalog.PartnerAppsCode, true), ("finance", true));
+        var id = NewId("aviso");
+        var appId = await AddPartnerAsync(id, release: true, scopes: ["finance.view"], events: ["billing_slip.issued"], secrets: new Secret(id + "-s"));
+        var owner = await OwnerAsync();
+        var partner = await ConnectAsync(owner, id, "finance.view");
+        Guid deliveryId;
+        await using (var scope = await ScopeAsync())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BemAqui.Host.Persistence.TenantDbContext>();
+            db.OutboundSubscriptions.Add(OutboundSubscription.Create(partner.ConnectionId, id, "https://" + id + ".test/avisos", ["billing_slip.issued"], "cifra", DateTimeOffset.UtcNow));
+            await db.SaveChangesAsync();
+            var resource = Guid.NewGuid();
+            await scope.ServiceProvider.GetRequiredService<IOutboundWebhookPublisher>().PublishAsync(new OutboundWebhookMessage("billing_slip.issued", resource, DateTimeOffset.UtcNow,
+                new Dictionary<string, object?>()));
+            await db.SaveChangesAsync();
+            deliveryId = await (from d in db.OutboundDeliveries
+                                join e in db.OutboundEvents on d.EventId equals e.Id
+                                join s in db.OutboundSubscriptions on d.SubscriptionId equals s.Id
+                                where e.ResourceId == resource && s.ClientId == id
+                                select d.Id).SingleAsync();
+        }
+
+        // Suspenso: retida; de volta a Homologado, a varredura a devolve à fila.
+        await SetStatusAsync(appId, PartnerAppStatus.Suspended);
+        await RunDeliveryAsync(deliveryId);
+        (await DeliveryAsync(deliveryId)).Status.Should().Be(OutboundDeliveryStatus.Held);
+        await SweepAsync();
+        (await DeliveryAsync(deliveryId)).Status.Should().Be(OutboundDeliveryStatus.Held, "suspenso, a varredura não solta");
+        await SetStatusAsync(appId, PartnerAppStatus.Homologated);
+        await SweepAsync();
+        (await DeliveryAsync(deliveryId)).Status.Should().Be(OutboundDeliveryStatus.Pending);
+
+        // Sem definição (catálogo fora do ar): retida, não pulada de vez; volta quando a definição volta.
+        var state = tenancy.State<CatalogSwitch>();
+        state.Down = true;
+        try
+        {
+            await RefreshAsync();
+            Apps.Find(id).Should().BeNull();
+            await RunDeliveryAsync(deliveryId);
+            (await DeliveryAsync(deliveryId)).Status.Should().Be(OutboundDeliveryStatus.Held, "client_id fora do Conecta e sem definição agora: retida");
+        }
+        finally
+        {
+            state.Down = false;
+            await RefreshAsync();
+        }
+
+        await SweepAsync();
+        (await DeliveryAsync(deliveryId)).Status.Should().Be(OutboundDeliveryStatus.Pending);
+
+        // Sem liberação no tenant: pulada (como módulo desligado); liberar de novo não reenvia.
+        await ReleaseAsync(appId, released: false);
+        await RunDeliveryAsync(deliveryId);
+        var skipped = await DeliveryAsync(deliveryId);
+        skipped.Status.Should().Be(OutboundDeliveryStatus.Skipped, "sem liberação não fica retida");
+        await ReleaseAsync(appId, released: true);
+        await SweepAsync();
+        (await DeliveryAsync(deliveryId)).Status.Should().Be(OutboundDeliveryStatus.Skipped);
+    }
+
+    private int ClientAuthFailures()
+    {
+        var cache = Factory.Services.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>();
+        return cache.TryGetValue("oauth-client-fail:" + tenancy.TenantA.Id, out object? window) && window is not null
+            ? (int)window.GetType().GetField("Count")!.GetValue(window)!
+            : 0;
+    }
+
+    /// <summary>CA 28: nenhum aplicativo definido com o módulo liberado: 403 <c>module_not_released</c> antes de autenticar, sem contar falha nem criar linha.</summary>
+    [Fact]
+    public async Task Token_e_revogacao_sem_modulo_de_nenhum_aplicativo_respondem_403_antes_de_autenticar()
+    {
+        await SetModulesAsync((ModuleCatalog.PartnerAppsCode, true), (ModuleCatalog.ConectaCode, true));
+        var id = NewId("semmod");
+        await AddPartnerAsync(id, release: true, secrets: new Secret(id + "-s"));
+        await SetModulesAsync((ModuleCatalog.PartnerAppsCode, false), (ModuleCatalog.ConectaCode, false));
+        try
+        {
+            var failures = ClientAuthFailures();
+            foreach (var (clientId, secret) in new[] { (id, id + "-s"), (id, "errado"), (Apps.Conecta.ClientId, ConectaSecret), (NewId("ninguem"), "qualquer") })
+            {
+                var token = await BodyAsync(await RefreshAsync(Basic(clientId, secret)), HttpStatusCode.Forbidden);
+                token.GetProperty("code").GetString().Should().Be("module_not_released");
+                var revoke = await BodyAsync(await Basic(clientId, secret).PostAsync("/api/v1/oauth/revoke",
+                    new FormUrlEncodedContent([new("token", AppClaims.RefreshPrefix + "inexistente")])), HttpStatusCode.Forbidden);
+                revoke.GetProperty("code").GetString().Should().Be("module_not_released");
+            }
+
+            ClientAuthFailures().Should().Be(failures, "o portão vem antes da autenticação do cliente: não conta falha");
+            (await RowsAsync(id)).Should().Be(0, "nem cria a linha do aplicativo");
+        }
+        finally
+        {
+            await SetModulesAsync((ModuleCatalog.PartnerAppsCode, true), (ModuleCatalog.ConectaCode, true));
+        }
+    }
+
+    /// <summary>
+    /// CA 20: dois aplicativos com o mesmo <c>externalId</c> criam cada um o seu pedido de orçamento (a resposta nunca traz o id externo), e na leitura do
+    /// pedido de venda por id o <c>externalId</c> de pedido de outro aplicativo sai nulo.
+    /// </summary>
+    [Fact]
+    public async Task ExternalId_de_pedido_e_de_orcamento_de_outro_aplicativo_nunca_aparece()
+    {
+        await SetModulesAsync((ModuleCatalog.ConectaCode, true), ("parties", true), ("quotes", true), ("sales", true), ("catalog", true), ("inventory", true));
+        var owner = await OwnerAsync();
+        var customer = await BemAqui.Integration.Tests.Finance.BillingSlipFixture.CustomerAsync(owner.Client);
+        var delta = await ConnectAsync(owner, "delta", "quotes.create", "parties.view", "sales.view");
+        var epsilon = await ConnectAsync(owner, "epsilon", "quotes.create", "parties.view", "sales.view");
+        var external = "ext-" + Guid.NewGuid().ToString("N")[..8];
+
+        async Task<JsonElement> QuoteAsync(Connected app)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/integration/quote-requests")
+            {
+                Content = JsonContent.Create(new { customerId = customer, externalId = external, request = "Duas portas de inox" }),
+            };
+            request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+            return await BodyAsync(await app.Client.SendAsync(request), HttpStatusCode.Created);
+        }
+
+        var fromDelta = await QuoteAsync(delta);
+        var fromEpsilon = await QuoteAsync(epsilon);
+        fromEpsilon.GetProperty("id").GetGuid().Should().NotBe(fromDelta.GetProperty("id").GetGuid(), "cada aplicativo cria o seu, nunca recebe o do outro");
+        fromEpsilon.TryGetProperty("externalId", out _).Should().BeFalse();
+
+        // Pedido de venda de epsilon com o externalId: delta lê o pedido sem o id externo; epsilon lê com ele.
+        Guid orderId;
+        await using (var scope = await ScopeAsync())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BemAqui.Host.Persistence.TenantDbContext>();
+            var epsilonApp = await db.ConnectedApps.Where(a => a.ClientId == "epsilon").Select(a => a.Id).SingleAsync();
+            var location = await db.Locations.Select(l => (Guid?)l.Id).FirstOrDefaultAsync();
+            if (location is null)
+            {
+                var created = new BemAqui.Inventory.Domain.Location { Code = "PAR-" + Guid.NewGuid().ToString("N")[..8], Name = "Loja parceiro", CreatedAt = DateTimeOffset.UtcNow };
+                db.Locations.Add(created);
+                location = created.Id;
+            }
+
+            var order = new BemAqui.Sales.Domain.SalesOrder
+            {
+                Number = "PV-PAR-" + Guid.NewGuid().ToString("N")[..8], Origin = BemAqui.Sales.Contracts.SalesOrderOrigin.Api, SourceAppId = epsilonApp,
+                SourceConnectionId = epsilon.ConnectionId, SourceAppName = "epsilon", ExternalId = external, CustomerId = customer, StockLocationId = location.Value,
+                CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow,
+            };
+            db.SalesOrders.Add(order);
+            await db.SaveChangesAsync();
+            orderId = order.Id;
+        }
+
+        (await BodyAsync(await delta.Client.GetAsync($"/api/v1/integration/orders/{orderId}"), HttpStatusCode.OK)).GetProperty("externalId").ValueKind
+            .Should().Be(JsonValueKind.Null, "pedido de outro aplicativo sai com o externalId nulo");
+        (await BodyAsync(await epsilon.Client.GetAsync($"/api/v1/integration/orders/{orderId}"), HttpStatusCode.OK)).GetProperty("externalId").GetString()
+            .Should().Be(external, "o dono vê o próprio id externo");
+    }
+
+    /// <summary>
+    /// Revisão de segurança (B1): o limite do <c>/oauth/token</c> particiona pelo hash do <c>client_id</c> informado, exista ou não: um inexistente se
+    /// comporta igual a um existente, e dois inexistentes não dividem partição. Host próprio com limite baixo (não afeta as outras suítes).
+    /// </summary>
+    [Fact]
+    public async Task Limite_do_token_particiona_pelo_client_id_informado_exista_ou_nao()
+    {
+        await SetModulesAsync((ModuleCatalog.PartnerAppsCode, true), (ModuleCatalog.ConectaCode, true));
+        var limited = tenancy.Shared("parceiros-limite", b =>
+        {
+            b.UseSetting("Integrations:AppRateLimit:TokenPerMinute", "2");
+            b.UseSetting("Integrations:AppRateLimit:TokenPerIpPerMinute", "1000");
+        });
+        limited.Services.GetRequiredService<ITenantResolver>().Invalidate();
+
+        async Task<List<HttpStatusCode>> SequenceAsync(string clientId)
+        {
+            var statuses = new List<HttpStatusCode>();
+            for (var i = 0; i < 3; i++)
+            {
+                using var client = limited.CreateClient();
+                client.DefaultRequestHeaders.Host = HostA;
+                client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(clientId + ":errado")));
+                statuses.Add((await RefreshAsync(client)).StatusCode);
+            }
+
+            return statuses;
+        }
+
+        var known = await SequenceAsync(Apps.Conecta.ClientId);
+        known.Should().Equal([HttpStatusCode.Unauthorized, HttpStatusCode.Unauthorized, HttpStatusCode.TooManyRequests]);
+        (await SequenceAsync(NewId("ninguem"))).Should().Equal(known, "client_id inexistente tem a sua partição, como o existente");
+        (await SequenceAsync(NewId("ninguem"))).Should().Equal(known, "dois inexistentes não dividem a partição");
+    }
+
+    /// <summary>Revisão de segurança (B5): a carga da foto, a cada 30 s, não lê o logo.</summary>
+    [Fact]
+    public async Task Carga_da_foto_nao_le_o_logo()
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var sql = CatalogPartnerAppStore.AppsQuery(scope.ServiceProvider.GetRequiredService<IPartnerAppsDb>()).ToQueryString();
+        sql.Should().NotContainEquivalentOf("logo").And.NotContainEquivalentOf("technical_contact");
     }
 }

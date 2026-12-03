@@ -55,20 +55,51 @@ public partial class PartnerNameRulesTests
         Hash("abc").Should().Be("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
     }
 
+    [Fact]
+    public void Nome_com_espaco_e_comparado_pelos_pares_de_palavras_vizinhas()
+    {
+        // Nome de duas palavras: o par vizinho entra com espaço e junto, entre palavras separadas e entre as partes do CamelCase.
+        Words("Integração Banco Azul aqui").Should().Contain(["integracao banco", "banco azul", "bancoazul", "azul aqui"]);
+        Words("novoBancoAzul.ts").Should().Contain(["novo banco", "banco azul", "bancoazul"]);
+        Words("MeuBanco Azul").Should().Contain(["banco azul", "meubanco azul"]);
+        Words("banco").Should().NotContain(w => w.Contains(' ', StringComparison.Ordinal));
+    }
+
     private static IEnumerable<string> Files(string folder) =>
         Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
             .Where(f => Extensions.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase))
             .Where(f => !Path.GetRelativePath(folder, f).Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Any(SkippedFolders.Contains));
 
-    /// <summary>Cada palavra (letras e dígitos) inteira e partida no CamelCase, em minúsculas e sem acento.</summary>
+    /// <summary>
+    /// Cada palavra (letras e dígitos) inteira e partida no CamelCase, em minúsculas e sem acento, e cada par de palavras vizinhas (com espaço e junto),
+    /// para pegar nome de parceiro com mais de uma palavra: entre palavras inteiras e entre as partes, na ordem da linha.
+    /// </summary>
     internal static IEnumerable<string> Words(string line)
     {
+        string? previousToken = null;
+        string? previousPart = null;
         foreach (Match token in TokenPattern().Matches(line))
         {
-            yield return Normalize(token.Value);
-            foreach (Match part in CamelPattern().Matches(token.Value))
+            var word = Normalize(token.Value);
+            yield return word;
+            if (previousToken is not null)
             {
-                yield return Normalize(part.Value);
+                yield return previousToken + " " + word;
+                yield return previousToken + word;
+            }
+
+            previousToken = word;
+            foreach (Match match in CamelPattern().Matches(token.Value))
+            {
+                var part = Normalize(match.Value);
+                yield return part;
+                if (previousPart is not null)
+                {
+                    yield return previousPart + " " + part;
+                    yield return previousPart + part;
+                }
+
+                previousPart = part;
             }
         }
     }

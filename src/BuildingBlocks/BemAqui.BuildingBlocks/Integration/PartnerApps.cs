@@ -64,11 +64,50 @@ public static partial class PartnerAppRules
     /// <summary>Tela do ERP do aplicativo parceiro (INT-06b).</summary>
     public static string SettingsPathOf(string clientId) => "/app/configuracoes/integracoes/aplicativos/" + Uri.EscapeDataString(clientId);
 
-    /// <summary>Escopo que um parceiro pode ter: do catálogo, nunca concedido de fora e fora dos módulos proibidos.</summary>
+    /// <summary>
+    /// Escopo que um parceiro pode ter: do contrato <c>partner-finance-v1</c> (<see cref="PartnerFinanceV1Scopes"/>), do catálogo, nunca concedido de fora e fora
+    /// dos módulos proibidos. Escopo do catálogo fora do contrato do parceiro também sai na carga.
+    /// </summary>
     public static bool IsScopeAllowed(string scope)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        return ModuleCatalog.IsKnownPermission(scope) && !ConnectedAppScopes.IsNeverGranted(scope) && !ForbiddenModules.Contains(scope[..scope.IndexOf('.', StringComparison.Ordinal)]);
+        var dot = scope.IndexOf('.', StringComparison.Ordinal);
+        return dot > 0 && PartnerFinanceV1Scopes.Contains(scope, StringComparer.Ordinal) && ModuleCatalog.IsKnownPermission(scope)
+            && !ConnectedAppScopes.IsNeverGranted(scope) && !ForbiddenModules.Contains(scope[..dot]);
+    }
+
+    /// <summary>Tipo de aviso que um parceiro pode assinar na carga: sem escopo ou com escopo do contrato <c>partner-finance-v1</c>.</summary>
+    public static bool IsPartnerEventScope(OutboundEventType type)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        return type.Scope is null || PartnerFinanceV1Scopes.Contains(type.Scope, StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// Endereço dos avisos do parceiro na carga (CA 4): vazio = a conexão nasce sem inscrição; senão passa pelo <see cref="OutboundUrlGuard"/> sem rede privada,
+    /// e cada host da lista também (o envio confere o IP de novo a cada conexão). Null quando serve; senão o motivo, sem o endereço.
+    /// </summary>
+    public static string? WebhookProblem(PartnerAppRecord record)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        foreach (var host in record.WebhookAllowedHosts)
+        {
+            if (string.IsNullOrWhiteSpace(host) || !Uri.TryCreate("https://" + host + "/", UriKind.Absolute, out var parsed)
+                || !string.Equals(parsed.Host, host, StringComparison.OrdinalIgnoreCase) || OutboundUrlGuard.Validate(parsed.AbsoluteUri, [host], allowPrivate: false) is not null)
+            {
+                return "host de aviso inválido";
+            }
+        }
+
+        if (string.IsNullOrEmpty(record.WebhookUrl))
+        {
+            return null;
+        }
+
+        IReadOnlyCollection<string> hosts = record.WebhookAllowedHosts.Count > 0
+            ? [.. record.WebhookAllowedHosts]
+            : Uri.TryCreate(record.WebhookUrl, UriKind.Absolute, out var uri) ? [uri.Host] : [];
+        return OutboundUrlGuard.Validate(record.WebhookUrl, hosts, allowPrivate: false) is null ? null : "endereço de avisos inválido";
     }
 
     /// <summary>Tipo de aviso que o aplicativo pode assinar: do catálogo, sem o <c>ping</c> e, para parceiro, fora dos módulos proibidos (o WhatsApp do Conecta nunca, CA 17).</summary>
@@ -100,8 +139,9 @@ public static partial class PartnerAppRules
     }
 
     /// <summary>
-    /// Carga de um aplicativo do catálogo (CA 4): <c>StartUrl</c> obrigatório em <c>https</c>; escopos fora do catálogo, nunca concedidos ou de módulo proibido saem
-    /// (e voltam como problema para o alerta); tipos de aviso fora do catálogo ou proibidos também. Contrato <c>partner-finance-v1</c>, módulo <c>partner_apps</c>.
+    /// Carga de um aplicativo do catálogo (CA 4): <c>StartUrl</c> obrigatório em <c>https</c>; endereço e hosts dos avisos conferidos pelo guarda de rede;
+    /// escopos fora do contrato <c>partner-finance-v1</c> ou do catálogo, nunca concedidos ou de módulo proibido saem (e voltam como problema para o alerta);
+    /// tipos de aviso fora do catálogo, proibidos ou de escopo fora do contrato também. Contrato <c>partner-finance-v1</c>, módulo <c>partner_apps</c>.
     /// </summary>
     public static PartnerAppLoad Load(PartnerAppRecord record)
     {
@@ -117,6 +157,12 @@ public static partial class PartnerAppRules
             return new PartnerAppLoad(null, [record.ClientId + ": StartUrl ausente ou fora de https: aplicativo ignorado"]);
         }
 
+        // Endereço e hosts dos avisos passam pelo guarda de rede na carga: inválido = aplicativo ignorado (e alerta).
+        if (WebhookProblem(record) is { } webhook)
+        {
+            return new PartnerAppLoad(null, [record.ClientId + ": " + webhook + ": aplicativo ignorado"]);
+        }
+
         var scopes = new List<string>();
         foreach (var scope in record.AllowedScopes.Distinct(StringComparer.Ordinal))
         {
@@ -126,7 +172,7 @@ public static partial class PartnerAppRules
             }
             else
             {
-                problems.Add(record.ClientId + ": escopo " + scope + " removido (reservado, proibido a parceiro ou fora do catálogo)");
+                problems.Add(record.ClientId + ": escopo " + scope + " removido (reservado, proibido a parceiro, fora do contrato ou fora do catálogo)");
             }
         }
 
@@ -153,13 +199,13 @@ public static partial class PartnerAppRules
         var events = new List<string>();
         foreach (var type in record.EventTypes.Distinct(StringComparer.Ordinal))
         {
-            if (OutboundWebhookCatalog.Find(type) is { } known && IsEventAllowed(draft, known))
+            if (OutboundWebhookCatalog.Find(type) is { } known && IsEventAllowed(draft, known) && IsPartnerEventScope(known))
             {
                 events.Add(type);
             }
             else
             {
-                problems.Add(record.ClientId + ": tipo de aviso " + type + " removido (proibido a parceiro ou fora do catálogo)");
+                problems.Add(record.ClientId + ": tipo de aviso " + type + " removido (proibido a parceiro, fora do contrato ou fora do catálogo)");
             }
         }
 

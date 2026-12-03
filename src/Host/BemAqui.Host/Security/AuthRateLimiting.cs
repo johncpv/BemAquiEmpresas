@@ -46,7 +46,7 @@ public sealed class AppRateLimitOptions
 
     public int WritesPerMinute { get; set; } = 120;
 
-    /// <summary><c>/oauth/token</c> e <c>/oauth/revoke</c>, por IP e cliente (o <c>client_id</c> conhecido ou "-", INT-06a-2 CA 12).</summary>
+    /// <summary><c>/oauth/token</c> e <c>/oauth/revoke</c>, por IP e cliente (o hash do <c>client_id</c> informado, exista ou não; INT-06a-2 CA 12).</summary>
     public int TokenPerMinute { get; set; } = 30;
 
     /// <summary>
@@ -274,13 +274,14 @@ public static class AuthRateLimiting
         || http.Request.Path.StartsWithSegments("/api/v1/oauth/revoke", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Cliente OAuth pelo <c>client_id</c> do <c>Authorization: Basic</c> (nunca o segredo na chave da partição). Só <c>client_id</c> <b>conhecido</b> abre
-    /// partição própria; o resto cai em "-" (INT-06a-2 CA 12), sem consulta ao banco.
+    /// Cliente OAuth pelo hash do <c>client_id</c> informado no <c>Authorization: Basic</c>, exista ou não (nunca o segredo na chave da partição). A partição
+    /// não depende de o aplicativo existir: um <c>client_id</c> inexistente se comporta igual a um existente (nenhuma diferença observável no limite); o
+    /// teto por IP e tenant (<see cref="AppRateLimitOptions.TokenPerIpPerMinute"/>) impede abrir partição nova a cada <c>client_id</c> inventado.
     /// </summary>
     private static string ClientKey(HttpContext http)
     {
         var clientId = RawClientId(http);
-        return clientId != "-" && http.RequestServices.GetService<BemAqui.BuildingBlocks.Integration.IAppDefinitions>()?.Find(clientId) is not null ? clientId : "-";
+        return clientId == "-" ? "-" : "c:" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(clientId)))[..32];
     }
 
     private static string RawClientId(HttpContext http)

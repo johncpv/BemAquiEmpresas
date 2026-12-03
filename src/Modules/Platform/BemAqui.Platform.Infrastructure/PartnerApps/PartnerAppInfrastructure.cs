@@ -1,76 +1,165 @@
 using BemAqui.BuildingBlocks.Integration;
 using BemAqui.BuildingBlocks.Observability;
+using BemAqui.BuildingBlocks.Tenancy;
 using BemAqui.Platform.Application.PartnerApps;
 using BemAqui.Platform.Infrastructure.Catalog;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace BemAqui.Platform.Infrastructure.PartnerApps;
+
+/// <summary>Seção <c>Integrations:PartnerApps</c> da foto dos aplicativos parceiros.</summary>
+public sealed class PartnerAppCatalogOptions
+{
+    public const string Section = "Integrations:PartnerApps";
+
+    /// <summary>
+    /// Quanto tempo a última foto boa vale quando o catálogo não responde (padrão 2 min). Passado esse tempo sem carga bem-sucedida, a foto fica vazia (falha
+    /// fechada). Suspensão e liberação só mudam com carga bem-sucedida.
+    /// </summary>
+    public TimeSpan StaleGrace { get; set; } = TimeSpan.FromMinutes(2);
+}
 
 /// <summary>
 /// Foto em memória dos aplicativos parceiros (INT-06a-2 CA 2 a 4). Recarregada na subida, a cada 30 s (<see cref="PartnerAppRefresher"/>) e no aviso
 /// <c>pg_notify</c> do catálogo (<see cref="CatalogChangeListener"/>). Cada aplicativo passa pelas regras de carga (<see cref="PartnerAppRules.Load"/>); o
 /// <c>client_id</c> do Conecta é reservado e o parceiro que o usa é ignorado. O que a carga recusa ou corrige vira alerta da plataforma, uma vez por mudança.
-/// Falha ao ler o catálogo esvazia a foto (falha fechada): todo parceiro é recusado e o Conecta segue pela configuração.
+/// <para>
+/// Recargas agrupadas: no máximo uma rodando e uma pendente; quem chega com uma pendente espera por ela (ela começa depois da chegada e vê a mudança). A
+/// recarga em si nunca lança: falha ao ler o catálogo mantém a última foto boa por até <see cref="PartnerAppCatalogOptions.StaleGrace"/> e depois a esvazia
+/// (falha fechada, o Conecta segue pela configuração); falha do alerta só vai para o log. Quem chama só recebe o cancelamento do próprio token.
+/// </para>
 /// </summary>
-public sealed partial class CatalogPartnerAppCatalog(IServiceScopeFactory scopes, IAlertSink alerts, TimeProvider clock, ILogger<CatalogPartnerAppCatalog> logger)
+public sealed partial class CatalogPartnerAppCatalog(
+    IServiceScopeFactory scopes, IAlertSink alerts, TimeProvider clock, IOptions<PartnerAppCatalogOptions> options, ILogger<CatalogPartnerAppCatalog> logger)
     : IPartnerAppCatalog, IDisposable
 {
-    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly Lock _lock = new();
+    private readonly SemaphoreSlim _running = new(1, 1);
+    private readonly CancellationTokenSource _disposed = new();
+    private Task? _pending;
     private volatile IReadOnlyList<AppDefinition> _current = [];
+    private DateTimeOffset? _lastGood;
     private string _lastProblems = string.Empty;
 
     public IReadOnlyList<AppDefinition> Current => _current;
 
-    public async Task RefreshAsync(CancellationToken cancellationToken = default)
+    public Task RefreshAsync(CancellationToken cancellationToken = default)
     {
-        await _gate.WaitAsync(cancellationToken);
+        Task pending;
+        lock (_lock)
+        {
+            // A recarga pendente ainda não começou: quem chega agora entra nela. Senão agenda a próxima (espera a que está rodando).
+            _pending ??= Task.Run(RunAsync, CancellationToken.None);
+            pending = _pending;
+        }
+
+        return pending.WaitAsync(cancellationToken);
+    }
+
+    private async Task RunAsync()
+    {
+        var acquired = false;
         try
         {
-            IReadOnlyList<PartnerAppRecord> records;
-            string? reserved;
-            await using (var scope = scopes.CreateAsyncScope())
+            await _running.WaitAsync(_disposed.Token);
+            acquired = true;
+            lock (_lock)
             {
-                records = await scope.ServiceProvider.GetRequiredService<IPartnerAppStore>().LoadAsync(clock.GetUtcNow(), cancellationToken);
-                // O Conecta vem da configuração, sem o catálogo (resolução tardia: a definição do Conecta não depende desta foto).
-                reserved = scope.ServiceProvider.GetService<IAppDefinitions>()?.Conecta.ClientId;
+                _pending = null; // começou: quem chegar daqui em diante agenda a próxima
             }
 
-            var definitions = new List<AppDefinition>();
-            var problems = new List<string>();
-            foreach (var record in records)
+            if (await LoadAsync() is { } problems)
             {
-                if (reserved is not null && string.Equals(record.ClientId, reserved, StringComparison.Ordinal))
-                {
-                    problems.Add(record.ClientId + ": client_id reservado ao Conecta: aplicativo ignorado");
-                    continue;
-                }
-
-                var load = PartnerAppRules.Load(record);
-                problems.AddRange(load.Problems);
-                if (load.Definition is { } definition)
-                {
-                    definitions.Add(definition);
-                }
+                await AlertQuietlyAsync(problems);
             }
-
-            _current = definitions;
-            await AlertAsync(problems, cancellationToken);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException && _disposed.IsCancellationRequested)
         {
-            _current = [];
+            // desligando
+        }
+        catch (Exception ex)
+        {
             RefreshFailed(logger, ex.GetType().Name);
         }
         finally
         {
-            _gate.Release();
+            if (acquired)
+            {
+                ReleaseQuietly();
+            }
         }
     }
 
-    private async Task AlertAsync(List<string> problems, CancellationToken cancellationToken)
+    private void ReleaseQuietly()
+    {
+        try
+        {
+            _running.Release();
+        }
+        catch (ObjectDisposedException)
+        {
+            // desligando
+        }
+    }
+
+    /// <summary>Lê o catálogo e publica a foto; null quando a leitura falhou (a foto fica como está dentro da tolerância, ou vazia depois dela).</summary>
+    private async Task<List<string>?> LoadAsync()
+    {
+        IReadOnlyList<PartnerAppRecord> records;
+        string? reserved;
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            records = await scope.ServiceProvider.GetRequiredService<IPartnerAppStore>().LoadAsync(clock.GetUtcNow(), _disposed.Token);
+            // O Conecta vem da configuração, sem o catálogo (resolução tardia: a definição do Conecta não depende desta foto).
+            reserved = scope.ServiceProvider.GetService<IAppDefinitions>()?.Conecta.ClientId;
+        }
+        catch (Exception ex) when (!_disposed.IsCancellationRequested)
+        {
+            var now = clock.GetUtcNow();
+            if (_lastGood is { } good && now - good < options.Value.StaleGrace)
+            {
+                RefreshFailedKept(logger, ex.GetType().Name, good);
+            }
+            else
+            {
+                _current = [];
+                RefreshFailed(logger, ex.GetType().Name);
+            }
+
+            return null;
+        }
+
+        var definitions = new List<AppDefinition>();
+        var problems = new List<string>();
+        foreach (var record in records)
+        {
+            if (reserved is not null && string.Equals(record.ClientId, reserved, StringComparison.Ordinal))
+            {
+                problems.Add(record.ClientId + ": client_id reservado ao Conecta: aplicativo ignorado");
+                continue;
+            }
+
+            var load = PartnerAppRules.Load(record);
+            problems.AddRange(load.Problems);
+            if (load.Definition is { } definition)
+            {
+                definitions.Add(definition);
+            }
+        }
+
+        _current = definitions;
+        _lastGood = clock.GetUtcNow();
+        return problems;
+    }
+
+    /// <summary>Alerta fora da publicação da foto: qualquer falha (inclusive cancelamento) só vai para o log e o alerta sai de novo na próxima carga.</summary>
+    private async Task AlertQuietlyAsync(List<string> problems)
     {
         var text = string.Join("\n", problems.Order(StringComparer.Ordinal));
         if (string.Equals(text, _lastProblems, StringComparison.Ordinal))
@@ -78,9 +167,9 @@ public sealed partial class CatalogPartnerAppCatalog(IServiceScopeFactory scopes
             return;
         }
 
-        _lastProblems = text;
         if (problems.Count == 0)
         {
+            _lastProblems = text;
             return;
         }
 
@@ -89,20 +178,43 @@ public sealed partial class CatalogPartnerAppCatalog(IServiceScopeFactory scopes
             LoadProblem(logger, problem);
         }
 
-        await alerts.RaiseAsync(new Alert(AlertKinds.PartnerAppDefinition, null, "Cadastro de aplicativo parceiro corrigido na carga do catálogo", text), cancellationToken);
+        try
+        {
+            await alerts.RaiseAsync(new Alert(AlertKinds.PartnerAppDefinition, null, "Cadastro de aplicativo parceiro corrigido na carga do catálogo", text), _disposed.Token);
+            _lastProblems = text;
+        }
+        catch (Exception ex)
+        {
+            AlertFailed(logger, ex.GetType().Name);
+        }
     }
 
-    public void Dispose() => _gate.Dispose();
+    public void Dispose()
+    {
+        _disposed.Cancel();
+        _disposed.Dispose();
+        _running.Dispose();
+    }
 
     [LoggerMessage(EventId = 6102, Level = LogLevel.Warning, Message = "Aplicativos parceiros: não consegui ler o catálogo ({Error}); todo parceiro fica recusado até a próxima carga.")]
     private static partial void RefreshFailed(ILogger logger, string error);
 
     [LoggerMessage(EventId = 6103, Level = LogLevel.Warning, Message = "Aplicativo parceiro corrigido na carga: {Problem}")]
     private static partial void LoadProblem(ILogger logger, string problem);
+
+    [LoggerMessage(EventId = 6104, Level = LogLevel.Warning, Message = "Aplicativos parceiros: não consegui ler o catálogo ({Error}); sigo com a foto de {LastGood} dentro da tolerância.")]
+    private static partial void RefreshFailedKept(ILogger logger, string error, DateTimeOffset lastGood);
+
+    [LoggerMessage(EventId = 6105, Level = LogLevel.Warning, Message = "Aplicativos parceiros: o alerta da carga falhou ({Error}); a foto foi publicada e o alerta sai na próxima carga.")]
+    private static partial void AlertFailed(ILogger logger, string error);
 }
 
-/// <summary>Recarga da foto na subida e a cada 30 s (o vencimento de um hash e o aviso perdido entram aqui).</summary>
-public sealed class PartnerAppRefresher(IPartnerAppCatalog catalog, TimeProvider clock) : BackgroundService
+/// <summary>
+/// Recarga da foto na subida e a cada 30 s (o vencimento de um hash e o aviso perdido entram aqui). A cada volta também limpa o cache do resolvedor de tenant,
+/// para a liberação por empresa (<c>catalog.tenant_partner_apps</c>, que vem no tenant resolvido) valer em até 30 s mesmo sem o NOTIFY.
+/// </summary>
+public sealed partial class PartnerAppRefresher(IPartnerAppCatalog catalog, ITenantResolver resolver, TimeProvider clock, ILogger<PartnerAppRefresher> logger)
+    : BackgroundService
 {
     public static readonly TimeSpan Interval = TimeSpan.FromSeconds(30);
 
@@ -111,16 +223,33 @@ public sealed class PartnerAppRefresher(IPartnerAppCatalog catalog, TimeProvider
         using var timer = new PeriodicTimer(Interval, clock);
         do
         {
-            await catalog.RefreshAsync(stoppingToken);
+            try
+            {
+                await catalog.RefreshAsync(stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                RefreshFailed(logger, ex.GetType().Name); // nunca derruba o serviço (a foto já trata a própria falha)
+            }
+
+            resolver.Invalidate();
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }
+
+    [LoggerMessage(EventId = 6106, Level = LogLevel.Warning, Message = "Aplicativos parceiros: a recarga periódica falhou ({Error}); tento de novo em 30 s.")]
+    private static partial void RefreshFailed(ILogger logger, string error);
 }
 
 public static class PartnerAppSetup
 {
-    public static IServiceCollection AddPartnerApps(IServiceCollection services)
+    public static IServiceCollection AddPartnerApps(IServiceCollection services, IConfiguration configuration)
     {
+        services.Configure<PartnerAppCatalogOptions>(configuration.GetSection(PartnerAppCatalogOptions.Section));
         services.TryAddScoped<IPartnerAppsDb>(sp => sp.GetRequiredService<CatalogDbContext>());
         services.TryAddScoped<IPartnerAppStore, CatalogPartnerAppStore>();
         services.TryAddSingleton<CatalogPartnerAppCatalog>();

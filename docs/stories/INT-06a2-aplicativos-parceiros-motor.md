@@ -105,3 +105,19 @@ Telas (INT-06b), cadastro e geração de segredo (INT-11), sandbox (INT-12), rot
   - **CA 16:** o teste de varredura está em `PartnerAppTests` (lê as rotas do host) e passa vazio até a INT-07a.
   - **CA 24:** a lista guarda dois hashes (o nome e o nome com as palavras juntas); a varredura parte também o CamelCase.
   - O módulo `partner_apps` não entrou no menu do front (sem tela até a INT-06b).
+- 03/12/2026: correções da revisão de segurança independente do código (cada uma com teste que falharia antes):
+  - **M1:** falha ao ler o catálogo mantém a última foto boa por até 2 min (`Integrations:PartnerApps:StaleGrace`) e só depois esvazia; situação, escopos e liberação só mudam com carga bem-sucedida. Entrega de `client_id` fora do Conecta e sem definição fica `Held` (nunca pulada de vez); a varredura a devolve quando a definição volta Homologada. Substitui a nota "Catálogo fora do ar: foto vazia" acima.
+  - **M2:** o alerta da carga roda depois de publicar a foto, em try/catch próprio que engole tudo (sai de novo na próxima carga); a recarga nunca lança e quem chama só recebe o cancelamento do próprio token; o `PartnerAppRefresher` não cai e a recarga pelo NOTIFY (sem await) observa a exceção.
+  - **M3:** `Held` só para aplicativo suspenso; sem liberação no tenant (ou outra situação fora de Homologado) a entrega é pulada, como módulo desligado, e a liberação de volta não reenvia o passado. Substitui a nota "CA 13 (avisos)" acima.
+  - **M4 (parcial):** a varredura de nomes compara também os pares de palavras vizinhas (com espaço e junto, entre palavras e entre as partes do CamelCase). **Pendente com o John:** SHA-256 sem sal é reversível por dicionário (nome de empresa é adivinhável); a alternativa é HMAC com chave em secret do CI ou a lista fora do repositório. O mecanismo de hash não mudou.
+  - **B1:** a partição do limite do `/oauth/token` e `/oauth/revoke` é o hash do `client_id` informado, exista ou não (mais o teto por IP e tenant); `client_id` inexistente não tem diferença observável. Substitui a nota "CA 12" acima quanto à partição.
+  - **B3:** na carga, escopos do parceiro restritos a `PartnerFinanceV1Scopes` e tipos de aviso aos de escopo desse contrato (ou sem escopo).
+  - **B4:** o `PartnerAppRefresher` também invalida o cache do resolvedor de tenant a cada 30 s (liberação em até 30 s mesmo sem NOTIFY).
+  - **B5:** recargas agrupadas (no máximo uma rodando e uma pendente); a consulta da foto é projetada e não lê o logo nem o contato técnico.
+  - **B6:** a carga confere `WebhookUrl` e cada host da lista com o `OutboundUrlGuard` (sem rede privada); aplicativo inválido é ignorado e entra no alerta.
+  - **Testes que faltavam:** CA 13 (retida por suspensão e solta pela varredura), CA 20 (`externalId` de pedido de outro aplicativo sai nulo; o pedido de orçamento com o mesmo `externalId` cria o de cada aplicativo e a resposta não traz o id externo), CA 28 (403 `module_not_released` no `/oauth/token` e no `/oauth/revoke` antes de autenticar, sem contar falha nem criar linha).
+  - **Pendências registradas:**
+    - B2: `client_id` reaproveitado herda as conexões da linha antiga em `identity.connected_apps`. Regra a cumprir na INT-06b: `partner_apps` nunca é apagado, só muda de situação (ou gravar o id do `partner_app` na conexão).
+    - B7: a soma dos tetos dos parceiros pode passar do teto global do tenant; revisar na INT-07a.
+    - CA 16: o teste de varredura do `partner-finance-v1` passa vazio até a INT-07a criar as rotas.
+    - CA 18: os publicadores ainda não preenchem `OwnerAppId`; entra com os avisos `receivable.*` na INT-10.
