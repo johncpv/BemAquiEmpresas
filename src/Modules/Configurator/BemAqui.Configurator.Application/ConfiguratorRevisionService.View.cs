@@ -1,3 +1,4 @@
+using System.Text.Json;
 using BemAqui.Configurator.Domain.Engine;
 using BemAqui.Configurator.Domain.Registry;
 using BemAqui.Inventory.Contracts;
@@ -23,7 +24,32 @@ public sealed partial class ConfiguratorRevisionService
         var labels = itemMap.Values.OrderBy(i => i.Code, StringComparer.Ordinal).Select(i => new ItemLabel(i.Id, i.Code, i.Name, i.IsActive && !i.IsDeleted)).ToList();
         return new RevisionView(revision.Id, revision.ConfiguratorId, revision.Revision, revision.Status, !revision.IsDraft, revision.Definition, docs, revision.DefinitionHash,
             revision.ReleasedAt, revision.ReleasedBy is { } by ? names.GetValueOrDefault(by.ToString("D")) : null, revision.UpdatedAt, revision.Version, names, labels,
-            Health(revision.Definition, docs, ItemIdsOf(docs).ToHashSet(), itemMap), RuleInsightsBuilder.Build(revision.Definition, docs));
+            Health(revision.Definition, docs, ItemIdsOf(docs).ToHashSet(), itemMap), RuleInsightsBuilder.Build(revision.Definition, docs), OriginOf(revision));
+    }
+
+    /// <summary>"sample" ou "file" enquanto o rascunho é o que a importação gravou e ninguém salvou depois (a gravação seguinte troca o resumo e o chip some).</summary>
+    private static string? OriginOf(ConfiguratorRevision revision)
+    {
+        if (!revision.IsDraft || revision.LastChangeSummary is not { } summary)
+        {
+            return null;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(summary);
+            var root = document.RootElement;
+            if (root.TryGetProperty("act", out var act) && act.GetString() == "imported")
+            {
+                return root.TryGetProperty("source", out var source) && source.GetString() is { } text && text.StartsWith("sample:", StringComparison.Ordinal) ? "sample" : "file";
+            }
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+
+        return null;
     }
 
     private static RevisionHealth Health(DefinitionDoc definition, List<TableDoc> tables, IReadOnlySet<Guid> tableItemIds, Dictionary<Guid, ItemSummary> itemMap)

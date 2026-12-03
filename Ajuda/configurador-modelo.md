@@ -23,6 +23,10 @@ Definir o que precisa ser informado em cada obra para o configurador calcular os
 - **Cenários**: depois de responder, use **Salvar estas respostas** e dê um nome. Você pode **colar a lista esperada** (código e quantidade) e ver a diferença linha a linha. **Rodar todos** confere todos os cenários de uma vez. Cenário com diferença não impede a liberação: ele só avisa.
 - Na liberação, o sistema exige o Produto e ao menos uma regra de material, e mostra o que corrigir com o botão **Corrigir**.
 
+## Exportar e importar
+- **Mais ações > Exportar arquivo** (permissão de aprovar e código de verificação em duas etapas) baixa a revisão em JSON. O arquivo leva as regras, fórmulas e tabelas, que são o segredo industrial da empresa, e não leva custo, preço, usuários nem dados do tenant. A exportação fica na auditoria.
+- **Mais ações > Importar arquivo como nova revisão** aparece quando não há rascunho aberto e cria o rascunho da próxima revisão a partir do arquivo.
+
 ## Perguntas frequentes
 **O que é a chave?** É o nome curto que a pergunta tem dentro das fórmulas. O sistema sugere uma a partir do rótulo; depois de liberada, a chave daquela revisão não muda.
 

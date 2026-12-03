@@ -22,6 +22,9 @@ public sealed class ValidationContext
     /// <summary>Chaves das tabelas que ficam como estão (não vieram no corpo): uma tabela nova não pode repetir uma delas.</summary>
     public IReadOnlySet<string> UntouchedTableKeys { get; init; } = new HashSet<string>(StringComparer.Ordinal);
 
+    /// <summary>Conteúdo vindo de arquivo importado: nada é "o que o servidor já tinha", então a mensagem de verificação é conferida como num salvar de conteúdo novo (CFG-02e, revisão I-3).</summary>
+    public bool IsImport { get; init; }
+
     /// <summary>Ids de item que já estão numa coluna de item da tabela gravada: só os novos são conferidos no Estoque ao salvar.</summary>
     public IReadOnlySet<Guid> KnownItemIds { get; init; } = new HashSet<Guid>();
 }

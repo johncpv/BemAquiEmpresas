@@ -15,17 +15,20 @@ namespace BemAqui.Configurator.Endpoints;
 /// </summary>
 public abstract class ConfiguratorRatePolicy(string name, string message, string code) : IRateLimiterPolicy<string>
 {
-    private static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan DefaultWindow = TimeSpan.FromMinutes(1);
 
     public Func<OnRejectedContext, CancellationToken, ValueTask>? OnRejected { get; } = async (context, _) =>
     {
-        var wait = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retry) ? retry : Window;
+        var wait = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retry) ? retry : DefaultWindow;
         context.HttpContext.Response.Headers.RetryAfter = Math.Max(1, (int)Math.Ceiling(wait.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
         await Results.Problem(statusCode: StatusCodes.Status429TooManyRequests, title: message, detail: message,
             extensions: new Dictionary<string, object?> { ["code"] = code }).ExecuteAsync(context.HttpContext);
     };
 
     protected abstract int Permit(HttpContext httpContext);
+
+    /// <summary>A janela da cota: um minuto por padrão.</summary>
+    protected virtual TimeSpan Window => DefaultWindow;
 
     /// <summary>O que separa as cotas dentro de tenant e usuário: por padrão, o padrão da rota; a política pode juntar rotas numa cota só.</summary>
     protected virtual string Scope(HttpContext httpContext) =>
@@ -85,4 +88,35 @@ public sealed class ConfiguratorSimulatePolicy() : ConfiguratorRatePolicy(Name, 
 
     /// <summary>Todas as simulações do usuário dividem a mesma cota, qualquer que seja a revisão.</summary>
     protected override string Scope(HttpContext httpContext) => "simulate";
+}
+
+/// <summary>
+/// Política nomeada <c>configurator-export</c> (CFG-02e, revisão M-3): exportar entrega o segredo industrial e custa leitura e auditoria, então vale 20 por
+/// hora por tenant e usuário (<see cref="ConfiguratorExportOptions"/>), todas as revisões na mesma cota.
+/// </summary>
+public sealed class ConfiguratorExportPolicy() : ConfiguratorRatePolicy(Name, Message, "configurator_export_rate_limited")
+{
+    public const string Name = "configurator-export";
+    public const string Message = "Muitas exportações seguidas. Aguarde um pouco para exportar de novo.";
+
+    protected override int Permit(HttpContext httpContext) => httpContext.RequestServices.GetService<IOptions<ConfiguratorExportOptions>>()?.Value.PermitPerHour ?? 20;
+
+    protected override TimeSpan Window => TimeSpan.FromHours(1);
+
+    protected override string Scope(HttpContext httpContext) => "export";
+}
+
+/// <summary>
+/// Política nomeada <c>configurator-import</c> (CFG-02e CA 10): a prévia e a importação leem e conferem o arquivo inteiro e regeram toda regra pronta, então
+/// valem 10 por minuto por tenant e usuário (<see cref="ConfiguratorImportOptions"/>), prévia e importação na mesma cota.
+/// </summary>
+public sealed class ConfiguratorImportPolicy() : ConfiguratorRatePolicy(Name, Message, "configurator_import_rate_limited")
+{
+    public const string Name = "configurator-import";
+    public const string Message = "Muitas importações seguidas. Aguarde um instante para importar de novo.";
+
+    protected override int Permit(HttpContext httpContext) => httpContext.RequestServices.GetService<IOptions<ConfiguratorImportOptions>>()?.Value.PermitPerMinute ?? 10;
+
+    /// <summary>Prévia, importação de configurador novo e de nova revisão e prévia do exemplo dividem a mesma cota.</summary>
+    protected override string Scope(HttpContext httpContext) => "import";
 }

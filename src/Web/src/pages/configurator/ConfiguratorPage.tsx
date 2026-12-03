@@ -9,9 +9,10 @@ import {
   validateConfiguratorConstants,
 } from '@/api/generated/bemaqui'
 import type { ConfiguratorDetail, RevisionView, ScenarioDoc, UsageRef, VariableDoc } from '@/api/generated/model'
-import { ApiError } from '@/api/http'
+import { ApiError, apiDownload } from '@/api/http'
 import { useIdempotencyKey } from '@/api/idempotency'
 import type { ComboOption } from '@/components/form/combobox'
+import { Dica } from '@/help/Dica'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { DialogMessage } from '@/components/ui/dialog-message'
 import { notifyError, notifySuccess } from '@/components/ui/messages'
@@ -25,6 +26,7 @@ import { formatDateTime } from '@/lib/format'
 import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
 import { type Draft, buildSaveInput, plural, carry, draftFrom, fieldMessages, isDirty, serverTableErrors, situationChips, uidOf } from './configurator'
+import { CONFIGURATOR_DICAS } from './dicas'
 import { btn, btnPrimary } from './fields'
 import { ConflictBanner, EditDetailsDialog, HistoryDialog, ReleaseDialog, Roadmap, UnsavedGuard, type StepTab } from './EditorParts'
 import { CalculationsTab } from './CalculationsTab'
@@ -33,6 +35,7 @@ import { MaterialRulesTab } from './MaterialRulesTab'
 import { QuestionsTab } from './QuestionsTab'
 import { type Created, QuickCreateDialog, type QuickKind } from './QuickCreate'
 import { RuleProvider } from './rule-context'
+import { ImportConfigurator } from './ImportConfigurator'
 import { SimulatePanel, type ScenarioRuns } from './SimulatePanel'
 import { releaseNote, scenariosSummary } from './simulation'
 import { scopeOptions, type ScopeOption } from './rules'
@@ -96,6 +99,9 @@ function Editor({ detail, revision, reload }: { detail: Detail; revision: Revisi
   const [deleting, setDeleting] = useState(false)
   const [editing, setEditing] = useState(false)
   const [history, setHistory] = useState(false)
+  const [exporting, setExporting] = useState(false)
+  const [importNextDone, setImportNextDone] = useState(false)
+  const [importing, setImporting] = useState(false)
   const [justReleased, setJustReleased] = useState<number | null>(null)
   const [tab, setTab] = useUrlTab('perguntas')
   const [quick, setQuick] = useState<{ kind: QuickKind; resolve: (v: ScopeOption | null) => void } | null>(null)
@@ -219,6 +225,7 @@ function Editor({ detail, revision, reload }: { detail: Detail; revision: Revisi
         meta={(
           <span className="flex flex-wrap items-center gap-2 text-sm">
             {chips.map((c) => <StatusChip key={c.label} tone={c.tone}>{c.label}</StatusChip>)}
+            {view.importOrigin === 'sample' ? <StatusChip tone="info">Exemplo</StatusChip> : view.importOrigin === 'file' ? <StatusChip tone="info">Importado de arquivo</StatusChip> : null}
             <span className="text-muted-foreground tabular-nums">Revisão {revision.revision}</span>
             {revision.status === 'Released' && revision.releasedAt ? <span className="text-muted-foreground">Liberado por {revision.releasedByName ?? 'usuário'} em {formatDateTime(revision.releasedAt)}</span> : null}
           </span>
@@ -239,6 +246,8 @@ function Editor({ detail, revision, reload }: { detail: Detail; revision: Revisi
               <Menu.Portal>
                 <Menu.Content align="end" className="z-40 min-w-52 rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-lg">
                   <MenuItem onSelect={() => setHistory(true)}>Histórico de alterações</MenuItem>
+                  {canApprove ? <MenuItem onSelect={() => setExporting(true)}>Exportar arquivo</MenuItem> : null}
+                  {canEdit && !detail.draftRevisionId && detail.releasedRevisionId ? <MenuItem onSelect={() => setImporting(true)}>Importar arquivo como nova revisão</MenuItem> : null}
                   {canEdit ? <MenuItem onSelect={() => setEditing(true)}>Editar dados do configurador</MenuItem> : null}
                   {isDraft && canDelete && detail.releasedRevisionId ? <MenuItem onSelect={() => setDiscarding(true)}>Descartar rascunho</MenuItem> : null}
                   {canDelete && detail.canDelete ? <MenuItem onSelect={() => setDeleting(true)}>Excluir configurador</MenuItem> : null}
@@ -253,6 +262,7 @@ function Editor({ detail, revision, reload }: { detail: Detail; revision: Revisi
   )
 
   const questionsEmpty = draft.questions.length === 0
+  const brokenRules = draft.lines.filter((l) => (l.problems?.length ?? 0) > 0).length
   return (
     <>
       {header}
@@ -271,6 +281,12 @@ function Editor({ detail, revision, reload }: { detail: Detail; revision: Revisi
           <NextSteps onDismiss={() => setJustReleased(null)} steps={[
             { label: 'Revisar', onSelect: () => { setJustReleased(null) } },
             { label: 'Voltar aos configuradores', onSelect: () => void navigate({ to: '/app/configurador/modelos' } as never) },
+          ]} />
+        ) : null}
+        {view.importOrigin && isDraft && !importNextDone ? (
+          <NextSteps onDismiss={() => setImportNextDone(true)} steps={[
+            ...(brokenRules > 0 ? [{ label: `Corrigir ${brokenRules} ${brokenRules === 1 ? 'item' : 'itens'}`, onSelect: () => goTab('regras-de-material') }] : []),
+            { label: 'Simular', onSelect: openSimulate },
           ]} />
         ) : null}
         {!questionsEmpty && draft.tables.length === 0 && isDraft && !readOnly ? (
@@ -334,6 +350,15 @@ function Editor({ detail, revision, reload }: { detail: Detail; revision: Revisi
           onReload={reload} onConfirm={async () => { await removeVariable(deletingVar.variable, true); setDeletingVar(null) }} />
       ) : null}
 
+      <ConfirmDialog open={exporting} onOpenChange={setExporting} verb="Exportar" done="Arquivo exportado" title={`Exportar a revisão ${revision.revision}?`}
+        description={(
+          <span className="space-y-2">
+            <span className="block">Este arquivo contém todas as regras de cálculo da empresa. Guarde em lugar seguro. Ele leva as regras, fórmulas e tabelas desta revisão e não leva custo, preço, usuários nem dados do tenant. A exportação fica registrada na auditoria e pede o código da verificação em duas etapas.<Dica nome="Exportar" texto={CONFIGURATOR_DICAS.exportar} /></span>
+            <span className="block text-muted-foreground">Para usar em outro ambiente, importe-o em "Importar arquivo".</span>
+          </span>
+        )}
+        onConfirm={() => apiDownload(`/api/v1/configurator/configurators/${detail.id}/revisions/${revision.id}/export`, `${detail.code}-rev${revision.revision}.json`)} />
+      {importing ? <ImportConfigurator open onOpenChange={setImporting} configuratorId={detail.id} /> : null}
       <UnsavedGuard when={dirty && isDraft && !readOnly} onSave={save} />
       {releasing ? (
         <ReleaseDialog detail={detail} revision={view} dirty={dirty} open onOpenChange={setReleasing} onGoFinding={goFinding} scenarioNote={releaseNote(draft.scenarios.length, runsNow)}

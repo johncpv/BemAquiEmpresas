@@ -3,6 +3,8 @@ using System.Text.Json.Serialization;
 using BemAqui.BuildingBlocks.Identity;
 using BemAqui.BuildingBlocks.Messaging;
 using BemAqui.BuildingBlocks.Persistence;
+using BemAqui.BuildingBlocks.Persistence.Auditing;
+using BemAqui.BuildingBlocks.Tenancy;
 using BemAqui.Configurator.Contracts;
 using BemAqui.Configurator.Domain.Engine;
 using BemAqui.Configurator.Domain.Registry;
@@ -18,7 +20,8 @@ namespace BemAqui.Configurator.Application;
 /// (<see cref="DefinitionChecker"/>: ciclos, tipos, limites e item) é obrigatória em todo salvar. O item é só um id, conferido no Estoque em lote (ADR 0006).
 /// </summary>
 public sealed partial class ConfiguratorRevisionService(
-    IConfiguratorDb db, IItems items, ConfiguratorInventoryPorts ports, ICurrentUser currentUser, IUserDirectory users, IEventPublisher events, TimeProvider clock)
+    IConfiguratorDb db, IItems items, ConfiguratorInventoryPorts ports, ICurrentUser currentUser, IUserDirectory users, IEventPublisher events, TimeProvider clock,
+    IAuditWriter audit, ITenantContext tenant, ConfiguratorImportGate importGate)
 {
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
 
@@ -362,7 +365,7 @@ public sealed partial class ConfiguratorRevisionService(
     internal static TableDoc ToDoc(ConfiguratorTable table) =>
         new(table.TableId, table.Version, table.Key, table.Name, table.Kind, table.Notes, table.Columns, table.Rows.Select(r => (IReadOnlyList<string?>)r).ToList());
 
-    private static void Fill(ConfiguratorTable entity, TableDoc table)
+    internal static void Fill(ConfiguratorTable entity, TableDoc table)
     {
         entity.Key = table.Key;
         entity.Name = table.Name;

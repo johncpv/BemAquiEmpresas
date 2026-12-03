@@ -20,8 +20,11 @@ public static class ConfiguratorInfrastructure
         services.AddOptions<ConfiguratorCacheOptions>().Bind(configuration.GetSection(ConfiguratorCacheOptions.Section));
         services.AddOptions<ConfiguratorSaveOptions>().Bind(configuration.GetSection(ConfiguratorSaveOptions.Section));
         services.AddOptions<ConfiguratorSimulateOptions>().Bind(configuration.GetSection(ConfiguratorSimulateOptions.Section));
+        services.AddOptions<ConfiguratorImportOptions>().Bind(configuration.GetSection(ConfiguratorImportOptions.Section));
+        services.AddOptions<ConfiguratorExportOptions>().Bind(configuration.GetSection(ConfiguratorExportOptions.Section));
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<ConfiguratorCalculationGate>();
+        services.TryAddSingleton<ConfiguratorImportGate>();
         services.TryAddSingleton<ConfiguratorDefinitionCache>();
         services.TryAddScoped<ConfiguratorCalculator>();
         services.TryAddScoped<ConfiguratorInventoryPorts>();

@@ -54377,6 +54377,79 @@
         }
       }
     },
+    "/api/v1/configurator/samples": {
+      "get": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "ListConfiguratorSamples",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SampleInfo"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/samples/{key}/preview": {
+      "post": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "PreviewConfiguratorSample",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportPreview"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/configurator/items": {
       "get": {
         "tags": [
@@ -54528,6 +54601,188 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ConfiguratorDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurators/import/preview": {
+      "post": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "PreviewImportConfigurator",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportPreview"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurators/import": {
+      "post": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "ImportConfigurator",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResult"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurators/{id}/import/preview": {
+      "post": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "PreviewImportConfiguratorRevision",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportPreview"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurators/{id}/import": {
+      "post": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "ImportConfiguratorRevision",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResult"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -55015,6 +55270,57 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SimulationView"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurators/{id}/revisions/{revisionId}/export": {
+      "get": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "ExportConfiguratorRevision",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "revisionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "byte"
                 }
               }
             }
@@ -79812,6 +80118,143 @@
           }
         }
       },
+      "ImportCounts": {
+        "required": [
+          "questions",
+          "constants",
+          "tables",
+          "calculations",
+          "rules",
+          "checks",
+          "scenarios"
+        ],
+        "type": "object",
+        "properties": {
+          "questions": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "constants": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "tables": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "calculations": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rules": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "checks": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "scenarios": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ImportInput": {
+        "required": [
+          "file",
+          "sampleKey",
+          "code",
+          "name",
+          "mappings"
+        ],
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sampleKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "mappings": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ItemMapping"
+            }
+          }
+        }
+      },
+      "ImportItemView": {
+        "required": [
+          "code",
+          "name",
+          "type",
+          "unit",
+          "situation",
+          "matchedName",
+          "uses"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "unit": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "situation": {
+            "$ref": "#/components/schemas/ItemSituation"
+          },
+          "matchedName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "uses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemUse"
+            }
+          }
+        }
+      },
       "ImportLocationChoice": {
         "required": [
           "id",
@@ -79892,6 +80335,156 @@
             "items": {
               "$ref": "#/components/schemas/FieldDifference"
             }
+          }
+        }
+      },
+      "ImportPreview": {
+        "required": [
+          "source",
+          "sampleKey",
+          "fileHash",
+          "formatVersion",
+          "engineVersion",
+          "configuratorCode",
+          "configuratorName",
+          "description",
+          "suggestedCode",
+          "codeAvailable",
+          "counts",
+          "items",
+          "rulesWithErrors",
+          "canImport",
+          "keyLocked",
+          "problems"
+        ],
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "sampleKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fileHash": {
+            "type": "string"
+          },
+          "formatVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "engineVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "configuratorCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "configuratorName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "suggestedCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "codeAvailable": {
+            "type": "boolean"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/ImportCounts"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportItemView"
+            }
+          },
+          "rulesWithErrors": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "canImport": {
+            "type": "boolean"
+          },
+          "keyLocked": {
+            "type": "boolean"
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportProblem"
+            }
+          }
+        }
+      },
+      "ImportProblem": {
+        "required": [
+          "path",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "ImportResult": {
+        "required": [
+          "configuratorId",
+          "revisionId",
+          "revision",
+          "isSample",
+          "rulesWithErrors",
+          "itemsNotFound",
+          "fileHash"
+        ],
+        "type": "object",
+        "properties": {
+          "configuratorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "isSample": {
+            "type": "boolean"
+          },
+          "rulesWithErrors": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "itemsNotFound": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "fileHash": {
+            "type": "string"
           }
         }
       },
@@ -85966,6 +86559,25 @@
           }
         }
       },
+      "ItemMapping": {
+        "required": [
+          "code",
+          "itemId"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "ItemMappingSource": {
         "enum": [
           "Remembered",
@@ -86079,6 +86691,15 @@
           }
         }
       },
+      "ItemSituation": {
+        "enum": [
+          "Matched",
+          "Mapped",
+          "NotFound",
+          "Inactive",
+          "Incompatible"
+        ]
+      },
       "ItemStageTemplateView": {
         "required": [
           "stageTemplateId",
@@ -86173,6 +86794,21 @@
           "toStock": {
             "type": "number",
             "format": "double"
+          }
+        }
+      },
+      "ItemUse": {
+        "required": [
+          "kind",
+          "label"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
           }
         }
       },
@@ -126062,6 +126698,12 @@
           },
           "insights": {
             "$ref": "#/components/schemas/RuleInsights"
+          },
+          "importOrigin": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -130456,6 +131098,29 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "SampleInfo": {
+        "required": [
+          "key",
+          "name",
+          "explanation",
+          "suggestedCode"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "explanation": {
+            "type": "string"
+          },
+          "suggestedCode": {
+            "type": "string"
           }
         }
       },

@@ -60,6 +60,7 @@ public sealed record RevisionHealth(
     int RuleErrors = 0,
     int Checks = 0);
 
+/// <remarks><see cref="ImportOrigin"/> é <c>sample</c> (rascunho vindo de um exemplo embarcado, ainda sem gravação da pessoa: a tela mostra o chip "Exemplo"), <c>file</c> ou <c>null</c>.</remarks>
 public sealed record RevisionView(
     Guid Id,
     Guid ConfiguratorId,
@@ -76,7 +77,8 @@ public sealed record RevisionView(
     IReadOnlyDictionary<string, string> UserNames,
     IReadOnlyList<ItemLabel> Items,
     RevisionHealth Health,
-    RuleInsights Insights);
+    RuleInsights Insights,
+    string? ImportOrigin = null);
 
 /// <summary>
 /// Corpo do "Salvar rascunho" (CA 26): a definição completa e só as tabelas que mudaram (cada uma com a versão que o cliente leu; tabela nova vai sem
