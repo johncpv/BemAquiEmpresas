@@ -84,6 +84,10 @@ describe('regras da lista e da página de aplicativos (INT-06b CA 4 e 14)', () =
     })
     expect(appCardState({ appStatus: 'Suspended', connection: connection() as never }, 'X')).toMatchObject({ chip: 'Suspenso pelo BemAqui', band: 'crit', action: 'disconnect' })
     expect(appCardState({ appStatus: 'Suspended' }, 'X')).toMatchObject({ chip: 'Suspenso pelo BemAqui', action: 'none' })
+    // INT-11 CA 18: o BemAqui retirou o aplicativo; liberado de novo, a conexão antiga não volta: Não conectado e Conectar.
+    expect(appCardState({ appStatus: 'Homologated', connection: connection({ status: 'Revoked', reason: 'ReleaseWithdrawn' }) as never }, 'X')).toMatchObject({
+      chip: 'Não conectado', tone: 'neutral', band: null, action: 'connect',
+    })
     expect(appCardState({ appStatus: 'Homologated', connection: connection({ canGain: [{ text: 'A' }] }) as never }, 'X').support).toBe('Há acessos novos para autorizar.')
   })
 

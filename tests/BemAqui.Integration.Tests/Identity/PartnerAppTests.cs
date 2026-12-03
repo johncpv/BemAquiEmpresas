@@ -138,12 +138,12 @@ public class PartnerAppTests(TenancyFixture tenancy) : IClassFixture<TenancyFixt
     private static string NewId(string prefix) => prefix + "-" + Guid.NewGuid().ToString("N")[..8];
 
     private async Task<Guid> AddPartnerAsync(string clientId, bool release, PartnerAppStatus status = PartnerAppStatus.Homologated, string[]? scopes = null,
-        string[]? events = null, string? startUrl = null, params Secret[] secrets)
+        string[]? events = null, string? startUrl = null, string? webhookUrl = null, params Secret[] secrets)
     {
         var app = new PartnerApp
         {
             ClientId = clientId, Name = "Parceiro " + clientId, StartUrl = startUrl ?? "https://" + clientId + ".test/iniciar", RedirectUris = ["https://" + clientId + ".test/cb"],
-            AllowedScopes = scopes ?? ["parties.view", "finance.view"], EventTypes = events ?? [], Status = status, CreatedAt = DateTimeOffset.UtcNow,
+            AllowedScopes = scopes ?? ["parties.view", "finance.view"], EventTypes = events ?? [], Status = status, CreatedAt = DateTimeOffset.UtcNow, WebhookUrl = webhookUrl ?? string.Empty,
             UpdatedAt = DateTimeOffset.UtcNow,
         };
         await CatalogAsync(db =>
@@ -599,7 +599,8 @@ public class PartnerAppTests(TenancyFixture tenancy) : IClassFixture<TenancyFixt
     {
         await SetModulesAsync((ModuleCatalog.PartnerAppsCode, true), ("finance", true));
         var id = NewId("aviso");
-        var appId = await AddPartnerAsync(id, release: true, scopes: ["finance.view"], events: ["billing_slip.issued"], secrets: new Secret(id + "-s"));
+        var appId = await AddPartnerAsync(id, release: true, scopes: ["finance.view"], events: ["billing_slip.issued"], webhookUrl: "https://" + id + ".test/avisos",
+            secrets: new Secret(id + "-s"));
         var owner = await OwnerAsync();
         var partner = await ConnectAsync(owner, id, "finance.view");
         Guid deliveryId;
@@ -800,5 +801,111 @@ public class PartnerAppTests(TenancyFixture tenancy) : IClassFixture<TenancyFixt
         var withoutPresence = System.Text.RegularExpressions.Regex.Replace(sql, @"[\w"".]*logo""? IS NOT NULL", string.Empty, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         sql.Should().ContainEquivalentOf("IS NOT NULL");
         withoutPresence.Should().NotContainEquivalentOf("logo").And.NotContainEquivalentOf("technical_contact");
+    }
+
+    /// <summary>Inscrição do parceiro no endereço informado e um aviso publicado para ela: devolve o id da entrega.</summary>
+    private async Task<Guid> PartnerDeliveryAsync(Connected partner, string clientId, string url, string type)
+    {
+        await using var scope = await ScopeAsync();
+        var db = scope.ServiceProvider.GetRequiredService<BemAqui.Host.Persistence.TenantDbContext>();
+        if (!await db.OutboundSubscriptions.AnyAsync(s => s.ConnectionId == partner.ConnectionId))
+        {
+            db.OutboundSubscriptions.Add(OutboundSubscription.Create(partner.ConnectionId, clientId, url, [type], "cifra", DateTimeOffset.UtcNow));
+            await db.SaveChangesAsync();
+        }
+
+        var resource = Guid.NewGuid();
+        await scope.ServiceProvider.GetRequiredService<IOutboundWebhookPublisher>().PublishAsync(new OutboundWebhookMessage(type, resource, DateTimeOffset.UtcNow,
+            new Dictionary<string, object?>()));
+        await db.SaveChangesAsync();
+        return await (from d in db.OutboundDeliveries
+                      join e in db.OutboundEvents on d.EventId equals e.Id
+                      join s in db.OutboundSubscriptions on d.SubscriptionId equals s.Id
+                      where e.ResourceId == resource && s.ClientId == clientId
+                      select d.Id).SingleAsync();
+    }
+
+    /// <summary>
+    /// INT-11 CA 7 (decisão P13, revisão B3): a entrega confere o host da inscrição contra o endereço de avisos <b>atual</b> do parceiro. Mudou: retida com
+    /// "Endereço de avisos mudou: autorize de novo", nada vai ao endereço antigo e a varredura não solta; voltou: solta. Escopo retirado do aplicativo: pulada.
+    /// </summary>
+    [Fact]
+    public async Task Entrega_do_parceiro_confere_o_endereco_e_o_escopo_atuais()
+    {
+        await SetModulesAsync((ModuleCatalog.PartnerAppsCode, true), ("finance", true));
+        var id = NewId("host");
+        var url = "https://" + id + ".test/avisos";
+        var appId = await AddPartnerAsync(id, release: true, scopes: ["finance.view"], events: ["billing_slip.issued"], webhookUrl: url, secrets: new Secret(id + "-s"));
+        var partner = await ConnectAsync(await OwnerAsync(), id, "finance.view");
+        var deliveryId = await PartnerDeliveryAsync(partner, id, url, "billing_slip.issued");
+
+        await CatalogAsync(async db => (await db.PartnerApps.SingleAsync(a => a.Id == appId)).WebhookUrl = "https://novo-" + id + ".test/avisos");
+        await RefreshAsync();
+        await RunDeliveryAsync(deliveryId);
+        var held = await DeliveryAsync(deliveryId);
+        held.Status.Should().Be(OutboundDeliveryStatus.Held, "nada é enviado ao endereço antigo");
+        held.LastError.Should().Be(OutboundWebhookDeliveryJob.WebhookHostChangedReason);
+        await SweepAsync();
+        (await DeliveryAsync(deliveryId)).Status.Should().Be(OutboundDeliveryStatus.Held, "a varredura não solta a entrega de endereço que mudou");
+
+        await CatalogAsync(async db => (await db.PartnerApps.SingleAsync(a => a.Id == appId)).WebhookUrl = url);
+        await RefreshAsync();
+        await SweepAsync();
+        (await DeliveryAsync(deliveryId)).Status.Should().Be(OutboundDeliveryStatus.Pending, "o endereço voltou: a entrega volta à fila");
+
+        // Escopo do aviso retirado do aplicativo: pulada (a concessão da conexão ainda tem o escopo).
+        await CatalogAsync(async db => (await db.PartnerApps.SingleAsync(a => a.Id == appId)).AllowedScopes = ["parties.view"]);
+        await RefreshAsync();
+        await RunDeliveryAsync(deliveryId);
+        (await DeliveryAsync(deliveryId)).Status.Should().Be(OutboundDeliveryStatus.Skipped);
+    }
+
+    /// <summary>
+    /// INT-11 CA 28: sem o módulo <c>partner_apps</c>, o <c>/oauth/connect</c> e o consentimento respondem o mesmo 403 <c>module_not_released</c> para
+    /// qualquer <c>client_id</c> que não é o do Conecta (conhecido, desconhecido, em Rascunho ou fora do formato): o catálogo não serve de sonda.
+    /// </summary>
+    [Fact]
+    public async Task Sem_o_modulo_o_gate_do_oauth_responde_igual_para_qualquer_client_id_que_nao_e_o_do_conecta()
+    {
+        var known = NewId("gate");
+        var draft = NewId("rasc");
+        await AddPartnerAsync(known, release: true, secrets: new Secret(known + "-s"));
+        await AddPartnerAsync(draft, release: false, status: PartnerAppStatus.Draft);
+        var owner = await OwnerAsync();
+        await SetModulesAsync((ModuleCatalog.PartnerAppsCode, false), (ModuleCatalog.ConectaCode, true));
+        try
+        {
+            var bodies = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var clientId in new[] { known, draft, "nao-existe-" + Guid.NewGuid().ToString("N")[..6], "Fora Do Formato!" })
+            {
+                var request = new
+                {
+                    responseType = "code", clientId, redirectUri = "https://" + clientId + ".test/cb", scope = "parties.view", state = "s", codeChallenge = new string('a', 43),
+                    codeChallengeMethod = "S256",
+                };
+                foreach (var response in new[]
+                {
+                    await owner.Client.PostAsJsonAsync("/api/v1/oauth/connect", new { clientId }),
+                    await owner.Client.PostAsJsonAsync("/api/v1/oauth/authorize/inspect", request),
+                    await owner.Client.PostAsJsonAsync("/api/v1/oauth/authorize/consent", new { request, code = (string?)null }),
+                    await owner.Client.PostAsJsonAsync("/api/v1/oauth/authorize/deny", request),
+                })
+                {
+                    var body = await BodyAsync(response, HttpStatusCode.Forbidden);
+                    body.GetProperty("code").GetString().Should().Be("module_not_released", clientId);
+                    bodies.Add(body.GetProperty("code").GetString() + "|" + body.GetProperty("module").GetString() + "|" + body.GetProperty("detail").GetString());
+                }
+            }
+
+            bodies.Should().ContainSingle().Which.Should().StartWith("module_not_released|" + ModuleCatalog.PartnerAppsCode);
+            (await owner.Client.PostAsJsonAsync("/api/v1/oauth/connect", new { pairingCode = "ABCD-2345" })).StatusCode.Should().Be(HttpStatusCode.OK, "o Conecta não muda");
+        }
+        finally
+        {
+            await SetModulesAsync((ModuleCatalog.PartnerAppsCode, true), (ModuleCatalog.ConectaCode, true));
+        }
+
+        (await BodyAsync(await owner.Client.PostAsJsonAsync("/api/v1/oauth/connect", new { clientId = "nao-existe-gate" }), HttpStatusCode.Forbidden))
+            .GetProperty("code").GetString().Should().Be(OAuthAuthorizeService.AppNotReleasedCode, "com o módulo, nada muda");
     }
 }
