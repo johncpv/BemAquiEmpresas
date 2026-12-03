@@ -25,6 +25,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace BemAqui.Integration.Tests.Identity;
@@ -75,6 +76,28 @@ public class AppDefinitionTests(TenancyFixture tenancy) : IClassFixture<TenancyF
         public IReadOnlyList<AppDefinition> All => [inner.Conecta, .. extra];
 
         public AppDefinition? Find(string? clientId) => inner.Find(clientId) ?? extra.FirstOrDefault(d => string.Equals(d.ClientId, clientId, StringComparison.Ordinal));
+    }
+
+    private sealed class WarningCapture : ILogger<AppTokenAuthenticator>
+    {
+        private readonly System.Collections.Concurrent.ConcurrentQueue<string> messages = new();
+
+        public IEnumerable<string> Messages => messages.ToArray();
+
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => logLevel == LogLevel.Warning;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == LogLevel.Warning)
+            {
+                messages.Enqueue(formatter(state, exception));
+            }
+        }
+
     }
 
     private WebApplicationFactory<Program> Factory => tenancy.Shared("definicoes", b =>
@@ -203,16 +226,16 @@ public class AppDefinitionTests(TenancyFixture tenancy) : IClassFixture<TenancyF
         var alfa = await ConnectAsync(owner, "alfa", "parties.view");
         var beta = await ConnectAsync(owner, "beta", "parties.view");
 
-        foreach (var (method, url) in new[]
+        foreach (var (method, url, passed) in new[]
         {
-            (HttpMethod.Get, "/api/v1/integration/customers?phone=%2B5511999998888"),
-            (HttpMethod.Post, "/api/v1/integration/customers/" + Guid.NewGuid() + "/identity-challenges"),
-            (HttpMethod.Post, "/api/v1/integration/whatsapp-opt-outs"),
+            (HttpMethod.Get, "/api/v1/integration/customers?phone=%2B5511999998888", HttpStatusCode.OK),
+            (HttpMethod.Post, "/api/v1/integration/customers/" + Guid.NewGuid() + "/identity-challenges", HttpStatusCode.NotFound),
+            (HttpMethod.Post, "/api/v1/integration/whatsapp-opt-outs", HttpStatusCode.UnprocessableEntity),
         })
         {
             var refused = await BodyAsync(await alfa.Client.SendAsync(Request(method, url)), HttpStatusCode.Forbidden);
             refused.GetProperty("code").GetString().Should().Be("insufficient_scope", url);
-            (await beta.Client.SendAsync(Request(method, url))).StatusCode.Should().NotBe(HttpStatusCode.Forbidden, "a primeira parte passa na camada 1: " + url);
+            (await beta.Client.SendAsync(Request(method, url))).StatusCode.Should().Be(passed, "a primeira parte passa na camada 1 e chega ao caso de uso: " + url);
         }
     }
 
@@ -272,6 +295,56 @@ public class AppDefinitionTests(TenancyFixture tenancy) : IClassFixture<TenancyF
         refused.GetProperty("module").GetString().Should().Be(AppModule);
         (await App("alfa", "alfa-segredo").PostAsync("/api/v1/oauth/revoke", new FormUrlEncodedContent([new("token", AppClaims.RefreshPrefix + "x")]))).StatusCode
             .Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task Token_do_conecta_com_o_modulo_conecta_desligado_e_credencial_valida_responde_module_not_released()
+    {
+        await SetModulesAsync((AppModule, true), ("conecta", false));
+        var client = Factory.CreateClient();
+        client.DefaultRequestHeaders.Host = HostA;
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes("conecta:segredo-do-conecta")));
+        var refused = await BodyAsync(await client.PostAsync("/api/v1/oauth/token",
+            new FormUrlEncodedContent([new("grant_type", "refresh_token"), new("refresh_token", AppClaims.RefreshPrefix + "inexistente")])), HttpStatusCode.Forbidden);
+        refused.GetProperty("code").GetString().Should().Be("module_not_released");
+        refused.GetProperty("module").GetString().Should().Be(ModuleCatalog.ConectaCode);
+
+        await SetModulesAsync((AppModule, true), ("conecta", true));
+        (await BodyAsync(await client.PostAsync("/api/v1/oauth/token",
+            new FormUrlEncodedContent([new("grant_type", "refresh_token"), new("refresh_token", AppClaims.RefreshPrefix + "inexistente")])), HttpStatusCode.BadRequest))
+            .GetProperty("error").GetString().Should().Be("invalid_grant", "com o módulo ligado a mesma credencial passa");
+    }
+
+    [Fact]
+    public async Task Linha_de_aplicativo_sem_definicao_autentica_com_o_modulo_da_linha_e_deixa_aviso_com_o_client_id()
+    {
+        var owner = await OwnerAsync();
+        await SetModulesAsync((AppModule, true), ("conecta", true));
+        var token = AppClaims.AccessPrefix + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
+        var now = DateTimeOffset.UtcNow;
+        var clientId = "orfao-" + Guid.NewGuid().ToString("N")[..8];
+        await using var scope = await ScopeAsync();
+        var db = scope.ServiceProvider.GetRequiredService<IIdentityDb>();
+        var app = new ConnectedApp { ClientId = clientId, Name = clientId, RequiredModule = AppModule, CreatedAt = now };
+        db.ConnectedApps.Add(app);
+        await db.SaveChangesAsync();
+        var connection = AppConnection.Create(app.Id, owner.Id, ["parties.view"], "Loja de teste", now);
+        db.AppConnections.Add(connection);
+        db.AppTokens.Add(new AppToken
+        {
+            TokenHash = OpaqueToken.Hash(token), Kind = AppTokenKind.Access, ConnectionId = connection.Id, FamilyId = Guid.NewGuid(), CreatedAt = now, ExpiresAt = now + AppToken.AccessLifetime,
+        });
+        await db.SaveChangesAsync();
+
+        scope.ServiceProvider.GetRequiredService<IAppDefinitions>().Find(clientId).Should().BeNull();
+        var captured = new WarningCapture();
+        var result = await ActivatorUtilities.CreateInstance<AppTokenAuthenticator>(scope.ServiceProvider, captured).AuthenticateAsync(token, null);
+        result.Status.Should().Be(AppTokenStatus.Valid);
+        result.Grant!.RequiredModule.Should().Be(AppModule, "o fallback usa o módulo gravado na linha");
+        result.Grant.IsFirstParty.Should().BeTrue();
+        result.Grant.IsConecta.Should().BeFalse();
+        captured.Messages.Should().Contain(w => w.Contains(clientId, StringComparison.Ordinal) && w.Contains("sem definição", StringComparison.Ordinal), "o fallback deixa aviso estruturado com o client_id");
+        captured.Messages.Should().NotContain(w => w.Contains(token, StringComparison.Ordinal), "sem segredo no log");
     }
 
     [Fact]

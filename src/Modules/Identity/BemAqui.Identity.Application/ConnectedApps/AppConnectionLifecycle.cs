@@ -10,6 +10,7 @@ using BemAqui.BuildingBlocks.Time;
 using BemAqui.Identity.Contracts;
 using BemAqui.Identity.Domain;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace BemAqui.Identity.Application.ConnectedApps;
 
@@ -25,7 +26,8 @@ public sealed class AppConnectionLifecycle(
     IUserDirectory users,
     IAppDefinitions apps,
     AppConnectionCache cache,
-    TimeProvider clock)
+    TimeProvider clock,
+    ILogger<AppConnectionLifecycle> logger)
 {
     // Textos do Conecta com o nome padrão (referência dos testes e da ajuda); quem grava a revogação usa os da definição do aplicativo da conexão.
     public static readonly string ReuseText = AppNotificationTexts.For(ConfiguredAppDefinitions.NotificationType, "Conecta").ReuseText;
@@ -39,7 +41,13 @@ public sealed class AppConnectionLifecycle(
     public async Task<AppDefinition> DefinitionAsync(Guid appId, CancellationToken cancellationToken)
     {
         var clientId = await db.ConnectedApps.AsNoTracking().Where(a => a.Id == appId).Select(a => a.ClientId).FirstOrDefaultAsync(cancellationToken);
-        return apps.Find(clientId) ?? apps.Conecta;
+        if (apps.Find(clientId) is { } definition)
+        {
+            return definition;
+        }
+
+        IntegrationMetrics.DefinitionFallback(logger, clientId, "lifecycle");
+        return apps.Conecta;
     }
 
     public static string ByUserText(string? name, DateTimeOffset at) => "Desconectada por " + (name ?? "um Proprietário") + " em " + Day(at);

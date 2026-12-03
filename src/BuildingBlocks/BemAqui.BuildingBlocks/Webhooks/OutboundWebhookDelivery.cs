@@ -134,7 +134,12 @@ public sealed partial class OutboundWebhookDeliveryJob(ITenantDirectory director
         var resolved = services.GetRequiredService<TenantContextHolder>().Resolved;
         // Módulo do aplicativo da inscrição (a definição dele), não o do Conecta fixo.
         var appModule = services.GetRequiredService<IAppDefinitions>().Find(subscription.ClientId)?.RequiredModule;
-        if (appModule is null || resolved?.IsReleased(appModule) != true || (definition?.Module is { } module && !resolved.IsReleased(module)))
+        if (appModule is null)
+        {
+            return "Aplicativo desconhecido";
+        }
+
+        if (resolved?.IsReleased(appModule) != true || (definition?.Module is { } module && !resolved.IsReleased(module)))
         {
             return "Módulo não liberado";
         }

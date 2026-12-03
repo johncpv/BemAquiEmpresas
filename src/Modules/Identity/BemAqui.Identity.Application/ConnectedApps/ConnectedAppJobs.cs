@@ -16,7 +16,7 @@ namespace BemAqui.Identity.Application.ConnectedApps;
 /// com o módulo do aplicativo desligado; tokens, códigos e intenções vencidos ou revogados apagados depois de 30 dias (LGPD).
 /// </summary>
 public sealed class ConnectedAppMaintenance(IIdentityDb db, AppConnectionLifecycle lifecycle, INotificationService notifications,
-    BemAqui.BuildingBlocks.Identity.IUserDirectory users, IAppDefinitions apps, TenantContextHolder tenant, TimeProvider clock)
+    BemAqui.BuildingBlocks.Identity.IUserDirectory users, IAppDefinitions apps, TenantContextHolder tenant, TimeProvider clock, ILogger<ConnectedAppMaintenance> logger)
 {
     public static readonly TimeSpan NoticeBefore = TimeSpan.FromDays(30);
 
@@ -31,8 +31,14 @@ public sealed class ConnectedAppMaintenance(IIdentityDb db, AppConnectionLifecyc
             // Por conexão: o módulo, os textos e o link são os do aplicativo dela (INT-06a-1 CA 8). Linha sem definição segue o módulo da própria linha
             // e os textos do Conecta, como antes da INT-06a.
             var row = rows.GetValueOrDefault(connection.AppId);
-            var app = apps.Find(row?.ClientId) ?? apps.Conecta;
-            var released = tenant.Resolved?.IsReleased(apps.Find(row?.ClientId)?.RequiredModule ?? row?.RequiredModule ?? app.RequiredModule);
+            var definition = apps.Find(row?.ClientId);
+            if (definition is null)
+            {
+                IntegrationMetrics.DefinitionFallback(logger, row?.ClientId, "reconsent");
+            }
+
+            var app = definition ?? apps.Conecta;
+            var released = tenant.Resolved?.IsReleased(definition?.RequiredModule ?? row?.RequiredModule ?? app.RequiredModule);
             if (released is { } on)
             {
                 connection.MarkModuleOff(!on, now);

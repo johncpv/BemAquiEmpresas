@@ -4,6 +4,7 @@ using BemAqui.BuildingBlocks.Security;
 using BemAqui.BuildingBlocks.Tenancy;
 using BemAqui.Identity.Domain;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace BemAqui.Identity.Application.ConnectedApps;
 
@@ -18,7 +19,8 @@ public sealed class AppTokenAuthenticator(
     AppConnectionCache cache,
     AppConnectionLifecycle lifecycle,
     ITenantContext tenant,
-    TimeProvider clock) : IConnectedAppAuthenticator
+    TimeProvider clock,
+    ILogger<AppTokenAuthenticator> logger) : IConnectedAppAuthenticator
 {
     public async Task<AppTokenResult> AuthenticateAsync(string accessToken, string? ip, CancellationToken cancellationToken = default)
     {
@@ -80,9 +82,13 @@ public sealed class AppTokenAuthenticator(
     private ConnectedAppGrant Grant(Guid connectionId, Guid appId, string clientId, string rowModule, Guid grantorId, string grantorName, string[] scopes)
     {
         var set = scopes.ToHashSet(StringComparer.Ordinal);
-        return apps.Find(clientId) is { } definition
-            ? new ConnectedAppGrant(connectionId, appId, clientId, definition.Name, grantorId, grantorName, set, definition.RequiredModule, definition.IsFirstParty, definition.Contracts,
-                IsConecta: string.Equals(definition.ClientId, apps.Conecta.ClientId, StringComparison.Ordinal))
-            : new ConnectedAppGrant(connectionId, appId, clientId, clientId, grantorId, grantorName, set, rowModule, true, AppContracts.All);
+        if (apps.Find(clientId) is { } definition)
+        {
+            return new ConnectedAppGrant(connectionId, appId, clientId, definition.Name, grantorId, grantorName, set, definition.RequiredModule, definition.IsFirstParty, definition.Contracts,
+                IsConecta: string.Equals(definition.ClientId, apps.Conecta.ClientId, StringComparison.Ordinal));
+        }
+
+        IntegrationMetrics.DefinitionFallback(logger, clientId, "token");
+        return new ConnectedAppGrant(connectionId, appId, clientId, clientId, grantorId, grantorName, set, rowModule, true, AppContracts.All);
     }
 }

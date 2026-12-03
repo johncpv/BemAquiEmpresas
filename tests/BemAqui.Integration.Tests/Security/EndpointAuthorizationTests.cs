@@ -334,6 +334,8 @@ public class EndpointAuthorizationTests(TenancyFixture tenancy) : IClassFixture<
     /// configuração do módulo, aprovações nos cards do painel). O comportamento HTTP das três camadas é testado uma vez em
     /// <c>AuthTests</c>; módulo novo não precisa repetir, só testa regra própria (ação específica, seed patch, IDOR).
     /// </summary>
+    private static readonly string[] AppModuleRoutePrefixes = ["/api/v1/oauth", "/api/v1/connected-apps"];
+
     [Fact]
     public void Endpoint_com_permissao_declara_o_modulo_e_a_permissao_e_do_catalogo()
     {
@@ -342,7 +344,10 @@ public class EndpointAuthorizationTests(TenancyFixture tenancy) : IClassFixture<
         {
             var module = endpoint.Metadata.GetMetadata<RequiresModuleMetadata>()?.ModuleCode;
             // Rota de aplicativo (e as de pessoa de /oauth e /connected-apps) declara a camada 1 pelo marcador: o módulo é o do aplicativo (INT-06a-1 CA 4).
-            var appModule = endpoint.Metadata.GetMetadata<RequiresAppModuleMetadata>() is not null;
+            // O marcador só vale em rota de aplicativo (ConnectedAppEndpointAttribute) ou nas de /oauth e /connected-apps (lista fechada); em qualquer outra, não isenta.
+            var appModule = endpoint.Metadata.GetMetadata<RequiresAppModuleMetadata>() is not null
+                && (endpoint.Metadata.GetMetadata<ConnectedAppEndpointAttribute>() is not null
+                    || AppModuleRoutePrefixes.Any(p => endpoint.RoutePattern.RawText!.StartsWith(p, StringComparison.Ordinal)));
             foreach (var permission in endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>()
                          .Select(a => a.Policy)
                          .Where(p => p?.StartsWith(ModuleEndpoints.PermissionPolicyPrefix, StringComparison.Ordinal) == true)
