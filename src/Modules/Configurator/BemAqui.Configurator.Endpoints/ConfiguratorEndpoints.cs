@@ -93,8 +93,14 @@ internal static class ConfiguratorEndpoints
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(RegistryLimits.MaxBodyBytes))
             .WithName("SaveConfiguratorRevision").Produces<RevisionView>().ProducesProblem(StatusCodes.Status429TooManyRequests);
         // CFG-02a CA 6: excluir cálculo em uso pede confirmação (422 in_use com a lista); sai pelo mesmo salvar, com o mesmo teto de taxa.
-        revisions.MapPost("/variables/{variableId:guid}/delete", async (Guid id, Guid revisionId, Guid variableId, DeleteVariableInput input, ConfiguratorRevisionService service, CancellationToken ct) =>
-                (await service.DeleteVariableAsync(id, revisionId, variableId, input, ct)).ToHttpResult())
+        // Corpo de até 4 KB (413 acima) e a mesma partição de taxa do salvar (ConfiguratorSavePolicy), para não dobrar a cota.
+        revisions.MapPost("/variables/{variableId:guid}/delete", async (Guid id, Guid revisionId, Guid variableId, HttpRequest request, ConfiguratorRevisionService service, IOptions<JsonOptions> json, CancellationToken ct) =>
+            {
+                var read = await ReadLimitedJsonAsync<DeleteVariableInput>(request, json.Value.SerializerOptions, ct, MaxDeleteBodyBytes);
+                return read.Error is { } refused ? refused : (await service.DeleteVariableAsync(id, revisionId, variableId, read.Body!, ct)).ToHttpResult();
+            })
+            .Accepts<DeleteVariableInput>("application/json")
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxDeleteBodyBytes))
             .RequirePermission("configurator.edit").RequireRateLimiting(ConfiguratorSavePolicy.Name)
             .WithName("DeleteConfiguratorVariable").Produces<RevisionView>().ProducesProblem(StatusCodes.Status429TooManyRequests);
         revisions.MapGet("/release-preview", async (Guid id, Guid revisionId, ConfiguratorRevisionService service, CancellationToken ct) => (await service.PreviewReleaseAsync(id, revisionId, ct)).ToHttpResult())
@@ -114,18 +120,23 @@ internal static class ConfiguratorEndpoints
             .RequirePermission("configurator.approve").WithName("ValidateConfiguratorConstants").Produces<RevisionView>();
     }
 
-    private static IResult TooLarge() => Results.Problem(statusCode: StatusCodes.Status413PayloadTooLarge, title: "O conteúdo enviado passa de 2 MB.",
-        detail: "O conteúdo enviado passa de 2 MB. Divida as tabelas em mais de um salvamento.", extensions: new Dictionary<string, object?> { ["code"] = "payload_too_large" });
+    private const int MaxDeleteBodyBytes = 4 * 1024;
+
+    private static IResult TooLarge(int maxBytes) => maxBytes == RegistryLimits.MaxBodyBytes
+        ? Results.Problem(statusCode: StatusCodes.Status413PayloadTooLarge, title: "O conteúdo enviado passa de 2 MB.",
+            detail: "O conteúdo enviado passa de 2 MB. Divida as tabelas em mais de um salvamento.", extensions: new Dictionary<string, object?> { ["code"] = "payload_too_large" })
+        : Results.Problem(statusCode: StatusCodes.Status413PayloadTooLarge, title: "O conteúdo enviado é grande demais.",
+            detail: "O conteúdo enviado é grande demais para esta ação. Recarregue a tela e tente de novo.", extensions: new Dictionary<string, object?> { ["code"] = "payload_too_large" });
 
     private static IResult BadBody() => Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Não foi possível ler o conteúdo enviado.",
         detail: "Não foi possível ler o conteúdo enviado. Recarregue a tela e tente de novo.", extensions: new Dictionary<string, object?> { ["code"] = "invalid_body" });
 
-    private static async Task<(T? Body, IResult? Error)> ReadLimitedJsonAsync<T>(HttpRequest request, JsonSerializerOptions options, CancellationToken ct)
+    private static async Task<(T? Body, IResult? Error)> ReadLimitedJsonAsync<T>(HttpRequest request, JsonSerializerOptions options, CancellationToken ct, int maxBytes = RegistryLimits.MaxBodyBytes)
         where T : class
     {
-        if (request.ContentLength > RegistryLimits.MaxBodyBytes)
+        if (request.ContentLength > maxBytes)
         {
-            return (null, TooLarge());
+            return (null, TooLarge(maxBytes));
         }
 
         using var buffer = new MemoryStream();
@@ -135,9 +146,9 @@ internal static class ConfiguratorEndpoints
             int read;
             while ((read = await request.Body.ReadAsync(chunk, ct)) > 0)
             {
-                if (buffer.Length + read > RegistryLimits.MaxBodyBytes)
+                if (buffer.Length + read > maxBytes)
                 {
-                    return (null, TooLarge());
+                    return (null, TooLarge(maxBytes));
                 }
 
                 buffer.Write(chunk, 0, read);
@@ -145,7 +156,7 @@ internal static class ConfiguratorEndpoints
         }
         catch (BadHttpRequestException ex)
         {
-            return (null, ex.StatusCode == StatusCodes.Status413PayloadTooLarge ? TooLarge() : BadBody());
+            return (null, ex.StatusCode == StatusCodes.Status413PayloadTooLarge ? TooLarge(maxBytes) : BadBody());
         }
 
         try

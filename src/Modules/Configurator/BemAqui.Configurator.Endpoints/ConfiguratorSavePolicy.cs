@@ -27,12 +27,16 @@ public abstract class ConfiguratorRatePolicy(string name, string message, string
 
     protected abstract int Permit(HttpContext httpContext);
 
+    /// <summary>O que separa as cotas dentro de tenant e usuário: por padrão, o padrão da rota; a política pode juntar rotas numa cota só.</summary>
+    protected virtual string Scope(HttpContext httpContext) =>
+        (httpContext.GetEndpoint() as Microsoft.AspNetCore.Routing.RouteEndpoint)?.RoutePattern.RawText ?? "-";
+
     public RateLimitPartition<string> GetPartition(HttpContext httpContext)
     {
         ArgumentNullException.ThrowIfNull(httpContext);
         var tenant = httpContext.RequestServices.GetService<ITenantContext>()?.Tenant?.Id.ToString() ?? "-";
         var user = httpContext.User.FindFirst("sub")?.Value ?? "-";
-        var route = (httpContext.GetEndpoint() as Microsoft.AspNetCore.Routing.RouteEndpoint)?.RoutePattern.RawText ?? "-";
+        var route = Scope(httpContext);
         var permit = Math.Max(1, Permit(httpContext));
         return RateLimitPartition.GetFixedWindowLimiter(name + "|" + tenant + "|" + user + "|" + route, _ => new FixedWindowRateLimiterOptions
         {
@@ -53,6 +57,9 @@ public sealed class ConfiguratorSavePolicy() : ConfiguratorRatePolicy(Name, Mess
     public const string Message = "Muitas gravações seguidas. Aguarde um instante para salvar de novo.";
 
     protected override int Permit(HttpContext httpContext) => httpContext.RequestServices.GetService<IOptions<ConfiguratorSaveOptions>>()?.Value.PermitPerMinute ?? 20;
+
+    /// <summary>Salvar rascunho e excluir cálculo (que sai pelo mesmo salvar) dividem a mesma cota por tenant e usuário.</summary>
+    protected override string Scope(HttpContext httpContext) => "save";
 }
 
 /// <summary>Política nomeada <c>configurator-lookup</c> (revisão de segurança): busca de item e resolução de códigos em lote, 60 por minuto por tenant, usuário e rota.</summary>
