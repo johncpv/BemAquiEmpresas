@@ -218,6 +218,9 @@ public sealed partial class SalesOrderService
 
         return await InTransactionAsync(async () =>
         {
+            // Primeira coisa da transação: a trava da linha do pedido (mesma ordem da baixa do boleto, HandleSettledAsync). Se a baixa ganhou a corrida,
+            // o xmin lido acima não vale mais e o SaveChanges abaixo responde 409 (pedido mudou), sem deadlock.
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM sales.orders WHERE id = {order.Id} FOR UPDATE", cancellationToken);
             var now = clock.GetUtcNow();
             var from = order.Status;
             if (paid)
@@ -345,6 +348,9 @@ public sealed partial class SalesOrderService
     /// </summary>
     public async Task HandleSettledAsync(Guid receivableId, CancellationToken cancellationToken = default)
     {
+        // Trava a linha do pedido antes de tocar em reserva, venda ou estoque: o cancelamento faz o mesmo (ver CancelAsync), na mesma ordem, e as duas
+        // transações deixam de se cruzar (deadlock 40P01 entre a baixa do boleto e o cancelamento ao mesmo tempo).
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM sales.orders WHERE receivable_id = {receivableId} FOR UPDATE", cancellationToken);
         var order = await db.SalesOrders.FirstOrDefaultAsync(o => o.ReceivableId == receivableId, cancellationToken);
         if (order is null)
         {
