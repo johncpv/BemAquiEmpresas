@@ -537,8 +537,20 @@ public partial class ConfigurationTests(TenancyFixture tenancy) : IClassFixture<
             var calculated = await contract.CalculateAsync(b.Id, answers);
             calculated.IsSuccess.Should().BeTrue();
             JsonSerializer.Serialize(calculated.Value).Should().NotContain("why").And.NotContain("formula");
+
+            // M5: a origem projeto é recusada até a CFG-03d (sem memorial órfão); item vazio também.
+            var project = await contract.SaveAsync(b.Id, answers, BemAqui.Configurator.Contracts.ConfigurationSource.Project, itemA);
+            project.Error!.Code.Should().Be("validation");
+            project.Error.Fields!.Keys.Should().Contain("source");
+            (await contract.SaveAsync(b.Id, answers, BemAqui.Configurator.Contracts.ConfigurationSource.Quote, Guid.Empty)).Error!.Code.Should().Be("validation");
             return true;
         });
+        (await WithDbAsync(main, db => db.Configurations.CountAsync(c => c.ConfiguratorId == b.Id))).Should().Be(2, "as recusas não gravam memorial");
+
+        // M4 (A-8): memorial salvo no módulo (sem item do orçamento) não sai pelo contrato, com qualquer item.
+        var standalone = await SaveAsync(owner, Answers(b, 1000));
+        (await WithScopeAsync(main, sp => sp.GetRequiredService<BemAqui.Configurator.Contracts.IProductConfigurations>().GetAsync(standalone.GetProperty("rootId").GetGuid(), itemA)))
+            .Should().BeNull();
         (await WithDbAsync(main, db => db.Configurations.Where(c => c.RootId == rootA).Select(c => c.Status).SingleAsync())).ToString().Should().Be("Cancelled");
 
         // CA 38 (A-8): tenant sem o módulo liberado.
@@ -546,7 +558,7 @@ public partial class ConfigurationTests(TenancyFixture tenancy) : IClassFixture<
         await WithScopeAsync(offTenant!, async sp =>
         {
             var contract = sp.GetRequiredService<BemAqui.Configurator.Contracts.IProductConfigurations>();
-            (await contract.GetAsync(rootB, null)).Should().BeNull();
+            (await contract.GetAsync(rootB, itemB)).Should().BeNull();
             (await contract.ForQuoteItemsAsync([itemB])).Should().BeEmpty();
             (await contract.SaveAsync(b.Id, answers, BemAqui.Configurator.Contracts.ConfigurationSource.Quote, itemB)).Error!.Code.Should().Be("module_not_released");
             (await contract.CancelAsync(rootB, itemB, "x")).Error!.Code.Should().Be("module_not_released");

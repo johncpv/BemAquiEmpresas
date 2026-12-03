@@ -520,7 +520,9 @@ public sealed partial class ConfigurationService
         }
 
         var now = clock.GetUtcNow();
-        var next = configuration.Revise(now, currentUser.UserId);
+        // I-1: a próxima é a maior revisão da raiz + 1 (as canceladas contam), para uma revisão cancelada não travar a seguinte no índice único.
+        var last = await db.Configurations.Where(c => c.RootId == configuration.RootId).MaxAsync(c => c.Revision, cancellationToken);
+        var next = configuration.Revise(last + 1, now, currentUser.UserId);
         var (calculation, lines, checks) = ToMemorial(computed.Value, next.Id);
         next.ApplyCalculation(calculation, now, currentUser.UserId);
         next.Recount(lines);

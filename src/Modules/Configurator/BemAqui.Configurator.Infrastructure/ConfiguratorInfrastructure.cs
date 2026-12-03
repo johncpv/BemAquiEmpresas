@@ -38,6 +38,8 @@ public static class ConfiguratorInfrastructure
         services.TryAddScoped<ConfigurationService>();
         services.TryAddScoped<ProductConfigurationsContract>();
         services.TryAddScoped<IProductConfigurations>(sp => sp.GetRequiredService<ProductConfigurationsContract>());
+        // M6: a exportação do titular leva a cópia do registro profissional dos memoriais que ele validou.
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Privacy.IPersonalDataProvider, ConfiguratorPersonalDataProvider>());
 
         // A revisão é auditada por resumo (ela guarda os hashes e o resumo, não o documento); a tabela técnica não é auditada por entidade.
         services.AddAuditableEntity<ProductConfigurator>("configurator");

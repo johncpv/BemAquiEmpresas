@@ -17,7 +17,8 @@ export interface ConfigurationLineView {
   item: null | SimItem;
   /** @nullable */
   quantity: number | null;
-  scrapPct: number;
+  /** @nullable */
+  scrapPct: number | null;
   source: LineSource;
   pending: PendingKind;
   /** @nullable */

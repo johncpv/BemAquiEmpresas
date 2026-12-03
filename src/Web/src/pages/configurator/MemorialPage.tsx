@@ -137,11 +137,12 @@ function MemorialBody({ view, refresh }: { view: ConfigurationView; refresh: () 
           <Card title="Verificações" id="memorial-verificacoes">
             {view.checks.length === 0 ? <p className="text-sm text-muted-foreground">Sem verificações.</p> : (
               <ul className="space-y-1.5 text-sm">
-                {view.checks.map((c) => {
+                {view.checks.map((c, i) => {
                   const state = CHECK_STATE[c.state] ?? CHECK_STATE.Unknown
                   const tone = c.state === 'Failed' && c.severity === 'Warn' ? 'warn' : state.tone
+                  // Sem configurator.view o id da verificação não vem (S-1): a posição serve de chave.
                   return (
-                    <li key={c.id} className="flex flex-wrap items-center gap-2">
+                    <li key={c.id ?? `check-${i}`} className="flex flex-wrap items-center gap-2">
                       <StatusChip tone={tone}>{c.state === 'Failed' ? (c.severity === 'Block' ? 'Bloqueia' : 'Alerta') : state.label}</StatusChip>
                       <span>{c.state === 'Failed' ? c.message ?? c.label : c.label}</span>
                       <WhyButton why={why} ids={[c.whyId]} />

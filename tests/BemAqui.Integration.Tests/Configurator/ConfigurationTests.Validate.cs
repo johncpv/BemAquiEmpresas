@@ -232,6 +232,21 @@ public partial class ConfigurationTests
         var done = await OkAsync(await owner.PostAsJsonAsync($"{Memorials}/{Id(simple)}/validate", new { version = Version(refreshed) }));
         done.GetProperty("responsibleRegister").GetString().Should().Be("CREA-SC 123456/D");
 
+        // M6 (LGPD): a exportação do titular leva a cópia do registro gravada nos memoriais que ele validou (número e data); a anonimização a mantém.
+        var (section, plan) = await WithScopeAsync(main, async sp =>
+        {
+            var provider = sp.GetServices<BemAqui.BuildingBlocks.Privacy.IPersonalDataProvider>().Single(p => p.Module == "configurator");
+            var subject = new BemAqui.BuildingBlocks.Privacy.PersonalDataSubject(BemAqui.SharedKernel.PersonalDataSubjectKind.User, me, "Titular", [], UserId: me);
+            var exported = await provider.ExportAsync(new BemAqui.BuildingBlocks.Privacy.PersonalDataExportContext(subject, "LGPD-TESTE", new HashSet<string>()));
+            var planned = await provider.PlanAnonymizationAsync(new BemAqui.BuildingBlocks.Privacy.PersonalDataAnonymizationContext(subject, "LGPD-TESTE",
+                DateOnly.FromDateTime(DateTime.UtcNow), BemAqui.BuildingBlocks.Privacy.PersonalDataRetention.Defaults, new Dictionary<string, DateOnly>()));
+            return (exported, planned);
+        });
+        var record = section!.Blocks.Single().Records.Single(r => r.Fields.Any(f => f.Name == "Memorial" && f.Value == done.GetProperty("number").GetString()));
+        record.Fields.Single(f => f.Name == "Registro profissional").Value.Should().Be("CREA-SC 123456/D");
+        record.Fields.Single(f => f.Name == "Validado em").Value.Should().NotBeNullOrEmpty();
+        plan!.Items.Should().OnlyContain(i => i.Action == BemAqui.BuildingBlocks.Privacy.AnonymizationAction.Keep);
+
         // CA 32: cancelar sugestão exige motivo; cancelado não muda mais.
         var toCancel = await SaveAsync(owner, Answers(b, 1000));
         (await owner.PostAsJsonAsync($"{Memorials}/{Id(toCancel)}/cancel", new { version = Version(toCancel), reason = "" })).StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);

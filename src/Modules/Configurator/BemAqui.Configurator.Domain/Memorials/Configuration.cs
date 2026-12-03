@@ -156,7 +156,11 @@ public sealed class Configuration : Entity, IAuditable, IConcurrencyVersioned
 
     public string? ValidationNotes { get; private set; }
 
-    /// <summary>Registro profissional copiado do cadastro de quem validou (S-6); fica no memorial mesmo depois da anonimização do usuário.</summary>
+    /// <summary>
+    /// Registro profissional copiado do cadastro de quem validou (S-6); dado pessoal do validador, exportado ao titular (M6) e mantido no memorial mesmo depois
+    /// da anonimização do usuário (exercício regular de direito: o memorial é documento técnico assinado).
+    /// </summary>
+    [PersonalData]
     public string? ResponsibleRegister { get; private set; }
 
     public DateTimeOffset? CancelledAt { get; private set; }
@@ -289,19 +293,23 @@ public sealed class Configuration : Entity, IAuditable, IConcurrencyVersioned
         Touch(at, by);
     }
 
-    /// <summary>A revisão seguinte ("Revisar memorial"): mesma raiz e número, em sugestão, sem os ajustes; o cálculo é aplicado por quem chama.</summary>
-    public Configuration Revise(DateTimeOffset at, Guid? by)
+    /// <summary>
+    /// A revisão seguinte ("Revisar memorial"): mesma raiz e número, em sugestão, sem os ajustes; o cálculo é aplicado por quem chama.
+    /// <paramref name="revision"/> é a próxima da raiz (a maior existente + 1, contando as canceladas), para uma revisão cancelada não travar a seguinte.
+    /// </summary>
+    public Configuration Revise(int revision, DateTimeOffset at, Guid? by)
     {
         if (Status != ConfigurationStatus.Validated)
         {
             throw new InvalidOperationException("Só o memorial validado é revisado.");
         }
 
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(revision, Revision);
         return new Configuration
         {
             RootId = RootId,
             Number = Number,
-            Revision = Revision + 1,
+            Revision = revision,
             ConfiguratorId = ConfiguratorId,
             Origin = Origin,
             QuoteItemId = QuoteItemId,

@@ -8,7 +8,8 @@ import type { CheckSeverity } from './checkSeverity';
 import type { CheckState } from './checkState';
 
 export interface ConfigurationCheckView {
-  id: string;
+  /** @nullable */
+  id: string | null;
   severity: CheckSeverity;
   state: CheckState;
   label: string;

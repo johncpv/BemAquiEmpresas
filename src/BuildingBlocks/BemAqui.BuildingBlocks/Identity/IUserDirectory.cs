@@ -17,6 +17,22 @@ public interface IUserDirectory
 
     Task<string?> DisplayNameAsync(Guid userId, CancellationToken cancellationToken = default);
 
+    /// <summary>Nomes de vários usuários numa consulta só (listas); quem não existe fica de fora. O padrão (dublês de teste) consulta um a um.</summary>
+    async Task<IReadOnlyDictionary<Guid, string>> DisplayNamesAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(userIds);
+        var result = new Dictionary<Guid, string>();
+        foreach (var id in userIds.Distinct())
+        {
+            if (await DisplayNameAsync(id, cancellationToken) is { } name)
+            {
+                result[id] = name;
+            }
+        }
+
+        return result;
+    }
+
     /// <summary>Membros ativos de um grupo (alçadas da FIN-03b).</summary>
     Task<IReadOnlyList<Guid>> GroupMembersAsync(Guid groupId, CancellationToken cancellationToken = default);
 

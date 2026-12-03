@@ -70108,7 +70108,10 @@
         "type": "object",
         "properties": {
           "id": {
-            "type": "string",
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "uuid"
           },
           "severity": {
@@ -70213,7 +70216,10 @@
             "format": "double"
           },
           "scrapPct": {
-            "type": "number",
+            "type": [
+              "null",
+              "number"
+            ],
             "format": "double"
           },
           "source": {

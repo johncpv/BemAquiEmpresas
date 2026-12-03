@@ -58,16 +58,25 @@ public interface IProductConfigurations
     /// <summary>Calcula sem gravar, com a revisão liberada vigente. Respostas inválidas: 422 por chave; sem revisão liberada: 409 <c>configurator_not_released</c>.</summary>
     Task<Result<ConfigurationSummary>> CalculateAsync(Guid configuratorId, IReadOnlyDictionary<string, JsonElement> answers, CancellationToken cancellationToken = default);
 
-    /// <summary>Recalcula no servidor e grava o memorial numerado em sugestão, com a origem e o item do orçamento.</summary>
+    /// <summary>
+    /// Recalcula no servidor e grava o memorial numerado em sugestão, com a origem e o item do orçamento (obrigatório). A origem <see cref="ConfigurationSource.Project"/>
+    /// é recusada (422 no campo <c>source</c>) até a CFG-03d trazer o id do projeto: nenhum memorial nasce sem a origem que o acha de volta.
+    /// </summary>
     Task<Result<ConfigurationSummary>> SaveAsync(
         Guid configuratorId, IReadOnlyDictionary<string, JsonElement> answers, ConfigurationSource source, Guid? quoteItemId, CancellationToken cancellationToken = default);
 
-    /// <summary>A revisão vigente do memorial (ou a pedida). Com <paramref name="quoteItemId"/>, só se o memorial for daquele item; senão, nulo.</summary>
-    Task<ConfigurationSummary?> GetAsync(Guid rootId, Guid? quoteItemId, int? revision = null, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// A revisão vigente do memorial (ou a pedida), só se a origem gravada for o <paramref name="quoteItemId"/> (A-8); senão, nulo. A origem é sempre
+    /// exigida: memorial salvo no próprio módulo (sem item) não sai pelo contrato. A leitura pelo projeto entra com a CFG-03d.
+    /// </summary>
+    Task<ConfigurationSummary?> GetAsync(Guid rootId, Guid quoteItemId, int? revision = null, CancellationToken cancellationToken = default);
 
     /// <summary>Por item do orçamento: a situação do memorial vigente gravado para aquele item (a origem é a gravada no memorial).</summary>
     Task<IReadOnlyDictionary<Guid, ConfigurationGate>> ForQuoteItemsAsync(IReadOnlyCollection<Guid> quoteItemIds, CancellationToken cancellationToken = default);
 
-    /// <summary>Cancela o memorial em sugestão do item (item removido ou orçamento perdido). Memorial de outro item: 404; validado: 409.</summary>
+    /// <summary>
+    /// Cancela o memorial em sugestão do item (item removido ou orçamento perdido). Memorial de outro item: 404; validado: 409; mudado por outra pessoa entre
+    /// a leitura e a gravação: 409 <c>concurrency_conflict</c>.
+    /// </summary>
     Task<Result> CancelAsync(Guid rootId, Guid quoteItemId, string reason, CancellationToken cancellationToken = default);
 }

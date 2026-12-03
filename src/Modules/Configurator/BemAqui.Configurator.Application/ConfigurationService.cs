@@ -46,7 +46,11 @@ public sealed partial class ConfigurationService(
     // ---- calcular sem gravar (CA 1 a 5) ----
 
     /// <summary>"Calcular": o resultado com a revisão liberada vigente, sem gravar nada (nenhum memorial, número, evento ou auditoria).</summary>
-    public async Task<Result<ConfigurationView>> CalculateAsync(CalculateConfigurationInput input, CancellationToken cancellationToken = default)
+    public async Task<Result<ConfigurationView>> CalculateAsync(CalculateConfigurationInput input, CancellationToken cancellationToken = default) =>
+        await CalculateAsync(input, await CanSeeAllAsync(cancellationToken), cancellationToken);
+
+    /// <summary>O mesmo cálculo com a visão escolhida por quem chama: o contrato (outros módulos) pede sempre a visão sem explicação (S-1).</summary>
+    internal async Task<Result<ConfigurationView>> CalculateAsync(CalculateConfigurationInput input, bool canSee, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(input);
         var computed = await ComputeAsync(input.ConfiguratorId, (doc, errors) => ConfiguratorSimulationService.FromJson(doc, input.Answers ?? new Dictionary<string, JsonElement>(), errors), cancellationToken);
@@ -60,7 +64,7 @@ public sealed partial class ConfigurationService(
         var (calculation, lines, checks) = ToMemorial(c, transient.Id);
         transient.ApplyCalculation(calculation, clock.GetUtcNow(), currentUser.UserId);
         transient.Recount(lines);
-        return await BuildViewAsync(transient, lines, checks, c.Configurator, c.Revision, await CanSeeAllAsync(cancellationToken), saved: false, cancellationToken);
+        return await BuildViewAsync(transient, lines, checks, c.Configurator, c.Revision, canSee, saved: false, cancellationToken);
     }
 
     // ---- salvar (CA 6, 7) ----
@@ -217,21 +221,14 @@ public sealed partial class ConfigurationService(
         return list.Count == 0 ? [] : (await items.FindAsync(list, cancellationToken)).Where(i => !i.IsDeleted).GroupBy(i => i.Id).ToDictionary(g => g.Key, g => g.First());
     }
 
-    private async Task<Dictionary<Guid, string>> NamesAsync(IEnumerable<Guid?> ids, CancellationToken cancellationToken)
+    /// <summary>Nomes de quem calculou, pediu e validou: uma consulta só para a página inteira (M7).</summary>
+    private async Task<IReadOnlyDictionary<Guid, string>> NamesAsync(IEnumerable<Guid?> ids, CancellationToken cancellationToken)
     {
-        var result = new Dictionary<Guid, string>();
-        foreach (var id in ids.Where(i => i is not null).Select(i => i!.Value).Distinct())
-        {
-            if (await users.DisplayNameAsync(id, cancellationToken) is { } name)
-            {
-                result[id] = name;
-            }
-        }
-
-        return result;
+        var list = ids.Where(i => i is not null).Select(i => i!.Value).Distinct().ToList();
+        return list.Count == 0 ? new Dictionary<Guid, string>() : await users.DisplayNamesAsync(list, cancellationToken);
     }
 
-    private static string? Name(Dictionary<Guid, string> people, Guid? id) => id is { } value ? people.GetValueOrDefault(value) : null;
+    private static string? Name(IReadOnlyDictionary<Guid, string> people, Guid? id) => id is { } value ? people.GetValueOrDefault(value) : null;
 
     // ---- cálculo ----
 
@@ -378,13 +375,16 @@ public sealed partial class ConfigurationService(
             sim.Blocked,
             result.ResultHash ?? string.Empty);
         var lines = result.Lines.Select(l => ConfigurationLine.FromRule(configurationId, l, l.PendingReason is { } reason ? SimulationBuilder.Friendly(reason) : null)).ToList();
+        // S-1: o rótulo gravado é a mensagem do autor (texto de tela), nunca a frase da regra (fórmula, rótulos de cálculo e de constante); a frase é montada na
+        // leitura só para quem tem configurator.view.
+        var messages = doc.Checks.Where(d => d.Id is not null).ToDictionary(d => d.Id!.Value, d => d.Message);
         var checks = sim.Checks.Select(k => new ConfigurationCheck
         {
             ConfigurationId = configurationId,
             CheckId = k.Id,
             Severity = k.Severity,
             State = k.State,
-            Label = Cut(k.Label, 300),
+            Label = Cut(messages.GetValueOrDefault(k.Id) is { Length: > 0 } message ? message : "Verificação", 300),
             Message = k.Message is null ? null : Cut(k.Message, 500),
         }).ToList();
         return (calculation, lines, checks);
@@ -461,21 +461,25 @@ public sealed partial class ConfigurationService(
             };
             return new ConfigurationAnswer(a.Key, q?.Label ?? a.Key, text, a.Value, q?.UnitLabel, estimated.Contains(a.Key), q?.AnsweredBy ?? AnsweredBy.Sales);
         }).ToList();
+        // S-1 e M1: sem configurator.view, nada de explicação, frase de regra, rótulo de cálculo ou de constante, chave, tabela, id de regra ou de verificação.
         var why = canSee ? JsonSerializer.Deserialize<Dictionary<string, SimWhy>>(c.Explanation, Json) : null;
         var spec = (JsonSerializer.Deserialize<List<ConfigurationSpecLine>>(c.Specification, Json) ?? [])
-            .Select(s => canSee ? s : s with { WhyId = null }).ToList();
+            .Select(s => canSee ? s : MemorialRedaction.Spec(s)).ToList();
         var values = canSee ? JsonSerializer.Deserialize<List<ConfigurationValue>>(c.Values, Json) : null;
         var notes = (JsonSerializer.Deserialize<List<ConfigurationNote>>(c.Notes, Json) ?? [])
-            .Select(n => canSee ? n : n with { WhyId = null, Title = n.Source == "calculation" ? "Cálculo" : n.Title }).ToList();
-        var lineViews = lines.OrderBy(l => l.Sequence).Select(l => new ConfigurationLineView(saved ? l.Id : null, l.Sequence, l.GroupName, Item(l.ItemId), l.Quantity, l.ScrapPct, l.Source,
-            l.Pending, l.PendingReason, l.IsAdjusted, l.OverrideReason, Item(l.OriginalItemId), l.OriginalQuantity, l.OriginalPending, l.IsRemoved,
+            .Select(n => canSee ? n : MemorialRedaction.Note(n)).ToList();
+        var lineViews = lines.OrderBy(l => l.Sequence).Select(l => new ConfigurationLineView(saved ? l.Id : null, l.Sequence, l.GroupName, Item(l.ItemId), l.Quantity,
+            canSee ? l.ScrapPct : null, l.Source, l.Pending, canSee ? l.PendingReason : MemorialRedaction.Reason(l.Pending), l.IsAdjusted, l.OverrideReason, Item(l.OriginalItemId),
+            l.OriginalQuantity, l.OriginalPending, l.IsRemoved,
             canSee ? l.RuleIds.Select(r => "rule:" + r.ToString("D")).Where(id => why?.ContainsKey(id) == true).ToList() : null)).ToList();
-        var checkViews = checks.Select(k => new ConfigurationCheckView(k.CheckId, k.Severity, k.State, k.Label, k.Message,
-            canSee && why?.ContainsKey("check:" + k.CheckId.ToString("D")) == true ? "check:" + k.CheckId.ToString("D") : null)).ToList();
-        var product = new ConfigurationProduct(Item(c.ProductItemId), c.ProductItemId is null ? c.ProductPending : PendingKind.None, c.ProductItemId is null ? c.ProductReason : null,
+        var checkDocs = canSee ? doc.Checks.Where(d => d.Id is not null).GroupBy(d => d.Id!.Value).ToDictionary(g => g.Key, g => g.First()) : [];
+        var checkViews = checks.Select(k => new ConfigurationCheckView(canSee ? k.CheckId : null, k.Severity, k.State, MemorialRedaction.CheckLabel(k, checkDocs.GetValueOrDefault(k.CheckId), canSee),
+            MemorialRedaction.CheckMessage(k, canSee), canSee && why?.ContainsKey("check:" + k.CheckId.ToString("D")) == true ? "check:" + k.CheckId.ToString("D") : null)).ToList();
+        var productReason = c.ProductItemId is not null ? null : canSee ? c.ProductReason : MemorialRedaction.Reason(c.ProductPending);
+        var product = new ConfigurationProduct(Item(c.ProductItemId), c.ProductItemId is null ? c.ProductPending : PendingKind.None, productReason,
             c.ProductDefinedReason is not null, c.ProductDefinedReason, canSee && why?.ContainsKey("product") == true ? "product" : null);
         var issues = c.IsSuggested
-            ? MemorialRules.Issues(c, lines, checks, outdated, c.NotePendingCount).Select(i => new ConfigurationIssue(i.Kind, i.Title, saved ? i.LineId : null)).ToList()
+            ? MemorialRules.Issues(c, lines, checks, outdated, c.NotePendingCount, detailed: canSee).Select(i => new ConfigurationIssue(i.Kind, i.Title, saved ? i.LineId : null)).ToList()
             : [];
         // As perguntas da revisão liberada vigente, para o formulário de "Recalcular" (só enquanto o memorial é sugestão).
         var current = c.IsSuggested && released is not null ? released.Definition.Questions : null;

@@ -84,14 +84,17 @@ public static class MemorialRules
     }
 
     /// <summary>
-    /// <c>validated_hash</c> (S-3): SHA-256 da serialização canônica das respostas, das estimativas, do produto (e se foi definido pela Engenharia), das linhas
-    /// finais com os ajustes e do <c>definition_hash</c> e da versão do motor. Campos com o tamanho na frente e números normalizados (1,0 e 1,00 dão o mesmo hash).
+    /// <c>validated_hash</c> (S-3): SHA-256 da serialização canônica da raiz e da revisão do memorial (o hash de um não vale para outro, M2), das respostas,
+    /// das estimativas, do produto (e se foi definido pela Engenharia), das linhas finais com os ajustes e do <c>definition_hash</c> e da versão do motor.
+    /// Campos com o tamanho na frente e números normalizados (1,0 e 1,00 dão o mesmo hash).
     /// </summary>
     public static string ValidatedHash(Configuration configuration, IEnumerable<ConfigurationLine> lines)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(lines);
         var text = new StringBuilder();
+        Field(text, "root", configuration.RootId.ToString("D"));
+        Field(text, "revision", configuration.Revision.ToString(CultureInfo.InvariantCulture));
         Field(text, "definition", configuration.DefinitionHash);
         Field(text, "engine", configuration.EngineVersion.ToString(CultureInfo.InvariantCulture));
         Field(text, "configurator_revision", configuration.ConfiguratorRevisionId.ToString("D"));
@@ -135,9 +138,11 @@ public static class MemorialRules
 
     /// <summary>
     /// O que impede validar (CA 28, S-4, S-8): revisão do configurador substituída ("Regras desatualizadas"), verificação que bloqueia, produto não definido,
-    /// linha com pendência e cálculo ou verificação sem valor. Alerta não impede. A lista vem na ordem da tela.
+    /// linha com pendência e cálculo ou verificação sem valor. Alerta não impede. A lista vem na ordem da tela. Sem <paramref name="detailed"/> (quem só tem
+    /// <c>configurator.configure</c>, S-1), o motivo da linha não vem (pode citar constante ou tabela) e a mensagem da verificação sai sem as marcas <c>{chave}</c>.
     /// </summary>
-    public static IReadOnlyList<ValidationIssue> Issues(Configuration configuration, IEnumerable<ConfigurationLine> lines, IEnumerable<ConfigurationCheck> checks, bool rulesOutdated, int notePendings)
+    public static IReadOnlyList<ValidationIssue> Issues(
+        Configuration configuration, IEnumerable<ConfigurationLine> lines, IEnumerable<ConfigurationCheck> checks, bool rulesOutdated, int notePendings, bool detailed = true)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(lines);
@@ -150,7 +155,8 @@ public static class MemorialRules
 
         foreach (var check in checks.Where(c => c.Severity == CheckSeverity.Block && c.State == CheckState.Failed))
         {
-            issues.Add(new ValidationIssue("blocked", "Não pode seguir: " + (check.Message ?? check.Label)));
+            var text = check.Message ?? check.Label;
+            issues.Add(new ValidationIssue("blocked", "Não pode seguir: " + (detailed ? text : Plain(text))));
         }
 
         if (configuration.ProductItemId is null)
@@ -161,7 +167,7 @@ public static class MemorialRules
         foreach (var line in lines.Where(l => !l.IsRemoved && l.Pending != PendingKind.None).OrderBy(l => l.Sequence))
         {
             issues.Add(new ValidationIssue("line", (line.Pending == PendingKind.ToDefine ? "Valor não cadastrado" : "Fora das regras") + " na linha " + line.Sequence.ToString(CultureInfo.InvariantCulture)
-                + (line.PendingReason is { } reason ? ": " + reason : "."), line.Id));
+                + (detailed && line.PendingReason is { } reason ? ": " + reason : "."), line.Id));
         }
 
         if (notePendings > 0)
@@ -170,5 +176,36 @@ public static class MemorialRules
         }
 
         return issues;
+    }
+
+    /// <summary>
+    /// Texto do autor sem as marcas <c>{chave}</c> que o motor não trocou (ficam "…"): para quem não vê a explicação, nenhuma chave de constante ou cálculo
+    /// sai do servidor (S-1). Vazio vira "Verificação".
+    /// </summary>
+    public static string Plain(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return "Verificação";
+        }
+
+        var builder = new StringBuilder(text.Length);
+        var i = 0;
+        while (i < text.Length)
+        {
+            var close = text[i] == '{' ? text.IndexOf('}', i + 1) : -1;
+            if (close > i)
+            {
+                builder.Append('…');
+                i = close + 1;
+            }
+            else
+            {
+                builder.Append(text[i]);
+                i++;
+            }
+        }
+
+        return builder.ToString();
     }
 }

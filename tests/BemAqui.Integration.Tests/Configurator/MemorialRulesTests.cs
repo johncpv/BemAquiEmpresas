@@ -72,6 +72,35 @@ public class MemorialRulesTests
     }
 
     [Fact]
+    public void Hash_validado_amarra_a_raiz_e_a_revisao_do_memorial()
+    {
+        // M2: o mesmo conteúdo em outro memorial (outra raiz) ou em outra revisão da mesma raiz dá outro hash.
+        var a = Memorial();
+        var lines = new[] { RuleLine(a.Id, 1) };
+        var hash = MemorialRules.ValidatedHash(a, lines);
+        var other = Memorial();
+        other.ApplyCalculation(new MemorialCalculation(RevisionId, 1, "abc", 1, [new AnswerDoc("largura_mm", InputKind.Number, "1000")], [], "[]", "[]", "{}", "[]", 0,
+            a.ProductItemId, PendingKind.None, null, [], false, "hash"), Now, null);
+        MemorialRules.ValidatedHash(other, lines).Should().NotBe(hash, "outra raiz");
+
+        a.Recount(lines);
+        a.Validate(hash, null, null, Now, null);
+        var next = a.Revise(1, Now, null);
+        next.ApplyCalculation(new MemorialCalculation(RevisionId, 1, "abc", 1, [new AnswerDoc("largura_mm", InputKind.Number, "1000")], [], "[]", "[]", "{}", "[]", 0,
+            a.ProductItemId, PendingKind.None, null, [], false, "hash"), Now, null);
+        MemorialRules.ValidatedHash(next, lines).Should().NotBe(hash, "outra revisão da mesma raiz");
+    }
+
+    [Fact]
+    public void Texto_sem_explicacao_tira_as_chaves_das_marcas()
+    {
+        MemorialRules.Plain("A largura {largura_mm} passa de {folga}.").Should().Be("A largura … passa de ….");
+        MemorialRules.Plain("Sem marca").Should().Be("Sem marca");
+        MemorialRules.Plain("  ").Should().Be("Verificação");
+        MemorialRules.Plain("chave aberta {sem fim").Should().Be("chave aberta {sem fim");
+    }
+
+    [Fact]
     public void Ajuste_guarda_o_original_uma_vez_e_resolve_a_pendencia()
     {
         var c = Memorial();
@@ -127,13 +156,16 @@ public class MemorialRulesTests
         var cancel = () => c.Cancel("x", Now, null);
         cancel.Should().Throw<InvalidOperationException>();
 
-        var next = c.Revise(Now, null);
+        var next = c.Revise(1, Now, null);
         next.RootId.Should().Be(c.RootId);
         next.Number.Should().Be(c.Number);
         next.Revision.Should().Be(1);
         next.IsCurrent.Should().BeFalse();
         next.ParentConfigurationId.Should().Be(c.Id);
         next.Status.Should().Be(ConfigurationStatus.Suggested);
+        c.Revise(3, Now, null).Revision.Should().Be(3, "I-1: a próxima revisão vem da raiz (maior + 1), não do validado + 1");
+        var backwards = () => c.Revise(0, Now, null);
+        backwards.Should().Throw<ArgumentOutOfRangeException>();
 
         c.Supersede(Now, null);
         c.Status.Should().Be(ConfigurationStatus.Superseded);

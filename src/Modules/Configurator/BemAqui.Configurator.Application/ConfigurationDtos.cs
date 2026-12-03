@@ -88,7 +88,8 @@ public sealed record ConfigurationValue(string Key, string Label, string Value, 
 
 /// <summary>
 /// Linha da lista de materiais. Ajustada: <see cref="OriginalItem"/>, <see cref="OriginalQuantity"/> e <see cref="OriginalPending"/> são o que o motor deu
-/// ("Calculado 12 → Ajustado 14"). <see cref="WhyIds"/> só vem para quem tem <c>configurator.view</c>. <see cref="Id"/> é nulo no cálculo sem gravar.
+/// ("Calculado 12 → Ajustado 14"). <see cref="WhyIds"/> e <see cref="ScrapPct"/> (a perda pode revelar uma constante) só vêm para quem tem
+/// <c>configurator.view</c>; para os outros, <see cref="PendingReason"/> é genérico (S-1, M1). <see cref="Id"/> é nulo no cálculo sem gravar.
 /// </summary>
 public sealed record ConfigurationLineView(
     Guid? Id,
@@ -96,7 +97,7 @@ public sealed record ConfigurationLineView(
     string? Group,
     SimItem? Item,
     decimal? Quantity,
-    decimal ScrapPct,
+    decimal? ScrapPct,
     LineSource Source,
     PendingKind Pending,
     string? PendingReason,
@@ -108,7 +109,11 @@ public sealed record ConfigurationLineView(
     bool IsRemoved,
     IReadOnlyList<string>? WhyIds);
 
-public sealed record ConfigurationCheckView(Guid Id, CheckSeverity Severity, CheckState State, string Label, string? Message, string? WhyId);
+/// <summary>
+/// Verificação do memorial. Com <c>configurator.view</c>: o id, a frase da regra no rótulo e a mensagem do motor. Sem ela (S-1, I-2): sem id, o rótulo é a
+/// mensagem do autor e a verificação que não pôde ser avaliada traz um motivo genérico.
+/// </summary>
+public sealed record ConfigurationCheckView(Guid? Id,CheckSeverity Severity, CheckState State, string Label, string? Message, string? WhyId);
 
 /// <summary>Pendência que não é de linha nem do produto: cálculo sem valor ou verificação que não pôde ser avaliada.</summary>
 public sealed record ConfigurationNote(string Source, PendingKind Pending, string Title, string Reason, string? WhyId);
