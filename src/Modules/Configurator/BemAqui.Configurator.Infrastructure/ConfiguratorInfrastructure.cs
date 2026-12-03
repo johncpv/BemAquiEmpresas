@@ -19,6 +19,7 @@ public static class ConfiguratorInfrastructure
         services.AddOptions<ConfiguratorCalculationOptions>().Bind(configuration.GetSection(ConfiguratorCalculationOptions.Section));
         services.AddOptions<ConfiguratorCacheOptions>().Bind(configuration.GetSection(ConfiguratorCacheOptions.Section));
         services.AddOptions<ConfiguratorSaveOptions>().Bind(configuration.GetSection(ConfiguratorSaveOptions.Section));
+        services.AddOptions<ConfiguratorSimulateOptions>().Bind(configuration.GetSection(ConfiguratorSimulateOptions.Section));
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<ConfiguratorCalculationGate>();
         services.TryAddSingleton<ConfiguratorDefinitionCache>();
@@ -26,6 +27,7 @@ public static class ConfiguratorInfrastructure
         services.TryAddScoped<ConfiguratorInventoryPorts>();
         services.TryAddScoped<ConfiguratorService>();
         services.TryAddScoped<ConfiguratorRevisionService>();
+        services.TryAddScoped<ConfiguratorSimulationService>();
         services.TryAddScoped<ConfiguratorDefinitionLoader>();
 
         // A revisão é auditada por resumo (ela guarda os hashes e o resumo, não o documento); a tabela técnica não é auditada por entidade.

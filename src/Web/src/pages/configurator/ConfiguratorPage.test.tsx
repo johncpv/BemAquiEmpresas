@@ -20,7 +20,7 @@ vi.mock('@/api/generated/bemaqui', () => ({
   getConfiguratorRevision: (...args: unknown[]) => state.current(...args),
   useListRuleKinds: () => ({ data: undefined }), deleteConfiguratorVariable: vi.fn(),
   searchConfiguratorItems: vi.fn(async () => []), resolveConfiguratorItems: vi.fn(async () => []),
-  reviseConfiguratorRevision: vi.fn(), releaseConfiguratorRevision: vi.fn(), discardConfiguratorRevision: vi.fn(), validateConfiguratorConstants: vi.fn(),
+  simulateConfiguratorRevision: vi.fn(), reviseConfiguratorRevision: vi.fn(), releaseConfiguratorRevision: vi.fn(), discardConfiguratorRevision: vi.fn(), validateConfiguratorConstants: vi.fn(),
   deleteConfigurator: vi.fn(), inactivateConfigurator: vi.fn(), activateConfigurator: vi.fn(), updateConfigurator: vi.fn(),
 }))
 vi.mock('@/pages/use-can', () => ({ useCan: () => true }))
@@ -67,12 +67,13 @@ describe('editor do configurador (CFG-01b)', () => {
     state.current = vi.fn()
   })
 
-  it('mostra o roteiro de montagem com o passo Simular "em breve" e o primeiro passo com a contagem', async () => {
+  it('mostra o roteiro de montagem com o passo Simular ativo e o primeiro passo com a contagem', async () => {
     renderEditor()
     const nav = await screen.findByRole('navigation', { name: 'Roteiro de montagem' })
     expect(nav.textContent).toContain('1 Perguntas')
     expect(nav.textContent).toContain('1 pergunta')
-    expect(nav.textContent?.match(/em breve nesta tela/g)).toHaveLength(1)
+    expect(nav.textContent).not.toContain("em breve")
+    expect(nav.textContent).toContain("6 Simular")
     expect(nav.textContent).toContain('7 Liberar')
   })
 

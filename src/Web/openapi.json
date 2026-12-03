@@ -54972,6 +54972,66 @@
         }
       }
     },
+    "/api/v1/configurator/configurators/{id}/revisions/{revisionId}/simulate": {
+      "post": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "SimulateConfiguratorRevision",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "revisionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimulateInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimulationView"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/configurator/configurators/{id}/revisions/{revisionId}/release": {
       "post": {
         "tags": [
@@ -67375,6 +67435,13 @@
           "Warn"
         ]
       },
+      "CheckState": {
+        "enum": [
+          "Passed",
+          "Failed",
+          "Pending"
+        ]
+      },
       "ChoiceSpec": {
         "required": [
           "value",
@@ -68513,6 +68580,15 @@
           }
         },
         "additionalProperties": false
+      },
+      "ComparisonSituation": {
+        "enum": [
+          "Equal",
+          "QuantityDifferent",
+          "MissingInCalculated",
+          "ExtraInCalculated",
+          "Pending"
+        ]
       },
       "CompleteOpeningInput": {
         "required": [
@@ -71956,6 +72032,12 @@
             "items": {
               "$ref": "#/components/schemas/CheckDoc"
             }
+          },
+          "scenarios": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScenarioDoc"
+            }
           }
         }
       },
@@ -74450,6 +74532,23 @@
           "Service"
         ],
         "default": "Fabrication"
+      },
+      "ExpectedLineDoc": {
+        "required": [
+          "itemId",
+          "quantity"
+        ],
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "number",
+            "format": "double"
+          }
+        }
       },
       "ExtendValidityInput": {
         "required": [
@@ -106261,6 +106360,14 @@
           }
         }
       },
+      "PendingKind": {
+        "enum": [
+          "None",
+          "Consult",
+          "ToDefine",
+          "Error"
+        ]
+      },
       "PersonalDataAnonymizationPlan": {
         "required": [
           "module",
@@ -130518,6 +130625,75 @@
       "ScanStatus": {
         "type": "integer"
       },
+      "ScenarioAnswerDoc": {
+        "required": [
+          "key",
+          "value"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "ScenarioDoc": {
+        "required": [
+          "id",
+          "name",
+          "notes",
+          "answers",
+          "expected"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notes": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "answers": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ScenarioAnswerDoc"
+            }
+          },
+          "expected": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ExpectedLineDoc"
+            }
+          }
+        }
+      },
+      "ScenarioStatus": {
+        "enum": [
+          "Equal",
+          "Different",
+          "Pending",
+          "NoExpected"
+        ]
+      },
       "ScheduleDay": {
         "required": [
           "weekday",
@@ -133054,6 +133230,460 @@
           }
         }
       },
+      "SimCheck": {
+        "required": [
+          "id",
+          "severity",
+          "state",
+          "label",
+          "message",
+          "whyId"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/CheckSeverity"
+          },
+          "state": {
+            "$ref": "#/components/schemas/CheckState"
+          },
+          "label": {
+            "type": "string"
+          },
+          "message": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "whyId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "SimComparison": {
+        "required": [
+          "status",
+          "totalRows",
+          "equalRows",
+          "differentRows",
+          "pendingRows",
+          "unidentifiedPending",
+          "rows"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/ScenarioStatus"
+          },
+          "totalRows": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "equalRows": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "differentRows": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pendingRows": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unidentifiedPending": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SimComparisonRow"
+            }
+          }
+        }
+      },
+      "SimComparisonRow": {
+        "required": [
+          "itemId",
+          "code",
+          "name",
+          "isActive",
+          "expected",
+          "calculated",
+          "difference",
+          "situation"
+        ],
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "expected": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "calculated": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "difference": {
+            "type": "number",
+            "format": "double"
+          },
+          "situation": {
+            "$ref": "#/components/schemas/ComparisonSituation"
+          }
+        }
+      },
+      "SimItem": {
+        "required": [
+          "id",
+          "code",
+          "name",
+          "unitCode",
+          "isActive"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "unitCode": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SimLine": {
+        "required": [
+          "sequence",
+          "group",
+          "item",
+          "quantity",
+          "scrapPct",
+          "pending",
+          "pendingCode",
+          "reason",
+          "ruleIds",
+          "whyIds"
+        ],
+        "type": "object",
+        "properties": {
+          "sequence": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "group": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "item": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SimItem"
+              }
+            ]
+          },
+          "quantity": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "scrapPct": {
+            "type": "number",
+            "format": "double"
+          },
+          "pending": {
+            "$ref": "#/components/schemas/PendingKind"
+          },
+          "pendingCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ruleIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "whyIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "SimLookup": {
+        "required": [
+          "table",
+          "column",
+          "row",
+          "keys"
+        ],
+        "type": "object",
+        "properties": {
+          "table": {
+            "type": "string"
+          },
+          "column": {
+            "type": "string"
+          },
+          "row": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "keys": {
+            "type": "string"
+          }
+        }
+      },
+      "SimPendingNote": {
+        "required": [
+          "source",
+          "pending",
+          "title",
+          "reason",
+          "ruleKind",
+          "ruleId",
+          "whyId"
+        ],
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "pending": {
+            "$ref": "#/components/schemas/PendingKind"
+          },
+          "title": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "ruleKind": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ruleId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "whyId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "SimProduct": {
+        "required": [
+          "item",
+          "pending",
+          "reason",
+          "whyId"
+        ],
+        "type": "object",
+        "properties": {
+          "item": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SimItem"
+              }
+            ]
+          },
+          "pending": {
+            "$ref": "#/components/schemas/PendingKind"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "whyId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "SimSkippedRule": {
+        "required": [
+          "ruleId",
+          "title",
+          "reason",
+          "whyId"
+        ],
+        "type": "object",
+        "properties": {
+          "ruleId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "whyId": {
+            "type": "string"
+          }
+        }
+      },
+      "SimSpecLine": {
+        "required": [
+          "key",
+          "label",
+          "value",
+          "unit",
+          "isCalculation",
+          "pending",
+          "whyId"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "unit": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isCalculation": {
+            "type": "boolean"
+          },
+          "pending": {
+            "$ref": "#/components/schemas/PendingKind"
+          },
+          "whyId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "SimSuggestion": {
+        "required": [
+          "questionKey",
+          "value",
+          "unit"
+        ],
+        "type": "object",
+        "properties": {
+          "questionKey": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "unit": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "SimulateInput": {
+        "required": [
+          "answers",
+          "scenarioId"
+        ],
+        "type": "object",
+        "properties": {
+          "answers": {
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "scenarioId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
       "SimulateTaxRequest": {
         "required": [
           "operation",
@@ -133098,6 +133728,243 @@
           }
         },
         "additionalProperties": false
+      },
+      "SimulationView": {
+        "required": [
+          "configuratorId",
+          "revisionId",
+          "revision",
+          "revisionStatus",
+          "engineVersion",
+          "resultHash",
+          "steps",
+          "product",
+          "specification",
+          "checks",
+          "lines",
+          "skipped",
+          "pendings",
+          "rulesWithError",
+          "blocked",
+          "suggestions",
+          "why",
+          "comparison",
+          "ignoredAnswers"
+        ],
+        "type": "object",
+        "properties": {
+          "configuratorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "revisionStatus": {
+            "$ref": "#/components/schemas/RevisionStatus"
+          },
+          "engineVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "resultHash": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "steps": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "product": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SimProduct"
+              }
+            ]
+          },
+          "specification": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SimSpecLine"
+            }
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SimCheck"
+            }
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SimLine"
+            }
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SimSkippedRule"
+            }
+          },
+          "pendings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SimPendingNote"
+            }
+          },
+          "rulesWithError": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "blocked": {
+            "type": "boolean"
+          },
+          "suggestions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SimSuggestion"
+            }
+          },
+          "why": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SimWhy"
+            }
+          },
+          "comparison": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SimComparison"
+              }
+            ]
+          },
+          "ignoredAnswers": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SimUse": {
+        "required": [
+          "name",
+          "label",
+          "value",
+          "unit",
+          "whyId"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "unit": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "whyId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "SimWhy": {
+        "required": [
+          "id",
+          "title",
+          "included",
+          "reason",
+          "parts"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "included": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SimWhyPart"
+            }
+          }
+        }
+      },
+      "SimWhyPart": {
+        "required": [
+          "title",
+          "phrase",
+          "formula",
+          "result",
+          "uses",
+          "lookups"
+        ],
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "phrase": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "formula": {
+            "type": "string"
+          },
+          "result": {
+            "type": "string"
+          },
+          "uses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SimUse"
+            }
+          },
+          "lookups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SimLookup"
+            }
+          }
+        }
       },
       "SnapshotCost": {
         "required": [

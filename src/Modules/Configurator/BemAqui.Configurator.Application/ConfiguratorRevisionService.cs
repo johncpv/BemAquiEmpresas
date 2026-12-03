@@ -85,7 +85,14 @@ public sealed partial class ConfiguratorRevisionService(
         }
 
         var after = currentDocs.Where(t => !incomingIds.Contains(t.Id!.Value) && !removed.Contains(t.Id!.Value)).Concat(content.Tables).OrderBy(t => t.Key, StringComparer.Ordinal).ToList();
-        var itemMap = await ItemsByIdAsync(ItemIdsOf(after).Concat(content.ItemReferences.Select(r => r.ItemId)).ToHashSet(), cancellationToken);
+        var knownExpected = revision.Definition.Scenarios.SelectMany(s => s.Expected ?? []).Select(e => e.ItemId).ToHashSet();
+        var newExpected = content.Definition.Scenarios.SelectMany((s, si) => (s.Expected ?? []).Select((e, ei) => (Scenario: si, Line: ei, e.ItemId))).Where(x => !knownExpected.Contains(x.ItemId)).ToList();
+        var itemMap = await ItemsByIdAsync(ItemIdsOf(after).Concat(content.ItemReferences.Select(r => r.ItemId)).Concat(newExpected.Select(x => x.ItemId)).ToHashSet(), cancellationToken);
+        foreach (var expected in newExpected.Where(x => !itemMap.TryGetValue(x.ItemId, out var item) || item.IsDeleted))
+        {
+            bag.Add($"scenarios[{expected.Scenario}].expected[{expected.Line}].itemId", "Item não encontrado entre os cadastrados. Escolha o item pelo código.");
+        }
+
         foreach (var itemRef in content.ItemReferences.Where(r => r.IsNew))
         {
             if (!itemMap.TryGetValue(itemRef.ItemId, out var item) || item.IsDeleted || !item.IsActive)

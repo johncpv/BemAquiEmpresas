@@ -8,11 +8,12 @@ import {
   inactivateConfigurator, releaseConfiguratorRevision, reviseConfiguratorRevision, saveConfiguratorRevision, searchConfiguratorItems, useGetConfigurator, useGetConfiguratorRevision, useListRuleKinds, deleteConfiguratorVariable,
   validateConfiguratorConstants,
 } from '@/api/generated/bemaqui'
-import type { ConfiguratorDetail, RevisionView, UsageRef, VariableDoc } from '@/api/generated/model'
+import type { ConfiguratorDetail, RevisionView, ScenarioDoc, UsageRef, VariableDoc } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
 import { useIdempotencyKey } from '@/api/idempotency'
 import type { ComboOption } from '@/components/form/combobox'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { DialogMessage } from '@/components/ui/dialog-message'
 import { notifyError, notifySuccess } from '@/components/ui/messages'
 import { NextSteps } from '@/components/ui/next-steps'
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
@@ -32,6 +33,8 @@ import { MaterialRulesTab } from './MaterialRulesTab'
 import { QuestionsTab } from './QuestionsTab'
 import { type Created, QuickCreateDialog, type QuickKind } from './QuickCreate'
 import { RuleProvider } from './rule-context'
+import { SimulatePanel, type ScenarioRuns } from './SimulatePanel'
+import { releaseNote, scenariosSummary } from './simulation'
 import { scopeOptions, type ScopeOption } from './rules'
 import { TechnicalDataTab } from './TechnicalDataTab'
 import type { ItemInfo } from './TableGrid'
@@ -96,6 +99,9 @@ function Editor({ detail, revision, reload }: { detail: Detail; revision: Revisi
   const [justReleased, setJustReleased] = useState<number | null>(null)
   const [tab, setTab] = useUrlTab('perguntas')
   const [quick, setQuick] = useState<{ kind: QuickKind; resolve: (v: ScopeOption | null) => void } | null>(null)
+  const [simulating, setSimulating] = useState(false)
+  const [askSaveToSimulate, setAskSaveToSimulate] = useState(false)
+  const [runs, setRuns] = useState<ScenarioRuns | null>(null)
   const [deletingVar, setDeletingVar] = useState<{ variable: VariableDoc; usedBy: readonly UsageRef[] } | null>(null)
   const ruleKinds = useListRuleKinds().data
 
@@ -117,7 +123,7 @@ function Editor({ detail, revision, reload }: { detail: Detail; revision: Revisi
 
   const save = async (): Promise<boolean> => (await persist(draft)) !== null
 
-  const persist = async (toSave: Draft): Promise<RevisionView | null> => {
+  const persist = async (toSave: Draft, quiet = false): Promise<RevisionView | null> => {
     if (saving) return null
     setSaving(true)
     const { input, sentIndexes } = buildSaveInput(view, base, toSave)
@@ -126,7 +132,7 @@ function Editor({ detail, revision, reload }: { detail: Detail; revision: Revisi
       adopt(saved, toSave)
       setServerFields(null)
       setConflict(false)
-      notifySuccess('Rascunho salvo')
+      if (!quiet) notifySuccess('Rascunho salvo')
       await client.invalidateQueries({ queryKey: getListConfiguratorsQueryKey() })
       return saved
     } catch (error) {
@@ -196,6 +202,10 @@ function Editor({ detail, revision, reload }: { detail: Detail; revision: Revisi
       notifyError(error instanceof ApiError ? error.message : 'Não foi possível excluir o cálculo.')
     }
   }
+  const saveScenarios = (scenarios: ScenarioDoc[]) => persist({ ...draft, scenarios }, true)
+  const goRule = (kind: string, _id: string | null) => goTab(kind === 'variable' ? 'calculos' : kind === 'check' ? 'verificacoes' : 'regras-de-material')
+  const openSimulate = () => (dirty && isDraft && canEdit ? setAskSaveToSimulate(true) : setSimulating(true))
+  const runsNow = runs?.hash === view.definitionHash ? runs.outcomes : null
   const goTab = (next: StepTab, focusId?: string) => {
     setTab(next)
     if (focusId) window.setTimeout(() => document.getElementById(focusId)?.focus(), 50)
@@ -216,6 +226,7 @@ function Editor({ detail, revision, reload }: { detail: Detail; revision: Revisi
         actions={(
           <span className="flex flex-wrap items-center gap-2">
             {isDraft && canEdit && tablet ? <button type="button" className={btnPrimary} onClick={() => void save()} disabled={saving || !dirty}>{saving ? 'Salvando…' : 'Salvar rascunho'}</button> : null}
+            <button type="button" className={btn} onClick={openSimulate}>Simular</button>
             {isDraft && canApprove ? <button type="button" className={btn} onClick={() => setReleasing(true)}>Liberar revisão</button> : null}
             {!isDraft && canEdit && tablet ? (
               <ConfirmDialog verb="Revisar" done="Revisão criada" title={`Criar a revisão ${revision.revision + 1}?`}
@@ -266,7 +277,8 @@ function Editor({ detail, revision, reload }: { detail: Detail; revision: Revisi
           <NextSteps title="Próximo passo" onDismiss={() => undefined} steps={[{ label: 'Ir para Dados técnicos', onSelect: () => goTab('dados-tecnicos') }]} />
         ) : null}
 
-        <Roadmap draft={draft} active={tab} onGo={goTab} canRelease={isDraft && canApprove} onRelease={() => setReleasing(true)} released={!isDraft} />
+        <Roadmap draft={draft} active={tab} onGo={goTab} canRelease={isDraft && canApprove} onRelease={() => setReleasing(true)} released={!isDraft}
+          onSimulate={openSimulate} simulateHint={scenariosSummary(draft.scenarios.length, runsNow)} simulateOk={draft.scenarios.length > 0 && !!runsNow && [...runsNow.values()].every((o) => o.kind === 'done' && o.status === 'Equal')} />
 
         <RuleProvider value={ruleContext}>
         <UrlTabs label="Seções do configurador" fallback="perguntas"
@@ -309,6 +321,12 @@ function Editor({ detail, revision, reload }: { detail: Detail; revision: Revisi
           ]} />
         </RuleProvider>
       </div>
+      {simulating ? (
+        <SimulatePanel detail={detail} revision={view} canEdit={canEdit} tablet={tablet} runs={runs} onRuns={setRuns} onSaveScenarios={saveScenarios} onGoRule={goRule} onClose={() => setSimulating(false)} />
+      ) : null}
+      <ConfirmDialog open={askSaveToSimulate} onOpenChange={setAskSaveToSimulate} verb="Salvar rascunho para simular" done="Rascunho salvo" title="Salvar o rascunho para simular?"
+        description="A simulação roda sempre a revisão gravada. O que você mudou nesta tela ainda não foi gravado."
+        onConfirm={async () => { if (!(await save())) throw new DialogMessage('Corrija os campos marcados e tente de novo.'); setSimulating(true) }} />
       {quick ? <QuickCreateDialog kind={quick.kind} takenKeys={[...allKeys, ...draft.variables.map((v) => v.key ?? "")]} kinds={ruleKinds} onDone={(c) => void finishCreate(c)} /> : null}
       {deletingVar ? (
         <ConfirmDialog destructive open onOpenChange={(o) => !o && setDeletingVar(null)} verb="Excluir cálculo" done="Cálculo excluído" title={`Excluir o cálculo ${deletingVar.variable.label}?`}
@@ -318,7 +336,7 @@ function Editor({ detail, revision, reload }: { detail: Detail; revision: Revisi
 
       <UnsavedGuard when={dirty && isDraft && !readOnly} onSave={save} />
       {releasing ? (
-        <ReleaseDialog detail={detail} revision={view} dirty={dirty} open onOpenChange={setReleasing} onGoFinding={goFinding}
+        <ReleaseDialog detail={detail} revision={view} dirty={dirty} open onOpenChange={setReleasing} onGoFinding={goFinding} scenarioNote={releaseNote(draft.scenarios.length, runsNow)}
           onRelease={async () => { await releaseConfiguratorRevision(detail.id, revision.id, { version: view.version }); setJustReleased(revision.revision); await reload() }} />
       ) : null}
       <ConfirmDialog destructive open={discarding} onOpenChange={setDiscarding} verb="Descartar rascunho" done="Rascunho descartado" title={`Descartar a revisão ${revision.revision} em rascunho?`}

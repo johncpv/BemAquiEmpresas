@@ -15,4 +15,10 @@ export const CONFIGURATOR_DICAS = {
   bloqueiaAlerta: 'Bloqueia impede de seguir até corrigir; Alerta só mostra a mensagem. Use {nome} na mensagem para mostrar o valor.',
   formulaLivre: 'Para o que nenhuma regra pronta cobre. Escreva a expressão com as chaves das perguntas, constantes e cálculos.',
   liberar: 'Torna a revisão a versão em uso. Pede o código da verificação em duas etapas e a leitura do aviso de responsabilidade.',
+  simulacao: 'Um cálculo de teste com as respostas de uma obra, usando a revisão gravada. Não vira memorial de cálculo e não grava nada.',
+  cenario: 'Um conjunto de respostas com nome, guardado no rascunho, para repetir a conferência a cada regra corrigida sem digitar tudo de novo.',
+  listaEsperada: 'A lista de materiais que você espera para o cenário (código do item e quantidade). A simulação mostra a diferença linha a linha.',
+  pendencia: 'Uma linha ou valor que as regras não souberam calcular: fora das regras, valor não cadastrado ou erro de cálculo. Fica de fora da lista até ser resolvido.',
+  foraDasRegras: 'Nenhuma regra cobre estas respostas (por exemplo, nenhuma faixa da tabela atende). A obra precisa de ajuste manual.',
+  porQue: 'Mostra a regra em frase, a fórmula, os valores usados e, em tabela, a linha escolhida.',
 } as const

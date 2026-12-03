@@ -105,6 +105,28 @@ internal static class ConfiguratorEndpoints
             .WithName("DeleteConfiguratorVariable").Produces<RevisionView>().ProducesProblem(StatusCodes.Status429TooManyRequests);
         revisions.MapGet("/release-preview", async (Guid id, Guid revisionId, ConfiguratorRevisionService service, CancellationToken ct) => (await service.PreviewReleaseAsync(id, revisionId, ct)).ToHttpResult())
             .RequirePermission("configurator.view").WithName("GetConfiguratorReleasePreview").Produces<ReleasePreview>();
+        // CFG-02b: simular roda o motor sobre a revisão gravada e não grava nada. Corpo de até 16 KB (só as respostas ou o id de um cenário; 413 acima),
+        // cota de 30 por minuto por usuário (429 com Retry-After) e, além dela, os semáforos por tenant e global do cálculo (429 calculation_busy).
+        revisions.MapPost("/simulate", async (Guid id, Guid revisionId, HttpRequest request, HttpContext http, ConfiguratorSimulationService service, IOptions<JsonOptions> json, CancellationToken ct) =>
+            {
+                var read = await ReadLimitedJsonAsync<SimulateInput>(request, json.Value.SerializerOptions, ct, MaxSimulateBodyBytes);
+                if (read.Error is { } refused)
+                {
+                    return refused;
+                }
+
+                var result = await service.SimulateAsync(id, revisionId, read.Body!, ct);
+                if (result.IsFailure && result.Error!.Code == "calculation_busy")
+                {
+                    http.Response.Headers.RetryAfter = "1";
+                }
+
+                return result.ToHttpResult();
+            })
+            .Accepts<SimulateInput>("application/json")
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxSimulateBodyBytes))
+            .RequirePermission("configurator.view").RequireRateLimiting(ConfiguratorSimulatePolicy.Name)
+            .WithName("SimulateConfiguratorRevision").Produces<SimulationView>().ProducesProblem(StatusCodes.Status429TooManyRequests);
         // E-1: liberar pede 2FA recente (antes da chave de idempotência, para a recusa não gastá-la).
         revisions.MapPost("/release", async (Guid id, Guid revisionId, VersionInput input, ConfiguratorRevisionService service, CancellationToken ct) =>
                 (await service.ReleaseAsync(id, revisionId, input, ct)).ToHttpResult())
@@ -121,6 +143,8 @@ internal static class ConfiguratorEndpoints
     }
 
     private const int MaxDeleteBodyBytes = 4 * 1024;
+
+    private const int MaxSimulateBodyBytes = 16 * 1024;
 
     private static IResult TooLarge(int maxBytes) => maxBytes == RegistryLimits.MaxBodyBytes
         ? Results.Problem(statusCode: StatusCodes.Status413PayloadTooLarge, title: "O conteúdo enviado passa de 2 MB.",

@@ -1363,7 +1363,7 @@ Pedido do PO de 02/12/2026 ([plano](produto/configurador/00-plano.md), [benchmar
   - Cadastro com revisão e liberação (2FA no ato); definição guardada como documento; tabela técnica com "Colar da planilha".
 - **CFG-02a [x] Cálculos, regras de material e verificações por regras prontas (G)** — depende de CFG-01b e CFG-01c — [story](stories/CFG-02a-calculos-materiais-verificacoes-por-regras-prontas.md)
   - Regra de material lida como frase: qual item, quanto e quando entra; fórmula livre só como modo avançado.
-- **CFG-02b [ ] Simular, com cenários (M)** — depende de CFG-02a — [story](stories/CFG-02b-simular.md)
+- **CFG-02b [x] Simular, com cenários (M)** — depende de CFG-02a — [story](stories/CFG-02b-simular.md)
   - Resultado na hora, "Por quê?" em cada linha, cenários salvos e comparação com a lista esperada.
 - **CFG-02e [ ] Exportar e importar configurador, com um exemplo pronto (M)** — depende de CFG-02a — [story](stories/CFG-02e-exportar-e-importar-configurador.md)
   - Arquivo com esquema validado; "Começar por um exemplo" no vazio da lista.

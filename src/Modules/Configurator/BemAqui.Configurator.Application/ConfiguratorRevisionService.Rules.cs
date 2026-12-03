@@ -61,7 +61,7 @@ public sealed partial class ConfiguratorRevisionService
         return (ids, codes, units);
     }
 
-    private static IEnumerable<string> ItemCodes(Node tree)
+    internal static IEnumerable<string> ItemCodes(Node tree)
     {
         var stack = new Stack<Node>();
         stack.Push(tree);

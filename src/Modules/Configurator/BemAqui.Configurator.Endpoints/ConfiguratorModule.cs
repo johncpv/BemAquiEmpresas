@@ -25,6 +25,7 @@ public sealed class ConfiguratorModule : IModule
         {
             o.AddPolicy<string, ConfiguratorSavePolicy>(ConfiguratorSavePolicy.Name);
             o.AddPolicy<string, ConfiguratorLookupPolicy>(ConfiguratorLookupPolicy.Name);
+            o.AddPolicy<string, ConfiguratorSimulatePolicy>(ConfiguratorSimulatePolicy.Name);
         });
     }
 

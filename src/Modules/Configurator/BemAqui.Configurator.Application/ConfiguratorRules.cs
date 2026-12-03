@@ -33,3 +33,11 @@ public sealed class ConfiguratorSaveOptions
 
     public int PermitPerMinute { get; set; } = 20;
 }
+
+/// <summary>Limite de taxa do "Simular" (CFG-02b CA 26): por tenant e usuário; o padrão é de 30 por minuto.</summary>
+public sealed class ConfiguratorSimulateOptions
+{
+    public const string Section = "Configurator:Simulate";
+
+    public int PermitPerMinute { get; set; } = 30;
+}

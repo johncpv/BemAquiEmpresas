@@ -19,10 +19,16 @@ Definir o que precisa ser informado em cada obra para o configurador calcular os
 
 - O **roteiro de montagem** no alto lista os passos: Perguntas, Dados técnicos, Cálculos, Regras de material, Verificações, Simular e Liberar. Cada passo mostra a situação e leva à aba certa.
 - As abas **Cálculos**, **Regras de material** e **Verificações** montam o memorial com regras prontas, em frases. Cada uma tem a sua ajuda.
+- **Simular** abre um painel com as perguntas e, ao lado, o resultado: produto, especificação, verificações, lista de materiais, regras que não entraram e pendências. Nada é gravado: a simulação usa só o rascunho salvo (se houver mudança, o sistema pede para salvar antes). O botão **Por quê?** explica cada linha, e **Copiar a lista** leva o resultado para a planilha.
+- **Cenários**: depois de responder, use **Salvar estas respostas** e dê um nome. Você pode **colar a lista esperada** (código e quantidade) e ver a diferença linha a linha. **Rodar todos** confere todos os cenários de uma vez. Cenário com diferença não impede a liberação: ele só avisa.
 - Na liberação, o sistema exige o Produto e ao menos uma regra de material, e mostra o que corrigir com o botão **Corrigir**.
 
 ## Perguntas frequentes
 **O que é a chave?** É o nome curto que a pergunta tem dentro das fórmulas. O sistema sugere uma a partir do rótulo; depois de liberada, a chave daquela revisão não muda.
+
+**O que é "Sugerido"?** É a resposta que o próprio sistema calculou (por exemplo, um cálculo nomeado). Você pode trocar por outra.
+
+**O que é "Fora das regras"?** O valor pedido não está coberto pela tabela técnica, então o sistema não inventa um número: aparece como pendência.
 
 **Por que a liberação foi recusada?** A tela lista cada problema com o campo. Corrija e tente de novo.
 

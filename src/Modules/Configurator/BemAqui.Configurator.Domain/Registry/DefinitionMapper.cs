@@ -19,23 +19,23 @@ public static class DefinitionMapper
             // Cálculo sem fórmula (regra com erro) entra como valor qualquer só para os outros nomes não virarem erro em cascata.
             if (variable.Formula is not null || includeBroken)
             {
-                calculations.Add(new CalculationDef(variable.Key, variable.Formula ?? "CONSULTAR(\"regra com erro\")"));
+                calculations.Add(new CalculationDef(variable.Key, includeBroken && variable.HasIssues ? "CONSULTAR(\"regra com erro\")" : variable.Formula ?? "CONSULTAR(\"regra com erro\")"));
             }
         }
 
         var rules = definition.Lines
-            .Where(l => l.Id is not null && l.Item?.Formula is not null && l.Quantity?.Formula is not null)
+            .Where(l => l.Id is not null && l.Item?.Formula is not null && l.Quantity?.Formula is not null && !(includeBroken && l.HasIssues))
             .Select(l => new MaterialRuleDef(
                 l.Id!.Value, l.Item!.Formula!, l.Quantity!.Formula!, l.When?.Formula, ScrapOf(l, constantKeys), l.GroupName, l.UnitId))
             .ToList();
         var checks = definition.Checks
-            .Where(c => c.Id is not null && c.Formula is not null)
+            .Where(c => c.Id is not null && c.Formula is not null && !(includeBroken && c.HasIssues))
             .Select(c => new CheckDef(c.Id!.Value, c.Formula!, c.Severity, c.Message))
             .ToList();
         return baseDefinition with
         {
             Calculations = calculations,
-            Product = definition.ProductRule?.Formula is { } product ? new ProductRuleDef(product) : null,
+            Product = definition.ProductRule?.Formula is { } product && !(includeBroken && definition.ProductRule.HasIssues) ? new ProductRuleDef(product) : null,
             Rules = rules,
             Checks = checks,
         };
