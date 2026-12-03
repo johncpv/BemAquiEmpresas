@@ -1,6 +1,7 @@
 using System.Reflection;
 using BemAqui.BuildingBlocks.Modules;
 using BemAqui.Configurator.Infrastructure;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
@@ -27,7 +28,9 @@ public sealed class ConfiguratorModule : IModule
             o.AddPolicy<string, ConfiguratorLookupPolicy>(ConfiguratorLookupPolicy.Name);
             o.AddPolicy<string, ConfiguratorSimulatePolicy>(ConfiguratorSimulatePolicy.Name);
             o.AddPolicy<string, ConfiguratorImportPolicy>(ConfiguratorImportPolicy.Name);
+            o.AddPolicy<string, ConfiguratorExportPolicy>(ConfiguratorExportPolicy.Name);
         });
+        services.AddTransient<IStartupFilter, ConfiguratorBodyLimitStartupFilter>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints) => endpoints.MapConfiguratorEndpoints();

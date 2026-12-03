@@ -21,8 +21,12 @@ Criar um configurador a partir de um arquivo exportado pelo BemAqui, ou começar
 O exemplo é um configurador completo de "Portão sob medida": perguntas, tabelas, cálculos, regras prontas, verificações e cenários com lista esperada. Os itens dele não existem no seu Estoque: use **Usar itens meus** ou importe assim mesmo e escolha os itens depois. O configurador criado leva a marca **Exemplo** até alguém salvar o rascunho.
 
 ## Perguntas frequentes
+**Por que a importação foi recusada com "contagem acima do limite"?** O arquivo passa dos limites do configurador (por exemplo, mais de 300 cálculos, 500 regras de material, 50 tabelas, 30 colunas ou 2.000 linhas por tabela). Nada é lido além disso: reduza o arquivo e tente de novo.
+
+**Apareceu "Muitas importações" ou "importação em andamento".** A conferência do arquivo é feita uma por vez em cada ambiente, com um limite por minuto. Aguarde alguns segundos e tente de novo.
+
 **O arquivo não foi aceito. Por quê?** O arquivo precisa ser JSON exportado pelo BemAqui, ter até 2 MB e ser da versão atual ou mais antiga do sistema. Planilha, ZIP e arquivo de versão mais nova são recusados, com o motivo e o lugar do problema.
 
 **Alguém consegue alterar o resultado editando o arquivo?** Não. O sistema ignora textos e fórmulas prontas do arquivo e recalcula tudo pelas regras, como se fossem digitadas na tela.
 
-**Quem pode importar?** Criar um configurador novo exige a permissão de criar; importar como nova revisão exige a de editar.
+**Quem pode importar?** Importar e começar por um exemplo exigem as permissões de criar **e** de editar (a prévia confere os códigos de item no Estoque, como a busca do editor); importar como nova revisão exige a de editar. Quem só pode criar não vê os botões "Importar arquivo" e "Começar por um exemplo".

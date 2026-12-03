@@ -137856,7 +137856,7 @@ export const getExportConfiguratorRevisionQueryKey = (id: string,
     }
 
 
-export const getExportConfiguratorRevisionQueryOptions = <TData = Awaited<ReturnType<typeof exportConfiguratorRevision>>, TError = unknown>(id: string,
+export const getExportConfiguratorRevisionQueryOptions = <TData = Awaited<ReturnType<typeof exportConfiguratorRevision>>, TError = ProblemDetails>(id: string,
     revisionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportConfiguratorRevision>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
 ) => {
 
@@ -137876,10 +137876,10 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type ExportConfiguratorRevisionQueryResult = NonNullable<Awaited<ReturnType<typeof exportConfiguratorRevision>>>
-export type ExportConfiguratorRevisionQueryError = unknown
+export type ExportConfiguratorRevisionQueryError = ProblemDetails
 
 
-export function useExportConfiguratorRevision<TData = Awaited<ReturnType<typeof exportConfiguratorRevision>>, TError = unknown>(
+export function useExportConfiguratorRevision<TData = Awaited<ReturnType<typeof exportConfiguratorRevision>>, TError = ProblemDetails>(
  id: string,
     revisionId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportConfiguratorRevision>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -137890,7 +137890,7 @@ export function useExportConfiguratorRevision<TData = Awaited<ReturnType<typeof 
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useExportConfiguratorRevision<TData = Awaited<ReturnType<typeof exportConfiguratorRevision>>, TError = unknown>(
+export function useExportConfiguratorRevision<TData = Awaited<ReturnType<typeof exportConfiguratorRevision>>, TError = ProblemDetails>(
  id: string,
     revisionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportConfiguratorRevision>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -137901,13 +137901,13 @@ export function useExportConfiguratorRevision<TData = Awaited<ReturnType<typeof 
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useExportConfiguratorRevision<TData = Awaited<ReturnType<typeof exportConfiguratorRevision>>, TError = unknown>(
+export function useExportConfiguratorRevision<TData = Awaited<ReturnType<typeof exportConfiguratorRevision>>, TError = ProblemDetails>(
  id: string,
     revisionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportConfiguratorRevision>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 
-export function useExportConfiguratorRevision<TData = Awaited<ReturnType<typeof exportConfiguratorRevision>>, TError = unknown>(
+export function useExportConfiguratorRevision<TData = Awaited<ReturnType<typeof exportConfiguratorRevision>>, TError = ProblemDetails>(
  id: string,
     revisionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportConfiguratorRevision>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient

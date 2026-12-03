@@ -48,4 +48,18 @@ public sealed class ConfiguratorImportOptions
     public const string Section = "Configurator:Import";
 
     public int PermitPerMinute { get; set; } = 10;
+
+    /// <summary>Cota por minuto do tenant inteiro, somada à de cada usuário (revisão M-2): vários usuários não multiplicam o custo da conferência.</summary>
+    public int PermitPerMinutePerTenant { get; set; } = 60;
+
+    /// <summary>Quanto quem chega espera a vez da conferência do tenant antes de receber 429 <c>import_busy</c> (revisão I-2).</summary>
+    public TimeSpan WaitTimeout { get; set; } = TimeSpan.FromSeconds(1);
+}
+
+/// <summary>Limite de taxa da exportação (CFG-02e, revisão M-3): por tenant e usuário; o padrão é de 20 por hora.</summary>
+public sealed class ConfiguratorExportOptions
+{
+    public const string Section = "Configurator:Export";
+
+    public int PermitPerHour { get; set; } = 20;
 }

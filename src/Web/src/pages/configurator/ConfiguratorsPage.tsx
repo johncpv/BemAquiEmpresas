@@ -30,6 +30,8 @@ export function ConfiguratorsPage() {
   const [search] = useTableSearch()
   const query = useListConfigurators({ q: search.q, page: search.page, pageSize: search.pageSize })
   const canCreate = useCan('configurator.create')
+  // Importar e o exemplo conferem os itens no Estoque (como a busca do editor): pedem editar além de criar.
+  const canImport = useCan('configurator.edit')
   const columns: ColumnDef<ConfiguratorSummary>[] = [
     {
       id: 'code', header: 'Código', cell: ({ row: { original: r } }) => (
@@ -49,12 +51,12 @@ export function ConfiguratorsPage() {
     <>
       <PageHeading title="Configuradores"
         description={<span className="inline-flex items-center">O modelo de cada família de produto: perguntas da obra, dados técnicos e regras.<Dica nome="Configurador" texto={CONFIGURATOR_DICAS.configurador} /></span>}
-        actions={canCreate ? <CreateActions /> : undefined} />
+        actions={canCreate ? <CreateActions canImport={canImport} /> : undefined} />
       <DataTable label="Configuradores" columns={columns} query={query} getRowId={(r) => r.id} searchPlaceholder="Buscar pelo código ou nome"
         empty={{
           title: 'Nenhum configurador ainda.',
           description: 'Um configurador transforma as respostas de uma obra em lista de materiais.',
-          action: canCreate ? <CreateActions empty /> : undefined,
+          action: canCreate ? <CreateActions empty canImport={canImport} /> : undefined,
         }} />
     </>
   )
@@ -64,15 +66,15 @@ export function ConfiguratorsPage() {
  * Três jeitos de começar (CFG-02e CA 12): "Novo configurador", "Importar arquivo" e "Começar por um exemplo". Com a lista vazia os três aparecem
  * como botões; com a lista cheia, o exemplo fica no menu "Mais ações" para não competir com o principal.
  */
-function CreateActions({ empty = false }: { empty?: boolean }) {
+function CreateActions({ empty = false, canImport }: { empty?: boolean; canImport: boolean }) {
   const [importing, setImporting] = useState(false)
   const [sample, setSample] = useState(false)
   const secondary = 'rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold'
   return (
     <span className="flex flex-wrap items-center gap-2">
       <NewConfigurator />
-      <button type="button" className={secondary} onClick={() => setImporting(true)}>Importar arquivo</button>
-      {empty ? (
+      {canImport ? <button type="button" className={secondary} onClick={() => setImporting(true)}>Importar arquivo</button> : null}
+      {!canImport ? null : empty ? (
         <button type="button" className={secondary} onClick={() => setSample(true)}>Começar por um exemplo<Dica nome="Exemplo" texto={CONFIGURATOR_DICAS.exemplo} /></button>
       ) : (
         <Menu.Root>

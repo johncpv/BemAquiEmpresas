@@ -180,7 +180,38 @@ public sealed partial class ConfiguratorRevisionService
 
     private static Error Refused(string code, string message, string field = "file") => Error.Validation(code, message, new Dictionary<string, string[]> { [field] = [message] });
 
+    /// <summary>O erro de arquivo acima de 2 MB (422), o mesmo da conferência; a rota o usa antes da chave de idempotência para não gravar nada por um envio recusado.</summary>
+    public static Error FileTooLarge() => Refused("file_too_large", "O arquivo passa de 2 MB. Um arquivo do configurador é menor que isso.");
+
+    /// <summary>Teto de itens e de usos devolvidos na prévia (revisão I-1): a resposta nunca cresce com o arquivo.</summary>
+    internal const int MaxItemViews = 5_000;
+
+    internal const int MaxUseViews = 1_000;
+
+    /// <summary>
+    /// Entra na vaga do tenant (uma conferência por vez, com cota por minuto: revisões I-2 e M-2) e confere. A conferência de arquivo custa CPU; o
+    /// exemplo embarcado também passa, pelo mesmo caminho.
+    /// </summary>
     private async Task<Result<Staged>> StageAsync(ImportInput input, Guid? configuratorId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        if (input.Extra is { Count: > 0 } || string.IsNullOrEmpty(input.File) == string.IsNullOrEmpty(input.SampleKey) || input.File?.Length > ConfiguratorFileLimits.MaxBytes)
+        {
+            // Recusas baratas e certas não gastam a vaga.
+            return await StageCoreAsync(input, configuratorId, cancellationToken);
+        }
+
+        var gateLease = await importGate.EnterAsync(tenant.Tenant?.Id ?? Guid.Empty, cancellationToken);
+        if (gateLease.IsFailure)
+        {
+            return gateLease.Error!;
+        }
+
+        using var held = gateLease.Value;
+        return await StageCoreAsync(input, configuratorId, cancellationToken);
+    }
+
+    private async Task<Result<Staged>> StageCoreAsync(ImportInput input, Guid? configuratorId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(input);
         if (input.Extra is { Count: > 0 })
@@ -198,7 +229,7 @@ public sealed partial class ConfiguratorRevisionService
         // O teto vem antes de qualquer cópia: texto com mais caracteres que o teto tem mais bytes que o teto.
         if (hasFile && input.File!.Length > ConfiguratorFileLimits.MaxBytes)
         {
-            return Refused("file_too_large", "O arquivo passa de 2 MB. Um arquivo do configurador é menor que isso.");
+            return FileTooLarge();
         }
 
         byte[] bytes;
@@ -222,6 +253,13 @@ public sealed partial class ConfiguratorRevisionService
         }
 
         var file = read.File!;
+
+        // Contagens acima dos limites do motor: recusa antes de traduzir, de buscar item e de montar a resposta (revisão I-1).
+        if (PortableImporter.OverLimit(file) is { } over)
+        {
+            return Refused("validation", over);
+        }
+
         var hash = Hash(bytes);
         var sampleKey = hasSample ? input.SampleKey : null;
 
@@ -263,7 +301,7 @@ public sealed partial class ConfiguratorRevisionService
         }
 
         var hints = ReadHints(file, bag);
-        var codes = PortableImporter.ItemCodes(file);
+        var codes = PortableImporter.ItemCodes(file, bag);
         if (codes.Count > ConfiguratorFileLimits.MaxDistinctItemCodes)
         {
             return Refused("validation", $"O arquivo cita itens demais (no máximo {ConfiguratorFileLimits.MaxDistinctItemCodes} códigos diferentes).");
@@ -283,6 +321,7 @@ public sealed partial class ConfiguratorRevisionService
         {
             NewId = Guid.CreateVersion7,
             Existing = WithoutEmpty(prepared.Definition),
+            IsImport = true,
             ExistingTables = prepared.Tables.Where(t => t is not null && t.Id is not null).ToDictionary(t => t.Id!.Value),
             Reference = baseline?.Definition,
             ReferenceTables = baseline?.Tables.ToDictionary(t => t.Id!.Value) ?? [],
@@ -317,7 +356,7 @@ public sealed partial class ConfiguratorRevisionService
 
         var problems = bag.Fields.SelectMany(f => f.Value.Take(1).Select(m => new ImportProblem(f.Key, m))).Take(RegistryLimits.MaxErrors).ToList();
         var ruleErrors = definition.Variables.Count(v => v.HasIssues) + (definition.ProductRule?.HasIssues == true ? 1 : 0) + definition.Lines.Count(l => l.HasIssues) + definition.Checks.Count(c => c.HasIssues);
-        var views = prepared.Items.Select(i => ItemView(i, hints)).ToList();
+        var views = bag.IsEmpty ? ItemViews(prepared.Items, hints) : [];
         var counts = new ImportCounts(definition.Questions.Count, definition.Constants.Count, tables.Count, definition.Variables.Count, definition.Lines.Count, definition.Checks.Count, definition.Scenarios.Count);
         var canImport = bag.IsEmpty && (target is not null || (header is not null && codeAvailable));
         var preview = new ImportPreview(sampleKey is null ? "file" : "sample", sampleKey, hash, file.FormatVersion, file.EngineVersion, header?.Code ?? file.Configurator?.Code, header?.Name ?? file.Configurator?.Name,
@@ -372,6 +411,21 @@ public sealed partial class ConfiguratorRevisionService
         }
 
         return result;
+    }
+
+    /// <summary>Itens da prévia, só quando o arquivo está estruturalmente certo, com teto de itens e de usos (o relatório é para a pessoa ler, não para crescer com o arquivo).</summary>
+    private static List<ImportItemView> ItemViews(IReadOnlyList<ImportedItem> items, Dictionary<string, FileItemHint> hints)
+    {
+        var views = new List<ImportItemView>();
+        var uses = MaxUseViews;
+        foreach (var item in items.Take(MaxItemViews))
+        {
+            var kept = item.Uses.Take(Math.Max(0, uses)).ToList();
+            uses -= kept.Count;
+            views.Add(ItemView(item with { Uses = kept }, hints));
+        }
+
+        return views;
     }
 
     private static ImportItemView ItemView(ImportedItem item, Dictionary<string, FileItemHint> hints)

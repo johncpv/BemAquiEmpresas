@@ -49,8 +49,71 @@ public static class PortableImporter
 {
     private const int MaxUsesPerItem = 20;
 
-    /// <summary>Códigos de item que o arquivo cita (campos das regras, fórmulas livres, células de tabela e listas esperadas), no máximo <see cref="ConfiguratorFileLimits.MaxDistinctItemCodes"/>.</summary>
-    public static IReadOnlySet<string> ItemCodes(ConfiguratorFile file)
+    /// <summary>Teto de caracteres de um código de item (o mesmo do cadastro do Estoque).</summary>
+    public const int MaxItemCodeLength = 100;
+
+    /// <summary>
+    /// A primeira contagem do arquivo que passa dos limites do motor, ou <c>null</c> (revisão I-1). Quem importa confere isto <b>antes</b> de traduzir: a tradução
+    /// e a busca de códigos só percorrem o que cabe nos limites, e o validador recusaria o arquivo de qualquer jeito.
+    /// </summary>
+    public static string? OverLimit(ConfiguratorFile file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        if (file.Variables?.Count > EngineLimits.MaxCalculations)
+        {
+            return $"O arquivo tem cálculos demais (no máximo {EngineLimits.MaxCalculations}).";
+        }
+
+        if (file.Lines?.Count > EngineLimits.MaxMaterialRules)
+        {
+            return $"O arquivo tem regras de material demais (no máximo {EngineLimits.MaxMaterialRules}).";
+        }
+
+        if (file.Checks?.Count > EngineLimits.MaxChecks)
+        {
+            return $"O arquivo tem verificações demais (no máximo {EngineLimits.MaxChecks}).";
+        }
+
+        if (file.Tables?.Count > EngineLimits.MaxTables)
+        {
+            return $"O arquivo tem tabelas demais (no máximo {EngineLimits.MaxTables}).";
+        }
+
+        if (file.Scenarios?.Count > DefinitionValidator.MaxScenarios)
+        {
+            return $"O arquivo tem cenários demais (no máximo {DefinitionValidator.MaxScenarios}).";
+        }
+
+        foreach (var table in file.Tables ?? [])
+        {
+            if (table?.Columns?.Count > EngineLimits.MaxColumnsPerTable)
+            {
+                return $"Uma tabela do arquivo tem colunas demais (no máximo {EngineLimits.MaxColumnsPerTable}).";
+            }
+
+            if (table?.Rows?.Count > EngineLimits.MaxRowsPerTable)
+            {
+                return $"Uma tabela do arquivo tem linhas demais (no máximo {EngineLimits.MaxRowsPerTable}).";
+            }
+        }
+
+        foreach (var scenario in file.Scenarios ?? [])
+        {
+            if (scenario?.Expected?.Count > DefinitionValidator.MaxExpectedLines)
+            {
+                return $"Um cenário do arquivo tem linhas esperadas demais (no máximo {DefinitionValidator.MaxExpectedLines}).";
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Códigos de item que o arquivo cita (campos das regras, fórmulas livres, células de tabela e listas esperadas), no máximo <see cref="ConfiguratorFileLimits.MaxDistinctItemCodes"/>.
+    /// Com <paramref name="bag"/>, o código com mais de <see cref="MaxItemCodeLength"/> caracteres ou com caractere de controle ou de formatação (revisão M-4) é recusado
+    /// com erro e não entra no conjunto: nunca vai ao Estoque nem volta cru na prévia.
+    /// </summary>
+    public static IReadOnlySet<string> ItemCodes(ConfiguratorFile file, ValidationBag? bag = null)
     {
         ArgumentNullException.ThrowIfNull(file);
         var codes = new HashSet<string>(StringComparer.Ordinal);
@@ -112,6 +175,17 @@ public static class PortableImporter
             }
         }
 
+        if (bag is not null)
+        {
+            var invalid = codes.Where(c => c.Length > MaxItemCodeLength || TextRules.Problem(c) is not null).ToList();
+            foreach (var code in invalid.Take(5))
+            {
+                bag.Add("itemCodes", $"O código de item '{Display(code)}' não é válido: use até {MaxItemCodeLength} caracteres, sem aspas, quebra de linha nem caractere de controle.");
+            }
+
+            codes.ExceptWith(invalid);
+        }
+
         return codes.Take(ConfiguratorFileLimits.MaxDistinctItemCodes + 1).ToHashSet(StringComparer.Ordinal);
     }
 
@@ -153,7 +227,7 @@ public static class PortableImporter
     }
 
     private static IEnumerable<int> ItemColumns(FileTable? table) =>
-        table?.Columns is null || table.Rows is null
+        table?.Columns is null || table.Rows is null || table.Columns.Count > EngineLimits.MaxColumnsPerTable
             ? []
             : table.Columns.Select((c, i) => (c, i)).Where(x => x.c is { Kind: ColumnKind.Item }).Select(x => x.i);
 
@@ -200,11 +274,13 @@ public static class PortableImporter
             var baseTables = (baseline?.Tables ?? []).ToDictionary(t => t.Id!.Value);
             var questions = file.Questions ?? [];
             var constants = file.Constants ?? [];
-            var variables = file.Variables ?? [];
-            var lines = file.Lines ?? [];
-            var checks = file.Checks ?? [];
-            var scenarios = file.Scenarios ?? [];
-            var tables = file.Tables ?? [];
+
+            // Os mesmos cortes de ItemCodes: o que passa do limite fica um acima dele (o validador recusa) e nunca é traduzido (revisão I-1).
+            var variables = (file.Variables ?? []).Take(EngineLimits.MaxCalculations + 1).ToList();
+            var lines = (file.Lines ?? []).Take(EngineLimits.MaxMaterialRules + 1).ToList();
+            var checks = (file.Checks ?? []).Take(EngineLimits.MaxChecks + 1).ToList();
+            var scenarios = (file.Scenarios ?? []).Take(DefinitionValidator.MaxScenarios + 1).ToList();
+            var tables = (file.Tables ?? []).Take(EngineLimits.MaxTables + 1).ToList();
 
             // Passo 1: todo id do arquivo ganha o seu id final antes de qualquer campo ser traduzido (um cálculo cita outro que vem depois).
             var questionIds = Assign("questions", questions.Select(q => q?.Id), Ids(baseDoc.Questions.Select(q => q.Id)));
@@ -338,7 +414,7 @@ public static class PortableImporter
             {
                 var resolved = new List<ExpectedLineDoc>();
                 var complete = true;
-                foreach (var line in lines)
+                foreach (var line in lines.Take(DefinitionValidator.MaxExpectedLines + 1))
                 {
                     if (line is null)
                     {
@@ -368,7 +444,8 @@ public static class PortableImporter
         {
             var columns = (table.Columns ?? []).Select((c, i) => c is null ? null! : c with { Id = columnIds[i] }).ToList();
             var rows = new List<IReadOnlyList<string?>>();
-            foreach (var (row, r) in (table.Rows ?? []).Select((row, r) => (row, r)))
+            var itemColumns = columns.Count <= EngineLimits.MaxColumnsPerTable;
+            foreach (var (row, r) in (table.Rows ?? []).Take(EngineLimits.MaxRowsPerTable + 1).Select((row, r) => (row, r)))
             {
                 if (row is null)
                 {
@@ -376,7 +453,7 @@ public static class PortableImporter
                     continue;
                 }
 
-                rows.Add(row.Select((cell, c) => c < columns.Count && columns[c] is { Kind: ColumnKind.Item } && cell is not null
+                rows.Add(row.Select((cell, c) => c < columns.Count && itemColumns && columns[c] is { Kind: ColumnKind.Item } && cell is not null
                     ? Resolve(cell, new ItemUse("table", $"Tabela '{Display(table.Name ?? table.Key)}', linha {r + 1}, coluna '{Display(columns[c].Key)}'"), false)?.ToString("D")
                     : cell).ToList());
             }

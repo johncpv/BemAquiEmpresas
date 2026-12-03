@@ -4,6 +4,7 @@ using BemAqui.BuildingBlocks.Identity;
 using BemAqui.BuildingBlocks.Messaging;
 using BemAqui.BuildingBlocks.Persistence;
 using BemAqui.BuildingBlocks.Persistence.Auditing;
+using BemAqui.BuildingBlocks.Tenancy;
 using BemAqui.Configurator.Contracts;
 using BemAqui.Configurator.Domain.Engine;
 using BemAqui.Configurator.Domain.Registry;
@@ -20,7 +21,7 @@ namespace BemAqui.Configurator.Application;
 /// </summary>
 public sealed partial class ConfiguratorRevisionService(
     IConfiguratorDb db, IItems items, ConfiguratorInventoryPorts ports, ICurrentUser currentUser, IUserDirectory users, IEventPublisher events, TimeProvider clock,
-    IAuditWriter audit)
+    IAuditWriter audit, ITenantContext tenant, ConfiguratorImportGate importGate)
 {
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
 

@@ -3,8 +3,11 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using BemAqui.BuildingBlocks.Identity;
 using BemAqui.BuildingBlocks.Tenancy;
+using BemAqui.Configurator.Application;
+using BemAqui.Configurator.Domain.Engine;
 using BemAqui.Host.Persistence;
 using BemAqui.Identity.Application;
 using BemAqui.Identity.Domain;
@@ -354,7 +357,18 @@ public class ConfiguratorExchangeTests(TenancyFixture tenancy) : IClassFixture<T
         (await owner.PostAsync($"{Api}/import/preview", huge)).StatusCode.Should().Be(HttpStatusCode.RequestEntityTooLarge);
         var hugeImport = new HttpRequestMessage(HttpMethod.Post, $"{Api}/import") { Content = new StringContent("{\"file\":\"" + new string('a', 7 * 1024 * 1024) + "\"}", Encoding.UTF8, "application/json") };
         hugeImport.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
-        (await owner.SendAsync(hugeImport)).StatusCode.Should().BeOneOf(HttpStatusCode.RequestEntityTooLarge, HttpStatusCode.UnprocessableEntity);
+        (await owner.SendAsync(hugeImport)).StatusCode.Should().Be(HttpStatusCode.RequestEntityTooLarge, "o Content-Length passa de 6 MB: 413 antes do binding e da chave de idempotência");
+        var hugeRevision = new HttpRequestMessage(HttpMethod.Post, $"{Api}/{Guid.NewGuid()}/import") { Content = new StringContent("{\"file\":\"" + new string('a', 7 * 1024 * 1024) + "\"}", Encoding.UTF8, "application/json") };
+        hugeRevision.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        (await owner.SendAsync(hugeRevision)).StatusCode.Should().Be(HttpStatusCode.RequestEntityTooLarge);
+
+        // Arquivo de 3 MB dentro do envelope (abaixo de 6 MB): 422 do teto de 2 MB, antes da chave de idempotência (a chave não fica gravada).
+        var key = Guid.NewGuid().ToString();
+        var threeMb = new HttpRequestMessage(HttpMethod.Post, $"{Api}/import") { Content = JsonContent.Create(new { file = new string('a', 3 * 1024 * 1024) }) };
+        threeMb.Headers.Add("Idempotency-Key", key);
+        var refused = await owner.SendAsync(threeMb);
+        refused.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        (await refused.Content.ReadAsStringAsync()).Should().Contain("2 MB");
 
         // Nem arquivo nem exemplo, ou os dois.
         (await Preview(owner, new { })).StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
@@ -433,5 +447,76 @@ public class ConfiguratorExchangeTests(TenancyFixture tenancy) : IClassFixture<T
         statuses.Take(2).Should().OnlyContain(s => s == HttpStatusCode.OK);
         last!.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
         last.Headers.Contains("Retry-After").Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Previa_importacao_e_exemplo_exigem_criar_e_editar_e_nao_servem_de_oraculo_do_estoque_a_quem_so_cria()
+    {
+        var (main, _) = await TenantsAsync();
+        var createOnly = await ActorAsync(main, Host, groupId: await GroupWithAsync(main, "view", "create"));
+        var file = ConfiguratorSamples.Read("portao-sob-medida")!;
+        var text = Encoding.UTF8.GetString(file);
+
+        (await Preview(createOnly, new { file = text })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await Import(createOnly, new { file = text })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await createOnly.PostAsJsonAsync("/api/v1/configurator/samples/portao-sob-medida/preview", new { })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        var both = await ActorAsync(main, Host, groupId: await GroupWithAsync(main, "view", "create", "edit"));
+        (await both.PostAsJsonAsync("/api/v1/configurator/samples/portao-sob-medida/preview", new { code = NewCode() })).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Importar_confere_o_nome_entre_chaves_da_mensagem_de_verificacao_como_conteudo_novo()
+    {
+        var (main, _) = await TenantsAsync();
+        var owner = await ActorAsync(main, Host);
+        var text = Encoding.UTF8.GetString(ConfiguratorSamples.Read("portao-sob-medida")!)
+            .Replace("A largura de {largura} m é pequena", "Peso {inexistente} é pequeno", StringComparison.Ordinal);
+        text.Should().Contain("{inexistente}");
+
+        var preview = await JsonAsync(await Preview(owner, new { file = text, code = NewCode() }));
+        preview.GetProperty("canImport").GetBoolean().Should().BeFalse();
+        preview.GetProperty("problems").EnumerateArray().Should().Contain(p => p.GetProperty("path").GetString()!.EndsWith(".message", StringComparison.Ordinal));
+        preview.GetProperty("items").GetArrayLength().Should().Be(0, "com erro estrutural a prévia não devolve a lista de itens");
+        (await Import(owner, new { file = text, code = NewCode() })).StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+    }
+
+    [Fact]
+    public async Task Contagem_acima_do_limite_do_motor_e_recusada_antes_de_traduzir_e_o_codigo_de_item_ruim_e_recusado_com_caminho()
+    {
+        var (main, _) = await TenantsAsync();
+        var owner = await ActorAsync(main, Host);
+        var root = JsonNode.Parse(ConfiguratorSamples.Read("portao-sob-medida")!)!.AsObject();
+        var variables = root["variables"]!.AsArray();
+        var first = variables[0]!.ToJsonString();
+        while (variables.Count <= EngineLimits.MaxCalculations)
+        {
+            variables.Add(JsonNode.Parse(first));
+        }
+
+        var refused = await Preview(owner, new { file = root.ToJsonString() });
+        refused.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        (await refused.Content.ReadAsStringAsync()).Should().Contain("cálculos demais");
+
+        var bad = Encoding.UTF8.GetString(ConfiguratorSamples.Read("portao-sob-medida")!).Replace("\"item\": \"PORTAO-PAD\"", "\"item\": \"PORTAO\u202ePAD\"", StringComparison.Ordinal);
+        var preview = await JsonAsync(await Preview(owner, new { file = bad, code = NewCode() }));
+        preview.GetProperty("canImport").GetBoolean().Should().BeFalse();
+        preview.GetProperty("problems").EnumerateArray().Should().Contain(p => p.GetProperty("path").GetString() == "itemCodes");
+        preview.GetProperty("items").GetArrayLength().Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Exportar_tem_cota_por_hora_e_responde_429()
+    {
+        var (main, _) = await TenantsAsync();
+        var builder = await ActorAsync(main, Host);
+        var b = await BuildAsync(builder, main);
+        await using var limited = tenancy.Factory.WithWebHostBuilder(h => h.UseSetting("Configurator:Export:PermitPerHour", "2"));
+        var owner = await ActorAsync(main, Host, factory: limited);
+        (await owner.GetAsync($"{b.RevisionUrl}/export")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await owner.GetAsync($"{b.RevisionUrl}/export")).StatusCode.Should().Be(HttpStatusCode.OK);
+        var third = await owner.GetAsync($"{b.RevisionUrl}/export");
+        third.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+        third.Headers.Contains("Retry-After").Should().BeTrue();
     }
 }

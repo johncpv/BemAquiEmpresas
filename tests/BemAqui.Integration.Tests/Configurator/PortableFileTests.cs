@@ -422,4 +422,50 @@ public class PortableFileTests
         var bag = Run(Parse(node.ToJsonString()), Catalog.Sample()).Bag;
         bag.Fields.Keys.Should().Contain("variables[1].id");
     }
+
+    [Fact]
+    public void Contagem_acima_do_limite_do_motor_e_recusada_antes_de_traduzir()
+    {
+        PortableImporter.OverLimit(Sample()).Should().BeNull();
+
+        var node = JsonNode.Parse(ConfiguratorSamples.Read(ConfiguratorSamples.PortaoKey)!)!.AsObject();
+        var table = node["tables"]![0]!.AsObject();
+        var columns = table["columns"]!.AsArray();
+        var column = columns[0]!.ToJsonString();
+        while (columns.Count <= EngineLimits.MaxColumnsPerTable)
+        {
+            columns.Add(JsonNode.Parse(column));
+        }
+
+        PortableImporter.OverLimit(Parse(node.ToJsonString())).Should().Contain("colunas demais");
+
+        var rows = JsonNode.Parse(ConfiguratorSamples.Read(ConfiguratorSamples.PortaoKey)!)!.AsObject();
+        var many = rows["tables"]![0]!["rows"]!.AsArray();
+        var row = many[0]!.ToJsonString();
+        while (many.Count <= EngineLimits.MaxRowsPerTable)
+        {
+            many.Add(JsonNode.Parse(row));
+        }
+
+        PortableImporter.OverLimit(Parse(rows.ToJsonString())).Should().Contain("linhas demais");
+    }
+
+    [Fact]
+    public void Codigo_de_item_longo_ou_com_caractere_de_controle_ou_bidi_e_recusado_com_caminho_e_nao_entra_no_conjunto()
+    {
+        var text = Encoding.UTF8.GetString(ConfiguratorSamples.Read(ConfiguratorSamples.PortaoKey)!);
+        var bag = new ValidationBag();
+        var codes = PortableImporter.ItemCodes(Parse(text.Replace("\"item\": \"PORTAO-PAD\"", "\"item\": \"PORTAO\u202ePAD\"", StringComparison.Ordinal)), bag);
+        bag.Fields.Keys.Should().Contain("itemCodes");
+        codes.Should().NotContain(c => c.Contains('‮'));
+
+        var longBag = new ValidationBag();
+        var longCodes = PortableImporter.ItemCodes(Parse(text.Replace("\"item\": \"PORTAO-PAD\"", "\"item\": \"" + new string('A', 101) + "\"", StringComparison.Ordinal)), longBag);
+        longBag.Fields.Keys.Should().Contain("itemCodes");
+        longCodes.Should().NotContain(c => c.Length > 100);
+
+        var clean = new ValidationBag();
+        PortableImporter.ItemCodes(Sample(), clean).Should().Contain("PORTAO-PAD");
+        clean.IsEmpty.Should().BeTrue();
+    }
 }

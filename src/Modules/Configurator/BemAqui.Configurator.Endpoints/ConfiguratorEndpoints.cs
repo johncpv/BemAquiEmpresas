@@ -3,6 +3,7 @@ using BemAqui.BuildingBlocks.Paging;
 using BemAqui.BuildingBlocks.Persistence.Auditing;
 using BemAqui.BuildingBlocks.Web;
 using BemAqui.Configurator.Application;
+using BemAqui.Configurator.Domain.Portable;
 using BemAqui.Configurator.Domain.Registry;
 using BemAqui.Configurator.Domain.RuleKinds;
 using Microsoft.AspNetCore.Builder;
@@ -42,7 +43,7 @@ internal static class ConfiguratorEndpoints
             })
             .Accepts<ImportInput>("application/json")
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxSampleBodyBytes))
-            .RequirePermission("configurator.create").RequireRateLimiting(ConfiguratorImportPolicy.Name)
+            .RequirePermission("configurator.create").RequirePermission("configurator.edit").RequireRateLimiting(ConfiguratorImportPolicy.Name)
             .WithName("PreviewConfiguratorSample").Produces<ImportPreview>().ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         MapConfigurators(configurator.MapGroup("/configurators"));
@@ -79,13 +80,13 @@ internal static class ConfiguratorEndpoints
             })
             .Accepts<ImportInput>("application/json")
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxImportBodyBytes))
-            .RequirePermission("configurator.create").RequireRateLimiting(ConfiguratorImportPolicy.Name)
+            .RequirePermission("configurator.create").RequirePermission("configurator.edit").RequireRateLimiting(ConfiguratorImportPolicy.Name)
             .WithName("PreviewImportConfigurator").Produces<ImportPreview>().ProducesProblem(StatusCodes.Status429TooManyRequests);
         routes.MapPost("/import", async (ImportInput input, ConfiguratorRevisionService service, CancellationToken ct) =>
                 (await service.ImportAsync(input, null, ct)).ToHttpResult(saved => Results.Created(Base + saved.ConfiguratorId, saved)))
             .Accepts<ImportInput>("application/json")
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxImportBodyBytes))
-            .RequirePermission("configurator.create").RequireRateLimiting(ConfiguratorImportPolicy.Name).RequireIdempotencyKey()
+            .RequirePermission("configurator.create").RequirePermission("configurator.edit").RequireRateLimiting(ConfiguratorImportPolicy.Name).AddEndpointFilter(RefuseOversizedFile).RequireIdempotencyKey()
             .WithName("ImportConfigurator").Produces<ImportResult>(StatusCodes.Status201Created).ProducesProblem(StatusCodes.Status429TooManyRequests);
         routes.MapPost("/{id:guid}/import/preview", async (Guid id, HttpRequest request, ConfiguratorRevisionService service, IOptions<JsonOptions> json, CancellationToken ct) =>
             {
@@ -100,7 +101,7 @@ internal static class ConfiguratorEndpoints
                 (await service.ImportAsync(input, id, ct)).ToHttpResult(saved => Results.Created($"{Base}{saved.ConfiguratorId}/revisions/{saved.RevisionId}", saved)))
             .Accepts<ImportInput>("application/json")
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxImportBodyBytes))
-            .RequirePermission("configurator.edit").RequireRateLimiting(ConfiguratorImportPolicy.Name).RequireIdempotencyKey()
+            .RequirePermission("configurator.edit").RequireRateLimiting(ConfiguratorImportPolicy.Name).AddEndpointFilter(RefuseOversizedFile).RequireIdempotencyKey()
             .WithName("ImportConfiguratorRevision").Produces<ImportResult>(StatusCodes.Status201Created).ProducesProblem(StatusCodes.Status429TooManyRequests);
         routes.MapGet("/{id:guid}", async (Guid id, ConfiguratorService service, CancellationToken ct) => (await service.GetAsync(id, ct)).ToHttpResult())
             .RequirePermission("configurator.view").WithName("GetConfigurator").Produces<ConfiguratorDetail>();
@@ -182,8 +183,8 @@ internal static class ConfiguratorEndpoints
                     http.Response.Headers.CacheControl = "no-store";
                     return Results.File(file.Content, "application/json; charset=utf-8", file.FileName);
                 }))
-            .RequirePermission("configurator.approve").RequireRecentTwoFactor()
-            .WithName("ExportConfiguratorRevision").Produces<byte[]>(StatusCodes.Status200OK, "application/json");
+            .RequirePermission("configurator.approve").RequireRecentTwoFactor().RequireRateLimiting(ConfiguratorExportPolicy.Name)
+            .WithName("ExportConfiguratorRevision").Produces<byte[]>(StatusCodes.Status200OK, "application/json").ProducesProblem(StatusCodes.Status429TooManyRequests);
         // E-1: liberar pede 2FA recente (antes da chave de idempotência, para a recusa não gastá-la).
         revisions.MapPost("/release", async (Guid id, Guid revisionId, VersionInput input, ConfiguratorRevisionService service, CancellationToken ct) =>
                 (await service.ReleaseAsync(id, revisionId, input, ct)).ToHttpResult())
@@ -198,6 +199,15 @@ internal static class ConfiguratorEndpoints
                 (await service.ValidateConstantsAsync(id, revisionId, input, ct)).ToHttpResult())
             .RequirePermission("configurator.approve").WithName("ValidateConfiguratorConstants").Produces<RevisionView>();
     }
+
+    /// <summary>
+    /// Antes da chave de idempotência (revisão M-1): o arquivo acima de 2 MB é recusado (422) sem a cópia do corpo para o hash e sem gravar a chave. O teto do
+    /// corpo inteiro (413) vem antes de tudo, do <see cref="ConfiguratorBodyLimitStartupFilter"/>.
+    /// </summary>
+    private static async ValueTask<object?> RefuseOversizedFile(EndpointFilterInvocationContext context, EndpointFilterDelegate next) =>
+        context.Arguments.OfType<ImportInput>().FirstOrDefault() is { File.Length: > ConfiguratorFileLimits.MaxBytes }
+            ? ConfiguratorRevisionService.FileTooLarge().ToProblem()
+            : await next(context);
 
     private const int MaxDeleteBodyBytes = 4 * 1024;
 
