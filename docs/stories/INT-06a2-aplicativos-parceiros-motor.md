@@ -5,7 +5,7 @@
 | ID | INT-06a-2 |
 | Título | O motor passa a aceitar aplicativos parceiros vindos do catálogo: módulo `partner_apps`, liberação por empresa, segredo por credencial, situação do aplicativo, escopos permitidos, contrato `partner-finance-v1` e isolamento entre aplicativos; o Conecta continua igual |
 | Tamanho | M |
-| Status | Em revisão (implementada em 03/12/2026, aguardando revisão de segurança) |
+| Status | Done (em produção no SaaS e na Konebras em 03/12/2026, 15aa4681; revisão de segurança independente aplicada) |
 | Requisitos | [ADR 0058](../adr/0058-api-de-integracao-financeira-para-aplicativos-parceiros.md) §1 a §6, §22 e adendos à ADR 0053 · ADR 0008 · ADR 0046 · [plano](../integracoes/api-financeira/00-plano.md) §4.1, §6 e §7 · [revisão](../revisoes/2026-12-02-revisao-int-06a.md) |
 | Dependências | INT-06a-1 |
 | Bloqueia | INT-06b, INT-11 e todo o contrato financeiro v1 |
