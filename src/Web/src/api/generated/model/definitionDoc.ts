@@ -4,11 +4,19 @@
  * BemAqui.Host | v1
  * OpenAPI spec version: 1.0.0
  */
+import type { CheckDoc } from './checkDoc';
 import type { ConstantDoc } from './constantDoc';
+import type { LineDoc } from './lineDoc';
+import type { ProductRuleDoc } from './productRuleDoc';
 import type { QuestionDoc } from './questionDoc';
+import type { VariableDoc } from './variableDoc';
 
 export interface DefinitionDoc {
   schemaVersion: number;
   questions: QuestionDoc[];
   constants: ConstantDoc[];
+  variables?: VariableDoc[];
+  productRule?: null | ProductRuleDoc;
+  lines?: LineDoc[];
+  checks?: CheckDoc[];
 }

@@ -9,6 +9,7 @@ import type { ItemLabel } from './itemLabel';
 import type { RevisionHealth } from './revisionHealth';
 import type { RevisionStatus } from './revisionStatus';
 import type { RevisionViewUserNames } from './revisionViewUserNames';
+import type { RuleInsights } from './ruleInsights';
 import type { TableDoc } from './tableDoc';
 
 export interface RevisionView {
@@ -29,4 +30,5 @@ export interface RevisionView {
   userNames: RevisionViewUserNames;
   items: ItemLabel[];
   health: RevisionHealth;
+  insights: RuleInsights;
 }

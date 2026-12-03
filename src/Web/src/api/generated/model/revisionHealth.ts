@@ -13,4 +13,9 @@ export interface RevisionHealth {
   tables: number;
   emptyValueCells: number;
   inactiveItems: number;
+  variables?: number;
+  productDefined?: boolean;
+  lines?: number;
+  ruleErrors?: number;
+  checks?: number;
 }

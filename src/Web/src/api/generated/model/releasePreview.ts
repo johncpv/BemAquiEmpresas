@@ -4,6 +4,7 @@
  * BemAqui.Host | v1
  * OpenAPI spec version: 1.0.0
  */
+import type { ReleaseFinding } from './releaseFinding';
 
 export interface ReleasePreview {
   revision: number;
@@ -14,4 +15,6 @@ export interface ReleasePreview {
   canRelease: boolean;
   problems: string[];
   responsibilityNotice: string;
+  findings: ReleaseFinding[];
+  warnings: string[];
 }

@@ -54155,6 +54155,75 @@
         }
       }
     },
+    "/api/v1/configurator/configurators/{id}/revisions/{revisionId}/variables/{variableId}/delete": {
+      "post": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "DeleteConfiguratorVariable",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "revisionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "variableId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteVariableInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionView"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/configurator/configurators/{id}/revisions/{revisionId}/release-preview": {
       "get": {
         "tags": [
@@ -66386,6 +66455,74 @@
           }
         }
       },
+      "CheckDoc": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/CheckSeverity"
+          },
+          "message": {
+            "type": "string"
+          },
+          "ruleKind": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ruleKindVersion": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "ruleParams": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            ]
+          },
+          "formula": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "phrase": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "issues": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RuleIssueDoc"
+            }
+          },
+          "resultType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "CheckIncomingInvoiceRequest": {
         "required": [
           "withoutOrderReason"
@@ -66523,6 +66660,12 @@
             "$ref": "#/components/schemas/IncomingInvoiceSource"
           }
         }
+      },
+      "CheckSeverity": {
+        "enum": [
+          "Block",
+          "Warn"
+        ]
       },
       "ChoiceSpec": {
         "required": [
@@ -71077,6 +71220,34 @@
             "items": {
               "$ref": "#/components/schemas/ConstantDoc"
             }
+          },
+          "variables": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VariableDoc"
+            }
+          },
+          "productRule": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProductRuleDoc"
+              }
+            ]
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LineDoc"
+            }
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckDoc"
+            }
           }
         }
       },
@@ -71118,6 +71289,22 @@
           "delayDays": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "DeleteVariableInput": {
+        "required": [
+          "version",
+          "confirmUse"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "confirmUse": {
+            "type": "boolean"
           }
         }
       },
@@ -85182,6 +85369,7 @@
           }
         }
       },
+      "JsonElement": {},
       "KioskBoard": {
         "required": [
           "line",
@@ -86960,6 +87148,111 @@
           }
         },
         "additionalProperties": false
+      },
+      "LineDoc": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "groupName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "item": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RulePartDoc"
+              }
+            ]
+          },
+          "quantity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RulePartDoc"
+              }
+            ]
+          },
+          "when": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RulePartDoc"
+              }
+            ]
+          },
+          "unitId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "scrapPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "scrapConstantId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "notes": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "problems": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RuleIssueDoc"
+            }
+          }
+        }
+      },
+      "LineInsight": {
+        "required": [
+          "id",
+          "itemRepeats",
+          "scrapMismatch"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemRepeats": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "scrapMismatch": {
+            "type": "boolean"
+          }
+        }
       },
       "LineSettlementInput": {
         "required": [
@@ -110260,6 +110553,68 @@
           }
         }
       },
+      "ProductRuleDoc": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "ruleKind": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ruleKindVersion": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "ruleParams": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            ]
+          },
+          "formula": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "phrase": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "issues": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RuleIssueDoc"
+            }
+          },
+          "resultType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "ProductUpdateInput": {
         "required": [
           "saleName",
@@ -121697,6 +122052,35 @@
           }
         }
       },
+      "ReleaseFinding": {
+        "required": [
+          "tab",
+          "id",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "tab": {
+            "type": "string"
+          },
+          "id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "message": {
+            "type": "string"
+          },
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "ReleasePreview": {
         "required": [
           "revision",
@@ -121706,7 +122090,9 @@
           "inactiveItems",
           "canRelease",
           "problems",
-          "responsibilityNotice"
+          "responsibilityNotice",
+          "findings",
+          "warnings"
         ],
         "type": "object",
         "properties": {
@@ -121741,6 +122127,18 @@
           },
           "responsibilityNotice": {
             "type": "string"
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseFinding"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -123933,6 +124331,30 @@
           "inactiveItems": {
             "type": "integer",
             "format": "int32"
+          },
+          "variables": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "productDefined": {
+            "type": "boolean",
+            "default": false
+          },
+          "lines": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "ruleErrors": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "checks": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
           }
         }
       },
@@ -124015,7 +124437,8 @@
           "version",
           "userNames",
           "items",
-          "health"
+          "health",
+          "insights"
         ],
         "type": "object",
         "properties": {
@@ -124084,6 +124507,9 @@
           },
           "health": {
             "$ref": "#/components/schemas/RevisionHealth"
+          },
+          "insights": {
+            "$ref": "#/components/schemas/RuleInsights"
           }
         }
       },
@@ -125766,6 +126192,62 @@
           }
         }
       },
+      "RuleInsights": {
+        "required": [
+          "usage",
+          "lines"
+        ],
+        "type": "object",
+        "properties": {
+          "usage": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ValueUsage"
+            }
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LineInsight"
+            }
+          }
+        }
+      },
+      "RuleIssueDoc": {
+        "required": [
+          "code",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "field": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "start": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "end": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "RuleKindDescription": {
         "required": [
           "kind",
@@ -125816,6 +126298,61 @@
             "items": {
               "$ref": "#/components/schemas/RuleSiteDescription"
             }
+          }
+        }
+      },
+      "RulePartDoc": {
+        "type": "object",
+        "properties": {
+          "ruleKind": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ruleKindVersion": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "ruleParams": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            ]
+          },
+          "formula": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "phrase": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "issues": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RuleIssueDoc"
+            }
+          },
+          "resultType": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -142382,6 +142919,26 @@
           }
         }
       },
+      "UsageRef": {
+        "required": [
+          "kind",
+          "id",
+          "label"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
       "UserInvited": {
         "required": [
           "id",
@@ -143075,6 +143632,116 @@
           "Validated"
         ],
         "default": "ToValidate"
+      },
+      "ValueUsage": {
+        "required": [
+          "id",
+          "uses",
+          "usedBy"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "uses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageRef"
+            }
+          },
+          "usedBy": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageRef"
+            }
+          }
+        }
+      },
+      "VariableDoc": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "unitLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "decimals": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "inSpecification": {
+            "type": "boolean"
+          },
+          "ruleKind": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ruleKindVersion": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "ruleParams": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            ]
+          },
+          "formula": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "phrase": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "issues": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RuleIssueDoc"
+            }
+          },
+          "resultType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
       },
       "VariantAttributeInput": {
         "required": [
