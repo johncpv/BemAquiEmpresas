@@ -7,8 +7,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace BemAqui.Configurator.Endpoints;
 
 /// <summary>
-/// Módulo <c>configurator</c> (ADR 0059): fora de todos os perfis e de todos os planos, liberado só por exceção manual. Nesta história não
-/// tem rota nem tabela; as telas e o cadastro chegam na CFG-01b.
+/// Módulo <c>configurator</c> (ADR 0059): fora de todos os perfis e de todos os planos, liberado só por exceção manual. Por ora só tem a
+/// descrição estática dos tipos de regra pronta (CFG-01c); o cadastro e as telas chegam na CFG-01b.
 /// </summary>
 public sealed class ConfiguratorModule : IModule
 {
@@ -16,8 +16,5 @@ public sealed class ConfiguratorModule : IModule
 
     public void AddServices(IServiceCollection services, IConfiguration configuration) => services.AddConfiguratorInfrastructure(configuration);
 
-    public void MapEndpoints(IEndpointRouteBuilder endpoints)
-    {
-        // Sem endpoint até a CFG-01b.
-    }
+    public void MapEndpoints(IEndpointRouteBuilder endpoints) => endpoints.MapConfiguratorEndpoints();
 }
