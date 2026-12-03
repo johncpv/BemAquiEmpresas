@@ -68,7 +68,7 @@ public sealed class Value
     /// <summary>Texto do valor em formato invariável (explicação e hash): número normalizado, nunca na cultura do servidor.</summary>
     public string Describe() => Kind switch
     {
-        ValueKind.Number => Numbers.Format(Number),
+        ValueKind.Number => Numbers.Format(Numbers.Normalize12(Number)),
         ValueKind.Text => Text!,
         ValueKind.Logical => Flag ? "VERDADEIRO" : "FALSO",
         ValueKind.Item => Item!.Code,

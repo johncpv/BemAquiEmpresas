@@ -17,7 +17,7 @@ public static class FormulaParser
 {
     public static ParseResult Parse(string? text)
     {
-        if (text is null || text.AsSpan().Trim().Length == 0)
+        if (text is null || (text.Length <= EngineLimits.MaxFormulaLength && text.AsSpan().Trim().Length == 0))
         {
             return Fail(EngineErrorCodes.FormulaSyntax, "A fórmula está vazia.", 0, 0);
         }
