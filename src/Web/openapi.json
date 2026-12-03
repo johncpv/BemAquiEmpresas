@@ -867,6 +867,183 @@
         }
       }
     },
+    "/api/v1/connected-apps/partners/{clientId}/webhooks/summary": {
+      "get": {
+        "tags": [
+          "Avisos de sa\u00EDda"
+        ],
+        "operationId": "GetPartnerOutboundWebhookSummary",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutboundWebhookSummary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/connected-apps/partners/{clientId}/webhooks/deliveries": {
+      "get": {
+        "tags": [
+          "Avisos de sa\u00EDda"
+        ],
+        "operationId": "ListPartnerOutboundDeliveries",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutboundDeliveryList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/connected-apps/partners/{clientId}/webhooks/deliveries/{id}": {
+      "get": {
+        "tags": [
+          "Avisos de sa\u00EDda"
+        ],
+        "operationId": "GetPartnerOutboundDelivery",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutboundDeliveryDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/connected-apps/partners/{clientId}/webhooks/deliveries/{id}/resend": {
+      "post": {
+        "tags": [
+          "Avisos de sa\u00EDda"
+        ],
+        "operationId": "ResendPartnerOutboundDelivery",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/integration/webhooks/subscription": {
       "get": {
         "tags": [
@@ -5426,6 +5603,82 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/connected-apps/partners/{clientId}": {
+      "get": {
+        "tags": [
+          "Aplicativos conectados"
+        ],
+        "operationId": "GetPartnerApp",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerAppPage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/connected-apps/partners/{clientId}/logo": {
+      "get": {
+        "tags": [
+          "Aplicativos conectados"
+        ],
+        "operationId": "GetPartnerAppLogo",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/connected-apps/partners/{clientId}/disconnect": {
+      "post": {
+        "tags": [
+          "Aplicativos conectados"
+        ],
+        "operationId": "DisconnectPartnerApp",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -59193,6 +59446,12 @@
             "items": {
               "$ref": "#/components/schemas/AppScopeView"
             }
+          },
+          "settingsPath": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -67159,7 +67418,12 @@
         "required": [
           "clientId",
           "name",
-          "connection"
+          "connection",
+          "kind",
+          "description",
+          "hasLogo",
+          "appStatus",
+          "path"
         ],
         "type": "object",
         "properties": {
@@ -67178,6 +67442,21 @@
                 "$ref": "#/components/schemas/AppConnectionView"
               }
             ]
+          },
+          "kind": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "hasLogo": {
+            "type": "boolean"
+          },
+          "appStatus": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
           }
         }
       },
@@ -96170,6 +96449,70 @@
           "ToConfirm",
           "Confirmed"
         ]
+      },
+      "PartnerAppPage": {
+        "required": [
+          "clientId",
+          "name",
+          "description",
+          "hasLogo",
+          "appStatus",
+          "configured",
+          "requiresPairing",
+          "receivesEvents",
+          "allowedScopes",
+          "notHeld",
+          "connection"
+        ],
+        "type": "object",
+        "properties": {
+          "clientId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "hasLogo": {
+            "type": "boolean"
+          },
+          "appStatus": {
+            "type": "string"
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "requiresPairing": {
+            "type": "boolean"
+          },
+          "receivesEvents": {
+            "type": "boolean"
+          },
+          "allowedScopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AppScopeView"
+            }
+          },
+          "notHeld": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AppScopeView"
+            }
+          },
+          "connection": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AppConnectionView"
+              }
+            ]
+          }
+        }
       },
       "PartyAddressDto": {
         "required": [

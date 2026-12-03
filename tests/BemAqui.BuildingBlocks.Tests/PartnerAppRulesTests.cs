@@ -22,6 +22,32 @@ public class PartnerAppRulesTests
         ReleasedPartnerApps = new HashSet<string>(released, StringComparer.Ordinal),
     };
 
+    /// <summary>INT-06b CA 11: o consentimento nunca mostra "{ação} em {módulo}" para um escopo do contrato do parceiro.</summary>
+    [Fact]
+    public void Todo_escopo_do_contrato_do_parceiro_tem_texto_proprio_e_nao_o_generico()
+    {
+        foreach (var scope in PartnerAppRules.PartnerFinanceV1Scopes)
+        {
+            var parts = scope.Split('.');
+            var generic = StandardActions.Label(parts[1]) + " em " + ModuleCatalog.Find(parts[0])!.Name;
+            ConnectedAppScopes.Text(scope).Should().NotBe(generic, scope + " caiu no texto genérico").And.NotBe(scope);
+        }
+
+        ConnectedAppScopes.Text("finance.create").Should().Be("Lançar títulos a receber, liquidações e fechamentos");
+        ConnectedAppScopes.Text("finance.edit").Should().Be("Cancelar títulos lançados pelo aplicativo");
+        ConnectedAppScopes.Text("subscriptions.view").Should().Be("Ver assinaturas");
+        ConnectedAppScopes.Text("subscriptions.edit").Should().Be("Informar a quantidade do mês das assinaturas");
+    }
+
+    [Fact]
+    public void Carga_leva_a_descricao_e_se_ha_logo_para_a_definicao()
+    {
+        var load = PartnerAppRules.Load(Record() with { Description = "Emite cobranças.", HasLogo = true });
+        load.Definition!.Description.Should().Be("Emite cobranças.");
+        load.Definition.HasLogo.Should().BeTrue();
+        PartnerAppRules.Load(Record()).Definition!.HasLogo.Should().BeFalse();
+    }
+
     [Fact]
     public void Carga_tira_escopo_proibido_reservado_ou_desconhecido_e_marca_o_problema()
     {

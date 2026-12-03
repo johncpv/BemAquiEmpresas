@@ -10,4 +10,9 @@ export interface ConnectedAppListItem {
   clientId: string;
   name: string;
   connection: null | AppConnectionView;
+  kind: string;
+  description: string;
+  hasLogo: boolean;
+  appStatus: string;
+  path: string;
 }

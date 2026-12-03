@@ -20,6 +20,8 @@ public sealed class AppConnectService(
     IUserDirectory users,
     IOutboundSubscriptions subscriptions,
     IPermissionService permissions,
+    PartnerAppAccess access,
+    TenantContextHolder tenant,
     TimeProvider clock)
 {
     /// <summary>Página do Conecta (Integrações → Conecta): a definição é a dele.</summary>
@@ -30,25 +32,87 @@ public sealed class AppConnectService(
         return new ConnectedAppPage(app.ClientId, definition.Name, definition.IsConfigured, definition.AllowedScopes.Select(View).ToList(), await LatestAsync(app, definition, cancellationToken));
     }
 
-    public async Task<IReadOnlyList<ConnectedAppListItem>> ListAsync(CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Lista da pílula Aplicativos (INT-06b CA 2 e 3): um cartão por aplicativo que <paramref name="userId"/> pode ver, o Conecta primeiro e os parceiros por nome. O
+    /// filtro é do servidor: parceiro fora do módulo, sem <c>partner_apps.view</c>, não liberado ou Rascunho, Em teste, Em homologação ou Suspenso sem conexão viva
+    /// nem chega à resposta. A linha do parceiro não nasce numa listagem (INT-06a-2 CA 8).
+    /// </summary>
+    public async Task<IReadOnlyList<ConnectedAppListItem>> ListAsync(Guid userId, CancellationToken cancellationToken = default)
     {
+        var held = await permissions.GetAsync(userId, cancellationToken);
         var list = new List<ConnectedAppListItem>();
-        foreach (var definition in apps.All)
+        var conecta = apps.Conecta;
+        if (tenant.Resolved?.IsReleased(conecta.RequiredModule) == true && (held.Has("conecta.view") || held.Has("settings.view")))
         {
-            // INT-06a-2 CA 8: a linha do parceiro não nasce numa listagem.
-            if (await authorize.FindAppAsync(definition, cancellationToken) is { } app && await LatestAsync(app, definition, cancellationToken) is { } latest)
+            list.Add(await ItemAsync(conecta, ConnectedAppListItem.FirstParty, cancellationToken));
+        }
+
+        if (tenant.Resolved?.IsReleased(ModuleCatalog.PartnerAppsCode) == true && held.Has("partner_apps.view"))
+        {
+            foreach (var partner in apps.All.Where(a => !a.IsFirstParty).OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(a => a.ClientId, StringComparer.Ordinal))
             {
-                list.Add(new ConnectedAppListItem(app.ClientId, definition.Name, latest));
+                if (await access.IsVisibleAsync(partner, cancellationToken))
+                {
+                    list.Add(await ItemAsync(partner, ConnectedAppListItem.Partner, cancellationToken));
+                }
             }
         }
 
         return list;
     }
 
-    /// <summary>"Desconectar" (CA 21): conexão e tokens revogados na mesma gravação, cache invalidado, auditado e notificado.</summary>
+    private async Task<ConnectedAppListItem> ItemAsync(AppDefinition definition, string kind, CancellationToken cancellationToken)
+    {
+        var app = await authorize.FindAppAsync(definition, cancellationToken);
+        var connection = app is null ? null : await LatestAsync(app, definition, cancellationToken);
+        return new ConnectedAppListItem(definition.ClientId, definition.Name, connection, kind, definition.Description, definition.HasLogo, definition.Status.ToString(), definition.SettingsPath);
+    }
+
+    /// <summary>Página do aplicativo parceiro (INT-06b CA 7 e 9): só pela guarda; 404 sempre igual. Não cria a linha do aplicativo (INT-06a-2 CA 8).</summary>
+    public async Task<Result<PartnerAppPage>> PartnerPageAsync(string? clientId, Guid userId, CancellationToken cancellationToken = default)
+    {
+        if (await access.FindVisibleAsync(clientId, cancellationToken) is not { } definition)
+        {
+            return PartnerAppAccess.NotFound;
+        }
+
+        var app = await authorize.FindAppAsync(definition, cancellationToken);
+        var connection = app is null ? null : await LatestAsync(app, definition, cancellationToken);
+        var held = await permissions.GetAsync(userId, cancellationToken);
+        var grant = ConnectedAppScopes.Compute(definition.AllowedScopes, definition.AllowedScopes.ToList(), held.Has);
+        return new PartnerAppPage(definition.ClientId, definition.Name, definition.Description, definition.HasLogo, definition.Status.ToString(), definition.IsConfigured,
+            definition.RequiresPairing, !string.IsNullOrEmpty(definition.WebhookUrl), grant.Granted.Select(View).ToList(), grant.NotHeld.Select(View).ToList(), connection);
+    }
+
+    /// <summary>
+    /// "Desconectar" um aplicativo parceiro (INT-06b CA 16): a conexão não revogada dele, pela guarda do <c>clientId</c>. Vale também com o aplicativo Suspenso
+    /// (reduz acesso). Sem conexão viva: 409 <c>app_connection_revoked</c>.
+    /// </summary>
+    public async Task<Result> DisconnectPartnerAsync(string? clientId, Guid userId, CancellationToken cancellationToken = default)
+    {
+        if (await access.FindVisibleAsync(clientId, cancellationToken) is not { } definition)
+        {
+            return PartnerAppAccess.NotFound;
+        }
+
+        var app = await authorize.FindAppAsync(definition, cancellationToken);
+        var connection = app is null
+            ? null
+            : await db.AppConnections.Where(c => c.AppId == app.Id && c.Status != AppConnectionStatus.Revoked).OrderByDescending(c => c.ConnectedAt).FirstOrDefaultAsync(cancellationToken);
+        return connection is null ? Error.Conflict("app_connection_revoked", "Este aplicativo já está desconectado.") : await RevokeConnectionAsync(connection, userId, cancellationToken);
+    }
+
+    /// <summary>
+    /// "Desconectar" o Conecta pelo id da conexão (CA 21). A rota por id é só do Conecta (INT-06b CA 16): conexão de outro aplicativo responde 404, como se não
+    /// existisse; o parceiro desconecta por <see cref="DisconnectPartnerAsync"/>.
+    /// </summary>
     public async Task<Result> RevokeAsync(Guid connectionId, Guid userId, CancellationToken cancellationToken = default)
     {
-        var connection = await db.AppConnections.FirstOrDefaultAsync(c => c.Id == connectionId, cancellationToken);
+        var conectaId = apps.Conecta.ClientId;
+        var connection = await (from c in db.AppConnections
+                                join a in db.ConnectedApps on c.AppId equals a.Id
+                                where c.Id == connectionId && a.ClientId == conectaId
+                                select c).FirstOrDefaultAsync(cancellationToken);
         if (connection is null)
         {
             return Error.NotFound(Error.Codes.NotFound, "Conexão não encontrada.");
@@ -58,6 +122,13 @@ public sealed class AppConnectService(
         {
             return Error.Conflict("app_connection_revoked", "Esta conexão já está desconectada.");
         }
+
+        return await RevokeConnectionAsync(connection, userId, cancellationToken);
+    }
+
+    /// <summary>Conexão e tokens revogados na mesma gravação, cache invalidado, auditado e notificado (o mesmo <see cref="AppConnectionLifecycle"/> do Conecta).</summary>
+    private async Task<Result> RevokeConnectionAsync(AppConnection connection, Guid userId, CancellationToken cancellationToken)
+    {
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var name = await users.DisplayNameAsync(userId, cancellationToken);
@@ -91,7 +162,7 @@ public sealed class AppConnectService(
         }
 
         var name = await users.DisplayNameAsync(connection.GrantorUserId, cancellationToken);
-        var (status, reason) = Texts(connection, name);
+        var (status, reason) = Texts(connection, name, definition.Name);
         var canGain = connection.Status == AppConnectionStatus.Active ? await CanGainAsync(connection, definition, cancellationToken) : [];
         return new AppConnectionView(connection.Id, connection.Status.ToString(), connection.StatusReason.ToString(), status, reason, connection.AccountLabel,
             connection.GrantorUserId, name, connection.ConnectedAt, connection.ReconsentDueAt, connection.LastUsedAt, connection.RevokedAt,
@@ -112,8 +183,8 @@ public sealed class AppConnectService(
         return [.. scopes, .. events];
     }
 
-    /// <summary>Chip e motivo em linguagem simples (CA 20).</summary>
-    public static (string Status, string Reason) Texts(AppConnection connection, string? grantorName)
+    /// <summary>Chip e motivo em linguagem simples (CA 20); o nome do aplicativo vem da definição (INT-06b), e o do Conecta sai idêntico ao de antes.</summary>
+    public static (string Status, string Reason) Texts(AppConnection connection, string? grantorName, string appName = "Conecta")
     {
         ArgumentNullException.ThrowIfNull(connection);
         return connection.Status switch
@@ -123,7 +194,7 @@ public sealed class AppConnectService(
             AppConnectionStatus.Suspended => ("Suspensa", connection.StatusReason == AppConnectionReason.GrantorInactive
                 ? "Quem autorizou perdeu o acesso"
                 : "Autorização vencida: autorize de novo para continuar."),
-            _ when connection.StatusReason == AppConnectionReason.CredentialReuse => ("Desconectada por segurança", "O Conecta usou uma credencial antiga. Conecte de novo."),
+            _ when connection.StatusReason == AppConnectionReason.CredentialReuse => ("Desconectada por segurança", "O " + appName + " usou uma credencial antiga. Conecte de novo."),
             _ => ("Desconectada", connection.RevokedReason ?? "Desconectada"),
         };
     }

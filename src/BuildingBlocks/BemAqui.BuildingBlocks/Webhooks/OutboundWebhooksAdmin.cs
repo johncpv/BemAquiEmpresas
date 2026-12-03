@@ -66,6 +66,18 @@ public sealed record IntegrationWebhookSubscriptionView(
     [property: JsonPropertyName("contract")] int Contract);
 
 /// <summary>
+/// De qual aplicativo são os avisos (INT-06b CA 17): o <c>clientId</c> que filtra, a ação que habilita o "Reenviar" e o nome para as mensagens. O padrão é o
+/// do Conecta (<c>conecta.edit</c>); o do aplicativo parceiro nasce da definição que a guarda devolveu, nunca do texto da URL.
+/// </summary>
+public sealed record OutboundAdminApp(string ClientId, string EditPermission, string AppName)
+{
+    public static OutboundAdminApp Of(string clientId) => new(clientId, OutboundWebhooksAdmin.EditPermission, "Conecta");
+
+    /// <summary>O aplicativo parceiro da definição: "Reenviar" exige <c>partner_apps.edit</c>.</summary>
+    public static OutboundAdminApp Partner(string clientId, string name) => new(clientId, "partner_apps.edit", name);
+}
+
+/// <summary>
 /// Configurações → Integrações → Eventos → "Enviados" e o resumo do Conecta (CA 11, 15, 18 e 19): <c>conecta.view</c> vê; "Reenviar" exige
 /// <c>conecta.edit</c> e só vale para entrega <c>Delivered</c> ou <c>DeadLettered</c> com o conteúdo ainda guardado. Id de outro tenant não está
 /// neste banco: 404.
@@ -80,17 +92,22 @@ public sealed class OutboundWebhooksAdmin(
 {
     public const string EditPermission = "conecta.edit";
 
-    private async Task<bool> CanEditAsync(CancellationToken cancellationToken) =>
-        currentUser.UserId is { } id && (await permissions.GetAsync(id, cancellationToken)).Has(EditPermission);
+
+    private async Task<bool> CanEditAsync(string permission, CancellationToken cancellationToken) =>
+        currentUser.UserId is { } id && (await permissions.GetAsync(id, cancellationToken)).Has(permission);
 
     private Task<OutboundSubscription?> CurrentAsync(string clientId, CancellationToken cancellationToken) =>
         db.OutboundSubscriptions.AsNoTracking().Where(s => s.ClientId == clientId).OrderBy(s => s.Status == OutboundSubscriptionStatus.Ended).ThenByDescending(s => s.CreatedAt).FirstOrDefaultAsync(cancellationToken);
 
     /// <summary>Resumo da inscrição mais recente do aplicativo <paramref name="clientId"/> (a página do Conecta passa o do Conecta).</summary>
-    public async Task<OutboundWebhookSummary> SummaryAsync(string clientId, CancellationToken cancellationToken = default)
+    public Task<OutboundWebhookSummary> SummaryAsync(string clientId, CancellationToken cancellationToken = default) =>
+        SummaryAsync(OutboundAdminApp.Of(clientId), cancellationToken);
+
+    public async Task<OutboundWebhookSummary> SummaryAsync(OutboundAdminApp app, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(clientId);
-        var canEdit = await CanEditAsync(cancellationToken);
+        ArgumentNullException.ThrowIfNull(app);
+        var clientId = app.ClientId;
+        var canEdit = await CanEditAsync(app.EditPermission, cancellationToken);
         var subscription = await CurrentAsync(clientId, cancellationToken);
         if (subscription is null || subscription.Status == OutboundSubscriptionStatus.Ended)
         {
@@ -112,11 +129,15 @@ public sealed class OutboundWebhooksAdmin(
             .Select(t => new OutboundEventOption(t.Type, t.Label, subscription?.Subscribes(t.Type) == true)).ToList();
 
     /// <summary>Entregas das inscrições do aplicativo <paramref name="clientId"/>; o contador de parados também é só dele.</summary>
-    public async Task<OutboundDeliveryList> ListAsync(string clientId, OutboundDeliveryFilter filter, PageRequest page, CancellationToken cancellationToken = default)
+    public Task<OutboundDeliveryList> ListAsync(string clientId, OutboundDeliveryFilter filter, PageRequest page, CancellationToken cancellationToken = default) =>
+        ListAsync(OutboundAdminApp.Of(clientId), filter, page, cancellationToken);
+
+    public async Task<OutboundDeliveryList> ListAsync(OutboundAdminApp app, OutboundDeliveryFilter filter, PageRequest page, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(clientId);
+        ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(filter);
-        var canEdit = await CanEditAsync(cancellationToken);
+        var clientId = app.ClientId;
+        var canEdit = await CanEditAsync(app.EditPermission, cancellationToken);
         var query = from d in db.OutboundDeliveries.AsNoTracking()
                     join e in db.OutboundEvents.AsNoTracking() on d.EventId equals e.Id
                     join s in db.OutboundSubscriptions.AsNoTracking() on d.SubscriptionId equals s.Id
@@ -160,10 +181,15 @@ public sealed class OutboundWebhooksAdmin(
     /// Entrega por id. Com <paramref name="clientId"/> (a página de um aplicativo), só a entrega de inscrição daquele aplicativo; a de outro responde 404
     /// (INT-06a-2 CA 27).
     /// </summary>
-    public Task<Result<OutboundDeliveryDetail>> DetailAsync(Guid id, CancellationToken cancellationToken = default) => DetailAsync(id, null, cancellationToken);
+    public Task<Result<OutboundDeliveryDetail>> DetailAsync(Guid id, CancellationToken cancellationToken = default) => DetailAsync(id, (string?)null, cancellationToken);
 
-    public async Task<Result<OutboundDeliveryDetail>> DetailAsync(Guid id, string? clientId, CancellationToken cancellationToken = default)
+    public Task<Result<OutboundDeliveryDetail>> DetailAsync(Guid id, string? clientId, CancellationToken cancellationToken = default) =>
+        DetailAsync(id, clientId is null ? null : OutboundAdminApp.Of(clientId), cancellationToken);
+
+    public async Task<Result<OutboundDeliveryDetail>> DetailAsync(Guid id, OutboundAdminApp? app, CancellationToken cancellationToken = default)
     {
+        var clientId = app?.ClientId;
+        var editPermission = app?.EditPermission ?? EditPermission;
         var delivery = await db.OutboundDeliveries.AsNoTracking()
             .FirstOrDefaultAsync(d => d.Id == id && (clientId == null || db.OutboundSubscriptions.Any(s => s.Id == d.SubscriptionId && s.ClientId == clientId)), cancellationToken);
         if (delivery is null)
@@ -178,15 +204,20 @@ public sealed class OutboundWebhooksAdmin(
         var body = evt.Data is null
             ? null
             : System.Text.Encoding.UTF8.GetString(OutboundWebhookBody.Build(evt.Id, evt.Type, evt.OccurredAt, tenant.Tenant?.Key ?? string.Empty, connectionId, evt.Data, evt.Resource));
-        return new OutboundDeliveryDetail(Row(delivery, evt.Type, evt.Data is null, await CanEditAsync(cancellationToken)), body, evt.Resource, attempts);
+        return new OutboundDeliveryDetail(Row(delivery, evt.Type, evt.Data is null, await CanEditAsync(editPermission, cancellationToken)), body, evt.Resource, attempts);
     }
 
     /// <summary>"Reenviar" (CA 11): nova série com o mesmo id e corpo, auditada.</summary>
-    public Task<Result> ResendAsync(Guid id, CancellationToken cancellationToken = default) => ResendAsync(id, null, cancellationToken);
+    public Task<Result> ResendAsync(Guid id, CancellationToken cancellationToken = default) => ResendAsync(id, (string?)null, cancellationToken);
 
     /// <summary>Como acima, só na entrega de inscrição do aplicativo <paramref name="clientId"/> (INT-06a-2 CA 27).</summary>
-    public async Task<Result> ResendAsync(Guid id, string? clientId, CancellationToken cancellationToken = default)
+    public Task<Result> ResendAsync(Guid id, string? clientId, CancellationToken cancellationToken = default) =>
+        ResendAsync(id, clientId is null ? null : OutboundAdminApp.Of(clientId), cancellationToken);
+
+    public async Task<Result> ResendAsync(Guid id, OutboundAdminApp? app, CancellationToken cancellationToken = default)
     {
+        var clientId = app?.ClientId;
+        var appName = app?.AppName ?? "Conecta";
         var delivery = await db.OutboundDeliveries
             .FirstOrDefaultAsync(d => d.Id == id && (clientId == null || db.OutboundSubscriptions.Any(s => s.Id == d.SubscriptionId && s.ClientId == clientId)), cancellationToken);
         if (delivery is null)
@@ -206,7 +237,7 @@ public sealed class OutboundWebhooksAdmin(
 
         if (await db.OutboundSubscriptions.AsNoTracking().AnyAsync(s => s.Id == delivery.SubscriptionId && s.Status != OutboundSubscriptionStatus.Active, cancellationToken))
         {
-            return Error.Conflict("outbound_subscription_inactive", "A conexão com o Conecta não está ativa.");
+            return Error.Conflict("outbound_subscription_inactive", "A conexão com o " + appName + " não está ativa.");
         }
 
         var now = clock.GetUtcNow();
@@ -244,6 +275,10 @@ public sealed class OutboundWebhooksAdmin(
 /// <summary>Rotas dos avisos de saída (INT-02): as de pessoa no módulo <c>conecta</c> e a da própria conexão em <c>/api/v1/integration</c>.</summary>
 public static class OutboundWebhookEndpoints
 {
+    /// <summary>No resumo do aplicativo parceiro o endereço dos avisos sai reduzido ao host (INT-06b CA 17): o caminho pode ter identificador do integrador.</summary>
+    internal static OutboundWebhookSummary HostOnly(OutboundWebhookSummary summary) =>
+        summary.Url is { } url ? summary with { Url = Uri.TryCreate(url, UriKind.Absolute, out var parsed) ? parsed.Host : null } : summary;
+
     public static IEndpointRouteBuilder MapOutboundWebhookEndpoints(this IEndpointRouteBuilder api)
     {
         ArgumentNullException.ThrowIfNull(api);
@@ -268,6 +303,31 @@ public static class OutboundWebhookEndpoints
         group.MapPost("/subscriptions/{id:guid}/secret/rotate", async (Guid id, RotateOutboundSecretRequest request, OutboundSubscriptionService service, IAppDefinitions apps, CancellationToken ct) =>
                 (await service.RotateAsync(id, request?.Immediate == true, apps.Conecta.ClientId, ct)).ToHttpResult())
             .RequirePermission("conecta.edit").WithName("RotateOutboundSecret").Produces<OutboundSecretRotation>();
+
+        // INT-06b CA 17: avisos enviados de um aplicativo parceiro. Toda rota passa pela guarda do clientId (404 sempre igual) e chama o admin com o clientId da
+        // definição, nunca com o da URL. Sem "Enviar teste" nem "Trocar segredo" (INT-15, D7).
+        var partners = api.MapGroup("/connected-apps/partners/{clientId}/webhooks").RequireModule(Modules.ModuleCatalog.PartnerAppsCode).WithTags("Avisos de saída");
+        partners.MapGet("/summary", async (string clientId, IPartnerAppAccess access, OutboundWebhooksAdmin admin, CancellationToken ct) =>
+                await access.FindVisibleAsync(clientId, ct) is not { } app
+                    ? PartnerAppErrors.NotFound.ToProblem()
+                    : Results.Ok(HostOnly(await admin.SummaryAsync(OutboundAdminApp.Partner(app.ClientId, app.Name), ct))))
+            .RequirePermission("partner_apps.view").WithName("GetPartnerOutboundWebhookSummary").Produces<OutboundWebhookSummary>();
+        partners.MapGet("/deliveries", async (string clientId, string? type, string? status, DateOnly? from, DateOnly? to, int? page, int? pageSize, IPartnerAppAccess access,
+                OutboundWebhooksAdmin admin, CancellationToken ct) =>
+                await access.FindVisibleAsync(clientId, ct) is not { } app
+                    ? PartnerAppErrors.NotFound.ToProblem()
+                    : Results.Ok(await admin.ListAsync(OutboundAdminApp.Partner(app.ClientId, app.Name), new OutboundDeliveryFilter(type, status, from, to), new PageRequest(page ?? 1, pageSize ?? PageRequest.DefaultPageSize), ct)))
+            .RequirePermission("partner_apps.view").WithName("ListPartnerOutboundDeliveries").Produces<OutboundDeliveryList>();
+        partners.MapGet("/deliveries/{id:guid}", async (string clientId, Guid id, IPartnerAppAccess access, OutboundWebhooksAdmin admin, CancellationToken ct) =>
+                await access.FindVisibleAsync(clientId, ct) is not { } app
+                    ? PartnerAppErrors.NotFound.ToProblem()
+                    : (await admin.DetailAsync(id, OutboundAdminApp.Partner(app.ClientId, app.Name), ct)).ToHttpResult())
+            .RequirePermission("partner_apps.view").WithName("GetPartnerOutboundDelivery").Produces<OutboundDeliveryDetail>();
+        partners.MapPost("/deliveries/{id:guid}/resend", async (string clientId, Guid id, IPartnerAppAccess access, OutboundWebhooksAdmin admin, CancellationToken ct) =>
+                await access.FindVisibleAsync(clientId, ct) is not { } app
+                    ? PartnerAppErrors.NotFound.ToProblem()
+                    : (await admin.ResendAsync(id, OutboundAdminApp.Partner(app.ClientId, app.Name), ct)).ToHttpResult())
+            .RequirePermission("partner_apps.edit").WithName("ResendPartnerOutboundDelivery");
 
         var integration = api.MapGroup("/integration/webhooks").WithTags("Integração (aplicativos)").RequireRateLimiting(ConnectedAppEndpoints.RateLimitPolicy);
         integration.MapGet("/subscription", async (HttpContext http, OutboundWebhooksAdmin admin, CancellationToken ct) =>

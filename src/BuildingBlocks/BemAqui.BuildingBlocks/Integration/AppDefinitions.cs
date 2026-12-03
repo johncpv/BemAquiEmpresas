@@ -94,6 +94,12 @@ public sealed record AppDefinition
     /// <summary>Aplicativo da casa (o Conecta): pode chamar as rotas que só fazem sentido para ele (opt-out de WhatsApp, código de identidade, busca por documento).</summary>
     public bool IsFirstParty { get; init; }
 
+    /// <summary>Descrição curta do cadastro do parceiro, para o cartão da lista (INT-06b); vazia no Conecta.</summary>
+    public string Description { get; init; } = string.Empty;
+
+    /// <summary>O cadastro tem logo (os bytes só saem sob demanda, por <see cref="IPartnerAppLogos"/>); falso no Conecta.</summary>
+    public bool HasLogo { get; init; }
+
     /// <summary>Módulo que o tenant precisa ter liberado para o aplicativo conectar e chamar (camada 1).</summary>
     public required string RequiredModule { get; init; }
 

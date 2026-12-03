@@ -34,6 +34,11 @@ public static class ConnectedAppScopes
         ["projects.view"] = "Ver projetos e a etapa em que estão",
         ["quotes.create"] = "Abrir pedidos de orçamento",
         ["conecta.send_whatsapp"] = "Mandar avisos do ERP pelo WhatsApp do Conecta",
+        // Contrato partner-finance-v1 (INT-06b CA 11): sem estes, o consentimento cairia no texto genérico.
+        ["finance.create"] = "Lançar títulos a receber, liquidações e fechamentos",
+        ["finance.edit"] = "Cancelar títulos lançados pelo aplicativo",
+        ["subscriptions.view"] = "Ver assinaturas",
+        ["subscriptions.edit"] = "Informar a quantidade do mês das assinaturas",
     };
 
     /// <summary>Ação que um aplicativo nunca recebe: <c>*.approve</c>, as reservadas do ADR 0008 e as que pedem 2FA de novo.</summary>

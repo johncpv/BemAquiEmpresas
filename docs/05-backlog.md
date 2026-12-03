@@ -854,20 +854,24 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
   - **Escopos e permissões:** módulo novo `partner_apps` (`view`, `edit`), fora de todos os perfis. Nenhum escopo novo de negócio.
   - **Não faz:** tela (INT-06b), cadastro pela plataforma (INT-11), sandbox (INT-12), rota financeira.
 
-- **INT-06b [ ] Integrações: lista de aplicativos, página por aplicativo, consentimento e avisos por aplicativo (M)** — ordem 2 — depende de INT-06a-2 — [story](stories/INT-06b-integracoes-lista-de-aplicativos.md)
+- **INT-06b [x] Integrações: lista de aplicativos, página por aplicativo, consentimento e avisos por aplicativo (M)** — ordem 2 — `Em revisão` (implementada em 03/12/2026) — depende de INT-06a-2 — [story](stories/INT-06b-integracoes-lista-de-aplicativos.md)
   - **Como** Proprietário, **quero** ver os aplicativos disponíveis para a minha empresa e conectar cada um vendo o que ele poderá fazer, **para** decidir com segurança quem acessa o financeiro.
-  - **CA:**
-    1. Dado `partner_apps.view`, quando abro Configurações → Integrações, então vejo o Conecta (se liberado) e cada aplicativo parceiro liberado, com nome, logo, situação em chip e "Conectado em dd/mm por Fulano".
-    2. Dado um aplicativo não conectado, quando o Proprietário clica **Conectar**, então segue o fluxo da INT-01 (intenção de 10 min, consentimento com 2FA de novo) e a tela lista os escopos pedidos em português, separando "Não será concedido porque você não tem".
-    3. Dado um aplicativo conectado, quando abro a página dele, então vejo escopos concedidos, eventos enviados (INT-02), "Autorizar de novo" quando o aplicativo pode ganhar escopo, e **Desconectar**.
-    4. Dado "Desconectar", quando confirmo, então a conexão é revogada, o aviso `app.disconnected` sai e a tela diz "Desconectado".
-    5. Dado um aplicativo **Em teste** num tenant real, quando abro a lista, então ele não aparece.
-    6. Estados de carregando, vazio ("Nenhum aplicativo disponível para a sua empresa. Fale com o suporte do BemAqui.") e erro.
-    7. Dado a página do Conecta, quando abro, então é a mesma de hoje (rota, pareamento e textos).
-  - **Escopos e permissões:** `partner_apps.view` (ver), `partner_apps.edit` (conectar e desconectar, e ainda Proprietário com 2FA no consentimento).
-  - **Auditoria:** conectar, autorizar de novo e desconectar, com quem e quando.
-  - **Ajuda:** `Ajuda/configuracoes-integracoes.md` atualizada e `Ajuda/configuracoes-integracoes-aplicativo.md` nova (rota da página do aplicativo).
-  - **Não faz:** mapa de contas (INT-13), saúde (INT-15).
+  - **CA (resumo; os 23 CA estão na story):**
+    1. A tela "Aplicativos conectados" (`/app/configuracoes/integracoes/aplicativos`) vira a lista **Aplicativos**, em cartões: o Conecta (se liberado) e cada parceiro Homologado e liberado para a empresa, com logo, nome, descrição, chip de situação e "Conectado em dd/mm/aaaa por Fulano". O filtro é do servidor; aplicativo em Rascunho, Em teste ou não liberado nunca vem.
+    2. Página do parceiro em `/app/configuracoes/integracoes/aplicativos/{clientId}`, com as abas Visão geral e Eventos enviados. `clientId` inexistente, do Conecta ou não liberado responde 404 igual (página, logo, desconectar e entregas).
+    3. **Conectar** segue o fluxo da INT-01 (intenção de 10 min, consentimento com 2FA de novo). A página já mostra, antes, o que o aplicativo pode pedir e o que não será concedido; o consentimento usa o nome do aplicativo em todos os textos.
+    4. Conectado: escopos concedidos, validade, último uso, "pode ganhar" com **Autorizar de novo**, e **Desconectar** (revoga, manda `app.disconnected`, confirma "Desconectado" e oferece "Conectar de novo").
+    5. Situação fora do normal (suspensa, vencida, desconectada por segurança, aplicativo suspenso pelo BemAqui) com texto simples e uma ação que resolve.
+    6. Eventos enviados só do aplicativo, com detalhe e "Reenviar"; entrega de outro aplicativo responde 404.
+    7. **B2 da INT-06a-2:** gatilhos no catálogo tornam o `client_id` imutável e impedem apagar aplicativo que já saiu de Rascunho.
+    8. Estados de carregando, vazio ("Nenhum aplicativo disponível para a sua empresa.") e erro; `ModuleNotReleased` para `partner_apps`.
+    9. A página e o consentimento do Conecta ficam iguais (testes de hoje sem asserção alterada).
+  - **Escopos e permissões:** ver parceiro: `partner_apps.view`; conectar, autorizar de novo e desconectar parceiro: `settings.edit` (Proprietário) **e** `partner_apps.edit`, com 2FA no consentimento; reenviar aviso: `partner_apps.edit`. O Conecta continua com as regras de hoje.
+  - **Auditoria:** conectar, autorizar de novo e desconectar, com quem e quando (já gravados pelo motor).
+  - **Ajuda:** `Ajuda/configuracoes-integracoes-aplicativos.md` reescrita; novas `Ajuda/configuracoes-integracoes-aplicativo.md` e `Ajuda/configuracoes-integracoes-aplicativo-eventos.md`.
+  - **Migration:** só no catálogo (gatilhos), não destrutiva.
+  - **Não faz:** cadastro e logo pela plataforma (INT-11), chip "Em teste" (INT-12), mapa de contas (INT-13), saúde, "Enviar teste" e "Trocar segredo" por aplicativo (INT-15).
+  - **Decisões tomadas sem o PO** (D1 a D10 na story), a confirmar antes de implementar.
 
 **Feature A2 — Parceiro homologado**
 
@@ -885,6 +889,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
   - **Escopos e permissões:** super admin da plataforma (FND-13), com 2FA de novo nas ações de credencial, liberação e suspensão.
   - **Auditoria:** criado, alterado, credencial gerada, segredo trocado, liberado, suspenso, reativado.
   - **Ajuda:** `Ajuda/plataforma-aplicativos-parceiros.md`.
+  - **Herdado da INT-06b:** aplicativo nunca é apagado e o `client_id` nunca muda (gatilhos no catálogo); a tela não tem "Excluir", só descartar Rascunho nunca promovido. Decidir se retirar a liberação de uma empresa revoga a conexão dela (recomendado).
   - **Não faz:** autocadastro pelo parceiro (API-01), checklist (INT-17), cobrança do parceiro.
 
 - **INT-12 [ ] Sandbox: empresa de teste, dados de exemplo, banco e emissor simulados e rotas de simulação (M)** — ordem 4 — depende de INT-11

@@ -654,6 +654,7 @@ import type {
   ListOutboundDeliveriesParams,
   ListOutgoingInvoicesParams,
   ListPartiesParams,
+  ListPartnerOutboundDeliveriesParams,
   ListPayablesParams,
   ListPaymentMethodsParams,
   ListPaymentOrdersParams,
@@ -878,6 +879,7 @@ import type {
   PagedListOfSubscriptionInvoiceRow,
   PagedListOfTenantRow,
   PagedListOfWorkCenterDetail,
+  PartnerAppPage,
   PartyAddressInfo,
   PartyCollectionView,
   PartyContactInfo,
@@ -3884,6 +3886,384 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getRotateOutboundSecretMutationOptions(options), queryClient);
+    }
+
+export const getGetPartnerOutboundWebhookSummaryUrl = (clientId: string,) => {
+
+
+
+
+  return `/api/v1/connected-apps/partners/${clientId}/webhooks/summary`
+}
+
+export const getPartnerOutboundWebhookSummary = async (clientId: string, options?: Parameters<typeof apiFetch>[1]): Promise<OutboundWebhookSummary> => {
+
+  return apiFetch<OutboundWebhookSummary>(getGetPartnerOutboundWebhookSummaryUrl(clientId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPartnerOutboundWebhookSummaryQueryKey = (clientId: string,) => {
+    return [
+    `/api/v1/connected-apps/partners/${clientId}/webhooks/summary`
+    ] as const;
+    }
+
+
+export const getGetPartnerOutboundWebhookSummaryQueryOptions = <TData = Awaited<ReturnType<typeof getPartnerOutboundWebhookSummary>>, TError = unknown>(clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerOutboundWebhookSummary>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPartnerOutboundWebhookSummaryQueryKey(clientId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPartnerOutboundWebhookSummary>>> = ({ signal }) => getPartnerOutboundWebhookSummary(clientId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: clientId !== null && clientId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPartnerOutboundWebhookSummary>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPartnerOutboundWebhookSummaryQueryResult = NonNullable<Awaited<ReturnType<typeof getPartnerOutboundWebhookSummary>>>
+export type GetPartnerOutboundWebhookSummaryQueryError = unknown
+
+
+export function useGetPartnerOutboundWebhookSummary<TData = Awaited<ReturnType<typeof getPartnerOutboundWebhookSummary>>, TError = unknown>(
+ clientId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerOutboundWebhookSummary>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartnerOutboundWebhookSummary>>,
+          TError,
+          Awaited<ReturnType<typeof getPartnerOutboundWebhookSummary>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPartnerOutboundWebhookSummary<TData = Awaited<ReturnType<typeof getPartnerOutboundWebhookSummary>>, TError = unknown>(
+ clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerOutboundWebhookSummary>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartnerOutboundWebhookSummary>>,
+          TError,
+          Awaited<ReturnType<typeof getPartnerOutboundWebhookSummary>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPartnerOutboundWebhookSummary<TData = Awaited<ReturnType<typeof getPartnerOutboundWebhookSummary>>, TError = unknown>(
+ clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerOutboundWebhookSummary>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetPartnerOutboundWebhookSummary<TData = Awaited<ReturnType<typeof getPartnerOutboundWebhookSummary>>, TError = unknown>(
+ clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerOutboundWebhookSummary>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPartnerOutboundWebhookSummaryQueryOptions(clientId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListPartnerOutboundDeliveriesUrl = (clientId: string,
+    params?: ListPartnerOutboundDeliveriesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/connected-apps/partners/${clientId}/webhooks/deliveries?${stringifiedParams}` : `/api/v1/connected-apps/partners/${clientId}/webhooks/deliveries`
+}
+
+export const listPartnerOutboundDeliveries = async (clientId: string,
+    params?: ListPartnerOutboundDeliveriesParams, options?: Parameters<typeof apiFetch>[1]): Promise<OutboundDeliveryList> => {
+
+  return apiFetch<OutboundDeliveryList>(getListPartnerOutboundDeliveriesUrl(clientId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListPartnerOutboundDeliveriesQueryKey = (clientId: string,
+    params?: ListPartnerOutboundDeliveriesParams,) => {
+    return [
+    `/api/v1/connected-apps/partners/${clientId}/webhooks/deliveries`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListPartnerOutboundDeliveriesQueryOptions = <TData = Awaited<ReturnType<typeof listPartnerOutboundDeliveries>>, TError = unknown>(clientId: string,
+    params?: ListPartnerOutboundDeliveriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerOutboundDeliveries>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListPartnerOutboundDeliveriesQueryKey(clientId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPartnerOutboundDeliveries>>> = ({ signal }) => listPartnerOutboundDeliveries(clientId,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: clientId !== null && clientId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPartnerOutboundDeliveries>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListPartnerOutboundDeliveriesQueryResult = NonNullable<Awaited<ReturnType<typeof listPartnerOutboundDeliveries>>>
+export type ListPartnerOutboundDeliveriesQueryError = unknown
+
+
+export function useListPartnerOutboundDeliveries<TData = Awaited<ReturnType<typeof listPartnerOutboundDeliveries>>, TError = unknown>(
+ clientId: string,
+    params: undefined |  ListPartnerOutboundDeliveriesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerOutboundDeliveries>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPartnerOutboundDeliveries>>,
+          TError,
+          Awaited<ReturnType<typeof listPartnerOutboundDeliveries>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListPartnerOutboundDeliveries<TData = Awaited<ReturnType<typeof listPartnerOutboundDeliveries>>, TError = unknown>(
+ clientId: string,
+    params?: ListPartnerOutboundDeliveriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerOutboundDeliveries>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPartnerOutboundDeliveries>>,
+          TError,
+          Awaited<ReturnType<typeof listPartnerOutboundDeliveries>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListPartnerOutboundDeliveries<TData = Awaited<ReturnType<typeof listPartnerOutboundDeliveries>>, TError = unknown>(
+ clientId: string,
+    params?: ListPartnerOutboundDeliveriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerOutboundDeliveries>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListPartnerOutboundDeliveries<TData = Awaited<ReturnType<typeof listPartnerOutboundDeliveries>>, TError = unknown>(
+ clientId: string,
+    params?: ListPartnerOutboundDeliveriesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerOutboundDeliveries>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListPartnerOutboundDeliveriesQueryOptions(clientId,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetPartnerOutboundDeliveryUrl = (clientId: string,
+    id: string,) => {
+
+
+
+
+  return `/api/v1/connected-apps/partners/${clientId}/webhooks/deliveries/${id}`
+}
+
+export const getPartnerOutboundDelivery = async (clientId: string,
+    id: string, options?: Parameters<typeof apiFetch>[1]): Promise<OutboundDeliveryDetail> => {
+
+  return apiFetch<OutboundDeliveryDetail>(getGetPartnerOutboundDeliveryUrl(clientId,id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPartnerOutboundDeliveryQueryKey = (clientId: string,
+    id: string,) => {
+    return [
+    `/api/v1/connected-apps/partners/${clientId}/webhooks/deliveries/${id}`
+    ] as const;
+    }
+
+
+export const getGetPartnerOutboundDeliveryQueryOptions = <TData = Awaited<ReturnType<typeof getPartnerOutboundDelivery>>, TError = unknown>(clientId: string,
+    id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerOutboundDelivery>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPartnerOutboundDeliveryQueryKey(clientId,id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPartnerOutboundDelivery>>> = ({ signal }) => getPartnerOutboundDelivery(clientId,id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: clientId !== null && clientId !== undefined && id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPartnerOutboundDelivery>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPartnerOutboundDeliveryQueryResult = NonNullable<Awaited<ReturnType<typeof getPartnerOutboundDelivery>>>
+export type GetPartnerOutboundDeliveryQueryError = unknown
+
+
+export function useGetPartnerOutboundDelivery<TData = Awaited<ReturnType<typeof getPartnerOutboundDelivery>>, TError = unknown>(
+ clientId: string,
+    id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerOutboundDelivery>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartnerOutboundDelivery>>,
+          TError,
+          Awaited<ReturnType<typeof getPartnerOutboundDelivery>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPartnerOutboundDelivery<TData = Awaited<ReturnType<typeof getPartnerOutboundDelivery>>, TError = unknown>(
+ clientId: string,
+    id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerOutboundDelivery>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartnerOutboundDelivery>>,
+          TError,
+          Awaited<ReturnType<typeof getPartnerOutboundDelivery>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPartnerOutboundDelivery<TData = Awaited<ReturnType<typeof getPartnerOutboundDelivery>>, TError = unknown>(
+ clientId: string,
+    id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerOutboundDelivery>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetPartnerOutboundDelivery<TData = Awaited<ReturnType<typeof getPartnerOutboundDelivery>>, TError = unknown>(
+ clientId: string,
+    id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerOutboundDelivery>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPartnerOutboundDeliveryQueryOptions(clientId,id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getResendPartnerOutboundDeliveryUrl = (clientId: string,
+    id: string,) => {
+
+
+
+
+  return `/api/v1/connected-apps/partners/${clientId}/webhooks/deliveries/${id}/resend`
+}
+
+export const resendPartnerOutboundDelivery = async (clientId: string,
+    id: string, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getResendPartnerOutboundDeliveryUrl(clientId,id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getResendPartnerOutboundDeliveryMutationKey = () => ['resendPartnerOutboundDelivery'] as const;
+
+export const getResendPartnerOutboundDeliveryMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resendPartnerOutboundDelivery>>, TError,ResendPartnerOutboundDeliveryMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof resendPartnerOutboundDelivery>>, TError,ResendPartnerOutboundDeliveryMutationVariables, TContext> => {
+
+const mutationKey = getResendPartnerOutboundDeliveryMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof resendPartnerOutboundDelivery>>, ResendPartnerOutboundDeliveryMutationVariables> = (props) => {
+          const {clientId,id} = props ?? {};
+
+          return  resendPartnerOutboundDelivery(clientId,id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ResendPartnerOutboundDeliveryMutationResult = NonNullable<Awaited<ReturnType<typeof resendPartnerOutboundDelivery>>>
+
+    export type ResendPartnerOutboundDeliveryMutationError = unknown
+    export type ResendPartnerOutboundDeliveryMutationVariables = {clientId: string;id: string}
+
+    export const useResendPartnerOutboundDelivery = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resendPartnerOutboundDelivery>>, TError,ResendPartnerOutboundDeliveryMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof resendPartnerOutboundDelivery>>,
+        TError,
+        ResendPartnerOutboundDeliveryMutationVariables,
+        TContext
+      > => {
+      return useMutation(getResendPartnerOutboundDeliveryMutationOptions(options), queryClient);
     }
 
 export const getGetIntegrationWebhookSubscriptionUrl = () => {
@@ -17328,6 +17708,264 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getRevokeConnectedAppMutationOptions(options), queryClient);
+    }
+
+export const getGetPartnerAppUrl = (clientId: string,) => {
+
+
+
+
+  return `/api/v1/connected-apps/partners/${clientId}`
+}
+
+export const getPartnerApp = async (clientId: string, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerAppPage> => {
+
+  return apiFetch<PartnerAppPage>(getGetPartnerAppUrl(clientId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPartnerAppQueryKey = (clientId: string,) => {
+    return [
+    `/api/v1/connected-apps/partners/${clientId}`
+    ] as const;
+    }
+
+
+export const getGetPartnerAppQueryOptions = <TData = Awaited<ReturnType<typeof getPartnerApp>>, TError = unknown>(clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerApp>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPartnerAppQueryKey(clientId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPartnerApp>>> = ({ signal }) => getPartnerApp(clientId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: clientId !== null && clientId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPartnerApp>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPartnerAppQueryResult = NonNullable<Awaited<ReturnType<typeof getPartnerApp>>>
+export type GetPartnerAppQueryError = unknown
+
+
+export function useGetPartnerApp<TData = Awaited<ReturnType<typeof getPartnerApp>>, TError = unknown>(
+ clientId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerApp>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartnerApp>>,
+          TError,
+          Awaited<ReturnType<typeof getPartnerApp>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPartnerApp<TData = Awaited<ReturnType<typeof getPartnerApp>>, TError = unknown>(
+ clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerApp>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartnerApp>>,
+          TError,
+          Awaited<ReturnType<typeof getPartnerApp>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPartnerApp<TData = Awaited<ReturnType<typeof getPartnerApp>>, TError = unknown>(
+ clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerApp>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetPartnerApp<TData = Awaited<ReturnType<typeof getPartnerApp>>, TError = unknown>(
+ clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerApp>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPartnerAppQueryOptions(clientId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetPartnerAppLogoUrl = (clientId: string,) => {
+
+
+
+
+  return `/api/v1/connected-apps/partners/${clientId}/logo`
+}
+
+export const getPartnerAppLogo = async (clientId: string, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getGetPartnerAppLogoUrl(clientId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPartnerAppLogoQueryKey = (clientId: string,) => {
+    return [
+    `/api/v1/connected-apps/partners/${clientId}/logo`
+    ] as const;
+    }
+
+
+export const getGetPartnerAppLogoQueryOptions = <TData = Awaited<ReturnType<typeof getPartnerAppLogo>>, TError = unknown>(clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerAppLogo>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPartnerAppLogoQueryKey(clientId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPartnerAppLogo>>> = ({ signal }) => getPartnerAppLogo(clientId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: clientId !== null && clientId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPartnerAppLogo>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPartnerAppLogoQueryResult = NonNullable<Awaited<ReturnType<typeof getPartnerAppLogo>>>
+export type GetPartnerAppLogoQueryError = unknown
+
+
+export function useGetPartnerAppLogo<TData = Awaited<ReturnType<typeof getPartnerAppLogo>>, TError = unknown>(
+ clientId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerAppLogo>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartnerAppLogo>>,
+          TError,
+          Awaited<ReturnType<typeof getPartnerAppLogo>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPartnerAppLogo<TData = Awaited<ReturnType<typeof getPartnerAppLogo>>, TError = unknown>(
+ clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerAppLogo>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartnerAppLogo>>,
+          TError,
+          Awaited<ReturnType<typeof getPartnerAppLogo>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPartnerAppLogo<TData = Awaited<ReturnType<typeof getPartnerAppLogo>>, TError = unknown>(
+ clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerAppLogo>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetPartnerAppLogo<TData = Awaited<ReturnType<typeof getPartnerAppLogo>>, TError = unknown>(
+ clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerAppLogo>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPartnerAppLogoQueryOptions(clientId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getDisconnectPartnerAppUrl = (clientId: string,) => {
+
+
+
+
+  return `/api/v1/connected-apps/partners/${clientId}/disconnect`
+}
+
+export const disconnectPartnerApp = async (clientId: string, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getDisconnectPartnerAppUrl(clientId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getDisconnectPartnerAppMutationKey = () => ['disconnectPartnerApp'] as const;
+
+export const getDisconnectPartnerAppMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof disconnectPartnerApp>>, TError,DisconnectPartnerAppMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof disconnectPartnerApp>>, TError,DisconnectPartnerAppMutationVariables, TContext> => {
+
+const mutationKey = getDisconnectPartnerAppMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof disconnectPartnerApp>>, DisconnectPartnerAppMutationVariables> = (props) => {
+          const {clientId} = props ?? {};
+
+          return  disconnectPartnerApp(clientId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DisconnectPartnerAppMutationResult = NonNullable<Awaited<ReturnType<typeof disconnectPartnerApp>>>
+
+    export type DisconnectPartnerAppMutationError = unknown
+    export type DisconnectPartnerAppMutationVariables = {clientId: string}
+
+    export const useDisconnectPartnerApp = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof disconnectPartnerApp>>, TError,DisconnectPartnerAppMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof disconnectPartnerApp>>,
+        TError,
+        DisconnectPartnerAppMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDisconnectPartnerAppMutationOptions(options), queryClient);
     }
 
 export const getGetIntegrationConnectionUrl = () => {
