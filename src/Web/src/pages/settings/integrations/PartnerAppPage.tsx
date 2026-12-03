@@ -23,6 +23,7 @@ import {
   lastUseText,
   ONLY_OWNER_TEXT,
   PARTNER_APPS_MODULE,
+  PARTNER_CLIENT_ID_PATTERN,
   partnerGainText,
   returnedFromApp,
   situationText,
@@ -40,9 +41,11 @@ export function PartnerAppPage() {
   const { clientId } = useParams({ strict: false }) as { clientId: string }
   const [returned] = useState(() => returnedFromApp(browser.search()))
   const [gaveUp, setGaveUp] = useState(false)
+  const validId = PARTNER_CLIENT_ID_PATTERN.test(clientId ?? '')
   const query = useGetPartnerApp(clientId, {
     query: {
       retry: false,
+      enabled: validId,
       // Volta do aplicativo (CA 12): a troca do código pode demorar um instante; consulta a cada 2 s, até 5 vezes (10 s no total).
       refetchInterval: (q) => (returned && !gaveUp && (q.state.data as PartnerAppView | undefined)?.connection?.status !== 'Active' ? FINISHING_INTERVAL_MS : false),
     },
@@ -54,7 +57,7 @@ export function PartnerAppPage() {
   }, [returned])
 
   if (query.error instanceof ApiError && query.error.code === 'module_not_released') return <ModuleNotReleased module={PARTNER_APPS_MODULE} />
-  const notFound = query.error instanceof ApiError && query.error.status === 404
+  const notFound = !validId || (query.error instanceof ApiError && query.error.status === 404)
   const page = query.data
 
   return (
@@ -62,7 +65,7 @@ export function PartnerAppPage() {
       <PageHeading title={page?.name ?? 'Aplicativo'} description={page?.description || undefined} />
       <Crumbs name={page?.name} />
       <IntegrationsNav />
-      {query.isPending ? (
+      {validId && query.isPending ? (
         <div className="space-y-3" aria-busy="true">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-20" />)}</div>
       ) : notFound ? (
         <EmptyState title="Aplicativo não encontrado." description="Ele pode ter sido retirado da sua empresa." action={<Link to="/app/configuracoes/integracoes/aplicativos" className={secondary + ' inline-flex items-center'}>Ver aplicativos</Link>} />

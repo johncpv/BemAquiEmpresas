@@ -76,7 +76,7 @@ public static class CatalogNotifySql
     /// <summary>
     /// Regra B2 (INT-06b CA 19, ADR 0058 §3): o <c>client_id</c> de um aplicativo parceiro é imutável e nunca volta a existir para outro aplicativo. Gatilhos de
     /// linha: <c>UPDATE</c> que muda o <c>client_id</c> falha; <c>DELETE</c> só passa para o aplicativo em Rascunho que nunca saiu de Rascunho
-    /// (<c>status_changed_at</c> nulo). Só no catálogo, sem coluna nova.
+    /// (<c>status_changed_at</c> nulo; o próprio banco grava a data a cada mudança de situação e não a deixa voltar a nulo); <c>TRUNCATE</c> falha. Só no catálogo, sem coluna nova.
     /// </summary>
     public const string InstallPartnerAppGuards = """
         CREATE OR REPLACE FUNCTION catalog.partner_apps_guard() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -92,14 +92,37 @@ public static class CatalogNotifySql
         CREATE TRIGGER partner_apps_client_id_immutable BEFORE UPDATE ON catalog.partner_apps
             FOR EACH ROW WHEN (OLD.client_id IS DISTINCT FROM NEW.client_id) EXECUTE FUNCTION catalog.partner_apps_guard();
 
+        CREATE OR REPLACE FUNCTION catalog.partner_apps_stamp_status() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+            IF OLD.status_changed_at IS NOT NULL AND NEW.status_changed_at IS NULL THEN
+                RAISE EXCEPTION 'A data da mudança de situação do aplicativo parceiro não volta a ficar vazia.';
+            END IF;
+            IF NEW.status IS DISTINCT FROM OLD.status THEN
+                NEW.status_changed_at := now();
+            END IF;
+            RETURN NEW;
+        END;
+        $$;
+
+        DROP TRIGGER IF EXISTS partner_apps_stamp_status ON catalog.partner_apps;
+        CREATE TRIGGER partner_apps_stamp_status BEFORE UPDATE ON catalog.partner_apps
+            FOR EACH ROW EXECUTE FUNCTION catalog.partner_apps_stamp_status();
+
         DROP TRIGGER IF EXISTS partner_apps_no_delete ON catalog.partner_apps;
         CREATE TRIGGER partner_apps_no_delete BEFORE DELETE ON catalog.partner_apps
             FOR EACH ROW WHEN (NOT (OLD.status = 'Draft' AND OLD.status_changed_at IS NULL)) EXECUTE FUNCTION catalog.partner_apps_guard();
+
+        DROP TRIGGER IF EXISTS partner_apps_no_truncate ON catalog.partner_apps;
+        CREATE TRIGGER partner_apps_no_truncate BEFORE TRUNCATE ON catalog.partner_apps
+            FOR EACH STATEMENT EXECUTE FUNCTION catalog.partner_apps_guard();
         """;
 
     public const string UninstallPartnerAppGuards = """
+        DROP TRIGGER IF EXISTS partner_apps_no_truncate ON catalog.partner_apps;
         DROP TRIGGER IF EXISTS partner_apps_no_delete ON catalog.partner_apps;
+        DROP TRIGGER IF EXISTS partner_apps_stamp_status ON catalog.partner_apps;
         DROP TRIGGER IF EXISTS partner_apps_client_id_immutable ON catalog.partner_apps;
+        DROP FUNCTION IF EXISTS catalog.partner_apps_stamp_status();
         DROP FUNCTION IF EXISTS catalog.partner_apps_guard();
         """;
 

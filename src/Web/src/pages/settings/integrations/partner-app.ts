@@ -3,6 +3,9 @@ import type { StatusTone } from '@/components/ui/status-chip'
 import { formatDateTime, formatInstantDate } from '@/lib/format'
 
 /** Descrição do módulo para a tela "não liberada" (INT-06b CA 21): o catálogo do servidor é de quem administra, esta é a frase da tela. */
+/** Formato do client_id do parceiro (o mesmo do servidor, PartnerAppRules): id fora dele nem é consultado. */
+export const PARTNER_CLIENT_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{2,39}$/
+
 export const PARTNER_APPS_MODULE = { name: 'Aplicativos parceiros', description: 'Liga o ERP a aplicativos parceiros homologados pelo BemAqui.' }
 
 /** Código do módulo dos aplicativos parceiros (o mesmo do ModuleCatalog). */

@@ -39,7 +39,6 @@ public sealed class OAuthAuthorizeService(
 
     public const string InvalidCodeMessage = "Código incorreto. Confira no aplicativo autenticador e tente de novo.";
     public const string EnrollMessage = "Para conectar, ative a verificação em duas etapas.";
-    public const string UnknownAppMessage = "O aplicativo que pediu a conexão não é conhecido por este ERP.";
 
     public static string NotConfiguredMessage(string appName) => "A conexão com o " + appName + " não está configurada neste ambiente. Fale com o suporte do BemAqui.";
 
@@ -52,7 +51,8 @@ public sealed class OAuthAuthorizeService(
     /// </summary>
     public async Task<Error?> CheckPartnerEditAsync(AppDefinition? definition, Guid userId, CancellationToken cancellationToken = default)
     {
-        if (definition is null || !string.Equals(definition.RequiredModule, ModuleCatalog.PartnerAppsCode, StringComparison.Ordinal))
+        // Aplicativo desconhecido ou não disponível (não liberado, fora de Homologado) passa sem conferir a permissão: o fluxo recusa os dois com a mesma resposta (sem enumerar client_id).
+        if (definition is null || !string.Equals(definition.RequiredModule, ModuleCatalog.PartnerAppsCode, StringComparison.Ordinal) || !PartnerAppRules.IsAvailable(definition, tenant.Resolved))
         {
             return null;
         }
@@ -66,11 +66,11 @@ public sealed class OAuthAuthorizeService(
     /// </summary>
     public async Task<Result<ConnectStart>> StartAsync(Guid userId, string host, string? pairingCode = null, string? clientId = null, CancellationToken cancellationToken = default)
     {
-        // Sem clientId o padrão é o Conecta (INT-06a-1 CA 5); aplicativo desconhecido não começa conexão.
+        // Sem clientId o padrão é o Conecta (INT-06a-1 CA 5); aplicativo desconhecido responde como o não liberado (não enumera client_id).
         var definition = apps.Find(clientId ?? apps.Conecta.ClientId);
         if (definition is null)
         {
-            return Error.Validation("invalid_client", UnknownAppMessage, new Dictionary<string, string[]> { ["clientId"] = [UnknownAppMessage] });
+            return Error.Forbidden(AppNotReleasedCode, AppNotReleasedMessage);
         }
 
         // INT-06a-2 CA 7 e 13: parceiro não liberado para o tenant (ou fora de Homologado) não começa conexão, e a linha do aplicativo não nasce.
@@ -220,7 +220,7 @@ public sealed class OAuthAuthorizeService(
         // CA 3: cliente, URI exata e PKCE errados ficam no ERP; nunca redirecionam para um endereço não conferido.
         if (apps.Find(request.ClientId) is not { } definition)
         {
-            return Local("invalid_client", UnknownAppMessage);
+            return Local(AppNotReleasedCode, AppNotReleasedMessage);
         }
 
         if (!PartnerAppRules.IsAvailable(definition, tenant.Resolved))

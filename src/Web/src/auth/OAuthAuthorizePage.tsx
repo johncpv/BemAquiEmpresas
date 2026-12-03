@@ -9,6 +9,8 @@ import { authorizeErrorText, authorizeRequestFrom, browser } from '@/pages/setti
 import { AuthLayout } from './AuthLayout'
 import { primaryButton } from './styles'
 
+/** Pedido sem client_id ou do Conecta: a tela segue com os textos de antes da INT-06b (CA 20). */
+const CONECTA_CLIENT_ID = 'conecta'
 const INTENT_MESSAGE = 'Este pedido de conexão não foi iniciado por você neste ERP.'
 const secondaryButton = 'w-full rounded-md border border-border bg-card px-3 py-2.5 text-sm font-semibold disabled:opacity-60'
 
@@ -37,6 +39,8 @@ function useNoReferrer() {
 export function OAuthAuthorizePage() {
   useNoReferrer()
   const [request] = useState(() => authorizeRequestFrom(new URLSearchParams(browser.search())))
+  const isConecta = !request.clientId || request.clientId === CONECTA_CLIENT_ID
+  const fallbackName = isConecta ? 'Conecta' : 'aplicativo'
   const [screen, setScreen] = useState<Screen>({ kind: 'loading' })
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
@@ -54,7 +58,7 @@ export function OAuthAuthorizePage() {
     inspectOAuthAuthorize(request)
       .then((inspection) => {
         if (!alive) return
-        if (inspection.outcome === 'redirect' && inspection.redirectTo) leave(inspection.redirectTo, `Voltando ao ${inspection.appName ?? 'aplicativo'}…`, inspection.appName)
+        if (inspection.outcome === 'redirect' && inspection.redirectTo) leave(inspection.redirectTo, `Voltando ao ${inspection.appName ?? fallbackName}…`, inspection.appName)
         else if (inspection.outcome === 'consent') setScreen({ kind: 'consent', inspection })
         else setScreen({ kind: 'invalid', message: inspection.message ?? INTENT_MESSAGE, appName: inspection.appName, settingsPath: inspection.settingsPath })
       })
@@ -62,12 +66,12 @@ export function OAuthAuthorizePage() {
     return () => {
       alive = false
     }
-  }, [request])
+  }, [request, fallbackName])
 
   // Nome e tela do aplicativo que o servidor conferiu (INT-06b CA 11); sem conferência, o texto fica neutro.
   const known = screen.kind === 'consent' ? screen.inspection.appName : undefined
   const knownPath = screen.kind === 'consent' ? screen.inspection.settingsPath : undefined
-  const appName = known ?? 'aplicativo'
+  const appName = known ?? fallbackName
 
   const authorize = async () => {
     setError(undefined)
@@ -103,19 +107,19 @@ export function OAuthAuthorizePage() {
   }
 
   if (screen.kind === 'loading') {
-    return <AuthLayout title="Autorizar aplicativo"><div aria-busy="true" className="space-y-2"><Skeleton className="h-6" /><Skeleton className="h-24" /></div></AuthLayout>
+    return <AuthLayout title={isConecta ? 'Autorizar o Conecta' : 'Autorizar aplicativo'}><div aria-busy="true" className="space-y-2"><Skeleton className="h-6" /><Skeleton className="h-24" /></div></AuthLayout>
   }
 
   if (screen.kind === 'leaving') {
-    return <AuthLayout title={screen.appName ? `Autorizar o ${screen.appName}` : 'Autorizar aplicativo'}><p role="status" className="text-sm">{screen.text}</p></AuthLayout>
+    return <AuthLayout title={screen.appName ? `Autorizar o ${screen.appName}` : isConecta ? 'Autorizar o Conecta' : 'Autorizar aplicativo'}><p role="status" className="text-sm">{screen.text}</p></AuthLayout>
   }
 
   if (screen.kind === 'invalid' || screen.kind === 'failed') {
     return (
       <AuthLayout title="Não foi possível conectar">
         <p role="alert" className="text-sm">{screen.kind === 'failed' ? 'Não foi possível conferir o pedido agora. Tente de novo pelo ERP.' : screen.message}</p>
-        <Link to={(screen.kind === 'invalid' && screen.appName ? (screen.settingsPath ?? '/app/configuracoes/integracoes/conecta') : '/app/configuracoes/integracoes/aplicativos') as never} className={primaryButton + ' mt-4 block text-center'}>
-          Ir para Integrações → {screen.kind === 'invalid' && screen.appName ? screen.appName : 'Aplicativos'}
+        <Link to={(isConecta ? '/app/configuracoes/integracoes/conecta' : screen.kind === 'invalid' && screen.appName ? (screen.settingsPath ?? '/app/configuracoes/integracoes/aplicativos') : '/app/configuracoes/integracoes/aplicativos') as never} className={primaryButton + ' mt-4 block text-center'}>
+          Ir para Integrações → {isConecta ? 'Conecta' : screen.kind === 'invalid' && screen.appName ? screen.appName : 'Aplicativos'}
         </Link>
       </AuthLayout>
     )
@@ -123,23 +127,23 @@ export function OAuthAuthorizePage() {
 
   const inspection = screen.inspection
   return (
-    <AuthLayout title={'Autorizar o ' + (inspection.appName ?? 'aplicativo')}>
+    <AuthLayout title={'Autorizar o ' + (inspection.appName ?? fallbackName)}>
       <div className="space-y-4 text-sm">
         <p>
           {inspection.accountLabel ? <>A conta <b>{inspection.accountLabel}</b> do {inspection.appName} </> : <>O {inspection.appName} </>}
           quer se conectar a <b>{inspection.tenantName ?? 'este ERP'}</b>.
         </p>
         <section aria-labelledby="pode">
-          <h2 id="pode" className="font-semibold">O que o {inspection.appName ?? 'aplicativo'} poderá fazer</h2>
+          <h2 id="pode" className="font-semibold">O que o {inspection.appName ?? fallbackName} poderá fazer</h2>
           <ul className="mt-1 list-disc space-y-1 pl-5">{inspection.granted.map((s) => <li key={s.scope}>{s.text}</li>)}</ul>
         </section>
         {inspection.notHeld.length > 0 ? (
           <section aria-labelledby="nao-pode">
-            <h2 id="nao-pode" className="font-semibold">O {inspection.appName ?? 'aplicativo'} não vai receber, porque você não tem esse acesso</h2>
+            <h2 id="nao-pode" className="font-semibold">O {inspection.appName ?? fallbackName} não vai receber, porque você não tem esse acesso</h2>
             <ul className="mt-1 list-disc space-y-1 pl-5 text-muted-foreground">{inspection.notHeld.map((s) => <li key={s.scope}>{s.text}</li>)}</ul>
           </section>
         ) : null}
-        <p className="text-muted-foreground">Você pode desconectar quando quiser, em Configurações → Integrações → {inspection.appName ?? 'Aplicativos'}.</p>
+        <p className="text-muted-foreground">Você pode desconectar quando quiser, em Configurações → Integrações → {inspection.appName ?? (isConecta ? 'Conecta' : 'Aplicativos')}.</p>
         {enroll ? (
           <div role="alert" className="space-y-2">
             <p>Para conectar, ative a verificação em duas etapas.</p>

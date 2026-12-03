@@ -36,6 +36,7 @@ public class PartnerAppScreenTests(TenancyFixture tenancy) : IClassFixture<Tenan
 {
     private const string HostA = "a.localhost";
     private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4];
+    private static byte[] PngOfSize(int size) => [.. Png, .. new byte[size - Png.Length]];
     private static readonly byte[] Svg = Encoding.UTF8.GetBytes("<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>");
 
     private static string Sha(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
@@ -304,8 +305,19 @@ public class PartnerAppScreenTests(TenancyFixture tenancy) : IClassFixture<Tenan
         await AddPartnerAsync(draft, status: PartnerAppStatus.Draft, logo: Png, logoType: "image/png");
         await AddPartnerAsync(notReleased, release: false, logo: Png, logoType: "image/png");
         await AddPartnerAsync(suspendedNoConnection, status: PartnerAppStatus.Suspended, logo: Png, logoType: "image/png");
+        var testing = NewId("teste");
+        var certifying = NewId("homol");
+        var otherTenant = NewId("outra");
+        await AddPartnerAsync(testing, status: PartnerAppStatus.Testing, logo: Png, logoType: "image/png");
+        await AddPartnerAsync(certifying, status: PartnerAppStatus.Certifying, logo: Png, logoType: "image/png");
+        var otherId = await AddPartnerAsync(otherTenant, release: false, logo: Png, logoType: "image/png");
+        await CatalogAsync(db =>
+        {
+            db.TenantPartnerApps.Add(new TenantPartnerApp { TenantId = tenancy.TenantB.Id, PartnerAppId = otherId, ReleasedAt = DateTimeOffset.UtcNow });
+            return Task.CompletedTask;
+        });
         var owner = await UserAsync("owner");
-        var hidden = new[] { NewId("ninguem"), Apps.Conecta.ClientId, draft, notReleased, suspendedNoConnection, "A_B!", new string('x', 80) };
+        var hidden = new[] { NewId("ninguem"), Apps.Conecta.ClientId, draft, notReleased, suspendedNoConnection, testing, certifying, otherTenant, "A_B!", new string('x', 80) };
 
         var bodies = new HashSet<string>();
         foreach (var id in hidden)
@@ -365,6 +377,39 @@ public class PartnerAppScreenTests(TenancyFixture tenancy) : IClassFixture<Tenan
     }
 
     [Fact]
+    public async Task Sem_partner_apps_edit_aplicativo_desconhecido_nao_liberado_e_em_rascunho_respondem_igual_no_oauth()
+    {
+        await SetModulesAsync((ModuleCatalog.PartnerAppsCode, true), (ModuleCatalog.ConectaCode, true));
+        var draft = NewId("rasc");
+        var notReleased = NewId("livre");
+        await AddPartnerAsync(draft, status: PartnerAppStatus.Draft);
+        await AddPartnerAsync(notReleased, release: false);
+        var onlySettings = await UserAsync("settings.view,settings.edit,partner_apps.view,conecta.view");
+        var ids = new[] { NewId("ninguem"), draft, notReleased };
+
+        // Permissão só é conferida depois da disponibilidade: quem não pode editar parceiro não distingue "existe mas não está liberado" de "não existe".
+        var routes = new (string Name, string Url, Func<string, object> Body)[]
+        {
+            ("connect", "/api/v1/oauth/connect", id => new { clientId = id }),
+            ("inspect", "/api/v1/oauth/authorize/inspect", id => new { clientId = id, responseType = "code" }),
+            ("deny", "/api/v1/oauth/authorize/deny", id => new { clientId = id, responseType = "code" }),
+            ("consent", "/api/v1/oauth/authorize/consent", id => new { request = new { clientId = id, responseType = "code" }, code = "000000" }),
+        };
+        foreach (var (name, url, body) in routes)
+        {
+            var answers = new HashSet<string>();
+            foreach (var id in ids)
+            {
+                var (status, text) = await SendAsync(onlySettings.Client, HttpMethod.Post, url, body(id));
+                answers.Add((int)status + " " + System.Text.RegularExpressions.Regex.Replace(text, @"""(traceId|requestId)""\s*:\s*""[^""]*""", string.Empty));
+            }
+
+            answers.Should().ContainSingle(name + ": desconhecido, em rascunho e não liberado respondem igual: " + string.Join(" || ", answers));
+            answers.Single().Should().Contain(OAuthAuthorizeService.AppNotReleasedCode);
+        }
+    }
+
+    [Fact]
     public async Task Desconectar_revoga_com_os_tokens_audita_notifica_vale_suspenso_e_a_rota_por_id_e_so_do_conecta()
     {
         await SetModulesAsync((ModuleCatalog.PartnerAppsCode, true), (ModuleCatalog.ConectaCode, true));
@@ -419,6 +464,10 @@ public class PartnerAppScreenTests(TenancyFixture tenancy) : IClassFixture<Tenan
         await AddPartnerAsync(svg, logo: Svg, logoType: "image/svg+xml");
         await AddPartnerAsync(none);
         await AddPartnerAsync(fake, logo: Svg, logoType: "image/png");
+        var atCap = NewId("teto");
+        var overCap = NewId("grande");
+        await AddPartnerAsync(atCap, logo: PngOfSize(1024 * 1024), logoType: "image/png");
+        await AddPartnerAsync(overCap, logo: PngOfSize(1024 * 1024 + 1), logoType: "image/png");
         var owner = await UserAsync("owner");
 
         using var ok = await owner.Client.GetAsync($"/api/v1/connected-apps/partners/{png}/logo");
@@ -444,6 +493,10 @@ public class PartnerAppScreenTests(TenancyFixture tenancy) : IClassFixture<Tenan
             bodies.Add(Problem(body));
         }
 
+        (await SendAsync(owner.Client, HttpMethod.Get, $"/api/v1/connected-apps/partners/{atCap}/logo")).Status.Should().Be(HttpStatusCode.OK, "1 MiB exato ainda sai");
+        var (overStatus, overBody) = await SendAsync(owner.Client, HttpMethod.Get, $"/api/v1/connected-apps/partners/{overCap}/logo");
+        overStatus.Should().Be(HttpStatusCode.NotFound, "acima do teto de 1 MiB é tratado como sem logo");
+        bodies.Add(Problem(overBody));
         bodies.Should().ContainSingle("SVG, tipo falso, sem logo e desconhecido respondem igual");
         (await SendAsync((await UserAsync("settings.view")).Client, HttpMethod.Get, $"/api/v1/connected-apps/partners/{png}/logo")).Status.Should().Be(HttpStatusCode.Forbidden);
     }
@@ -532,9 +585,28 @@ public class PartnerAppScreenTests(TenancyFixture tenancy) : IClassFixture<Tenan
         // Apagar o Homologado falha; um Rascunho que já teve a situação mudada também; o Rascunho nunca promovido passa.
         await FluentActions.Awaiting(() => CatalogAsync(async db => db.PartnerApps.Remove(await db.PartnerApps.SingleAsync(x => x.ClientId == homologated))))
             .Should().ThrowAsync<DbUpdateException>().Where(e => e.InnerException!.Message.Contains("Aplicativo parceiro não é apagado: mude a situação para Suspenso.", StringComparison.Ordinal));
-        await CatalogAsync(async db => (await db.PartnerApps.SingleAsync(x => x.ClientId == promoted)).StatusChangedAt = DateTimeOffset.UtcNow);
-        await FluentActions.Awaiting(() => CatalogAsync(async db => db.PartnerApps.Remove(await db.PartnerApps.SingleAsync(x => x.ClientId == promoted))))
-            .Should().ThrowAsync<DbUpdateException>();
+        // O banco grava a data da mudança de situação (ninguém grava StatusChangedAt): Rascunho -> Homologado -> Rascunho continua sem poder ser apagado,
+        // e a data não volta a nulo.
+        Guid promotedId;
+        await using (var idScope = Factory.Services.CreateAsyncScope())
+        {
+            promotedId = await idScope.ServiceProvider.GetRequiredService<CatalogDbContext>().PartnerApps.AsNoTracking().Where(x => x.ClientId == promoted).Select(x => x.Id).SingleAsync();
+        }
+
+        await SetStatusAsync(promotedId, PartnerAppStatus.Homologated);
+        await SetStatusAsync(promotedId, PartnerAppStatus.Draft);
+        await using (var scope = Factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+            (await db.PartnerApps.AsNoTracking().Where(x => x.ClientId == promoted).Select(x => x.StatusChangedAt).SingleAsync()).Should().NotBeNull();
+            await FluentActions.Awaiting(() => db.Database.ExecuteSqlInterpolatedAsync($"UPDATE catalog.partner_apps SET status_changed_at = NULL WHERE client_id = {promoted}"))
+                .Should().ThrowAsync<Exception>().Where(e => (e.InnerException ?? e).Message.Contains("não volta a ficar vazia", StringComparison.Ordinal));
+            await FluentActions.Awaiting(() => db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM catalog.partner_apps WHERE client_id = {promoted}"))
+                .Should().ThrowAsync<Exception>().Where(e => (e.InnerException ?? e).Message.Contains("não é apagado", StringComparison.Ordinal));
+            await FluentActions.Awaiting(() => db.Database.ExecuteSqlRawAsync("TRUNCATE catalog.partner_apps CASCADE"))
+                .Should().ThrowAsync<Exception>().Where(e => (e.InnerException ?? e).Message.Contains("não é apagado", StringComparison.Ordinal));
+        }
+
         await CatalogAsync(async db =>
         {
             var row = await db.PartnerApps.SingleAsync(x => x.ClientId == draft);
