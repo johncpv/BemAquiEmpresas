@@ -5496,6 +5496,435 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.ToTable("time_entry_cost_history", "commercial");
                 });
 
+            modelBuilder.Entity("BemAqui.Configurator.Domain.Memorials.Configuration", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("AdjustmentCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("adjustment_count");
+
+                    b.Property<bool>("Blocked")
+                        .HasColumnType("boolean")
+                        .HasColumnName("blocked");
+
+                    b.Property<DateTimeOffset>("CalculatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("calculated_at");
+
+                    b.Property<Guid?>("CalculatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("calculated_by");
+
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("cancel_reason");
+
+                    b.Property<DateTimeOffset?>("CancelledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cancelled_at");
+
+                    b.Property<Guid?>("CancelledBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cancelled_by");
+
+                    b.Property<Guid>("ConfiguratorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("configurator_id");
+
+                    b.Property<int>("ConfiguratorRevision")
+                        .HasColumnType("integer")
+                        .HasColumnName("configurator_revision");
+
+                    b.Property<Guid>("ConfiguratorRevisionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("configurator_revision_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("DefinitionHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("definition_hash");
+
+                    b.Property<int>("EngineVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("engine_version");
+
+                    b.Property<string>("EstimatedKeys")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("estimated_keys");
+
+                    b.Property<string>("Explanation")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("explanation");
+
+                    b.Property<bool>("HasPending")
+                        .HasColumnType("boolean")
+                        .HasColumnName("has_pending");
+
+                    b.Property<string>("Inputs")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("inputs");
+
+                    b.Property<bool>("IsCurrent")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_current");
+
+                    b.Property<int>("LineCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("line_count");
+
+                    b.Property<int>("NotePendingCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("note_pending_count");
+
+                    b.Property<string>("Notes")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("notes");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("number");
+
+                    b.Property<string>("Origin")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("origin");
+
+                    b.Property<Guid?>("ParentConfigurationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("parent_configuration_id");
+
+                    b.Property<string>("ProductDefinedReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("product_defined_reason");
+
+                    b.Property<Guid?>("ProductItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("product_item_id");
+
+                    b.Property<string>("ProductPending")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("product_pending");
+
+                    b.Property<string>("ProductReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("product_reason");
+
+                    b.Property<Guid?>("ProjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_id");
+
+                    b.Property<Guid?>("ProjectItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_item_id");
+
+                    b.Property<Guid?>("QuoteItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("quote_item_id");
+
+                    b.Property<string>("ResponsibleRegister")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("responsible_register");
+
+                    b.Property<string>("ResultHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("result_hash");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("integer")
+                        .HasColumnName("revision");
+
+                    b.Property<Guid>("RootId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("root_id");
+
+                    b.Property<string>("Specification")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("specification");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("UnvalidatedConstants")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("unvalidated_constants");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<bool>("UsesUnvalidated")
+                        .HasColumnType("boolean")
+                        .HasColumnName("uses_unvalidated");
+
+                    b.Property<DateTimeOffset?>("ValidatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("validated_at");
+
+                    b.Property<Guid?>("ValidatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("validated_by");
+
+                    b.Property<string>("ValidatedHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("validated_hash");
+
+                    b.Property<string>("ValidationNotes")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("validation_notes");
+
+                    b.Property<DateTimeOffset?>("ValidationRequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("validation_requested_at");
+
+                    b.Property<Guid?>("ValidationRequestedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("validation_requested_by");
+
+                    b.Property<string>("Values")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("values");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_configurations");
+
+                    b.HasIndex("CalculatedBy")
+                        .HasDatabaseName("ix_configurations_calculated_by");
+
+                    b.HasIndex("QuoteItemId")
+                        .HasDatabaseName("ix_configurations_quote_item")
+                        .HasFilter("quote_item_id IS NOT NULL");
+
+                    b.HasIndex("Number", "Revision")
+                        .IsUnique()
+                        .HasDatabaseName("ux_configurations_number_revision");
+
+                    b.HasIndex("RootId", "Revision")
+                        .IsUnique()
+                        .HasDatabaseName("ux_configurations_root_revision");
+
+                    b.HasIndex("Status", "IsCurrent")
+                        .HasDatabaseName("ix_configurations_status_current");
+
+                    b.HasIndex(new[] { "RootId" }, "ux_configurations_root_current")
+                        .IsUnique()
+                        .HasDatabaseName("ux_configurations_root_current")
+                        .HasFilter("is_current");
+
+                    b.ToTable("configurations", "configurator", t =>
+                        {
+                            t.HasCheckConstraint("ck_configurations_cancelled", "status <> 'Cancelled' OR (cancelled_at IS NOT NULL AND cancel_reason IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_configurations_origin", "origin IN ('Quote', 'Project', 'Standalone')");
+
+                            t.HasCheckConstraint("ck_configurations_revision", "revision >= 0");
+
+                            t.HasCheckConstraint("ck_configurations_status", "status IN ('Suggested', 'Validated', 'Superseded', 'Cancelled')");
+
+                            t.HasCheckConstraint("ck_configurations_validated", "status NOT IN ('Validated', 'Superseded') OR (validated_at IS NOT NULL AND validated_hash IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("BemAqui.Configurator.Domain.Memorials.ConfigurationCheck", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CheckId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("check_id");
+
+                    b.Property<Guid>("ConfigurationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("configuration_id");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("label");
+
+                    b.Property<string>("Message")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("message");
+
+                    b.Property<string>("Severity")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("severity");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("state");
+
+                    b.HasKey("Id")
+                        .HasName("pk_configuration_checks");
+
+                    b.HasIndex("ConfigurationId")
+                        .HasDatabaseName("ix_configuration_checks_configuration");
+
+                    b.ToTable("configuration_checks", "configurator");
+                });
+
+            modelBuilder.Entity("BemAqui.Configurator.Domain.Memorials.ConfigurationLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ConfigurationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("configuration_id");
+
+                    b.Property<string>("GroupName")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("group_name");
+
+                    b.Property<bool>("IsRemoved")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_removed");
+
+                    b.Property<Guid?>("ItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("item_id");
+
+                    b.Property<Guid?>("OriginalItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("original_item_id");
+
+                    b.Property<string>("OriginalPending")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("original_pending");
+
+                    b.Property<decimal?>("OriginalQuantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("original_quantity");
+
+                    b.Property<string>("OverrideReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("override_reason");
+
+                    b.Property<string>("Pending")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("pending");
+
+                    b.Property<string>("PendingCode")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("pending_code");
+
+                    b.Property<string>("PendingReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("pending_reason");
+
+                    b.Property<decimal?>("Quantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("quantity");
+
+                    b.Property<string>("RuleIds")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("rule_ids");
+
+                    b.Property<decimal>("ScrapPct")
+                        .HasPrecision(7, 4)
+                        .HasColumnType("numeric(7,4)")
+                        .HasColumnName("scrap_pct");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("integer")
+                        .HasColumnName("sequence");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("source");
+
+                    b.Property<Guid?>("UnitId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("unit_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_configuration_lines");
+
+                    b.HasIndex("ConfigurationId", "ItemId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_configuration_lines_item")
+                        .HasFilter("item_id IS NOT NULL AND pending = 'None' AND NOT is_removed");
+
+                    b.HasIndex("ConfigurationId", "Sequence")
+                        .HasDatabaseName("ix_configuration_lines_configuration");
+
+                    b.ToTable("configuration_lines", "configurator", t =>
+                        {
+                            t.HasCheckConstraint("ck_configuration_lines_quantity", "quantity IS NULL OR quantity > 0");
+
+                            t.HasCheckConstraint("ck_configuration_lines_source", "source IN ('Rule', 'Manual')");
+                        });
+                });
+
             modelBuilder.Entity("BemAqui.Configurator.Domain.Registry.ConfiguratorRevision", b =>
                 {
                     b.Property<Guid>("Id")
@@ -15959,6 +16388,11 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("perm_version");
 
+                    b.Property<string>("ProfessionalRegister")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("professional_register");
+
                     b.Property<string>("SecurityStamp")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -25645,6 +26079,26 @@ namespace BemAqui.Host.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_time_entry_cost_history_project_time_entries_time_entry_id");
+                });
+
+            modelBuilder.Entity("BemAqui.Configurator.Domain.Memorials.ConfigurationCheck", b =>
+                {
+                    b.HasOne("BemAqui.Configurator.Domain.Memorials.Configuration", null)
+                        .WithMany()
+                        .HasForeignKey("ConfigurationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_configuration_checks_configurations_configuration_id");
+                });
+
+            modelBuilder.Entity("BemAqui.Configurator.Domain.Memorials.ConfigurationLine", b =>
+                {
+                    b.HasOne("BemAqui.Configurator.Domain.Memorials.Configuration", null)
+                        .WithMany()
+                        .HasForeignKey("ConfigurationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_configuration_lines_configurations_configuration_id");
                 });
 
             modelBuilder.Entity("BemAqui.Configurator.Domain.Registry.ConfiguratorRevision", b =>

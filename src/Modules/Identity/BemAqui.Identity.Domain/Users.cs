@@ -44,6 +44,13 @@ public sealed class User : Entity, IAuditable
     /// <summary>Funcionário ligado ao usuário (CAD-04b CA 19): só o id de <c>hr.employees</c>; no máximo um por usuário.</summary>
     public Guid? EmployeeId { get; set; }
 
+    /// <summary>
+    /// Registro profissional (CREA, CFT e afins; CFG-03a, S-6), até 40 caracteres, gravado por quem administra usuários. O memorial de cálculo copia o valor
+    /// na validação e mantém a cópia; a anonimização do usuário apaga este campo.
+    /// </summary>
+    [PersonalData]
+    public string? ProfessionalRegister { get; set; }
+
     /// <summary>Versão das permissões (ADR 0008): sobe quando grupos, vínculos ou situação mudam; entra na chave do cache.</summary>
     public int PermVersion { get; private set; }
 
@@ -209,6 +216,7 @@ public sealed class User : Entity, IAuditable
         TotpSecretCipher = null;
         TotpLastStep = null;
         EmployeeId = null;
+        ProfessionalRegister = null;
         AccessFailedCount = 0;
         LockoutEnd = null;
         if (Status != UserStatus.Inactive || AnonymizedAt is null)

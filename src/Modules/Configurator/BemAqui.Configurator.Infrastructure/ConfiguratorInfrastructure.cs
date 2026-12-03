@@ -1,5 +1,7 @@
 using BemAqui.BuildingBlocks.Persistence.Auditing;
 using BemAqui.Configurator.Application;
+using BemAqui.Configurator.Contracts;
+using BemAqui.Configurator.Domain.Memorials;
 using BemAqui.Configurator.Domain.Registry;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -32,10 +34,18 @@ public static class ConfiguratorInfrastructure
         services.TryAddScoped<ConfiguratorRevisionService>();
         services.TryAddScoped<ConfiguratorSimulationService>();
         services.TryAddScoped<ConfiguratorDefinitionLoader>();
+        services.AddOptions<ConfiguratorCalculateOptions>().Bind(configuration.GetSection(ConfiguratorCalculateOptions.Section));
+        services.TryAddScoped<ConfigurationService>();
+        services.TryAddScoped<ProductConfigurationsContract>();
+        services.TryAddScoped<IProductConfigurations>(sp => sp.GetRequiredService<ProductConfigurationsContract>());
+        // M6: a exportação do titular leva a cópia do registro profissional dos memoriais que ele validou.
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Privacy.IPersonalDataProvider, ConfiguratorPersonalDataProvider>());
 
         // A revisão é auditada por resumo (ela guarda os hashes e o resumo, não o documento); a tabela técnica não é auditada por entidade.
         services.AddAuditableEntity<ProductConfigurator>("configurator");
         services.AddAuditableEntity<ConfiguratorRevision>("configurator");
+        // CFG-03a: o cabeçalho do memorial é auditado; a linha só entra (como evento) no ajuste e na validação (A-5).
+        services.AddAuditableEntity<Configuration>("configurator");
         return services;
     }
 }

@@ -14,6 +14,13 @@ public interface IConfiguratorDb
 
     DbSet<ConfiguratorTable> ConfiguratorTables { get; }
 
+    /// <summary>Memoriais de cálculo (CFG-03a): cabeçalho, linhas e verificações.</summary>
+    DbSet<Domain.Memorials.Configuration> Configurations { get; }
+
+    DbSet<Domain.Memorials.ConfigurationLine> ConfigurationLines { get; }
+
+    DbSet<Domain.Memorials.ConfigurationCheck> ConfigurationChecks { get; }
+
     /// <summary>Para liberar em dois passos numa transação (a anterior sai de <c>Released</c> antes da nova entrar).</summary>
     DatabaseFacade Database { get; }
 

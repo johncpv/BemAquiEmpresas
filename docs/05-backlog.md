@@ -1382,7 +1382,7 @@ Pedido do PO de 02/12/2026 ([plano](produto/configurador/00-plano.md), [benchmar
   - Resultado na hora, "Por quê?" em cada linha, cenários salvos e comparação com a lista esperada.
 - **CFG-02e [x] Exportar e importar configurador, com um exemplo pronto (M)** — depende de CFG-02a — [story](stories/CFG-02e-exportar-e-importar-configurador.md)
   - Arquivo com esquema validado; "Começar por um exemplo" no vazio da lista.
-- **CFG-03a [ ] Memorial de cálculo: calcular, validar e ajustar (G)** — depende de CFG-02b — [story](stories/CFG-03a-configuracao-calcular-validar-ajustar.md)
+- **CFG-03a [x] Memorial de cálculo: calcular, validar e ajustar (G)** — depende de CFG-02b — [story](stories/CFG-03a-configuracao-calcular-validar-ajustar.md)
   - Sugestão a validar; validação nominal com 2FA no ato, ajuste manual com motivo, "Pedir validação" e lista "A validar".
 - **CFG-03b [ ] "Configurar" no item do orçamento (G)** — depende de CFG-03a — [story](stories/CFG-03b-configurar-no-orcamento.md)
   - Produto recomendado, custo e preço sugerido com confirmação; trava de envio ou aprovação conforme o parâmetro do tenant (padrão: antes de enviar).

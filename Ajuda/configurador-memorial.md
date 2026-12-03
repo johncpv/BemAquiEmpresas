@@ -1,0 +1,33 @@
+---
+titulo: Configurador de produto — Memorial de cálculo
+rota: /app/configurador/memoriais/$id
+aba:
+padrao: true
+modulo: configurator
+---
+
+## Para que serve
+Mostra um memorial de cálculo inteiro: as respostas da obra, o produto, a especificação, as verificações e a lista de materiais. Aqui a Engenharia ajusta o que for preciso e **valida** o memorial.
+
+## Como usar
+- **Respostas**: o que foi informado. Medida marcada **Estimado** veio do valor inicial da pergunta, porque ninguém a informou. Para trocar uma resposta, use **Recalcular**.
+- **Recalcular** roda o configurador de novo. Se o memorial tem ajustes manuais, o sistema avisa quantos serão descartados antes de seguir.
+- **Por quê?** mostra de onde saiu cada valor, passo a passo (só para quem tem a ação "Ver" do configurador).
+- **Ajustar** troca o item ou a quantidade de uma linha e pede o motivo. O que o configurador tinha calculado fica guardado ao lado ("Calculado 12 → Ajustado 14").
+- **Incluir linha** acrescenta um item que as regras não trouxeram. **Excluir** tira uma linha da lista, também com motivo.
+- **Definir produto** aparece quando o configurador não chegou a um produto. Escolha um produto acabado e informe o motivo.
+- **Pedir validação** avisa a Engenharia que o memorial está pronto para conferir.
+- **Validar memorial** mostra antes o que muda: os ajustes, as medidas estimadas, os alertas, o seu registro profissional e a declaração. Pede o código do aplicativo autenticador (2FA). Depois de validado, o memorial não muda mais.
+- **Revisar memorial** cria a próxima revisão (mesmo número), em sugestão, com as mesmas respostas. Quando ela for validada, a anterior passa a **Substituído**. Se a revisão for cancelada, dá para revisar de novo: a seguinte ganha o próximo número de revisão.
+- **Cancelar** encerra um memorial em sugestão que não vai ser usado. Pede o motivo.
+
+## Perguntas frequentes
+**Por que o botão Validar não deixa seguir?** Ainda há pendência: produto não definido, linha "Fora das regras" ou "Valor não cadastrado", verificação que bloqueia ou regras desatualizadas. O sistema leva você ao primeiro problema.
+
+**Por que aparece "avise a Engenharia" na pendência?** Quem não tem a ação "Ver" do configurador vê a pendência sem o detalhe da regra (cálculos, constantes técnicas e tabelas ficam com a Engenharia). Peça a validação: a Engenharia vê o motivo completo e o **Por quê?**.
+
+**O que é "Regras desatualizadas"?** O configurador ganhou uma revisão nova depois deste cálculo. Use Recalcular para refazer com as regras vigentes.
+
+**De onde vem o registro profissional?** Do cadastro do usuário, em Acessos → Usuários. Se estiver vazio, o memorial é validado sem registro, e o aviso aparece na confirmação.
+
+**O memorial substitui o projeto?** Não. Ele não substitui o projeto técnico nem a ART.
