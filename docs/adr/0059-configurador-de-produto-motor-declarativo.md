@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | **Proposta** (02/12/2026). Revisão independente de segurança, UX e arquitetura feita em 02/12/2026 e aplicada aqui ([05-revisao.md](../produto/configurador/05-revisao.md)). Aguarda o PO |
+| Status | **Aceita** (PO, 02/12/2026), depois da revisão independente de segurança, UX e arquitetura feita no mesmo dia e aplicada aqui ([05-revisao.md](../produto/configurador/05-revisao.md)) |
 | Contexto de produto | [Plano do configurador](../produto/configurador/00-plano.md) |
 | Relacionadas | ADR 0003 (ações), 0006 (módulos só por contratos), 0008 (2FA, adendo de 21/10/2026), 0023 §7 (campo novo em evento), 0046 (perfis e módulo oculto), 0055 (precificação) |
 

@@ -6,7 +6,7 @@
 | Título | Quem valida é avisado do memorial de cálculo que está esperando (sino e Minha pauta), e quem pediu é avisado quando ele é validado |
 | Tamanho | P |
 | Entrega | 2 |
-| Status | Ready (revisada em 02/12/2026; aguarda as decisões [PO] de duvidas.md) |
+| Status | Ready (revisada em 02/12/2026; decisões do PO confirmadas em 02/12/2026) |
 | Requisitos | [Plano](../produto/configurador/00-plano.md) §9.2 · [revisão](../produto/configurador/05-revisao.md) §2 (E-1, E-5) e §4 · [ADR 0059](../adr/0059-configurador-de-produto-motor-declarativo.md) §8 · [Telas](../produto/configurador/04-telas.md) §5, §6 e §7 · DSH-04 (Minha pauta) |
 | Dependências | Entrega 1 (CFG-03a: marcação "Pedir validação" e validação com 2FA no ato; CFG-03b: botão no item do orçamento) |
 | Bloqueia | CFG-E2 |

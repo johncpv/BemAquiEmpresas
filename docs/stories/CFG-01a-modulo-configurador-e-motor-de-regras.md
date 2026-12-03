@@ -6,7 +6,7 @@
 | Título | Módulo novo `configurator` (desligado por padrão, fora de todos os perfis), esqueleto do projeto nas 5 camadas e a biblioteca do motor: linguagem de fórmulas fechada, checagem estática, cálculo com limites, normalização numérica e explicação. Sem tela e sem os geradores das regras prontas (CFG-01c) |
 | Tamanho | G |
 | Entrega | 1 |
-| Status | Ready (revisada em 02/12/2026; aguarda as decisões [PO] de duvidas.md) |
+| Status | Ready (revisada em 02/12/2026; decisões do PO confirmadas em 02/12/2026) |
 | Requisitos | [Plano](../produto/configurador/00-plano.md) §2.2, §7 e §9 · [Linguagem de fórmulas](../produto/configurador/03-linguagem-de-formulas.md) (inteiro) · [Modelo de dados](../produto/configurador/02-modelo-de-dados.md) §1 e §6 · [Revisão](../produto/configurador/05-revisao.md) §5 (A-12), §6 (M-1 a M-8) e §7 (S-10) · [ADR 0059](../adr/0059-configurador-de-produto-motor-declarativo.md) · ADR 0003 · ADR 0006 · ADR 0046 |
 | Dependências | — |
 | Bloqueia | CFG-01b, CFG-01c e, por elas, toda a Entrega 1 |

@@ -6,7 +6,7 @@
 | Título | O cenário do Simular (Entrega 1) pode ser promovido a **caso de teste**: passa a ter resultado esperado completo e conferido, e a revisão só é liberada com todos os casos passando. Mais o job por tenant que roda os casos dos configuradores liberados quando a versão do motor muda |
 | Tamanho | M |
 | Entrega | 2 |
-| Status | Ready (revisada em 02/12/2026; aguarda as decisões [PO] de duvidas.md) |
+| Status | Ready (revisada em 02/12/2026; decisões do PO confirmadas em 02/12/2026) |
 | Requisitos | [Plano](../produto/configurador/00-plano.md) §4, §4.2 e §9.2 · [Revisão](../produto/configurador/05-revisao.md) §2 (E-3), §5 (A-1) e §6 (M-7) · [Telas](../produto/configurador/04-telas.md) §3 e §4 · [ADR 0059](../adr/0059-configurador-de-produto-motor-declarativo.md) §5 e §8 |
 | Dependências | Entrega 1, em especial a CFG-02b (cenários, lista esperada, diferença linha a linha, "Rodar todos") e a CFG-01b (liberação) |
 | Bloqueia | CFG-E2 |

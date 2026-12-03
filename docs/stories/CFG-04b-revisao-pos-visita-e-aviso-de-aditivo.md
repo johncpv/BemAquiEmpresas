@@ -6,7 +6,7 @@
 | Título | "Revisar depois da visita técnica" a partir do projeto, com a comparação contra o que foi vendido; mudança no que foi vendido avisa o Comercial que pede aditivo e nunca altera o contrato; a BOM já criada é avisada da revisão nova |
 | Tamanho | M |
 | Entrega | 2 |
-| Status | Ready (revisada em 02/12/2026; aguarda as decisões [PO] de duvidas.md) |
+| Status | Ready (revisada em 02/12/2026; decisões do PO confirmadas em 02/12/2026) |
 | Requisitos | [Plano](../produto/configurador/00-plano.md) §5.1, §5.4 e §9.2 · [revisão](../produto/configurador/05-revisao.md) §4, §5 (A-4, A-12), §7 (S-4, S-5) · [Modelo de dados](../produto/configurador/02-modelo-de-dados.md) §2.2 e §5 (`ConfigurationRevised`) · [Telas](../produto/configurador/04-telas.md) §7 e §8 · COM-07 (aditivo de contrato) |
 | Dependências | Entrega 1 (em especial CFG-03a, CFG-03d e CFG-04a) |
 | Bloqueia | CFG-E2 |

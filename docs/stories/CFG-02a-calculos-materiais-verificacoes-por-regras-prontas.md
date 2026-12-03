@@ -6,7 +6,7 @@
 | Título | As abas Cálculos, Regras de material (com a regra do Produto) e Verificações do configurador, montadas por regras prontas, com a fórmula livre em campo simples, a conferência ao salvar e as exigências de conteúdo para liberar |
 | Tamanho | G (em duas partes que podem andar em paralelo: Parte A, API; Parte B, telas) |
 | Entrega | 1 |
-| Status | Ready (revisada em 02/12/2026; aguarda as decisões [PO] de duvidas.md) |
+| Status | Ready (revisada em 02/12/2026; decisões do PO confirmadas em 02/12/2026) |
 | Requisitos | [Plano](../produto/configurador/00-plano.md) §4, §4.1, §4.2 e §9 · [Linguagem](../produto/configurador/03-linguagem-de-formulas.md) §0, §5, §7 e §9 · [Modelo de dados](../produto/configurador/02-modelo-de-dados.md) §2.1 · [Telas](../produto/configurador/04-telas.md) §3 · [Revisão](../produto/configurador/05-revisao.md) §3, §4, §6 (M-3, M-4) e §8 · [ADR 0059](../adr/0059-configurador-de-produto-motor-declarativo.md) |
 | Dependências | CFG-01b (definição e salvar) e CFG-01c (geradores e `rule-kinds`); o motor é da CFG-01a |
 | Bloqueia | CFG-02b, CFG-02e |

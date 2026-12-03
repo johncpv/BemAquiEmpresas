@@ -5,7 +5,7 @@
 | ID | CFG-06 |
 | Título | Regras de roteiro no configurador: etapa com "quando entra" e horas padrão por regra; aplicadas pela Produção às etapas da OS que nasce de item com memorial de cálculo validado |
 | Tamanho | M |
-| Status | Ready (revisada em 02/12/2026; aguarda as decisões [PO] de duvidas.md) |
+| Status | Ready (revisada em 02/12/2026; decisões do PO confirmadas em 02/12/2026) |
 | Requisitos | [Plano](../produto/configurador/00-plano.md) §3 e §9.2 · [Benchmark](../produto/configurador/01-benchmark.md) §2 e §3 item 1 (roteiro condicional é piso em SAP, Dynamics 365 e Datasul) · [Linguagem](../produto/configurador/03-linguagem-de-formulas.md) · [Revisão](../produto/configurador/05-revisao.md) A-1, A-2, A-12, M-4, §3.1 e §4 · ENG-01 (roteiros), PRD-01 (OS de fabricação) · [duvidas](../produto/configurador/duvidas.md) D-20 |
 | Dependências | Entrega 1 (em especial CFG-04a: o memorial chega ao item do projeto e à OS) |
 | Bloqueia | CFG-E2 |

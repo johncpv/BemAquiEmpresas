@@ -6,7 +6,7 @@
 | Título | "Simular" no editor do configurador: responder às perguntas e ver produto, especificação, verificações, lista de materiais e pendências, com o "Por quê?" de cada linha, sem gravar memorial; e os **cenários**: salvar as respostas com nome e colar a lista esperada para ver a diferença |
 | Tamanho | M |
 | Entrega | 1 |
-| Status | Ready (revisada em 02/12/2026; aguarda as decisões [PO] de duvidas.md) |
+| Status | Ready (revisada em 02/12/2026; decisões do PO confirmadas em 02/12/2026) |
 | Requisitos | [Plano](../produto/configurador/00-plano.md) §4.2, §5.2 e §9 · [Telas](../produto/configurador/04-telas.md) §4 · [Linguagem](../produto/configurador/03-linguagem-de-formulas.md) §2, §8 e §9 · [Revisão](../produto/configurador/05-revisao.md) §2 (E-3), §4, §6 (M-6), §7 (S-1, S-9) e §8 · [ADR 0059](../adr/0059-configurador-de-produto-motor-declarativo.md) |
 | Dependências | CFG-02a |
 | Bloqueia | CFG-03a; a CFG-02c (Entrega 2) parte dos cenários |

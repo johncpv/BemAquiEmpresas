@@ -6,7 +6,7 @@
 | Título | Os tipos de regra pronta do produto (catorze de cálculo, item e condição, três de verificação e a fórmula livre): validação dos campos, montagem da árvore, fórmula impressa, frase-resumo, versão do tipo e a rota que descreve os tipos para o front. Sem tela |
 | Tamanho | M |
 | Entrega | 1 |
-| Status | Ready (revisada em 02/12/2026; aguarda as decisões [PO] de duvidas.md) |
+| Status | Ready (revisada em 02/12/2026; decisões do PO confirmadas em 02/12/2026) |
 | Requisitos | [Plano](../produto/configurador/00-plano.md) §4.1 · [Linguagem](../produto/configurador/03-linguagem-de-formulas.md) §0 e §5 · [Revisão](../produto/configurador/05-revisao.md) §3 (tipos novos, nomes e cobertura), §6 (M-1, M-4) · [ADR 0059](../adr/0059-configurador-de-produto-motor-declarativo.md) §2 |
 | Dependências | CFG-01a (motor: árvore, impressão canônica, checagem) |
 | Bloqueia | CFG-02a |

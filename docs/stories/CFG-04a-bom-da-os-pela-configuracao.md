@@ -6,7 +6,7 @@
 | Título | A aba BOM da OS ganha "Criar pelo memorial": a BOM nasce em rascunho com as linhas do memorial validado do item do projeto, marca as linhas de ajuste manual, avisa quando o memorial difere do vendido e segue a liberação de hoje; o evento `ProjectItemCreated` passa a levar a raiz do memorial |
 | Tamanho | M |
 | Entrega | 1 |
-| Status | Ready (revisada em 02/12/2026; aguarda as decisões [PO] de duvidas.md) |
+| Status | Ready (revisada em 02/12/2026; decisões do PO confirmadas em 02/12/2026) |
 | Requisitos | [Plano do configurador](../produto/configurador/00-plano.md) §2.2, §6 e §7 · [revisão](../produto/configurador/05-revisao.md) §4, §5 (A-4, A-8, A-12), §6 (M-3), §7 (S-5) e §8.7 · [modelo de dados](../produto/configurador/02-modelo-de-dados.md) §3, §4 e §5 · [telas](../produto/configurador/04-telas.md) §8 · [ADR 0059](../adr/0059-configurador-de-produto-motor-declarativo.md) §4 · ADR 0023 §7 (campo novo em evento) · ADR 0006 · stories ENG-02, ENG-03, COM-04a |
 | Dependências | CFG-03d (snapshot com o memorial vendido e `project_item_id` no memorial) |
 | Bloqueia | CFG-E1 |

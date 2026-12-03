@@ -152,7 +152,7 @@ Carga do piloto (agora por importação, na Entrega 1); casos de teste e 2FA (E-
 
 ## 11. O que ficou para o PO confirmar
 
-E-2, E-8, o vocabulário da seção 4, S-2, S-6, S-8 e a seção 9. Todas estão em `duvidas.md` (D-05, D-09, D-13 e D-26 a D-30) com a premissa adotada.
+E-2, E-8, o vocabulário da seção 4, S-2, S-6, S-8 e a seção 9, registradas em `duvidas.md` (D-05, D-09, D-13 e D-26 a D-30). **Todas confirmadas pelo PO em 02/12/2026.** A S-6 ainda pede a leitura do jurídico do tenant.
 
 ## 12. Afirmação a conferir antes de aceitar a ADR
 

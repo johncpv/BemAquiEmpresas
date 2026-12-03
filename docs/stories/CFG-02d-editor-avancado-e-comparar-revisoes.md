@@ -6,7 +6,7 @@
 | Título | Fórmula livre com autocompletar e erro sublinhado na posição, a visão completa de dependências ("Usado em", em árvore, com renomear) e a comparação entre revisões do configurador |
 | Tamanho | M |
 | Entrega | 2 |
-| Status | Ready (revisada em 02/12/2026; aguarda as decisões [PO] de duvidas.md) |
+| Status | Ready (revisada em 02/12/2026; decisões do PO confirmadas em 02/12/2026) |
 | Requisitos | [Plano](../produto/configurador/00-plano.md) §4, §4.1, §9.2 e §9.3 · [Linguagem](../produto/configurador/03-linguagem-de-formulas.md) §7 · [Telas](../produto/configurador/04-telas.md) §3 · [Revisão](../produto/configurador/05-revisao.md) §2 (E-4), §4, §5 (A-1, A-2), §6 (M-4) e §8 |
 | Dependências | Entrega 1 |
 | Bloqueia | CFG-E2 |

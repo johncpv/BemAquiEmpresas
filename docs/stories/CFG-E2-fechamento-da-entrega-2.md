@@ -5,7 +5,7 @@
 | ID | CFG-E2 |
 | Título | E2E dos fluxos novos da Entrega 2, rodada completa do CI, revisão da ajuda e do "Pergunte ao BemAqui", ADR 0059 atualizada e roteiro de implantação |
 | Tamanho | P |
-| Status | Ready (revisada em 02/12/2026; aguarda as decisões [PO] de duvidas.md) |
+| Status | Ready (revisada em 02/12/2026; decisões do PO confirmadas em 02/12/2026) |
 | Requisitos | [Plano](../produto/configurador/00-plano.md) §9.2 · `CLAUDE.md` ("E2E é por feature, não por story"; rodada completa antes do deploy do marco) · [ADR 0059](../adr/0059-configurador-de-produto-motor-declarativo.md) §8 · [Revisão](../produto/configurador/05-revisao.md) §2 (E-1 a E-5), M-7 e A-13 |
 | Dependências | CFG-02c, CFG-02d, CFG-03c, CFG-04b, CFG-04c, CFG-05a, CFG-05b, CFG-06 (as que tiverem entrado; ver CA 1). A CFG-05b Parte B só entra com a ADR dela aceita |
 | Bloqueia | Deploy da Entrega 2 |

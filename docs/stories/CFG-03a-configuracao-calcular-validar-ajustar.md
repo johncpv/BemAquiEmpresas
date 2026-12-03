@@ -6,7 +6,7 @@
 | Título | O memorial de cálculo de uma obra como documento do módulo `configurator`: responder às perguntas, calcular a sugestão sem gravar, salvar e numerar, ajustar à mão com motivo, definir o produto, pedir validação e validar com responsável registrado e 2FA no ato; lista "A validar" |
 | Tamanho | G |
 | Entrega | 1 |
-| Status | Ready (revisada em 02/12/2026; aguarda as decisões [PO] de duvidas.md) |
+| Status | Ready (revisada em 02/12/2026; decisões do PO confirmadas em 02/12/2026) |
 | Requisitos | [Plano do configurador](../produto/configurador/00-plano.md) §2.2, §5 e §7 · [revisão](../produto/configurador/05-revisao.md) §2 (E-1, E-5, E-6), §4, §5 (A-4, A-5, A-8), §6 (M-3, M-6), §7 (S-1, S-3, S-4, S-6, S-7, S-8) e §8 · [modelo de dados](../produto/configurador/02-modelo-de-dados.md) §2.2, §4, §5 e §6 · [telas](../produto/configurador/04-telas.md) §6 e §7 · [linguagem](../produto/configurador/03-linguagem-de-formulas.md) §8 · [ADR 0059](../adr/0059-configurador-de-produto-motor-declarativo.md) §4, §5 e §6 · ADR 0003 · ADR 0006 · ADR 0008 |
 | Dependências | CFG-02b (configurador liberado e "Simular"), CFG-01b (filtro de 2FA recente já aplicado em liberar revisão) |
 | Bloqueia | CFG-03b, CFG-03d, CFG-04a |

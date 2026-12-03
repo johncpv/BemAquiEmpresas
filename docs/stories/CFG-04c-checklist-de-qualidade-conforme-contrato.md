@@ -6,7 +6,7 @@
 | Título | A etapa de qualidade da OS nascida de item com memorial de cálculo ganha itens de conferência gerados da especificação, marcados com a origem "Conforme contrato" |
 | Tamanho | P |
 | Entrega | 2 |
-| Status | Ready (revisada em 02/12/2026; aguarda as decisões [PO] de duvidas.md) |
+| Status | Ready (revisada em 02/12/2026; decisões do PO confirmadas em 02/12/2026) |
 | Requisitos | [Plano](../produto/configurador/00-plano.md) §6 e §9.2 · [revisão](../produto/configurador/05-revisao.md) §2 (E-7), §4, §5 (A-4, A-12) e §7 (S-5, S-9) · [Modelo de dados](../produto/configurador/02-modelo-de-dados.md) §2.1 (`check_on_quality`) e §3 · [Telas](../produto/configurador/04-telas.md) §8 · requisito "Checklist conforme o contrato assinado" do plano de implantação do piloto |
 | Dependências | Entrega 1 (CFG-03d: especificação no contrato e `project_item_id` no memorial; CFG-04a: leitura do memorial validado pelo item do projeto) |
 | Bloqueia | CFG-E2 |
