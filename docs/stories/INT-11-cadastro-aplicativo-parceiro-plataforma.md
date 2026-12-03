@@ -5,7 +5,7 @@
 | ID | INT-11 |
 | Título | Plataforma → Aplicativos parceiros: o super admin cadastra o aplicativo, define retornos, avisos e escopos, conduz a situação (Rascunho, Em teste, Em homologação, Homologado, Suspenso), gera e troca a credencial de teste e de produção e libera o aplicativo para cada empresa |
 | Tamanho | M |
-| Status | Ready (revisada; decisões do PO em 03/12/2026) |
+| Status | Em revisão (implementada em 03/12/2026) |
 | Requisitos | [ADR 0058](../adr/0058-api-de-integracao-financeira-para-aplicativos-parceiros.md) §2, §3, §4, §6, §22 e adendo da INT-06b (§3 e §4) · [ADR 0053](../adr/0053-aplicativos-conectados.md) · ADR 0008 · ADR 0009 · ADR 0046 · [FND-13](FND-13-autenticacao-super-admin.md) · [FND-03b](FND-03b-tela-super-admin-tenants.md) · [INT-06a-2](INT-06a2-aplicativos-parceiros-motor.md) (CA 1, 4, 10, 11 e 13; correções M1 e B4) · [INT-06b](INT-06b-integracoes-lista-de-aplicativos.md) (CA 19, D3, D6, pendência B4 e "Fora do escopo") · [plano](../integracoes/api-financeira/00-plano.md) §4.1 e §7 |
 | Dependências | INT-06a-2 (Done, 15aa4681) e INT-06b (Done, 5379e341) |
 | Bloqueia | INT-12 (sandbox), INT-15, INT-16, INT-17 |
@@ -468,6 +468,15 @@ Sem repetir teste de padrão: as rotas anônimas, a cobertura da ajuda e a arqui
 - E2E (INT-99).
 
 ## Change Log
+- 03/12/2026: **implementada (Em revisão)**, branch `feat/int-11-cadastro-parceiros`. CA 1 a 28 entregues; desvios e decisões, todos pela opção mais segura:
+  - **Contrato:** a retirada pendente sai numa lista própria (`PartnerAppReleasesView.PendingWithdrawals`), e não num campo da linha de liberação; a aba mostra "Retiradas em andamento" com **Tentar de novo**.
+  - **Retirada (CA 18):** códigos de autorização e intenções pendentes são invalidados por `ExpiresAt = instante da retirada`, e não por `UsedAt` (marcar como usado dispararia a regra de reuso, que revoga a conexão nova). A auditoria do tenant leva a origem "Plataforma" e nenhum motivo.
+  - **Gate do OAuth (CA 28):** uma definição configurada fora do catálogo (`RequiresTenantRelease = false`, ex.: as de teste) continua no módulo dela; todo o resto que não é o Conecta vai para `partner_apps`. A asserção de `AppDefinitionTests` que esperava `app_not_released` para id desconhecido em tenant sem o módulo passou a esperar `module_not_released`, como a story previa (se precisou mudar, ver o relatório da rodada).
+  - **Entrega de avisos (B3):** a conferência do host e do escopo atuais vale só para aplicativo de parceiro (`RequiresTenantRelease`); o aviso aos Proprietários sai quando o host muda. Troca só de caminho no mesmo host não retém a entrega (risco anotado para a revisão).
+  - **Último uso (CA 3):** cache de 5 min por `clientId`.
+  - **Tela:** a lista usa os textos padrão do `DataTable` para "vazio do filtro" e "erro"; o diálogo do segredo chama a função gerada direto (sem `useMutation`) e só fecha com "Guardei o segredo"; "Suspender também" no diálogo de Revogar orienta a suspender pelo cartão Situação com um código novo (o código do 2FA vale uma vez).
+  - **Migration:** `PartnerAppWithdrawals` (tabela e 3 índices), aditiva; o `xmin` é coluna de sistema (a migration gerada tentava criá-la e foi corrigida à mão).
+  - **Deploy:** roteiro de volta do `ReleaseWithdrawn` em `docs/operacao/deploy.md`.
 - 03/12/2026: **Ready.** PO aprovou P1 a P14 como recomendado. T12 trocada: a retirada pendente fica em tabela própria do catálogo (migration aditiva), e não lida da auditoria. Adendo de 03/12/2026 na ADR 0058 §2 (P14).
 - 03/12/2026: **criada (Rascunho, aguardando revisão)**, a partir do backlog (CA 1 a 8), da ADR 0058 e do código entregue pela INT-06a-2 e pela INT-06b (main 0cf6b89b).
   - **Conferência com o código:** o esquema do catálogo já cobre tudo (sem migration); o 2FA da plataforma é o `VerifyStepUpAsync`, e não o `RequireRecentTwoFactor`; a "última chamada" não está no catálogo; a URL de avisos é gravada na inscrição ao conectar; os 2 min da foto só valem com o catálogo ilegível.

@@ -875,7 +875,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
 
 **Feature A2 — Parceiro homologado**
 
-- **INT-11 [ ] Cadastro de aplicativo parceiro na plataforma: credencial por ambiente, escopos, situação e liberação por empresa (M)** — ordem 3 — depende de INT-06a — [story](stories/INT-11-cadastro-aplicativo-parceiro-plataforma.md) (Rascunho, aguardando revisão)
+- **INT-11 [x] Cadastro de aplicativo parceiro na plataforma: credencial por ambiente, escopos, situação e liberação por empresa (M)** — ordem 3 — Em revisão (implementada em 03/12/2026) — depende de INT-06a — [story](stories/INT-11-cadastro-aplicativo-parceiro-plataforma.md)
   - **Como** operador da plataforma, **quero** cadastrar um aplicativo parceiro e controlar credencial, escopos e quais empresas o enxergam, **para** abrir a API só a quem foi homologado.
   - **CA:**
     1. Dado o super admin no host da plataforma, quando abre Plataforma → Aplicativos parceiros, então vê a lista com nome, `client_id`, situação (Rascunho, Em teste, Em homologação, Homologado, Suspenso), empresas liberadas e última chamada.
