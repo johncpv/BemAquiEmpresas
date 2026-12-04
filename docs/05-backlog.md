@@ -1388,7 +1388,7 @@ Pedido do PO de 02/12/2026 ([plano](produto/configurador/00-plano.md), [benchmar
   - Produto recomendado, custo e preço sugerido com confirmação; trava de envio ou aprovação conforme o parâmetro do tenant (padrão: antes de enviar).
 - **CFG-03d [x] Especificação no PDF e no contrato (M)** — depende de CFG-03b — [story](stories/CFG-03d-especificacao-no-pdf-e-no-contrato.md)
   - Bloco próprio no PDF do orçamento e do contrato; o contrato guarda o memorial vendido.
-- **CFG-04a [ ] BOM da OS pelo memorial validado (M)** — depende de CFG-03d — [story](stories/CFG-04a-bom-da-os-pela-configuracao.md)
+- **CFG-04a [x] BOM da OS pelo memorial validado (M)** — depende de CFG-03d — [story](stories/CFG-04a-bom-da-os-pela-configuracao.md)
   - "Criar pelo memorial" na aba BOM, sempre em rascunho, com a liberação de hoje.
 - **CFG-E1 [ ] Fechamento da Entrega 1 (P)** — [story](stories/CFG-E1-fechamento-da-entrega-1.md)
   - E2E do fluxo principal, rodada completa do CI e roteiro de implantação no tenant piloto (importação do configurador e conferência do gabarito).
