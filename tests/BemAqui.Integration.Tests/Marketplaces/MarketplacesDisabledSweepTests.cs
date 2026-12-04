@@ -1,0 +1,181 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using BemAqui.BuildingBlocks.Modules;
+using BemAqui.BuildingBlocks.Tenancy;
+using BemAqui.Integration.Tests.Tenancy;
+using BemAqui.Marketplaces.Application.Connectors;
+using BemAqui.Platform.Application.Modules;
+using BemAqui.Platform.Domain;
+using System.Net.Http.Json;
+using FluentAssertions;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace BemAqui.Integration.Tests.Marketplaces;
+
+/// <summary>
+/// A varredura única "módulo desligado, nada muda" (MKT-00a CA 1, A-13): uma tabela de casos, cada um com a regra "sem <c>marketplaces</c> liberado, o
+/// sistema se comporta como antes". Nasce aqui com os casos desta história; <b>as histórias seguintes só acrescentam casos à tabela</b> (job que não
+/// enfileira, aviso ignorado, consumidor que não reage), sem retrato "antes e depois" próprio. As telas <c>/app/canais/*</c> são varridas no Vitest
+/// (<c>marketplacesDisabledSweep.test.tsx</c>), que lista as rotas do front.
+/// </summary>
+public class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IClassFixture<TenancyFixture>
+{
+    private const string RetailKey = "mkt-varejo";
+    private const string RetailHost = "mkt-varejo.localhost";
+
+    private readonly MarketplacesHarness _harness = new(tenancy, nameof(MarketplacesDisabledSweepTests), releaseModules: false);
+
+    private delegate Task SweepCase(MarketplacesDisabledSweepTests sweep, Tenant factory, Tenant retail);
+
+    /// <summary>A tabela: nome do caso → verificação, feita nos dois perfis (Fábrica e Comércio). Acrescente casos aqui, nas histórias seguintes.</summary>
+    private static readonly Dictionary<string, SweepCase> Table = new(StringComparer.Ordinal)
+    {
+        ["rotas_de_api_respondem_403_module_not_released"] = (s, factory, _) => s.AllMarketplacesRoutesAreClosedAsync(factory),
+        ["menu_e_permissoes_so_mudam_em_hidden"] = (s, factory, retail) => s.MenuAndPermissionsAsync(factory, retail),
+        ["ajuda_nao_cita_o_modulo"] = (s, factory, retail) => s.HelpAsync(factory, retail),
+        ["registro_de_conectores_nao_resolve_para_o_tenant"] = (s, factory, retail) => s.RegistryDoesNotResolveAsync(factory, retail),
+    };
+
+    public static IEnumerable<string> Cases => Table.Keys;
+
+    public static TheoryData<string> CaseNames => new(Cases);
+
+    [Theory]
+    [MemberData(nameof(CaseNames))]
+    public async Task Com_o_modulo_desligado_nada_muda(string name)
+    {
+        await _harness.ReadyAsync();
+        var factory = tenancy.TenantA;
+        var retail = await RetailTenantAsync();
+        await Table[name](this, factory, retail);
+    }
+
+    [Fact]
+    public void A_tabela_tem_os_casos_desta_historia()
+    {
+        Cases.Should().Contain(["rotas_de_api_respondem_403_module_not_released", "menu_e_permissoes_so_mudam_em_hidden", "ajuda_nao_cita_o_modulo", "registro_de_conectores_nao_resolve_para_o_tenant"]);
+    }
+
+    private async Task<Tenant> RetailTenantAsync()
+    {
+        var state = tenancy.State<RetailState>();
+        await state.Gate.WaitAsync();
+        try
+        {
+            if (state.Tenant is null)
+            {
+                var tenant = await tenancy.ProvisionAsync(RetailKey, "Varejo Canais Ltda", RetailHost, _harness.Factory.Services);
+                await using var scope = _harness.Factory.Services.CreateAsyncScope();
+                (await scope.ServiceProvider.GetRequiredService<TenantModuleService>().ApplyProfileAsync(tenant.Id, BusinessProfileCatalog.Retail, null, null)).IsSuccess.Should().BeTrue();
+                _harness.Factory.Services.GetRequiredService<ITenantResolver>().Invalidate();
+                state.Tenant = tenant;
+            }
+
+            return state.Tenant;
+        }
+        finally
+        {
+            state.Gate.Release();
+        }
+    }
+
+    private sealed class RetailState
+    {
+        public SemaphoreSlim Gate { get; } = new(1, 1);
+
+        public Tenant? Tenant { get; set; }
+    }
+
+    /// <summary>Toda rota de <c>/api/v1/marketplaces/*</c>, de qualquer verbo, responde 403 <c>module_not_released</c> com a mensagem padrão (a lista vem do próprio mapa de rotas).</summary>
+    private async Task AllMarketplacesRoutesAreClosedAsync(Tenant tenant)
+    {
+        var (_, client) = await _harness.OwnerAsync(tenant);
+        var routes = _harness.Factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
+            .Where(e => e.RoutePattern.RawText?.StartsWith("/api/v1/marketplaces", StringComparison.Ordinal) == true).ToList();
+        routes.Should().NotBeEmpty("o módulo tem rotas de conta do canal");
+        foreach (var route in routes)
+        {
+            var url = System.Text.RegularExpressions.Regex.Replace(route.RoutePattern.RawText!, @"\{[^}]+\}", Guid.NewGuid().ToString());
+            foreach (var verb in route.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods)
+            {
+                using var request = new HttpRequestMessage(new HttpMethod(verb), url) { Content = new StringContent("{\"version\":0}", Encoding.UTF8, "application/json") };
+                var response = await client.SendAsync(request);
+                var body = await response.Content.ReadAsStringAsync();
+                response.StatusCode.Should().Be(HttpStatusCode.Forbidden, $"{verb} {url}: {body}");
+                JsonDocument.Parse(body).RootElement.GetProperty("code").GetString().Should().Be("module_not_released", $"{verb} {url}");
+                body.Should().Contain("Funcionalidade não liberada nessa versão do sistema.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// <c>/me/permissions</c>: o módulo novo entra em <c>hidden</c> e sem nenhuma ação; o conjunto de ocultos é exatamente o que o catálogo prevê para os perfis do
+    /// tenant (a única diferença em relação a antes é a entrada do módulo novo), e nenhum módulo de antes muda de situação.
+    /// </summary>
+    private async Task MenuAndPermissionsAsync(Tenant factory, Tenant retail)
+    {
+        foreach (var tenant in new[] { factory, retail })
+        {
+            var (_, client) = await _harness.OwnerAsync(tenant);
+            var me = await client.GetFromJsonAsync<JsonElement>("/api/v1/me/permissions");
+            var profiles = me.GetProperty("profiles").EnumerateArray().Select(p => p.GetString()!).ToList();
+            var modules = me.GetProperty("modules").EnumerateArray().ToDictionary(m => m.GetProperty("code").GetString()!);
+            modules["marketplaces"].GetProperty("hidden").GetBoolean().Should().BeTrue();
+            modules["marketplaces"].GetProperty("released").GetBoolean().Should().BeFalse();
+            me.GetProperty("permissions").EnumerateArray().Select(p => p.GetString()).Should().NotContain(p => p!.StartsWith("marketplaces.", StringComparison.Ordinal));
+
+            var released = modules.Where(m => m.Value.GetProperty("released").GetBoolean()).Select(m => m.Key).ToHashSet(StringComparer.Ordinal);
+            var hidden = modules.Where(m => m.Value.GetProperty("hidden").GetBoolean()).Select(m => m.Key).ToHashSet(StringComparer.Ordinal);
+            hidden.Should().BeEquivalentTo(BusinessProfileCatalog.Hidden(profiles, released), $"perfil {string.Join('+', profiles)}: só o catálogo decide o que fica oculto");
+            released.Should().NotContain("marketplaces").And.NotContain("partner_apps");
+        }
+    }
+
+    /// <summary>A ajuda e o "Pergunte ao BemAqui" não citam o módulo oculto (as três páginas do módulo têm <c>modulo: marketplaces</c>).</summary>
+    private async Task HelpAsync(Tenant factory, Tenant retail)
+    {
+        foreach (var tenant in new[] { factory, retail })
+        {
+            var (_, client) = await _harness.OwnerAsync(tenant);
+            (await client.GetFromJsonAsync<JsonElement>("/api/v1/ajuda")).EnumerateArray()
+                .Should().NotContain(d => d.GetProperty("module").GetString() == "marketplaces");
+        }
+    }
+
+    /// <summary>O registro de conectores não resolve conector para o tenant sem o módulo base, nem quando o módulo do canal está liberado sozinho.</summary>
+    private async Task RegistryDoesNotResolveAsync(Tenant factory, Tenant retail)
+    {
+        foreach (var tenant in new[] { factory, retail })
+        {
+            await using var scope = await _harness.ScopeAsync(tenant);
+            var resolver = scope.ServiceProvider.GetRequiredService<ConnectorResolver>();
+            var result = resolver.Resolve(MarketplacesHarness.TestChannel);
+            result.IsFailure.Should().BeTrue();
+            result.Error!.Code.Should().Be("module_not_released");
+            resolver.Resolve(MarketplacesHarness.OffChannel).IsFailure.Should().BeTrue();
+            resolver.Resolve("desconhecido").IsFailure.Should().BeTrue();
+        }
+
+        // Só o módulo do canal liberado, sem o base: continua sem resolver.
+        await using (var scope = _harness.Factory.Services.CreateAsyncScope())
+        {
+            (await scope.ServiceProvider.GetRequiredService<TenantModuleService>().SaveAsync(retail.Id, [new ModuleReleaseChange("partner_apps", true)], null, null)).IsSuccess.Should().BeTrue();
+            _harness.Factory.Services.GetRequiredService<ITenantResolver>().Invalidate();
+        }
+
+        try
+        {
+            await using var scope = await _harness.ScopeAsync(retail);
+            scope.ServiceProvider.GetRequiredService<ConnectorResolver>().Resolve(MarketplacesHarness.TestChannel).IsFailure.Should().BeTrue("o módulo base está desligado");
+        }
+        finally
+        {
+            await using var scope = _harness.Factory.Services.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<TenantModuleService>().SaveAsync(retail.Id, [new ModuleReleaseChange("partner_apps", false)], null, null);
+            _harness.Factory.Services.GetRequiredService<ITenantResolver>().Invalidate();
+        }
+    }
+}

@@ -6,7 +6,7 @@
 | Título | Nasce o módulo "Canais de venda" (`marketplaces`), fora de todos os perfis: a conta do canal com as suas situações e parâmetros, o contrato neutro do conector (`IMarketplaceConnector`) com o autenticador, o registro de conectores e um conector de teste, as telas de contas, o bloco de CI do módulo e a varredura única "módulo desligado, nada muda" |
 | Tamanho | M |
 | Marco | M1 — Conectar e vincular |
-| Status | Ready (revisada em 03/12/2026; aguarda as decisões [PO] de duvidas.md) |
+| Status | Done (implementada em 04/12/2026; aguarda revisão de segurança) |
 | Requisitos | [Revisão](../integracoes/marketplaces/05-revisao.md) §4 (A-3, A-10, A-11, A-13), §5 (U-3, U-14) e §6 · [Plano de marketplaces](../integracoes/marketplaces/00-plano.md) §2.3, §4, §5 (Conta do canal) e §8 · [modelo de dados](../integracoes/marketplaces/02-modelo-de-dados.md) §1, §2.1, §5.1, §7 e §10 (pontos 15 e 16) · [fluxos](../integracoes/marketplaces/03-fluxos.md) §1.1 e §15.2 · [telas](../integracoes/marketplaces/04-telas.md) §1, §3 e §14 · [ADR 0060](../adr/0060-marketplaces-base-de-canais.md) §1 e §2 · ADR 0046 (perfis e exceção manual) · ADR 0052 §5 e §6 · ADR 0003 · ADR 0006 |
 | Dependências | MKT-000 |
 | Bloqueia | MKT-00b1, MKT-00d1 |

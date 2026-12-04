@@ -21,7 +21,7 @@ namespace BemAqui.Host.Persistence;
 /// DbContext único do banco de tenant (ADR 0006): tabelas compartilhadas da base e, conforme as stories
 /// avançam, as configurações de cada módulo. A conexão por tenant chega na FND-02.
 /// </summary>
-public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) : BemAquiDbContext(options), IIdentityDb, IPartiesDb, IMigrationDb, IFinanceDb, IInventoryDb, IProductionDb, IProductionPlanDb, IHrDb, BemAqui.Commercial.Application.ICommercialDb, BemAqui.Engineering.Application.IEngineeringDb, BemAqui.Purchasing.Application.IPurchasingDb, BemAqui.Fiscal.Application.IFiscalDb, BemAqui.Assets.Application.IAssetsDb, BemAqui.Catalog.Application.ICatalogDb, BemAqui.Sales.Application.ISalesDb, BemAqui.Pos.Application.IPosDb, BemAqui.Pricing.Application.IPricingDb, BemAqui.Configurator.Application.IConfiguratorDb
+public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) : BemAquiDbContext(options), IIdentityDb, IPartiesDb, IMigrationDb, IFinanceDb, IInventoryDb, IProductionDb, IProductionPlanDb, IHrDb, BemAqui.Commercial.Application.ICommercialDb, BemAqui.Engineering.Application.IEngineeringDb, BemAqui.Purchasing.Application.IPurchasingDb, BemAqui.Fiscal.Application.IFiscalDb, BemAqui.Assets.Application.IAssetsDb, BemAqui.Catalog.Application.ICatalogDb, BemAqui.Sales.Application.ISalesDb, BemAqui.Pos.Application.IPosDb, BemAqui.Pricing.Application.IPricingDb, BemAqui.Configurator.Application.IConfiguratorDb, BemAqui.Marketplaces.Application.IMarketplacesDb
 {
     public DbSet<User> Users => Set<User>();
 
@@ -380,6 +380,10 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
     public DbSet<BemAqui.Configurator.Domain.Memorials.ConfigurationLine> ConfigurationLines => Set<BemAqui.Configurator.Domain.Memorials.ConfigurationLine>();
 
     public DbSet<BemAqui.Configurator.Domain.Memorials.ConfigurationCheck> ConfigurationChecks => Set<BemAqui.Configurator.Domain.Memorials.ConfigurationCheck>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.ChannelAccount> ChannelAccounts => Set<BemAqui.Marketplaces.Domain.ChannelAccount>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.SyncCursor> SyncCursors => Set<BemAqui.Marketplaces.Domain.SyncCursor>();
 
     public DbSet<BemAqui.Purchasing.Domain.PurchaseRequest> PurchaseRequests => Set<BemAqui.Purchasing.Domain.PurchaseRequest>();
 

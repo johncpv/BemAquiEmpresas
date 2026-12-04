@@ -18852,6 +18852,175 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.ToTable("warranty_defaults", "inventory");
                 });
 
+            modelBuilder.Entity("BemAqui.Marketplaces.Domain.ChannelAccount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("channel");
+
+                    b.Property<DateTimeOffset>("ConnectedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("connected_at");
+
+                    b.Property<Guid?>("ConnectedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("connected_by");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("DisconnectedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("disconnected_at");
+
+                    b.Property<Guid?>("DisconnectedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("disconnected_by");
+
+                    b.Property<bool>("ImportOrdersEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("import_orders_enabled");
+
+                    b.Property<DateTimeOffset?>("ImportOrdersEnabledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("import_orders_enabled_at");
+
+                    b.Property<Guid?>("ImportOrdersEnabledBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("import_orders_enabled_by");
+
+                    b.Property<string>("Label")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("label");
+
+                    b.Property<string>("Nickname")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("nickname");
+
+                    b.Property<DateTimeOffset?>("PausedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("paused_at");
+
+                    b.Property<Guid?>("PausedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("paused_by");
+
+                    b.Property<bool>("PublishPriceEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("publish_price_enabled");
+
+                    b.Property<DateTimeOffset?>("PublishPriceEnabledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("publish_price_enabled_at");
+
+                    b.Property<Guid?>("PublishPriceEnabledBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("publish_price_enabled_by");
+
+                    b.Property<bool>("PublishStockEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("publish_stock_enabled");
+
+                    b.Property<DateTimeOffset?>("PublishStockEnabledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("publish_stock_enabled_at");
+
+                    b.Property<Guid?>("PublishStockEnabledBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("publish_stock_enabled_by");
+
+                    b.Property<string>("SellerId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("seller_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("StatusReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("status_reason");
+
+                    b.Property<Guid?>("StockLocationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("stock_location_id");
+
+                    b.Property<Guid?>("StoreId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("store_id");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_channel_accounts");
+
+                    b.HasIndex("Channel", "SellerId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_channel_accounts_seller")
+                        .HasFilter("status <> 'Disconnected'");
+
+                    b.ToTable("channel_accounts", "marketplaces", t =>
+                        {
+                            t.HasCheckConstraint("ck_channel_accounts_stock_needs_orders", "NOT publish_stock_enabled OR import_orders_enabled");
+                        });
+                });
+
+            modelBuilder.Entity("BemAqui.Marketplaces.Domain.SyncCursor", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<string>("Cursor")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)")
+                        .HasColumnName("cursor");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTimeOffset?>("LastRunAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_run_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_sync_cursors");
+
+                    b.HasIndex("AccountId", "Kind")
+                        .IsUnique()
+                        .HasDatabaseName("ux_sync_cursors_account_kind");
+
+                    b.ToTable("sync_cursors", "marketplaces");
+                });
+
             modelBuilder.Entity("BemAqui.Migrations.Domain.ExternalRef", b =>
                 {
                     b.Property<Guid>("Id")
@@ -27399,6 +27568,16 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasForeignKey("ReversalMovementId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_stock_shortfalls_stock_movements_reversal_movement_id");
+                });
+
+            modelBuilder.Entity("BemAqui.Marketplaces.Domain.SyncCursor", b =>
+                {
+                    b.HasOne("BemAqui.Marketplaces.Domain.ChannelAccount", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_sync_cursors_channel_accounts_account_id");
                 });
 
             modelBuilder.Entity("BemAqui.Migrations.Domain.ImportItem", b =>

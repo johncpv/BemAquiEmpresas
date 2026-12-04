@@ -535,7 +535,7 @@ public class AppDefinitionTests(TenancyFixture tenancy) : IClassFixture<TenancyF
     [Fact]
     public void Acoes_reservadas_ficam_num_lugar_so_e_o_conteudo_nao_mudou()
     {
-        ModuleCatalog.ReservedActions.Should().Equal("finance.pay", "hr.view_sensitive", "hr.view_health", "identity.edit", "settings.edit");
+        ModuleCatalog.ReservedActions.Should().Equal("finance.pay", "hr.view_sensitive", "hr.view_health", "identity.edit", "settings.edit", "marketplaces.view_buyer_data");
         foreach (var action in ModuleCatalog.ReservedActions)
         {
             ConnectedAppScopes.IsNeverGranted(action).Should().BeTrue(action);

@@ -1,0 +1,104 @@
+using BemAqui.BuildingBlocks.Modules;
+using BemAqui.BuildingBlocks.Tenancy;
+using BemAqui.Marketplaces.Domain;
+using BemAqui.SharedKernel;
+
+namespace BemAqui.Marketplaces.Application.Connectors;
+
+/// <summary>
+/// Registro de conectores (MKT-00a CA 6 e 10): um por canal, conferido na subida. Dois do mesmo canal, código fora de <c>^[a-z][a-z0-9]{1,31}$</c> ou
+/// <c>RequiredModule</c> que não existe no <c>ModuleCatalog</c> com <c>view</c> e <c>edit</c>, ou que esteja em algum perfil de negócio, derrubam a
+/// subida com o motivo. O build publicado desta história não registra conector algum; o de teste só existe nos projetos de teste.
+/// </summary>
+public sealed class ConnectorRegistry
+{
+    private readonly Dictionary<string, IMarketplaceConnector> _byChannel;
+
+    public ConnectorRegistry(IEnumerable<IMarketplaceConnector> connectors)
+    {
+        ArgumentNullException.ThrowIfNull(connectors);
+        var list = connectors.ToList();
+        var problems = Validate(list);
+        if (problems.Count > 0)
+        {
+            throw new InvalidOperationException("Conectores de canal inválidos: " + string.Join(" ", problems));
+        }
+
+        _byChannel = list.ToDictionary(c => c.Channel, StringComparer.Ordinal);
+    }
+
+    public IReadOnlyCollection<IMarketplaceConnector> Connectors => _byChannel.Values;
+
+    public IMarketplaceConnector? Find(string channel) => _byChannel.GetValueOrDefault(channel);
+
+    /// <summary>Os motivos de recusa, um por problema (vazio = registro válido). Separado do construtor para o teste ver cada motivo.</summary>
+    public static IReadOnlyList<string> Validate(IReadOnlyCollection<IMarketplaceConnector> connectors)
+    {
+        ArgumentNullException.ThrowIfNull(connectors);
+        var problems = new List<string>();
+        foreach (var duplicate in connectors.GroupBy(c => c.Channel, StringComparer.Ordinal).Where(g => g.Count() > 1))
+        {
+            problems.Add($"O canal \"{duplicate.Key}\" tem mais de um conector.");
+        }
+
+        foreach (var connector in connectors)
+        {
+            if (!ChannelValues.IsChannelCode(connector.Channel))
+            {
+                problems.Add($"O código de canal \"{connector.Channel}\" não segue ^[a-z][a-z0-9]{{1,31}}$.");
+            }
+
+            if (string.IsNullOrWhiteSpace(connector.DisplayName))
+            {
+                problems.Add($"O conector \"{connector.Channel}\" não tem nome para a tela.");
+            }
+
+            var module = ModuleCatalog.Find(connector.RequiredModule ?? string.Empty);
+            if (module is null)
+            {
+                problems.Add($"O módulo \"{connector.RequiredModule}\" do canal \"{connector.Channel}\" não existe no catálogo.");
+            }
+            else if (!module.HasAction(StandardActions.View) || !module.HasAction(StandardActions.Edit))
+            {
+                problems.Add($"O módulo \"{module.Code}\" do canal \"{connector.Channel}\" precisa ter view e edit (o dono de um provedor de avisos exige as duas).");
+            }
+            else if (BusinessProfileCatalog.All.Any(p => p.Modules.Contains(module.Code)))
+            {
+                problems.Add($"O módulo \"{module.Code}\" do canal \"{connector.Channel}\" está em um perfil de negócio; módulo de canal fica fora de todos os perfis.");
+            }
+
+            if (connector.Limits is null)
+            {
+                problems.Add($"O conector \"{connector.Channel}\" não declara os limites.");
+            }
+        }
+
+        return problems;
+    }
+}
+
+/// <summary>
+/// Resolve o conector de um canal <b>para o tenant da requisição</b>: com o módulo base <c>marketplaces</c> desligado, ou com o módulo do canal
+/// (<c>RequiredModule</c>) desligado, não resolve (403 <c>module_not_released</c>); o "nada muda" da varredura única depende disto.
+/// </summary>
+public sealed class ConnectorResolver(ConnectorRegistry registry, TenantContextHolder tenant)
+{
+    public const string BaseModule = "marketplaces";
+
+    public Result<IMarketplaceConnector> Resolve(string channel)
+    {
+        if (tenant.Resolved is not { } resolved || !resolved.IsReleased(BaseModule) || registry.Find(channel) is not { } connector || !resolved.IsReleased(connector.RequiredModule))
+        {
+            return Error.Forbidden(Error.Codes.ModuleNotReleased, BemAqui.BuildingBlocks.Web.ModuleEndpoints.NotReleasedMessage);
+        }
+
+        return Result<IMarketplaceConnector>.Success(connector);
+    }
+
+    /// <summary>O módulo do canal está liberado para o tenant? Canal sem conector registrado conta como não liberado.</summary>
+    public bool IsChannelReleased(string channel) =>
+        tenant.Resolved is { } resolved && registry.Find(channel) is { } connector && resolved.IsReleased(connector.RequiredModule);
+
+    /// <summary>Nome do canal para a tela; sem conector registrado, o próprio código.</summary>
+    public string NameOf(string channel) => registry.Find(channel)?.DisplayName ?? channel;
+}

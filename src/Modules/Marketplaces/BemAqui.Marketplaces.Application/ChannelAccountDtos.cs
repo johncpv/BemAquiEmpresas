@@ -1,0 +1,53 @@
+namespace BemAqui.Marketplaces.Application;
+
+/// <summary>
+/// Uma linha da lista de contas (MKT-00a CA 19). <c>ChannelReleased</c> falso = o módulo do canal está desligado: a tela mostra "Canal não liberado" e a conta
+/// fica somente leitura, <b>sem</b> mudar <c>Status</c> (a situação gravada).
+/// </summary>
+public sealed record ChannelAccountSummary(
+    Guid Id,
+    string Channel,
+    string ChannelName,
+    string Name,
+    string SellerId,
+    string Status,
+    string? StatusReason,
+    bool ChannelReleased,
+    DateTimeOffset ConnectedAt);
+
+/// <summary>Detalhe da conta: cabeçalho, as três chaves (só leitura nesta história), os parâmetros e a versão para a concorrência otimista.</summary>
+public sealed record ChannelAccountDetail(
+    Guid Id,
+    string Channel,
+    string ChannelName,
+    string Name,
+    string SellerId,
+    string Nickname,
+    string? Label,
+    string Status,
+    string? StatusReason,
+    bool ChannelReleased,
+    DateTimeOffset ConnectedAt,
+    DateTimeOffset? PausedAt,
+    bool ImportOrdersEnabled,
+    bool PublishStockEnabled,
+    bool PublishPriceEnabled,
+    Guid? StoreId,
+    string? StoreName,
+    Guid? StockLocationId,
+    string? StockLocationName,
+    uint Version);
+
+public sealed record NamedChoice(Guid Id, string Name);
+
+/// <summary>
+/// Opções do formulário de parâmetros: lojas do PDV e locais de estoque ativos; <c>SuggestedStockLocationId</c> é o local principal, pré-selecionado quando
+/// a conta ainda não tem um (propositivo: formulário vem preenchido com o mais provável).
+/// </summary>
+public sealed record ChannelAccountOptions(IReadOnlyList<NamedChoice> Stores, IReadOnlyList<NamedChoice> StockLocations, Guid? SuggestedStockLocationId);
+
+/// <summary>Parâmetros desta história (CA 15). <c>Label</c> vazio volta ao apelido do canal; <c>Version</c> é a da conta lida pela tela.</summary>
+public sealed record ChannelAccountParametersInput(string? Label, Guid? StoreId, Guid? StockLocationId, uint Version);
+
+/// <summary>"Pausar" e "Retomar" (CA 16): a versão da conta lida pela tela.</summary>
+public sealed record ChannelAccountVersionInput(uint Version);

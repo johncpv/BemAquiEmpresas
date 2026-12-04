@@ -1,0 +1,23 @@
+---
+titulo: Canais de venda — Visão geral
+rota: /app/canais/visao-geral
+aba:
+padrao: true
+modulo: marketplaces
+---
+
+## Para que serve
+Canais de venda conecta a sua conta de marketplace, traz os pedidos para o sistema e mantém estoque e preço. A Visão geral mostra, num olhar, as contas que a empresa tem em cada canal e a situação de cada uma.
+
+## Como usar
+- Cada cartão mostra a conta (o canal e o apelido) e a situação: **Conectada**, **Acesso vencido**, **Pausada**, **Desconectada** ou **Canal não liberado**.
+- Clique no nome da conta para abrir o detalhe, onde ficam os parâmetros e o histórico.
+- **Ver todas as contas** abre a lista completa.
+- Sem nenhuma conta, a tela explica o que o módulo faz. A conexão de cada canal chega em etapas; as contas aparecem aqui assim que existirem.
+
+## Perguntas frequentes
+**Por que não aparece "Canais de venda" no menu?** O módulo não foi liberado nessa versão do sistema para a sua empresa, ou o seu grupo de acesso não o habilita.
+
+**O que é "Canal não liberado"?** O canal dessa conta ainda não foi liberado para a sua empresa. A conta continua como estava e pode ser só consultada.
+
+**Quem pode ver?** Quem tem a permissão de ver Canais de venda no grupo de acesso.

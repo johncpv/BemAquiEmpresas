@@ -1,0 +1,123 @@
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace BemAqui.Architecture.Tests;
+
+/// <summary>
+/// Regras do módulo Canais de venda (MKT-00a, ADR 0060): o conector traduz e não decide, nada de um canal fora da pasta do conector, o contrato nunca
+/// recebe o token em texto e as tabelas de catálogo da plataforma ficam no módulo de plataforma. Funções puras sobre texto e tipos, para o teste provar
+/// que a regra acusa o caso ruim além de passar no código de verdade.
+/// </summary>
+internal static partial class MarketplacesRules
+{
+    public const string ModuleFolder = "src/Modules/Marketplaces";
+
+    /// <summary>SHA-256 do nome normalizado de cada canal conhecido (o repositório é público: nunca o nome, só o hash; mesmo critério do <c>PartnerNameRulesTests</c>).</summary>
+    private static readonly HashSet<string> ChannelHashes = new(StringComparer.Ordinal)
+    {
+        "3533357281e07e1c1a48d3834a7e0edec6950831b6bb473021b7107886102941",
+        "f9dc1bb6b2d8a86e1a62e1ae8de1a73bd65ec663943b487fca2ab780b313ac1a",
+        "cbc62794911ff31b2864ecd3dbbbee7ebcb7ea41c5a42e2cba377f3cfdb42811",
+        "5b73f4f420ab59a568845204d58a5c8b7792e8ed42543a8a91b10cb271a9a0ad",
+        "77688750687b8f852cdf9fdaa23e5dcf38f0d0a041f62e4313cc60e78244ac27",
+        "d0c86afe0a9e406763b05652c11e19587e222250b927a62c1f02ca8f17ca40a3",
+        "a9aa319f40ddff4ac76b45ddaf23cdba3b89d073829d3cfb308dd38cb2aa4b8a",
+        "56089dd0e1dfd48e02d1ac72ae6f66ba8eaed2154fb6b0843b28afda6dd935af",
+        "0be4941a2399a3080ea8918c5031280220e37b41798736c693a85ccba1214db7",
+    };
+
+    private static readonly string[] SecretParameterHints = ["token", "secret", "credential", "password", "bearer", "apikey"];
+
+    /// <summary>Chamadas sem autenticador (as que ainda não têm conta nem credencial). Vazia: o núcleo só tem chamadas autenticadas. A MKT-00b1 declara as dela aqui.</summary>
+    public static readonly IReadOnlySet<string> UnauthenticatedCalls = new HashSet<string>(StringComparer.Ordinal);
+
+    public static string Hash(string word) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(word)));
+
+    /// <summary>Pasta do conector: nenhum tipo referencia <c>DbContext</c>, <c>ISecretProtector</c>, o banco do módulo nem o contrato (ou outra camada) de outro módulo.</summary>
+    public static IReadOnlyList<string> ConnectorFolderViolations(IEnumerable<(string File, string Source)> files)
+    {
+        var problems = new List<string>();
+        foreach (var (file, source) in files)
+        {
+            if (DbContextPattern().IsMatch(source) || source.Contains("IMarketplacesDb", StringComparison.Ordinal))
+            {
+                problems.Add(file + ": o conector não acessa o banco");
+            }
+
+            if (source.Contains("ISecretProtector", StringComparison.Ordinal))
+            {
+                problems.Add(file + ": o conector não lê segredo (o autenticador aplica a credencial)");
+            }
+
+            foreach (Match match in OtherModuleUsing().Matches(source))
+            {
+                if (match.Groups["module"].Value is not ("Marketplaces" or "BuildingBlocks" or "SharedKernel"))
+                {
+                    problems.Add(file + ": o conector não referencia o módulo " + match.Groups["module"].Value);
+                }
+            }
+        }
+
+        return problems;
+    }
+
+    /// <summary>Nome de canal fora da pasta do conector (e do catálogo de módulos, que não entra na varredura).</summary>
+    public static IReadOnlyList<string> ChannelNameViolations(IEnumerable<(string File, string Source)> files)
+    {
+        var problems = new List<string>();
+        foreach (var (file, source) in files)
+        {
+            var lineNumber = 0;
+            foreach (var line in source.Split('\n'))
+            {
+                lineNumber++;
+                if (PartnerNameRulesTests.Words(line).Any(w => ChannelHashes.Contains(Hash(w))))
+                {
+                    problems.Add(file + ":" + lineNumber);
+                }
+            }
+        }
+
+        return problems;
+    }
+
+    /// <summary>Contrato do conector: nenhum parâmetro <c>string</c> com cara de credencial e toda chamada que devolve resultado do conector recebe um <c>ChannelCall</c>.</summary>
+    public static IReadOnlyList<string> ContractViolations(Type contract)
+    {
+        var problems = new List<string>();
+        foreach (var method in contract.GetMethods(BindingFlags.Public | BindingFlags.Instance))
+        {
+            foreach (var parameter in method.GetParameters())
+            {
+                if (parameter.ParameterType == typeof(string) && SecretParameterHints.Any(h => parameter.Name!.Contains(h, StringComparison.OrdinalIgnoreCase)))
+                {
+                    problems.Add($"{contract.Name}.{method.Name}({parameter.Name}): o token não passa em texto; a chamada leva o IChannelAuthenticator");
+                }
+            }
+
+            var returnsResult = method.ReturnType.IsGenericType && method.ReturnType.GetGenericArguments().Any(a => a.IsGenericType && a.Name.StartsWith("ConnectorResult", StringComparison.Ordinal));
+            var takesCall = method.GetParameters().Any(p => p.ParameterType.Name == "ChannelCall");
+            if (returnsResult && !takesCall && !UnauthenticatedCalls.Contains(method.Name))
+            {
+                problems.Add($"{contract.Name}.{method.Name}: toda chamada autenticada recebe um ChannelCall (com o autenticador)");
+            }
+        }
+
+        return problems;
+    }
+
+    /// <summary>Tabela do catálogo da plataforma (<c>catalog.*</c>) fora do módulo de plataforma: <c>ToTable(..., "catalog")</c>, esquema padrão ou SQL cru nas tabelas de canal.</summary>
+    public static IReadOnlyList<string> CatalogTableViolations(IEnumerable<(string File, string Source)> files) =>
+        files.Where(f => CatalogTable().IsMatch(f.Source)).Select(f => f.File + ": tabela de catálogo da plataforma só no módulo de plataforma").ToList();
+
+    [GeneratedRegex(@"DbContext\b|\bDbSet<")]
+    private static partial Regex DbContextPattern();
+
+    [GeneratedRegex(@"using\s+BemAqui\.(?<module>[A-Za-z]+)\.[A-Za-z.]+\s*;")]
+    private static partial Regex OtherModuleUsing();
+
+    [GeneratedRegex(@"ToTable\([^)]*""catalog""\s*[,)]|HasDefaultSchema\(""catalog""\)|catalog\.marketplace_")]
+    private static partial Regex CatalogTable();
+}
