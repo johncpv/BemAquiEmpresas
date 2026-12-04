@@ -146,6 +146,19 @@ public sealed partial class ConfigurationService(
         var (calculation, lines, checks) = ToMemorial(computed.Value, configuration.Id);
         configuration.ApplyCalculation(calculation, now, currentUser.UserId);
         configuration.Recount(lines);
+        if (origin == ConfigurationOrigin.Project && projectItemId is { } linkedItem)
+        {
+            // CFG-04a I-2 (CA 13): uma raiz nova pelo projeto não escapa da marca: se o item já tem memorial validado vigente e as respostas "muda o que foi
+            // vendido" diferem das dele, nasce marcada. A exigência de configurator.approve fica com a story que expuser a rota (CFG-04b): o contrato não leva usuário.
+            var validated = await db.Configurations.AsNoTracking().Where(c => c.ProjectItemId == linkedItem && c.Status == ConfigurationStatus.Validated && c.IsCurrent)
+                .OrderByDescending(c => c.ValidatedAt).Select(c => new { c.Inputs, c.CommercialChanged }).FirstOrDefaultAsync(cancellationToken);
+            if (validated is not null)
+            {
+                var keys = computed.Value.Revision.Definition.Questions.Where(q => q.IsCommercial).Select(q => q.Key).ToHashSet(StringComparer.Ordinal);
+                configuration.CommercialChanged = validated.CommercialChanged || MemorialRules.CommercialChanged(validated.Inputs, configuration.Inputs, keys);
+            }
+        }
+
         db.Configurations.Add(configuration);
         db.ConfigurationLines.AddRange(lines);
         db.ConfigurationChecks.AddRange(checks);

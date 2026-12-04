@@ -51,7 +51,6 @@ public class BomConfigurationRulesTests
         // Perdas diferentes: a quantidade com a perda de cada uma e perda 0 (a necessidade da OS não muda).
         BomConfigurationRules.Map([Line(1, hinge.Id, 4m, 10m), Line(2, hinge.Id, 1m, 0m, adjust: "Reforço")], items, Product).Lines
             .Should().ContainSingle().Which.Should().Be(new MemorialBomLine(hinge.Id, 5.4m, Kg, 0m, "Reforço", true));
-        BomConfigurationRules.DistinctItems([Line(1, hinge.Id, 4m), Line(2, hinge.Id, 1m)]).Should().Be(1);
     }
 
     [Fact]
@@ -73,6 +72,19 @@ public class BomConfigurationRulesTests
             (inactive.Id, BomConfigurationRules.Inactive), (deleted.Id, BomConfigurationRules.Deleted), (service.Id, BomConfigurationRules.Service),
             (product.Id, BomConfigurationRules.Product), (missing, BomConfigurationRules.Deleted));
         BomConfigurationRules.Map([Line(1, ok.Id, 2_000_000m)], items, Product).Excluded.Single().Reason.Should().Be(BomConfigurationRules.TooLarge);
+    }
+
+    [Fact]
+    public void Quantidade_e_perda_arredondam_a_4_casas_e_linha_que_arredonda_para_zero_fica_de_fora()
+    {
+        var item = Item();
+        var tiny = Item();
+        var items = new Dictionary<Guid, ItemSummary> { [item.Id] = item, [tiny.Id] = tiny };
+
+        var (lines, excluded) = BomConfigurationRules.Map([Line(1, item.Id, 1.23456m, 5.00004m), Line(2, tiny.Id, 0.00004m)], items, Product);
+
+        lines.Should().ContainSingle().Which.Should().Be(new MemorialBomLine(item.Id, 1.2346m, Kg, 5m, null, false));
+        excluded.Should().ContainSingle().Which.Should().Be(new BomExcludedLine(tiny.Id, tiny.Code, tiny.Name, BomConfigurationRules.TooLarge));
     }
 
     [Fact]

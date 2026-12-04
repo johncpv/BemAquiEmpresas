@@ -118,16 +118,50 @@ public partial class ConfigurationTests
         // Com approve, muda e a revisão fica marcada; validada, a aba BOM mostra o chip e o vigente já não é o vendido (raiz e revisão).
         next = await OkAsync(await approver.PostAsJsonAsync($"{Memorials}/{Id(next)}/recalculate", Body(next, 1500m, 2200m)));
         next.GetProperty("commercialChanged").GetBoolean().Should().BeTrue();
-        await OkAsync(await approver.PostAsJsonAsync($"{Memorials}/{Id(next)}/validate", new { version = Version(next), notes = "Largura medida na obra." }));
+        next = await OkAsync(await approver.PostAsJsonAsync($"{Memorials}/{Id(next)}/validate", new { version = Version(next), notes = "Largura medida na obra." }));
         var offer = (await JsonAsync(await owner.GetAsync($"{Boms}/orders/{order}"))).GetProperty("configuration");
         offer.GetProperty("configurationId").GetGuid().Should().Be(Id(next));
         offer.GetProperty("commercialChanged").GetBoolean().Should().BeTrue();
         offer.GetProperty("rootId").GetGuid().Should().NotBe(sold.GetProperty("rootId").GetGuid());
         offer.GetProperty("rootId").GetGuid().Should().NotBe(root);
 
+        // I-1: a marca persiste na revisão seguinte, mesmo sem mudar resposta comercial (a oferta continua dizendo que o vendido mudou).
+        var again = await JsonAsync(await approver.SendAsync(Post($"{Memorials}/{Id(next)}/revise", new { version = Version(next) })));
+        again.GetProperty("commercialChanged").GetBoolean().Should().BeTrue("a revisão herda a marca da anterior");
+        again = await OkAsync(await approver.PostAsJsonAsync($"{Memorials}/{Id(again)}/recalculate", Body(again, 1500m, 2200m)));
+        again.GetProperty("commercialChanged").GetBoolean().Should().BeTrue("recalcular sem mudança comercial não apaga a marca");
+        await OkAsync(await approver.PostAsJsonAsync($"{Memorials}/{Id(again)}/validate", new { version = Version(again), notes = "Sem mudança comercial." }));
+        offer = (await JsonAsync(await owner.GetAsync($"{Boms}/orders/{order}"))).GetProperty("configuration");
+        offer.GetProperty("configurationId").GetGuid().Should().Be(Id(again));
+        offer.GetProperty("commercialChanged").GetBoolean().Should().BeTrue();
+
         // O contrato não muda (o aditivo é da CFG-04b).
         var contract = await WithDbAsync(main, db => db.Projects.Where(p => p.Id == project).Select(p => p.ContractId).SingleAsync());
         JsonDocument.Parse(await SnapshotOfAsync(main, contract)).RootElement.GetProperty("items")[0].GetProperty("configuration").GetProperty("revision").GetInt32()
             .Should().Be(sold.GetProperty("revision").GetInt32());
+    }
+
+    [Fact]
+    public async Task Raiz_nova_pelo_projeto_com_resposta_comercial_diferente_do_vendido_nasce_marcada()
+    {
+        var (main, _) = await TenantsAsync();
+        var owner = await ActorAsync(main, Host);
+        var b = await BuildReleasedAsync(owner, main, commercialWidth: true);
+        var (project, projectItem, _, _, _) = await ApprovedConfiguredAsync(owner, main, b);
+        var approver = await ActorAsync(main, Host, await GroupWithAsync(main, "view", "approve", "configure"));
+
+        async Task<ValidatedMemorial?> ValidatedProjectRootAsync(int width)
+        {
+            var saved = await WithScopeAsync(main, sp => sp.GetRequiredService<IProductConfigurations>()
+                .SaveAsync(b.Id, new Dictionary<string, JsonElement> { ["largura_mm"] = JsonSerializer.SerializeToElement(width) }, ConfigurationSource.Project, null, project, projectItem));
+            saved.IsSuccess.Should().BeTrue(saved.Error?.Message);
+            var memorial = await OkAsync(await approver.GetAsync($"{Memorials}/{saved.Value.ConfigurationId}"));
+            await OkAsync(await approver.PostAsJsonAsync($"{Memorials}/{Id(memorial)}/validate", new { version = Version(memorial), notes = "Visita técnica." }));
+            return await WithScopeAsync(main, sp => sp.GetRequiredService<IProductConfigurations>().ValidatedForProjectItemAsync(projectItem));
+        }
+
+        // Mesma largura do vendido (1000): nasce sem marca. Largura diferente (1500): a nova raiz nasce marcada e a oferta da BOM mostra o chip (CA 13).
+        (await ValidatedProjectRootAsync(1000))!.CommercialChanged.Should().BeFalse();
+        (await ValidatedProjectRootAsync(1500))!.CommercialChanged.Should().BeTrue();
     }
 }

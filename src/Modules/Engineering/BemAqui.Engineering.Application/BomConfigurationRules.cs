@@ -21,10 +21,7 @@ public static class BomConfigurationRules
     public const string Inactive = "Item inativo no estoque.";
     public const string Service = "Serviço não entra na BOM.";
     public const string Product = "É o produto desta OS.";
-    public const string TooLarge = "Quantidade acima do limite da BOM.";
-
-    /// <summary>Quantas linhas a BOM teria (itens distintos), para o teto de <see cref="BomRules.MaxLines"/> (CA 11).</summary>
-    public static int DistinctItems(IEnumerable<ValidatedMemorialLine> lines) => lines.Select(l => l.ItemId).Distinct().Count();
+    public const string TooLarge = "Quantidade acima do limite da BOM ou zerada pelo arredondamento (4 casas).";
 
     /// <summary>
     /// Mapeia as linhas na ordem do memorial. Itens repetidos se juntam: com a mesma perda, as quantidades somam; com perdas diferentes, a quantidade vira
@@ -49,10 +46,11 @@ public static class BomConfigurationRules
 
             var parts = group.ToList();
             var sameScrap = parts.Select(p => p.ScrapPct).Distinct().Count() == 1;
-            var quantity = sameScrap
+            // M-2: arredonda a 4 casas (o que a BOM grava) antes de conferir; linha que arredonda para 0 vai para "de fora" com o motivo.
+            var quantity = BomRules.Round(sameScrap
                 ? parts.Sum(p => p.Quantity)
-                : BomRules.Round(parts.Sum(p => p.Quantity * (1m + (p.ScrapPct / 100m))));
-            var scrap = sameScrap ? parts[0].ScrapPct : 0m;
+                : parts.Sum(p => p.Quantity * (1m + (p.ScrapPct / 100m))));
+            var scrap = sameScrap ? BomRules.Round(parts[0].ScrapPct) : 0m;
             if (quantity <= 0 || quantity > BomRules.MaxQuantity || scrap < 0 || scrap > BomRules.MaxScrapPct)
             {
                 excluded.Add(new BomExcludedLine(group.Key, item!.Code, item.Name, TooLarge));
@@ -66,7 +64,7 @@ public static class BomConfigurationRules
                 notes = notes[..BomRules.MaxNotes];
             }
 
-            result.Add(new MemorialBomLine(group.Key, BomRules.Round(quantity), parts[0].UnitId ?? item!.UnitId, scrap, notes, parts.Any(p => p.IsAdjusted)));
+            result.Add(new MemorialBomLine(group.Key, quantity, parts[0].UnitId ?? item!.UnitId, scrap, notes, parts.Any(p => p.IsAdjusted)));
         }
 
         return (result, excluded);

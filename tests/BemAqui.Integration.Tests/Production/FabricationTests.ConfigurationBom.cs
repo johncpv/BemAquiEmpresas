@@ -321,6 +321,20 @@ public sealed class FabricationConfigurationBomTests(TenancyFixture tenancy) : F
         refused.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
         (await refused.Content.ReadAsStringAsync()).Should().Contain("no máximo 200 linhas");
 
+        // M-1: o teto conta as linhas que a BOM teria, não os itens do memorial: com um dos 201 itens inativo (fica de fora), são 200 e a aba não avisa.
+        await using (var scope = await ScopeAsync())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BemAqui.Inventory.Application.IInventoryDb>();
+            var first = many[0].Item;
+            (await db.Items.SingleAsync(i => i.Id == first)).IsActive = false;
+            await db.SaveChangesAsync();
+        }
+
+        var offerAfter = (await OkAsync(await owner.GetAsync($"{Boms}/orders/{order}"))).GetProperty("configuration");
+        offerAfter.GetProperty("overLimit").GetBoolean().Should().BeFalse();
+        offerAfter.GetProperty("lineCount").GetInt32().Should().Be(200);
+        offerAfter.GetProperty("excluded").GetArrayLength().Should().Be(1);
+
         // CA 18: duas criações juntas para a mesma OS: uma grava e a outra recebe 409.
         var small = await MemorialAsync(project, projectItem, other, engineerId, [.. many.Take(3)], reviseOf: big);
         var results = await Task.WhenAll(CreateFromMemorialAsync(owner, order, small.Id), CreateFromMemorialAsync(owner, order, small.Id));

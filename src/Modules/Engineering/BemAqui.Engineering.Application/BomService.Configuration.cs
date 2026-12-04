@@ -22,7 +22,8 @@ public sealed partial class BomService
     /// </summary>
     private async Task<BomConfigurationOffer?> ConfigurationOfferAsync(ProductionOrderInfo order, CancellationToken ct)
     {
-        if (!await CanReadMemorialAsync(ct))
+        // M-4: a BOM é da OS de fabricação; a oferta do memorial não aparece em OS de instalação (o contrato da Produção já filtra, a conferência é defensiva).
+        if (order.Type != ProductionOrderKind.Fabrication || !await CanReadMemorialAsync(ct))
         {
             return null;
         }
@@ -38,7 +39,7 @@ public sealed partial class BomService
         var product = memorial.ProductItemId is { } p ? found.GetValueOrDefault(p) : null;
         return new BomConfigurationOffer(memorial.ConfigurationId, memorial.RootId, memorial.Number, memorial.Revision, memorial.ValidatedHash, memorial.ValidatedByName,
             memorial.ValidatedAt, memorial.ProductItemId, product?.Code, product?.Name, memorial.ProductItemId != order.ProductId, memorial.CommercialChanged, lines.Count,
-            BomConfigurationRules.DistinctItems(memorial.Lines) > BomRules.MaxLines, BomRules.MaxLines, excluded);
+            lines.Count > BomRules.MaxLines, BomRules.MaxLines, excluded);
     }
 
     private async Task<Dictionary<Guid, ItemSummary>> MemorialItemsAsync(Configurator.Contracts.ValidatedMemorial memorial, CancellationToken ct)
@@ -66,13 +67,13 @@ public sealed partial class BomService
             return BomRules.Invalid(field, "Use o memorial validado vigente do item desta OS. Recarregue a tela.");
         }
 
-        var count = BomConfigurationRules.DistinctItems(memorial.Lines);
-        if (count > BomRules.MaxLines)
+        // M-1: o teto conta as linhas que a BOM de fato teria (depois de deixar de fora o que não entra), não os itens do memorial.
+        var (lines, excluded) = BomConfigurationRules.Map(memorial.Lines, await MemorialItemsAsync(memorial, ct), order.ProductId);
+        if (lines.Count > BomRules.MaxLines)
         {
-            return BomRules.Invalid(field, $"O memorial tem {count} itens e a BOM aceita no máximo {BomRules.MaxLines} linhas. Divida o produto em conjuntos ou monte a BOM à mão.");
+            return BomRules.Invalid(field, $"O memorial gera {lines.Count} linhas e a BOM aceita no máximo {BomRules.MaxLines} linhas. Divida o produto em conjuntos ou monte a BOM à mão.");
         }
 
-        var (lines, excluded) = BomConfigurationRules.Map(memorial.Lines, await MemorialItemsAsync(memorial, ct), order.ProductId);
         return (lines.Select(l => new BomLine { ItemId = l.ItemId, Quantity = l.Quantity, UnitId = l.UnitId, ScrapPct = l.ScrapPct, Notes = l.Notes, FromConfigurationOverride = l.FromOverride })
             .ToList(), excluded);
     }
