@@ -12,7 +12,10 @@ public sealed record SnapshotParty(Guid Id, string Name);
 
 public sealed record SnapshotCost(string CostType, string? Description, Guid? ItemId, decimal Quantity, decimal UnitCost, decimal Total);
 
-public sealed record SnapshotItem(int Sequence, string Kind, Guid? ItemId, string Description, decimal Quantity, decimal UnitPrice, decimal Total, decimal? UnitCost, IReadOnlyList<SnapshotCost>? Costs);
+/// <summary>CFG-03d: <c>Configuration</c> (aditivo ao v1, ausente sem memorial) é o memorial vendido do item: raiz, revisão, hashes e a especificação (sem custo).</summary>
+public sealed record SnapshotItem(
+    int Sequence, string Kind, Guid? ItemId, string Description, decimal Quantity, decimal UnitPrice, decimal Total, decimal? UnitCost, IReadOnlyList<SnapshotCost>? Costs,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SnapshotConfiguration? Configuration = null);
 
 /// <summary>Marco congelado; EXE-05a CA 1 e 4: <c>StageCode</c> (aditivo ao v1, ausente quando nulo) é a letra do gatilho "ao concluir a etapa".</summary>
 public sealed record SnapshotMilestone(
@@ -55,14 +58,15 @@ public static class ContractSnapshots
     public static string Serialize(
         Quote quote, string partyName, IReadOnlyList<QuoteItem> items, IReadOnlyList<QuoteItemCost> costs, IReadOnlyList<QuoteMilestone> milestones, bool isOnboarding = false,
         IReadOnlyDictionary<Guid, OnboardingMilestoneInput>? onboarding = null, ExecutionKind executionKind = ExecutionKind.Fabrication,
-        IReadOnlyList<SnapshotStage>? stages = null, IReadOnlyList<SnapshotSubscription>? subscriptions = null)
+        IReadOnlyList<SnapshotStage>? stages = null, IReadOnlyList<SnapshotSubscription>? subscriptions = null, IReadOnlyDictionary<Guid, SnapshotConfiguration>? configurations = null)
     {
         ArgumentNullException.ThrowIfNull(quote);
         // ATD-03b (LGPD M1): o texto do pedido de orçamento do aplicativo não vai para o snapshot do contrato, que não é anonimizado.
         return JsonSerializer.Serialize(new ContractSnapshot(
             "v1", quote.Number, quote.Revision, new SnapshotParty(quote.PartyId, partyName), quote.DeliveryDays, QuoteRequestRules.WithoutRequestText(quote.Notes), quote.PricingMode.ToString(),
             items.Select(i => new SnapshotItem(i.Sequence, i.Kind.ToString(), i.ItemId, i.Description, i.Quantity, i.UnitPrice, QuotePricing.Money(i.Quantity * i.UnitPrice), i.UnitCost,
-                costs.Where(c => c.QuoteItemId == i.Id).Select(c => new SnapshotCost(c.CostType.ToString(), c.Description, c.ItemId, c.Quantity, c.UnitCost, c.Total)).ToList())).ToList(),
+                costs.Where(c => c.QuoteItemId == i.Id).Select(c => new SnapshotCost(c.CostType.ToString(), c.Description, c.ItemId, c.Quantity, c.UnitCost, c.Total)).ToList(),
+                configurations?.GetValueOrDefault(i.Id))).ToList(),
             milestones.Select(m => new SnapshotMilestone(m.Sequence, m.Description, m.Percent, m.Amount, m.Trigger.ToString(), m.TriggerEvent?.ToString(),
                 onboarding?.GetValueOrDefault(m.Id)?.DueDate ?? m.DueDate, m.DaysAfterEvent, onboarding?.GetValueOrDefault(m.Id)?.ReceivedBefore ?? false, m.TriggerStageCode)).ToList(),
             quote.TotalPrice, quote.TotalCost, quote.MarginPct, isOnboarding, executionKind.ToString(), stages is { Count: > 0 } ? stages : null,

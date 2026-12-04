@@ -308,6 +308,13 @@ public sealed class QuoteItem : Entity, IAuditable
 
     /// <summary>O vendedor trocou o produto recomendado por outro acabado (CA 17): a lista e o custo continuam os do recomendado.</summary>
     public bool ConfiguredProductOverridden { get; set; }
+
+    /// <summary>
+    /// Cópia da especificação aplicada (CFG-03d, jsonb): rótulo, valor, unidade e "estimado", o aviso de responsabilidade e a revisão do configurador, sem custo,
+    /// fórmula nem constante. É o que o PDF e o snapshot usam com o módulo Configurador desligado (falha fechada: a cópia nunca conta como validada).
+    /// </summary>
+    [NotAudited]
+    public string? ConfigurationSpec { get; set; }
 }
 
 /// <summary>Quando o orçamento exige o memorial validado pela Engenharia (CFG-03b, parâmetro <c>quotes.configuration_gate</c>, E-8).</summary>

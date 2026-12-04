@@ -590,6 +590,10 @@ public sealed partial class QuoteService
         item.AppliedContentHash = summary.ContentHash;
         item.ConfigurationChangedAt = null;
         item.ConfiguredProductOverridden = overridden;
+        // CFG-03d: a cópia da especificação aplicada (sem custo) para o PDF e o snapshot não dependerem do módulo ligado.
+        item.ConfigurationSpec = summary.RootId is { } appliedRoot && await configs.SpecificationAsync(appliedRoot, item.Id, summary.Revision, ct) is { } specification
+            ? SpecificationPdf.SerializeCopy(specification)
+            : null;
         if (item.PriceOverridden)
         {
             // CA 14: o preço digitado fica; o sugerido aparece ao lado, com "Usar o sugerido".
@@ -618,6 +622,7 @@ public sealed partial class QuoteService
         item.AppliedContentHash = null;
         item.ConfigurationChangedAt = null;
         item.ConfiguredProductOverridden = false;
+        item.ConfigurationSpec = null;
     }
 
     /// <summary>Cancela o memorial em sugestão do item; o validado fica e o módulo desligado não impede (a falha do contrato é ignorada: o item já saiu do orçamento).</summary>
@@ -649,6 +654,7 @@ public sealed partial class QuoteService
             target.AppliedContentHash = source.AppliedContentHash;
             target.ConfigurationChangedAt = source.ConfigurationChangedAt;
             target.ConfiguredProductOverridden = source.ConfiguredProductOverridden;
+            target.ConfigurationSpec = source.ConfigurationSpec;
             if (ConfiguratorReleased && await configs.RebindQuoteItemAsync(root, source.Id, target.Id, ct) is { IsFailure: true } rebind)
             {
                 return Error.Conflict("configuration_rebind_failed",
@@ -671,6 +677,7 @@ public sealed partial class QuoteService
             target.ConfigurationRootId = cloned.Value.RootId;
             target.ConfigurationNumber = cloned.Value.Number;
             target.AppliedConfigurationRevision = cloned.Value.Revision;
+            target.ConfigurationSpec = source.ConfigurationSpec;
             return null;
         }
 
@@ -678,6 +685,7 @@ public sealed partial class QuoteService
         target.ConfigurationRootId = root;
         target.ConfigurationNumber = source.ConfigurationNumber;
         target.AppliedConfigurationRevision = null;
+        target.ConfigurationSpec = null;
         return null;
     }
 

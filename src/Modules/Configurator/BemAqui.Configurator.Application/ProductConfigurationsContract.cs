@@ -16,7 +16,8 @@ namespace BemAqui.Configurator.Application;
 /// <c>module_not_released</c>. A origem é a gravada no memorial: o <c>quoteItemId</c> do chamador só serve para conferir, nunca para achar outro memorial.
 /// </summary>
 public sealed class ProductConfigurationsContract(
-    ConfigurationService service, IConfiguratorDb db, IItems items, TenantContextHolder tenant, TimeProvider clock, BemAqui.BuildingBlocks.Identity.IUserDirectory users) : IProductConfigurations
+    ConfigurationService service, IConfiguratorDb db, IItems items, TenantContextHolder tenant, TimeProvider clock, BemAqui.BuildingBlocks.Identity.IUserDirectory users,
+    IProjectItemOrigins projectOrigins) : IProductConfigurations
 {
     private const string Module = "configurator";
 
@@ -43,17 +44,39 @@ public sealed class ProductConfigurationsContract(
     }
 
     public async Task<Result<ConfigurationSummary>> SaveAsync(
-        Guid configuratorId, IReadOnlyDictionary<string, JsonElement> answers, ConfigurationSource source, Guid? quoteItemId, CancellationToken cancellationToken = default)
+        Guid configuratorId, IReadOnlyDictionary<string, JsonElement> answers, ConfigurationSource source, Guid? quoteItemId, Guid? projectId = null, Guid? projectItemId = null,
+        CancellationToken cancellationToken = default)
     {
         if (!Released)
         {
             return NotReleased();
         }
 
-        // M5 (CFG-03a): a origem projeto só chega com o id do projeto (CFG-03d); até lá é recusada, para nenhum memorial nascer sem origem que o ache de volta.
-        if (source != ConfigurationSource.Quote)
+        if (source == ConfigurationSource.Project)
         {
-            return ConfigurationRules.Invalid("source", "Memorial pelo projeto ainda não é aceito: grave pelo item do orçamento.");
+            // CFG-03d: o memorial de projeto só nasce para um item de projeto que existe e é daquele projeto; o motivo da recusa não distingue projeto de item (IDOR).
+            if (quoteItemId is not null)
+            {
+                return ConfigurationRules.Invalid("quoteItemId", "Memorial pelo projeto não leva item do orçamento.");
+            }
+
+            if (projectId is not { } project || project == Guid.Empty || projectItemId is not { } projectItem || projectItem == Guid.Empty)
+            {
+                return ConfigurationRules.Invalid("projectItemId", "Informe o projeto e o item do projeto.");
+            }
+
+            if (!await projectOrigins.ExistsAsync(project, projectItem, cancellationToken))
+            {
+                return ConfigurationRules.Invalid("projectItemId", "Item do projeto não encontrado neste projeto.");
+            }
+
+            var fromProject = await service.CreateAsync(configuratorId, answers, ConfigurationOrigin.Project, null, cancellationToken, project, projectItem);
+            return fromProject.IsFailure ? fromProject.Error! : await SummaryAsync(fromProject.Value, cancellationToken);
+        }
+
+        if (projectId is not null || projectItemId is not null)
+        {
+            return ConfigurationRules.Invalid("projectId", "Memorial pelo orçamento não leva projeto.");
         }
 
         if (quoteItemId is not { } item || item == Guid.Empty)
@@ -229,6 +252,95 @@ public sealed class ProductConfigurationsContract(
         {
             // M3: alguém mudou o memorial entre a leitura e a gravação (xmin): 409, sem exceção para quem chama.
             return ConfigurationRules.Stale();
+        }
+
+        return Result.Success();
+    }
+
+    public async Task<ConfigurationSummary?> GetForProjectItemAsync(Guid rootId, Guid projectItemId, int? revision = null, CancellationToken cancellationToken = default)
+    {
+        if (!Released)
+        {
+            return null;
+        }
+
+        var query = db.Configurations.AsNoTracking().Where(c => c.RootId == rootId && c.ProjectItemId == projectItemId && c.Origin == ConfigurationOrigin.Project);
+        var configuration = revision is { } r
+            ? await query.FirstOrDefaultAsync(c => c.Revision == r, cancellationToken)
+            : await query.FirstOrDefaultAsync(c => c.IsCurrent, cancellationToken);
+        return configuration is null ? null : await SummaryAsync(configuration, cancellationToken);
+    }
+
+    public async Task<ConfigurationSpecification?> SpecificationAsync(Guid rootId, Guid quoteItemId, int revision, CancellationToken cancellationToken = default) =>
+        (await SpecificationsAsync([new QuoteItemMemorial(quoteItemId, rootId, revision)], cancellationToken)).GetValueOrDefault(quoteItemId);
+
+    public async Task<IReadOnlyDictionary<Guid, ConfigurationSpecification>> SpecificationsAsync(IReadOnlyCollection<QuoteItemMemorial> wanted, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(wanted);
+        if (wanted.Count == 0 || !Released)
+        {
+            return new Dictionary<Guid, ConfigurationSpecification>();
+        }
+
+        var roots = wanted.Select(w => w.RootId).Distinct().ToList();
+        var rows = await db.Configurations.AsNoTracking().Where(c => roots.Contains(c.RootId)).ToListAsync(cancellationToken);
+        var picks = wanted.Select(w => (w.QuoteItemId, Config: rows.FirstOrDefault(c => c.RootId == w.RootId && c.Revision == w.Revision && c.QuoteItemId == w.QuoteItemId)))
+            .Where(x => x.Config is not null).ToList();
+        if (picks.Count == 0)
+        {
+            return new Dictionary<Guid, ConfigurationSpecification>();
+        }
+
+        var revisionIds = picks.Select(p => p.Config!.ConfiguratorRevisionId).Distinct().ToList();
+        var notices = await db.ConfiguratorRevisions.AsNoTracking().Where(r => revisionIds.Contains(r.Id)).Select(r => new { r.Id, r.ResponsibilityNoticeAccepted }).ToListAsync(cancellationToken);
+        var configuratorIds = picks.Select(p => p.Config!.ConfiguratorId).Distinct().ToList();
+        var defaults = await db.Configurators.IgnoreQueryFilters().AsNoTracking().Where(c => configuratorIds.Contains(c.Id)).Select(c => new { c.Id, c.ResponsibilityNotice }).ToListAsync(cancellationToken);
+        var people = await users.DisplayNamesAsync(picks.Select(p => p.Config!.ValidatedBy).Where(i => i is not null).Select(i => i!.Value).Distinct().ToList(), cancellationToken);
+        return picks.ToDictionary(p => p.QuoteItemId, p =>
+        {
+            var c = p.Config!;
+            var notice = notices.FirstOrDefault(n => n.Id == c.ConfiguratorRevisionId)?.ResponsibilityNoticeAccepted ?? defaults.FirstOrDefault(d => d.Id == c.ConfiguratorId)?.ResponsibilityNotice ?? string.Empty;
+            var validated = c.Status == ConfigurationStatus.Validated;
+            return new ConfigurationSpecification(c.RootId, c.Number, c.Revision, c.ConfiguratorRevision, c.Status.ToString(), c.ResultHash, c.ValidatedHash, DocumentSpec(c.Specification),
+                validated && c.ValidatedBy is { } by ? people.GetValueOrDefault(by) : null, validated ? c.ValidatedAt : null, validated ? c.ResponsibleRegister : null, notice);
+        });
+    }
+
+    /// <summary>A especificação para documento entregue ao cliente: sem id de explicação; pendência vira "A definir pela Engenharia" (nunca o motivo do motor).</summary>
+    private static List<ConfigurationSpecSummary> DocumentSpec(string json) =>
+        (JsonSerializer.Deserialize<List<ConfigurationSpecLine>>(json, ConfiguratorRevisionService.Json) ?? [])
+        .Select(l => new ConfigurationSpecSummary(l.Label, l.Pending == PendingKind.None ? l.Value : PendingValue, l.Unit, l.Estimated && l.Pending == PendingKind.None)).ToList();
+
+    public const string PendingValue = "A definir pela Engenharia";
+
+    public async Task<Result> AttachProjectAsync(Guid rootId, Guid quoteItemId, Guid projectId, Guid projectItemId, CancellationToken cancellationToken = default)
+    {
+        if (!Released)
+        {
+            return NotReleased();
+        }
+
+        if (projectId == Guid.Empty || projectItemId == Guid.Empty)
+        {
+            return ConfigurationRules.Invalid("projectItemId", "Informe o projeto e o item do projeto.");
+        }
+
+        // A origem gravada no memorial é a que vale: o id de memorial que o chamador passa nunca acha memorial de outro item (A-8, IDOR).
+        var rows = await db.Configurations.Where(c => c.RootId == rootId && c.QuoteItemId == quoteItemId && c.Status != ConfigurationStatus.Cancelled).ToListAsync(cancellationToken);
+        if (rows.Count == 0)
+        {
+            return ConfigurationRules.Invalid("quoteItemId", "O memorial não é deste item do orçamento.");
+        }
+
+        if (rows.Any(c => (c.ProjectId is not null && c.ProjectId != projectId) || (c.ProjectItemId is not null && c.ProjectItemId != projectItemId)))
+        {
+            return Error.Conflict("configuration_project_linked", "Este memorial já está vinculado a outro item de projeto.");
+        }
+
+        foreach (var row in rows)
+        {
+            row.ProjectId = projectId;
+            row.ProjectItemId = projectItemId;
         }
 
         return Result.Success();

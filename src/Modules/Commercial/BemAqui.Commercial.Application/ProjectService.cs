@@ -159,7 +159,7 @@ public sealed partial class ProjectService(
             .OrderBy(x => x.CreatedAt).ThenBy(x => x.Item.ProjectId).ThenBy(x => x.Item.Sequence).Take(limit)
             .ToListAsync(ct);
         return rows.Select(x => new ProjectItemInfo(x.Item.Id, x.Item.ProjectId, x.Item.Sequence, x.Item.Description, x.Item.Quantity, x.Item.ItemId,
-            Enum.Parse<ProjectItemKind>(x.Kind.ToString()), x.IsOnboarding, x.Item.RoutingTemplateId, x.UnitPrice)).ToList();
+            Enum.Parse<ProjectItemKind>(x.Kind.ToString()), x.IsOnboarding, x.Item.RoutingTemplateId, x.UnitPrice, x.Item.ConfigurationRootId)).ToList();
     }
 
     async Task<decimal?> IProjects.BudgetedAsync(Guid projectId, CostType costType, CancellationToken cancellationToken) =>

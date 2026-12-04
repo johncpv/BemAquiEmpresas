@@ -104,6 +104,12 @@ public sealed partial class QuoteApprovalService
 
         var (contract, project, subscriptions) = await CreateAsync(quote, input, onboarding.Value, projectName, now, cancellationToken);
         await NotifyOnboardingAsync(contract, cancellationToken);
+        // CFG-03d CA 14 e 15: o vínculo do memorial com o projeto é por contrato, na mesma transação; se o Configurador recusar, a aprovação inteira desfaz.
+        if (await LinkMemorialsAsync(project, cancellationToken) is { } linkError)
+        {
+            return linkError;
+        }
+
         try
         {
             await db.SaveChangesAsync(cancellationToken);

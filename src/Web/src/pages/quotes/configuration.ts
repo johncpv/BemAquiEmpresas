@@ -4,6 +4,7 @@ import type { QuoteConfigResult, QuoteItemConfiguration } from '@/api/generated/
 export const QUOTE_CONFIG_DICAS = {
   sugestao: 'O cálculo é uma sugestão do sistema para quem orça. Ele não substitui o projeto, a conferência da Engenharia nem a ART. Passa a "Validado" quando a Engenharia valida o memorial.',
   depende: 'As medidas ficaram fora das regras do configurador. A Engenharia define o produto no memorial; depois é só atualizar o item.',
+  especificacao: 'Estas linhas saem no PDF do orçamento e no contrato, no bloco "Especificação técnica", como o memorial aplicado ao item. Sem validação da Engenharia, o PDF avisa "Preço sujeito à validação técnica"; medida estimada leva "(estimado)". Nunca saem custo, lista de materiais nem fórmulas.',
   estimado: 'A resposta ficou no valor inicial, porque quem sabe a medida é a Engenharia. Ela confirma antes de validar o memorial.',
   reconfigurar: "O item veio de uma cópia em que o memorial não pôde ser copiado. Reconfigure o item (ou desvincule o memorial) antes de enviar.",
   desvincular: "O item deixa de seguir o memorial. Se o memorial aplicado não estiver validado, as linhas de material que vieram dele saem da composição.",

@@ -83,6 +83,25 @@ public sealed record ConfigurationGate(
     string? LatestValidatedByName = null,
     Guid? ConfiguratorId = null);
 
+/// <summary>
+/// A especificação de uma revisão do memorial para os documentos (CFG-03d): só rótulo, valor, unidade e "estimado" (já sem explicação, constante nem id de regra;
+/// pendência de cálculo sai como "A definir pela Engenharia"), a situação, quem validou e o aviso de responsabilidade do configurador (texto do tenant). Nunca
+/// custo, fórmula nem lista de materiais.
+/// </summary>
+public sealed record ConfigurationSpecification(
+    Guid RootId,
+    string Number,
+    int Revision,
+    int ConfiguratorRevision,
+    string Status,
+    string ResultHash,
+    string? ValidatedHash,
+    IReadOnlyList<ConfigurationSpecSummary> Lines,
+    string? ValidatedByName,
+    DateTimeOffset? ValidatedAt,
+    string? ProfessionalRegister,
+    string ResponsibilityNotice);
+
 /// <summary>O memorial aplicado a um item do orçamento: raiz e revisão gravadas no item.</summary>
 public sealed record QuoteItemMemorial(Guid QuoteItemId, Guid RootId, int Revision);
 
@@ -110,6 +129,16 @@ public interface IQuoteItemOrigins
 }
 
 /// <summary>
+/// Porta do Comercial para o Configurador (CFG-03d): o memorial de origem projeto só nasce para um item de projeto que existe e pertence àquele projeto.
+/// Implementado pelo Comercial; o Configurador só consome.
+/// </summary>
+public interface IProjectItemOrigins
+{
+    /// <summary>Verdadeiro quando o projeto existe e o item do projeto é dele.</summary>
+    Task<bool> ExistsAsync(Guid projectId, Guid projectItemId, CancellationToken cancellationToken = default);
+}
+
+/// <summary>
 /// Contrato do memorial de cálculo (02-modelo-de-dados §4, CFG-03a). Com o módulo <c>configurator</c> não liberado no tenant, os de leitura respondem vazio
 /// ou nulo e os de escrita recusam com <c>module_not_released</c> (A-8). Quem chama confere as próprias permissões (ex.: <c>quotes.edit</c>); toda escrita
 /// que recebe <c>quoteItemId</c> confere a origem gravada no memorial, nunca o id de memorial que o chamador passa. Compartilha a transação de quem chama.
@@ -120,15 +149,17 @@ public interface IProductConfigurations
     Task<Result<ConfigurationSummary>> CalculateAsync(Guid configuratorId, IReadOnlyDictionary<string, JsonElement> answers, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Recalcula no servidor e grava o memorial numerado em sugestão, com a origem e o item do orçamento (obrigatório). A origem <see cref="ConfigurationSource.Project"/>
-    /// é recusada (422 no campo <c>source</c>) até a CFG-03d trazer o id do projeto: nenhum memorial nasce sem a origem que o acha de volta.
+    /// Recalcula no servidor e grava o memorial numerado em sugestão, com a origem. <see cref="ConfigurationSource.Quote"/> exige o item do orçamento;
+    /// <see cref="ConfigurationSource.Project"/> exige o projeto e o item do projeto (CFG-03d), conferidos pela porta <see cref="IProjectItemOrigins"/> (o item tem
+    /// de ser daquele projeto): senão, 422 no campo. Nenhum memorial nasce sem a origem que o acha de volta.
     /// </summary>
     Task<Result<ConfigurationSummary>> SaveAsync(
-        Guid configuratorId, IReadOnlyDictionary<string, JsonElement> answers, ConfigurationSource source, Guid? quoteItemId, CancellationToken cancellationToken = default);
+        Guid configuratorId, IReadOnlyDictionary<string, JsonElement> answers, ConfigurationSource source, Guid? quoteItemId, Guid? projectId = null, Guid? projectItemId = null,
+        CancellationToken cancellationToken = default);
 
     /// <summary>
     /// A revisão vigente do memorial (ou a pedida), só se a origem gravada for o <paramref name="quoteItemId"/> (A-8); senão, nulo. A origem é sempre
-    /// exigida: memorial salvo no próprio módulo (sem item) não sai pelo contrato. A leitura pelo projeto entra com a CFG-03d.
+    /// exigida: memorial salvo no próprio módulo (sem item) não sai pelo contrato. A leitura pelo item do projeto é <see cref="GetForProjectItemAsync"/>.
     /// </summary>
     Task<ConfigurationSummary?> GetAsync(Guid rootId, Guid quoteItemId, int? revision = null, CancellationToken cancellationToken = default);
 
@@ -172,4 +203,23 @@ public interface IProductConfigurations
 
     /// <summary>"Pedir validação" do item: marcação do memorial em sugestão (sem notificação). Memorial de outro item: 404.</summary>
     Task<Result> RequestValidationAsync(Guid rootId, Guid quoteItemId, CancellationToken cancellationToken = default);
+
+    /// <summary>A revisão vigente (ou a pedida) do memorial de origem projeto, só se a origem gravada for aquele item do projeto (CFG-03d); senão, nulo.</summary>
+    Task<ConfigurationSummary?> GetForProjectItemAsync(Guid rootId, Guid projectItemId, int? revision = null, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Em lote (PDF do orçamento e snapshot do contrato, CFG-03d): a especificação da revisão aplicada de cada item, só se a origem gravada for aquele item.
+    /// Os que não batem ficam de fora; módulo não liberado: vazio (quem chama usa a cópia que guardou no item).
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, ConfigurationSpecification>> SpecificationsAsync(IReadOnlyCollection<QuoteItemMemorial> wanted, CancellationToken cancellationToken = default);
+
+    /// <summary>A especificação de uma revisão do memorial do item do orçamento (a origem gravada tem de ser o item); nulo quando não bate ou o módulo não está liberado.</summary>
+    Task<ConfigurationSpecification?> SpecificationAsync(Guid rootId, Guid quoteItemId, int revision, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Aprovação do orçamento (CFG-03d CA 14 e 15): grava o projeto e o item do projeto no memorial. Compartilha a transação do chamador e não grava: o Comercial
+    /// acabou de criar o projeto e confere os ids. O memorial da raiz tem de ter <paramref name="quoteItemId"/> como origem gravada (senão 422, e a aprovação
+    /// desfaz); já vinculado ao mesmo par é idempotente; a outro projeto, 409. Módulo não liberado: <c>module_not_released</c>.
+    /// </summary>
+    Task<Result> AttachProjectAsync(Guid rootId, Guid quoteItemId, Guid projectId, Guid projectItemId, CancellationToken cancellationToken = default);
 }

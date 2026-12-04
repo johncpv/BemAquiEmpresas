@@ -21,6 +21,9 @@ public static class CommercialInfrastructure
         services.TryAddScoped<QuotePricingSource>();
         services.TryAddScoped<QuoteConfigurationGate>(); // CFG-03b: a trava de validação do memorial
         services.TryAddScoped<BemAqui.Configurator.Contracts.IQuoteItemOrigins, QuoteItemOrigins>();
+        services.TryAddScoped<BemAqui.Configurator.Contracts.IProjectItemOrigins, ProjectItemOrigins>(); // CFG-03d
+        services.TryAddScoped<QuoteSpecificationService>(); // CFG-03d: a especificação dos PDFs (viva ou a cópia do item)
+        services.TryAddScoped<ConfigurationProjectLinker>(); // CFG-03d: refaz o vínculo pendente do memorial com o projeto
         services.TryAddScoped<ConfigurationValidatedConsumer>();
         services.TryAddScoped<QuoteService>();
         services.TryAddScoped<QuoteTermsService>(); // COM-10a

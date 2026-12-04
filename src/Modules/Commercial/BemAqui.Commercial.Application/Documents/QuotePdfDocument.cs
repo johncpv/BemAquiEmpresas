@@ -120,8 +120,25 @@ public sealed class QuotePdfDocument : PdfDocumentFrame
             BodyCell(table.Cell()).Text(i.Description);
             BodyCell(table.Cell()).AlignRight().Text(Qty(i.Quantity));
             BodyCell(table.Cell()).PaddingLeft(4).Text(i.Unit ?? "un");
-            BodyCell(table.Cell()).AlignRight().Text(Money(i.UnitPrice));
+            if (i.Specification is { PriceSubjectToValidation: true })
+            {
+                // CFG-03d CA 5 (E-8): "Preço sujeito à validação técnica" junto ao preço do item.
+                BodyCell(table.Cell()).AlignRight().Column(price =>
+                {
+                    price.Item().Text(Money(i.UnitPrice));
+                    price.Item().Text(SpecificationPdf.PriceSubjectText).FontSize(PdfTheme.SmallFontSize).FontColor(PdfTheme.Muted);
+                });
+            }
+            else
+            {
+                BodyCell(table.Cell()).AlignRight().Text(Money(i.UnitPrice));
+            }
+
             BodyCell(table.Cell()).AlignRight().Text(Money(i.Total));
+            if (i.Specification is { } specification)
+            {
+                table.Cell().ColumnSpan(6).Element(c => SpecificationPdfBlock.Compose(c, specification));
+            }
         }
     });
 

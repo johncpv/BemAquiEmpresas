@@ -15,6 +15,15 @@ Gerar o PDF do orçamento, enviar por e-mail ao cliente e guardar os arquivos do
 - Em **Envios**, veja para quem foi, quando e a situação do e-mail. Se falhar, envie de novo ou baixe o PDF.
 - Em **Anexos**, clique em **Escolher arquivo** ou arraste o arquivo (PDF, imagem, Word, Excel, DWG ou DXF, até 25 MB).
 
+## Especificação técnica dos itens configurados
+- Item configurado pelo **Configurar** ganha, logo abaixo da linha dele no PDF, o bloco **Especificação técnica**: as perguntas e os cálculos marcados "Aparece na especificação", na ordem do configurador. É o memorial que está aplicado ao item.
+- Medida que ficou no valor inicial sai com **(estimado)**, e o bloco diz que ela será confirmada na visita técnica.
+- Enquanto a Engenharia não valida o memorial, o bloco avisa **Especificação sujeita à validação técnica** e o preço do item leva **Preço sujeito à validação técnica**. Validado, os avisos saem e o bloco mostra quem validou, quando e o registro profissional.
+- O rodapé do bloco leva o aviso de responsabilidade do configurador (o texto é da sua empresa).
+- O PDF nunca mostra a lista de materiais, quantidades de material, custo, explicação do cálculo nem constantes técnicas.
+- Com o módulo Configurador desligado, o PDF usa a cópia da especificação guardada no item quando ele foi configurado, sempre com o aviso de validação técnica.
+- Orçamento aprovado: o PDF mostra a especificação que foi congelada no contrato.
+
 ## Imprimir e exportar
 - **Gerar PDF** desta aba grava o PDF no histórico do orçamento (é o que vai por e-mail). O **Baixar PDF** do cabeçalho só baixa, sem guardar.
 

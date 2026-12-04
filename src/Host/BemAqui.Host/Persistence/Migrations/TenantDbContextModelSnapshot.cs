@@ -3839,6 +3839,14 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<DateTimeOffset?>("ConfigurationLinkedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("configuration_linked_at");
+
+                    b.Property<Guid?>("ConfigurationRootId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("configuration_root_id");
+
                     b.Property<string>("Description")
                         .IsRequired()
                         .HasMaxLength(300)
@@ -3872,6 +3880,10 @@ namespace BemAqui.Host.Persistence.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_project_items");
+
+                    b.HasIndex("ConfigurationRootId")
+                        .HasDatabaseName("ix_project_items_configuration_pending")
+                        .HasFilter("configuration_root_id IS NOT NULL AND configuration_linked_at IS NULL");
 
                     b.HasIndex("ItemId")
                         .HasDatabaseName("ix_project_items_item_id");
@@ -4655,6 +4667,10 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.Property<Guid?>("ConfigurationRootId")
                         .HasColumnType("uuid")
                         .HasColumnName("configuration_root_id");
+
+                    b.Property<string>("ConfigurationSpec")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("configuration_spec");
 
                     b.Property<bool>("ConfiguredProductOverridden")
                         .ValueGeneratedOnAdd()
