@@ -538,10 +538,10 @@ public partial class ConfigurationTests(TenancyFixture tenancy) : IClassFixture<
             calculated.IsSuccess.Should().BeTrue();
             JsonSerializer.Serialize(calculated.Value).Should().NotContain("why").And.NotContain("formula");
 
-            // M5: a origem projeto é recusada até a CFG-03d (sem memorial órfão); item vazio também.
+            // M5: a origem projeto não aceita o item do orçamento nem projeto solto (CFG-03d: precisa do projeto e do item do projeto); item vazio também.
             var project = await contract.SaveAsync(b.Id, answers, BemAqui.Configurator.Contracts.ConfigurationSource.Project, itemA);
             project.Error!.Code.Should().Be("validation");
-            project.Error.Fields!.Keys.Should().Contain("source");
+            project.Error.Fields!.Keys.Should().Contain("quoteItemId");
             (await contract.SaveAsync(b.Id, answers, BemAqui.Configurator.Contracts.ConfigurationSource.Quote, Guid.Empty)).Error!.Code.Should().Be("validation");
             return true;
         });

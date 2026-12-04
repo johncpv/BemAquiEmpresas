@@ -144,6 +144,7 @@ public partial class ConfigurationTests
         var (main, _) = await TenantsAsync();
         var owner = await ActorAsync(main, Host);
         var b = await BuildReleasedAsync(owner, main);
+        await SetGateAsync(owner, "BeforeSend");
         var (quote, detail) = await NewQuoteAsync(owner);
 
         var applied = await ApplyOkAsync(owner, quote, ApplyBody(b, Version(detail), 1000));
