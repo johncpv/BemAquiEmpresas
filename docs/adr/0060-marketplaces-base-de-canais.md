@@ -110,6 +110,7 @@ Este item depende da ADR 0058 em dois pontos que precisam ser fechados antes do 
 3. **Nada do comprador** em evento, webhook de saída, log, fila de chamadas, mensagem de erro ou no índice do catálogo.
 4. **Eliminação no prazo**, por job diário: pedido cancelado sem nota tem os dados eliminados no prazo da conta (30 a 365 dias, padrão 90); pedido com nota segue a guarda fiscal, mas a etiqueta e o endereço de entrega saem no mesmo prazo, contado da entrega. O pedido continua existindo, sem quem comprou.
 5. O módulo registra um provedor de dado pessoal (ADR 0037) para exportação e anonimização a pedido do titular.
+6. **Apelido da conta do canal (base LGPD).** É a identidade comercial da conta do próprio cliente (controlador), pública no canal e sem ligação a titular do ERP; quando o vendedor é pessoa física ou MEI, pode ser o nome dela. Fica no banco do tenant, fora de eventos e logs, e sai junto com o banco.
 
 ## Alternativas consideradas
 
@@ -170,3 +171,21 @@ Pontos que esta ADR abre, além das dúvidas (detalhe em [02-modelo-de-dados.md]
 5. **Nome e endereço de terceiro** não estão marcados como dado pessoal no cadastro de terceiros de hoje; marcar afeta a auditoria de todos os terceiros.
 6. **Módulo sem ação** (os de canal) no `ModuleCatalog` e nas varreduras de acesso.
 7. **Instalação dedicada** (D-19): empresa fora do ambiente compartilhado não está no catálogo que o roteador lê; o registro dela no roteador não está desenhado.
+
+## Anexo A — Rodada em papel da Shopee sobre o núcleo do conector (MKT-00a, CA 9)
+
+**Quando e o que.** 04/12/2026, na MKT-00a. O núcleo do contrato (`IMarketplaceConnector`, `IChannelAuthenticator`, `ChannelCall`, `ConnectorLimits`, erros neutros) foi conferido contra a tabela "Mercado Livre × Shopee" de [07-achados-mercado-livre.md](../integracoes/marketplaces/07-achados-mercado-livre.md) §7.
+
+**A coluna da Shopee é provisória.** A documentação oficial da Shopee não foi lida (o portal não entrega o conteúdo ao leitor automático). Os valores dela vêm só de pistas de guias de terceiros e do cadastro em [02-shopee.md](../integracoes/cadastros/02-shopee.md) e **não valem como fonte**. A conferência com navegador ou com o aplicativo de teste fica para a **MKT-000b** (e o benchmark em [01-benchmark.md](../integracoes/cadastros/01-benchmark.md) não a substitui). Se a leitura oficial divergir da pista, esta rodada é refeita antes de a MKT-00b1 fixar o autenticador do canal.
+
+| Ponto da tabela | Pergunta ao núcleo | Resultado |
+|---|---|---|
+| Assinatura por chamada (ML: só `Bearer`; Shopee, pista: HMAC com texto-base que varia por chamada) | O contrato aguenta credencial que depende do método, do endereço e do corpo? | **Sim, com um ajuste de texto.** `ApplyAsync` recebe a `HttpRequestMessage` inteira, já montada, e pode mexer no endereço (a assinatura da Shopee, pela pista, vai na query). O conector monta a requisição completa e só então chama o autenticador. Nenhum método do contrato leva token em texto (teste de arquitetura). A documentação do `IChannelAuthenticator` passou a dizer isso. |
+| Identificador da loja na autorização (ML: `user_id` no token; Shopee, pista: `shop_id` na volta, e possivelmente contas de loja agrupadas por parceiro) | O id do vendedor cabe no núcleo? | **Sim.** `SellerId` é texto até 40 caracteres, só letras, dígitos, hífen e sublinhado: um número de loja ou um id alfanumérico passam. Quem recebe a volta da autorização é a MKT-00c1, não o núcleo. **A conferir:** se a Shopee devolver mais de uma loja por autorização, a MKT-00b1 precisa de uma escolha; a conta de canal já é uma por vendedor (D-16). |
+| Validade do acesso (ML: 6 h e renovação de 6 meses de uso único; Shopee, pista: cerca de 4 h e 30 dias) | O núcleo fixa validade ou uso único? | **Corrigido.** `ConnectorLimits.AccessLifetime` ficou documentado como **valor inicial prudente**: vale o prazo da resposta do canal. O uso único é a capacidade `RefreshRotates`, não uma regra do núcleo. A renovação (MKT-00b2) lê `expire_in` e grava o novo token antes de usar. |
+| Formato do aviso (ML: JSON sem assinatura, 200 em 500 ms; Shopee: não lido) | O núcleo assume aviso sem assinatura ou com um tamanho? | **Nada a mudar agora.** O núcleo não tem o grupo de avisos (entra com a MKT-00c). `NoticeAnswerDeadline` e `MissedNoticeWindow` ficam em `ConnectorLimits` como número do conector; a verificação de assinatura fica com o provedor de avisos do canal. **A conferir** na MKT-000b. |
+| Anúncio e variação (ML: variações em lista e SKU em `SELLER_SKU`; Shopee, pista: item e modelo como recursos distintos) | O núcleo assume o formato do anúncio? | **Nada a mudar agora.** O grupo de anúncios entra com a MKT-01c, com o conector de teste implementando junto, e a rodada se repete lá. |
+
+**O que ficou fora de propósito.** Os tipos neutros de **pedido** e de **repasse** não existem no núcleo. Só serão fixados depois de repetir esta mesma rodada na MKT-00j1 (pedido) e na MKT-00m1 (repasse), com a coluna da Shopee já conferida pela MKT-000b. Nada de nome de canal entrou no `Domain`, no `Application`, no `Contracts` nem nos `Endpoints` do módulo.
+
+**Em resumo:** o autenticador sem token cru continua certo; uma frase do contrato foi corrigida (validade vem da resposta); três pontos seguem "a conferir" na MKT-000b (loja por autorização, aviso e anúncio da Shopee).

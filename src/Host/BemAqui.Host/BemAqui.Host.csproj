@@ -19,6 +19,7 @@
     <ProjectReference Include="..\..\Modules\Catalog\BemAqui.Catalog.Endpoints\BemAqui.Catalog.Endpoints.csproj" />
     <ProjectReference Include="..\..\Modules\Commercial\BemAqui.Commercial.Endpoints\BemAqui.Commercial.Endpoints.csproj" />
     <ProjectReference Include="..\..\Modules\Configurator\BemAqui.Configurator.Endpoints\BemAqui.Configurator.Endpoints.csproj" />
+    <ProjectReference Include="..\..\Modules\Marketplaces\BemAqui.Marketplaces.Endpoints\BemAqui.Marketplaces.Endpoints.csproj" />
     <ProjectReference Include="..\..\Modules\Dashboard\BemAqui.Dashboard.Endpoints\BemAqui.Dashboard.Endpoints.csproj" />
     <ProjectReference Include="..\..\Modules\Engineering\BemAqui.Engineering.Endpoints\BemAqui.Engineering.Endpoints.csproj" />
     <ProjectReference Include="..\..\Modules\Finance\BemAqui.Finance.Endpoints\BemAqui.Finance.Endpoints.csproj" />

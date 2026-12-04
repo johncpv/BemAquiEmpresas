@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <InternalsVisibleTo Include="BemAqui.Integration.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\BuildingBlocks\BemAqui.BuildingBlocks\BemAqui.BuildingBlocks.csproj" />
+    <ProjectReference Include="..\BemAqui.Marketplaces.Domain\BemAqui.Marketplaces.Domain.csproj" />
+    <ProjectReference Include="..\BemAqui.Marketplaces.Contracts\BemAqui.Marketplaces.Contracts.csproj" />
+    <ProjectReference Include="..\..\Inventory\BemAqui.Inventory.Contracts\BemAqui.Inventory.Contracts.csproj" />
+    <ProjectReference Include="..\..\Pos\BemAqui.Pos.Contracts\BemAqui.Pos.Contracts.csproj" />
+  </ItemGroup>
+</Project>

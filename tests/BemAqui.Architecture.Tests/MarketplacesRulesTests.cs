@@ -1,0 +1,104 @@
+using BemAqui.Marketplaces.Application.Connectors;
+using FluentAssertions;
+
+namespace BemAqui.Architecture.Tests;
+
+/// <summary>MKT-00a CA 2, 8, 10 e 11 e "mão única": as regras do módulo Canais de venda, no código de verdade e com o caso que cada regra acusa.</summary>
+public class MarketplacesRulesTests
+{
+    private static string Root => Path.Combine(Solution.RootDirectory, MarketplacesRules.ModuleFolder.Replace('/', Path.DirectorySeparatorChar));
+
+    private static IEnumerable<(string File, string Source)> Sources(string folder, Func<string, bool>? filter = null) =>
+        Directory.Exists(folder)
+            ? Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories)
+                .Where(f => !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+                    && !f.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+                .Where(f => filter is null || filter(f.Replace('\\', '/')))
+                .Select(f => (Path.GetRelativePath(Solution.RootDirectory, f).Replace('\\', '/'), File.ReadAllText(f)))
+            : [];
+
+    [Fact]
+    public void Nenhum_modulo_referencia_Marketplaces_Contracts_mao_unica() =>
+        Solution.Projects.Where(p => p.Module != "Marketplaces" && p.ProjectReferences.Contains("BemAqui.Marketplaces.Contracts"))
+            .Select(p => p.Name).Should().BeEmpty("o que os outros módulos precisam saber chega por evento (ADR 0060 §1)");
+
+    [Fact]
+    public void Contracts_do_modulo_so_conhece_o_SharedKernel() =>
+        Solution.Projects.Single(p => p.Name == "BemAqui.Marketplaces.Contracts").ProjectReferences.Should().BeEquivalentTo("BemAqui.SharedKernel");
+
+    [Fact]
+    public void Contrato_do_conector_nao_recebe_token_em_texto_e_toda_chamada_leva_autenticador() =>
+        MarketplacesRules.ContractViolations(typeof(IMarketplaceConnector)).Should().BeEmpty();
+
+    [Fact]
+    public void Regra_do_contrato_acusa_token_em_texto_e_chamada_sem_autenticador()
+    {
+        MarketplacesRules.ContractViolations(typeof(IBadConnector)).Should().HaveCount(3)
+            .And.Contain(p => p.Contains("accessToken", StringComparison.Ordinal))
+            .And.Contain(p => p.Contains("toda chamada autenticada", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Pasta_do_conector_nao_acessa_banco_segredo_nem_outro_modulo() =>
+        MarketplacesRules.ConnectorFolderViolations(Sources(Path.Combine(Root, "BemAqui.Marketplaces.Infrastructure", "Connectors"))).Should().BeEmpty();
+
+    [Fact]
+    public void Regra_da_pasta_do_conector_acusa_banco_segredo_e_outro_modulo()
+    {
+        var violations = MarketplacesRules.ConnectorFolderViolations(
+        [
+            ("A.cs", "using BemAqui.Sales.Contracts; class A(TenantDbContext db) {}"),
+            ("B.cs", "class B(ISecretProtector protector) {}"),
+            ("C.cs", "using BemAqui.Marketplaces.Application.Connectors; class C(IMarketplacesDb db) {}"),
+            ("D.cs", "using BemAqui.Marketplaces.Application.Connectors; using BemAqui.BuildingBlocks.Webhooks; class D {}"),
+        ]);
+        violations.Should().HaveCount(4)
+            .And.Contain(v => v.StartsWith("A.cs", StringComparison.Ordinal) && v.Contains("módulo Sales", StringComparison.Ordinal))
+            .And.Contain(v => v.StartsWith("B.cs", StringComparison.Ordinal))
+            .And.Contain(v => v.StartsWith("C.cs", StringComparison.Ordinal));
+        violations.Should().NotContain(v => v.StartsWith("D.cs", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Nome_de_canal_so_na_pasta_do_conector_e_no_catalogo_de_modulos() =>
+        MarketplacesRules.ChannelNameViolations(Sources(Root, f => !f.Contains("/Connectors/", StringComparison.Ordinal))).Should().BeEmpty();
+
+    [Fact]
+    public void Regra_do_nome_de_canal_acusa_o_nome_em_qualquer_forma()
+    {
+        // O nome é montado em pedaços: o repositório é público e o teste não guarda o nome por extenso.
+        var name = string.Concat("mercado", "livre");
+        var pascal = string.Concat("Mercado", "Livre");
+        var spaced = string.Concat("Mercado", " ", "Livre");
+        MarketplacesRules.ChannelNameViolations([("A.cs", "var a = \"" + name + "\";"), ("B.cs", "class " + pascal + "Connector {}"), ("C.cs", "// " + spaced + "\n// ok")])
+            .Should().BeEquivalentTo("A.cs:1", "B.cs:1", "C.cs:1");
+        MarketplacesRules.ChannelNameViolations([("D.cs", "class Connector { /* canal de teste */ }")]).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Tabela_de_catalogo_da_plataforma_so_no_modulo_de_plataforma()
+    {
+        var outsidePlatform = Sources(Path.Combine(Solution.RootDirectory, "src"), f => !f.Contains("/Modules/Platform/", StringComparison.Ordinal) && !f.Contains("/Migrations/", StringComparison.Ordinal));
+        MarketplacesRules.CatalogTableViolations(outsidePlatform).Should().BeEmpty();
+        MarketplacesRules.CatalogTableViolations([("X.cs", "b.ToTable(\"marketplace_apps\", \"catalog\");"), ("Y.cs", "FromSql(\"select * from catalog.marketplace_sellers\")"), ("Z.cs", "b.ToTable(\"channel_accounts\", \"marketplaces\");")])
+            .Should().HaveCount(2);
+    }
+
+    [Fact]
+    public void Conector_so_existe_nos_projetos_de_teste_e_o_Host_nao_registra_nenhum()
+    {
+        var implementations = Solution.Assemblies.SelectMany(a => a.GetTypes()).Where(t => t is { IsAbstract: false, IsInterface: false } && typeof(IMarketplaceConnector).IsAssignableFrom(t)).Select(t => t.FullName).ToList();
+        implementations.Should().BeEmpty("o build desta história não traz conector de canal; o de teste mora em tests/ e os de canal chegam com as histórias deles");
+        Sources(Path.Combine(Solution.RootDirectory, "src", "Host")).Where(f => f.Source.Contains("IMarketplaceConnector", StringComparison.Ordinal)).Should().BeEmpty();
+    }
+
+    /// <summary>Contrato ruim para provar que a regra acusa: token em texto e chamada sem autenticador.</summary>
+    private interface IBadConnector
+    {
+        Task<ConnectorResult<SellerInfo>> GetSellerAsync(string accessToken);
+
+        Task<ConnectorResult<SellerInfo>> OtherAsync(ChannelCall call);
+
+        Task<ConnectorResult<SellerInfo>> NoCallAsync(Guid id);
+    }
+}

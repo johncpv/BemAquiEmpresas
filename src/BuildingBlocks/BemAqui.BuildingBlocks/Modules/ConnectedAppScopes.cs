@@ -17,7 +17,7 @@ public static class ConnectedAppScopes
     ];
 
     /// <summary>As reservadas do catálogo mais a que só o aplicativo nunca recebe (gerir aparelhos do PDV).</summary>
-    private static readonly string[] NeverGranted = [.. ModuleCatalog.ReservedActions, "pos.manage_devices"];
+    private static readonly string[] NeverGranted = [.. ModuleCatalog.ReservedActions, "pos.manage_devices", "marketplaces.ship"];
 
     private static readonly Dictionary<string, string> Texts = new(StringComparer.Ordinal)
     {

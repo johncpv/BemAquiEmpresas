@@ -136,6 +136,14 @@ public static partial class ModuleCatalog
                 new("skip_fiscal", "Vender sem NFC-e", "Vender sem NFC-e: concluir a venda só com cupom não fiscal numa loja que emite NFC-e."),
                 new("manage_devices", "Registrar aparelhos", "Registrar aparelhos: registrar e bloquear os aparelhos (caixas) da loja; registrar pede a confirmação do código do aplicativo autenticador."),
             ]),
+        // MKT-00a (ADR 0060 §1): contas de marketplace, conector por canal e, nas histórias seguintes, pedidos, estoque, preço e repasse. Área Loja, fora de todos
+        // os perfis e de todos os planos (ManualOnly): liberado por empresa só por exceção manual (ADR 0046), como o conecta. view_buyer_data (LGPD) e ship
+        // (etiqueta e endereço de entrega, U-3) nascem só com o Proprietário, sem seed patch; approve = confirmar o repasse e liberar publicação retida.
+        new("marketplaces", "Canais de venda", ModuleAreas.Store, 12, 48, "Canais de venda conecta a sua conta de marketplace, traz os pedidos para o sistema e mantém estoque e preço.", CrudApprove,
+            [
+                new("view_buyer_data", "Ver dados do comprador", "Ver documento, nome completo e endereço do comprador de um pedido de canal; cada leitura fica na auditoria. Sem esta ação, o comprador aparece mascarado."),
+                new("ship", "Imprimir etiqueta e corrigir o endereço de entrega", "Imprimir a etiqueta de envio e corrigir o endereço de entrega de um pedido de canal, com o documento do comprador ainda mascarado."),
+            ], "confirmar o repasse e liberar publicação retida") { ManualOnly = true },
         new("engineering", "Engenharia", ModuleAreas.Factory, 3, 50, "Estrutura de produto (BOM) e roteiros de fabricação.", CrudApprove, [], "liberar a BOM da OS e a estrutura padrão"),
         // PRD-05 (D6, ADR 0003 adendo de 21/10/2026): a decisão de qualidade sai da production.approve para a ação específica,
         // usável por PIN (ADR 0026 §2); a production.approve fica com a conclusão da OS e a aprovação de etapa.
@@ -208,7 +216,7 @@ public static partial class ModuleCatalog
     /// Ações reservadas (ADR 0008): nunca concedidas a aplicativo conectado (<c>ConnectedAppScopes</c>) e que impedem o PIN (<c>PinProfile</c>). Fonte
     /// única; <c>*.approve</c> e <c>TwoFactorActions</c> somam-se a ela onde a regra pede.
     /// </summary>
-    public static IReadOnlyList<string> ReservedActions { get; } = ["finance.pay", "hr.view_sensitive", "hr.view_health", "identity.edit", "settings.edit"];
+    public static IReadOnlyList<string> ReservedActions { get; } = ["finance.pay", "hr.view_sensitive", "hr.view_health", "identity.edit", "settings.edit", "marketplaces.view_buyer_data"];
 
     /// <summary>Módulos que um plano novo recebe: todos, menos os de exceção manual (<see cref="ModuleDefinition.ManualOnly"/>, S-10).</summary>
     public static IEnumerable<ModuleDefinition> PlanEligible => All.Where(m => !m.ManualOnly);

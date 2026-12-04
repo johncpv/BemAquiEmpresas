@@ -9,15 +9,15 @@ public class SolutionArchitectureTests
     private static readonly string[] DomainForbiddenNamespaces = ["Microsoft.EntityFrameworkCore", "Microsoft.AspNetCore", "Npgsql"];
 
     /// <summary>
-    /// 20 módulos (CFG-01a: Configurator): 19 com as 5 camadas e o <c>Dashboard</c>, módulo de composição só com Application e Endpoints (ADR 0028 §1,
+    /// 21 módulos (CFG-01a: Configurator; MKT-00a: Marketplaces): 20 com as 5 camadas e o <c>Dashboard</c>, módulo de composição só com Application e Endpoints (ADR 0028 §1,
     /// DSH-01a CA 1; as regras dele estão em <see cref="CompositionRulesTests"/>). Do PDV: Catalog (CAT-01), Sales (VND-01) e Pos (PDV-01).
     /// </summary>
     [Fact]
-    public void Existem_os_20_modulos_com_as_5_camadas_e_o_Dashboard_so_de_composicao()
+    public void Existem_os_21_modulos_com_as_5_camadas_e_o_Dashboard_so_de_composicao()
     {
         Solution.ModuleNames.Should().BeEquivalentTo(
             "Platform", "Identity", "Parties", "HR", "Commercial", "Engineering", "Production", "Catalog", "Sales", "Pos", "Pricing",
-            "Inventory", "Purchasing", "Finance", "Fiscal", "Assets", "Portal", "Migrations", "Dashboard", "Configurator");
+            "Inventory", "Purchasing", "Finance", "Fiscal", "Assets", "Portal", "Migrations", "Dashboard", "Configurator", "Marketplaces");
 
         foreach (var module in Solution.ModuleNames)
         {

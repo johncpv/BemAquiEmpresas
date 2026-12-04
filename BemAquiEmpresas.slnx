@@ -82,6 +82,13 @@
     <Project Path="src/Modules/Inventory/BemAqui.Inventory.Endpoints/BemAqui.Inventory.Endpoints.csproj" />
     <Project Path="src/Modules/Inventory/BemAqui.Inventory.Infrastructure/BemAqui.Inventory.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Marketplaces/">
+    <Project Path="src/Modules/Marketplaces/BemAqui.Marketplaces.Application/BemAqui.Marketplaces.Application.csproj" />
+    <Project Path="src/Modules/Marketplaces/BemAqui.Marketplaces.Contracts/BemAqui.Marketplaces.Contracts.csproj" />
+    <Project Path="src/Modules/Marketplaces/BemAqui.Marketplaces.Domain/BemAqui.Marketplaces.Domain.csproj" />
+    <Project Path="src/Modules/Marketplaces/BemAqui.Marketplaces.Endpoints/BemAqui.Marketplaces.Endpoints.csproj" />
+    <Project Path="src/Modules/Marketplaces/BemAqui.Marketplaces.Infrastructure/BemAqui.Marketplaces.Infrastructure.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Parties/">
     <Project Path="src/Modules/Parties/BemAqui.Parties.Application/BemAqui.Parties.Application.csproj" />
     <Project Path="src/Modules/Parties/BemAqui.Parties.Contracts/BemAqui.Parties.Contracts.csproj" />

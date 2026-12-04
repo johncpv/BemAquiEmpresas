@@ -31,7 +31,7 @@ public class BusinessProfileCatalogTests
         union.Should().Contain("kiosk").And.NotContain("production");
         BusinessProfileCatalog.ModulesOf([]).Should().BeNull();
         BusinessProfileCatalog.InProfile(null, "production").Should().BeTrue();
-        BusinessProfileCatalog.Hidden([], new HashSet<string>()).Should().Equal(["configurator"], "tenant sem perfil mantém o cadeado de antes, menos no módulo de exceção manual");
+        BusinessProfileCatalog.Hidden([], new HashSet<string>()).Should().BeEquivalentTo(["configurator", "marketplaces"], "tenant sem perfil mantém o cadeado de antes, menos nos módulos de exceção manual");
     }
 
     /// <summary>CFG-01a, B5: módulo de exceção manual não liberado fica oculto, também para o tenant sem perfil; liberado por exceção, aparece.</summary>
@@ -41,7 +41,7 @@ public class BusinessProfileCatalogTests
         BusinessProfileCatalog.InProfile(null, "configurator").Should().BeFalse();
         BusinessProfileCatalog.Visibility(false, BusinessProfileCatalog.InProfile(null, "configurator")).Should().Be(ModuleVisibility.Hidden);
         BusinessProfileCatalog.Hidden([BusinessProfileCatalog.Factory], new HashSet<string>()).Should().Contain("configurator");
-        BusinessProfileCatalog.Hidden([], new HashSet<string> { "configurator" }).Should().BeEmpty();
+        BusinessProfileCatalog.Hidden([], new HashSet<string> { "configurator" }).Should().Equal("marketplaces");
     }
 
     [Fact]

@@ -10,6 +10,7 @@ using BemAqui.Fiscal.Endpoints;
 using BemAqui.HR.Endpoints;
 using BemAqui.Identity.Endpoints;
 using BemAqui.Inventory.Endpoints;
+using BemAqui.Marketplaces.Endpoints;
 using BemAqui.Migrations.Endpoints;
 using BemAqui.Parties.Endpoints;
 using BemAqui.Platform.Endpoints;
@@ -48,6 +49,8 @@ public static class ModuleRegistry
         new CatalogModule(),
         // CFG-01a (ADR 0059): configurador de produto, fora de todos os perfis e de todos os planos; sem endpoint até a CFG-01b.
         new ConfiguratorModule(),
+        // MKT-00a (ADR 0060): Canais de venda, fora de todos os perfis e planos; o build desta história não registra conector de canal algum.
+        new MarketplacesModule(),
         new PortalModule(),
         new MigrationModule(),
         // DSH-01a (ADR 0028 §1): módulo de composição, só Application e Endpoints, sem tabela nem seeder.

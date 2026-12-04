@@ -15,6 +15,8 @@ export function IntegrationsNav() {
   const partners = all.find((m) => m.code === 'partner_apps')
   const conectaVisible = !!conecta && conecta.released && !conecta.hidden
   const partnersVisible = !!partners && partners.released && !partners.hidden
+  const channels = all.find((m) => m.code === 'marketplaces')
+  const channelsVisible = !!channels && channels.released && !channels.hidden
   return (
     <nav aria-label="Integrações" className="mb-4 flex flex-wrap gap-2 text-sm">
       <Link to="/app/configuracoes/integracoes/eventos" activeProps={{ 'aria-current': 'page' }} className={linkClass}>
@@ -46,6 +48,12 @@ export function IntegrationsNav() {
       {conectaVisible || partnersVisible ? (
         <Link to="/app/configuracoes/integracoes/aplicativos" activeProps={{ 'aria-current': 'page' }} activeOptions={{ exact: false }} className={linkClass}>
           Aplicativos
+        </Link>
+      ) : null}
+      {/* MKT-00a CA 20: um só cartão de Canais de venda, só com o módulo liberado. */}
+      {channelsVisible ? (
+        <Link to="/app/configuracoes/integracoes/canais" activeProps={{ 'aria-current': 'page' }} className={linkClass}>
+          Canais de venda
         </Link>
       ) : null}
     </nav>

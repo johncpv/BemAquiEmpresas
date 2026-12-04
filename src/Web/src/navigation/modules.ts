@@ -5,7 +5,7 @@ import {
   FileText, Filter, FolderKanban, FolderTree, Gauge, Hammer, HandCoins, HardHat, Hash, Home, Hourglass, Import, Landmark, LayoutDashboard,
   List, ListTree, Lock, type LucideIcon, MapPin, MessagesSquare, MonitorPlay, MonitorSmartphone, Network, OctagonAlert,
   PackageCheck, PackageMinus, PackageSearch, PackageX, Percent, Plug, Receipt, Repeat, Rocket, Route, Ruler, Scale, ScanSearch, Settings, Settings2, ShieldCheck,
-  ShieldPlus, ShoppingCart, SlidersHorizontal, Sparkles, Store, SquareKanban, SquarePen, Table, Tag, Tags, Tally5, Target, Timer, TreePalm, TrendingUp, Truck,
+  ShieldPlus, ShoppingBag, ShoppingCart, SlidersHorizontal, Sparkles, Store, SquareKanban, SquarePen, Table, Tag, Tags, Tally5, Target, Timer, TreePalm, TrendingUp, Truck,
   ScrollText, UserCog, Users, UsersRound, Wallet, Warehouse, Wrench,
 } from 'lucide-react'
 
@@ -104,6 +104,8 @@ export const MODULE_UI: Readonly<Record<string, ModuleUi>> = {
   sales: { slug: 'loja', icon: Store, tabs: [{ slug: 'lojas', label: 'Lojas e caixas', icon: Store }, { slug: 'pedidos', label: 'Pedidos', icon: ShoppingCart }] },
   // PDV-01: o caixa é tela dedicada (/pdv), no aparelho registrado da loja; por enquanto, só o registro do aparelho.
   pos: { slug: 'pdv', icon: Calculator, href: '/pdv' },
+  // MKT-00a: Canais de venda (área Loja), fora de todos os perfis: só aparece com a liberação manual do módulo. Visão geral e Contas; as outras abas chegam com as histórias seguintes.
+  marketplaces: { slug: 'canais', icon: ShoppingBag, tabs: [{ slug: 'visao-geral', label: 'Visão geral', icon: LayoutDashboard }, { slug: 'contas', label: 'Contas', icon: Plug }] },
   engineering: { slug: 'engenharia', icon: DraftingCompass, tabs: [{ slug: 'roteiros', label: 'Roteiros', icon: Route }, { slug: 'boms', label: 'BOMs', icon: Network }, { slug: 'estruturas', label: 'Estruturas padrão', icon: ListTree }] },
   // CFG-01b: Configurador de produto (área Fábrica); CFG-03a: aba Memoriais.
   configurator: { slug: 'configurador', icon: Ruler, tabs: [{ slug: 'modelos', label: 'Configuradores', icon: SlidersHorizontal }, { slug: 'memoriais', label: 'Memoriais', icon: ScrollText }] },
