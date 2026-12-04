@@ -346,6 +346,45 @@ public sealed class ProductConfigurationsContract(
         return Result.Success();
     }
 
+    public async Task<ValidatedMemorial?> ValidatedForProjectItemAsync(Guid projectItemId, CancellationToken cancellationToken = default)
+    {
+        if (!Released || projectItemId == Guid.Empty)
+        {
+            return null;
+        }
+
+        // A-4: o item do projeto gravado no memorial (pela aprovação, CFG-03d, ou na origem projeto) acha a raiz; vale a revisão validada e vigente. Duas
+        // raízes no mesmo item (orçamento e projeto): a validada mais recente.
+        var configuration = await db.Configurations.AsNoTracking()
+            .Where(c => c.ProjectItemId == projectItemId && c.Status == ConfigurationStatus.Validated && c.IsCurrent)
+            .OrderByDescending(c => c.ValidatedAt).ThenByDescending(c => c.Id).FirstOrDefaultAsync(cancellationToken);
+        if (configuration is null)
+        {
+            return null;
+        }
+
+        var lines = await db.ConfigurationLines.AsNoTracking().Where(l => l.ConfigurationId == configuration.Id).OrderBy(l => l.Sequence).ToListAsync(cancellationToken);
+        var name = configuration.ValidatedBy is { } by ? (await users.DisplayNamesAsync([by], cancellationToken)).GetValueOrDefault(by) : null;
+        return new ValidatedMemorial(configuration.Id, configuration.RootId, configuration.Number, configuration.Revision, configuration.ValidatedHash!, configuration.ValidatedAt!.Value,
+            name, configuration.ProductItemId, configuration.CommercialChanged,
+            lines.Where(l => !l.IsRemoved && l.ItemId is not null && l.Quantity is not null && l.Pending == PendingKind.None)
+                .Select(l => new ValidatedMemorialLine(l.Sequence, l.ItemId!.Value, l.Quantity!.Value, l.UnitId, l.ScrapPct, l.IsAdjusted, l.IsAdjusted ? l.OverrideReason : null)).ToList());
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, MemorialOrigin>> OriginsAsync(IReadOnlyCollection<Guid> configurationIds, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(configurationIds);
+        var ids = configurationIds.Distinct().ToList();
+        if (ids.Count == 0 || !Released)
+        {
+            return new Dictionary<Guid, MemorialOrigin>();
+        }
+
+        var rows = await db.Configurations.AsNoTracking().Where(c => ids.Contains(c.Id)).Select(c => new { c.Id, c.Number, c.Revision, c.ValidatedBy, c.ValidatedAt }).ToListAsync(cancellationToken);
+        var people = await users.DisplayNamesAsync(rows.Where(r => r.ValidatedBy is not null).Select(r => r.ValidatedBy!.Value).Distinct().ToList(), cancellationToken);
+        return rows.ToDictionary(r => r.Id, r => new MemorialOrigin(r.Id, r.Number, r.Revision, r.ValidatedBy is { } by ? people.GetValueOrDefault(by) : null, r.ValidatedAt));
+    }
+
     private async Task<ConfigurationSummary> SummaryAsync(Configuration c, CancellationToken cancellationToken)
     {
         var all = await db.ConfigurationLines.AsNoTracking().Where(l => l.ConfigurationId == c.Id).OrderBy(l => l.Sequence).ToListAsync(cancellationToken);

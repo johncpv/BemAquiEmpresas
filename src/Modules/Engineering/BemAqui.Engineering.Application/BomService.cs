@@ -2,6 +2,7 @@ using BemAqui.BuildingBlocks.Authorization;
 using BemAqui.BuildingBlocks.Identity;
 using BemAqui.BuildingBlocks.Messaging;
 using BemAqui.BuildingBlocks.Paging;
+using BemAqui.Configurator.Contracts;
 using BemAqui.Engineering.Domain;
 using BemAqui.Inventory.Contracts;
 using BemAqui.Production.Contracts;
@@ -17,7 +18,7 @@ namespace BemAqui.Engineering.Application;
 /// </summary>
 public sealed partial class BomService(
     IEngineeringDb db, IProductionOrders orders, IItems items, IItemUnits units, IUnitConversion conversion, IBomStock stock, IPermissionChecker permissions,
-    ICurrentUser currentUser, IUserDirectory users, IEventPublisher events, TimeProvider clock)
+    ICurrentUser currentUser, IUserDirectory users, IEventPublisher events, TimeProvider clock, IProductConfigurations configurations)
 {
     public const string RevisionIndex = "ux_boms_order_revision";
     public const string ReleasedIndex = "ux_boms_released";
@@ -43,7 +44,7 @@ public sealed partial class BomService(
         return new BomOrderView(await HeaderAsync(order, cancellationToken),
             current.FirstOrDefault(b => b.Status == BomStatus.Released) is { } released ? details[released.Id] : null,
             current.FirstOrDefault(b => b.Status == BomStatus.Draft) is { } draft ? details[draft.Id] : null,
-            revisions, await StandardReferenceAsync(order.ProductId, cancellationToken));
+            revisions, await StandardReferenceAsync(order.ProductId, cancellationToken), await ConfigurationOfferAsync(order, cancellationToken));
     }
 
     public async Task<Result<BomDetail>> GetAsync(Guid id, CancellationToken cancellationToken = default)
@@ -236,6 +237,8 @@ public sealed partial class BomService(
         var standards = standardIds.Count == 0
             ? new Dictionary<Guid, int>()
             : await db.StandardBoms.AsNoTracking().Where(s => standardIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.Revision, ct);
+        // CFG-04a CA 19: "Do memorial CFG-…, rev. N, validado por {nome} em {data}" (módulo desligado: sem a linha de origem).
+        var memorials = await configurations.OriginsAsync(boms.Where(b => b.CopiedFromConfigurationId != null).Select(b => b.CopiedFromConfigurationId!.Value).Distinct().ToList(), ct);
         return boms.Select(b =>
         {
             var views = lines[b.Id].OrderBy(l => l.Sequence).Select(l =>
@@ -248,14 +251,17 @@ public sealed partial class BomService(
                     item is { IsActive: true, IsDeleted: false }, l.Quantity, l.UnitId, codes.GetValueOrDefault(l.UnitId, "?"), l.ScrapPct, l.Notes, l.RequiredQuantity,
                     item?.UnitId ?? l.UnitId, item?.UnitCode ?? "?", stock.Connected ? position?.OnHand ?? 0 : null, stock.Connected ? position?.Reserved ?? 0 : null, available,
                     b.IsDraft && available is { } free ? BomRules.Shortage(l.RequiredQuantity, free) : null, cost,
-                    options.GetValueOrDefault(l.ItemId) ?? []);
+                    options.GetValueOrDefault(l.ItemId) ?? [], l.FromConfigurationOverride);
             }).ToList();
             var source = b.CopiedFromBomId is { } s ? sources.GetValueOrDefault(s) : null;
             return new BomDetail(b.Id, b.ProductionOrderId, b.Revision, b.Status, b.ReleasedAt, b.ReleasedBy, b.ReleasedBy is { } by ? names.GetValueOrDefault(by) : null,
                 b.CopiedFromBomId, source is null ? null : sourceOrders.GetValueOrDefault(source.ProductionOrderId)?.Number, source?.Revision, views,
                 views.Count(v => v.Shortage > 0), stock.Connected, seeCost && views.All(v => v.EstimatedCost is not null) ? views.Sum(v => v.EstimatedCost!.Value) : null,
                 b.Version, b.CreatedAt, b.CopiedFromStandardBomId,
-                b.CopiedFromStandardBomId is { } standard && standards.TryGetValue(standard, out var revision) ? revision : (int?)null);
+                b.CopiedFromStandardBomId is { } standard && standards.TryGetValue(standard, out var revision) ? revision : (int?)null, b.CopiedFromConfigurationId,
+                b.CopiedFromConfigurationId is { } memorial && memorials.TryGetValue(memorial, out var origin)
+                    ? new BomMemorialOrigin(origin.ConfigurationId, origin.Number, origin.Revision, origin.ValidatedByName, origin.ValidatedAt)
+                    : null);
         }).ToList();
     }
 
@@ -263,7 +269,7 @@ public sealed partial class BomService(
     {
         var product = order.ProductId is { } id && (await items.FindAsync([id], ct)) is [var found, ..] ? found : null;
         return new BomOrderHeader(order.Id, order.Number, order.Status, order.ProjectId, order.ProductId, product?.Code, product?.Name, order.Quantity, BomRules.Closed(order) is not null,
-            order.CurrentStepCode, order.CurrentStepName, order.CurrentStepSequence);
+            order.CurrentStepCode, order.CurrentStepName, order.CurrentStepSequence, order.ProjectItemId);
     }
 
     private async Task<Dictionary<Guid, int>> LineCountsAsync(List<Guid> bomIds, CancellationToken ct) =>

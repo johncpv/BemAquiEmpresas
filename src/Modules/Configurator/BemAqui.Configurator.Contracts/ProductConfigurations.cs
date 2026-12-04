@@ -112,6 +112,31 @@ public sealed record ConfigurationQuestion(
 
 public sealed record ConfigurationOption(string Value, string Label);
 
+/// <summary>
+/// Linha do memorial validado para a BOM da OS (CFG-04a): item, quantidade por unidade do produto na unidade de estoque (já somada por item, M-3), unidade,
+/// perda % e, na linha de ajuste manual, o motivo escrito pelo responsável técnico. Nunca custo, regra, fórmula nem motivo do motor (S-1).
+/// </summary>
+public sealed record ValidatedMemorialLine(int Sequence, Guid ItemId, decimal Quantity, Guid? UnitId, decimal ScrapPct, bool IsAdjusted, string? AdjustmentReason);
+
+/// <summary>
+/// O memorial validado vigente de um item do projeto (CFG-04a): a revisão exata, o hash assinado, quem validou e quando, o produto recomendado, a marca
+/// "muda o que foi vendido" (CA 13) e as linhas finais (sem as excluídas).
+/// </summary>
+public sealed record ValidatedMemorial(
+    Guid ConfigurationId,
+    Guid RootId,
+    string Number,
+    int Revision,
+    string ValidatedHash,
+    DateTimeOffset ValidatedAt,
+    string? ValidatedByName,
+    Guid? ProductItemId,
+    bool CommercialChanged,
+    IReadOnlyList<ValidatedMemorialLine> Lines);
+
+/// <summary>Origem de uma BOM criada do memorial (CFG-04a CA 19): número, revisão, quem validou e quando.</summary>
+public sealed record MemorialOrigin(Guid ConfigurationId, string Number, int Revision, string? ValidatedByName, DateTimeOffset? ValidatedAt);
+
 /// <summary>O configurador que pode orçar (ativo e com revisão liberada).</summary>
 public sealed record ConfiguratorOption(Guid Id, string Code, string Name);
 
@@ -222,4 +247,14 @@ public interface IProductConfigurations
     /// desfaz); já vinculado ao mesmo par é idempotente; a outro projeto, 409. Módulo não liberado: <c>module_not_released</c>.
     /// </summary>
     Task<Result> AttachProjectAsync(Guid rootId, Guid quoteItemId, Guid projectId, Guid projectItemId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// CFG-04a (A-4, A-12): o memorial validado vigente ligado ao item do projeto, achado pelo <c>project_item_id</c> gravado no memorial (nunca por id que
+    /// o chamador escolha). Só leitura, para a Engenharia criar a BOM da OS; o id do item vem da própria OS. Sem memorial validado vigente ou com o módulo
+    /// não liberado: nulo ("sem memorial"). Quem chama confere as próprias permissões.
+    /// </summary>
+    Task<ValidatedMemorial?> ValidatedForProjectItemAsync(Guid projectItemId, CancellationToken cancellationToken = default);
+
+    /// <summary>Em lote (detalhe e PDF da BOM, CFG-04a CA 19): número, revisão, quem validou e quando de cada revisão pedida. Módulo não liberado: vazio.</summary>
+    Task<IReadOnlyDictionary<Guid, MemorialOrigin>> OriginsAsync(IReadOnlyCollection<Guid> configurationIds, CancellationToken cancellationToken = default);
 }

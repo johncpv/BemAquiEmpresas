@@ -87,4 +87,5 @@ export interface ConfigurationView {
   canSeeExplanation: boolean;
   /** @nullable */
   questions: QuestionDoc[] | null;
+  commercialChanged?: boolean;
 }

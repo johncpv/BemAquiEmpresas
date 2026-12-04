@@ -26,6 +26,8 @@ import { AnswerFields } from './NewMemorial'
 import { buildAnswers, formatQuantity, formatValue } from './simulation'
 import { ValidateDialog } from './ValidateDialog'
 import { WhyButton } from './Why'
+import { MemorialBomLinks } from './MemorialBomLinks'
+import { CommercialChip } from '../engineering/boms/MemorialBom'
 
 const ORIGIN_LABEL: Record<string, string> = { Quote: 'Orçamento', Project: 'Projeto', Standalone: 'Avulso' }
 const CHECK_STATE: Record<string, { label: string; tone: 'ok' | 'warn' | 'crit' | 'neutral' }> = {
@@ -82,6 +84,7 @@ function MemorialBody({ view, refresh }: { view: ConfigurationView; refresh: () 
       <div id="memorial-topo" tabIndex={-1} className="mb-4 flex flex-wrap items-center gap-2 outline-none">
         <StatusChip tone={chip.tone}>{chip.label}</StatusChip>
         {editable ? memorialChips(view).map((c) => <StatusChip key={c.label} tone={c.tone}>{c.label}</StatusChip>) : null}
+        {view.commercialChanged ? <CommercialChip /> : null}
         <span className="text-sm text-muted-foreground tabular-nums">
           Calculado {view.calculatedAt ? formatDateTime(view.calculatedAt) : '—'}{view.calculatedByName ? ` por ${view.calculatedByName}` : ''}
           {view.validationRequestedAt && editable ? ` · Validação pedida${view.validationRequestedByName ? ` por ${view.validationRequestedByName}` : ''} em ${formatDateTime(view.validationRequestedAt)}` : ''}
@@ -93,6 +96,7 @@ function MemorialBody({ view, refresh }: { view: ConfigurationView; refresh: () 
         </p>
       ) : null}
       {view.status === 'Validated' || view.status === 'Superseded' ? <ValidationInfo view={view} /> : null}
+      <MemorialBomLinks view={view} />
       {view.status === 'Cancelled' ? <p className="mb-4 rounded-md border border-border bg-muted px-3 py-2 text-sm">Cancelado{view.cancelledAt ? ` em ${formatDateTime(view.cancelledAt)}` : ''}: {view.cancelReason}</p> : null}
 
       <div className="grid gap-4 lg:grid-cols-[minmax(280px,360px)_1fr]">

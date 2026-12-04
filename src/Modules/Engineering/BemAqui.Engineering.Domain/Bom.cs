@@ -40,6 +40,12 @@ public sealed class Bom : Entity, IAuditable, IConcurrencyVersioned
     /// <summary>Estrutura padrão do produto (revisão liberada) de onde a BOM partiu (ENG-03 CA 5); nula nas BOMs de antes e nas copiadas de OS.</summary>
     public Guid? CopiedFromStandardBomId { get; set; }
 
+    /// <summary>
+    /// Revisão exata do memorial de cálculo validado de onde a BOM partiu (CFG-04a CA 6): cópia, não vínculo; revisão posterior do memorial não muda a BOM.
+    /// Nula nas BOMs de antes e nas outras origens. O memorial é só o id, lido pelo <c>IProductConfigurations</c> (ADR 0006).
+    /// </summary>
+    public Guid? CopiedFromConfigurationId { get; set; }
+
     public DateTimeOffset CreatedAt { get; init; }
 
     public Guid? CreatedBy { get; init; }
@@ -97,4 +103,7 @@ public sealed class BomLine : Entity, IAuditable
     public string? Notes { get; set; }
 
     public decimal RequiredQuantity { get; set; }
+
+    /// <summary>Linha que o responsável técnico ajustou, incluiu ou trocou na validação do memorial (CFG-04a CA 6): o chip "Ajuste manual".</summary>
+    public bool FromConfigurationOverride { get; set; }
 }

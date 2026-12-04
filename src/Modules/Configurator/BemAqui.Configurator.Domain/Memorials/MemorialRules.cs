@@ -16,6 +16,25 @@ public static class MemorialRules
     public const int BomMaxLines = 200;
 
     /// <summary>
+    /// CFG-04a CA 13 (S-5): alguma resposta de pergunta "muda o que foi vendido" (<paramref name="commercialKeys"/>) é diferente entre as duas listas
+    /// (ausente de um lado e presente do outro também conta). Número compara normalizado (1,0 = 1,00).
+    /// </summary>
+    public static bool CommercialChanged(IEnumerable<AnswerDoc> before, IEnumerable<AnswerDoc> after, IReadOnlySet<string> commercialKeys)
+    {
+        ArgumentNullException.ThrowIfNull(before);
+        ArgumentNullException.ThrowIfNull(after);
+        ArgumentNullException.ThrowIfNull(commercialKeys);
+        if (commercialKeys.Count == 0)
+        {
+            return false;
+        }
+
+        var old = before.Where(a => commercialKeys.Contains(a.Key)).ToDictionary(a => a.Key, Normal, StringComparer.Ordinal);
+        var now = after.Where(a => commercialKeys.Contains(a.Key)).ToDictionary(a => a.Key, Normal, StringComparer.Ordinal);
+        return old.Count != now.Count || old.Any(o => !now.TryGetValue(o.Key, out var value) || !string.Equals(value, o.Value, StringComparison.Ordinal));
+    }
+
+    /// <summary>
     /// Completa as respostas de Engenharia que ninguém informou com o valor inicial da pergunta e as marca como "Estimado" (S-7). Pergunta do Comercial e
     /// pergunta sem valor inicial ficam como vieram (a obrigatória ausente é recusada pelo motor). Informar a medida tira a marca.
     /// </summary>

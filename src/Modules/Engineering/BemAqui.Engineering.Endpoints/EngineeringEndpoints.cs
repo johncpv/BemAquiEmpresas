@@ -48,6 +48,10 @@ internal static class EngineeringEndpoints
             .RequirePermission("engineering.view").WithName("ListBomItemOptions").Produces<IReadOnlyList<BomItemOption>>();
         boms.MapGet("/orders/{orderId:guid}/copy-sources", async (Guid orderId, string? q, BomService service, CancellationToken ct) => (await service.CopySourcesAsync(orderId, q, ct)).ToHttpResult())
             .RequirePermission("engineering.view").WithName("ListBomCopySources").Produces<IReadOnlyList<BomCopySource>>();
+        // CFG-04a CA 20: a OS do item do projeto e a BOM dela, para a tela do memorial (atalho e próximo passo).
+        boms.MapGet("/memorial-links", async (Guid projectId, Guid projectItemId, BomService service, CancellationToken ct) =>
+                Results.Ok(await service.MemorialLinksAsync(projectId, projectItemId, ct)))
+            .RequirePermission("engineering.view").WithName("ListBomMemorialLinks").Produces<IReadOnlyList<BomMemorialLink>>();
         boms.MapGet("/compare", async (Guid from, Guid to, BomService service, CancellationToken ct) => (await service.CompareAsync(from, to, ct)).ToHttpResult())
             .RequirePermission("engineering.view").WithName("CompareBoms").Produces<BomComparison>();
         boms.MapGet("/{id:guid}", async (Guid id, BomService service, CancellationToken ct) => (await service.GetAsync(id, ct)).ToHttpResult())
@@ -76,6 +80,10 @@ internal static class EngineeringEndpoints
         boms.MapPost("/{id:guid}/copy-standard", async (Guid id, BomCopyStandardInput input, BomService service, CancellationToken ct) =>
                 (await service.CopyStandardAsync(id, input, ct)).ToHttpResult())
             .RequirePermission("engineering.edit").WithName("CopyBomFromStandard").Produces<BomDetail>();
+        // CFG-04a CA 9: "Copiar do memorial" (também exige configurator.view, conferido no serviço: 403 forbidden).
+        boms.MapPost("/{id:guid}/copy-configuration", async (Guid id, BomCopyConfigurationInput input, BomService service, CancellationToken ct) =>
+                (await service.CopyConfigurationAsync(id, input, ct)).ToHttpResult())
+            .RequirePermission("engineering.edit").WithName("CopyBomFromConfiguration").Produces<BomDetail>();
     }
 
     private static readonly string[] StandardHistoryChildren = [nameof(StandardBomLine)];

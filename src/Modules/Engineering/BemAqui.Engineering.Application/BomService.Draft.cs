@@ -45,7 +45,25 @@ public sealed partial class BomService
             return BomRules.Invalid("copyFromStandardBomId", "Escolha uma origem só: outra OS ou a estrutura padrão.");
         }
 
-        if (input.CopyFromStandardBomId is { } standardId)
+        IReadOnlyList<BomExcludedLine>? excluded = null;
+        if (input.CopyFromConfigurationId is { } configurationId)
+        {
+            // CFG-04a CA 6, 14 e 17: o memorial é o validado vigente do item do projeto desta OS (o id do item vem da OS, nunca do cliente).
+            if (input.CopyFromBomId is not null || input.CopyFromStandardBomId is not null)
+            {
+                return BomRules.Invalid("copyFromConfigurationId", "Escolha uma origem só: o memorial, outra OS ou a estrutura padrão.");
+            }
+
+            var memorial = await MemorialSourceAsync(order, configurationId, "copyFromConfigurationId", cancellationToken);
+            if (memorial.IsFailure)
+            {
+                return memorial.Error!;
+            }
+
+            source = memorial.Value.Lines;
+            excluded = memorial.Value.Excluded;
+        }
+        else if (input.CopyFromStandardBomId is { } standardId)
         {
             // ENG-03 CA 5: só a estrutura liberada vigente do produto desta OS; sem ela (CA 6), o caminho é o de antes.
             var standard = await StandardSourceAsync(order, standardId, "copyFromStandardBomId", cancellationToken);
@@ -70,11 +88,13 @@ public sealed partial class BomService
         var bom = new Bom
         {
             ProductionOrderId = order.Id, Revision = existing.Count == 0 ? 0 : existing.Max(b => b.Revision) + 1, CopiedFromBomId = input.CopyFromBomId,
-            CopiedFromStandardBomId = input.CopyFromStandardBomId, CreatedAt = clock.GetUtcNow(), CreatedBy = currentUser.UserId,
+            CopiedFromStandardBomId = input.CopyFromStandardBomId, CopiedFromConfigurationId = input.CopyFromConfigurationId, CreatedAt = clock.GetUtcNow(),
+            CreatedBy = currentUser.UserId,
         };
         db.Boms.Add(bom);
-        await CopyLinesAsync(bom, order, source, cancellationToken);
-        return await SaveNewAsync(bom, order.Id, cancellationToken);
+        await CopyLinesAsync(bom, order, source, cancellationToken, keepOverride: input.CopyFromConfigurationId is not null);
+        var saved = await SaveNewAsync(bom, order.Id, cancellationToken);
+        return saved.IsSuccess && excluded is not null ? saved.Value with { ConfigurationExcluded = excluded } : saved;
     }
 
     /// <summary>
@@ -119,10 +139,11 @@ public sealed partial class BomService
 
         var bom = new Bom
         {
-            ProductionOrderId = order.Id, Revision = existing.Max(b => b.Revision) + 1, CopiedFromBomId = released.Id, CreatedAt = clock.GetUtcNow(), CreatedBy = currentUser.UserId,
+            ProductionOrderId = order.Id, Revision = existing.Max(b => b.Revision) + 1, CopiedFromBomId = released.Id, CopiedFromConfigurationId = released.CopiedFromConfigurationId,
+            CreatedAt = clock.GetUtcNow(), CreatedBy = currentUser.UserId,
         };
         db.Boms.Add(bom);
-        await CopyLinesAsync(bom, order, await db.BomLines.AsNoTracking().Where(l => l.BomId == id).OrderBy(l => l.Sequence).ToListAsync(cancellationToken), cancellationToken);
+        await CopyLinesAsync(bom, order, await db.BomLines.AsNoTracking().Where(l => l.BomId == id).OrderBy(l => l.Sequence).ToListAsync(cancellationToken), cancellationToken, keepOverride: true);
         return await SaveNewAsync(bom, order.Id, cancellationToken);
     }
 
@@ -214,6 +235,7 @@ public sealed partial class BomService
             db.Entry(bom).Property(b => b.Version).OriginalValue = input.Version;
             bom.CopiedFromBomId = origin.Id;
             bom.CopiedFromStandardBomId = null;
+            bom.CopiedFromConfigurationId = null;
             db.BomLines.RemoveRange(await db.BomLines.Where(l => l.BomId == id).ToListAsync(cancellationToken));
             await db.SaveChangesAsync(cancellationToken);
             await CopyLinesAsync(bom, order, source, cancellationToken);
@@ -346,8 +368,11 @@ public sealed partial class BomService
         return result;
     }
 
-    /// <summary>Copia as linhas da origem com a necessidade desta OS; a unidade sem conversão fica com necessidade 0 até o salvar pedir a conversão.</summary>
-    private async Task CopyLinesAsync(Bom bom, ProductionOrderInfo order, IReadOnlyList<BomLine> source, CancellationToken ct)
+    /// <summary>
+    /// Copia as linhas da origem com a necessidade desta OS; a unidade sem conversão fica com necessidade 0 até o salvar pedir a conversão. A marca de ajuste
+    /// manual do memorial (CFG-04a) só passa na criação pelo memorial e na revisão da própria OS (<paramref name="keepOverride"/>).
+    /// </summary>
+    private async Task CopyLinesAsync(Bom bom, ProductionOrderInfo order, IReadOnlyList<BomLine> source, CancellationToken ct, bool keepOverride = false)
     {
         var found = (await items.FindAsync(source.Select(l => l.ItemId).Distinct().ToList(), ct)).ToDictionary(i => i.Id);
         var sequence = 0;
@@ -362,7 +387,7 @@ public sealed partial class BomService
             db.BomLines.Add(new BomLine
             {
                 BomId = bom.Id, Sequence = ++sequence, ItemId = item.Id, Quantity = line.Quantity, UnitId = line.UnitId, ScrapPct = line.ScrapPct, Notes = line.Notes,
-                RequiredQuantity = required.IsSuccess ? required.Value : 0,
+                RequiredQuantity = required.IsSuccess ? required.Value : 0, FromConfigurationOverride = keepOverride && line.FromConfigurationOverride,
             });
         }
     }

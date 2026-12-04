@@ -5606,6 +5606,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("cancelled_by");
 
+                    b.Property<bool>("CommercialChanged")
+                        .HasColumnType("boolean")
+                        .HasColumnName("commercial_changed");
+
                     b.Property<Guid>("ConfiguratorId")
                         .HasColumnType("uuid")
                         .HasColumnName("configurator_id");
@@ -6264,6 +6268,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("copied_from_bom_id");
 
+                    b.Property<Guid?>("CopiedFromConfigurationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("copied_from_configuration_id");
+
                     b.Property<Guid?>("CopiedFromStandardBomId")
                         .HasColumnType("uuid")
                         .HasColumnName("copied_from_standard_bom_id");
@@ -6310,6 +6318,10 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.HasIndex("CopiedFromBomId")
                         .HasDatabaseName("ix_boms_copied_from_bom_id");
 
+                    b.HasIndex("CopiedFromConfigurationId")
+                        .HasDatabaseName("ix_boms_copied_from_configuration_id")
+                        .HasFilter("copied_from_configuration_id IS NOT NULL");
+
                     b.HasIndex("ProductionOrderId", "Revision")
                         .IsUnique()
                         .HasDatabaseName("ux_boms_order_revision");
@@ -6337,6 +6349,10 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.Property<Guid>("BomId")
                         .HasColumnType("uuid")
                         .HasColumnName("bom_id");
+
+                    b.Property<bool>("FromConfigurationOverride")
+                        .HasColumnType("boolean")
+                        .HasColumnName("from_configuration_override");
 
                     b.Property<Guid>("ItemId")
                         .HasColumnType("uuid")

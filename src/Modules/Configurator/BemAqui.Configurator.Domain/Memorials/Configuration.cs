@@ -185,6 +185,12 @@ public sealed class Configuration : Entity, IAuditable, IConcurrencyVersioned
 
     public uint Version { get; set; }
 
+    /// <summary>
+    /// CFG-04a CA 13 (S-5): a revisão de memorial já vinculado a projeto mudou resposta de pergunta "muda o que foi vendido" em relação à revisão de onde
+    /// nasceu. Só marca: o contrato não muda e o aditivo é da CFG-04b.
+    /// </summary>
+    public bool CommercialChanged { get; set; }
+
     public bool IsSuggested => Status == ConfigurationStatus.Suggested;
 
     /// <summary>Grava o resultado de um cálculo no cabeçalho (salvar, recalcular, revisar). Desfaz "Definir produto"; as linhas são trocadas por quem chama.</summary>

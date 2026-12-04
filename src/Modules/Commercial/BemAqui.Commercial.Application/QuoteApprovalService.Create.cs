@@ -83,7 +83,8 @@ public sealed partial class QuoteApprovalService
         var kinds = items.ToDictionary(i => i.Id, i => Enum.Parse<ProjectItemKind>(i.Kind.ToString()));
         foreach (var item in projectItems)
         {
-            events.Publish(new ProjectItemCreated(project.Id, item.Id, item.QuoteItemId, item.ItemId, item.Quantity, kinds[item.QuoteItemId], contract.IsOnboarding, item.RoutingTemplateId));
+            events.Publish(new ProjectItemCreated(project.Id, item.Id, item.QuoteItemId, item.ItemId, item.Quantity, kinds[item.QuoteItemId], contract.IsOnboarding, item.RoutingTemplateId,
+                item.ConfigurationRootId));
         }
 
         return (contract, project, subscriptions.Count);

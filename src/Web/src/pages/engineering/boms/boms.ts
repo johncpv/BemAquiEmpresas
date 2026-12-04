@@ -61,6 +61,8 @@ export interface BomLineDraft {
   available: number | null
   onHand: number | null
   reserved: number | null
+  /** CFG-04a: linha que veio de ajuste manual do memorial (só leitura; o servidor guarda a marca pela linha). */
+  fromOverride?: boolean
 }
 
 export const emptyLine = (): BomLineDraft => ({
@@ -72,7 +74,7 @@ export const toDraft = (l: BomLineView): BomLineDraft => ({
   id: l.id, itemId: l.itemId, itemCode: l.itemCode, itemName: l.itemName, itemActive: l.itemActive, stockUnitId: l.stockUnitId, stockUnitCode: l.stockUnitCode,
   units: l.units.length > 0 ? l.units : [{ unitId: l.stockUnitId, code: l.stockUnitCode, isStockUnit: true, toStock: 1 }],
   unitId: l.unitId, quantity: l.quantity.toFixed(4), scrapPct: l.scrapPct.toFixed(2), notes: l.notes ?? '', available: l.available ?? null, onHand: l.onHand ?? null,
-  reserved: l.reserved ?? null,
+  reserved: l.reserved ?? null, fromOverride: l.fromConfigurationOverride ?? false,
 })
 
 export const draftLines = (bom: BomDetail | null | undefined) => (bom?.lines ?? []).map(toDraft)

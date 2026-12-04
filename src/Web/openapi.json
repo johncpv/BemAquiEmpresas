@@ -22549,6 +22549,49 @@
         }
       }
     },
+    "/api/v1/engineering/boms/memorial-links": {
+      "get": {
+        "tags": [
+          "Engenharia"
+        ],
+        "operationId": "ListBomMemorialLinks",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "projectItemId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BomMemorialLink"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/engineering/boms/compare": {
       "get": {
         "tags": [
@@ -22933,6 +22976,47 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/BomCopyStandardInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BomDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/engineering/boms/{id}/copy-configuration": {
+      "post": {
+        "tags": [
+          "Engenharia"
+        ],
+        "operationId": "CopyBomFromConfiguration",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BomCopyConfigurationInput"
               }
             }
           },
@@ -65585,6 +65669,117 @@
           }
         }
       },
+      "BomConfigurationOffer": {
+        "required": [
+          "configurationId",
+          "rootId",
+          "number",
+          "revision",
+          "validatedHash",
+          "validatedByName",
+          "validatedAt",
+          "productItemId",
+          "productCode",
+          "productName",
+          "productMismatch",
+          "commercialChanged",
+          "lineCount",
+          "overLimit",
+          "maxLines",
+          "excluded"
+        ],
+        "type": "object",
+        "properties": {
+          "configurationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rootId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "validatedHash": {
+            "type": "string"
+          },
+          "validatedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "validatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "productItemId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "productCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "productName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "productMismatch": {
+            "type": "boolean"
+          },
+          "commercialChanged": {
+            "type": "boolean"
+          },
+          "lineCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "overLimit": {
+            "type": "boolean"
+          },
+          "maxLines": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "excluded": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BomExcludedLine"
+            }
+          }
+        }
+      },
+      "BomCopyConfigurationInput": {
+        "required": [
+          "configurationId",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "configurationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        },
+        "additionalProperties": false
+      },
       "BomCopyInput": {
         "required": [
           "sourceBomId",
@@ -65694,6 +65889,13 @@
             "format": "uuid"
           },
           "copyFromStandardBomId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "copyFromConfigurationId": {
             "type": [
               "null",
               "string"
@@ -65820,6 +66022,56 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "copiedFromConfigurationId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "configuration": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BomMemorialOrigin"
+              }
+            ]
+          },
+          "configurationExcluded": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/BomExcludedLine"
+            }
+          }
+        }
+      },
+      "BomExcludedLine": {
+        "required": [
+          "itemId",
+          "itemCode",
+          "itemName",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemCode": {
+            "type": "string"
+          },
+          "itemName": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
           }
         }
       },
@@ -66039,6 +66291,90 @@
             "items": {
               "$ref": "#/components/schemas/ItemUnitOption"
             }
+          },
+          "fromConfigurationOverride": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "BomMemorialLink": {
+        "required": [
+          "productionOrderId",
+          "orderNumber",
+          "situation",
+          "bomId",
+          "revision",
+          "copiedFromConfigurationId"
+        ],
+        "type": "object",
+        "properties": {
+          "productionOrderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "situation": {
+            "$ref": "#/components/schemas/BomSituation"
+          },
+          "bomId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "revision": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "copiedFromConfigurationId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "BomMemorialOrigin": {
+        "required": [
+          "configurationId",
+          "number",
+          "revision",
+          "validatedByName",
+          "validatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "configurationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "validatedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "validatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -66117,6 +66453,13 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "projectItemId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -66284,6 +66627,16 @@
               },
               {
                 "$ref": "#/components/schemas/StandardBomReference"
+              }
+            ]
+          },
+          "configuration": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BomConfigurationOffer"
               }
             ]
           }
@@ -71363,6 +71716,10 @@
             "items": {
               "$ref": "#/components/schemas/QuestionDoc"
             }
+          },
+          "commercialChanged": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

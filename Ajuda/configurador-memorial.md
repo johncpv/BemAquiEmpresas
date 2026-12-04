@@ -19,6 +19,8 @@ Mostra um memorial de cálculo inteiro: as respostas da obra, o produto, a espec
 - **Pedir validação** avisa a Engenharia que o memorial está pronto para conferir.
 - **Validar memorial** mostra antes o que muda: os ajustes, as medidas estimadas, os alertas, o seu registro profissional e a declaração. Pede o código do aplicativo autenticador (2FA). Depois de validado, o memorial não muda mais.
 - **Revisar memorial** cria a próxima revisão (mesmo número), em sugestão, com as mesmas respostas. Quando ela for validada, a anterior passa a **Substituído**. Se a revisão for cancelada, dá para revisar de novo: a seguinte ganha o próximo número de revisão.
+- Depois do contrato, mudar numa revisão a resposta de uma pergunta marcada **muda o que foi vendido** é só de quem aprova memoriais (o responsável técnico). A revisão fica com o chip **Muda o que foi vendido**; o contrato não muda sozinho, então combine com o comercial.
+- Memorial validado de item de projeto mostra o atalho para a BOM da OS do item: **Criar a BOM da OS …** quando ela ainda não tem BOM, ou **BOM da OS …** quando já tem (só para quem vê a Engenharia).
 - **Cancelar** encerra um memorial em sugestão que não vai ser usado. Pede o motivo.
 
 ## Perguntas frequentes

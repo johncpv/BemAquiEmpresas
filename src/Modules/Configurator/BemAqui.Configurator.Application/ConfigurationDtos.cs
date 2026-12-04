@@ -173,7 +173,8 @@ public sealed record ConfigurationView(
     DateTimeOffset? CancelledAt,
     string? CancelReason,
     bool CanSeeExplanation,
-    IReadOnlyList<QuestionDoc>? Questions);
+    IReadOnlyList<QuestionDoc>? Questions,
+    bool CommercialChanged = false);
 
 /// <summary>Uma linha da lista Memoriais (CA 34): número, produto, origem, quem calculou, há quanto tempo e os chips.</summary>
 public sealed record ConfigurationRow(

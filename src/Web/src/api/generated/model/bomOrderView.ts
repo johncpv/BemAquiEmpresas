@@ -4,6 +4,7 @@
  * BemAqui.Host | v1
  * OpenAPI spec version: 1.0.0
  */
+import type { BomConfigurationOffer } from './bomConfigurationOffer';
 import type { BomDetail } from './bomDetail';
 import type { BomOrderHeader } from './bomOrderHeader';
 import type { BomRevisionSummary } from './bomRevisionSummary';
@@ -15,4 +16,5 @@ export interface BomOrderView {
   draft: null | BomDetail;
   revisions: BomRevisionSummary[];
   standardBom?: null | StandardBomReference;
+  configuration?: null | BomConfigurationOffer;
 }

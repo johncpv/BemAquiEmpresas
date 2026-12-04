@@ -123,9 +123,16 @@ public sealed partial class ConfigurationService
 
         var now = clock.GetUtcNow();
         var (calculation, newLines, checks) = ToMemorial(computed.Value, configuration.Id);
+        var commercial = await CommercialGuardAsync(configuration, computed.Value, calculation.Inputs, cancellationToken);
+        if (commercial.IsFailure)
+        {
+            return commercial.Error!;
+        }
+
         try
         {
             await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
+            configuration.CommercialChanged = commercial.Value;
             await db.ConfigurationLines.Where(l => l.ConfigurationId == id).ExecuteDeleteAsync(cancellationToken);
             await db.ConfigurationChecks.Where(c => c.ConfigurationId == id).ExecuteDeleteAsync(cancellationToken);
             configuration.ApplyCalculation(calculation, now, currentUser.UserId);
@@ -157,6 +164,31 @@ public sealed partial class ConfigurationService
         }
 
         return configuration;
+    }
+
+    /// <summary>
+    /// CFG-04a CA 13 (S-5): no memorial já vinculado a projeto (depois da aprovação), mudar resposta de pergunta "muda o que foi vendido" exige
+    /// <c>configurator.approve</c> (só com <c>configure</c>: 403 <c>forbidden</c>, nada gravado). Devolve a marca <c>commercial_changed</c> da revisão: as
+    /// respostas comerciais diferem das da revisão de onde ela nasceu (ou das gravadas, na revisão 0). O contrato não muda; o aditivo é da CFG-04b.
+    /// </summary>
+    private async Task<Result<bool>> CommercialGuardAsync(Configuration configuration, Computed computed, IReadOnlyList<AnswerDoc> answers, CancellationToken cancellationToken)
+    {
+        if (configuration.ProjectId is null)
+        {
+            return configuration.CommercialChanged;
+        }
+
+        var keys = computed.Revision.Definition.Questions.Where(q => q.IsCommercial).Select(q => q.Key).ToHashSet(StringComparer.Ordinal);
+        if (MemorialRules.CommercialChanged(configuration.Inputs, answers, keys) && !await permissions.HasPermissionAsync("configurator", "approve", cancellationToken))
+        {
+            return Error.Forbidden(Error.Codes.Forbidden, "Mudar resposta que muda o que foi vendido, depois do contrato, é do responsável técnico (aprovar memorial).");
+        }
+
+        // I-1: a marca é persistente na cadeia de revisões: a revisão que nasce de uma marcada continua marcada, mesmo sem mudar resposta comercial.
+        var parent = configuration.ParentConfigurationId is { } parentId
+            ? await db.Configurations.AsNoTracking().Where(c => c.Id == parentId).Select(c => new { c.Inputs, c.CommercialChanged }).FirstOrDefaultAsync(cancellationToken)
+            : null;
+        return MemorialRules.CommercialChanged(parent?.Inputs ?? configuration.Inputs, answers, keys) || (parent?.CommercialChanged ?? false) || (parent is null && configuration.CommercialChanged);
     }
 
     private static Dictionary<string, object?> Describe(ConfigurationLine line) => new()
@@ -568,6 +600,7 @@ public sealed partial class ConfigurationService
         // I-1: a próxima é a maior revisão da raiz + 1 (as canceladas contam), para uma revisão cancelada não travar a seguinte no índice único.
         var last = await db.Configurations.Where(c => c.RootId == configuration.RootId).MaxAsync(c => c.Revision, cancellationToken);
         var next = configuration.Revise(last + 1, now, currentUser.UserId);
+        next.CommercialChanged = configuration.CommercialChanged; // I-1: a marca de mudança comercial segue na cadeia de revisões.
         var (calculation, lines, checks) = ToMemorial(computed.Value, next.Id);
         next.ApplyCalculation(calculation, now, currentUser.UserId);
         next.Recount(lines);
