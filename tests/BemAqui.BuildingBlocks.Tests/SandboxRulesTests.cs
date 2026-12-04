@@ -14,11 +14,17 @@ public class SandboxRulesTests
 
     private static readonly SandboxInvitePolicy Policy = new("dev@parceiro.test", ["Suporte@Integrador.test", "pessoa@gmail.com"], ["aprovada@outro.test"]);
 
-    /// <summary>CA 14: domínio do Proprietário ou do contato técnico; webmail só o endereço exato; aprovado pelo super admin.</summary>
+    /// <summary>
+    /// CA 14 e revisão de segurança (M2): o padrão é o endereço exato (Proprietário, contato técnico, aprovado); o domínio inteiro só o do contato técnico, e
+    /// nunca webmail (nem quando o contato técnico é de webmail).
+    /// </summary>
     [Theory]
-    [InlineData("colega@parceiro.test", true)]
-    [InlineData("Colega@PARCEIRO.test", true)]
+    [InlineData("dev@parceiro.test", true)]
+    [InlineData("DEV@Parceiro.test", true)]
+    [InlineData("colega@parceiro.test", false)]
+    [InlineData("suporte@integrador.test", true)]
     [InlineData("outro@integrador.test", true)]
+    [InlineData("Outro@INTEGRADOR.test", true)]
     [InlineData("pessoa@gmail.com", true)]
     [InlineData("estranho@gmail.com", false)]
     [InlineData("aprovada@outro.test", true)]
@@ -27,6 +33,23 @@ public class SandboxRulesTests
     [InlineData(null, false)]
     public void Convite_so_para_o_dominio_ou_endereco_aprovado(string? email, bool allowed) =>
         SandboxInviteRules.IsAllowed(email, Policy).Should().Be(allowed);
+
+    /// <summary>M2: contato técnico num webmail novo da lista não abre o domínio.</summary>
+    [Theory]
+    [InlineData("globo.com")]
+    [InlineData("r7.com")]
+    [InlineData("zipmail.com.br")]
+    [InlineData("mac.com")]
+    [InlineData("pm.me")]
+    [InlineData("tutanota.com")]
+    [InlineData("gmx.de")]
+    [InlineData("mail.ru")]
+    public void Webmail_do_contato_tecnico_vale_so_o_endereco_exato(string domain)
+    {
+        var policy = new SandboxInvitePolicy("dev@parceiro.test", ["contato@" + domain], []);
+        SandboxInviteRules.IsAllowed("contato@" + domain, policy).Should().BeTrue();
+        SandboxInviteRules.IsAllowed("outra@" + domain, policy).Should().BeFalse();
+    }
 
     /// <summary>CA 9 (P7b): só CPF da lista em empresa de teste; empresa real, CNPJ e CPF inválido seguem o caminho normal.</summary>
     [Fact]
@@ -82,6 +105,26 @@ public class SandboxRulesTests
         marked.RootElement.GetProperty("sample").GetBoolean().Should().BeTrue();
         marked.RootElement.GetProperty("resource").GetString().Should().Be("/api/v1/integration/connection");
         sample.AsSpan(0, normal.Length - 1).SequenceEqual(normal.AsSpan(0, normal.Length - 1)).Should().BeTrue("o campo novo entra só no fim");
+    }
+
+    /// <summary>M4: o aviso de empresa de teste leva "environment": "test" dentro do corpo assinado, no fim; o de empresa real não muda.</summary>
+    [Fact]
+    public void Aviso_de_empresa_de_teste_leva_o_ambiente_no_corpo_assinado()
+    {
+        var id = Guid.CreateVersion7();
+        var connection = Guid.CreateVersion7();
+        var at = new DateTimeOffset(2026, 12, 3, 12, 0, 0, TimeSpan.Zero);
+        var live = OutboundWebhookBody.Build(id, "ping", at, "a", connection, "{}", "/api/v1/integration/connection");
+        var test = OutboundWebhookBody.Build(id, "ping", at, "a", connection, "{}", "/api/v1/integration/connection", sandbox: true);
+        var sample = OutboundWebhookBody.Build(id, "ping", at, "a", connection, "{}", OutboundWebhookBody.SamplePrefix + "/api/v1/integration/connection", sandbox: true);
+
+        using var plain = JsonDocument.Parse(live);
+        plain.RootElement.TryGetProperty("environment", out _).Should().BeFalse("empresa real: o corpo não muda");
+        using var marked = JsonDocument.Parse(test);
+        marked.RootElement.GetProperty("environment").GetString().Should().Be(OutboundWebhookSigner.EnvironmentTest);
+        test.AsSpan(0, live.Length - 1).SequenceEqual(live.AsSpan(0, live.Length - 1)).Should().BeTrue("o campo novo entra só no fim");
+        using var both = JsonDocument.Parse(sample);
+        both.RootElement.EnumerateObject().Select(p => p.Name).TakeLast(2).Should().Equal("environment", "sample");
     }
 
     /// <summary>CA 29: os dados fictícios cobrem os campos do tipo e nenhum campo proibido.</summary>

@@ -25,6 +25,7 @@ using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -35,13 +36,14 @@ namespace BemAqui.Integration.Tests.Tenancy;
 /// INT-12a: empresa de teste no catálogo (marca imutável no banco), provisionamento, rotas do sandbox (404 fora dela), certificado recusado no middleware,
 /// credencial pelo prefixo, saídas barradas (<c>SandboxEgressTests</c> do CA 17) e travas do convite. Um host com o sandbox ligado para a classe toda.
 /// </summary>
-public class SandboxTests(TenancyFixture tenancy) : IClassFixture<TenancyFixture>
+public partial class SandboxTests(TenancyFixture tenancy) : IClassFixture<TenancyFixture>
 {
     private const string Suffix = "sandbox.localhost";
 
     private WebApplicationFactory<Program> Sandboxed => tenancy.Shared("sandbox", b => b
         .UseSetting("Platform:Sandbox:Enabled", "true")
-        .UseSetting("Platform:Sandbox:HostSuffix", Suffix));
+        .UseSetting("Platform:Sandbox:HostSuffix", Suffix)
+        .ConfigureTestServices(s => s.AddWebhookProvider(BemAqui.Integration.Tests.Webhooks.WebhookFixture.Token))); // M8: um provedor com rotação na tela
 
     private static string NewKey() => "sbx-" + Guid.NewGuid().ToString("N")[..10];
 
@@ -300,7 +302,7 @@ public class SandboxTests(TenancyFixture tenancy) : IClassFixture<TenancyFixture
         await FluentActions.Awaiting(() => smtp.SendAsync(mail with { TenantId = sandbox.Id }, CancellationToken.None)).Should().ThrowAsync<SandboxRefusedException>("não liberado pela guarda");
     }
 
-    /// <summary>CA 9 (P7b) e 14: CPF só da lista; convite só para o domínio do Proprietário ou endereço aprovado.</summary>
+    /// <summary>CA 9 (P7b) e 14: CPF só da lista; convite só para o endereço do Proprietário, o domínio do contato técnico ou endereço aprovado.</summary>
     [Fact]
     public async Task Cpf_e_convite_seguem_as_travas_da_empresa_de_teste()
     {
@@ -312,8 +314,10 @@ public class SandboxTests(TenancyFixture tenancy) : IClassFixture<TenancyFixture
         (await parties.CreateAsync(Pf("390.533.447-05"))).Error!.Code.Should().Be(SandboxErrors.TestDocumentRequiredCode);
         (await parties.CreateAsync(Pf(SandboxDocuments.TestCpfs[0]))).IsSuccess.Should().BeTrue();
 
+        // M2: o padrão é o endereço exato; o domínio do Proprietário não abre o domínio.
         var gate = sp.GetRequiredService<SandboxInviteGate>();
-        (await gate.RefusalAsync("colega@parceiro.test", newUser: true)).Should().BeNull();
+        (await gate.RefusalAsync("dev@parceiro.test", newUser: true)).Should().BeNull();
+        (await gate.RefusalAsync("colega@parceiro.test", newUser: true))!.Code.Should().Be(SandboxErrors.InviteNeedsApprovalCode);
         (await gate.RefusalAsync("alguem@outro.test", newUser: true))!.Code.Should().Be(SandboxErrors.InviteNeedsApprovalCode);
     }
 
