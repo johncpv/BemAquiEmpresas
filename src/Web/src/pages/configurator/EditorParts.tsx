@@ -13,9 +13,9 @@ import { type Draft, type WhatChanged, changeText, draftFrom, healthOf, plural, 
 import { CONFIGURATOR_DICAS } from './dicas'
 import { Field, btn, btnPrimary, input } from './fields'
 
-/** Sair com alteração não salva (CA 27): "Salvar rascunho", "Sair sem salvar" e "Continuar editando"; também avisa ao fechar a aba do navegador. */
+/** Sair com alteração não salva (CA 27; trocar de aba do mesmo editor muda só a URL e não conta como sair): "Salvar rascunho", "Sair sem salvar" e "Continuar editando"; também avisa ao fechar a aba do navegador. */
 export function UnsavedGuard({ when, onSave }: { when: boolean; onSave: () => Promise<boolean> }) {
-  const blocker = useBlocker({ shouldBlockFn: () => when, withResolver: true, enableBeforeUnload: when })
+  const blocker = useBlocker({ shouldBlockFn: ({ current, next }) => when && current.pathname !== next.pathname, withResolver: true, enableBeforeUnload: when })
   if (blocker.status !== 'blocked') return null
   return (
     <Dialog.Root open onOpenChange={(open) => !open && blocker.reset()}>

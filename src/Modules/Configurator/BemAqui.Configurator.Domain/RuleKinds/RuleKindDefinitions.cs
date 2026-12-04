@@ -187,7 +187,7 @@ internal static class RuleKindDefinitions
         new()
         {
             Kind = "ValueByCondition", Version = 1, Name = "Valor conforme a condição", Explanation = "Escolhe um número, texto ou sim/não por até 3 condições, com \"senão\".",
-            Example = "2 quando Máquina é Gearless e paradas ≤ 8; senão 1",
+            Example = "2 quando Acabamento é Premium e largura ≤ 8; senão 1",
             Sites = CalcAndQuantity,
             Fields =
             [

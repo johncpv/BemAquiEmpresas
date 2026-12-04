@@ -30,7 +30,7 @@ Dizer qual é o **Produto** do configurador e quais materiais entram na obra: qu
 - **Área**: largura por altura, com quantidade e perda em %. Ex.: largura × altura, com 8% de perda.
 - **Fixo mais proporcional**: um valor fixo mais um fator vezes uma medida. Ex.: 20 + 0,5 × peso.
 - **O maior / o menor entre**: de 2 a 4 valores. Ex.: o maior entre a polia do motor e 508.
-- **Valor conforme a condição**: um número, texto ou sim/não por até 3 condições. Ex.: 2 quando Máquina é Gearless e paradas ≤ 8; senão 1.
+- **Valor conforme a condição**: um número, texto ou sim/não por até 3 condições. Ex.: 2 quando Acabamento é Premium e largura ≤ 8; senão 1.
 - **Usar o informado ou o sugerido**: a resposta de uma pergunta opcional ou a sugestão. Ex.: a velocidade informada ou a sugerida pela tabela.
 - **Quando entra**: a linha só entra quando até 3 condições são verdadeiras. Ex.: só quando Abertura é Automática.
 - **Fórmula livre**: o texto digitado, para o que nenhum tipo cobre (veja "Fórmula livre").

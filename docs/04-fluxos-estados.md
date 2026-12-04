@@ -345,6 +345,22 @@ Marcação imutável (controle interno, não registro oficial): `Valid` ao nasce
 ### Pedido do titular (LGPD-01a/01b, ADR 0037)
 `Open → Done | Refused` (LGPD-01a; nunca apagado), com prazo de 15 dias corridos (`privacy.response_days`) e aviso diário aos membros do Proprietário a 3 dias ou vencido (`privacy-due:{id}:{data}`). Dentro do `Open`: identidade conferida (como, por quem, quando) antes de exportar ou abrir o cadastro (409 `subject_identity_not_verified`); exportação `None → Running → Ready | Failed` (job com `tenantId`; refazer volta a `Running`) e `Ready → Expired` 30 dias depois do fechamento; link de download de uso único de 15 min. Anonimizar (LGPD-01b) exige confirmação digitada e 2FA de novo, uma transação por módulo, retomável.
 
+### Configurador de produto e memorial de cálculo (CFG-01a a CFG-04a, ADR 0059)
+**Revisão do configurador** (`configurator_revisions.status`): Draft → Released → Superseded. Só há um rascunho por configurador; liberar exige o código de 2FA recente no ato (`configurator.approve`) e substitui a liberada anterior, que vira Superseded e continua valendo para os memoriais já feitos. "Revisar" cria um rascunho novo a partir da liberada; "Descartar rascunho" apaga só o rascunho.
+
+**Memorial de cálculo** (`configurations.status`):
+- **Suggested** (sugestão a validar): nasce em "Aplicar ao item" do orçamento (nunca antes: calcular e simular não gravam memorial) ou em "Novo memorial". Pode ser recalculado, ajustado linha a linha com motivo, ter o produto definido pela Engenharia e ter a validação pedida (`validation_requested_at`, sem mudar o estado).
+- **Suggested → Validated**: quem tem `configurator.approve` valida com o código de 2FA no ato, com a declaração de responsabilidade e o registro profissional; a validação trava o memorial (hash validado) e recusa pendência sem resolver (409). A lista mudar entre abrir e validar também dá 409.
+- **Validated → Superseded**: "Revisar memorial" cria a revisão seguinte (Suggested, `parent_configuration_id` na anterior); a validada anterior fica Superseded quando a nova é validada.
+- **Suggested → Cancelled**: "Cancelar memorial", com motivo; não muda mais.
+- **Regras desatualizadas** (`rules_outdated`, derivado): o configurador ganhou uma revisão liberada depois do cálculo; "Recalcular" antes de validar.
+
+**Item do orçamento** (estado mostrado no chip, derivado do memorial aplicado): Sugestão a validar · Validado por {nome} · Depende da Engenharia (sem produto) · Reconfigurar (resposta que o configurador não aceita mais) · Memorial indisponível; com o módulo desligado, "ModuleOff". A faixa "O memorial mudou depois de aplicado" aparece quando o memorial atual difere do aplicado; "Atualizar o item" troca só a composição de Material, com a confirmação.
+
+**Trava do memorial** (parâmetro `quotes.configuration_gate`, padrão "Antes de enviar o orçamento"): em "Antes de enviar" o envio e a aprovação exigem memorial validado e atualizado no item (409 `configuration_not_validated` ou `configuration_not_applied`); em "Antes de aprovar", só a aprovação; em "Só antes da lista de materiais", só a criação da BOM pelo memorial. Item sem produto definido ("Depende da Engenharia") recusa sempre (422 `item_needs_engineering`). Afrouxar a trava é auditado e avisa quem aprova. Módulo desligado com memorial em aberto trava envio e aprovação até o módulo voltar ou o memorial ser removido do item (409 `configuration_module_off`).
+
+**BOM pelo memorial** (CFG-04a): a OS sem BOM oferece "Criar pelo memorial" (só de memorial Validated): a BOM nasce em rascunho (revisão 0) com as linhas do memorial (linha ajustada marcada "Ajuste manual", `from_configuration_override`) e é liberada como qualquer BOM; o memorial vendido (snapshot do contrato) × vigente aparece como aviso, sem mudar o contrato.
+
 ## 2. Eventos de domínio (outbox) e reações
 
 | Evento | Publicado por | Reações |

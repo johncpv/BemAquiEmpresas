@@ -55,7 +55,7 @@ Um teste de arquitetura novo (não existe hoje; segue o padrão de `CompositionR
 | Número | `12`, `0,65`, `0.65` | `decimal` do .NET. Vírgula ou ponto como separador decimal; separador de milhar não é aceito |
 | Texto | `"Redutor"` | Aspas duplas. Só para comparar e para "Procurar por" em tabela. Não há concatenação nem escape: texto não contém aspas |
 | Lógico | `VERDADEIRO`, `FALSO` | Resultado de comparação |
-| Item | `ITEM("TRA-COM-0001")` | Conferido no Estoque ao salvar e guardado pelo id; o código é só o que a pessoa digita |
+| Item | `ITEM("PRD-0001")` | Conferido no Estoque ao salvar e guardado pelo id; o código é só o que a pessoa digita |
 
 Dois **estados especiais** substituem um valor e se propagam por qualquer conta, como o erro de uma célula de planilha:
 
@@ -88,7 +88,7 @@ Separador de argumentos: `;`.
 
 | Função | Resultado | Exemplo |
 |---|---|---|
-| `SE(condição; então; senão)` | O ramo escolhido; os dois ramos têm o mesmo tipo | `SE(velocidade > 1; ITEM("CAB-COM-0002"); ITEM("CAB-COM-0001"))` |
+| `SE(condição; então; senão)` | O ramo escolhido; os dois ramos têm o mesmo tipo | `SE(velocidade > 1; ITEM("PRD-0002"); ITEM("PRD-0003"))` |
 | `E(a; b; …)`, `OU(a; b; …)`, `NAO(a)` | Lógico; 2 a 8 argumentos | `OU(carga > limite_pesado; uso = "Carga")` |
 | `ARREDONDAR(x; casas)` | Meio para longe do zero, como a planilha | `ARREDONDAR(potencia; 2)` |
 | `ARREDONDAR_PARA_CIMA(x; casas)` | Sempre para longe do zero | `ARREDONDAR_PARA_CIMA(linha_guia / barra_m; 0)` |
@@ -202,9 +202,9 @@ Regras de material:
 | Qual item | Quanto | Quando entra |
 |---|---|---|
 | Item conforme a condição: `SE(tipo_maquina = "Gearless"; BUSCAR(motores_itens; maquina_gearless; motor_hp); BUSCAR(motores_itens; maquina_redutor; motor_hp))` | Quantidade fixa: `1` | sempre |
-| Item conforme a condição: `SE(pesado; ITEM("TRA-COM-0016"); BUSCAR(motores_itens; cabo; motor_hp))` | Uma por…: `cabo_cada_m * n_cabos` | sempre |
+| Item conforme a condição: `SE(pesado; ITEM("PRD-0004"); BUSCAR(motores_itens; cabo; motor_hp))` | Uma por…: `cabo_cada_m * n_cabos` | sempre |
 | Escolher pela combinação: `BUSCAR(portas; porta_pavimento_inox; tipo_porta; vao_mm)` | Uma por…: `paradas * 1` | `acabamento_pavimento = "Inox"` |
-| Item fixo: `ITEM("POR-COM-0028")` | Quantidade fixa: `1` | `tipo_porta <> "Semiautomática"` |
+| Item fixo: `ITEM("PRD-0005")` | Quantidade fixa: `1` | `tipo_porta <> "Semiautomática"` |
 
 Verificação que bloqueia ("A é pelo menos N vezes B"): `polia_mm >= relacao_polia_cabo * cabo_mm`, com a mensagem "A polia precisa ter pelo menos {relacao_polia_cabo} vezes o diâmetro do cabo."
 
