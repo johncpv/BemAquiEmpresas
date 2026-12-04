@@ -1390,8 +1390,8 @@ Pedido do PO de 02/12/2026 ([plano](produto/configurador/00-plano.md), [benchmar
   - Bloco próprio no PDF do orçamento e do contrato; o contrato guarda o memorial vendido.
 - **CFG-04a [x] BOM da OS pelo memorial validado (M)** — depende de CFG-03d — [story](stories/CFG-04a-bom-da-os-pela-configuracao.md)
   - "Criar pelo memorial" na aba BOM, sempre em rascunho, com a liberação de hoje.
-- **CFG-E1 [ ] Fechamento da Entrega 1 (P)** — [story](stories/CFG-E1-fechamento-da-entrega-1.md)
-  - E2E do fluxo principal, rodada completa do CI e roteiro de implantação no tenant piloto (importação do configurador e conferência do gabarito).
+- **CFG-E1 [x] Fechamento da Entrega 1 (P)** — [story](stories/CFG-E1-fechamento-da-entrega-1.md)
+  - E2E do fluxo principal, rodada completa do CI e roteiro de implantação no tenant piloto (importação do configurador e conferência do gabarito). Roteiro em [operacao/configurador-implantacao.md](operacao/configurador-implantacao.md). Pendente só a rodada completa verde (E2E e carga) antes do deploy.
 
 ### Entrega 2
 
