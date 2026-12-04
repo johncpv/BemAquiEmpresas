@@ -6,7 +6,7 @@
 | Título | A especificação do memorial de cálculo vira um bloco próprio do PDF do orçamento e do PDF do contrato; o snapshot do contrato guarda a raiz, a revisão e o hash do memorial vendido; na aprovação, o Comercial informa ao Configurador o projeto e o item do projeto |
 | Tamanho | M |
 | Entrega | 1 |
-| Status | Done (implementada em 04/12/2026; aguarda revisão de segurança) |
+| Status | Done (em produção no SaaS e na Konebras em 04/12/2026, 69970c17) |
 | Requisitos | [Plano do configurador](../produto/configurador/00-plano.md) §6 · [revisão](../produto/configurador/05-revisao.md) §2 (E-8, E-9), §4, §5 (A-4, A-10), §7 (S-5, S-7, S-9) · [modelo de dados](../produto/configurador/02-modelo-de-dados.md) §3 e §4 · [telas](../produto/configurador/04-telas.md) §5 · [ADR 0059](../adr/0059-configurador-de-produto-motor-declarativo.md) §4 · ADR 0006 (chamada por contrato compartilha a transação) · stories COM-03, COM-04a, COM-10a |
 | Dependências | CFG-03b |
 | Bloqueia | CFG-04a |

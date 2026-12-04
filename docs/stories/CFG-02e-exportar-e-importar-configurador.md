@@ -6,7 +6,7 @@
 | Título | Exportar uma revisão do configurador em arquivo JSON e importar como rascunho, com esquema validado, limites, itens casados por código e relatório do que não casou; e o exemplo genérico "Portão sob medida", embarcado no produto como arquivo importável e oferecido no vazio da lista |
 | Tamanho | M |
 | Entrega | 1 (passou da Entrega 2 na revisão, E-2) |
-| Status | Implementada (03/12/2026), em revisão |
+| Status | Done (em produção no SaaS e na Konebras em 04/12/2026, 69970c17) |
 | Requisitos | [Plano](../produto/configurador/00-plano.md) §4.2, §7 e §9 · [Revisão](../produto/configurador/05-revisao.md) §2 (E-2), §5 (A-1, A-2), §6 (M-1, M-4) e §7 (S-9; exportar com `approve` e 2FA) · [ADR 0059](../adr/0059-configurador-de-produto-motor-declarativo.md) §7 · [Linguagem](../produto/configurador/03-linguagem-de-formulas.md) §9 · [Modelo de dados](../produto/configurador/02-modelo-de-dados.md) §6 |
 | Dependências | CFG-02a (documento completo: cálculos, regras e verificações). Os cenários da CFG-02b entram no arquivo; se a CFG-02b ainda não estiver feita, o arquivo sai sem eles |
 | Bloqueia | CFG-E1 (a carga do tenant piloto é por importação) |

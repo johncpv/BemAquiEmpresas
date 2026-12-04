@@ -6,7 +6,7 @@
 | Título | O item do orçamento ganha "Configurar": o vendedor responde às perguntas do Comercial, vê a sugestão e aplica ao item o produto, a composição de material com custo vivo e o preço sugerido; o item guarda exatamente o que foi aplicado, e o tenant escolhe quando a validação da Engenharia é exigida |
 | Tamanho | G |
 | Entrega | 1 |
-| Status | Ready (revisada em 02/12/2026; decisões do PO confirmadas em 02/12/2026) |
+| Status | Done (em produção no SaaS e na Konebras em 04/12/2026, 69970c17) |
 | Requisitos | [Plano do configurador](../produto/configurador/00-plano.md) §5.5, §6 e §7 · [revisão](../produto/configurador/05-revisao.md) §2 (E-5, E-8), §4, §5 (A-5 a A-9, A-11), §7 (S-1, S-2, S-7) e §8.3 · [modelo de dados](../produto/configurador/02-modelo-de-dados.md) §1, §3 e §4 · [telas](../produto/configurador/04-telas.md) §5 · [ADR 0059](../adr/0059-configurador-de-produto-motor-declarativo.md) §1, §4 e §6 · ADR 0055 (precificação) · ADR 0006 · stories COM-01a, COM-01b, COM-02, COM-03, COM-04a, PRC-03 |
 | Dependências | CFG-03a |
 | Bloqueia | CFG-03d, CFG-04a |
