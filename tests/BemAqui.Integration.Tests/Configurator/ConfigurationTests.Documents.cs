@@ -191,7 +191,7 @@ public partial class ConfigurationTests
         var (main, _) = await TenantsAsync();
         var owner = await ActorAsync(main, Host);
         var (quote, detail) = await NewQuoteAsync(owner);
-        var created = await owner.PostAsJsonAsync($"{Quotes}/{quote}/items", new { kind = "Equipment", itemId = (Guid?)null, description = "Elevador comum", quantity = 1m, unitPrice = 5000m, resetPrice = false, version = Version(detail) });
+        var created = await owner.PostAsJsonAsync($"{Quotes}/{quote}/items", new { kind = "Equipment", itemId = (Guid?)null, description = "Portão comum", quantity = 1m, unitPrice = 5000m, resetPrice = false, version = Version(detail) });
         created.StatusCode.Should().Be(HttpStatusCode.OK, await created.Content.ReadAsStringAsync());
         var withItem = await JsonAsync(created);
         var conditions = await owner.PutAsJsonAsync($"{Quotes}/{quote}/conditions", new
