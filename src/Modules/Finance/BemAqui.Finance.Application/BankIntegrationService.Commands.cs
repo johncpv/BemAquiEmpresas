@@ -18,6 +18,11 @@ public sealed partial class BankIntegrationService
     /// </summary>
     public async Task<Result<BankIntegrationDetail>> SaveAsync(Guid bankAccountId, BankIntegrationCommand command, CancellationToken cancellationToken = default)
     {
+        if (SandboxRefusal(BemAqui.BuildingBlocks.Sandbox.SandboxErrors.RealCredentialMessage) is { } sandboxRefused)
+        {
+            return sandboxRefused;
+        }
+
         ArgumentNullException.ThrowIfNull(command);
         var account = await InterAccountAsync(bankAccountId, tracking: true, cancellationToken);
         if (account is null)
@@ -91,6 +96,11 @@ public sealed partial class BankIntegrationService
     /// </summary>
     public async Task<Result<BankIntegrationDetail>> RotateAsync(Guid bankAccountId, BankIntegrationCommand command, CancellationToken cancellationToken = default)
     {
+        if (SandboxRefusal(BemAqui.BuildingBlocks.Sandbox.SandboxErrors.RealCredentialMessage) is { } sandboxRefused)
+        {
+            return sandboxRefused;
+        }
+
         ArgumentNullException.ThrowIfNull(command);
         var account = await InterAccountAsync(bankAccountId, tracking: true, cancellationToken);
         if (account is null)
@@ -174,6 +184,11 @@ public sealed partial class BankIntegrationService
     /// </summary>
     public async Task<Result<BankConnectionTest>> TestAsync(Guid bankAccountId, CancellationToken cancellationToken = default)
     {
+        if (SandboxRefusal(BemAqui.BuildingBlocks.Sandbox.SandboxErrors.BankMessage) is { } sandboxRefused)
+        {
+            return sandboxRefused;
+        }
+
         var account = await InterAccountAsync(bankAccountId, tracking: false, cancellationToken);
         if (account is null)
         {

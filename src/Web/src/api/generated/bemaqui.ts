@@ -76,6 +76,7 @@ import type {
   ApprovalSimulation,
   ApproveInput,
   ApprovePlanChangeInput,
+  ApproveSandboxInviteAddressRequest,
   ApproveStepInput,
   ApproverOption,
   AskHelpRequest,
@@ -1339,6 +1340,9 @@ import type {
   SalesOrderSummaryView,
   SalesOrderVersionInput,
   SampleInfo,
+  SandboxEventRequest,
+  SandboxEventResult,
+  SandboxView,
   SaveFiscalIntegrationRequest,
   SaveFiscalSettingsRequest,
   SaveGroupRequest,
@@ -4424,6 +4428,88 @@ export function useGetIntegrationWebhookSubscription<TData = Awaited<ReturnType<
 
 
 
+export const getIntegrationSendSandboxEventUrl = () => {
+
+
+
+
+  return `/api/v1/integration/sandbox/events`
+}
+
+export const integrationSendSandboxEvent = async (sandboxEventRequest: SandboxEventRequest, options?: Parameters<typeof apiFetch>[1]): Promise<SandboxEventResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<SandboxEventResult>(getIntegrationSendSandboxEventUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(sandboxEventRequest)
+  }
+);}
+
+
+
+
+
+export const getIntegrationSendSandboxEventMutationKey = () => ['integrationSendSandboxEvent'] as const;
+
+export const getIntegrationSendSandboxEventMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof integrationSendSandboxEvent>>, TError,IntegrationSendSandboxEventMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof integrationSendSandboxEvent>>, TError,IntegrationSendSandboxEventMutationVariables, TContext> => {
+
+const mutationKey = getIntegrationSendSandboxEventMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof integrationSendSandboxEvent>>, IntegrationSendSandboxEventMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  integrationSendSandboxEvent(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type IntegrationSendSandboxEventMutationResult = NonNullable<Awaited<ReturnType<typeof integrationSendSandboxEvent>>>
+    export type IntegrationSendSandboxEventMutationBody = SandboxEventRequest
+    export type IntegrationSendSandboxEventMutationError = unknown
+    export type IntegrationSendSandboxEventMutationVariables = {data: SandboxEventRequest}
+
+    export const useIntegrationSendSandboxEvent = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof integrationSendSandboxEvent>>, TError,IntegrationSendSandboxEventMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof integrationSendSandboxEvent>>,
+        TError,
+        IntegrationSendSandboxEventMutationVariables,
+        TContext
+      > => {
+      return useMutation(getIntegrationSendSandboxEventMutationOptions(options), queryClient);
+    }
+
 export const getIntegrationGetWhatsAppMessageUrl = (id: string,) => {
 
 
@@ -7395,6 +7481,184 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getResumeTenantProvisioningMutationOptions(options), queryClient);
+    }
+
+export const getGetTenantSandboxUrl = (key: string,) => {
+
+
+
+
+  return `/api/v1/platform/tenants/${key}/sandbox`
+}
+
+export const getTenantSandbox = async (key: string, options?: Parameters<typeof apiFetch>[1]): Promise<SandboxView> => {
+
+  return apiFetch<SandboxView>(getGetTenantSandboxUrl(key),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetTenantSandboxQueryKey = (key: string,) => {
+    return [
+    `/api/v1/platform/tenants/${key}/sandbox`
+    ] as const;
+    }
+
+
+export const getGetTenantSandboxQueryOptions = <TData = Awaited<ReturnType<typeof getTenantSandbox>>, TError = unknown>(key: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTenantSandbox>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetTenantSandboxQueryKey(key);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getTenantSandbox>>> = ({ signal }) => getTenantSandbox(key, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: key !== null && key !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getTenantSandbox>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetTenantSandboxQueryResult = NonNullable<Awaited<ReturnType<typeof getTenantSandbox>>>
+export type GetTenantSandboxQueryError = unknown
+
+
+export function useGetTenantSandbox<TData = Awaited<ReturnType<typeof getTenantSandbox>>, TError = unknown>(
+ key: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTenantSandbox>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getTenantSandbox>>,
+          TError,
+          Awaited<ReturnType<typeof getTenantSandbox>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetTenantSandbox<TData = Awaited<ReturnType<typeof getTenantSandbox>>, TError = unknown>(
+ key: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTenantSandbox>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getTenantSandbox>>,
+          TError,
+          Awaited<ReturnType<typeof getTenantSandbox>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetTenantSandbox<TData = Awaited<ReturnType<typeof getTenantSandbox>>, TError = unknown>(
+ key: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTenantSandbox>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetTenantSandbox<TData = Awaited<ReturnType<typeof getTenantSandbox>>, TError = unknown>(
+ key: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTenantSandbox>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetTenantSandboxQueryOptions(key,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getApproveTenantSandboxInviteAddressUrl = (key: string,) => {
+
+
+
+
+  return `/api/v1/platform/tenants/${key}/sandbox/invite-addresses`
+}
+
+export const approveTenantSandboxInviteAddress = async (key: string,
+    approveSandboxInviteAddressRequest: ApproveSandboxInviteAddressRequest, options?: Parameters<typeof apiFetch>[1]): Promise<SandboxView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<SandboxView>(getApproveTenantSandboxInviteAddressUrl(key),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(approveSandboxInviteAddressRequest)
+  }
+);}
+
+
+
+
+
+export const getApproveTenantSandboxInviteAddressMutationKey = () => ['approveTenantSandboxInviteAddress'] as const;
+
+export const getApproveTenantSandboxInviteAddressMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approveTenantSandboxInviteAddress>>, TError,ApproveTenantSandboxInviteAddressMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof approveTenantSandboxInviteAddress>>, TError,ApproveTenantSandboxInviteAddressMutationVariables, TContext> => {
+
+const mutationKey = getApproveTenantSandboxInviteAddressMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof approveTenantSandboxInviteAddress>>, ApproveTenantSandboxInviteAddressMutationVariables> = (props) => {
+          const {key,data} = props ?? {};
+
+          return  approveTenantSandboxInviteAddress(key,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ApproveTenantSandboxInviteAddressMutationResult = NonNullable<Awaited<ReturnType<typeof approveTenantSandboxInviteAddress>>>
+    export type ApproveTenantSandboxInviteAddressMutationBody = ApproveSandboxInviteAddressRequest
+    export type ApproveTenantSandboxInviteAddressMutationError = unknown
+    export type ApproveTenantSandboxInviteAddressMutationVariables = {key: string;data: ApproveSandboxInviteAddressRequest}
+
+    export const useApproveTenantSandboxInviteAddress = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approveTenantSandboxInviteAddress>>, TError,ApproveTenantSandboxInviteAddressMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof approveTenantSandboxInviteAddress>>,
+        TError,
+        ApproveTenantSandboxInviteAddressMutationVariables,
+        TContext
+      > => {
+      return useMutation(getApproveTenantSandboxInviteAddressMutationOptions(options), queryClient);
     }
 
 export const getSuspendTenantUrl = (key: string,) => {

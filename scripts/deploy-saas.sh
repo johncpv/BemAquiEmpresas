@@ -78,7 +78,7 @@ DUMPS=predeploy-dumps
 KEEP=5
 install -d -m 0700 "$DUMPS"
 # Dump do catalog e de TODO banco tenant_* (todos os clientes), conferidos com pg_restore -l; falhou, nada muda.
-dbs="catalog $(docker exec bqe-saas-postgres psql -U postgres -d postgres -Atc "select datname from pg_database where datname like 'tenant\_%' order by 1")"
+dbs="catalog $(docker exec bqe-saas-postgres psql -U postgres -d postgres -Atc "select datname from pg_database where datname like 'tenant\_%' and datname not like 'tenant\_sbx\_%' order by 1")"
 for db in $dbs; do
   f="$DUMPS/$db-$T.dump"
   if ! docker exec bqe-saas-postgres pg_dump -U postgres -Fc "$db" > "$f" || ! chmod 0600 "$f" \

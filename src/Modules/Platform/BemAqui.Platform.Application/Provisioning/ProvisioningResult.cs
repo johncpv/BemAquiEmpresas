@@ -24,5 +24,11 @@ public static class ProvisioningSteps
     public const string SendInvite = "SendInvite";
     public const string Activate = "Activate";
 
-    public static readonly string[] Ordered = [Register, Profile, CreateRole, CreateDatabase, Migrate, Seed, NewTenantDefaults, CreateOwner, SendInvite, Activate];
+    /// <summary>Pacote de exemplo da empresa de teste (INT-12a CA 8): só existe no provisionamento de empresa de teste.</summary>
+    public const string SandboxSeed = "SandboxSeed";
+
+    public static readonly string[] Ordered = [Register, Profile, CreateRole, CreateDatabase, Migrate, Seed, NewTenantDefaults, SandboxSeed, CreateOwner, SendInvite, Activate];
+
+    /// <summary>As etapas do tipo de empresa: a empresa real não tem a <see cref="SandboxSeed"/> (nada muda no provisionamento dela).</summary>
+    public static IReadOnlyList<string> For(bool sandbox) => sandbox ? Ordered : [.. Ordered.Where(s => s != SandboxSeed)];
 }

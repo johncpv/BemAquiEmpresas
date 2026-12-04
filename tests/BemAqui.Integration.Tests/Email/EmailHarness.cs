@@ -52,10 +52,36 @@ public static class EmailHarness
             s.AddBemAquiMessaging(configuration, r => r.AddEmailEvents(), runDispatcher: false);
             s.AddSingleton<IBackgroundJobClient>(jobs);
             s.AddSingleton<ITenantDirectory>(directory);
-            s.AddSingleton<ITenantScopeFactory>(sp => new SameDatabaseScopeFactory(sp));
+            s.AddSingleton<ITenantScopeFactory>(sp => new ResolvedScopeFactory(sp));
+            s.AddSingleton<ITenantResolver>(new StaticResolver());
             s.AddScoped<TenantContextHolder>();
             s.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantContextHolder>());
         });
         return (provider, jobs, directory);
+    }
+
+    /// <summary>Empresa real resolvida (INT-12a): a guarda do ambiente de teste e o SMTP dos tenants falham fechados sem ela.</summary>
+    public static ResolvedTenant Resolved { get; } = new(Tenant, "WSP", "Konebras", "app.konebras.com.br", "x");
+
+    private sealed class ResolvedScopeFactory(IServiceProvider root) : ITenantScopeFactory
+    {
+        public Task<AsyncServiceScope> CreateScopeAsync(TenantInfo tenant, CancellationToken cancellationToken = default)
+        {
+            var scope = root.CreateAsyncScope();
+            scope.ServiceProvider.GetRequiredService<TenantContextHolder>().Set(Resolved);
+            return Task.FromResult(scope);
+        }
+    }
+
+    private sealed class StaticResolver : ITenantResolver
+    {
+        public Task<ResolvedTenant?> ResolveByHostAsync(string host, CancellationToken cancellationToken = default) => Task.FromResult<ResolvedTenant?>(null);
+
+        public Task<ResolvedTenant?> FindByIdAsync(Guid tenantId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(tenantId == Tenant.Id ? Resolved : null);
+
+        public void Invalidate()
+        {
+        }
     }
 }

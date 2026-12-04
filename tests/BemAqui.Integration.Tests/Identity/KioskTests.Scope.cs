@@ -35,6 +35,8 @@ public partial class KioskTests
             .Where(e => (e.RoutePattern.RawText!.StartsWith("/api/v1/", StringComparison.Ordinal) && !e.RoutePattern.RawText.StartsWith("/api/v1/platform", StringComparison.Ordinal))
                 || e.RoutePattern.RawText.StartsWith("/hubs/", StringComparison.Ordinal))
             .Where(e => !e.RoutePattern.RawText!.StartsWith("/api/v1/kiosk/", StringComparison.Ordinal))
+            // Rotas de simulação do sandbox respondem 404 em empresa real antes de qualquer autenticação (INT-12a, CA 27): nem existem para esta sessão.
+            .Where(e => !e.RoutePattern.RawText!.StartsWith("/api/v1/integration/sandbox/", StringComparison.Ordinal))
             .ToList();
         outside.Should().HaveCountGreaterThan(100);
         var failures = new List<string>();

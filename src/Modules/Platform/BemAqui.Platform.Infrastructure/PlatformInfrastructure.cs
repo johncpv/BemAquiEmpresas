@@ -68,6 +68,10 @@ public static class PlatformInfrastructure
         Conecta.ConectaRegistrationSetup.AddConectaRegistration(services, configuration);
         // INT-06a-2: foto dos aplicativos parceiros do catálogo (recarga por NOTIFY e a cada 30 s).
         PartnerApps.PartnerAppSetup.AddPartnerApps(services, configuration);
+        // INT-12a: ambiente de teste (desligado por padrão; só o SaaS liga).
+        services.Configure<BemAqui.BuildingBlocks.Sandbox.SandboxOptions>(configuration.GetSection(BemAqui.BuildingBlocks.Sandbox.SandboxOptions.Section));
+        services.TryAddSingleton<BemAqui.BuildingBlocks.Sandbox.ISandboxDirectory, Sandbox.CatalogSandboxDirectory>();
+        services.AddHostedService<Sandbox.SandboxStartupCheck>();
         return services;
     }
 }

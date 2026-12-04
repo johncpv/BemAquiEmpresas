@@ -208,6 +208,10 @@ Assinados com HMAC-SHA256 sobre `{timestamp}.{corpo}`, com nova tentativa e regi
 
 `personal_data_not_allowed`, `advances_mismatch`, `contract_not_found`, `contract_not_active`, `account_mapping_missing`, `unknown_account_key`, `totals_mismatch`, `date_out_of_window`, `receivable_not_editable`, `receivable_not_cancellable`, `receivable_already_settled`, `closing_rejected`, `previous_period_open`, `period_closed`, `usage_period_billed`, `app_not_released`, `sandbox_only`.
 
+Ambiente de teste (INT-12a, 03/12/2026): `sandbox_only` e `live_only` (credencial ou ação do ambiente errado; no `/oauth/token`, 401 `invalid_client` com o `code`, decidido só pelo prefixo do segredo), `sandbox_disabled`, `sandbox_limit_reached`, `sandbox_app_limit`, `sandbox_invite_needs_approval`, `sandbox_test_document_required` e `sandbox_quota_exceeded` (cota da empresa de teste: 409 no total de arquivos, 429 no teto diário de escritas na API de integração). Os avisos de saída ganham o cabeçalho `BemAqui-Environment: test|live`; o aviso de exemplo da rota `POST /integration/sandbox/events` leva `"sample": true` no fim do envelope.
+
+**Como o parceiro sabe o ambiente (para o guia do integrador, INT-16):** o ambiente se deduz pela **conexão e pelo segredo**, não pelo cabeçalho. A credencial `bqa_test_` só autentica em empresa de teste e a `bqa_live_` só em empresa real; cada conexão tem o próprio segredo de avisos, então o parceiro guarda, por conexão, de qual ambiente ela veio e confere a assinatura com o segredo dela. O cabeçalho `BemAqui-Environment` fica fora da assinatura: serve para roteamento e log, nunca para decidir. Dentro do corpo assinado, o aviso de empresa de teste leva `"environment": "test"` no fim do envelope (antes do `sample`, quando houver); o de empresa real não muda (sem o campo = `live`). Campo aditivo: quem lê o envelope ignora campo desconhecido.
+
 Continuam valendo os da ADR 0053 §7 (`invalid_token`, `insufficient_scope`, `module_not_released`, `rate_limited`, `idempotency_*`, `external_id_conflict`).
 
 ## 5. Desenho

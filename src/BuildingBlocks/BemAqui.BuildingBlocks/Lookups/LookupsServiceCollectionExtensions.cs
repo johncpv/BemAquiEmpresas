@@ -16,6 +16,7 @@ public static class LookupsServiceCollectionExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<LookupGuard>();
         services.TryAddScoped<PublicDataHttp>();
+        services.TryAddSingleton<Sandbox.SandboxQuota>(); // INT-12a CA 10: teto diário de consultas da empresa de teste
         services.TryAddSingleton<IIbgeLookup, EmbeddedIbgeLookup>();
         services.TryAddScoped<ICepLookup, BrasilApiCepLookup>();
         services.AddHttpClient(PublicDataHttp.ClientName)

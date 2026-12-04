@@ -124,7 +124,6 @@ export function CredentialsTab({ app }: { app: PartnerAppDetail }) {
 
   return (
     <div className="space-y-4">
-      <p className="rounded-md bg-info-soft p-3 text-sm text-info-ink">A credencial de teste passa a valer quando o ambiente de teste estiver disponível.</p>
       {ENVIRONMENTS.map((env) => {
         const rows = list.data.filter((r) => r.environment === env.server)
         const live = rows.filter((r) => r.state === 'Active' || r.state === 'Overlap')
@@ -133,7 +132,10 @@ export function CredentialsTab({ app }: { app: PartnerAppDetail }) {
         return (
           <section key={env.key} aria-labelledby={`env-${env.key}`} className="space-y-2 rounded-md border border-border bg-card p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 id={`env-${env.key}`} className="text-[17px] font-semibold">{env.key === 'test' ? 'Teste' : 'Produção'}</h2>
+              <div>
+                <h2 id={`env-${env.key}`} className="text-[17px] font-semibold">{env.key === 'test' ? 'Teste' : 'Produção'}</h2>
+                <p className="text-sm text-muted-foreground">{env.scope}</p>
+              </div>
               <div className="flex flex-wrap gap-2">
                 {live.length === 0 && generate ? (
                   <ActionDialog verb={`Gerar credencial de ${env.label}`} done="Credencial gerada" title={`Gerar credencial de ${env.label}?`} totp

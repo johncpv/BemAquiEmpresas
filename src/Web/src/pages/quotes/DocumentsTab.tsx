@@ -9,6 +9,7 @@ import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
 import { StatusChip } from '@/components/ui/status-chip'
 import { Tag } from '@/components/ui/tag'
 import { formatDateTime } from '@/lib/format'
+import { isSandboxSkippedEmail, SANDBOX_EMAIL_LABEL } from '@/lib/sandbox'
 import { useCan } from '@/pages/use-can'
 import { SendQuoteDialog } from './SendQuoteDialog'
 
@@ -66,7 +67,10 @@ export function DocumentsTab({ quote, refresh }: { quote: QuoteDetail; refresh: 
             {d.dispatches.map((s) => (
               <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
                 <span>Para <b>{s.to}</b>{s.cc ? ` (cópia: ${s.cc})` : ''} · {s.sentByName ?? '—'}</span>
-                <span className="flex items-center gap-2"><StatusChip tone={EMAIL[s.status]?.tone ?? 'neutral'}>{EMAIL[s.status]?.label ?? s.status}</StatusChip>{s.error ? <span className="text-xs text-crit-ink">{s.error}</span> : null}<span className="text-xs text-muted-foreground">{formatDateTime(s.createdAt)}</span></span>
+                <span className="flex items-center gap-2">{isSandboxSkippedEmail(s.status, s.error)
+                  // INT-12a CA 14: e-mail barrado na empresa de teste.
+                  ? <StatusChip tone="neutral">{SANDBOX_EMAIL_LABEL}</StatusChip>
+                  : <><StatusChip tone={EMAIL[s.status]?.tone ?? 'neutral'}>{EMAIL[s.status]?.label ?? s.status}</StatusChip>{s.error ? <span className="text-xs text-crit-ink">{s.error}</span> : null}</>}<span className="text-xs text-muted-foreground">{formatDateTime(s.createdAt)}</span></span>
               </li>
             ))}
           </ul>

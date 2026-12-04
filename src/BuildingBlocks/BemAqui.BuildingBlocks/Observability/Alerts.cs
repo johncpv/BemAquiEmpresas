@@ -34,6 +34,9 @@ public static class AlertKinds
     /// </summary>
     public const string PartnerAppDefinition = "partner_app_definition";
 
+    /// <summary>Ambiente de teste (INT-12a CA 3 e 31): empresa de teste com o sandbox desligado, ou migração de empresa de teste que falhou.</summary>
+    public const string Sandbox = "sandbox";
+
     /// <summary>Tipos que podem vir de fora da API, pela CLI <c>alert raise</c> (FND-10).</summary>
     public static readonly string[] External = [BackupFailed];
 }

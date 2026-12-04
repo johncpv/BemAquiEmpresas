@@ -32,6 +32,7 @@ public static class FinanceInfrastructure
         services.TryAddScoped<IPaymentTermImport, PaymentTermImport>();
         services.TryAddScoped<IBankAccountImport, BankAccountImport>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ITenantSeeder, PaymentTermSeeder>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<BemAqui.BuildingBlocks.Sandbox.ISandboxSeedPackage, FinanceSandboxSeedPackage>()); // INT-12a CA 8
         // Plano de contas e centros de custo (CAD-05a).
         services.TryAddScoped<AccountService>();
         services.TryAddScoped<IChartOfAccounts>(sp => sp.GetRequiredService<AccountService>());

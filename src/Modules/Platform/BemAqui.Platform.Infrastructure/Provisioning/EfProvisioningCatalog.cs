@@ -37,6 +37,41 @@ public sealed class EfProvisioningCatalog(CatalogDbContext db, TimeProvider cloc
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    /// <summary>Chave fixa da trava consultiva do teto de empresas de teste (INT-12a CA 6).</summary>
+    public const long SandboxLimitLock = 0x0B0A_12A0;
+
+    public async Task<bool> AddSandboxTenantAsync(Tenant tenant, int maxTenants, string hostSuffix, IReadOnlyCollection<string> planModules, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(tenant);
+        ArgumentException.ThrowIfNullOrWhiteSpace(hostSuffix);
+        ArgumentNullException.ThrowIfNull(planModules);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({SandboxLimitLock})", cancellationToken);
+        if (await db.Tenants.CountAsync(t => t.IsSandbox, cancellationToken) >= maxTenants)
+        {
+            return false;
+        }
+
+        // M3: o sufixo reservado fica no catálogo, coerente com Platform:Sandbox:HostSuffix; o gatilho de domínio confere por ele.
+        await db.Database.ExecuteSqlAsync(
+            $"INSERT INTO catalog.sandbox_settings (id, host_suffix) VALUES (1, {hostSuffix}) ON CONFLICT (id) DO UPDATE SET host_suffix = EXCLUDED.host_suffix", cancellationToken);
+
+        // M9: o plano fixo vem da migration (id fixo), nunca achado pelo nome; os módulos são alinhados aqui, dentro da trava.
+        if (!await db.Plans.AnyAsync(p => p.Id == Plan.SandboxId, cancellationToken))
+        {
+            throw new InvalidOperationException("Plano das empresas de teste ausente no catálogo: rode as migrations do catálogo (SandboxTenants).");
+        }
+
+        var current = await db.PlanModules.Where(m => m.PlanId == Plan.SandboxId).ToListAsync(cancellationToken);
+        db.PlanModules.RemoveRange(current.Where(m => !planModules.Contains(m.ModuleCode)));
+        db.PlanModules.AddRange(planModules.Where(code => current.All(m => m.ModuleCode != code)).Select(code => new PlanModule { PlanId = Plan.SandboxId, ModuleCode = code }));
+        tenant.PlanId = Plan.SandboxId;
+        db.Tenants.Add(tenant);
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return true;
+    }
+
     public Task SaveAsync(CancellationToken cancellationToken) => db.SaveChangesAsync(cancellationToken);
 
     public async Task<IReadOnlySet<string>> CompletedStepsAsync(Guid tenantId, CancellationToken cancellationToken) =>

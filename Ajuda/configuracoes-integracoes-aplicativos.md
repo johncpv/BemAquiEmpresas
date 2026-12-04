@@ -21,3 +21,6 @@ Ver, num lugar só, os aplicativos que podem usar o ERP em nome da empresa: o Co
 **Por que um aplicativo não aparece?** Os aplicativos são liberados pelo BemAqui para cada empresa. Se faltar algum que você esperava, fale com o suporte do BemAqui.
 
 **O que significa "Suspenso pelo BemAqui"?** O BemAqui pausou o aplicativo. Ele não lê nem envia dados até a volta, e nada do que já existe no ERP é apagado.
+
+## No ambiente de teste
+Numa empresa de teste, a lista mostra o aplicativo liberado para ela mesmo que ainda esteja em teste ou em homologação, com o chip **Em teste**. O Conecta não aparece.

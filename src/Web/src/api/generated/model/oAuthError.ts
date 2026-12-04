@@ -8,5 +8,7 @@
 export interface OAuthError {
   error: string;
   error_description: string;
+  /** @nullable */
+  code?: string | null;
   isClientError?: boolean;
 }

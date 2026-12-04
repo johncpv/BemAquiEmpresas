@@ -197,12 +197,13 @@ public sealed class OutboundSubscriptionService(
         }
     }
 
-    internal Guid AddEvent(string type, Guid resourceId, DateTimeOffset occurredAt, IReadOnlyDictionary<string, object?> data)
+    internal Guid AddEvent(string type, Guid resourceId, DateTimeOffset occurredAt, IReadOnlyDictionary<string, object?> data, bool sample = false)
     {
         var definition = OutboundWebhookCatalog.Find(type) ?? throw new InvalidOperationException("Tipo de aviso fora do catálogo: " + type);
+        var resource = OutboundWebhookCatalog.ResourceFor(definition, resourceId, data);
         var evt = new OutboundEvent
         {
-            Type = type, ResourceId = resourceId, Resource = OutboundWebhookCatalog.ResourceFor(definition, resourceId, data), OccurredAt = occurredAt,
+            Type = type, ResourceId = resourceId, Resource = sample ? OutboundWebhookBody.SamplePrefix + resource : resource, OccurredAt = occurredAt,
             CreatedAt = clock.GetUtcNow(), Data = OutboundWebhookBody.Data(data),
         };
         db.OutboundEvents.Add(evt);
@@ -223,6 +224,11 @@ public sealed class OutboundSubscriptionService(
     public async Task<Result> UpdateAsync(Guid id, OutboundSubscriptionInput input, string? clientId, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
+        if (CompanySideRefused(clientId) is { } companyRefused)
+        {
+            return companyRefused;
+        }
+
         var subscription = await ById(id, clientId).FirstOrDefaultAsync(cancellationToken);
         if (subscription is null)
         {
@@ -264,6 +270,11 @@ public sealed class OutboundSubscriptionService(
 
     public async Task<Result<OutboundSecretRotation>> RotateAsync(Guid id, bool immediate, string? clientId, CancellationToken cancellationToken = default)
     {
+        if (CompanySideRefused(clientId) is { } companyRefused)
+        {
+            return companyRefused;
+        }
+
         var subscription = await ById(id, clientId).FirstOrDefaultAsync(cancellationToken);
         if (subscription is null)
         {
@@ -299,6 +310,11 @@ public sealed class OutboundSubscriptionService(
 
     public async Task<Result<Guid>> TestAsync(Guid id, string? clientId, CancellationToken cancellationToken = default)
     {
+        if (CompanySideRefused(clientId) is { } companyRefused)
+        {
+            return companyRefused;
+        }
+
         var subscription = await ById(id, clientId).AsNoTracking().FirstOrDefaultAsync(cancellationToken);
         if (subscription is null)
         {
@@ -319,6 +335,17 @@ public sealed class OutboundSubscriptionService(
     }
 
     private static Error NotFound() => Error.NotFound(Error.Codes.NotFound, "Inscrição não encontrada.");
+
+    /// <summary>
+    /// Webhooks da empresa barrados no ambiente de teste (INT-12a CA 13, P9, O6; revisão de segurança, M1): numa empresa de teste, responde 409 <c>live_only</c>
+    /// o lado da empresa (sem <c>clientId</c>, a tela de Configurações), a inscrição de aplicativo de primeira parte (o Conecta) e a de aplicativo que não se
+    /// acha nas definições (falha fechada). Só a inscrição de aplicativo parceiro segue, com as guardas dele.
+    /// </summary>
+    private Error? CompanySideRefused(string? clientId) =>
+        Sandbox.SandboxEffects.Of(tenant)?.IsSandbox == true
+        && (clientId is null || string.Equals(clientId, apps.Conecta.ClientId, StringComparison.Ordinal) || apps.Find(clientId) is not { IsFirstParty: false })
+            ? Sandbox.SandboxErrors.LiveOnly(Sandbox.SandboxErrors.UnavailableMessage)
+            : null;
 }
 
 public sealed record OutboundSubscriptionInput(string? Url, IReadOnlyList<string>? Events);

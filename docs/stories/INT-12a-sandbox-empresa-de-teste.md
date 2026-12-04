@@ -5,7 +5,7 @@
 | ID | INT-12a (primeira de três: [INT-12b](INT-12b-sandbox-simuladores-e-rotas.md) simuladores e rotas por recurso; [INT-12c](INT-12c-sandbox-zerar-cota-fila.md) zerar, cota e fila) |
 | Título | Empresa de teste marcada no catálogo (imutável), provisionada com host fixo e dados de exemplo sem dado pessoal; credencial de teste valendo só nela e a de produção só em empresa real; banco, emissor e demais saídas **barrados**; e-mail só de conta; faixa "Ambiente de teste"; rota de aviso de exemplo |
 | Tamanho | M |
-| Status | Ready (revisada; decisões do PO em 03/12/2026). Deploy em produção depende do domínio do SaaS e do certificado curinga (O1) |
+| Status | Em revisão (implementada em 03/12/2026; decisões do PO em 03/12/2026). Deploy em produção depende do domínio do SaaS e do certificado curinga (O1) |
 | Requisitos | [ADR 0058](../adr/0058-api-de-integracao-financeira-para-aplicativos-parceiros.md) §2, §3, §15, §17, §18 e adendos da INT-11 · [ADR 0053](../adr/0053-aplicativos-conectados.md) · ADR 0032 · ADR 0027 · ADR 0034 · ADR 0046 · ADR 0009 · [INT-06a-2](INT-06a2-aplicativos-parceiros-motor.md) (CA 10 e 11) · [INT-06b](INT-06b-integracoes-lista-de-aplicativos.md) (CA 3, D5, D9) · [INT-11](INT-11-cadastro-aplicativo-parceiro-plataforma.md) (CA 12, 15, 16; O3 e O5) · [plano](../integracoes/api-financeira/00-plano.md) §7, §8 e R11 |
 | Dependências | INT-11 (em revisão, implementada em 03/12/2026) |
 | Bloqueia | INT-12b, INT-12c, INT-16 (seção "Ambiente de teste" do guia), SQD-00a |
@@ -278,6 +278,34 @@ Sem repetir teste de padrão. Rodar `--filter-class "*Sandbox*"` e as classes de
 - Sandbox criado pelo parceiro (API-01); guia (INT-16); checklist (INT-17); saúde (INT-15); termo de parceiro; E2E (INT-99).
 
 ## Change Log
+- 03/12/2026: **achados da revisão de segurança corrigidos** (continua Em revisão). O sandbox roda na mesma VPS da produção do SaaS e será aberto a parceiros externos:
+  - **I1:** e-mail de empresa de teste montado só com a lista fechada de chaves por modelo (`SandboxEmailGuard.SandboxModelKeys`: link e datas) e o nome fixo da empresa; nome do convidado, de quem convida e da empresa não saem pelo SMTP.
+  - **I2:** o teto de 10 convites por dia conta **envios** (e-mails `invite` enfileirados no dia, `EmailLogReader.CountSinceAsync`): criar e reenviar consomem.
+  - **I3:** cota por empresa de teste: total de arquivos (`Platform:Sandbox:MaxStorageMb`, 200 MB, 409 `sandbox_quota_exceeded`; o arquivo gerado pelo sistema conta, mas não é recusado) e escritas na API de integração por dia UTC (`IntegrationWritesPerDay`, 5.000, 429 `sandbox_quota_exceeded`, middleware depois do limite por minuto; só aplicativo autenticado consome). Sem alerta de disco na stack: comandos de conferência em `docs/operacao/ambiente-de-teste.md`.
+  - **M1:** avisos de saída recusam na empresa de teste também quando a inscrição é do Conecta, de aplicativo de primeira parte ou de aplicativo desconhecido; teste pelo HTTP real com o módulo forçado no catálogo.
+  - **M2:** convite parte do endereço exato (Proprietário, contato técnico, aprovado); domínio inteiro só o do contato técnico, nunca webmail (lista ampliada). Ajuda e tela atualizadas.
+  - **M3:** gatilho de domínio recusa trocar `tenant_id`, host do sufixo reservado em empresa real e host da empresa de teste fora de `{chave}.{sufixo}`; o sufixo fica em `catalog.sandbox_settings` (gravado pelo provisionamento, dentro da trava consultiva). `tenant promote` recusa host do sufixo. Ajuste na própria migration `SandboxTenants` (não está na main).
+  - **M4:** guia do parceiro (plano da API, base do INT-16): o ambiente se deduz pela conexão e pelo segredo; o corpo assinado do aviso de empresa de teste leva `"environment": "test"` (aditivo; empresa real não muda, sem o campo = `live`).
+  - **M5:** exceção de módulo numa empresa de teste só dentro do plano do ambiente de teste e do `partner_apps`.
+  - **M6:** a guarda devolve uma prova selada (`SandboxEmailClearance`, HMAC de chave aleatória do processo, presa a tenant, destinatário e modelo); o SMTP confere a prova em vez da marca booleana.
+  - **M7:** ADR 0058 (adendo): tetos diários em memória são por processo.
+  - **M8:** trocar segredo de webhook em empresa de teste responde 409 `live_only`; a tela fiscal abre sem tentar criar a chave de webhook; a chave nunca nasce para empresa de teste e a `SandboxRefusedException` que chega à rota vira 409 `live_only` (handler novo).
+  - **M9:** plano "Sandbox" criado pela migration com id fixo (`Plan.SandboxId`), achado só pelo id; módulos alinhados dentro da trava consultiva.
+  - **Testes:** concorrência do teto de empresas de teste e de "um aplicativo por empresa" (dois super admins em paralelo); `SandboxEgressTests` com falsos que registram e falham se chamados (Emissor, IA, handler mTLS do Inter, SMTP) e os jobs recorrentes de banco, nota, e-mail, WhatsApp e avisos.
+- 03/12/2026: **implementada (Em revisão)**, branch `feat/int-12a-sandbox`. Decisões tomadas na implementação (a opção mais segura quando a história e o código divergiam):
+  - Endereços aprovados para convite em tabela nova do catálogo (`catalog.sandbox_invite_addresses`); gatilho extra garante domínio único e host fixo da empresa de teste (além dos `CHECK` do CA 1).
+  - Aviso de exemplo marcado pelo prefixo `sample:` no `resource` guardado (sem migration de tenant); o corpo sai sem o prefixo e com `"sample": true` no fim.
+  - Teto de empresas de teste conferido no endpoint e de novo sob `pg_advisory_xact_lock` no registro; um aplicativo por empresa de teste com `SELECT … FOR UPDATE` na linha do tenant.
+  - Plano fixo da empresa de teste inclui `dashboard` e `identity` além da lista da P9 (sem eles a empresa não abre). Trocar o plano e liberar o `conecta` numa empresa de teste respondem 409 `live_only`.
+  - Barreira da IA no `HttpAiProvider` (todos os provedores); cota diária de CNPJ/CEP em memória por processo.
+  - E-mail: transporte dividido — o SMTP dos tenants exige o tenant do e-mail (falha fechada) e o alerta da plataforma usa `IPlatformEmailTransport`.
+  - Middleware de certificado recusa toda escrita sob `/settings/integrations/inter` e `/fiscal/settings/certificate` (não só as rotas multipart), antes de ler o corpo.
+  - Webhooks da empresa: `Update`, `Rotate` e `Test` do lado da empresa recusam na empresa de teste.
+  - SaaS: `Platform__Sandbox__Enabled` entra no compose como `${SANDBOX_ENABLED:-false}` (liga no `.env` depois do vhost `*.sandbox`), `HostSuffix` `sandbox.bemaquiapp.com.br`; detalhes em `docs/operacao/ambiente-de-teste.md`.
+  - `/oauth/token` e `/oauth/revoke`: a recusa pelo prefixo vem antes até do gate de módulo de aplicativo (empresa de teste sem aplicativo liberado responde `live_only`, não 403), conforme "antes de qualquer comparação" do CA 23.
+  - A varredura de saída do CA 17 ignora socket Unix local (IPC) e lista à mão o antivírus interno (ClamAV, isento) e o connect do handler dos avisos.
+  - Front: a caixa "Empresa de teste" aparece sempre (o front não sabe se o sandbox está ligado; desligado, o servidor responde 409 `sandbox_disabled`); o sufixo do endereço não é exposto ("Montado pelo sistema").
+  - Detector de dado pessoal da ADR 0058 §15 ainda não existe: o teste de integração aplica um detector simples (CPF válido, e-mail fora de `exemplo.invalid`, telefone) sobre o que o pacote grava.
 - 03/12/2026: PO aprovou todas as recomendações.
 - 03/12/2026: **revisão adversarial incorporada** (continua Rascunho, aguardando revisão). A história única foi dividida em três (I14). Nesta parte:
   - **B1:** `SandboxEffects` deixa de ser "o único lugar"; os pontos de decisão ficam listados e banco e emissor são **barrados** aqui (simulador na 12b). **B2/B3 (parte da 12a):** coluna `sandbox_owner_email`; `CHECK` do nome do banco e gatilho de `key` e `db_name`.

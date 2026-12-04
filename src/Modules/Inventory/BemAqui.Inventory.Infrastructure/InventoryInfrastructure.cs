@@ -43,6 +43,7 @@ public static class InventoryInfrastructure
         // Sugestão de item para a linha da nota de entrada sem de-para (FIS-04a CA 7).
         services.TryAddScoped<IItemSuggestions, ItemSuggestionsContract>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ITenantSeeder, UnitSeeder>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<BemAqui.BuildingBlocks.Sandbox.ISandboxSeedPackage, InventorySandboxSeedPackage>()); // INT-12a CA 8
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ITenantSeeder, WarrantyDefaultSeeder>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IProfileSeedPackage, InventoryRetailSeedPackage>()); // PERF-04
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IProfileSeedPackage, InventoryFoodSeedPackage>());

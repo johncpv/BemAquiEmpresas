@@ -231,7 +231,7 @@ public sealed partial class OutboundWebhookDeliveryJob(ITenantDirectory director
         // Fora de Homologado por outro motivo, ou parceiro sem liberação no tenant: pulada, como módulo desligado (a liberação de volta não reenvia o passado).
         if (!PartnerAppRules.IsAvailable(app, resolved))
         {
-            return app.Status == AppStatus.Homologated ? "Aplicativo não liberado para a empresa" : "Aplicativo indisponível";
+            return PartnerAppRules.AcceptedStatuses(resolved).Contains(app.Status) ? "Aplicativo não liberado para a empresa" : "Aplicativo indisponível";
         }
 
         // INT-11 CA 7, só para parceiro do catálogo (o Conecta não muda): o cadastro atual manda. Host trocado retém (nada vai ao endereço antigo); escopo ou
@@ -290,8 +290,10 @@ public sealed partial class OutboundWebhookDeliveryJob(ITenantDirectory director
         var scope = SecretScope.ForTenant(tenant.Id);
         var current = protector.Unprotect(scope, SecretKind.OutboundWebhookSecret, subscription.SecretCipher).Reveal();
         var previous = subscription.PreviousIfValid(start) is { } cipher ? protector.Unprotect(scope, SecretKind.OutboundWebhookSecret, cipher).Reveal() : null;
-        var body = OutboundWebhookBody.Build(evt.Id, evt.Type, evt.OccurredAt, tenant.Key, subscription.ConnectionId, evt.Data!, evt.Resource);
-        var result = await PostAsync(services.GetRequiredService<IHttpClientFactory>(), subscription.Url, evt, body, current, previous, start.ToUnixTimeSeconds(), cancellationToken, subscription.ConnectionId);
+        var sandbox = services.GetRequiredService<TenantContextHolder>().Resolved?.IsSandbox == true;
+        var body = OutboundWebhookBody.Build(evt.Id, evt.Type, evt.OccurredAt, tenant.Key, subscription.ConnectionId, evt.Data!, evt.Resource, sandbox);
+        var result = await PostAsync(services.GetRequiredService<IHttpClientFactory>(), subscription.Url, evt, body, current, previous, start.ToUnixTimeSeconds(), cancellationToken, subscription.ConnectionId,
+            sandbox);
 
         var now = clock.GetUtcNow();
         db.OutboundAttempts.Add(new OutboundAttempt
@@ -351,7 +353,7 @@ public sealed partial class OutboundWebhookDeliveryJob(ITenantDirectory director
     /// (CA 10). A resposta é lida até 4 KB e descartada (CA 15).
     /// </summary>
     public static async Task<OutboundSendResult> PostAsync(IHttpClientFactory factory, string url, OutboundEvent evt, byte[] body, string current, string? previous, long timestamp,
-        CancellationToken cancellationToken, Guid? connectionId = null)
+        CancellationToken cancellationToken, Guid? connectionId = null, bool sandbox = false)
     {
         ArgumentNullException.ThrowIfNull(factory);
         ArgumentNullException.ThrowIfNull(evt);
@@ -369,6 +371,9 @@ public sealed partial class OutboundWebhookDeliveryJob(ITenantDirectory director
             {
                 request.Headers.Add(OutboundWebhookSigner.ConnectionHeader, connection.ToString());
             }
+
+            // INT-12a CA 16: aditivo, em toda entrega (empresa real e Conecta recebem "live"); o corpo não muda.
+            request.Headers.Add(OutboundWebhookSigner.EnvironmentHeader, sandbox ? OutboundWebhookSigner.EnvironmentTest : OutboundWebhookSigner.EnvironmentLive);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(10));
             using var response = await factory.CreateClient(HttpClientName).SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);

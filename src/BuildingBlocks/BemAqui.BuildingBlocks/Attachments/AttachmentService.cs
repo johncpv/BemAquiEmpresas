@@ -99,6 +99,38 @@ public sealed partial class AttachmentService(
 {
     private const int HeadSize = 4096;
 
+    /// <summary>
+    /// Arquivos da empresa de teste sempre debaixo do prefixo do tenant (INT-12a CA 15): o backup exclui o prefixo e a INT-12c apaga a pasta. Empresa real
+    /// segue com o prefixo pedido (ou nenhum), como hoje.
+    /// </summary>
+    private string? SandboxPrefix(string? requested) =>
+        services.GetService(typeof(BemAqui.BuildingBlocks.Tenancy.TenantContextHolder)) is BemAqui.BuildingBlocks.Tenancy.TenantContextHolder { Resolved: { IsSandbox: true } sandbox }
+            ? sandbox.Tenant.Id.ToString("N")
+            : requested;
+
+    /// <summary>
+    /// Tetos de arquivo da empresa de teste: por arquivo (INT-12a CA 15, <c>Platform:Sandbox:MaxUploadMb</c>, padrão 5 MB) e o total da empresa (revisão de
+    /// segurança, I3: <c>Platform:Sandbox:MaxStorageMb</c>, padrão 200 MB, 409 <c>sandbox_quota_exceeded</c>). O total soma os arquivos com conteúdo guardado
+    /// (os gerados pelo sistema contam, mas não são recusados: o teto diário de escritas da API limita quantos documentos nascem). Empresa real não passa aqui.
+    /// </summary>
+    private async Task<Error?> SandboxRefusalAsync(long length, CancellationToken cancellationToken)
+    {
+        if (services.GetService(typeof(BemAqui.BuildingBlocks.Tenancy.TenantContextHolder)) is not BemAqui.BuildingBlocks.Tenancy.TenantContextHolder { Resolved.IsSandbox: true })
+        {
+            return null;
+        }
+
+        var limits = (services.GetService(typeof(Microsoft.Extensions.Options.IOptions<BemAqui.BuildingBlocks.Sandbox.SandboxOptions>)) as Microsoft.Extensions.Options.IOptions<BemAqui.BuildingBlocks.Sandbox.SandboxOptions>)?.Value
+            ?? new BemAqui.BuildingBlocks.Sandbox.SandboxOptions();
+        if (length > limits.MaxUploadMb * 1024L * 1024L)
+        {
+            return Error.Validation("attachment.size", "No ambiente de teste, o arquivo precisa ter até " + limits.MaxUploadMb + " MB.");
+        }
+
+        var used = await db.Attachments.AsNoTracking().Where(x => x.ContentRemovedAt == null).SumAsync(x => (long?)x.Size, cancellationToken) ?? 0L;
+        return used + length > limits.MaxStorageMb * 1024L * 1024L ? BemAqui.BuildingBlocks.Sandbox.SandboxErrors.StorageQuotaExceeded(limits.MaxStorageMb) : null;
+    }
+
     public async Task<Result<AttachmentDto>> UploadAsync(string ownerType, Guid ownerId, string fileName, Stream content, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(content);
@@ -124,6 +156,11 @@ public sealed partial class AttachmentService(
         if (buffer.Length == 0 || buffer.Length > AttachmentPolicy.MaxSize)
         {
             return Error.Validation("attachment.size", "O arquivo precisa ter até 25 MB e não pode estar vazio.");
+        }
+
+        if (await SandboxRefusalAsync(buffer.Length, cancellationToken) is { } sandboxTooLarge)
+        {
+            return sandboxTooLarge;
         }
 
         var head = buffer.GetBuffer().AsSpan(0, (int)Math.Min(HeadSize, buffer.Length));
@@ -152,7 +189,7 @@ public sealed partial class AttachmentService(
         buffer.Position = 0;
         var sha256 = Convert.ToHexStringLower(await SHA256.HashDataAsync(buffer, cancellationToken));
         buffer.Position = 0;
-        var path = await storage.SaveAsync(buffer, cancellationToken);
+        var path = SandboxPrefix(null) is { } sandboxPrefix ? await storage.SaveAsync(buffer, sandboxPrefix, cancellationToken) : await storage.SaveAsync(buffer, cancellationToken);
 
         buffer.Position = 0;
         var scan = await scanner.ScanAsync(buffer, cancellationToken);

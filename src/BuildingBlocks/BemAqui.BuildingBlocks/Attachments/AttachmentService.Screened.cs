@@ -43,6 +43,11 @@ public sealed partial class AttachmentService
             return Error.Validation("attachment.size", $"O arquivo precisa ter até {max / 1024 / 1024} MB e não pode estar vazio.");
         }
 
+        if (await SandboxRefusalAsync(content.Length, cancellationToken) is { } sandboxRefused)
+        {
+            return sandboxRefused; // INT-12a CA 15 e I3: teto por arquivo e total da empresa de teste
+        }
+
         // Revisão de segurança da UX-01: SVG não é aceito em dono nenhum (a tela converte).
         if (AttachmentPolicy.LooksLikeSvg(fileName, content.AsSpan(0, Math.Min(HeadSize, content.Length))))
         {
@@ -90,6 +95,7 @@ public sealed partial class AttachmentService
     {
         ArgumentNullException.ThrowIfNull(file);
         using var buffer = new MemoryStream(file.Content, writable: false);
+        storagePrefix = SandboxPrefix(storagePrefix); // INT-12a CA 15
         var path = storagePrefix is null ? await storage.SaveAsync(buffer, cancellationToken) : await storage.SaveAsync(buffer, storagePrefix, cancellationToken);
         var now = clock.GetUtcNow();
         var attachment = new Attachment

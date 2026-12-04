@@ -49,7 +49,8 @@ public sealed class PlatformHostOptions
 public sealed class TenantResolutionMiddleware(
     RequestDelegate next,
     ITenantResolver resolver,
-    Microsoft.Extensions.Options.IOptions<PlatformHostOptions> platform)
+    Microsoft.Extensions.Options.IOptions<PlatformHostOptions> platform,
+    Microsoft.Extensions.Options.IOptions<BemAqui.BuildingBlocks.Sandbox.SandboxOptions> sandbox)
 {
     private const string PublicContextPath = "/api/v1/public/tenant-context";
 
@@ -105,6 +106,13 @@ public sealed class TenantResolutionMiddleware(
             return;
         }
 
+        // INT-12a CA 3 e 15: as rotas do sandbox não existem em empresa real nem com o sandbox desligado (404 antes de qualquer outra resposta).
+        if (BemAqui.BuildingBlocks.Sandbox.SandboxRoutes.IsSandboxRoute(context.Request.Path) && (!tenant.IsSandbox || !sandbox.Value.Enabled))
+        {
+            await NotFound(context);
+            return;
+        }
+
         var publicContext = context.Request.Path.StartsWithSegments(PublicContextPath, StringComparison.OrdinalIgnoreCase);
         if (tenant.Tenant.Status == TenantStatus.Suspended && !publicContext)
         {
@@ -126,6 +134,13 @@ public sealed class TenantResolutionMiddleware(
         {
             await Error.Unavailable(Error.Codes.TenantSchemaOutdated, "O sistema está sendo atualizado. Tente de novo em alguns minutos.")
                 .ToProblem().ExecuteAsync(context);
+            return;
+        }
+
+        // INT-12a CA 12: certificado e credencial real recusados em empresa de teste antes de ler o corpo (nada do arquivo chega à aplicação).
+        if (tenant.IsSandbox && BemAqui.BuildingBlocks.Sandbox.SandboxRoutes.IsCertificateUpload(context.Request))
+        {
+            await BemAqui.BuildingBlocks.Sandbox.SandboxErrors.LiveOnly(BemAqui.BuildingBlocks.Sandbox.SandboxErrors.RealCredentialMessage).ToProblem().ExecuteAsync(context);
             return;
         }
 

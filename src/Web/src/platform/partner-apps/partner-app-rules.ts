@@ -74,10 +74,10 @@ export function secretState(row: { state: string; expiresAt?: string | null }, f
   }
 }
 
-/** Ambientes da aba Credenciais, na ordem da tela. */
+/** Ambientes da aba Credenciais, na ordem da tela; <c>scope</c> é onde a credencial vale (INT-12a CA 26, ADR 0058 §18). */
 export const ENVIRONMENTS = [
-  { key: 'test', server: 'Test', label: 'teste' },
-  { key: 'production', server: 'Production', label: 'produção' },
+  { key: 'test', server: 'Test', label: 'teste', scope: 'Vale só em empresa de teste.' },
+  { key: 'production', server: 'Production', label: 'produção', scope: 'Vale só em empresa real.' },
 ] as const
 
 /** Gerar no ambiente (CA 12): teste em Em teste, Em homologação e Homologado; produção só em Homologado. */
@@ -93,4 +93,9 @@ export function canRotate(status: string): boolean {
 /** Assunto do e-mail para o contato técnico (CA 22): sem motivo e sem segredo. */
 export function contactMailto(email: string, name: string): string {
   return `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(`BemAqui: ${name}`)}`
+}
+
+/** Liberar para empresa (INT-12a CA 25): Em teste e Em homologação só para empresa de teste; Homologado para qualquer uma. */
+export function canReleaseTo(status: string, sandboxTenant: boolean): boolean {
+  return status === 'Homologated' || (sandboxTenant && (status === 'Testing' || status === 'Certifying'))
 }

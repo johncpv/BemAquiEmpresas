@@ -31,7 +31,7 @@ public sealed record UserInvited(Guid Id, string Email);
 /// </summary>
 public sealed partial class UserService(
     IIdentityDb db, Invites invites, GroupService groups, UserLifecycle lifecycle, IPermissionService permissions, TwoFactorRequirement twoFactor,
-    IPermissionChecker checker, IEmployees employees, TimeProvider clock)
+    IPermissionChecker checker, IEmployees employees, TimeProvider clock, SandboxInviteGate sandbox)
 {
     public const string OwnerNeedsActiveMember = "O grupo Proprietário precisa ter ao menos um membro ativo.";
     public const string EmployeeAlreadyLinkedMessage = "Este funcionário já tem um usuário vinculado. Desvincule antes.";
@@ -89,6 +89,12 @@ public sealed partial class UserService(
             };
         }
 
+        // INT-12a CA 14: na empresa de teste, domínio, aprovação e tetos antes de criar o convite.
+        if (await sandbox.RefusalAsync(email, newUser: true, cancellationToken) is { } sandboxRefused)
+        {
+            return sandboxRefused;
+        }
+
         var groupIds = request.GroupIds ?? [];
         if (await groups.GroupGrantDeniedAsync(actorId, groupIds, cancellationToken) is { } denied)
         {
@@ -124,6 +130,11 @@ public sealed partial class UserService(
         if (user is null || user.Status != UserStatus.Invited)
         {
             return Error.Validation("user_not_invited", "Só dá para reenviar convite de quem ainda não entrou.");
+        }
+
+        if (await sandbox.RefusalAsync(user.Email, newUser: false, cancellationToken) is { } sandboxRefused)
+        {
+            return sandboxRefused; // INT-12a CA 14: o reenvio conta no teto do dia
         }
 
         var last = await db.UserInvites.Where(i => i.UserId == userId).OrderByDescending(i => i.CreatedAt).FirstOrDefaultAsync(cancellationToken);

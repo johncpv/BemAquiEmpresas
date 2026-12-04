@@ -44,7 +44,7 @@ public static class PartnerAppLifecycle
 
     /// <summary>
     /// Quem pode ser liberado para uma empresa (CA 16): empresa real só com aplicativo Homologado; empresa de teste (INT-12) também Em teste e Em homologação.
-    /// Até a INT-12, <paramref name="testTenant"/> é sempre falso.
+    /// <paramref name="testTenant"/> vem de <c>Tenant.IsSandbox</c> (INT-12a CA 25).
     /// </summary>
     public static bool CanRelease(PartnerAppStatus status, bool testTenant) =>
         status == PartnerAppStatus.Homologated || (testTenant && status is PartnerAppStatus.Testing or PartnerAppStatus.Certifying);
@@ -75,8 +75,8 @@ public static class PartnerAppLifecycle
 /// </summary>
 public static class PartnerAppSecretFormat
 {
-    public const string TestPrefix = "bqa_test_";
-    public const string LivePrefix = "bqa_live_";
+    public const string TestPrefix = BemAqui.BuildingBlocks.Integration.PartnerAppRules.TestSecretPrefix;
+    public const string LivePrefix = BemAqui.BuildingBlocks.Integration.PartnerAppRules.LiveSecretPrefix;
 
     public static string Prefix(PartnerAppEnvironment environment) => environment == PartnerAppEnvironment.Production ? LivePrefix : TestPrefix;
 

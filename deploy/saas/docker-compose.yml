@@ -27,6 +27,9 @@ x-api-env: &api-env
   DataProtection__AllowKeyRingCreation: ${ALLOW_KEY_RING_CREATION:-false}
   Platform__Host: ${PLATFORM_HOST:?defina PLATFORM_HOST no .env}
   Alerts__PlatformBaseUrl: https://${PLATFORM_HOST}
+  # Empresas de teste (INT-12a, docs/operacao/ambiente-de-teste.md): ligar com SANDBOX_ENABLED=true no .env depois do vhost *.sandbox no stack-nginx.
+  Platform__Sandbox__Enabled: ${SANDBOX_ENABLED:-false}
+  Platform__Sandbox__HostSuffix: ${SANDBOX_HOST_SUFFIX:-sandbox.bemaquiapp.com.br}
   Alerts__Recipients__0: ${ALERT_RECIPIENT:?defina ALERT_RECIPIENT no .env}
   # Só o container stack-nginx é proxy confiável (D19): o nome é resolvido na subida, não a sub-rede inteira da stack_stack.
   ReverseProxy__KnownProxyHosts__0: stack-nginx

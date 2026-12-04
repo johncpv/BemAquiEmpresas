@@ -39,12 +39,13 @@ public sealed class PartnerAppAccess(IAppDefinitions apps, TenantContextHolder t
             return false;
         }
 
-        return app.Status switch
+        // INT-12a CA 22: fonte única (AcceptedStatuses), somando a regra que já existe: Suspenso com conexão viva continua visível (D5 da INT-06b).
+        if (PartnerAppRules.AcceptedStatuses(tenant.Resolved).Contains(app.Status))
         {
-            AppStatus.Homologated => true,
-            AppStatus.Suspended => await HasLiveConnectionAsync(app.ClientId, cancellationToken),
-            _ => false,
-        };
+            return true;
+        }
+
+        return app.Status == AppStatus.Suspended && await HasLiveConnectionAsync(app.ClientId, cancellationToken);
     }
 
     private Task<bool> HasLiveConnectionAsync(string clientId, CancellationToken cancellationToken) =>

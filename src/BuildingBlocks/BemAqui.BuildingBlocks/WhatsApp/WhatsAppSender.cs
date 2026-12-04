@@ -140,6 +140,12 @@ public sealed class WhatsAppDispatcher(
 
     public async Task<Channel> ChannelAsync(CancellationToken cancellationToken = default)
     {
+        // INT-12a CA 13: WhatsApp é do Conecta, que nunca existe em empresa de teste; sem empresa resolvida também não sai (falha fechada).
+        if (Sandbox.SandboxEffects.RefusesBarred(tenant))
+        {
+            return new Channel(null, Sandbox.SandboxErrors.UnavailableMessage, false, false, false);
+        }
+
         var enabled = await db.WhatsAppSettingsRows.AsNoTracking().AnyAsync(s => s.Enabled, cancellationToken);
         var connection = await access.ConectaConnectionAsync(cancellationToken);
         if (connection is not { Active: true })

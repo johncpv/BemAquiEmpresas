@@ -10,4 +10,5 @@ page?: number;
 pageSize?: number;
 sort?: string;
 q?: string;
+kind?: string;
 };

@@ -12,8 +12,18 @@ namespace BemAqui.Parties.Application;
 /// </summary>
 public sealed partial class PartyService(
     IPartiesDb db, IEnumerable<IPartyUsageProvider> usages, BemAqui.Finance.Contracts.IPaymentTerms paymentTerms, TimeProvider clock, PartyAddressIbge ibge,
-    BemAqui.BuildingBlocks.Email.IEmailSender email, BemAqui.BuildingBlocks.Security.ConnectedAppContext app, PartyLogoService logos)
+    BemAqui.BuildingBlocks.Email.IEmailSender email, BemAqui.BuildingBlocks.Security.ConnectedAppContext app, PartyLogoService logos,
+    BemAqui.BuildingBlocks.Tenancy.ITenantContext tenant)
 {
+    /// <summary>
+    /// P7b (INT-12a CA 9): na empresa de teste, pessoa física só com CPF da lista de documentos de teste do guia — tela, importação e API. Único controle técnico
+    /// contra dado pessoal real no sandbox.
+    /// </summary>
+    private Error? SandboxDocumentRefusal(PartyKind kind, string? document) =>
+        kind == PartyKind.PF && BemAqui.BuildingBlocks.Sandbox.SandboxDocuments.RefusesCpf(BemAqui.BuildingBlocks.Sandbox.SandboxEffects.Of(tenant), document)
+            ? BemAqui.BuildingBlocks.Sandbox.SandboxErrors.TestDocumentRequired
+            : null;
+
     /// <summary>Aviso ao contato anterior do cliente quando o ERP troca o e-mail ou o telefone (INT-03, Parties).</summary>
     public const string ContactChangedTemplate = "contact-changed";
 
@@ -57,7 +67,8 @@ public sealed partial class PartyService(
         ArgumentNullException.ThrowIfNull(request);
         var invalid = PartyValidation.Party(request.Kind, request.Document, request.LegalName, request.TradeName, request.Roles, request.StateRegistration, request.MunicipalRegistration, request.Email, request.Phone, request.Notes)
             ?? PartyValidation.Address(request.BillingAddress, "billingAddress.")
-            ?? PartyValidation.Contact(request.MainContact, "mainContact.");
+            ?? PartyValidation.Contact(request.MainContact, "mainContact.")
+            ?? SandboxDocumentRefusal(request.Kind, request.Document);
         if (invalid is not null)
         {
             return invalid;
@@ -108,7 +119,8 @@ public sealed partial class PartyService(
             return Anonymized();
         }
 
-        var invalid = PartyValidation.Party(request.Kind, request.Document, request.LegalName, request.TradeName, request.Roles, request.StateRegistration, request.MunicipalRegistration, request.Email, request.Phone, request.Notes);
+        var invalid = PartyValidation.Party(request.Kind, request.Document, request.LegalName, request.TradeName, request.Roles, request.StateRegistration, request.MunicipalRegistration, request.Email, request.Phone, request.Notes)
+            ?? SandboxDocumentRefusal(request.Kind, request.Document);
         if (invalid is not null)
         {
             return invalid;

@@ -5,10 +5,12 @@ namespace BemAqui.Platform.Application.Provisioning;
 
 /// <summary>
 /// Pedido de provisionamento (CLI ou tela da FND-03b). <c>Profiles</c> são os perfis de negócio escolhidos (PERF-02); nulo aplica
-/// Fábrica, como antes. <c>RequestedBy</c> é o super admin que pediu pela tela (nulo na CLI: o sistema).
+/// Fábrica, como antes. <c>RequestedBy</c> é o super admin que pediu pela tela (nulo na CLI: o sistema). <c>Sandbox</c> (INT-12a CA 4): empresa de teste,
+/// com chave <c>sbx-</c>, host fixo, plano e perfil fixos e o pacote de exemplo; o 2FA fica no endpoint (o código nunca entra no pedido, que vai para o
+/// Hangfire).
 /// </summary>
 public sealed record ProvisionRequest(string Key, string LegalName, string? Document, string Host, string OwnerEmail, string? Plan, bool Resume = false, string? TradeName = null,
-    IReadOnlyList<ProfileChoice>? Profiles = null, Guid? RequestedBy = null);
+    IReadOnlyList<ProfileChoice>? Profiles = null, Guid? RequestedBy = null, bool Sandbox = false);
 
 /// <summary>Catálogo visto pelo provisionamento.</summary>
 public interface IProvisioningCatalog
@@ -20,6 +22,13 @@ public interface IProvisioningCatalog
     Task<Guid?> EnsurePlanAsync(string? name, CancellationToken cancellationToken);
 
     Task AddTenantAsync(Tenant tenant, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Grava a empresa de teste conferindo o teto (INT-12a CA 6): contar e inserir na mesma transação, sob <c>pg_advisory_xact_lock</c> numa chave fixa. Na
+    /// mesma trava: grava o sufixo do ambiente de teste no catálogo (o gatilho de domínio usa, M3) e alinha o plano fixo (<see cref="Plan.SandboxId"/>, criado
+    /// pela migration, M9) aos <paramref name="planModules"/>; o tenant recebe esse plano. Falso quando o teto já foi atingido (nada é gravado).
+    /// </summary>
+    Task<bool> AddSandboxTenantAsync(Tenant tenant, int maxTenants, string hostSuffix, IReadOnlyCollection<string> planModules, CancellationToken cancellationToken);
 
     Task SaveAsync(CancellationToken cancellationToken);
 

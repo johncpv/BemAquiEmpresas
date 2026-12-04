@@ -26,3 +26,6 @@ Ligar cada conta do Banco Inter ao sistema, uma vez, para emitir boletos e ler o
 **Quem pode configurar?** Só os membros do Proprietário, com a confirmação do código da verificação em duas etapas. Quem vê o Financeiro ou as Configurações enxerga a situação, sem nenhum segredo.
 
 **Posso ligar mais de uma conta do Inter?** Pode. Cada conta tem o seu client id, o seu client secret e o seu certificado.
+
+## No ambiente de teste
+Numa empresa de teste, a integração com o banco fica **Indisponível no ambiente de teste**: nenhuma credencial ou certificado é aceito e nenhum boleto é emitido.

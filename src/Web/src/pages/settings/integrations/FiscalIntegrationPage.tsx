@@ -21,6 +21,8 @@ import { z } from '@/lib/zod'
 import { ModuleGate } from '@/pages/ModuleGate'
 import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
+import { SandboxUnavailableCard } from '@/components/ui/sandbox-unavailable'
+import { useSandbox } from '@/lib/sandbox'
 import { ENVIRONMENT_LABEL, formatCnpj, HINTS, integrationStatus, isTestEnvironment, isTotpCode, NOT_ALLOWED, NOT_CONFIGURED, pendingText, scopeLabel } from './fiscal-integration'
 import { IntegrationsNav } from './IntegrationsNav'
 
@@ -45,7 +47,9 @@ export function FiscalIntegrationPage() {
 
 function FiscalIntegration() {
   const client = useQueryClient()
-  const query = useGetFiscalIntegration({ query: { gcTime: 0 } })
+  // INT-12a CA 12: na empresa de teste nada sai para o Emissor; o cartão fica no lugar do formulário.
+  const sandbox = useSandbox()
+  const query = useGetFiscalIntegration({ query: { gcTime: 0, enabled: !sandbox } })
   const canEdit = useCan('settings.edit')
   const [editing, setEditing] = useState(false)
   const [test, setTest] = useState<FiscalConnectionTest | null>(null)
@@ -58,7 +62,7 @@ function FiscalIntegration() {
       <IntegrationsNav />
       {/* Rota form (ADR 0044): a coluna de 896 px, alinhada ao título. */}
       <FormLayout>
-      {query.isPending ? <Skeleton className="h-64" /> : query.isError ? (
+      {sandbox ? <SandboxUnavailableCard service="fiscal" /> : query.isPending ? <Skeleton className="h-64" /> : query.isError ? (
         <ErrorState message={query.error instanceof ApiError ? query.error.message : undefined} onRetry={() => query.refetch()} />
       ) : !view!.allowed ? (
         <EmptyState title="Emissão não liberada nesta empresa." description={NOT_ALLOWED} />

@@ -74,6 +74,11 @@ public sealed partial class AttachmentService
             return Error.Validation("attachment.size", "O arquivo precisa ter até 25 MB e não pode estar vazio.");
         }
 
+        if (await SandboxRefusalAsync(buffer.Length, cancellationToken) is { } sandboxTooLarge)
+        {
+            return sandboxTooLarge;
+        }
+
         var head = buffer.GetBuffer().AsSpan(0, (int)Math.Min(HeadSize, buffer.Length));
         // Revisão de segurança da UX-01: SVG não é aceito em dono nenhum (a tela converte).
         if (AttachmentPolicy.LooksLikeSvg(fileName, head))
@@ -100,7 +105,7 @@ public sealed partial class AttachmentService
         buffer.Position = 0;
         var sha256 = Convert.ToHexStringLower(await System.Security.Cryptography.SHA256.HashDataAsync(buffer, cancellationToken));
         buffer.Position = 0;
-        var path = await storage.SaveAsync(buffer, storagePrefix, cancellationToken);
+        var path = await storage.SaveAsync(buffer, SandboxPrefix(storagePrefix)!, cancellationToken);
         buffer.Position = 0;
         var scan = await scanner.ScanAsync(buffer, cancellationToken);
         if (scan.Verdict is ScanVerdict.Infected or ScanVerdict.TooLarge)

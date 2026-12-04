@@ -122,6 +122,19 @@ public class InterClientUnitTests
         InterScopes.MissingMessage(missing.Missing).Should().StartWith("Faltam escopos na credencial: Cobrança (consultar boletos)");
     }
 
+    /// <summary>Toda credencial é de empresa real aqui (a recusa do ambiente de teste é coberta no SandboxEgressTests).</summary>
+    private sealed class LiveResolver : BemAqui.BuildingBlocks.Tenancy.ITenantResolver
+    {
+        public Task<BemAqui.BuildingBlocks.Tenancy.ResolvedTenant?> ResolveByHostAsync(string host, CancellationToken cancellationToken = default) => FindByIdAsync(Guid.Empty, cancellationToken);
+
+        public Task<BemAqui.BuildingBlocks.Tenancy.ResolvedTenant?> FindByIdAsync(Guid tenantId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<BemAqui.BuildingBlocks.Tenancy.ResolvedTenant?>(new(new BemAqui.BuildingBlocks.Tenancy.TenantInfo(tenantId, "a", BemAqui.BuildingBlocks.Tenancy.TenantStatus.Active), "A", null, "a.localhost", "x"));
+
+        public void Invalidate()
+        {
+        }
+    }
+
     private sealed record Kit(InterApiClient Client, FakeInter Fake, InterHandlerCache Handlers, InterTokenCache Tokens, MutableClock Clock, CapturingLogger<InterApiClient> Logger);
 
     private static Kit NewKit()
@@ -132,7 +145,7 @@ public class InterClientUnitTests
         var handlers = new InterHandlerCache(fake, options);
         var tokens = new InterTokenCache(clock);
         var logger = new CapturingLogger<InterApiClient>();
-        return new Kit(new InterApiClient(handlers, tokens, fake, options, clock, logger), fake, handlers, tokens, clock, logger);
+        return new Kit(new InterApiClient(handlers, tokens, fake, options, clock, logger, new LiveResolver()), fake, handlers, tokens, clock, logger);
     }
 
     private static InterCredentials Credentials(TestInterCertificate c, string clientId = "cliente-a", string secret = "segredo-de-teste", Guid? tenant = null, Guid? integration = null, BankEnvironment environment = BankEnvironment.Sandbox) =>

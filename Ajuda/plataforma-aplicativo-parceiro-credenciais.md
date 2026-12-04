@@ -23,4 +23,4 @@ Cada segredo aparece com "criado em", "por", "vale até" e a situação (**Ativo
 ## Perguntas frequentes
 **O parceiro perdeu o segredo.** Não há como mostrá-lo de novo. Use **Trocar segredo** e entregue o novo.
 
-**A credencial de teste não autentica.** A credencial de teste passa a valer quando o ambiente de teste estiver disponível. Até lá ela fica guardada.
+**Onde vale cada credencial?** A de teste (`bqa_test_…`) vale só em empresa de teste. A de produção (`bqa_live_…`) vale só em empresa real. Usada no lugar errado, a resposta diz qual é o ambiente certo.
