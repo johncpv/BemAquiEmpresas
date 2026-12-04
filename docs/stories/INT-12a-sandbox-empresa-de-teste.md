@@ -278,6 +278,20 @@ Sem repetir teste de padrão. Rodar `--filter-class "*Sandbox*"` e as classes de
 - Sandbox criado pelo parceiro (API-01); guia (INT-16); checklist (INT-17); saúde (INT-15); termo de parceiro; E2E (INT-99).
 
 ## Change Log
+- 03/12/2026: **achados da revisão de segurança corrigidos** (continua Em revisão). O sandbox roda na mesma VPS da produção do SaaS e será aberto a parceiros externos:
+  - **I1:** e-mail de empresa de teste montado só com a lista fechada de chaves por modelo (`SandboxEmailGuard.SandboxModelKeys`: link e datas) e o nome fixo da empresa; nome do convidado, de quem convida e da empresa não saem pelo SMTP.
+  - **I2:** o teto de 10 convites por dia conta **envios** (e-mails `invite` enfileirados no dia, `EmailLogReader.CountSinceAsync`): criar e reenviar consomem.
+  - **I3:** cota por empresa de teste: total de arquivos (`Platform:Sandbox:MaxStorageMb`, 200 MB, 409 `sandbox_quota_exceeded`; o arquivo gerado pelo sistema conta, mas não é recusado) e escritas na API de integração por dia UTC (`IntegrationWritesPerDay`, 5.000, 429 `sandbox_quota_exceeded`, middleware depois do limite por minuto; só aplicativo autenticado consome). Sem alerta de disco na stack: comandos de conferência em `docs/operacao/ambiente-de-teste.md`.
+  - **M1:** avisos de saída recusam na empresa de teste também quando a inscrição é do Conecta, de aplicativo de primeira parte ou de aplicativo desconhecido; teste pelo HTTP real com o módulo forçado no catálogo.
+  - **M2:** convite parte do endereço exato (Proprietário, contato técnico, aprovado); domínio inteiro só o do contato técnico, nunca webmail (lista ampliada). Ajuda e tela atualizadas.
+  - **M3:** gatilho de domínio recusa trocar `tenant_id`, host do sufixo reservado em empresa real e host da empresa de teste fora de `{chave}.{sufixo}`; o sufixo fica em `catalog.sandbox_settings` (gravado pelo provisionamento, dentro da trava consultiva). `tenant promote` recusa host do sufixo. Ajuste na própria migration `SandboxTenants` (não está na main).
+  - **M4:** guia do parceiro (plano da API, base do INT-16): o ambiente se deduz pela conexão e pelo segredo; o corpo assinado do aviso de empresa de teste leva `"environment": "test"` (aditivo; empresa real não muda, sem o campo = `live`).
+  - **M5:** exceção de módulo numa empresa de teste só dentro do plano do ambiente de teste e do `partner_apps`.
+  - **M6:** a guarda devolve uma prova selada (`SandboxEmailClearance`, HMAC de chave aleatória do processo, presa a tenant, destinatário e modelo); o SMTP confere a prova em vez da marca booleana.
+  - **M7:** ADR 0058 (adendo): tetos diários em memória são por processo.
+  - **M8:** trocar segredo de webhook em empresa de teste responde 409 `live_only`; a tela fiscal abre sem tentar criar a chave de webhook; a chave nunca nasce para empresa de teste e a `SandboxRefusedException` que chega à rota vira 409 `live_only` (handler novo).
+  - **M9:** plano "Sandbox" criado pela migration com id fixo (`Plan.SandboxId`), achado só pelo id; módulos alinhados dentro da trava consultiva.
+  - **Testes:** concorrência do teto de empresas de teste e de "um aplicativo por empresa" (dois super admins em paralelo); `SandboxEgressTests` com falsos que registram e falham se chamados (Emissor, IA, handler mTLS do Inter, SMTP) e os jobs recorrentes de banco, nota, e-mail, WhatsApp e avisos.
 - 03/12/2026: **implementada (Em revisão)**, branch `feat/int-12a-sandbox`. Decisões tomadas na implementação (a opção mais segura quando a história e o código divergiam):
   - Endereços aprovados para convite em tabela nova do catálogo (`catalog.sandbox_invite_addresses`); gatilho extra garante domínio único e host fixo da empresa de teste (além dos `CHECK` do CA 1).
   - Aviso de exemplo marcado pelo prefixo `sample:` no `resource` guardado (sem migration de tenant); o corpo sai sem o prefixo e com `"sample": true` no fim.

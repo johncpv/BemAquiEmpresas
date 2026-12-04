@@ -26,7 +26,7 @@ async function copyAddress(host: string) {
   }
 }
 
-/** "Aprovar endereço para convite" (INT-12a CA 14): e-mail fora do domínio do proprietário ou do contato técnico, com o 2FA de novo. */
+/** "Aprovar endereço para convite" (INT-12a CA 14, M2): endereço que não é o do proprietário nem do domínio do contato técnico, com o 2FA de novo. */
 function ApproveAddressForm({ tenantKey, onDone }: { tenantKey: string; onDone: () => void }) {
   const client = useQueryClient()
   const [email, setEmail] = useState('')
@@ -126,7 +126,7 @@ export function TenantSandboxTab({ tenantKey }: { tenantKey: string }) {
           <h2 id="sbx-convites" className="text-[17px] font-semibold">Endereços aprovados para convite</h2>
           <span className="tabular-nums text-muted-foreground">{s.approvedAddresses.length} de {s.maxApprovedAddresses}</span>
         </div>
-        <p className="text-muted-foreground">O convite sai sem aprovação para o domínio do proprietário e do contato técnico. Outro endereço precisa ser aprovado aqui.</p>
+        <p className="text-muted-foreground">O convite sai sem aprovação só para o endereço do proprietário e para o domínio do contato técnico do aplicativo (nunca para webmail). Outro endereço precisa ser aprovado aqui.</p>
         {s.approvedAddresses.length === 0 ? <p className="text-muted-foreground">Nenhum endereço aprovado.</p> : (
           <ul className="divide-y divide-border rounded-md border border-border">
             {s.approvedAddresses.map((a) => (

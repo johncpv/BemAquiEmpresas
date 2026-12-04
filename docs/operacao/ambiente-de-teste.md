@@ -11,7 +11,31 @@ Empresas de teste dos desenvolvedores de aplicativos parceiros, dentro do SaaS. 
 
 Desligado, nada muda para as empresas reais: a caixa "Empresa de teste" não aparece, o provisionamento recusa (409 `sandbox_disabled`), as rotas `/api/v1/integration/sandbox/*` respondem 404 e uma empresa de teste que já exista no catálogo fica suspensa (403), com alerta de plataforma na subida.
 
-Outros tetos (todos em `Platform:Sandbox`, padrão da P8): `MaxTenants` 20, `MaxUsers` 5, `MaxInvitesPerDay` 10, `MaxUploadMb` 5, `PublicLookupsPerDay` 10. Limite de taxa da API em `Integrations:AppRateLimit`: `SandboxReadsPerMinute` 120 e `SandboxWritesPerMinute` 30.
+Outros tetos (todos em `Platform:Sandbox`, padrão da P8): `MaxTenants` 20, `MaxUsers` 5, `MaxInvitesPerDay` 10 (conta **envios**: criar e reenviar convite consomem), `MaxUploadMb` 5, `PublicLookupsPerDay` 10. Limite de taxa da API em `Integrations:AppRateLimit`: `SandboxReadsPerMinute` 120 e `SandboxWritesPerMinute` 30.
+
+## Cota por empresa de teste (revisão de segurança, I3)
+
+O sandbox roda na mesma VPS da produção do SaaS e é aberto a parceiros externos. Até a limpeza da INT-12c, cada empresa de teste tem cota própria:
+
+| Cota | Configuração (`Platform:Sandbox`) | Padrão | Passou do teto |
+|---|---|---|---|
+| Total de arquivos guardados (anexos, PDFs, logos) | `MaxStorageMb` | 200 MB | Novo envio responde **409 `sandbox_quota_exceeded`** ("A empresa de teste chegou ao limite de … MB de arquivos."). Arquivo gerado pelo sistema conta, mas não é recusado: o teto de escritas limita quantos documentos nascem. |
+| Escritas na API de integração (`/api/v1/integration/*`, fora GET e HEAD) | `IntegrationWritesPerDay` | 5.000 por dia UTC | **429 `sandbox_quota_exceeded`** até a virada do dia (meia-noite UTC). Só pedido de aplicativo autenticado consome. |
+
+O teto de escritas e a cota de CNPJ/CEP ficam em memória, **por processo**: reiniciar a API zera o dia e, com mais de uma réplica, cada uma conta o seu (aceito: é teto de abuso, não de cobrança; ADR 0058, adendo da INT-12a). Hoje o SaaS roda uma réplica da API.
+
+### Conferir o disco (não há alerta automático de disco na stack)
+
+Não existe hoje mecanismo de alerta de disco na VPS; a conferência é manual, junto da rotina de deploy, ou quando um parceiro relatar `sandbox_quota_exceeded`:
+
+```bash
+df -h /                                   # disco da VPS: acima de 80 %, agir antes do próximo deploy
+docker exec bqe-saas-postgres psql -U postgres -d postgres -c \
+  "SELECT datname, pg_size_pretty(pg_database_size(datname)) FROM pg_database WHERE datname LIKE 'tenant_sbx_%' ORDER BY pg_database_size(datname) DESC;"
+docker exec bqe-saas-api sh -c 'du -sh /data/files/* | sort -h | tail'   # pastas de arquivos (a da empresa de teste é o id do tenant sem hífens)
+```
+
+Empresa de teste fora do padrão: suspender pela Plataforma (Tenants → a empresa → Suspender) e avisar o contato técnico. A limpeza automática é da INT-12c.
 
 ## DNS e certificado (O1)
 
