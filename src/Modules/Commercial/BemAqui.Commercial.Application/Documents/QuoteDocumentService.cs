@@ -22,7 +22,7 @@ public sealed partial class QuoteDocumentService(
     ICommercialDb db, QuoteService quotes, IParties parties, IItems items, ICompanyIdentity company, PdfFrameFactory frames, IPdfRenderer renderer, AttachmentService attachments,
     IEmailSender email, EmailLogReader emailLogs, EmailDispatchLimiter limiter, ITenantParameters tenantParameters, IUserDirectory users, ICurrentUser currentUser,
     IEventPublisher events, IAuditWriter audit, TimeProvider clock, QuoteTermsService terms, IPartyLogos partyLogos,
-    QuoteConfigurationGate configGate)
+    QuoteConfigurationGate configGate, QuoteSpecificationService specifications)
 {
     public const string OwnerType = "Quote";
     public const int MaxItems = 300;
@@ -91,6 +91,13 @@ public sealed partial class QuoteDocumentService(
             return QuoteService.Invalid("notes", "As observações do PDF têm até 2.200 caracteres.");
         }
 
+        // CFG-03d: a especificação do memorial aplicado vira bloco do item; sem item configurado, o PDF não muda. O teto de linhas conta o bloco.
+        var specs = await specifications.ForQuoteAsync(quote, ct);
+        if (specs.Count > 0 && detail.Items.Count + specs.Values.Sum(c => SpecificationPdf.Build(c).LineCount) > MaxItems)
+        {
+            return QuoteService.Invalid("items", $"O PDF aceita até {MaxItems} linhas (itens e especificações técnicas).");
+        }
+
         var conditions = (await quotes.ConditionsAsync(id, ct)).Value;
         var units = (await items.FindAsync(detail.Items.Where(i => i.ItemId != null).Select(i => i.ItemId!.Value).Distinct().ToList(), ct)).ToDictionary(i => i.Id, i => i.UnitCode);
         var party = await parties.FindAsync(quote.PartyId, ct);
@@ -100,7 +107,8 @@ public sealed partial class QuoteDocumentService(
             quote.Number, quote.Revision, BusinessTime.Today(clock),
             new QuotePdfCustomer(detail.PartyName, party?.Document, site is null ? null : $"{site.Street}, {site.Number} — {site.District} — {site.City}/{site.State}",
                 contact is null ? null : string.Join(" · ", new[] { contact.Name, contact.Email, contact.Phone }.Where(x => !string.IsNullOrWhiteSpace(x)))),
-            detail.Items.Where(i => !i.IsSubscription).Select(i => new QuotePdfItem(i.Sequence, i.Description, i.Quantity, i.ItemId is { } it ? units.GetValueOrDefault(it) : null, i.UnitPrice, i.Total)).ToList(),
+            detail.Items.Where(i => !i.IsSubscription).Select(i => new QuotePdfItem(i.Sequence, i.Description, i.Quantity, i.ItemId is { } it ? units.GetValueOrDefault(it) : null, i.UnitPrice, i.Total,
+                specs.TryGetValue(i.Id, out var spec) ? SpecificationPdf.Build(spec) : null)).ToList(),
             detail.TotalPrice,
             conditions.Milestones.Select(m => new QuotePdfMilestone(m.Description, m.Percent, m.Amount, When(m, detail.ExecutionKind))).ToList(),
             detail.ValidUntil, detail.DeliveryDays, detail.Notes);

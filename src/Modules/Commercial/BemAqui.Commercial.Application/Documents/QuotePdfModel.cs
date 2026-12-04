@@ -31,7 +31,8 @@ public static class QuotePdf
 
 public sealed record QuotePdfCustomer(string Name, string? Document, string? SiteAddress, string? Contact);
 
-public sealed record QuotePdfItem(int Sequence, string Description, decimal Quantity, string? Unit, decimal UnitPrice, decimal Total);
+/// <param name="Specification">Bloco "Especificação técnica" do memorial aplicado (CFG-03d CA 3); nulo sem memorial.</param>
+public sealed record QuotePdfItem(int Sequence, string Description, decimal Quantity, string? Unit, decimal UnitPrice, decimal Total, SpecPdfBlock? Specification = null);
 
 public sealed record QuotePdfMilestone(string Description, decimal Percent, decimal Amount, string When);
 

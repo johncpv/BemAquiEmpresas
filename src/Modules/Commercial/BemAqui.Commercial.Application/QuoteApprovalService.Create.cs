@@ -28,13 +28,15 @@ public sealed partial class QuoteApprovalService
 
         // COM-10a CA 15: os termos e as cláusulas são montados com os dados de agora e congelados (sem texto, nada muda).
         var contractTerms = await terms.FreezeAsync(quote, ct);
+        // CFG-03d CA 9: o memorial vendido de cada item configurado (raiz, revisão, hashes e especificação) é congelado no snapshot; sem memorial, o snapshot não muda.
+        var memorials = await specifications.ForItemsAsync(items, ct);
         var contract = new Contract
         {
             Terms = contractTerms, TermsTemplateId = contractTerms is null ? null : quote.ContractTermsTemplateId,
             TermsTemplateRevision = contractTerms is null ? null : quote.ContractTermsTemplateRevision,
             Number = await numbers.NextAsync(ContractDocType, ct), QuoteId = quote.Id, PartyId = quote.PartyId, SignedAt = input.SignedAt, TotalValue = quote.TotalPrice,
             RevenueAccountId = input.RevenueAccountId, Snapshot = ContractSnapshots.Serialize(quote, partyName, items, costs, milestones, input.IsOnboarding, onboarding, kind,
-                stagePlan is { } frozen ? ProjectStageService.Snapshot(frozen.Stages) : null, await SnapshotPlansAsync(quote.Id, ct)), CreatedAt = now, CreatedBy = currentUser.UserId,
+                stagePlan is { } frozen ? ProjectStageService.Snapshot(frozen.Stages) : null, await SnapshotPlansAsync(quote.Id, ct), memorials), CreatedAt = now, CreatedBy = currentUser.UserId,
             IsOnboarding = input.IsOnboarding, PartyLogoId = quote.PartyLogoId,
         };
         db.Contracts.Add(contract);
@@ -68,7 +70,7 @@ public sealed partial class QuoteApprovalService
         var projectItems = items.Select(i => new ProjectItem
         {
             ProjectId = project.Id, QuoteItemId = i.Id, Sequence = i.Sequence, Description = i.Description, Quantity = i.Quantity, ItemId = i.ItemId,
-            RoutingTemplateId = i.RoutingTemplateId,
+            RoutingTemplateId = i.RoutingTemplateId, ConfigurationRootId = i.ConfigurationRootId,
         }).ToList();
         db.ProjectItems.AddRange(projectItems);
         db.ProjectBudgets.AddRange(Budget(quote.TotalCost, items, costs).Select(b => new ProjectBudget { ProjectId = project.Id, CostType = b.Type, BudgetedAmount = b.Amount }));
@@ -85,6 +87,32 @@ public sealed partial class QuoteApprovalService
         }
 
         return (contract, project, subscriptions.Count);
+    }
+
+    /// <summary>
+    /// CFG-03d CA 14 a 16: grava o projeto e o item do projeto em cada memorial vendido, pelo contrato do Configurador, dentro da transação da aprovação. Com o
+    /// módulo desligado (trava "Só antes da lista de materiais"), o item do projeto fica com a raiz e sem data de vínculo: o job do tenant refaz quando o módulo volta.
+    /// </summary>
+    private async Task<Error?> LinkMemorialsAsync(Project? project, CancellationToken ct)
+    {
+        if (project is null || tenant.Resolved?.IsReleased("configurator") != true)
+        {
+            return null;
+        }
+
+        foreach (var item in db.ProjectItems.Local.Where(i => i.ProjectId == project.Id && i.ConfigurationRootId != null).ToList())
+        {
+            var linked = await configurations.AttachProjectAsync(item.ConfigurationRootId!.Value, item.QuoteItemId, project.Id, item.Id, ct);
+            if (linked.IsFailure)
+            {
+                // Diz qual item do orçamento travou a aprovação (a mensagem do Configurador continua, sem trocar o tipo nem os campos).
+                return linked.Error! with { Message = $"O item {item.Sequence} tem um memorial que não pode ser ligado ao projeto: {linked.Error!.Message}" };
+            }
+
+            item.ConfigurationLinkedAt = clock.GetUtcNow();
+        }
+
+        return null;
     }
 
     /// <summary>Planos congelados no snapshot (REC-01a): nome, item e condições; ausente sem plano (o snapshot antigo não muda).</summary>

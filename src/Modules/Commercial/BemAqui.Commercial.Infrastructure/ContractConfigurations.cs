@@ -129,6 +129,10 @@ internal sealed class ProjectItemConfiguration : IEntityTypeConfiguration<Projec
         b.HasIndex(e => e.QuoteItemId);
         b.HasIndex(e => e.RoutingTemplateId);
         b.HasIndex(e => e.ItemId);
+        // CFG-03d: o memorial vendido do item (colunas anuláveis; o vínculo pendente é o que tem raiz e não tem data de vínculo).
+        b.Property(e => e.ConfigurationLinkAttempts).HasDefaultValue(0);
+        b.Property(e => e.ConfigurationLinkRefusal).HasMaxLength(80);
+        b.HasIndex(e => e.ConfigurationRootId).HasFilter("configuration_root_id IS NOT NULL AND configuration_linked_at IS NULL").HasDatabaseName("ix_project_items_configuration_pending");
     }
 }
 

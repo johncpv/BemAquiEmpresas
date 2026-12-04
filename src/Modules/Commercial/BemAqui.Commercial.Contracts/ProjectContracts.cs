@@ -175,11 +175,11 @@ public enum ProjectItemKind
 
 /// <summary>
 /// Item do projeto (COM-06; PRD-01 CA 22): produto (<c>ItemId</c>), tipo, se o contrato é de implantação e o roteiro do item
-/// (herdado do item do orçamento). FIS-03a: o preço unitário do item do orçamento aprovado (o valor da NF-e vem do contrato).
+/// (herdado do item do orçamento). FIS-03a: o preço unitário do item do orçamento aprovado (o valor da NF-e vem do contrato). CFG-03d: <c>ConfigurationRootId</c> é a raiz do memorial vendido (nula = item comum), para a BOM da CFG-04a.
 /// </summary>
 public sealed record ProjectItemInfo(
     Guid Id, Guid ProjectId, int Sequence, string Description, decimal Quantity, Guid? ItemId, ProjectItemKind Kind, bool IsOnboarding, Guid? RoutingTemplateId,
-    decimal UnitPrice = 0m);
+    decimal UnitPrice = 0m, Guid? ConfigurationRootId = null);
 
 /// <summary>Marco do contrato no evento (sem dado pessoal). <c>StageCode</c>: letra da etapa no gatilho <c>StageCompleted</c> (EXE-05a; nulo nos outros e nas mensagens antigas).</summary>
 public sealed record ContractMilestoneInfo(Guid MilestoneId, int Sequence, string Description, decimal Amount, MilestoneTrigger Trigger, TriggerEvent? TriggerEvent, DateOnly? DueDate, int? DaysAfterEvent, decimal Percent = 0,

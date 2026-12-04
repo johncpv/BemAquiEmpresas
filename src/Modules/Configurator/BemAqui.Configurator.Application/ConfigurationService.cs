@@ -114,12 +114,13 @@ public sealed partial class ConfigurationService(
     }
 
     internal Task<Result<Configuration>> CreateAsync(Guid configuratorId, IReadOnlyDictionary<string, JsonElement>? answers, ConfigurationOrigin origin, Guid? quoteItemId,
-        CancellationToken cancellationToken) =>
-        CreateAsync(configuratorId, (doc, errors) => ConfiguratorSimulationService.FromJson(doc, answers ?? new Dictionary<string, JsonElement>(), errors), origin, quoteItemId, cancellationToken);
+        CancellationToken cancellationToken, Guid? projectId = null, Guid? projectItemId = null) =>
+        CreateAsync(configuratorId, (doc, errors) => ConfiguratorSimulationService.FromJson(doc, answers ?? new Dictionary<string, JsonElement>(), errors), origin, quoteItemId, cancellationToken,
+            projectId, projectItemId);
 
     internal async Task<Result<Configuration>> CreateAsync(
         Guid configuratorId, Func<DefinitionDoc, Dictionary<string, List<string>>, Dictionary<string, InputValue>> answers, ConfigurationOrigin origin, Guid? quoteItemId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, Guid? projectId = null, Guid? projectItemId = null)
     {
         var computed = await ComputeAsync(configuratorId, answers, cancellationToken);
         if (computed.IsFailure)
@@ -137,6 +138,8 @@ public sealed partial class ConfigurationService(
             ConfiguratorId = configuratorId,
             Origin = origin,
             QuoteItemId = quoteItemId,
+            ProjectId = projectId,
+            ProjectItemId = projectItemId,
             CreatedAt = now,
             CreatedBy = currentUser.UserId,
         };

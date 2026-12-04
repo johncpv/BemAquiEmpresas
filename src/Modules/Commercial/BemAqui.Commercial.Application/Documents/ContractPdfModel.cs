@@ -15,7 +15,8 @@ public sealed record ContractPdfModel(
     bool IsOnboarding, string? CancelReason, IReadOnlyList<ContractPdfItem> Items, IReadOnlyList<ContractPdfMilestone> Milestones, IReadOnlyList<ContractPdfAmendment> Amendments,
     DateOnly IssueDate, IReadOnlyList<SubscriptionPdfBlock>? Subscriptions = null, IReadOnlyList<BemAqui.BuildingBlocks.Terms.TermsBlock>? Terms = null);
 
-public sealed record ContractPdfItem(int Sequence, string Description, decimal Quantity, decimal UnitPrice, decimal Total);
+/// <param name="Specification">Bloco "Especificação técnica" montado do snapshot (CFG-03d CA 11); nulo sem memorial vendido.</param>
+public sealed record ContractPdfItem(int Sequence, string Description, decimal Quantity, decimal UnitPrice, decimal Total, SpecPdfBlock? Specification = null);
 
 /// <param name="Due">"dd/MM/aaaa" do marco por data, ou "{n} dias após {evento}".</param>
 /// <param name="Parcel">Situação da parcela: "Prevista", "Em aberto", "Paga", "Cancelada", "Recebido antes da implantação"; "Parcela gerada" sem
@@ -118,11 +119,11 @@ public static class ContractPdf
         };
     }
 
-    /// <summary>Linhas somadas (itens, marcos e aditivos) para o limite do PDF (CA 1).</summary>
+    /// <summary>Linhas somadas (itens, linhas das especificações, marcos e aditivos) para o limite do PDF (CA 1; CFG-03d CA 11).</summary>
     public static int Lines(ContractDetail contract, int amendments)
     {
         ArgumentNullException.ThrowIfNull(contract);
-        return contract.Snapshot.Items.Count + contract.Milestones.Count + amendments;
+        return contract.Snapshot.Items.Count + contract.Snapshot.Items.Sum(i => i.Configuration is { } c ? SpecificationPdf.Build(c).LineCount : 0) + contract.Milestones.Count + amendments;
     }
 
     public static ContractPdfModel Build(
@@ -130,7 +131,7 @@ public static class ContractPdf
     {
         ArgumentNullException.ThrowIfNull(contract);
         ArgumentNullException.ThrowIfNull(amendments);
-        var items = contract.Snapshot.Items.OrderBy(i => i.Sequence).Select(i => new ContractPdfItem(i.Sequence, i.Description, i.Quantity, i.UnitPrice, i.Total)).ToList();
+        var items = contract.Snapshot.Items.OrderBy(i => i.Sequence).Select(i => new ContractPdfItem(i.Sequence, i.Description, i.Quantity, i.UnitPrice, i.Total, i.Configuration is { } c ? SpecificationPdf.Build(c) : null)).ToList();
         var milestones = contract.Milestones.OrderBy(m => m.Sequence)
             .Select(m => new ContractPdfMilestone(m.Sequence, m.Description, m.Percent, m.Amount, Due(m.Trigger, m.TriggerEvent, m.DueDate, m.DaysAfterEvent, project?.ExecutionKind ?? ExecutionKind.Fabrication, m.TriggerStageCode, m.TriggerStageName), Parcel(m))).ToList();
         var approved = amendments.Where(a => a.Status == AmendmentStatus.Approved).OrderBy(a => a.Number)

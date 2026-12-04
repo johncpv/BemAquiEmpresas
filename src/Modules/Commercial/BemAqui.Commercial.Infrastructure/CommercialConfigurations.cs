@@ -70,6 +70,7 @@ internal sealed class QuoteItemConfiguration : IEntityTypeConfiguration<QuoteIte
         b.Property(e => e.AppliedContentHash).HasMaxLength(64);
         b.Property(e => e.ConfiguredProductOverridden).HasDefaultValue(false);
         b.HasIndex(e => e.ConfigurationRootId).HasFilter("configuration_root_id IS NOT NULL").HasDatabaseName("ix_quote_items_configuration_root");
+        b.Property(e => e.ConfigurationSpec).HasColumnType("jsonb"); // CFG-03d: cópia da especificação aplicada, sem custo
         b.HasIndex(e => e.RoutingTemplateId);
         b.HasOne<Quote>().WithMany().HasForeignKey(e => e.QuoteId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => e.QuoteId);

@@ -137277,6 +137277,89 @@
           }
         }
       },
+      "SnapshotConfiguration": {
+        "required": [
+          "rootId",
+          "number",
+          "revision",
+          "configuratorRevision",
+          "resultHash",
+          "validatedHash",
+          "validated",
+          "validatedByName",
+          "validatedAt",
+          "professionalRegister",
+          "responsibilityNotice",
+          "specification"
+        ],
+        "type": "object",
+        "properties": {
+          "rootId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "configuratorRevision": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "resultHash": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "validatedHash": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "validated": {
+            "type": "boolean"
+          },
+          "validatedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "validatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "professionalRegister": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "responsibilityNotice": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "specification": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SnapshotSpecLine"
+            }
+          }
+        }
+      },
       "SnapshotCost": {
         "required": [
           "costType",
@@ -137376,6 +137459,16 @@
             "items": {
               "$ref": "#/components/schemas/SnapshotCost"
             }
+          },
+          "configuration": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SnapshotConfiguration"
+              }
+            ]
           }
         }
       },
@@ -137455,6 +137548,32 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "SnapshotSpecLine": {
+        "required": [
+          "label",
+          "value",
+          "unit",
+          "estimated"
+        ],
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "unit": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "estimated": {
+            "type": "boolean"
           }
         }
       },

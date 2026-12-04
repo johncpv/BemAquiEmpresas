@@ -208,6 +208,18 @@ public sealed class ProjectItem : Entity, IAuditable
 
     /// <summary>Roteiro herdado do item do orçamento (PRD-01 CA 4 e 22): primeira opção da sugestão da OS de fabricação.</summary>
     public Guid? RoutingTemplateId { get; init; }
+
+    /// <summary>Raiz do memorial vendido (CFG-03d, herdada do item do orçamento); nula = item comum. Para a BOM e a comparação vendido x vigente (CFG-04a).</summary>
+    public Guid? ConfigurationRootId { get; init; }
+
+    /// <summary>Quando o projeto e este item foram gravados no memorial; nulo com raiz = vínculo pendente (módulo desligado na aprovação), refeito por job do tenant.</summary>
+    public DateTimeOffset? ConfigurationLinkedAt { get; set; }
+
+    /// <summary>Tentativas do job de refazer o vínculo que o Configurador recusou; o job tenta primeiro os menos tentados e para no teto (CFG-03d).</summary>
+    public int ConfigurationLinkAttempts { get; set; }
+
+    /// <summary>Código da última recusa do vínculo (para o suporte); nulo sem recusa.</summary>
+    public string? ConfigurationLinkRefusal { get; set; }
 }
 
 /// <summary>Orçado por natureza (<c>commercial.project_budget</c>): base do orçado × realizado; só com <c>projects.view_cost</c>.</summary>

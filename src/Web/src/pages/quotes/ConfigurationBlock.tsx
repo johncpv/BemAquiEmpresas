@@ -45,6 +45,9 @@ export function ConfigurationBlock({ quote, item, configuration, editable, refre
         {configuration.productOverridden ? <Tag>Produto escolhido por você</Tag> : null}
       </div>
       {configuration.specification.length > 0 ? (
+        <p className="flex items-center gap-1 font-semibold">Especificação técnica <Dica nome="Especificação técnica" texto={QUOTE_CONFIG_DICAS.especificacao} /></p>
+      ) : null}
+      {configuration.specification.length > 0 ? (
         <ul className="flex flex-wrap gap-x-4 gap-y-0.5" aria-label="Especificação do item">
           {configuration.specification.map((s) => <li key={s.label}>{s.label}: <span className="tabular-nums">{s.value}{s.unit ? ` ${s.unit}` : ''}</span>{s.estimated ? ' (estimado)' : ''}</li>)}
         </ul>

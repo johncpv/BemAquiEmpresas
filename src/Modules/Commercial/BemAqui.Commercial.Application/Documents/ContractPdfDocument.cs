@@ -65,6 +65,10 @@ public sealed class ContractPdfDocument : PdfDocumentFrame
                 BodyCell(table.Cell()).AlignRight().Text(PdfTheme.Quantity(i.Quantity));
                 BodyCell(table.Cell()).AlignRight().Text(PdfTheme.Money(i.UnitPrice));
                 BodyCell(table.Cell()).AlignRight().Text(PdfTheme.Money(i.Total));
+                if (i.Specification is { } specification)
+                {
+                    table.Cell().ColumnSpan(5).Element(c => SpecificationPdfBlock.Compose(c, specification));
+                }
             }
         });
 
