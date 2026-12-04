@@ -44,11 +44,11 @@ public static class SandboxCatalogSql
             host_suffix character varying(253) NOT NULL CHECK (host_suffix <> '' AND host_suffix = lower(host_suffix) AND left(host_suffix, 1) <> '.')
         );
 
-        CREATE OR REPLACE FUNCTION catalog.sandbox_host_suffix() RETURNS text LANGUAGE sql STABLE AS $
+        CREATE OR REPLACE FUNCTION catalog.sandbox_host_suffix() RETURNS text LANGUAGE sql STABLE AS $$
             SELECT host_suffix FROM catalog.sandbox_settings WHERE id = 1
-        $;
+        $$;
 
-        CREATE OR REPLACE FUNCTION catalog.sandbox_single_domain() RETURNS trigger LANGUAGE plpgsql AS $
+        CREATE OR REPLACE FUNCTION catalog.sandbox_single_domain() RETURNS trigger LANGUAGE plpgsql AS $$
         DECLARE
             sandbox boolean;
             tenant_key text;
@@ -74,7 +74,7 @@ public static class SandboxCatalogSql
             END IF;
             RETURN NEW;
         END;
-        $;
+        $$;
 
         DROP TRIGGER IF EXISTS tenant_domains_sandbox_single ON catalog.tenant_domains;
         CREATE TRIGGER tenant_domains_sandbox_single BEFORE INSERT OR UPDATE ON catalog.tenant_domains
