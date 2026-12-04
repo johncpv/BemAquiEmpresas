@@ -47,7 +47,7 @@ test.describe('Configurador de produto: Entrega 1 (CFG-E1)', () => {
     await page.getByRole('textbox', { name: 'Rótulo', exact: true }).fill('Altura da folha')
     // A tabela por faixa do exemplo, na aba Dados técnicos.
     await page.getByRole('tab', { name: 'Dados técnicos' }).click()
-    await expect(page.getByText('Dobradiças por largura').first()).toBeVisible()
+    await expect(page.getByRole('grid', { name: 'Linhas da tabela Dobradiças por largura' })).toBeVisible()
     // Um cálculo em fórmula livre.
     await page.getByRole('tab', { name: 'Cálculos' }).click()
     await page.getByRole('button', { name: 'Novo cálculo' }).first().click()
@@ -75,6 +75,8 @@ test.describe('Configurador de produto: Entrega 1 (CFG-E1)', () => {
     await page.getByRole('button', { name: 'Simular', exact: true }).first().click()
     const simulate = page.getByRole('dialog', { name: /Simular · PORTAO/ })
     await expect(simulate.getByText('Simulação: nada vira memorial.')).toBeVisible()
+    // A pergunta nova ainda não tem resposta: o cálculo só roda com todas as respostas obrigatórias.
+    await simulate.getByRole('textbox', { name: 'Altura da folha' }).fill('2000')
     await expect(simulate.getByText('DOB-001', { exact: false }).first()).toBeVisible()
     await simulate.getByRole('button', { name: 'Salvar estas respostas' }).click()
     const naming = page.getByRole('alertdialog')
@@ -164,7 +166,7 @@ test.describe('Configurador de produto: Entrega 1 (CFG-E1)', () => {
 
     await page.goto('/app/orcamentos/q1?aba=itens')
     await page.getByRole('button', { name: 'Pedir validação' }).click()
-    await expect(page.getByText('Validação pedida')).toBeVisible()
+    await expect(page.getByRole('status').filter({ hasText: 'Validação pedida' })).toBeVisible()
     expect(calls.filter((c) => c.path.endsWith('/configuration/request-validation'))).toHaveLength(1)
     await expect(page.getByRole('button', { name: 'Pedir validação' })).toHaveCount(0)
   })
@@ -179,7 +181,7 @@ test.describe('Configurador de produto: Entrega 1 (CFG-E1)', () => {
     await page.goto('/app/configurador/memoriais')
     await page.getByRole('checkbox', { name: /Só as pedidas/ }).check()
     await expect(page.getByText('Validação pedida').first()).toBeVisible()
-    await page.getByRole('link', { name: /CFG-2026-0001/ }).click()
+    await page.getByRole('link', { name: 'CFG-2026-0001' }).first().click() // a linha da lista tem o link da linha inteira e o do número: ambos levam ao memorial
     await expect(page.getByRole('heading', { level: 1, name: 'CFG-2026-0001' })).toBeVisible()
 
     // Ajuste manual com motivo na linha das dobradiças.

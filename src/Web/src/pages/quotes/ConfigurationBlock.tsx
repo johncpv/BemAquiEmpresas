@@ -29,9 +29,9 @@ export function ConfigurationBlock({ quote, item, configuration, editable, refre
   // I-2: desvincular pede "configurar" do configurador; com o módulo desligado, basta editar o orçamento (é a saída para seguir).
   const canUnlink = canConfigure || configuration.state === 'ModuleOff'
   const chip = configurationChip(configuration)
-  const run = async (action: () => Promise<unknown>, message?: string) => {
+  const run = async (action: () => Promise<unknown>, message?: string, keepPreview = false) => {
     setError(undefined); setDone(undefined)
-    try { await action(); setPreview(undefined); await refresh(); setDone(message) } catch (e) { setError(e instanceof ApiError ? e.message : 'Não foi possível concluir. Tente de novo.') }
+    try { await action(); if (!keepPreview) { setPreview(undefined); await refresh() } setDone(message) } catch (e) { setError(e instanceof ApiError ? e.message : 'Não foi possível concluir. Tente de novo.') }
   }
 
   return (
@@ -62,7 +62,7 @@ export function ConfigurationBlock({ quote, item, configuration, editable, refre
                 <p>Depois: {preview.after.description}{preview.after.suggestedUnitPrice != null ? <> · <Money value={preview.after.suggestedUnitPrice} /></> : null}{preview.priceKept ? ' (o preço digitado fica)' : ''}</p>
                 <button type="button" onClick={() => void run(async () => { await updateQuoteConfiguredItem(quote.id, item.id, { version: quote.version }, idempotency.options); idempotency.renew() }, 'Item atualizado')} className="rounded-md bg-primary px-2 py-1 font-semibold text-primary-foreground">Atualizar o item</button>
               </div>
-            ) : <button type="button" onClick={() => void run(async () => setPreview(await previewQuoteConfigurationUpdate(quote.id, item.id)))} className="font-semibold underline">Ver o que muda</button>
+            ) : <button type="button" onClick={() => void run(async () => setPreview(await previewQuoteConfigurationUpdate(quote.id, item.id)), undefined, true)} className="font-semibold underline">Ver o que muda</button>
           ) : <p>Crie uma revisão do orçamento para usar o memorial atual.</p>}
         </div>
       ) : null}
