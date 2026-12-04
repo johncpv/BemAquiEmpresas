@@ -5,7 +5,7 @@
 | ID | INT-12a (primeira de três: [INT-12b](INT-12b-sandbox-simuladores-e-rotas.md) simuladores e rotas por recurso; [INT-12c](INT-12c-sandbox-zerar-cota-fila.md) zerar, cota e fila) |
 | Título | Empresa de teste marcada no catálogo (imutável), provisionada com host fixo e dados de exemplo sem dado pessoal; credencial de teste valendo só nela e a de produção só em empresa real; banco, emissor e demais saídas **barrados**; e-mail só de conta; faixa "Ambiente de teste"; rota de aviso de exemplo |
 | Tamanho | M |
-| Status | Em revisão (implementada em 03/12/2026; decisões do PO em 03/12/2026). Deploy em produção depende do domínio do SaaS e do certificado curinga (O1) |
+| Status | Done (em produção no SaaS em 04/12/2026, PR #347; vhost `*.sandbox.bemaquiapp.com.br` com o certificado curinga e `SANDBOX_ENABLED=true` só no SaaS; Konebras sem sandbox) |
 | Requisitos | [ADR 0058](../adr/0058-api-de-integracao-financeira-para-aplicativos-parceiros.md) §2, §3, §15, §17, §18 e adendos da INT-11 · [ADR 0053](../adr/0053-aplicativos-conectados.md) · ADR 0032 · ADR 0027 · ADR 0034 · ADR 0046 · ADR 0009 · [INT-06a-2](INT-06a2-aplicativos-parceiros-motor.md) (CA 10 e 11) · [INT-06b](INT-06b-integracoes-lista-de-aplicativos.md) (CA 3, D5, D9) · [INT-11](INT-11-cadastro-aplicativo-parceiro-plataforma.md) (CA 12, 15, 16; O3 e O5) · [plano](../integracoes/api-financeira/00-plano.md) §7, §8 e R11 |
 | Dependências | INT-11 (em revisão, implementada em 03/12/2026) |
 | Bloqueia | INT-12b, INT-12c, INT-16 (seção "Ambiente de teste" do guia), SQD-00a |

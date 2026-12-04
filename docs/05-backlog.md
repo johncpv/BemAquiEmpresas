@@ -834,7 +834,7 @@ Decisões do PO de 30/11 e 01/12/2026 ([plano](integracoes/api-financeira/00-pla
 
 | Marco | Ordem | Entrega |
 |---|---|---|
-| M1 — Base de parceiros | INT-06a-1 → INT-06a-2 → INT-06b → INT-11 → INT-12a | Um segundo aplicativo conecta, com credencial de teste e sandbox |
+| M1 — Base de parceiros ✅ (concluído em 04/12/2026) | INT-06a-1 → INT-06a-2 → INT-06b → INT-11 → INT-12a | Um segundo aplicativo conecta, com credencial de teste e sandbox |
 | M2 — Cadastro e cobrança | INT-13 → INT-07a → INT-07b → INT-08a → INT-10 → INT-08b | Cliente, contrato e título pela API; boleto com Pix; avisos e releitura |
 | M3 — Caixa | BNK-04 → INT-14a → INT-14b | Lote diário conciliado com o extrato |
 | M4 — Competência | INT-09a → INT-09b → REC-01g → FIN-11 | Fechamento com trava, assinatura por quantidade, DRE por centro de custo |
@@ -901,7 +901,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
 
 - A INT-12 foi dividida em três depois da revisão adversarial de 03/12/2026 (a confirmar pelo PO, P1 da INT-12a): as rotas de simulação por título e por extrato dependem de recursos do M2 e do M3, e o código que apaga banco não entra no M1.
 
-- **INT-12a [x] Sandbox: empresa de teste, credencial por ambiente e nada sai para fora (M)** — ordem 4 — depende de INT-11 — `Em revisão (implementada em 03/12/2026)` — [story](stories/INT-12a-sandbox-empresa-de-teste.md)
+- **INT-12a [x] Sandbox: empresa de teste, credencial por ambiente e nada sai para fora (M)** — ordem 4 — depende de INT-11 — `Done (em produção no SaaS em 04/12/2026, sandbox ligado só no SaaS; Konebras sem sandbox)` — [story](stories/INT-12a-sandbox-empresa-de-teste.md)
   - **Como** desenvolvedor de um parceiro, **quero** uma empresa de teste onde o meu aplicativo conecta com a credencial de teste, **para** desenvolver sem tocar em empresa real.
   - **CA (resumo; os 33 CA estão na story):** `catalog.tenants.is_sandbox` imutável, amarrado à chave `sbx-` e ao nome do banco por `CHECK`; `Platform:Sandbox:Enabled` desligado por padrão (ligado só no SaaS); provisionamento com 2FA, host fixo `{chave}.{sufixo}` (sufixo recusado para empresa real), e-mail do Proprietário no catálogo, teto de 20 e dados de exemplo sem pessoa física; credencial de teste só autentica em empresa de teste e a de produção só em empresa real (ADR 0058 §18), com resposta decidida pelo prefixo; aplicativo Em teste e Em homologação vale só em empresa de teste (`AcceptedStatuses`); um aplicativo por empresa de teste; banco, emissor, WhatsApp, IA e webhooks da empresa **barrados** (409 `live_only`), certificado recusado antes de ler o arquivo; e-mail só de conta, com travas no convite; faixa "Ambiente de teste"; `POST /integration/sandbox/events` (404 em empresa real, antes da autenticação); limite de taxa próprio; bancos de teste fora do backup.
   - **Escopos e permissões:** super admin para provisionar (2FA); a rota de simulação exige o escopo do tipo de aviso.
