@@ -33,6 +33,7 @@ public sealed partial class BomService
             db.Entry(bom).Property(b => b.Version).OriginalValue = input.Version;
             bom.CopiedFromBomId = null;
             bom.CopiedFromStandardBomId = input.StandardBomId;
+            bom.CopiedFromConfigurationId = null;
             db.BomLines.RemoveRange(await db.BomLines.Where(l => l.BomId == id).ToListAsync(cancellationToken));
             await db.SaveChangesAsync(cancellationToken);
             await CopyLinesAsync(bom, order, source.Value, cancellationToken);

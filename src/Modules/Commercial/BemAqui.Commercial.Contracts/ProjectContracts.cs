@@ -195,10 +195,12 @@ public sealed record ContractSigned(
 
 /// <summary>
 /// Item do projeto criado (COM-04a CA 7; PRD-01 CA 1 a 3, ADR 0023 §7): a Produção gera a OS de fabricação do equipamento. Os
-/// campos novos têm valor padrão para as mensagens antigas do outbox: sem <c>Kind</c>, a OS não nasce sozinha.
+/// campos novos têm valor padrão para as mensagens antigas do outbox: sem <c>Kind</c>, a OS não nasce sozinha. <c>ConfigurationRootId</c> (CFG-04a, A-4) é a raiz
+/// do memorial de cálculo do item; a Produção ainda não usa o campo.
 /// </summary>
 public sealed record ProjectItemCreated(
-    Guid ProjectId, Guid ProjectItemId, Guid QuoteItemId, Guid? ItemId, decimal Quantity, ProjectItemKind? Kind = null, bool? IsOnboarding = null, Guid? RoutingTemplateId = null)
+    Guid ProjectId, Guid ProjectItemId, Guid QuoteItemId, Guid? ItemId, decimal Quantity, ProjectItemKind? Kind = null, bool? IsOnboarding = null, Guid? RoutingTemplateId = null,
+    Guid? ConfigurationRootId = null)
     : IIntegrationEvent;
 
 [JsonConverter(typeof(JsonStringEnumConverter<ContractState>))]

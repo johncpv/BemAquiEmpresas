@@ -64,6 +64,8 @@ internal sealed class BomConfiguration : IEntityTypeConfiguration<Bom>
         b.HasIndex(e => e.ProductionOrderId, BomService.ReleasedIndex).IsUnique().HasFilter("status = 'Released'").HasDatabaseName(BomService.ReleasedIndex);
         b.HasIndex(e => e.ProductionOrderId, BomService.DraftIndex).IsUnique().HasFilter("status = 'Draft'").HasDatabaseName(BomService.DraftIndex);
         b.HasIndex(e => e.CopiedFromBomId);
+        // CFG-04a: a tela do memorial acha a BOM criada dele (atalho "BOM da OS").
+        b.HasIndex(e => e.CopiedFromConfigurationId).HasFilter("copied_from_configuration_id IS NOT NULL");
     }
 }
 

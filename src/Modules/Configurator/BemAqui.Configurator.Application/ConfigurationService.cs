@@ -522,7 +522,7 @@ public sealed partial class ConfigurationService(
             c.ConfiguratorRevisionId, c.ConfiguratorRevision, outdated, c.EngineVersion, c.Origin, c.QuoteItemId, c.ProjectId, c.ProjectItemId, answers, c.EstimatedKeys, product, spec,
             values, checkViews, lineViews, notes, issues, why, c.UsesUnvalidated, canSee ? c.UnvalidatedConstants : null, c.HasPending, c.Blocked, c.LineCount, c.AdjustmentCount,
             c.ResultHash, c.ValidatedHash, saved ? c.CalculatedAt : null, Name(people, c.CalculatedBy), c.ValidationRequestedAt, Name(people, c.ValidationRequestedBy), c.ValidatedAt,
-            Name(people, c.ValidatedBy), c.ValidationNotes, c.ResponsibleRegister, c.CancelledAt, c.CancelReason, canSee, current);
+            Name(people, c.ValidatedBy), c.ValidationNotes, c.ResponsibleRegister, c.CancelledAt, c.CancelReason, canSee, current, c.CommercialChanged);
     }
 }
 

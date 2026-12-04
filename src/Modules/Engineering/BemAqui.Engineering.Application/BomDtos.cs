@@ -7,10 +7,15 @@ namespace BemAqui.Engineering.Application;
 
 /// <summary>
 /// "Criar BOM" (CA 2), "Copiar BOM" de outra OS (CA 5) ou "Criar pela estrutura padrão" (ENG-03 CA 5, no máximo uma origem): a revisão nasce em
-/// rascunho, vazia ou com as linhas da origem.
+/// rascunho, vazia ou com as linhas da origem. CFG-04a: <c>CopyFromConfigurationId</c> é "Criar pelo memorial" (precisa de <c>configurator.view</c>; o
+/// memorial tem de ser o validado vigente do item do projeto da OS).
 /// </summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record BomCreateInput(Guid ProductionOrderId, Guid? CopyFromBomId, Guid? CopyFromStandardBomId = null);
+public sealed record BomCreateInput(Guid ProductionOrderId, Guid? CopyFromBomId, Guid? CopyFromStandardBomId = null, Guid? CopyFromConfigurationId = null);
+
+/// <summary>"Copiar do memorial" para dentro do rascunho (CFG-04a CA 9): a revisão do memorial validado vigente do item do projeto da OS e a versão aberta.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record BomCopyConfigurationInput(Guid ConfigurationId, uint Version);
 
 /// <summary>
 /// Linha no salvar (CA 2, 6): <c>Id</c> nulo é linha nova; com id, é uma linha deste rascunho. Quantidade por unidade do produto; unidade
@@ -56,7 +61,8 @@ public sealed record BomLineView(
     decimal? Available,
     decimal? Shortage,
     decimal? EstimatedCost,
-    IReadOnlyList<ItemUnitOption> Units);
+    IReadOnlyList<ItemUnitOption> Units,
+    bool FromConfigurationOverride = false);
 
 /// <summary>Uma revisão da BOM com as linhas (CA 3, 15), quem liberou e a origem da cópia.</summary>
 public sealed record BomDetail(
@@ -77,7 +83,10 @@ public sealed record BomDetail(
     uint Version,
     DateTimeOffset CreatedAt,
     Guid? CopiedFromStandardBomId = null,
-    int? CopiedFromStandardRevision = null);
+    int? CopiedFromStandardRevision = null,
+    Guid? CopiedFromConfigurationId = null,
+    BomMemorialOrigin? Configuration = null,
+    IReadOnlyList<BomExcludedLine>? ConfigurationExcluded = null);
 
 /// <summary>Cabeçalho da aba BOM (CA 4): a OS, o produto (ou "Sem item de estoque") e se a BOM ainda muda (CA 11).</summary>
 public sealed record BomOrderHeader(
@@ -98,7 +107,38 @@ public sealed record BomOrderHeader(
 public sealed record BomRevisionSummary(Guid Id, int Revision, BomStatus Status, int LineCount, DateTimeOffset CreatedAt, DateTimeOffset? ReleasedAt, string? ReleasedByName);
 
 /// <summary>Aba BOM da OS: a liberada vigente, o rascunho (se houver) e todas as revisões.</summary>
-public sealed record BomOrderView(BomOrderHeader Order, BomDetail? Released, BomDetail? Draft, IReadOnlyList<BomRevisionSummary> Revisions, StandardBomReference? StandardBom = null);
+public sealed record BomOrderView(
+    BomOrderHeader Order, BomDetail? Released, BomDetail? Draft, IReadOnlyList<BomRevisionSummary> Revisions, StandardBomReference? StandardBom = null,
+    BomConfigurationOffer? Configuration = null);
+
+/// <summary>Rastro da BOM criada do memorial (CFG-04a CA 19): "Do memorial CFG-…, rev. N, validado por {nome} em {data}".</summary>
+public sealed record BomMemorialOrigin(Guid ConfigurationId, string Number, int Revision, string? ValidatedByName, DateTimeOffset? ValidatedAt);
+
+/// <summary>
+/// O memorial validado vigente do item do projeto da OS, para "Criar pelo memorial" (CFG-04a CA 5, 12, 13, 15, 16): só vem para quem tem
+/// <c>configurator.view</c> e com o módulo liberado. Leva a raiz, a revisão e o hash para a tela comparar com o vendido (lido do contrato), o produto
+/// recomendado (e se difere do da OS), a marca "muda o que foi vendido", quantas linhas a BOM teria, o teto e as linhas que ficariam de fora.
+/// </summary>
+public sealed record BomConfigurationOffer(
+    Guid ConfigurationId,
+    Guid RootId,
+    string Number,
+    int Revision,
+    string ValidatedHash,
+    string? ValidatedByName,
+    DateTimeOffset ValidatedAt,
+    Guid? ProductItemId,
+    string? ProductCode,
+    string? ProductName,
+    bool ProductMismatch,
+    bool CommercialChanged,
+    int LineCount,
+    bool OverLimit,
+    int MaxLines,
+    IReadOnlyList<BomExcludedLine> Excluded);
+
+/// <summary>OS do item do projeto e a BOM dela, para a tela do memorial (CFG-04a CA 20): o atalho "BOM da OS" e o próximo passo "Criar a BOM da OS".</summary>
+public sealed record BomMemorialLink(Guid ProductionOrderId, string OrderNumber, BomSituation Situation, Guid? BomId, int? Revision, Guid? CopiedFromConfigurationId);
 
 /// <summary>
 /// Linha da prévia da liberação (CA 8, 13, 14): necessidade (antes → depois na revisão), disponível, vai reservar, falta e a liberar; o
