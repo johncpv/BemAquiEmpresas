@@ -269,7 +269,7 @@ public sealed partial class BomService(
     {
         var product = order.ProductId is { } id && (await items.FindAsync([id], ct)) is [var found, ..] ? found : null;
         return new BomOrderHeader(order.Id, order.Number, order.Status, order.ProjectId, order.ProductId, product?.Code, product?.Name, order.Quantity, BomRules.Closed(order) is not null,
-            order.CurrentStepCode, order.CurrentStepName, order.CurrentStepSequence);
+            order.CurrentStepCode, order.CurrentStepName, order.CurrentStepSequence, order.ProjectItemId);
     }
 
     private async Task<Dictionary<Guid, int>> LineCountsAsync(List<Guid> bomIds, CancellationToken ct) =>

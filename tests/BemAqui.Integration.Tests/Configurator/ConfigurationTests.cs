@@ -160,10 +160,10 @@ public partial class ConfigurationTests(TenancyFixture tenancy) : IClassFixture<
 
     private sealed record Built(Guid Id, Guid Revision, Item Finished, Item Component, Item Hinge, Item Post, Item AltFinished, Item Spare, Item Service, Item Inactive);
 
-    private static object Question(string key, string label, string answeredBy, string? defaultValue, bool required, decimal min, decimal max) => new
+    private static object Question(string key, string label, string answeredBy, string? defaultValue, bool required, decimal min, decimal max, bool commercial = false) => new
     {
         id = (Guid?)null, key, label, kind = "Decimal", unitLabel = "mm", isRequired = required, min, max, options = (object?)null, defaultValue, groupName = (string?)null,
-        answeredBy, isCommercial = false, inSpecification = true, checkOnQuality = false, helpText = (string?)null,
+        answeredBy, isCommercial = commercial, inSpecification = true, checkOnQuality = false, helpText = (string?)null,
     };
 
     /// <summary>
@@ -171,7 +171,7 @@ public partial class ConfigurationTests(TenancyFixture tenancy) : IClassFixture<
     /// "Fora das regras" acima de 5.000 mm; perfil = área; dobradiça 4 (+1 acima de 5.000, somando na mesma linha); montante = altura + folga, "Fora das regras"
     /// acima de 4.500; bloqueio acima de 5.500 e alerta acima de 3.000.
     /// </summary>
-    private async Task<Built> BuildReleasedAsync(HttpClient owner, Tenant main, decimal? profileScrapPct = null)
+    private async Task<Built> BuildReleasedAsync(HttpClient owner, Tenant main, decimal? profileScrapPct = null, bool commercialWidth = false)
     {
         var created = await owner.SendAsync(Post(Api, new { code = "MEM-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant(), name = "Portão sob medida", description = (string?)null, responsibilityNotice = (string?)null }));
         created.StatusCode.Should().Be(HttpStatusCode.Created, await created.Content.ReadAsStringAsync());
@@ -193,7 +193,7 @@ public partial class ConfigurationTests(TenancyFixture tenancy) : IClassFixture<
             definition = new
             {
                 schemaVersion = 1,
-                questions = new[] { Question("largura_mm", "Largura", "Sales", "1000", true, 500, 6000), Question("altura_mm", "Altura", "Engineering", "2100", false, 1000, 4000) },
+                questions = new[] { Question("largura_mm", "Largura", "Sales", "1000", true, 500, 6000, commercialWidth), Question("altura_mm", "Altura", "Engineering", "2100", false, 1000, 4000) },
                 constants = new[] { new { id = (Guid?)null, key = "folga", label = "Folga", value = 10m, unitLabel = "mm", notes = (string?)null } },
                 variables = new object[]
                 {

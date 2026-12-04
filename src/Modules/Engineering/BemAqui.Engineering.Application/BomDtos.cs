@@ -88,7 +88,10 @@ public sealed record BomDetail(
     BomMemorialOrigin? Configuration = null,
     IReadOnlyList<BomExcludedLine>? ConfigurationExcluded = null);
 
-/// <summary>Cabeçalho da aba BOM (CA 4): a OS, o produto (ou "Sem item de estoque") e se a BOM ainda muda (CA 11).</summary>
+/// <summary>
+/// Cabeçalho da aba BOM (CA 4): a OS, o produto (ou "Sem item de estoque") e se a BOM ainda muda (CA 11). <c>ProjectItemId</c> (CFG-04a): para a tela achar
+/// o item no snapshot do contrato e comparar o memorial vendido com o vigente.
+/// </summary>
 public sealed record BomOrderHeader(
     Guid Id,
     string Number,
@@ -101,7 +104,8 @@ public sealed record BomOrderHeader(
     bool Closed,
     string? CurrentStepCode,
     string? CurrentStepName,
-    int? CurrentStepSequence);
+    int? CurrentStepSequence,
+    Guid? ProjectItemId = null);
 
 /// <summary>Revisão na lista "Revisões" (CA 15).</summary>
 public sealed record BomRevisionSummary(Guid Id, int Revision, BomStatus Status, int LineCount, DateTimeOffset CreatedAt, DateTimeOffset? ReleasedAt, string? ReleasedByName);
