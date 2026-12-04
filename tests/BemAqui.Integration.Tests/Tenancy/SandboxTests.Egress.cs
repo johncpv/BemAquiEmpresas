@@ -58,6 +58,12 @@ public partial class SandboxTests
     {
         public Task SendAsync(OutgoingEmail email, CancellationToken cancellationToken)
         {
+            // E-mail de conta com a prova selada da guarda (o convite do Proprietário no provisionamento) é a única saída permitida (CA 10, M6).
+            if (email.TenantId is { } tenantId && email.SandboxClearance?.Covers(email, tenantId) == true)
+            {
+                return Task.CompletedTask;
+            }
+
             traps.Calls.Enqueue("smtp " + email.Content.Subject);
             throw new InvalidOperationException("SMTP chamado na empresa de teste.");
         }
