@@ -3839,6 +3839,17 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<int>("ConfigurationLinkAttempts")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("configuration_link_attempts");
+
+                    b.Property<string>("ConfigurationLinkRefusal")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("configuration_link_refusal");
+
                     b.Property<DateTimeOffset?>("ConfigurationLinkedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("configuration_linked_at");

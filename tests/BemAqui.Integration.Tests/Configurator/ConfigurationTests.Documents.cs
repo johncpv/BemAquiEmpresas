@@ -156,6 +156,21 @@ public partial class ConfigurationTests
         var infos = await WithScopeAsync(main, sp => sp.GetRequiredService<IProjects>().ItemsAsync(project!.Value));
         infos.Single().ConfigurationRootId.Should().Be(memorialBefore.RootId);
 
+        // LGPD: o validador gravado no snapshot sai na exportação do titular e o plano de anonimização declara que nome e registro ficam.
+        var validatorName = configuration.GetProperty("validatedByName").GetString()!;
+        validatorName.Should().Contain(" ", "a busca pelo titular exige o nome completo");
+        await WithScopeAsync(main, async sp =>
+        {
+            var provider = sp.GetServices<BemAqui.BuildingBlocks.Privacy.IPersonalDataProvider>().OfType<CommercialPersonalDataProvider>().Single();
+            var subject = new BemAqui.BuildingBlocks.Privacy.PersonalDataSubject(BemAqui.SharedKernel.PersonalDataSubjectKind.User, Guid.NewGuid(), validatorName, []);
+            var export = await provider.ExportAsync(new BemAqui.BuildingBlocks.Privacy.PersonalDataExportContext(subject, "LGPD-CFG", new HashSet<string>()));
+            export!.Blocks.Single(b2 => b2.Source == "commercial.contracts.snapshot").Records.Should().Contain(r => r.Fields.Any(f => f.Name == "Número" && f.Value != null));
+            var plan = await provider.PlanAnonymizationAsync(new BemAqui.BuildingBlocks.Privacy.PersonalDataAnonymizationContext(subject, "LGPD-CFG",
+                DateOnly.FromDateTime(DateTime.UtcNow), BemAqui.BuildingBlocks.Privacy.PersonalDataRetention.Defaults, new Dictionary<string, DateOnly>()));
+            plan!.Items.Should().Contain(i => i.Source == "commercial.contracts.snapshot" && i.Action == BemAqui.BuildingBlocks.Privacy.AnonymizationAction.Keep && i.Count >= 1);
+            return true;
+        });
+
         // CA 10: o memorial muda depois da aprovação (aqui direto no banco: pela API o orçamento aprovado já não deixa revisar); o snapshot não muda.
         await WithDbAsync(main, db => db.Configurations.Where(c => c.QuoteItemId == itemId).ExecuteUpdateAsync(c => c.SetProperty(x => x.Specification, "[]").SetProperty(x => x.ResultHash, "mudou")));
         (await SnapshotOfAsync(main, contract)).Should().Be(snapshot);
@@ -216,6 +231,7 @@ public partial class ConfigurationTests
             signedAt = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-1)).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), revenueAccountId = account, version = Version(currentA),
         }));
         refused.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity, await refused.Content.ReadAsStringAsync());
+        (await refused.Content.ReadAsStringAsync()).Should().Contain("O item 1 tem um memorial que não pode ser ligado ao projeto");
         (await WithDbAsync(main, db => db.Quotes.Where(q => q.Id == quoteA).Select(q => q.Status).SingleAsync())).ToString().Should().Be("Sent");
         (await WithDbAsync(main, async db => (await db.Contracts.CountAsync(c => c.QuoteId == quoteA), await db.Projects.CountAsync(p => db.Contracts.Any(c => c.Id == p.ContractId && c.QuoteId == quoteA)))))
             .Should().Be((0, 0));
@@ -288,6 +304,39 @@ public partial class ConfigurationTests
     }
 
     [Fact]
+    public async Task Job_do_vinculo_nao_trava_em_item_que_nunca_vincula_conta_tentativas_e_para_no_teto()
+    {
+        var (main, _) = await TenantsAsync();
+        var owner = await ActorAsync(main, Host);
+        var b = await BuildReleasedAsync(owner, main);
+        await SetGateAsync(owner, "BeforeSend");
+        var (stuckQuote, _, stuckCurrent) = await ConfiguredQuoteAsync(owner, main, b, validate: true);
+        var (_, stuckProject) = await ApproveOkAsync(owner, stuckQuote, stuckCurrent);
+        var (goodQuote, _, goodCurrent) = await ConfiguredQuoteAsync(owner, main, b, validate: true);
+        var (_, goodProject) = await ApproveOkAsync(owner, goodQuote, goodCurrent);
+        var stuck = await WithDbAsync(main, db => db.ProjectItems.Where(i => i.ProjectId == stuckProject!.Value).Select(i => i.Id).SingleAsync());
+        var good = await WithDbAsync(main, db => db.ProjectItems.Where(i => i.ProjectId == goodProject!.Value).Select(i => i.Id).SingleAsync());
+
+        // O item "preso" aponta para uma raiz que o Configurador não conhece (recusa sempre); o outro está só sem a data de vínculo (idempotente).
+        await WithDbAsync(main, db => db.ProjectItems.Where(i => i.Id == stuck).ExecuteUpdateAsync(i => i.SetProperty(x => x.ConfigurationRootId, Guid.NewGuid()).SetProperty(x => x.ConfigurationLinkedAt, (DateTimeOffset?)null)));
+        await WithDbAsync(main, db => db.ProjectItems.Where(i => i.Id == good).ExecuteUpdateAsync(i => i.SetProperty(x => x.ConfigurationLinkedAt, (DateTimeOffset?)null)));
+
+        (await WithScopeAsync(main, sp => sp.GetRequiredService<ConfigurationProjectLinker>().RetryAsync())).Should().BeGreaterThanOrEqualTo(1, "o item bom vincula mesmo com o preso na fila");
+        (await WithDbAsync(main, db => db.ProjectItems.Where(i => i.Id == good).Select(i => i.ConfigurationLinkedAt).SingleAsync())).Should().NotBeNull();
+        var afterFirst = await WithDbAsync(main, db => db.ProjectItems.Where(i => i.Id == stuck).Select(i => new { i.ConfigurationLinkAttempts, i.ConfigurationLinkRefusal, i.ConfigurationLinkedAt }).SingleAsync());
+        afterFirst.ConfigurationLinkAttempts.Should().Be(1);
+        afterFirst.ConfigurationLinkRefusal.Should().NotBeNullOrEmpty();
+        afterFirst.ConfigurationLinkedAt.Should().BeNull();
+
+        for (var i = 1; i < ConfigurationProjectLinker.MaxAttempts + 3; i++)
+        {
+            await WithScopeAsync(main, sp => sp.GetRequiredService<ConfigurationProjectLinker>().RetryAsync());
+        }
+
+        (await WithDbAsync(main, db => db.ProjectItems.Where(i => i.Id == stuck).Select(i => i.ConfigurationLinkAttempts).SingleAsync())).Should().Be(ConfigurationProjectLinker.MaxAttempts, "no teto o job para de tentar");
+    }
+
+    [Fact]
     public async Task Memorial_de_projeto_so_nasce_para_item_de_projeto_que_existe_e_o_contrato_nao_acha_de_outro_item()
     {
         var (main, _) = await TenantsAsync();
@@ -324,5 +373,15 @@ public partial class ConfigurationTests
             return true;
         });
         (await WithDbAsync(main, db => db.Configurations.CountAsync(c => c.Origin == BemAqui.Configurator.Domain.Memorials.ConfigurationOrigin.Project && c.ProjectItemId == projectItem))).Should().Be(1, "só o salvamento válido gravou");
+
+        // Projeto encerrado ou cancelado não recebe memorial novo.
+        foreach (var status in new[] { BemAqui.Commercial.Domain.ProjectStatus.Closed, BemAqui.Commercial.Domain.ProjectStatus.Cancelled })
+        {
+            await WithDbAsync(main, db => db.Projects.Where(p => p.Id == project!.Value).ExecuteUpdateAsync(p => p.SetProperty(x => x.Status, status)));
+            var refused = await WithScopeAsync(main, sp => sp.GetRequiredService<IProductConfigurations>().SaveAsync(b.Id, answers, ConfigurationSource.Project, null, project, projectItem));
+            refused.Error!.Fields!.Keys.Should().Contain("projectItemId", status.ToString());
+        }
+
+        await WithDbAsync(main, db => db.Projects.Where(p => p.Id == project!.Value).ExecuteUpdateAsync(p => p.SetProperty(x => x.Status, BemAqui.Commercial.Domain.ProjectStatus.InProgress)));
     }
 }

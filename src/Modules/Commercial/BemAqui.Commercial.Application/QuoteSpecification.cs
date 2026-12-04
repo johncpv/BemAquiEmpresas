@@ -162,9 +162,11 @@ public static class SpecificationPdf
             return null;
         }
 
-        if (live is not null && live.RootId == root && live.Revision == revision)
+        // A leitura viva só vale quando o cálculo dela é o aplicado no item (mesmo hash, não nulo): memorial em sugestão pode ser recalculado na mesma revisão,
+        // e o clone da cópia nasce sem hash aplicado. Fora disso, vale a cópia gravada na aplicação (que nunca conta como validada).
+        if (live is not null && live.RootId == root && live.Revision == revision && item.AppliedResultHash is { Length: > 0 } applied && live.ResultHash == applied)
         {
-            var validated = live.Status == ValidatedStatus && live.ValidatedHash is { Length: > 0 } hash && item.AppliedResultHash == live.ResultHash && item.AppliedContentHash == hash;
+            var validated = live.Status == ValidatedStatus && live.ValidatedHash is { Length: > 0 } hash && item.AppliedContentHash == hash;
             var lines = Lines(live.Lines);
             return lines.Count == 0 ? null : new SnapshotConfiguration(root, Clean(live.Number, 20), revision, live.ConfiguratorRevision, live.ResultHash, validated ? live.ValidatedHash : null, validated,
                 validated ? NullIfEmpty(Clean(live.ValidatedByName, NameMax)) : null, validated ? live.ValidatedAt : null, validated ? NullIfEmpty(Clean(live.ProfessionalRegister, RegisterMax)) : null,

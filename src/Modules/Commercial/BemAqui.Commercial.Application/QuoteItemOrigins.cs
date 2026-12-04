@@ -21,13 +21,16 @@ public sealed class QuoteItemOrigins(ICommercialDb db) : IQuoteItemOrigins
     }
 }
 
-/// <summary>Porta do Configurador (CFG-03d): o item do projeto existe e é daquele projeto (o memorial de projeto nasce só para ele).</summary>
+/// <summary>Porta do Configurador (CFG-03d): o item do projeto existe, é daquele projeto e o projeto está ativo (não encerrado nem cancelado); o memorial de projeto nasce só para ele.</summary>
 public sealed class ProjectItemOrigins(ICommercialDb db) : IProjectItemOrigins
 {
     public Task<bool> ExistsAsync(Guid projectId, Guid projectItemId, CancellationToken cancellationToken = default) =>
         projectId == Guid.Empty || projectItemId == Guid.Empty
             ? Task.FromResult(false)
-            : db.ProjectItems.AsNoTracking().AnyAsync(i => i.Id == projectItemId && i.ProjectId == projectId, cancellationToken);
+            : (from i in db.ProjectItems.AsNoTracking()
+               join p in db.Projects.AsNoTracking() on i.ProjectId equals p.Id
+               where i.Id == projectItemId && i.ProjectId == projectId && p.Status != ProjectStatus.Closed && p.Status != ProjectStatus.Cancelled
+               select i.Id).AnyAsync(cancellationToken);
 }
 
 /// <summary>

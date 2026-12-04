@@ -134,7 +134,7 @@ public interface IQuoteItemOrigins
 /// </summary>
 public interface IProjectItemOrigins
 {
-    /// <summary>Verdadeiro quando o projeto existe e o item do projeto é dele.</summary>
+    /// <summary>Verdadeiro quando o projeto existe, está ativo (nem encerrado nem cancelado) e o item do projeto é dele.</summary>
     Task<bool> ExistsAsync(Guid projectId, Guid projectItemId, CancellationToken cancellationToken = default);
 }
 

@@ -82,12 +82,15 @@ public sealed class CommercialPersonalDataProvider(ICommercialDb db) : IPersonal
             .Select(x => PersonalDataRecord.Of(x.CreatedAt, ("Projeto", x.Number), ("Dia", PersonalDataMask.Date(x.WorkDate)),
                 ("Horas", (x.Minutes / 60m).ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))), ("Descrição", x.Description),
                 ("Excluído", PersonalDataMask.YesNo(x.DeletedAt is not null)))).ToList();
+        var validated = (await ValidatorContracts(context.Subject).OrderBy(c => c.CreatedAt).Select(c => new { c.Number, c.Status, c.CreatedAt }).ToListAsync(cancellationToken))
+            .Select(c => Document("Contrato", c.Number, c.Status.ToString(), c.CreatedAt)).ToList();
         return new PersonalDataSection(Module, Title,
         [
             new PersonalDataBlock("Horas lançadas nos projetos", "commercial.project_time_entries", hours),
             new PersonalDataBlock("Documentos em que aparece", "commercial.quotes, commercial.contracts, commercial.projects", documents),
             new PersonalDataBlock("Pedidos de orçamento enviados pelo aplicativo", "commercial.quotes", requests),
             new PersonalDataBlock("Orçamentos enviados por e-mail", "commercial.quote_dispatches", dispatches),
+            new PersonalDataBlock("Contratos com a especificação técnica validada por você", "commercial.contracts.snapshot", validated),
             new PersonalDataBlock("Aceites de serviço registrados em seu nome", "commercial.project_acceptances", acceptances),
         ]);
     }
@@ -132,6 +135,13 @@ public sealed class CommercialPersonalDataProvider(ICommercialDb db) : IPersonal
         {
             plan.Keep("Orçamentos em que é o contato: mantidos (o nome do contato vira o marcador no cadastro)", "commercial.quotes",
                 await db.Quotes.IgnoreQueryFilters().CountAsync(q => q.ContactId == subject.Id, ct));
+        }
+
+        // CFG-03d: o snapshot do contrato congela o nome e o registro de quem validou o memorial (documento técnico; execução de contrato, LGPD art. 7º V): ficam.
+        var validatedContracts = subject.Kind == PersonalDataSubjectKind.User ? await ValidatorContracts(subject).CountAsync(ct) : 0;
+        if (validatedContracts > 0)
+        {
+            plan.Keep("Contratos com a especificação validada: nome e registro do validador mantidos", "commercial.contracts.snapshot", validatedContracts);
         }
 
         var dispatches = new Dictionary<Guid, QuoteDispatch>();
@@ -210,6 +220,19 @@ public sealed class CommercialPersonalDataProvider(ICommercialDb db) : IPersonal
         plan.Fields(decision, "Nome de quem aceitou o serviço", "commercial.project_acceptances", acceptances.Count);
         var built = plan.Fields(decision, "Destinatário dos orçamentos enviados por e-mail", "commercial.quote_dispatches", dispatches.Count).Build();
         return built.Items.Count == 0 ? null : built;
+    }
+
+    /// <summary>Contratos cujo snapshot congelou o titular (usuário) como validador do memorial: casa pelo nome completo gravado no snapshot (<c>validatedByName</c>).</summary>
+    private IQueryable<Contract> ValidatorContracts(PersonalDataSubject subject)
+    {
+        var name = subject.Name?.Trim();
+        if (subject.Kind != PersonalDataSubjectKind.User || string.IsNullOrEmpty(name) || !name.Contains(' ', StringComparison.Ordinal) || PersonalDataMarker.IsMarker(name))
+        {
+            return db.Contracts.Where(_ => false);
+        }
+
+        var pattern = "%\"validatedByName\": \"" + PersonalDataQuery.Exact(name) + "\"%";
+        return db.Contracts.FromSql($"SELECT * FROM commercial.contracts WHERE snapshot::text ILIKE {pattern}").AsNoTracking();
     }
 
     /// <summary>Aceites com o nome completo do titular; para o terceiro, só nos projetos dele.</summary>

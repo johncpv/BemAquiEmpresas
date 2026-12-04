@@ -67,7 +67,7 @@ public sealed class ProductConfigurationsContract(
 
             if (!await projectOrigins.ExistsAsync(project, projectItem, cancellationToken))
             {
-                return ConfigurationRules.Invalid("projectItemId", "Item do projeto não encontrado neste projeto.");
+                return ConfigurationRules.Invalid("projectItemId", "Item do projeto não encontrado em um projeto ativo.");
             }
 
             var fromProject = await service.CreateAsync(configuratorId, answers, ConfigurationOrigin.Project, null, cancellationToken, project, projectItem);

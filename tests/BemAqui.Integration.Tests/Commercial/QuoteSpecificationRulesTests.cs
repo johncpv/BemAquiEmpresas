@@ -67,7 +67,7 @@ public class QuoteSpecificationRulesTests
         SpecificationPdf.Build(Configuration(false, new SnapshotSpecLine("A", "1", null, true), new SnapshotSpecLine("B", "2", null, false))).LineCount.Should().Be(1 + 2 + 1 + 1 + 1);
     }
 
-    private static QuoteItem Applied(string? spec = null, string result = "r1", string? content = "c1") => new()
+    private static QuoteItem Applied(string? spec = null, string? result = "r1", string? content = "c1") => new()
     {
         ConfigurationRootId = Root, AppliedConfigurationRevision = 1, ConfigurationNumber = "CFG-2026-0001", AppliedResultHash = result, AppliedContentHash = content, ConfigurationSpec = spec,
     };
@@ -83,12 +83,28 @@ public class QuoteSpecificationRulesTests
         SpecificationPdf.Of(Applied(), Live())!.ValidatedHash.Should().Be("c1");
         foreach (var live in new[] { Live("Suggested"), Live("Superseded"), Live(result: "outro"), Live(validatedHash: "diferente"), Live(validatedHash: null) })
         {
-            var of = SpecificationPdf.Of(Applied(), live)!;
+            var of = SpecificationPdf.Of(Applied(SpecificationPdf.SerializeCopy(Live())), live)!;
             of.Validated.Should().BeFalse();
             of.ValidatedHash.Should().BeNull("a trava permitiu aprovar sem validar: o hash validado não é inventado");
             of.ValidatedByName.Should().BeNull();
             of.ProfessionalRegister.Should().BeNull();
         }
+    }
+
+    [Fact]
+    public void Leitura_viva_so_vale_com_o_hash_aplicado_igual_e_nao_nulo_senao_cai_na_copia()
+    {
+        var copy = SpecificationPdf.SerializeCopy(Live())!;
+        var changed = Live(result: "recalculado") with { Lines = [new ConfigurationSpecSummary("Largura", "9999", "mm", false)] };
+        var diverged = SpecificationPdf.Of(Applied(copy), changed)!;
+        diverged.Validated.Should().BeFalse();
+        diverged.Specification.Single().Value.Should().Be("1000", "vale a cópia gravada na aplicação, não o memorial recalculado");
+        diverged.ResultHash.Should().Be("r1", "o snapshot grava o hash aplicado do item");
+
+        var nullApplied = SpecificationPdf.Of(Applied(copy, result: null), Live())!;
+        nullApplied.Validated.Should().BeFalse();
+        nullApplied.Specification.Single().Value.Should().Be("1000");
+        SpecificationPdf.Of(Applied(null, result: null), Live()).Should().BeNull("sem hash aplicado e sem cópia, não há o que mostrar");
     }
 
     [Fact]

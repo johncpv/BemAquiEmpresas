@@ -18,6 +18,22 @@ namespace BemAqui.Host.Persistence.Migrations
                 type: "jsonb",
                 nullable: true);
 
+            migrationBuilder.AddColumn<int>(
+                name: "configuration_link_attempts",
+                schema: "commercial",
+                table: "project_items",
+                type: "integer",
+                nullable: false,
+                defaultValue: 0);
+
+            migrationBuilder.AddColumn<string>(
+                name: "configuration_link_refusal",
+                schema: "commercial",
+                table: "project_items",
+                type: "character varying(80)",
+                maxLength: 80,
+                nullable: true);
+
             migrationBuilder.AddColumn<DateTimeOffset>(
                 name: "configuration_linked_at",
                 schema: "commercial",
@@ -52,6 +68,16 @@ namespace BemAqui.Host.Persistence.Migrations
                 name: "configuration_spec",
                 schema: "commercial",
                 table: "quote_items");
+
+            migrationBuilder.DropColumn(
+                name: "configuration_link_attempts",
+                schema: "commercial",
+                table: "project_items");
+
+            migrationBuilder.DropColumn(
+                name: "configuration_link_refusal",
+                schema: "commercial",
+                table: "project_items");
 
             migrationBuilder.DropColumn(
                 name: "configuration_linked_at",

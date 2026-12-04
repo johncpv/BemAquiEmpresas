@@ -105,7 +105,8 @@ public sealed partial class QuoteApprovalService
             var linked = await configurations.AttachProjectAsync(item.ConfigurationRootId!.Value, item.QuoteItemId, project.Id, item.Id, ct);
             if (linked.IsFailure)
             {
-                return linked.Error!;
+                // Diz qual item do orçamento travou a aprovação (a mensagem do Configurador continua, sem trocar o tipo nem os campos).
+                return linked.Error! with { Message = $"O item {item.Sequence} tem um memorial que não pode ser ligado ao projeto: {linked.Error!.Message}" };
             }
 
             item.ConfigurationLinkedAt = clock.GetUtcNow();
