@@ -6,7 +6,7 @@
 | Título | E2E do fluxo principal do configurador com um produto fictício, rodada completa do CI e roteiro de implantação no tenant piloto (liberar o módulo, importar o configurador, conferir o gabarito pelos cenários do Simular e rodar em paralelo com a planilha) |
 | Tamanho | P |
 | Entrega | 1 |
-| Status | Done (implementada em 04/12/2026; falta só a rodada completa do CI, E2E e carga, verde antes do deploy) |
+| Status | Done (em produção no SaaS e na Konebras em 04/12/2026, 69970c17) |
 | Requisitos | [Plano do configurador](../produto/configurador/00-plano.md) §8 e §9.1 · [revisão](../produto/configurador/05-revisao.md) §2 (E-1 a E-9), §3.2, §4, §6 (M-6, M-8) e §9 · [gabarito](../produto/configurador/gabarito.md) (só método e cobertura; o completo fica fora do repositório) · [ADR 0059](../adr/0059-configurador-de-produto-motor-declarativo.md) §7 e §8 · `CLAUDE.md` ("E2E é por feature") · ADR 0046 (módulo fora dos perfis) |
 | Dependências | CFG-01a, CFG-01c, CFG-01b, CFG-02a, CFG-02b, CFG-02e, CFG-03a, CFG-03b, CFG-03d, CFG-04a |
 | Bloqueia | Implantação no tenant piloto; Entrega 2 |

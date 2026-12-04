@@ -6,7 +6,7 @@
 | Título | Cadastro do configurador com revisão e liberação (`Draft` → `Released` → `Superseded`), a definição guardada como documento, as abas Perguntas e Dados técnicos (constantes técnicas e tabelas técnicas), liberação com 2FA recente, a entrada do módulo no menu, as rotas e a ajuda |
 | Tamanho | G |
 | Entrega | 1 |
-| Status | Ready (revisada em 02/12/2026; decisões do PO confirmadas em 02/12/2026) |
+| Status | Done (em produção no SaaS e na Konebras em 04/12/2026, 69970c17) |
 | Requisitos | [Plano](../produto/configurador/00-plano.md) §2.3, §4 e §9 · [Modelo de dados](../produto/configurador/02-modelo-de-dados.md) §2.1, §6 e §7 · [Telas](../produto/configurador/04-telas.md) §1 a §3 · [Linguagem](../produto/configurador/03-linguagem-de-formulas.md) §3 e §9 · [Revisão](../produto/configurador/05-revisao.md) §2 (E-1, E-4, E-7), §4, §5 (A-1 a A-3) e §8 · [ADR 0059](../adr/0059-configurador-de-produto-motor-declarativo.md) · ADR 0008 (2FA recente) |
 | Dependências | CFG-01a |
 | Bloqueia | CFG-02a |
