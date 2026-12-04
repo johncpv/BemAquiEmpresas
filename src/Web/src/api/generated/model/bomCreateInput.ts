@@ -11,4 +11,6 @@ export interface BomCreateInput {
   copyFromBomId: string | null;
   /** @nullable */
   copyFromStandardBomId?: string | null;
+  /** @nullable */
+  copyFromConfigurationId?: string | null;
 }

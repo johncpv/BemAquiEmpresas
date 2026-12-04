@@ -151,6 +151,7 @@ import type {
   BillingSlipSendInput,
   BillingSlipView,
   BomComparison,
+  BomCopyConfigurationInput,
   BomCopyInput,
   BomCopySource,
   BomCopyStandardInput,
@@ -158,6 +159,7 @@ import type {
   BomDetail,
   BomItemOption,
   BomLineView,
+  BomMemorialLink,
   BomOrderView,
   BomReleasePreview,
   BomUpdate,
@@ -639,6 +641,7 @@ import type {
   ListBankAccountsParams,
   ListBomCopySourcesParams,
   ListBomItemOptionsParams,
+  ListBomMemorialLinksParams,
   ListBomsParams,
   ListCalendarExceptionsParams,
   ListCardReceivablesToSettleParams,
@@ -58838,6 +58841,108 @@ export function useListBomCopySources<TData = Awaited<ReturnType<typeof listBomC
 
 
 
+export const getListBomMemorialLinksUrl = (params: ListBomMemorialLinksParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/engineering/boms/memorial-links?${stringifiedParams}` : `/api/v1/engineering/boms/memorial-links`
+}
+
+export const listBomMemorialLinks = async (params: ListBomMemorialLinksParams, options?: Parameters<typeof apiFetch>[1]): Promise<BomMemorialLink[]> => {
+
+  return apiFetch<BomMemorialLink[]>(getListBomMemorialLinksUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListBomMemorialLinksQueryKey = (params?: ListBomMemorialLinksParams,) => {
+    return [
+    `/api/v1/engineering/boms/memorial-links`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListBomMemorialLinksQueryOptions = <TData = Awaited<ReturnType<typeof listBomMemorialLinks>>, TError = unknown>(params: ListBomMemorialLinksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBomMemorialLinks>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListBomMemorialLinksQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listBomMemorialLinks>>> = ({ signal }) => listBomMemorialLinks(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listBomMemorialLinks>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListBomMemorialLinksQueryResult = NonNullable<Awaited<ReturnType<typeof listBomMemorialLinks>>>
+export type ListBomMemorialLinksQueryError = unknown
+
+
+export function useListBomMemorialLinks<TData = Awaited<ReturnType<typeof listBomMemorialLinks>>, TError = unknown>(
+ params: ListBomMemorialLinksParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBomMemorialLinks>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listBomMemorialLinks>>,
+          TError,
+          Awaited<ReturnType<typeof listBomMemorialLinks>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListBomMemorialLinks<TData = Awaited<ReturnType<typeof listBomMemorialLinks>>, TError = unknown>(
+ params: ListBomMemorialLinksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBomMemorialLinks>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listBomMemorialLinks>>,
+          TError,
+          Awaited<ReturnType<typeof listBomMemorialLinks>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListBomMemorialLinks<TData = Awaited<ReturnType<typeof listBomMemorialLinks>>, TError = unknown>(
+ params: ListBomMemorialLinksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBomMemorialLinks>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListBomMemorialLinks<TData = Awaited<ReturnType<typeof listBomMemorialLinks>>, TError = unknown>(
+ params: ListBomMemorialLinksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listBomMemorialLinks>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListBomMemorialLinksQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export const getCompareBomsUrl = (params: CompareBomsParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -59824,6 +59929,89 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getCopyBomFromStandardMutationOptions(options), queryClient);
+    }
+
+export const getCopyBomFromConfigurationUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/engineering/boms/${id}/copy-configuration`
+}
+
+export const copyBomFromConfiguration = async (id: string,
+    bomCopyConfigurationInput: BomCopyConfigurationInput, options?: Parameters<typeof apiFetch>[1]): Promise<BomDetail> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<BomDetail>(getCopyBomFromConfigurationUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(bomCopyConfigurationInput)
+  }
+);}
+
+
+
+
+
+export const getCopyBomFromConfigurationMutationKey = () => ['copyBomFromConfiguration'] as const;
+
+export const getCopyBomFromConfigurationMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof copyBomFromConfiguration>>, TError,CopyBomFromConfigurationMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof copyBomFromConfiguration>>, TError,CopyBomFromConfigurationMutationVariables, TContext> => {
+
+const mutationKey = getCopyBomFromConfigurationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof copyBomFromConfiguration>>, CopyBomFromConfigurationMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  copyBomFromConfiguration(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CopyBomFromConfigurationMutationResult = NonNullable<Awaited<ReturnType<typeof copyBomFromConfiguration>>>
+    export type CopyBomFromConfigurationMutationBody = BomCopyConfigurationInput
+    export type CopyBomFromConfigurationMutationError = unknown
+    export type CopyBomFromConfigurationMutationVariables = {id: string;data: BomCopyConfigurationInput}
+
+    export const useCopyBomFromConfiguration = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof copyBomFromConfiguration>>, TError,CopyBomFromConfigurationMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof copyBomFromConfiguration>>,
+        TError,
+        CopyBomFromConfigurationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCopyBomFromConfigurationMutationOptions(options), queryClient);
     }
 
 export const getListStandardBomsUrl = (params?: ListStandardBomsParams,) => {

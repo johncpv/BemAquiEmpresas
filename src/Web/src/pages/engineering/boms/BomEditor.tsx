@@ -13,6 +13,7 @@ import { InlineError } from '@/components/ui/states'
 import { StatusChip } from '@/components/ui/status-chip'
 import { Dica } from '@/help/Dica'
 import { BOM_DICAS, type BomLineDraft, emptyLine, lineProblems, qty, requirement, shortage } from './boms'
+import { MEMORIAL_BOM_DICAS } from './memorial-bom'
 
 interface BomEditorProps {
   /** OS da BOM (opções de item da OS). Na estrutura padrão (ENG-03), sem OS: a busca vem de `searchItems`. */
@@ -135,6 +136,7 @@ export function BomEditor({ orderId, searchItems, labels, orderQuantity, initial
                     selected={row.itemId ? { id: row.itemId, label: `${row.itemCode} · ${row.itemName}` } : null}
                     onChange={(o) => update(pick(o, options))} />
                   {row.itemId && !row.itemActive ? <span className="mt-1 inline-flex"><StatusChip tone="warn">Item inativo: revise</StatusChip></span> : null}
+                  {row.fromOverride ? <span className="mt-1 inline-flex items-center"><StatusChip tone="info">Ajuste manual</StatusChip><Dica nome="Ajuste manual" texto={MEMORIAL_BOM_DICAS.ajuste} /></span> : null}
                   <InlineError id={`bom-${i}-item`} message={lineField(i, 'itemId')} />
                 </div>
               ),

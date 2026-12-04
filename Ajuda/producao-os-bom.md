@@ -12,6 +12,11 @@ Montar a lista de materiais (BOM) desta OS e liberá-la para o estoque reservar 
 ## Como usar
 - **Criar BOM** abre a revisão 0 em rascunho, vazia. **Copiar de outra OS** traz as linhas de uma BOM já liberada; a última OS do mesmo produto vem com a tag **Sugerido**.
 - Quando o produto da OS tem **estrutura padrão liberada** na Engenharia, a ação principal é **Criar pela estrutura padrão (rev. N)**: a BOM nasce com os componentes da estrutura e a necessidade desta OS, e mostra "Copiada da estrutura padrão, rev. N". No rascunho, **Copiar da estrutura padrão** troca as linhas pelas da estrutura. Sem estrutura liberada, nada muda.
+- Quando o item do projeto tem **memorial de cálculo validado** e você vê memoriais do Configurador, a ação principal é **Criar pelo memorial CFG-… (rev. N)**: a BOM nasce em rascunho com as linhas do memorial (item, quantidade por unidade, unidade e perda) e a necessidade desta OS, e mostra "Criada do memorial CFG-…, rev. N". É uma cópia: mudar o memorial depois não muda a BOM. No rascunho, **Copiar do memorial** substitui as linhas pelas do memorial vigente.
+- Linha que o responsável técnico ajustou no memorial vem com o chip **Ajuste manual**, e o motivo dele fica na observação.
+- Itens do memorial que não podem entrar na BOM (inativo, excluído, serviço ou o próprio produto da OS) ficam **de fora**, listados com o motivo. A BOM aceita até 200 linhas; acima disso, divida o produto em conjuntos ou monte a BOM à mão.
+- Se o memorial validado vigente não é o que foi vendido no contrato, aparece o aviso **"O memorial validado é diferente do que foi vendido (vendido: rev. N; vigente: rev. M)"**. **Ver o que mudou** mostra respostas e especificação lado a lado. Dá para criar mesmo assim, confirmando. O chip **Muda o que foi vendido** indica que uma medida ou opção vendida mudou depois do contrato: combine com o comercial, porque o contrato não muda sozinho.
+- Quando o produto desta OS é diferente do recomendado no memorial, o sistema avisa antes de criar; a BOM fica com o produto da OS.
 - Em cada linha: o item (só materiais ativos; serviço e o próprio produto da OS não entram), a **quantidade por unidade do produto**, a unidade (a de estoque vem preenchida; outra só com a conversão cadastrada no item), a **perda %** e uma observação.
 - A coluna **Necessidade da OS** mostra a conta ao vivo: quantidade por unidade × quantidade da OS × (1 + perda %), na unidade de estoque, com o disponível do estoque e o chip **Falta** quando a necessidade passa dele. Quem vê custo enxerga também o custo previsto (necessidade × custo médio), que não é gravado.
 - **Salvar BOM** grava o rascunho sem mexer no estoque. Mude à vontade.
@@ -21,9 +26,10 @@ Montar a lista de materiais (BOM) desta OS e liberá-la para o estoque reservar 
 - **Revisões** lista todas as revisões e compara duas lado a lado. **Histórico de alterações** mostra quem mudou o quê, inclusive o rascunho descartado.
 
 ## Imprimir e exportar
-- **Baixar BOM em PDF** e **Imprimir**, no alto da aba, geram a lista de materiais da revisão que está na tela (o rascunho em edição ou a liberada): OS, produto, quantidade da OS, revisão, situação, quem liberou e quando, de onde foi copiada e as linhas (código, descrição, quantidade por unidade, unidade, perda, necessidade da OS e observação), com o campo **Conferido por**.
+- **Baixar BOM em PDF** e **Imprimir**, no alto da aba, geram a lista de materiais da revisão que está na tela (o rascunho em edição ou a liberada): OS, produto, quantidade da OS, revisão, situação, quem liberou e quando, de onde foi copiada (com o memorial de origem, a revisão e quem validou, quando veio do memorial) e as linhas (código, descrição, quantidade por unidade, unidade, perda, necessidade da OS e observação), com o campo **Conferido por**.
 - Em **Revisões**, cada revisão tem o próprio **Baixar PDF**.
 - O rascunho sai com a marca **Rascunho**; a revisão substituída sai com a faixa "Revisão substituída pela {n}"; a liberada vigente sai sem marca.
+- Na linha ajustada no memorial, a observação sai como "Ajuste manual: motivo".
 - O PDF **nunca** traz custo, nem para quem vê o custo previsto na tela.
 - Ao liberar a BOM, o próximo passo **Imprimir a BOM para a fábrica** baixa o PDF da revisão liberada.
 

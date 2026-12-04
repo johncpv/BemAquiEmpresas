@@ -35,4 +35,5 @@ export interface BomLineView {
   /** @nullable */
   estimatedCost: number | null;
   units: ItemUnitOption[];
+  fromConfigurationOverride?: boolean;
 }
