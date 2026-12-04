@@ -14,7 +14,7 @@ namespace BemAqui.Commercial.Application;
 /// <summary>% padrão de markup ou margem (COM-01a CA 12, <c>pricing.default_pct</c>): vazio no seed; editado com <c>settings.edit</c>.</summary>
 public sealed class CommercialParametersService(
     ICommercialDb db, ITenantParameters tenantParameters, IPermissionChecker permissions, IUserDirectory users, ICurrentUser currentUser, IStepUpTwoFactor stepUp,
-    INotificationService notifications, TimeProvider clock, BemAqui.Pricing.Contracts.IPricingPolicy pricingPolicy) : ICommercialParameters
+    INotificationService notifications, TimeProvider clock, BemAqui.Pricing.Contracts.IPricingPolicy pricingPolicy, BemAqui.BuildingBlocks.Tenancy.TenantContextHolder tenant) : ICommercialParameters
 {
     public const string DefaultPct = "pricing.default_pct";
     public const string ValidityDays = "quotes.validity_days";
@@ -82,8 +82,12 @@ public sealed class CommercialParametersService(
         var mode = policy is { } p ? (p.Mode == PriceFormationMode.Margin ? PricingMode.Margin : PricingMode.Markup) : await tenantParameters.PricingModeAsync(cancellationToken);
         return new(policy is null ? await StoredDefaultPctAsync(cancellationToken) : policy.DefaultPct, mode.ToString(), await ValidityDaysAsync(cancellationToken),
             await AcceptanceSegregationAsync(cancellationToken), await StageSelfApprovalAsync(cancellationToken), policy is not null, await StageRiskDaysAsync(cancellationToken),
-            ProjectTimeRules.RetroactiveDays(await db.CommercialParameters.AsNoTracking().Where(p => p.Key == ProjectTimeService.RetroactiveDaysKey).Select(p => p.Value).FirstOrDefaultAsync(cancellationToken)));
+            ProjectTimeRules.RetroactiveDays(await db.CommercialParameters.AsNoTracking().Where(p => p.Key == ProjectTimeService.RetroactiveDaysKey).Select(p => p.Value).FirstOrDefaultAsync(cancellationToken)),
+            // CFG-03b CA 29: só com o módulo liberado; sem ele, nulo (a resposta é a de antes).
+            ConfiguratorReleased ? QuoteConfigurationGateModes.ModeText(await db.CommercialParameters.AsNoTracking().Where(p => p.Key == QuoteConfigurationGateModes.Key).Select(p => p.TextValue).FirstOrDefaultAsync(cancellationToken)) : null);
     }
+
+    private bool ConfiguratorReleased => tenant.Resolved?.IsReleased("configurator") == true;
 
     public async Task<Result<CommercialParametersView>> UpdateAsync(CommercialParametersInput input, CancellationToken cancellationToken = default)
     {
@@ -120,6 +124,19 @@ public sealed class CommercialParametersService(
             return QuoteService.Invalid("timeRetroactiveDays", "Informe de 0 a 31 dias.");
         }
 
+        if (input.ConfigurationGate is { } gate)
+        {
+            if (!ConfiguratorReleased)
+            {
+                return Error.Forbidden(Error.Codes.ModuleNotReleased, BemAqui.BuildingBlocks.Web.ModuleEndpoints.NotReleasedMessage);
+            }
+
+            if (!QuoteConfigurationGateModes.All.Contains(gate))
+            {
+                return QuoteService.Invalid("configurationGate", "Escolha uma das opções.");
+            }
+        }
+
         if (input.StageSelfApprovalMode is { } asked && !Enum.IsDefined(asked))
         {
             return QuoteService.Invalid("stageSelfApprovalMode", "Escolha uma das opções.");
@@ -154,6 +171,34 @@ public sealed class CommercialParametersService(
         if (input.TimeRetroactiveDays is { } retroactiveDays)
         {
             await SetAsync(ProjectTimeService.RetroactiveDaysKey, retroactiveDays, cancellationToken);
+        }
+
+        if (input.ConfigurationGate is { } chosenGate)
+        {
+            var parameter = await db.CommercialParameters.FirstOrDefaultAsync(p => p.Key == QuoteConfigurationGateModes.Key, cancellationToken);
+            var previousGate = QuoteConfigurationGateModes.Parse(parameter?.TextValue);
+            if (parameter is null)
+            {
+                db.CommercialParameters.Add(new CommercialParameter { Key = QuoteConfigurationGateModes.Key, TextValue = chosenGate, UpdatedAt = clock.GetUtcNow() });
+            }
+            else if (parameter.TextValue != chosenGate)
+            {
+                parameter.TextValue = chosenGate;
+                parameter.UpdatedAt = clock.GetUtcNow();
+            }
+
+            // CFG-03b M-6: afrouxar a trava (o memorial deixa de ser exigido antes do envio ou da aprovação) avisa os Proprietários; a troca fica na auditoria.
+            var after = QuoteConfigurationGateModes.Parse(chosenGate);
+            if (after > previousGate)
+            {
+                var me = currentUser.UserId;
+                var who = me is { } id ? await users.DisplayNameAsync(id, cancellationToken) ?? "Um usuário" : "O sistema";
+                var title = $"{who} afrouxou a trava do memorial de cálculo: de \"{QuoteConfigurationGateModes.Label(previousGate)}\" para \"{QuoteConfigurationGateModes.Label(after)}\".";
+                foreach (var owner in (await users.OwnerIdsAsync(cancellationToken)).Where(o => o != me))
+                {
+                    notifications.Notify(owner, "commercial.parameters", title, "/app/configuracoes/parametros");
+                }
+            }
         }
 
         if (input.AcceptanceSegregation is { } segregation)

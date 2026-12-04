@@ -64,6 +64,12 @@ internal sealed class QuoteItemConfiguration : IEntityTypeConfiguration<QuoteIte
         b.Property(e => e.TaxPct).HasPrecision(7, 4);
         b.Property(e => e.CommissionPct).HasPrecision(7, 4);
         b.Property(e => e.ExpensesPct).HasPrecision(7, 4);
+        // CFG-03b: o memorial aplicado ao item (só colunas anuláveis ou com padrão; nenhum dado muda).
+        b.Property(e => e.ConfigurationNumber).HasMaxLength(20);
+        b.Property(e => e.AppliedResultHash).HasMaxLength(64);
+        b.Property(e => e.AppliedContentHash).HasMaxLength(64);
+        b.Property(e => e.ConfiguredProductOverridden).HasDefaultValue(false);
+        b.HasIndex(e => e.ConfigurationRootId).HasFilter("configuration_root_id IS NOT NULL").HasDatabaseName("ix_quote_items_configuration_root");
         b.HasIndex(e => e.RoutingTemplateId);
         b.HasOne<Quote>().WithMany().HasForeignKey(e => e.QuoteId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => e.QuoteId);
@@ -82,6 +88,7 @@ internal sealed class QuoteItemCostConfiguration : IEntityTypeConfiguration<Quot
         b.Property(e => e.UnitCost).HasPrecision(18, 6);
         b.Property(e => e.Total).HasPrecision(18, 2);
         b.Property(e => e.CostSource).HasMaxLength(16);
+        b.Property(e => e.Origin).HasMaxLength(20);
         b.HasOne<QuoteItem>().WithMany().HasForeignKey(e => e.QuoteItemId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => e.QuoteItemId);
         b.HasIndex(e => e.ItemId);
@@ -116,5 +123,6 @@ internal sealed class CommercialParameterConfiguration : IEntityTypeConfiguratio
         b.Property(e => e.Key).HasMaxLength(64);
         b.HasIndex(e => e.Key).IsUnique().HasDatabaseName("ix_commercial_parameters_key");
         b.Property(e => e.Value).HasPrecision(7, 4);
+        b.Property(e => e.TextValue).HasMaxLength(40);
     }
 }

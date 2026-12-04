@@ -18,7 +18,14 @@ public enum ConfigurationSource
 }
 
 /// <summary>Linha do cálculo pelo contrato: item, quantidade na unidade de estoque e a pendência ("Depende da Engenharia" para o vendedor). Nunca custo.</summary>
-public sealed record ConfigurationLineSummary(int Sequence, string? Group, Guid? ItemId, string? ItemCode, string? ItemName, decimal? Quantity, string? UnitCode, bool Pending, string? PendingReason);
+public sealed record ConfigurationLineSummary(
+    int Sequence, string? Group, Guid? ItemId, string? ItemCode, string? ItemName, decimal? Quantity, string? UnitCode, bool Pending, string? PendingReason, decimal ScrapPct = 0m);
+
+/// <summary>
+/// Problema do cálculo para quem orça (CFG-03b): <c>blocked</c> = "Não pode seguir" (o que mudar), <c>alert</c> = alerta que deixa seguir,
+/// <c>pending</c> = "Depende da Engenharia" (o motivo). Texto de tela, sem explicação do cálculo.
+/// </summary>
+public sealed record ConfigurationProblem(string Kind, string Message);
 
 /// <summary>Linha da especificação (rótulo, valor em texto, unidade e se é estimativa).</summary>
 public sealed record ConfigurationSpecSummary(string Label, string Value, string? Unit, bool Estimated);
@@ -43,10 +50,64 @@ public sealed record ConfigurationSummary(
     IReadOnlyList<ConfigurationSpecSummary> Specification,
     IReadOnlyList<ConfigurationLineSummary> Lines,
     string ResultHash,
-    string? ValidatedHash);
+    string? ValidatedHash,
+    string? ProductName = null,
+    string? ProductReason = null,
+    IReadOnlyList<ConfigurationProblem>? Issues = null,
+    string? ContentHash = null);
 
-/// <summary>A situação do memorial de um item do orçamento (para a trava do Comercial): a revisão vigente, os hashes e se está validado.</summary>
-public sealed record ConfigurationGate(Guid RootId, string Number, int Revision, string Status, bool IsValidated, string ResultHash, string? ValidatedHash, bool ValidationRequested);
+/// <summary>
+/// A situação do memorial de um item do orçamento (para a trava do Comercial). Os campos da primeira parte são os da revisão vigente (a validada, ou a
+/// revisão 0 enquanto nada foi validado); <c>Latest*</c> é a revisão mais nova que não foi cancelada (a que o "Aplicar ao item" grava, que pode ser uma
+/// sugestão seguinte à validada). <c>ContentHash</c> é o hash do conteúdo (respostas, linhas finais e ajustes) calculado agora: igual ao
+/// <c>validated_hash</c> quando validado, e é o que o item guarda para saber se o memorial mudou depois de aplicado.
+/// </summary>
+public sealed record ConfigurationGate(
+    Guid RootId,
+    string Number,
+    int Revision,
+    string Status,
+    bool IsValidated,
+    string ResultHash,
+    string? ValidatedHash,
+    bool ValidationRequested,
+    string? ValidatedByName = null,
+    string? ContentHash = null,
+    int LatestRevision = 0,
+    string LatestStatus = "",
+    string? LatestResultHash = null,
+    string? LatestContentHash = null,
+    bool LatestHasPending = false,
+    bool LatestProductPending = false,
+    bool LatestValidationRequested = false,
+    string? LatestValidatedByName = null,
+    Guid? ConfiguratorId = null);
+
+/// <summary>O memorial aplicado a um item do orçamento: raiz e revisão gravadas no item.</summary>
+public sealed record QuoteItemMemorial(Guid QuoteItemId, Guid RootId, int Revision);
+
+/// <summary>Pergunta do configurador como o orçamento a mostra (só o que o formulário precisa; nunca regra, constante ou tabela).</summary>
+public sealed record ConfigurationQuestion(
+    string Key, string Label, string Kind, string? Unit, bool Required, decimal? Min, decimal? Max, IReadOnlyList<ConfigurationOption> Options, string? DefaultValue,
+    string? Group, bool AnsweredByEngineering, string? HelpText);
+
+public sealed record ConfigurationOption(string Value, string Label);
+
+/// <summary>O configurador que pode orçar (ativo e com revisão liberada).</summary>
+public sealed record ConfiguratorOption(Guid Id, string Code, string Name);
+
+/// <summary>As perguntas da revisão liberada vigente (as do Comercial e as da Engenharia, marcadas).</summary>
+public sealed record ConfiguratorQuestions(Guid Id, string Code, string Name, int Revision, IReadOnlyList<ConfigurationQuestion> Questions);
+
+/// <summary>
+/// De quem é o item do orçamento de origem, para o Configurador recusar a mudança de memorial de orçamento que não está em rascunho (CFG-03b CA 22).
+/// Implementado pelo Comercial; o Configurador só consome.
+/// </summary>
+public interface IQuoteItemOrigins
+{
+    /// <summary>Verdadeiro quando o item é de um orçamento em rascunho (ou não existe mais); falso quando o orçamento foi enviado, aprovado, perdido ou superado.</summary>
+    Task<bool> AcceptsChangesAsync(Guid quoteItemId, CancellationToken cancellationToken = default);
+}
 
 /// <summary>
 /// Contrato do memorial de cálculo (02-modelo-de-dados §4, CFG-03a). Com o módulo <c>configurator</c> não liberado no tenant, os de leitura respondem vazio
@@ -75,8 +136,40 @@ public interface IProductConfigurations
     Task<IReadOnlyDictionary<Guid, ConfigurationGate>> ForQuoteItemsAsync(IReadOnlyCollection<Guid> quoteItemIds, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Em lote (tela do orçamento, M-5): o memorial aplicado de cada item (raiz e revisão gravadas no item), só se a origem gravada for aquele item. Os que
+    /// não batem ficam de fora; módulo não liberado: vazio.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, ConfigurationSummary>> AppliedForQuoteItemsAsync(IReadOnlyCollection<QuoteItemMemorial> wanted, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Cancela o memorial em sugestão do item (item removido ou orçamento perdido). Memorial de outro item: 404; validado: 409; mudado por outra pessoa entre
     /// a leitura e a gravação: 409 <c>concurrency_conflict</c>.
     /// </summary>
     Task<Result> CancelAsync(Guid rootId, Guid quoteItemId, string reason, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// "Aplicar ao item" (CFG-03b CA 12): recalcula no servidor e grava. Sem memorial no item (<paramref name="rootId"/> nulo), nasce um; com o memorial em
+    /// sugestão da raiz, o mesmo é recalculado (com ajustes manuais, só com <paramref name="discardAdjustments"/>: 409 <c>adjustments_will_be_discarded</c>);
+    /// com o validado vigente, nasce a revisão seguinte da mesma raiz. A raiz tem de ser a gravada para aquele item (senão 404).
+    /// </summary>
+    Task<Result<ConfigurationSummary>> ApplyToQuoteItemAsync(
+        Guid configuratorId, IReadOnlyDictionary<string, JsonElement> answers, Guid quoteItemId, Guid? rootId, bool discardAdjustments, CancellationToken cancellationToken = default);
+
+    /// <summary>Os configuradores ativos com revisão liberada (vazio com o módulo não liberado).</summary>
+    Task<IReadOnlyList<ConfiguratorOption>> ConfiguratorsAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>As perguntas da revisão liberada vigente. Módulo não liberado: <c>module_not_released</c>; sem revisão liberada: 409 <c>configurator_not_released</c>.</summary>
+    Task<Result<ConfiguratorQuestions>> QuestionsAsync(Guid configuratorId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Cópia do orçamento (COM-01b): clona o memorial do item de origem como novo (número e raiz novos, mesmas respostas, em sugestão), com o item novo como
+    /// origem. Devolve o memorial novo. Item de origem sem memorial: 404.
+    /// </summary>
+    Task<Result<ConfigurationSummary>> CloneAsync(Guid rootId, Guid fromQuoteItemId, Guid toQuoteItemId, CancellationToken cancellationToken = default);
+
+    /// <summary>Revisão do orçamento (COM-02): a origem de todas as revisões da raiz passa do item antigo para o item da revisão corrente.</summary>
+    Task<Result> RebindQuoteItemAsync(Guid rootId, Guid fromQuoteItemId, Guid toQuoteItemId, CancellationToken cancellationToken = default);
+
+    /// <summary>"Pedir validação" do item: marcação do memorial em sugestão (sem notificação). Memorial de outro item: 404.</summary>
+    Task<Result> RequestValidationAsync(Guid rootId, Guid quoteItemId, CancellationToken cancellationToken = default);
 }

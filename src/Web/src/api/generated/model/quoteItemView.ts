@@ -4,6 +4,7 @@
  * BemAqui.Host | v1
  * OpenAPI spec version: 1.0.0
  */
+import type { QuoteItemConfiguration } from './quoteItemConfiguration';
 import type { QuoteItemKind } from './quoteItemKind';
 import type { QuotePriceSource } from './quotePriceSource';
 
@@ -29,4 +30,5 @@ export interface QuoteItemView {
   /** @nullable */
   minimumPrice?: number | null;
   belowMinimum?: boolean;
+  configuration?: null | QuoteItemConfiguration;
 }

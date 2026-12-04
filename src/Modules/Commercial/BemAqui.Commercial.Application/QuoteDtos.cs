@@ -11,7 +11,7 @@ public sealed record QuoteSummary(Guid Id, string Number, int Revision, QuoteSta
 public sealed record QuotePage(IReadOnlyList<QuoteSummary> Items, int Page, int PageSize, int Total);
 
 public sealed record QuoteItemView(Guid Id, int Sequence, QuoteItemKind Kind, Guid? ItemId, string? ItemName, string Description, decimal Quantity, decimal UnitPrice, bool PriceOverridden, decimal Total, string? UnitCode = null,
-    QuotePriceSource? PriceSource = null, bool IsSubscription = false, string? PriceListName = null, decimal? MinimumPrice = null, bool BelowMinimum = false);
+    QuotePriceSource? PriceSource = null, bool IsSubscription = false, string? PriceListName = null, decimal? MinimumPrice = null, bool BelowMinimum = false, QuoteItemConfiguration? Configuration = null);
 
 /// <summary>PRC-04: preço abaixo do mínimo no orçamento: quantas linhas, quem pediu (se foi o próprio usuário e o nome) e quando pediu, quem aprovou e quando, "Autoaprovado".</summary>
 public sealed record QuotePriceFloor(
@@ -29,7 +29,7 @@ public sealed record QuoteCostSummary(Guid Id, decimal TotalCost, decimal? Margi
 
 public sealed record QuoteCostLineView(
     Guid Id, CostType CostType, string? Description, Guid? ItemId, string? ItemName, string? UnitCode, Guid? WorkCenterId, Guid? PositionId, string? PositionName, Guid? PartyId,
-    decimal Quantity, decimal UnitCost, decimal Total, string? CostSource = null);
+    decimal Quantity, decimal UnitCost, decimal Total, string? CostSource = null, string? Origin = null);
 
 /// <summary>
 /// Custo do item (com <c>quotes.view_cost</c>). PRC-03: despesas % (nulas = nenhuma), origem do preço e da composição (com a versão da ficha) e o
@@ -86,7 +86,7 @@ public sealed record LaborWorkCenterOption(Guid Id, string Name);
 public sealed record CommercialParametersView(
     decimal? DefaultPct, string PricingMode, int ValidityDays = 15, bool AcceptanceSegregation = false,
     BemAqui.Finance.Contracts.SelfApprovalMode StageSelfApprovalMode = BemAqui.Finance.Contracts.SelfApprovalMode.OwnerOnly, bool PricingManaged = false, int StageRiskDays = 2,
-    int TimeRetroactiveDays = 7);
+    int TimeRetroactiveDays = 7, string? ConfigurationGate = null);
 
 /// <summary>
 /// EXE-01a CA 14: <c>AcceptanceSegregation</c> nulo mantém o valor atual. EXE-03b CA 5: <c>StageSelfApprovalMode</c> nulo mantém; trocar exige o
@@ -95,7 +95,7 @@ public sealed record CommercialParametersView(
 public sealed record CommercialParametersInput(
     decimal? DefaultPct, int ValidityDays = 15, bool? AcceptanceSegregation = null, BemAqui.Finance.Contracts.SelfApprovalMode? StageSelfApprovalMode = null,
     BemAqui.Finance.Contracts.SelfApprovalMode? StageSelfApprovalModeSeen = null, string? Code = null, int? StageRiskDays = null,
-    int? TimeRetroactiveDays = null);
+    int? TimeRetroactiveDays = null, string? ConfigurationGate = null);
 
 public sealed record QuoteTermOption(Guid Id, string Name);
 

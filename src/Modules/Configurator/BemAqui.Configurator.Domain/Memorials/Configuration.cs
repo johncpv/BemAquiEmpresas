@@ -81,7 +81,10 @@ public sealed class Configuration : Entity, IAuditable, IConcurrencyVersioned
     public ConfigurationOrigin Origin { get; init; }
 
     /// <summary>Item do orçamento de origem (sem FK: é de outro módulo). O Configurador confere a origem gravada, nunca o id que o chamador passa (A-8).</summary>
-    public Guid? QuoteItemId { get; init; }
+    public Guid? QuoteItemId { get; set; }
+
+    /// <summary>Revisão do orçamento (COM-02): a origem passa para o item da revisão corrente (o item antigo é de um orçamento superado).</summary>
+    public void RebindQuoteItem(Guid quoteItemId) => QuoteItemId = quoteItemId;
 
     public Guid? ProjectId { get; set; }
 

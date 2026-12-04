@@ -44,9 +44,36 @@ public sealed partial class QuoteService
             return Invalid("pct", "Informe um percentual entre -99% e 1.000%.");
         }
 
+        var previous = await db.QuoteItemCosts.Where(c => c.QuoteItemId == item.Id).ToListAsync(cancellationToken);
+        // CFG-03b I-3: no item configurado, as linhas do memorial voltam iguais (mesmo item, quantidade e custo) e são regravadas como estavam.
+        var kept = new Dictionary<int, QuoteItemCost>();
+        if (item.ConfigurationRootId is not null)
+        {
+            foreach (var memorial in previous.Where(IsMemorialLine))
+            {
+                var match = Enumerable.Range(0, input.Lines.Count).Where(i => !kept.ContainsKey(i)).Select(i => (int?)i).FirstOrDefault(i => SameMemorialLine(input.Lines[i!.Value], memorial));
+                if (match is not { } index)
+                {
+                    return Invalid("lines", MemorialLinesLockedMessage);
+                }
+
+                kept[index] = new QuoteItemCost
+                {
+                    QuoteItemId = item.Id, CostType = memorial.CostType, Description = memorial.Description, ItemId = memorial.ItemId, Quantity = memorial.Quantity,
+                    UnitCost = memorial.UnitCost, Total = memorial.Total, CostSource = memorial.CostSource, Origin = memorial.Origin,
+                };
+            }
+        }
+
         var lines = new List<QuoteItemCost>();
         for (var i = 0; i < input.Lines.Count; i++)
         {
+            if (kept.TryGetValue(i, out var same))
+            {
+                lines.Add(same);
+                continue;
+            }
+
             var built = await LineAsync(i, item.Id, input.Lines[i], cancellationToken);
             if (built.IsFailure)
             {
@@ -61,8 +88,7 @@ public sealed partial class QuoteService
             return expensesError;
         }
 
-        var previous = await db.QuoteItemCosts.Where(c => c.QuoteItemId == item.Id).ToListAsync(cancellationToken);
-        KeepCostSources(previous, lines);
+        KeepCostSources(previous, lines.Where(l => l.Origin is null));
         db.QuoteItemCosts.RemoveRange(previous);
         db.QuoteItemCosts.AddRange(lines);
         item.UnitCost = lines.Sum(l => l.Total);
@@ -76,6 +102,10 @@ public sealed partial class QuoteService
         await db.SaveChangesAsync(cancellationToken);
         return await CostDetailAsync(quote, cancellationToken);
     }
+
+    private static bool SameMemorialLine(QuoteCostLineInput line, QuoteItemCost memorial) =>
+        line.CostType == CostType.Material && line.ItemId == memorial.ItemId && Math.Round(line.Quantity, 4, MidpointRounding.AwayFromZero) == memorial.Quantity
+        && line.UnitCost is { } unit && Math.Round(unit, 6, MidpointRounding.AwayFromZero) == memorial.UnitCost;
 
     private async Task<Result<QuoteItemCost>> LineAsync(int i, Guid itemId, QuoteCostLineInput line, CancellationToken ct)
     {

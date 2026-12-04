@@ -15,6 +15,7 @@ import { PageHeading } from '@/shell/PageHeading'
 import { useCan } from '@/pages/use-can'
 import { AssetsParametersSection } from './AssetsParametersSection'
 import { CommercialPricingSection } from './CommercialPricingSection'
+import { ConfigurationGateSection } from './ConfigurationGateSection'
 import { DreParametersSection } from './DreParametersSection'
 import { FinanceLimitsSection } from './FinanceLimitsSection'
 import { HrParametersSection } from './HrParametersSection'
@@ -60,6 +61,7 @@ export function ParametersPage() {
           <ChargesSection key={`c${query.data.payrollChargesPct}`} params={query.data} canEdit={canEdit} />
           <PricingSection key={`p${query.data.pricingMode}`} params={query.data} canEdit={canEdit} />
           <CommercialPricingSection canEdit={canEdit} />
+          <ConfigurationGateSection canEdit={canEdit} />
           <StageSelfApprovalSection />
           <StageRiskSection canEdit={canEdit} />
           <FinanceLimitsSection canEdit={canEdit} />

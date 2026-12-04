@@ -287,6 +287,35 @@ public sealed class QuoteItem : Entity, IAuditable
 
     /// <summary>Roteiro de fabricação do item (PRD-01 CA 22): só a coluna nesta fase, sem tela; o item do projeto herda.</summary>
     public Guid? RoutingTemplateId { get; set; }
+
+    /// <summary>Raiz do memorial de cálculo aplicado ao item (CFG-03b); nula = item comum. O outro lado é a origem gravada no memorial (sem FK entre módulos).</summary>
+    public Guid? ConfigurationRootId { get; set; }
+
+    /// <summary>Número legível do memorial (CFG-AAAA-NNNN), para a tela e o histórico.</summary>
+    public string? ConfigurationNumber { get; set; }
+
+    /// <summary>Revisão do memorial que está aplicada no item (a composição e o preço saíram dela).</summary>
+    public int? AppliedConfigurationRevision { get; set; }
+
+    /// <summary>Hash do cálculo (<c>result_hash</c>) do memorial aplicado.</summary>
+    public string? AppliedResultHash { get; set; }
+
+    /// <summary>Hash do conteúdo do memorial aplicado (respostas, linhas finais e ajustes): é o que muda quando a Engenharia ajusta depois de aplicado.</summary>
+    public string? AppliedContentHash { get; set; }
+
+    /// <summary>Marca do consumidor de <c>ConfigurationValidated</c>: o memorial validado difere do aplicado. Só marca; nada de custo ou preço muda (A-11).</summary>
+    public DateTimeOffset? ConfigurationChangedAt { get; set; }
+
+    /// <summary>O vendedor trocou o produto recomendado por outro acabado (CA 17): a lista e o custo continuam os do recomendado.</summary>
+    public bool ConfiguredProductOverridden { get; set; }
+}
+
+/// <summary>Quando o orçamento exige o memorial validado pela Engenharia (CFG-03b, parâmetro <c>quotes.configuration_gate</c>, E-8).</summary>
+public enum ConfigurationGateMode
+{
+    BeforeSend,
+    BeforeApprove,
+    BeforeBom,
 }
 
 /// <summary>
@@ -321,6 +350,14 @@ public sealed class QuoteItemCost : Entity, IAuditable
     /// ou <c>None</c>; nula = digitada no orçamento. "Atualizar custos" só muda o material com origem viva e nunca o custo fixado.
     /// </summary>
     public string? CostSource { get; set; }
+
+    /// <summary>
+    /// De onde a linha veio (CFG-03b I-3): <see cref="ConfigurationOrigin"/> = composição aplicada pelo memorial de cálculo; nula = digitada ou copiada da ficha.
+    /// No item configurado, as linhas do memorial só mudam pelo "Configurar" e pelo "Atualizar o item".
+    /// </summary>
+    public string? Origin { get; set; }
+
+    public const string ConfigurationOrigin = "Configuration";
 }
 
 /// <summary>Parâmetro do Commercial (<c>commercial.parameters</c>, ADR 0016 adendo M6); vazio = não definido.</summary>
@@ -329,6 +366,9 @@ public sealed class CommercialParameter : Entity, IAuditable
     public string Key { get; init; } = string.Empty;
 
     public decimal? Value { get; set; }
+
+    /// <summary>Valor de texto (CFG-03b: a opção da trava); nulo nos parâmetros numéricos.</summary>
+    public string? TextValue { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; }
 }

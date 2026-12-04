@@ -2640,6 +2640,11 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("key");
 
+                    b.Property<string>("TextValue")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("text_value");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
@@ -4619,10 +4624,43 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<int?>("AppliedConfigurationRevision")
+                        .HasColumnType("integer")
+                        .HasColumnName("applied_configuration_revision");
+
+                    b.Property<string>("AppliedContentHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("applied_content_hash");
+
+                    b.Property<string>("AppliedResultHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("applied_result_hash");
+
                     b.Property<decimal?>("CommissionPct")
                         .HasPrecision(7, 4)
                         .HasColumnType("numeric(7,4)")
                         .HasColumnName("commission_pct");
+
+                    b.Property<DateTimeOffset?>("ConfigurationChangedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("configuration_changed_at");
+
+                    b.Property<string>("ConfigurationNumber")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("configuration_number");
+
+                    b.Property<Guid?>("ConfigurationRootId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("configuration_root_id");
+
+                    b.Property<bool>("ConfiguredProductOverridden")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("configured_product_overridden");
 
                     b.Property<string>("CostOrigin")
                         .HasMaxLength(12)
@@ -4721,6 +4759,10 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_quote_items");
 
+                    b.HasIndex("ConfigurationRootId")
+                        .HasDatabaseName("ix_quote_items_configuration_root")
+                        .HasFilter("configuration_root_id IS NOT NULL");
+
                     b.HasIndex("ItemId")
                         .HasDatabaseName("ix_quote_items_item_id");
 
@@ -4759,6 +4801,11 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.Property<Guid?>("ItemId")
                         .HasColumnType("uuid")
                         .HasColumnName("item_id");
+
+                    b.Property<string>("Origin")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("origin");
 
                     b.Property<Guid?>("PartyId")
                         .HasColumnType("uuid")

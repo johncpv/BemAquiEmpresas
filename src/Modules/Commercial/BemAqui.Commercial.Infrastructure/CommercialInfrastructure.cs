@@ -19,6 +19,9 @@ public static class CommercialInfrastructure
     {
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddScoped<QuotePricingSource>();
+        services.TryAddScoped<QuoteConfigurationGate>(); // CFG-03b: a trava de validação do memorial
+        services.TryAddScoped<BemAqui.Configurator.Contracts.IQuoteItemOrigins, QuoteItemOrigins>();
+        services.TryAddScoped<ConfigurationValidatedConsumer>();
         services.TryAddScoped<QuoteService>();
         services.TryAddScoped<QuoteTermsService>(); // COM-10a
         // CAD-07 (revisão de segurança B3): o Parties só apaga o logo trocado que nenhum documento aprovado congelou.

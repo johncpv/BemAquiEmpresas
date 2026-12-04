@@ -56,4 +56,20 @@ internal static class MemorialRedaction
 
     public static ConfigurationSpecLine Spec(ConfigurationSpecLine line) =>
         line with { WhyId = null, Value = line.Pending == PendingKind.None ? line.Value : Value(line.Pending) };
+
+    /// <summary>Pendência de linha para quem orça (CFG-03b I-1): texto fixo pelo tipo, dito como o vendedor fala ("Depende da Engenharia"); nunca o motivo do motor.</summary>
+    public static string SalesReason(PendingKind kind) => kind switch
+    {
+        PendingKind.Consult => "Depende da Engenharia: medida fora do que está cadastrado.",
+        PendingKind.ToDefine => "Depende da Engenharia: valor a definir pela Engenharia.",
+        _ => "Depende da Engenharia: um valor precisa ser conferido pela Engenharia.",
+    };
+
+    /// <summary>Texto fixo da pendência do produto para quem orça (I-1).</summary>
+    public static string SalesProductReason(PendingKind kind) => kind switch
+    {
+        PendingKind.ToDefine => "Depende da Engenharia: produto a definir pela Engenharia.",
+        PendingKind.Error => "Depende da Engenharia: o produto precisa ser conferido pela Engenharia.",
+        _ => "Depende da Engenharia: produto fora do que está cadastrado para estas medidas.",
+    };
 }

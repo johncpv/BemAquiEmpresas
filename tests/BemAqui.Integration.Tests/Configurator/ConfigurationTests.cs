@@ -140,7 +140,7 @@ public partial class ConfigurationTests(TenancyFixture tenancy) : IClassFixture<
 
     private static object FixedItem(Guid item) => Part("FixedItem", new { item = new { item } });
 
-    private static object Line(object item, object quantity, object? when = null) => new { id = (Guid?)null, item, quantity, when };
+    private static object Line(object item, object quantity, object? when = null, decimal? scrapPct = null) => new { id = (Guid?)null, item, quantity, when, scrapPct };
 
     private static object Check(string formula, string severity, string message) => new { id = (Guid?)null, ruleKind = "Free", ruleKindVersion = 1, ruleParams = new { formula }, severity, message };
 
@@ -171,7 +171,7 @@ public partial class ConfigurationTests(TenancyFixture tenancy) : IClassFixture<
     /// "Fora das regras" acima de 5.000 mm; perfil = área; dobradiça 4 (+1 acima de 5.000, somando na mesma linha); montante = altura + folga, "Fora das regras"
     /// acima de 4.500; bloqueio acima de 5.500 e alerta acima de 3.000.
     /// </summary>
-    private async Task<Built> BuildReleasedAsync(HttpClient owner, Tenant main)
+    private async Task<Built> BuildReleasedAsync(HttpClient owner, Tenant main, decimal? profileScrapPct = null)
     {
         var created = await owner.SendAsync(Post(Api, new { code = "MEM-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant(), name = "Portão sob medida", description = (string?)null, responsibilityNotice = (string?)null }));
         created.StatusCode.Should().Be(HttpStatusCode.Created, await created.Content.ReadAsStringAsync());
@@ -203,7 +203,7 @@ public partial class ConfigurationTests(TenancyFixture tenancy) : IClassFixture<
                 productRule = Free($"SE(largura_mm > 5000; CONSULTAR(\"Largura acima de 5000\"); ITEM(\"{items[0].Code}\"))"),
                 lines = new[]
                 {
-                    Line(FixedItem(items[1].Id), Free("area")),
+                    Line(FixedItem(items[1].Id), Free("area"), scrapPct: profileScrapPct),
                     Line(FixedItem(items[2].Id), Part("Fixed", new { quantity = 4 })),
                     Line(FixedItem(items[2].Id), Part("Fixed", new { quantity = 1 }), Free("largura_mm > 5000")),
                     Line(FixedItem(items[3].Id), Free("SE(largura_mm > 4500; CONSULTAR(\"Medir no local\"); total_h)")),

@@ -30,4 +30,6 @@ export interface QuoteCostLineView {
   total: number;
   /** @nullable */
   costSource?: string | null;
+  /** @nullable */
+  origin?: string | null;
 }

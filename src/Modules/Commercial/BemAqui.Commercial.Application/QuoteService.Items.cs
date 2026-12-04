@@ -79,6 +79,12 @@ public sealed partial class QuoteService
             return error;
         }
 
+        // CFG-03b B-1: no item configurado, produto e tipo saem do memorial; trocar só pelo "Configurar" (a trava lê a situação na fonte).
+        if (item.ConfigurationRootId is not null && (input.ItemId != item.ItemId || check.Kind != item.Kind))
+        {
+            return Invalid("itemId", ConfiguredProductLockedMessage);
+        }
+
         Apply(item, input with { Kind = check.Kind });
         if (input.ResetPrice || !item.PriceOverridden)
         {
@@ -117,6 +123,12 @@ public sealed partial class QuoteService
         db.QuoteItems.Remove(item);
         await RecalculateAsync(quote, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        // CFG-03b CA 28: o memorial não validado do item removido é cancelado; o validado fica.
+        if (item.ConfigurationRootId is { } root)
+        {
+            await CancelMemorialAsync(root, item.Id, "Item removido do orçamento", cancellationToken);
+        }
+
         return await DetailAsync(quote, cancellationToken);
     }
 

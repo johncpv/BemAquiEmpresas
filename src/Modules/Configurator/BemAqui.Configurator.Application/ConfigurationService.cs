@@ -36,7 +36,8 @@ public sealed partial class ConfigurationService(
     IAuditWriter audit,
     ITenantContext tenant,
     TimeProvider clock,
-    ILogger<ConfigurationService> logger)
+    ILogger<ConfigurationService> logger,
+    BemAqui.Configurator.Contracts.IQuoteItemOrigins origins)
 {
     private static JsonSerializerOptions Json => ConfiguratorRevisionService.Json;
 
@@ -67,6 +68,27 @@ public sealed partial class ConfigurationService(
         return await BuildViewAsync(transient, lines, checks, c.Configurator, c.Revision, canSee, saved: false, cancellationToken);
     }
 
+    /// <summary>
+    /// Calcular sem gravar, para o contrato (CFG-03b B-2): o memorial transitório com as linhas e verificações brutas do motor (com a perda), sem passar pela
+    /// tela mascarada. Quem chama decide o que sai para o cliente.
+    /// </summary>
+    internal async Task<Result<(Configuration Configuration, List<ConfigurationLine> Lines, List<ConfigurationCheck> Checks)>> CalculateTransientAsync(
+        Guid configuratorId, IReadOnlyDictionary<string, JsonElement>? answers, CancellationToken cancellationToken)
+    {
+        var computed = await ComputeAsync(configuratorId, (doc, errors) => ConfiguratorSimulationService.FromJson(doc, answers ?? new Dictionary<string, JsonElement>(), errors), cancellationToken);
+        if (computed.IsFailure)
+        {
+            return computed.Error!;
+        }
+
+        var c = computed.Value;
+        var transient = new Configuration { ConfiguratorId = c.Configurator.Id, Origin = ConfigurationOrigin.Standalone };
+        var (calculation, lines, checks) = ToMemorial(c, transient.Id);
+        transient.ApplyCalculation(calculation, clock.GetUtcNow(), currentUser.UserId);
+        transient.Recount(lines);
+        return (transient, lines, checks);
+    }
+
     // ---- salvar (CA 6, 7) ----
 
     /// <summary>
@@ -91,17 +113,22 @@ public sealed partial class ConfigurationService(
         return await GetAsync(created.Value.Id, cancellationToken);
     }
 
-    internal async Task<Result<Configuration>> CreateAsync(Guid configuratorId, IReadOnlyDictionary<string, JsonElement>? answers, ConfigurationOrigin origin, Guid? quoteItemId,
+    internal Task<Result<Configuration>> CreateAsync(Guid configuratorId, IReadOnlyDictionary<string, JsonElement>? answers, ConfigurationOrigin origin, Guid? quoteItemId,
+        CancellationToken cancellationToken) =>
+        CreateAsync(configuratorId, (doc, errors) => ConfiguratorSimulationService.FromJson(doc, answers ?? new Dictionary<string, JsonElement>(), errors), origin, quoteItemId, cancellationToken);
+
+    internal async Task<Result<Configuration>> CreateAsync(
+        Guid configuratorId, Func<DefinitionDoc, Dictionary<string, List<string>>, Dictionary<string, InputValue>> answers, ConfigurationOrigin origin, Guid? quoteItemId,
         CancellationToken cancellationToken)
     {
-        var computed = await ComputeAsync(configuratorId, (doc, errors) => ConfiguratorSimulationService.FromJson(doc, answers ?? new Dictionary<string, JsonElement>(), errors), cancellationToken);
+        var computed = await ComputeAsync(configuratorId, answers, cancellationToken);
         if (computed.IsFailure)
         {
             return computed.Error!;
         }
 
         var now = clock.GetUtcNow();
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
         var configuration = new Configuration
         {
             RootId = Guid.CreateVersion7(),
@@ -120,7 +147,11 @@ public sealed partial class ConfigurationService(
         db.ConfigurationLines.AddRange(lines);
         db.ConfigurationChecks.AddRange(checks);
         await db.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+
         return configuration;
     }
 
