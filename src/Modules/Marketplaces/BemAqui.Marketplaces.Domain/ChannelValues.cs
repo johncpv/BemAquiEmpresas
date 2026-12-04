@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace BemAqui.Marketplaces.Domain;
@@ -27,7 +28,7 @@ public static partial class ChannelValues
     /// <summary>Id externo (vendedor, anúncio, código de erro): só letras, dígitos, hífen e sublinhado, de 1 a 40 caracteres.</summary>
     public static bool IsExternalId(string? value) => value is { Length: > 0 and <= ExternalIdMax } && ExternalIdPattern().IsMatch(value);
 
-    /// <summary>Apelido: de 1 a 80 caracteres, sem caractere de controle (nem quebra de linha).</summary>
+    /// <summary>Apelido: de 1 a 80 caracteres, sem caractere de controle nem invisível de formatação (quebra de linha, U+202E, U+200B).</summary>
     public static bool IsNickname(string? value) => value is { Length: > 0 and <= NicknameMax } && !HasControl(value);
 
     /// <summary>Mensagem segura do canal: até 300 caracteres e sem quebra de linha nem outro caractere de controle.</summary>
@@ -36,5 +37,5 @@ public static partial class ChannelValues
     /// <summary>Texto livre curto digitado por pessoa (apelido no ERP): sem caractere de controle, já sem espaços nas pontas.</summary>
     public static bool IsLabel(string? value) => value is { Length: > 0 and <= LabelMax } && !HasControl(value);
 
-    private static bool HasControl(string value) => value.Any(char.IsControl);
+    private static bool HasControl(string value) => value.Any(c => char.IsControl(c) || char.GetUnicodeCategory(c) == UnicodeCategory.Format);
 }

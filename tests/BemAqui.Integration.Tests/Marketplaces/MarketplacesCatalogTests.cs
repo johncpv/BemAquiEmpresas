@@ -46,6 +46,9 @@ public class MarketplacesCatalogTests
         PinProfile.IsSensitive("marketplaces.approve").Should().BeTrue();
         // "ship" é outra ação: imprimir etiqueta não abre o documento do comprador, que segue mascarado.
         ModuleCatalog.Find("marketplaces")!.HasAction("ship").Should().BeTrue();
+        // Mas não vai a aplicativo conectado (ConnectedAppScopes.NeverGranted), sem entrar em ReservedActions: o auxiliar de expedição segue sem PIN.
         ModuleCatalog.ReservedActions.Should().NotContain("marketplaces.ship");
+        ConnectedAppScopes.IsNeverGranted("marketplaces.ship").Should().BeTrue();
+        PinProfile.IsSensitive("marketplaces.ship").Should().BeFalse();
     }
 }

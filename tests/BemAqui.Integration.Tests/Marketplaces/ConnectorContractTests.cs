@@ -98,6 +98,15 @@ public class ConnectorContractTests
     public void Id_externo_so_com_letras_digitos_hifen_e_sublinhado(string value, bool ok) => BemAqui.Marketplaces.Domain.ChannelValues.IsExternalId(value).Should().Be(ok);
 
     [Fact]
+    public void Espera_pedida_pelo_canal_tem_teto()
+    {
+        var huge = ConnectorGuard.CheckError(ConnectorError.RateLimited(ConnectorScope.Account, TimeSpan.FromDays(30)));
+        huge.Should().BeOfType<ConnectorError.RateLimitedError>().Which.RetryAfter.Should().Be(ConnectorGuard.MaxRetryAfter);
+        var small = ConnectorGuard.CheckError(ConnectorError.RateLimited(ConnectorScope.Account, TimeSpan.FromSeconds(30)));
+        small.Should().BeOfType<ConnectorError.RateLimitedError>().Which.RetryAfter.Should().Be(TimeSpan.FromSeconds(30));
+    }
+
+    [Fact]
     public void Limites_de_id_apelido_e_mensagem()
     {
         BemAqui.Marketplaces.Domain.ChannelValues.IsExternalId(new string('a', 40)).Should().BeTrue();
@@ -105,6 +114,8 @@ public class ConnectorContractTests
         BemAqui.Marketplaces.Domain.ChannelValues.IsNickname(new string('a', 80)).Should().BeTrue();
         BemAqui.Marketplaces.Domain.ChannelValues.IsNickname(new string('a', 81)).Should().BeFalse();
         BemAqui.Marketplaces.Domain.ChannelValues.IsNickname("a\u0007b").Should().BeFalse();
+        BemAqui.Marketplaces.Domain.ChannelValues.IsNickname("Loja\u202Eoculta").Should().BeFalse("U+202E inverte o texto");
+        BemAqui.Marketplaces.Domain.ChannelValues.IsNickname("Loja\u200BTeste").Should().BeFalse("U+200B é invisível");
         BemAqui.Marketplaces.Domain.ChannelValues.IsSafeMessage(new string('a', 300)).Should().BeTrue();
         BemAqui.Marketplaces.Domain.ChannelValues.IsSafeMessage("duas\nlinhas").Should().BeFalse();
     }

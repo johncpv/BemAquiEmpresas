@@ -146,6 +146,9 @@ public interface IMarketplaceConnector
 public static class ConnectorGuard
 {
     public const string InvalidValueCode = "connector_value_invalid";
+    /// <summary>Teto da espera pedida pelo canal (<c>RetryAfter</c>): o canal é entrada não confiável e não pode parar a fila de uma conta por horas ou dias. Acima disso, vale o teto.</summary>
+    public static readonly TimeSpan MaxRetryAfter = TimeSpan.FromHours(1);
+
     public const string InvalidValueMessage = "O canal devolveu uma resposta fora do esperado.";
 
     public static ConnectorResult<SellerInfo> Check(ConnectorResult<SellerInfo>? result)
@@ -175,6 +178,7 @@ public static class ConnectorGuard
         ConnectorError.RejectedError r when !ChannelValues.IsExternalId(r.Code) || !ChannelValues.IsSafeMessage(r.SafeMessage) => Neutral(),
         ConnectorError.ConflictError c when !ChannelValues.IsExternalId(c.Code) => Neutral(),
         ConnectorError.RateLimitedError { RetryAfter: { } after } when after < TimeSpan.Zero => Neutral(),
+        ConnectorError.RateLimitedError { RetryAfter: { } after } r when after > MaxRetryAfter => r with { RetryAfter = MaxRetryAfter },
         null => Neutral(),
         _ => error,
     };

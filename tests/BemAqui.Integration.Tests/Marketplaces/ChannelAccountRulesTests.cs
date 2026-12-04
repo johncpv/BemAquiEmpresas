@@ -119,4 +119,18 @@ public class ChannelAccountRulesTests
     [InlineData("test", "S-1", "Loja\tTeste", false)]
     public void Conectar_confere_os_valores_que_vem_do_canal(string channel, string seller, string nickname, bool ok) =>
         ChannelAccount.Connect(channel, seller, nickname, Person, At).IsSuccess.Should().Be(ok);
+
+    [Theory]
+    [InlineData("duas\nlinhas")]
+    [InlineData("com‮invisível")]
+    public void Motivo_do_acesso_vencido_fora_da_forma_e_recusado(string reason)
+    {
+        var account = Account(ChannelAccountStatus.Connected);
+        account.MarkAccessExpired(reason).IsSuccess.Should().BeFalse();
+        account.Status.Should().Be(ChannelAccountStatus.Connected);
+        account.MarkAccessExpired(new string('a', 201)).IsSuccess.Should().BeFalse("o motivo nunca é cortado");
+        account.Status.Should().Be(ChannelAccountStatus.Connected);
+        account.MarkAccessExpired("revogado no canal").IsSuccess.Should().BeTrue();
+        account.StatusReason.Should().Be("revogado no canal");
+    }
 }

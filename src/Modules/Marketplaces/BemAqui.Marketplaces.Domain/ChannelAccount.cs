@@ -143,8 +143,14 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
             return Refuse("Só uma conta conectada pode ficar com o acesso vencido.");
         }
 
+        var clean = string.IsNullOrWhiteSpace(reason) ? null : reason;
+        if (clean is not null && (clean.Length > ChannelValues.StatusReasonMax || !ChannelValues.IsSafeMessage(clean)))
+        {
+            return Error.Validation(Error.Codes.Validation, "O motivo do acesso vencido está fora da forma esperada.");
+        }
+
         Status = ChannelAccountStatus.AccessExpired;
-        StatusReason = Trim(reason);
+        StatusReason = clean;
         return Result.Success();
     }
 
@@ -197,7 +203,6 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
         return Result.Success();
     }
 
-    private static string? Trim(string? reason) => string.IsNullOrWhiteSpace(reason) ? null : reason.Length <= ChannelValues.StatusReasonMax ? reason : reason[..ChannelValues.StatusReasonMax];
 
     private Result Refuse(string message) => Error.Conflict("invalid_status_transition", message + " Situação atual: " + Status + ".");
 }

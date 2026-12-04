@@ -110,6 +110,7 @@ Este item depende da ADR 0058 em dois pontos que precisam ser fechados antes do 
 3. **Nada do comprador** em evento, webhook de saída, log, fila de chamadas, mensagem de erro ou no índice do catálogo.
 4. **Eliminação no prazo**, por job diário: pedido cancelado sem nota tem os dados eliminados no prazo da conta (30 a 365 dias, padrão 90); pedido com nota segue a guarda fiscal, mas a etiqueta e o endereço de entrega saem no mesmo prazo, contado da entrega. O pedido continua existindo, sem quem comprou.
 5. O módulo registra um provedor de dado pessoal (ADR 0037) para exportação e anonimização a pedido do titular.
+6. **Apelido da conta do canal (base LGPD).** É a identidade comercial da conta do próprio cliente (controlador), pública no canal e sem ligação a titular do ERP; quando o vendedor é pessoa física ou MEI, pode ser o nome dela. Fica no banco do tenant, fora de eventos e logs, e sai junto com o banco.
 
 ## Alternativas consideradas
 
