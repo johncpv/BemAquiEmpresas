@@ -13,6 +13,8 @@
 | Repositórios | ERP (só documentação e arquivos de exemplo de teste; nenhum código de produção) |
 | Ordem | 1 (única do marco M0) |
 
+> **Divisão em 000a e 000b (04/12/2026).** Decisão de execução para não travar o M1 enquanto o cadastro do aplicativo (D-01) não acontece: a história se divide em **MKT-000a**, a leitura da documentação pública (sem login, sem aplicativo), e **MKT-000b**, o que precisa do aplicativo cadastrado. A **000a** entrega o [documento de achados](../integracoes/marketplaces/07-achados-mercado-livre.md) com as tabelas dos CAs 3, 4 e 5 (linhas sem fonte oficial marcadas "não documentado"), os pontos sem fonte do CA 9, a seção "O que muda nas histórias" (CA 13) e a comparação com a Shopee (CA 14, com a coluna da Shopee ainda por conferir). A **000b**, depois do cadastro, fecha os CAs **1, 2, 6, 7, 8, 10, 11 e 12**, as linhas "não documentado" dos CAs 3 a 5, o que sobrou do CA 9 e o que sobrou do CA 14. Os critérios abaixo não mudam.
+
 > **Texto de tela.** Esta história não tem tela. O que ela produz é lido por quem vai codar: um documento de achados, a tabela de configuração do conector e os arquivos de resposta saneados.
 
 ## User story
@@ -99,3 +101,4 @@ Não há tela. O entregável é documento e arquivo de exemplo.
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
 | 03/12/2026 | 0.2 | Revisão independente (segurança, UX, arquitetura): história nova, pedida pela segurança (achado 10) e pela arquitetura (achado 9); abre a entrega M0 e bloqueia todas as outras. | Claude |
+| 04/12/2026 | 0.3 | História dividida em 000a (leitura da documentação pública, feita) e 000b (depende do cadastro do aplicativo, D-01); critérios inalterados. Achados em 07-achados-mercado-livre.md; dúvidas D-21 a D-24. | Claude |
