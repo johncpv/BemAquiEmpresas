@@ -74,7 +74,7 @@ public sealed partial class AttachmentService
             return Error.Validation("attachment.size", "O arquivo precisa ter até 25 MB e não pode estar vazio.");
         }
 
-        if (SandboxSizeRefusal(buffer.Length) is { } sandboxTooLarge)
+        if (await SandboxRefusalAsync(buffer.Length, cancellationToken) is { } sandboxTooLarge)
         {
             return sandboxTooLarge;
         }

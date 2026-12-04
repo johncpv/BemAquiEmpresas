@@ -290,9 +290,10 @@ public sealed partial class OutboundWebhookDeliveryJob(ITenantDirectory director
         var scope = SecretScope.ForTenant(tenant.Id);
         var current = protector.Unprotect(scope, SecretKind.OutboundWebhookSecret, subscription.SecretCipher).Reveal();
         var previous = subscription.PreviousIfValid(start) is { } cipher ? protector.Unprotect(scope, SecretKind.OutboundWebhookSecret, cipher).Reveal() : null;
-        var body = OutboundWebhookBody.Build(evt.Id, evt.Type, evt.OccurredAt, tenant.Key, subscription.ConnectionId, evt.Data!, evt.Resource);
+        var sandbox = services.GetRequiredService<TenantContextHolder>().Resolved?.IsSandbox == true;
+        var body = OutboundWebhookBody.Build(evt.Id, evt.Type, evt.OccurredAt, tenant.Key, subscription.ConnectionId, evt.Data!, evt.Resource, sandbox);
         var result = await PostAsync(services.GetRequiredService<IHttpClientFactory>(), subscription.Url, evt, body, current, previous, start.ToUnixTimeSeconds(), cancellationToken, subscription.ConnectionId,
-            services.GetRequiredService<TenantContextHolder>().Resolved?.IsSandbox == true);
+            sandbox);
 
         var now = clock.GetUtcNow();
         db.OutboundAttempts.Add(new OutboundAttempt

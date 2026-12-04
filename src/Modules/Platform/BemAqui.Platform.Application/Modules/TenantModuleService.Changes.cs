@@ -6,6 +6,10 @@ namespace BemAqui.Platform.Application.Modules;
 
 public sealed partial class TenantModuleService
 {
+    /// <summary>Módulos que uma empresa de teste pode ter liberados (M5): o plano fixo do ambiente de teste e o <c>partner_apps</c>.</summary>
+    public static readonly IReadOnlySet<string> SandboxReleasable =
+        new HashSet<string>(Provisioning.ProvisioningService.SandboxPlanModules.Append(ModuleCatalog.PartnerAppsCode), StringComparer.Ordinal);
+
     /// <summary>"Salvar liberação": diferente do herdado (plano e perfil) vira exceção; igual deixa de ser exceção. Auditado (CA 8).</summary>
     public async Task<Result> SaveAsync(Guid tenantId, IReadOnlyCollection<ModuleReleaseChange> changes, Guid? adminId, string? ip, CancellationToken cancellationToken = default)
     {
@@ -22,10 +26,13 @@ public sealed partial class TenantModuleService
             return Error.NotFound(Error.Codes.NotFound, "Empresa não encontrada.");
         }
 
-        // INT-12a CA 13: o Conecta (primeira parte) nunca é liberado para empresa de teste.
-        if (tenant.IsSandbox && changes.Any(c => c.Released && string.Equals(c.Code, ModuleCatalog.ConectaCode, StringComparison.Ordinal)))
+        // INT-12a CA 13: o Conecta (primeira parte) nunca é liberado para empresa de teste. Revisão de segurança (M5): exceção de módulo numa empresa de teste
+        // só dentro do plano do ambiente de teste e do partner_apps; RH, PDV, Conecta e o resto ficam de fora.
+        if (tenant.IsSandbox && changes.Where(c => c.Released).Select(c => c.Code).Where(code => !SandboxReleasable.Contains(code)).ToList() is { Count: > 0 } outside)
         {
-            return BemAqui.BuildingBlocks.Sandbox.SandboxErrors.LiveOnly("O Conecta não é liberado para empresa de teste.");
+            return BemAqui.BuildingBlocks.Sandbox.SandboxErrors.LiveOnly(outside.Contains(ModuleCatalog.ConectaCode, StringComparer.Ordinal)
+                ? "O Conecta não é liberado para empresa de teste."
+                : "Empresa de teste só libera os módulos do plano do ambiente de teste e o de aplicativos parceiros. Fora da lista: " + string.Join(", ", outside) + ".");
         }
 
         await ApplyPlanAsync(tenantId, tenant.PlanId, cancellationToken);

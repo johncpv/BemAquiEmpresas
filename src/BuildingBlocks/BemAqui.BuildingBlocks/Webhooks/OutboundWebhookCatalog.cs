@@ -110,7 +110,11 @@ public static class OutboundWebhookBody
     /// </summary>
     public const string SamplePrefix = "sample:";
 
-    public static byte[] Build(Guid eventId, string type, DateTimeOffset occurredAt, string tenant, Guid connectionId, string data, string resource)
+    /// <summary>
+    /// Monta o corpo assinado. <paramref name="sandbox"/> (revisão de segurança da INT-12a, M4): aviso de empresa de teste leva <c>"environment": "test"</c>
+    /// no fim do envelope, dentro da assinatura (campo novo, aditivo, como o <c>sample</c>); o de empresa real não muda (sem o campo = <c>live</c>).
+    /// </summary>
+    public static byte[] Build(Guid eventId, string type, DateTimeOffset occurredAt, string tenant, Guid connectionId, string data, string resource, bool sandbox = false)
     {
         ArgumentNullException.ThrowIfNull(type);
         ArgumentNullException.ThrowIfNull(data);
@@ -134,6 +138,11 @@ public static class OutboundWebhookBody
             writer.WritePropertyName("data");
             writer.WriteRawValue(data, skipInputValidation: false);
             writer.WriteString("resource", resource);
+            if (sandbox)
+            {
+                writer.WriteString("environment", OutboundWebhookSigner.EnvironmentTest);
+            }
+
             if (sample)
             {
                 writer.WriteBoolean("sample", true);

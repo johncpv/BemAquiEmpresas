@@ -67,15 +67,19 @@ public interface ISandboxSeedPackage
 /// <summary>Regras do convite em empresa de teste (CA 14), puras.</summary>
 public static class SandboxInviteRules
 {
-    /// <summary>Domínios de webmail público: com eles, vale só o endereço exato (nunca "qualquer um do domínio").</summary>
+    /// <summary>Domínios de webmail público: com eles, vale só o endereço exato (nunca "qualquer um do domínio"). Defesa extra: a regra já parte do endereço exato.</summary>
     public static readonly IReadOnlySet<string> PublicWebmailDomains = new HashSet<string>(StringComparer.Ordinal)
     {
         "gmail.com", "googlemail.com", "outlook.com", "outlook.com.br", "hotmail.com", "hotmail.com.br", "live.com", "msn.com", "yahoo.com", "yahoo.com.br",
         "icloud.com", "me.com", "uol.com.br", "bol.com.br", "terra.com.br", "ig.com.br", "proton.me", "protonmail.com", "aol.com", "zoho.com", "gmx.com",
-        "mail.com", "yandex.com",
+        "mail.com", "yandex.com", "globo.com", "r7.com", "zipmail.com.br", "mac.com", "pm.me", "tutanota.com", "gmx.de", "mail.ru",
     };
 
-    /// <summary>Teto do convite em empresa de teste: só endereço do mesmo domínio do Proprietário ou do contato técnico, ou aprovado pelo super admin.</summary>
+    /// <summary>
+    /// Teto do convite em empresa de teste (revisão de segurança, M2): o padrão é o endereço exato (Proprietário, contato técnico ou aprovado pelo super admin).
+    /// O domínio inteiro vale só para o domínio do contato técnico do aplicativo liberado, que é cadastrado pela plataforma, e nunca para webmail. O domínio do
+    /// Proprietário não abre o domínio: o e-mail do Proprietário é digitado no pedido da empresa de teste.
+    /// </summary>
     public static bool IsAllowed(string? email, SandboxInvitePolicy policy)
     {
         ArgumentNullException.ThrowIfNull(policy);
@@ -85,26 +89,14 @@ public static class SandboxInviteRules
             return false;
         }
 
-        if (policy.ApprovedAddresses.Any(a => Normalize(a) == target))
+        if (policy.ApprovedAddresses.Append(policy.OwnerEmail).Concat(policy.ContactEmails).Any(a => Normalize(a) == target))
         {
             return true;
         }
 
-        foreach (var reference in policy.ContactEmails.Prepend(policy.OwnerEmail).Select(Normalize).OfType<string>())
-        {
-            if (reference == target)
-            {
-                return true;
-            }
-
-            var domain = DomainOf(reference);
-            if (!PublicWebmailDomains.Contains(domain) && DomainOf(target) == domain)
-            {
-                return true;
-            }
-        }
-
-        return false;
+        var targetDomain = DomainOf(target);
+        return !PublicWebmailDomains.Contains(targetDomain)
+            && policy.ContactEmails.Select(Normalize).OfType<string>().Any(contact => DomainOf(contact) == targetDomain);
     }
 
     /// <summary>Endereço em minúsculas e aparado; inválido = null.</summary>

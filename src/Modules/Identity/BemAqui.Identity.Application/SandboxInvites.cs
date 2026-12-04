@@ -9,11 +9,16 @@ using Microsoft.Extensions.Options;
 namespace BemAqui.Identity.Application;
 
 /// <summary>
-/// Travas do convite na empresa de teste (INT-12a CA 14, I8): só para o domínio do Proprietário ou do contato técnico do aplicativo liberado (webmail: só o
-/// endereço exato) ou para endereço aprovado pelo super admin; até 5 usuários e 10 convites por dia. Empresa real não passa por aqui.
+/// Travas do convite na empresa de teste (INT-12a CA 14, I8; revisão de segurança, M2 e I2): o endereço exato do Proprietário ou aprovado pelo super admin;
+/// o domínio inteiro só o do contato técnico do aplicativo liberado (cadastrado pela plataforma), e nunca webmail; até 5 usuários e 10 envios de convite por
+/// dia (criar e reenviar contam). Empresa real não passa por aqui.
 /// </summary>
-public sealed class SandboxInviteGate(IIdentityDb db, ITenantContext tenant, IServiceProvider services, IOptions<SandboxOptions> options, TimeProvider clock)
+public sealed class SandboxInviteGate(IIdentityDb db, ITenantContext tenant, IServiceProvider services, IOptions<SandboxOptions> options, TimeProvider clock,
+    BemAqui.BuildingBlocks.Email.EmailLogReader emailLogs)
 {
+    /// <summary>Modelo do e-mail de convite: a contagem do teto diário é por e-mail enfileirado.</summary>
+    public const string InviteTemplate = "invite";
+
     /// <summary>Recusa do convite (null = segue). <paramref name="newUser"/>: conta para o teto de usuários.</summary>
     public async Task<Error?> RefusalAsync(string email, bool newUser, CancellationToken cancellationToken = default)
     {
@@ -35,9 +40,9 @@ public sealed class SandboxInviteGate(IIdentityDb db, ITenantContext tenant, ISe
             return SandboxErrors.LimitReached("A empresa de teste já tem " + limits.MaxUsers + " usuários. Desative um para convidar outro.");
         }
 
-        var since = clock.GetUtcNow().UtcDateTime.Date;
-        var sinceOffset = new DateTimeOffset(since, TimeSpan.Zero);
-        return await db.UserInvites.CountAsync(i => i.CreatedAt >= sinceOffset, cancellationToken) >= limits.MaxInvitesPerDay
+        // I2: conta envios (o e-mail "invite" enfileirado), não linhas de convite: o reenvio não cria linha, só troca o token e enfileira de novo.
+        var since = new DateTimeOffset(clock.GetUtcNow().UtcDateTime.Date, TimeSpan.Zero);
+        return await emailLogs.CountSinceAsync(InviteTemplate, since, cancellationToken) >= limits.MaxInvitesPerDay
             ? SandboxErrors.LimitReached("A empresa de teste já mandou " + limits.MaxInvitesPerDay + " convites hoje. Tente de novo amanhã.")
             : null;
     }

@@ -42,8 +42,8 @@ public sealed record OutgoingEmail(string To, RenderedEmail Content, string? Log
     /// <summary>Empresa dona do e-mail (INT-12a CA 10): o transporte dos tenants recusa sem ela (falha fechada).</summary>
     public Guid? TenantId { get; init; }
 
-    /// <summary>Liberado pela guarda do ambiente de teste (só o <see cref="SendEmailJob"/> marca, depois da <see cref="SandboxEmailGuard"/>).</summary>
-    public bool SandboxCleared { get; init; }
+    /// <summary>Prova da guarda do ambiente de teste (M6): só a <see cref="SandboxEmailGuard"/> emite; o transporte confere o selo, o tenant e o destinatário.</summary>
+    public SandboxEmailClearance? SandboxClearance { get; init; }
 }
 
 public sealed record EmailAttachment(string FileName, string ContentType, byte[] Content);
@@ -72,7 +72,7 @@ public sealed class SmtpEmailTransport(IOptions<EmailOptions> options, IServiceP
         if (email.TenantId is not { } tenantId
             || services.GetService(typeof(Tenancy.ITenantResolver)) is not Tenancy.ITenantResolver resolver
             || await resolver.FindByIdAsync(tenantId, cancellationToken) is not { } tenant
-            || (tenant.IsSandbox && !email.SandboxCleared))
+            || (tenant.IsSandbox && email.SandboxClearance?.Covers(email, tenantId) != true))
         {
             throw new Sandbox.SandboxRefusedException(Sandbox.SandboxEffects.BusinessEmail);
         }

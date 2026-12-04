@@ -144,9 +144,8 @@ public sealed partial class ProvisioningService(
         var connection = admin.TenantConnectionString(database, database, password);
         var tenant = Tenant.CreateSandbox(id, request.Key, SandboxLegalName(request.LegalName), database,
             protector.Protect(SecretScope.ForTenant(id), SecretKind.TenantConnection, new Secret(connection)), clock.GetUtcNow(), request.OwnerEmail.Trim().ToLowerInvariant());
-        tenant.PlanId = await catalog.EnsureSandboxPlanAsync(SandboxPlanModules, cancellationToken);
         tenant.Domains.Add(new TenantDomain { TenantId = id, Host = host, IsPrimary = true });
-        if (!await catalog.AddSandboxTenantAsync(tenant, sandbox.MaxTenants, cancellationToken))
+        if (!await catalog.AddSandboxTenantAsync(tenant, sandbox.MaxTenants, sandbox.HostSuffix.Trim().Trim('.').ToLowerInvariant(), SandboxPlanModules, cancellationToken))
         {
             return null;
         }

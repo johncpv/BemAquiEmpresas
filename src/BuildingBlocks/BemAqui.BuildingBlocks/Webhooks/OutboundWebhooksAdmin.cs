@@ -203,7 +203,8 @@ public sealed class OutboundWebhooksAdmin(
             .Select(a => new OutboundAttemptView(a.Number, a.At, a.StatusCode, a.DurationMs, a.Error)).ToListAsync(cancellationToken);
         var body = evt.Data is null
             ? null
-            : System.Text.Encoding.UTF8.GetString(OutboundWebhookBody.Build(evt.Id, evt.Type, evt.OccurredAt, tenant.Tenant?.Key ?? string.Empty, connectionId, evt.Data, evt.Resource));
+            : System.Text.Encoding.UTF8.GetString(OutboundWebhookBody.Build(evt.Id, evt.Type, evt.OccurredAt, tenant.Tenant?.Key ?? string.Empty, connectionId, evt.Data, evt.Resource,
+                Sandbox.SandboxEffects.Of(tenant)?.IsSandbox == true));
         return new OutboundDeliveryDetail(Row(delivery, evt.Type, evt.Data is null, await CanEditAsync(editPermission, cancellationToken)), body, evt.Resource, attempts);
     }
 

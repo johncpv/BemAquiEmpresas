@@ -121,6 +121,7 @@ public static class SandboxErrors
     public const string AppLimitCode = "sandbox_app_limit";
     public const string InviteNeedsApprovalCode = "sandbox_invite_needs_approval";
     public const string TestDocumentRequiredCode = "sandbox_test_document_required";
+    public const string QuotaExceededCode = "sandbox_quota_exceeded";
 
     public const string BankMessage = "Cobrança pelo banco não existe no ambiente de teste ainda.";
     public const string RealCredentialMessage = "Credencial real não é aceita no ambiente de teste.";
@@ -135,10 +136,18 @@ public static class SandboxErrors
 
     public static Error LimitReached(string message) => Error.Conflict(LimitReachedCode, message);
 
+    /// <summary>Total de arquivos da empresa de teste passou do teto (I3): 409.</summary>
+    public static Error StorageQuotaExceeded(int maxMb) => Error.Conflict(QuotaExceededCode,
+        "A empresa de teste chegou ao limite de " + maxMb + " MB de arquivos. Apague anexos antigos ou peça ao BemAqui para aumentar o limite.");
+
+    /// <summary>Mensagem do teto diário de escritas na API de integração (I3): 429.</summary>
+    public static string IntegrationWritesMessage(int perDay) =>
+        "A empresa de teste chegou ao limite de " + perDay + " escritas por dia na API de integração. Tente de novo amanhã (o dia vira à meia-noite UTC).";
+
     public static Error AppLimit { get; } = Error.Conflict(AppLimitCode, "Esta empresa de teste já é usada por outro aplicativo. Crie outra empresa de teste.");
 
     public static Error InviteNeedsApproval { get; } = Error.Conflict(InviteNeedsApprovalCode,
-        "No ambiente de teste, só dá para convidar endereços do domínio do Proprietário ou do contato técnico do aplicativo. Peça ao BemAqui para aprovar este endereço.");
+        "No ambiente de teste, só dá para convidar o Proprietário, endereços do domínio do contato técnico do aplicativo ou endereços aprovados pelo BemAqui. Peça ao BemAqui para aprovar este endereço.");
 
     public static Error TestDocumentRequired { get; } = Error.Validation(TestDocumentRequiredCode, TestDocumentMessage,
         new Dictionary<string, string[]> { ["document"] = [TestDocumentMessage] });

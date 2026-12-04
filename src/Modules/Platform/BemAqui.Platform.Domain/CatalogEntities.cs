@@ -128,6 +128,12 @@ public sealed class TenantDomain : Entity
 /// <summary>Plano/versão contratada (<c>catalog.plans</c>); os módulos liberados chegam na FND-06.</summary>
 public sealed class Plan : Entity
 {
+    /// <summary>
+    /// Plano fixo das empresas de teste (INT-12a P9; revisão de segurança, M9): gravado pela migration <c>SandboxTenants</c> com este id e achado sempre por ele,
+    /// nunca pelo nome.
+    /// </summary>
+    public static readonly Guid SandboxId = new("019ae512-0000-7000-8000-00000000512a");
+
     public required string Name { get; set; }
 
     /// <summary>JSONB: limites (usuários, armazenamento).</summary>

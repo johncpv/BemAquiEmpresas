@@ -24,13 +24,11 @@ public interface IProvisioningCatalog
     Task AddTenantAsync(Tenant tenant, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Grava a empresa de teste conferindo o teto (INT-12a CA 6): contar e inserir na mesma transação, sob <c>pg_advisory_xact_lock</c> numa chave fixa. Falso
-    /// quando o teto já foi atingido (nada é gravado).
+    /// Grava a empresa de teste conferindo o teto (INT-12a CA 6): contar e inserir na mesma transação, sob <c>pg_advisory_xact_lock</c> numa chave fixa. Na
+    /// mesma trava: grava o sufixo do ambiente de teste no catálogo (o gatilho de domínio usa, M3) e alinha o plano fixo (<see cref="Plan.SandboxId"/>, criado
+    /// pela migration, M9) aos <paramref name="planModules"/>; o tenant recebe esse plano. Falso quando o teto já foi atingido (nada é gravado).
     /// </summary>
-    Task<bool> AddSandboxTenantAsync(Tenant tenant, int maxTenants, CancellationToken cancellationToken);
-
-    /// <summary>Plano fixo das empresas de teste (P9), com exatamente os módulos dados; criado ou alinhado a cada provisionamento.</summary>
-    Task<Guid> EnsureSandboxPlanAsync(IReadOnlyCollection<string> modules, CancellationToken cancellationToken);
+    Task<bool> AddSandboxTenantAsync(Tenant tenant, int maxTenants, string hostSuffix, IReadOnlyCollection<string> planModules, CancellationToken cancellationToken);
 
     Task SaveAsync(CancellationToken cancellationToken);
 

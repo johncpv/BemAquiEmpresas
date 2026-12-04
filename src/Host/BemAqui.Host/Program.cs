@@ -57,6 +57,7 @@ try
 
     builder.Services.AddProblemDetails();
     builder.Services.AddExceptionHandler<BemAqui.BuildingBlocks.Web.ConcurrencyExceptionHandler>();
+    builder.Services.AddExceptionHandler<BemAqui.BuildingBlocks.Web.SandboxRefusedExceptionHandler>(); // INT-12a M8: segunda barreira do sandbox vira 409 live_only
     // Secret entra como texto write-only (ADR 0007): no contrato é string, nunca objeto, e nunca aparece numa resposta.
     builder.Services.AddOpenApi(o => o.AddSchemaTransformer((schema, context, _) =>
     {
@@ -171,6 +172,7 @@ builder.Services.AddDeviceAuthentication();
     app.UseAuthentication();
     app.UseMiddleware<ConnectedAppAuthenticationMiddleware>(); // INT-01: o aplicativo antes do rate limit por conexão (app-api)
     app.UseRateLimiter();
+    app.UseMiddleware<SandboxIntegrationQuotaMiddleware>(); // INT-12a I3: teto diário de escritas da API de integração por empresa de teste
     app.UseMiddleware<PinSessionScopeMiddleware>(); // sessão por PIN: aparelho e sessão a cada request, só a lista permitida (ADR 0026)
     app.UseMiddleware<KioskScopeMiddleware>(); // principal de quiosque: só GET do painel; fora dele, 403 kiosk_scope (ADR 0030 §2)
     app.UseRequestLogContext();

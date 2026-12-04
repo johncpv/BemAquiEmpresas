@@ -337,11 +337,15 @@ public sealed class OutboundSubscriptionService(
     private static Error NotFound() => Error.NotFound(Error.Codes.NotFound, "Inscrição não encontrada.");
 
     /// <summary>
-    /// Webhooks da empresa barrados no ambiente de teste (INT-12a CA 13, P9, O6): o lado da empresa (sem <c>clientId</c>, a tela de Configurações) responde
-    /// 409 <c>live_only</c>. O lado do aplicativo parceiro segue as guardas dele.
+    /// Webhooks da empresa barrados no ambiente de teste (INT-12a CA 13, P9, O6; revisão de segurança, M1): numa empresa de teste, responde 409 <c>live_only</c>
+    /// o lado da empresa (sem <c>clientId</c>, a tela de Configurações), a inscrição de aplicativo de primeira parte (o Conecta) e a de aplicativo que não se
+    /// acha nas definições (falha fechada). Só a inscrição de aplicativo parceiro segue, com as guardas dele.
     /// </summary>
     private Error? CompanySideRefused(string? clientId) =>
-        clientId is null && Sandbox.SandboxEffects.Of(tenant)?.IsSandbox == true ? Sandbox.SandboxErrors.LiveOnly(Sandbox.SandboxErrors.UnavailableMessage) : null;
+        Sandbox.SandboxEffects.Of(tenant)?.IsSandbox == true
+        && (clientId is null || string.Equals(clientId, apps.Conecta.ClientId, StringComparison.Ordinal) || apps.Find(clientId) is not { IsFirstParty: false })
+            ? Sandbox.SandboxErrors.LiveOnly(Sandbox.SandboxErrors.UnavailableMessage)
+            : null;
 }
 
 public sealed record OutboundSubscriptionInput(string? Url, IReadOnlyList<string>? Events);

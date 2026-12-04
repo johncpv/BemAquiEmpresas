@@ -32,6 +32,15 @@ public sealed class SandboxOptions
     /// <summary>Consultas de dados públicos (CNPJ, CEP) por dia por empresa de teste (P8): a cota do provedor é do IP do SaaS.</summary>
     public int PublicLookupsPerDay { get; set; } = 10;
 
+    /// <summary>Total de arquivos guardados por empresa de teste, em MB (revisão de segurança, I3): passou, novo envio responde 409 <c>sandbox_quota_exceeded</c>.</summary>
+    public int MaxStorageMb { get; set; } = 200;
+
+    /// <summary>
+    /// Escritas na API de integração (<c>/api/v1/integration/*</c>, fora GET e HEAD) por dia UTC por empresa de teste (I3): passou, 429
+    /// <c>sandbox_quota_exceeded</c> até a virada do dia. Contador em memória, por processo (como a cota de CNPJ/CEP).
+    /// </summary>
+    public int IntegrationWritesPerDay { get; set; } = 5000;
+
     /// <summary>Endereços de convite que o super admin pode aprovar por empresa de teste (CA 14).</summary>
     public const int MaxApprovedInviteAddresses = 3;
 
