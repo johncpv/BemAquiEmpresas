@@ -32,6 +32,40 @@ public sealed class MarketplacesOptions
 
     /// <summary>Conclusões por minuto, por usuário e tenant.</summary>
     public int ConnectCompletesPerMinute { get; set; } = 10;
+
+    /// <summary>O identificador do ambiente que vale: o configurado ou, vazio, o nome do ambiente do .NET (S-6).</summary>
+    public static string EnvironmentOf(MarketplacesOptions options, IHostEnvironment environment)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(environment);
+        return string.IsNullOrWhiteSpace(options.EnvironmentId) ? environment.EnvironmentName : options.EnvironmentId.Trim();
+    }
+}
+
+/// <summary>
+/// Confere na subida (<c>ValidateOnStart</c>) que <c>Marketplaces:EnvironmentId</c> (variável <c>Marketplaces__EnvironmentId</c>) está preenchido fora de
+/// Development (revisão de segurança do PR #364). Sem ele, todo ambiente em produção teria o mesmo nome ("Production") e uma cópia do banco de um ambiente
+/// em outro não seria reconhecida pela regra do ambiente de origem (S-6).
+/// </summary>
+public sealed class MarketplacesOptionsValidator(IHostEnvironment environment) : IValidateOptions<MarketplacesOptions>
+{
+    public ValidateOptionsResult Validate(string? name, MarketplacesOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (environment.IsDevelopment())
+        {
+            return ValidateOptionsResult.Success;
+        }
+
+        if (string.IsNullOrWhiteSpace(options.EnvironmentId))
+        {
+            return ValidateOptionsResult.Fail("Marketplaces:EnvironmentId (variável Marketplaces__EnvironmentId) é obrigatório fora de Development: cada ambiente precisa de um valor próprio.");
+        }
+
+        return options.EnvironmentId.Trim().Length > BemAqui.Marketplaces.Domain.ChannelAccount.OriginEnvironmentMax
+            ? ValidateOptionsResult.Fail("Marketplaces:EnvironmentId passa de " + BemAqui.Marketplaces.Domain.ChannelAccount.OriginEnvironmentMax + " caracteres.")
+            : ValidateOptionsResult.Success;
+    }
 }
 
 /// <summary>Um canal no passo 1 de "Conectar conta": liberado para a empresa (senão, cadeado) e com o aplicativo aceitando conexões.</summary>
@@ -53,7 +87,7 @@ public sealed record ConnectCompleteInput(string? Channel, string? Code, string?
 }
 
 /// <summary>Conta conectada: o id (para o detalhe e os primeiros passos) e o nome "{Canal} — {apelido}".</summary>
-public sealed record ConnectCompleteResponse(Guid AccountId, string Channel, string ChannelName, string Name);
+public sealed record ConnectCompleteResponse(Guid AccountId, string Channel, string ChannelName, string Name, bool Reauthorized = false);
 
 /// <summary>
 /// "Conectar conta" (MKT-00b1 CA 8 a 18): o ERP como cliente OAuth do canal. Início com 2FA no ato (na rota), <c>state</c> assinado de uso único, PKCE
@@ -89,6 +123,8 @@ public sealed partial class ChannelAuthorizationService(
 
     public const string ConnectedTemplate = "marketplace-account-connected";
     public const string ReleasedTemplate = "marketplace-seller-released";
+    public const string ReauthorizedTemplate = "marketplace-account-reauthorized";
+    public const string OtherSellerCode = "other_seller_account";
 
     public const string InvalidStateCode = "invalid_state";
     public const string NotAccountOwnerCode = "not_account_owner";
@@ -121,7 +157,30 @@ public sealed partial class ChannelAuthorizationService(
     /// verificador cifrado em <c>oauth_states</c>) e o cookie de início (só o SHA-256 gravado); a URL de retorno vem do cadastro do aplicativo e a de
     /// autorização só pode apontar para um host que o conector declara.
     /// </summary>
-    public async Task<Result<ConnectStarted>> StartAsync(string? channel, string requestHost, CancellationToken cancellationToken = default)
+    public Task<Result<ConnectStarted>> StartAsync(string? channel, string requestHost, CancellationToken cancellationToken = default) =>
+        StartCoreAsync(channel, requestHost, null, cancellationToken);
+
+    /// <summary>
+    /// "Reautorizar" (MKT-00b2 CA 16 e 17): o mesmo início da conexão (2FA no ato e limite na rota, PKCE, cookie de início), com a conta gravada no início. A
+    /// conta é procurada no banco desta empresa: de outra empresa ou inexistente, 404. Só conta com o acesso vencido, conectada ou copiada de outro ambiente.
+    /// </summary>
+    public async Task<Result<ConnectStarted>> StartReauthorizeAsync(Guid accountId, string requestHost, CancellationToken cancellationToken = default)
+    {
+        var account = await db.ChannelAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == accountId, cancellationToken);
+        if (account is null)
+        {
+            return Error.NotFound(Error.Codes.NotFound, "Conta do canal não encontrada.");
+        }
+
+        if (!account.CanReauthorize)
+        {
+            return Error.Conflict("invalid_status_transition", "Esta conta não pode ser reautorizada na situação atual. Retome a conta pausada ou conecte uma conta nova.");
+        }
+
+        return await StartCoreAsync(account.Channel, requestHost, account.Id, cancellationToken);
+    }
+
+    private async Task<Result<ConnectStarted>> StartCoreAsync(string? channel, string requestHost, Guid? accountId, CancellationToken cancellationToken)
     {
         if (currentUser.UserId is not { } me)
         {
@@ -162,6 +221,11 @@ public sealed partial class ChannelAuthorizationService(
         var state = codec.Create(TenantId, me, connector.Channel, expiresAt);
         var binding = OpaqueToken.New();
         var row = OAuthState.Start(id, OAuthStateCodec.Hash(state), connector.Channel, me, OAuthStateCodec.Hash(binding), now);
+        if (accountId is { } reauthorizing)
+        {
+            row.ForAccount(reauthorizing);
+        }
+
         var pkce = connector.Capabilities.HasFlag(ConnectorCapabilities.Pkce);
         string? challenge = null;
         if (pkce)
@@ -297,6 +361,12 @@ public sealed partial class ChannelAuthorizationService(
         }
 
         var seller = sellerResult.Value;
+        if (row.AccountId is { } reauthorizing)
+        {
+            // Reautorizar (MKT-00b2 CA 16 e 17): a conta vem do início gravado, nunca da volta; o state da conta A não conclui a B.
+            return await CompleteReauthorizeAsync(reauthorizing, connector, channelApp, fresh, seller, me, now, cancellationToken);
+        }
+
         call = call with { Account = new ChannelAccountRef(accountId, seller.SellerId) };
 
         // Nesta empresa: "Esta conta já está conectada." e o caminho do detalhe. O token novo não é revogado: em alguns canais revogar derruba a autorização
@@ -338,7 +408,7 @@ public sealed partial class ChannelAuthorizationService(
             db.ChannelAccounts.Add(account);
             tokens.Store(account.Id, fresh, now);
             events.Publish(new ChannelAccountConnected(account.Id, channel));
-            await NotifyOwnersAsync(connector.DisplayName, account.DisplayName, me, now, ct);
+            await NotifyOwnersAsync(ConnectedTemplate, connector.DisplayName, account.DisplayName, me, now, ct);
             await db.SaveChangesAsync(ct);
             return new ConnectCompleteResponse(account.Id, channel, connector.DisplayName, account.DisplayName);
         }
@@ -403,7 +473,61 @@ public sealed partial class ChannelAuthorizationService(
             && connector.AuthorizationHosts.Any(h => string.Equals(h, url.IdnHost, StringComparison.OrdinalIgnoreCase));
     }
 
-    private string EnvironmentId => string.IsNullOrWhiteSpace(options.Value.EnvironmentId) ? environment.EnvironmentName : options.Value.EnvironmentId.Trim();
+    private string EnvironmentId => MarketplacesOptions.EnvironmentOf(options.Value, environment);
+
+    /// <summary>
+    /// Conclusão de "Reautorizar" (CA 16): o vendedor devolvido precisa ser o da conta. Outro vendedor: o token novo é descartado (revogado só com
+    /// <c>RevokesByToken</c>, ADR 0060 §3.6) e a tela diz com qual conta reautorizar. O mesmo: reserva de novo no índice (a saída da empresa pode tê-lo
+    /// liberado), troca os tokens (a geração avança), o ambiente de origem passa a ser o atual, a conta volta a <c>Connected</c>, com o evento, a auditoria e o
+    /// e-mail aos Proprietários.
+    /// </summary>
+    private async Task<Result<ConnectCompleteResponse>> CompleteReauthorizeAsync(Guid accountId, IMarketplaceConnector connector, ChannelApp channelApp, ChannelTokens fresh,
+        SellerInfo seller, Guid me, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var call = new ChannelCall(new ChannelAccountRef(accountId, seller.SellerId), ChannelTokenStore.ForFreshTokens(fresh), connector.Limits);
+        var account = await db.ChannelAccounts.FirstOrDefaultAsync(a => a.Id == accountId && a.Channel == connector.Channel, cancellationToken);
+        if (account is null || !account.CanReauthorize)
+        {
+            await DiscardTokenAsync(connector, channelApp, call);
+            return Failed(connector);
+        }
+
+        if (!string.Equals(account.SellerId, seller.SellerId, StringComparison.Ordinal))
+        {
+            await DiscardTokenAsync(connector, channelApp, call);
+            return Error.Conflict(OtherSellerCode, "Esta é outra conta do canal. Reautorize com a conta " + account.DisplayName + ".");
+        }
+
+        var claim = await directory.ClaimSellerAsync(connector.Channel, seller.SellerId, TenantId, account.Id, cancellationToken);
+        if (claim == SellerClaimOutcome.OtherTenant)
+        {
+            await DiscardTokenAsync(connector, channelApp, call);
+            return Error.Conflict("seller_in_other_company", "Esta conta do " + connector.DisplayName
+                + " já está conectada a outra empresa no BemAqui. Uma conta só pode ficar em uma empresa. Se a conta é sua, fale com o suporte.");
+        }
+
+        if (claim == SellerClaimOutcome.Contended)
+        {
+            return Error.Unavailable("connection_failed", "Não foi possível concluir a reautorização. Nada mudou. Tente de novo.");
+        }
+
+        // Depois da reserva, nada cancela até a gravação (o par novo só existe em memória).
+        var ct = CancellationToken.None;
+        if (account.Reauthorize(EnvironmentId).IsFailure)
+        {
+            return Failed(connector);
+        }
+
+        await tokens.ReplaceAsync(account.Id, fresh, now, ct);
+        events.Publish(new ChannelAccountStatusChanged(account.Id, account.Channel, account.Status.ToString()));
+        await NotifyOwnersAsync(ReauthorizedTemplate, connector.DisplayName, account.DisplayName, me, now, ct);
+        if (!await tokens.SaveAsync(ct))
+        {
+            return Error.Conflict(ChannelTokenStore.TryAgainCode, ChannelTokenStore.TryAgainMessage);
+        }
+
+        return new ConnectCompleteResponse(account.Id, account.Channel, connector.DisplayName, account.DisplayName, Reauthorized: true);
+    }
 
     private static string NormalizeHost(string host)
     {
@@ -494,7 +618,7 @@ public sealed partial class ChannelAuthorizationService(
     /// E-mail aos Proprietários (CA 18), pela fila, na mesma transação: quem conectou, quando, o canal e o apelido, com o caminho para desconectar. Sem token,
     /// <c>code</c>, id interno nem link que execute ação. Falha no envio fica no registro do e-mail e não desfaz a conexão.
     /// </summary>
-    private async Task NotifyOwnersAsync(string channelName, string accountName, Guid by, DateTimeOffset at, CancellationToken cancellationToken)
+    private async Task NotifyOwnersAsync(string template, string channelName, string accountName, Guid by, DateTimeOffset at, CancellationToken cancellationToken)
     {
         var who = await users.DisplayNameAsync(by, cancellationToken) ?? "Um usuário da empresa";
         var model = new Dictionary<string, object?>
@@ -509,7 +633,7 @@ public sealed partial class ChannelAuthorizationService(
         {
             if (await users.EmailOfAsync(owner, cancellationToken) is { Length: > 0 } to)
             {
-                email.Enqueue(ConnectedTemplate, to, model, "ChannelAccount");
+                email.Enqueue(template, to, model, "ChannelAccount");
             }
         }
     }

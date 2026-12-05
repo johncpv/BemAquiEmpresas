@@ -33,4 +33,8 @@ export interface ChannelAccountDetail {
   /** @nullable */
   stockLocationName: string | null;
   version: number;
+  /** @nullable */
+  accessEndsInDays?: number | null;
+  channelUnavailable?: boolean;
+  pausedByEnvironment?: boolean;
 }

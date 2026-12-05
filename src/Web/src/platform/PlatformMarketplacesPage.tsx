@@ -1,7 +1,10 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { getListMarketplaceAppsQueryKey, lookupMarketplaceSeller, releaseMarketplaceSeller, saveMarketplaceApp, useListMarketplaceApps } from '@/api/generated/bemaqui'
+import {
+  completeMarketplaceAppSecretRotation, getListMarketplaceAppsQueryKey, lookupMarketplaceSeller, releaseMarketplaceSeller, resumeMarketplaceApp,
+  rotateMarketplaceAppSecret, saveMarketplaceApp, useListMarketplaceApps,
+} from '@/api/generated/bemaqui'
 import type { MarketplaceAppRow, MarketplaceSellerLookup } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
 import { Field, FormError } from '@/components/form/form'
@@ -108,6 +111,79 @@ function AppDialog({ row, onDone }: { row?: MarketplaceAppRow; onDone: () => Pro
   )
 }
 
+type AppAction = 'rotate' | 'complete' | 'resume'
+
+const ACTION_TEXT: Record<AppAction, { verb: string; done: string; title: string; description: string }> = {
+  rotate: {
+    verb: 'Trocar segredo', done: 'Segredo trocado', title: 'Trocar o segredo do aplicativo',
+    description: 'Gere o segredo novo no canal e cole aqui. O anterior continua aceito por alguns dias, até você concluir a troca; nenhuma conta precisa reautorizar.',
+  },
+  complete: {
+    verb: 'Concluir a troca', done: 'Troca concluída', title: 'Concluir a troca do segredo',
+    description: 'O segredo anterior deixa de ser usado. Conclua só depois de revogar o anterior no canal.',
+  },
+  resume: {
+    verb: 'Retomar', done: 'Aplicativo retomado', title: 'Retomar o aplicativo',
+    description: 'As renovações e as chamadas deste canal voltam para todas as empresas. Retome só depois de corrigir a causa da pausa.',
+  },
+}
+
+/** "Trocar segredo", "Concluir a troca" e "Retomar" (MKT-00b2 CA 10 a 13): 2FA no corpo; o segredo é só de entrada e nunca volta. Tela cheia a 400 px. */
+function AppStepUp({ row, action, onDone }: { row: MarketplaceAppRow; action: AppAction; onDone: () => Promise<void> }) {
+  const text = ACTION_TEXT[action]
+  const [open, setOpen] = useState(false)
+  const [secret, setSecret] = useState('')
+  const [totp, setTotp] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const reset = () => { setSecret(''); setTotp(''); setError(null) }
+  const confirm = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      if (action === 'rotate') await rotateMarketplaceAppSecret(row.channel, { secret, totpCode: totp })
+      else if (action === 'complete') await completeMarketplaceAppSecretRotation(row.channel, { totpCode: totp })
+      else await resumeMarketplaceApp(row.channel, { totpCode: totp })
+      setOpen(false)
+      reset()
+      notifySuccess(text.done)
+      await onDone()
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Não foi possível concluir. Tente de novo.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  const ready = /^\d{6}$/.test(totp) && (action !== 'rotate' || secret.length > 0)
+  return (
+    <Dialog.Root open={open} onOpenChange={(o) => { setOpen(o); if (!o) reset() }}>
+      <Dialog.Trigger className={secondary}>{text.verb}</Dialog.Trigger>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-foreground/30" />
+        <Dialog.Content className="fixed inset-0 z-50 overflow-y-auto bg-popover p-5 text-popover-foreground sm:inset-auto sm:left-1/2 sm:top-[10vh] sm:max-h-[80vh] sm:w-[min(520px,calc(100vw-32px))] sm:-translate-x-1/2 sm:rounded-md sm:border sm:border-border sm:shadow-lg">
+          <Dialog.Title className="text-base font-semibold">{text.title} no {row.channelName}</Dialog.Title>
+          <Dialog.Description className="mt-1 text-sm text-muted-foreground">{text.description}</Dialog.Description>
+          <form className="mt-3 space-y-3" noValidate onSubmit={(e) => { e.preventDefault(); if (ready) void confirm() }}>
+            <FormError message={error ?? undefined} />
+            {action === 'rotate' ? (
+              <label className="block space-y-1 text-sm">Segredo novo do aplicativo
+                <input value={secret} onChange={(e) => setSecret(e.target.value)} type="password" autoComplete="new-password" spellCheck={false} className={inputClass} />
+              </label>
+            ) : null}
+            <label className="block space-y-1 text-sm">Código do 2FA
+              <input value={totp} onChange={(e) => setTotp(e.target.value)} inputMode="numeric" autoComplete="one-time-code" className={`${inputClass} tabular-nums`} />
+            </label>
+            <div className="flex justify-end gap-2 pt-2">
+              <Dialog.Close className={secondary}>Voltar</Dialog.Close>
+              <button type="submit" disabled={busy || !ready} className={primary}>{busy ? 'Aguarde…' : text.verb}</button>
+            </div>
+          </form>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}
+
 function AppCard({ row, refresh }: { row: MarketplaceAppRow; refresh: () => Promise<void> }) {
   const status = STATUS[row.status] ?? { label: row.status, tone: 'neutral' as const }
   return (
@@ -116,12 +192,20 @@ function AppCard({ row, refresh }: { row: MarketplaceAppRow; refresh: () => Prom
         <b className="font-semibold">{row.channelName}</b>
         <StatusChip tone={status.tone}>{status.label}</StatusChip>
         {!row.connectorRegistered ? <StatusChip tone="warn">Sem conector nesta versão</StatusChip> : null}
-        <span className="ml-auto"><AppDialog row={row} onDone={refresh} /></span>
+        {row.pauseReason ? <StatusChip tone="crit">pausado: {row.pauseReason}</StatusChip> : null}
+        <span className="ml-auto flex flex-wrap gap-2">
+          {row.pauseReason ? <AppStepUp row={row} action="resume" onDone={refresh} /> : null}
+          {row.secretConfigured ? <AppStepUp row={row} action="rotate" onDone={refresh} /> : null}
+          {row.previousSecretUntil ? <AppStepUp row={row} action="complete" onDone={refresh} /> : null}
+          <AppDialog row={row} onDone={refresh} />
+        </span>
       </div>
       <dl className="mt-2 grid gap-x-6 gap-y-1 text-sm text-muted-foreground sm:grid-cols-2">
         <div>client_id <code className="text-xs text-foreground">{row.clientId}</code></div>
         <div>Segredo {row.secretConfigured ? 'configurado' : 'não configurado'}</div>
         <div>PKCE {row.connectorSupportsPkce ? 'no conector' : row.pkceExceptionReason ? 'com exceção registrada' : 'ausente, sem exceção'}</div>
+        {row.previousSecretUntil ? <div>Troca do segredo em andamento: o anterior vale até <span className="tabular-nums text-foreground">{formatDateTime(row.previousSecretUntil)}</span></div> : null}
+        {row.pausedAt ? <div>Pausado em <span className="tabular-nums text-foreground">{formatDateTime(row.pausedAt)}</span></div> : null}
         {row.updatedAt ? <div>Atualizado em <span className="tabular-nums text-foreground">{formatDateTime(row.updatedAt)}</span></div> : null}
       </dl>
     </li>

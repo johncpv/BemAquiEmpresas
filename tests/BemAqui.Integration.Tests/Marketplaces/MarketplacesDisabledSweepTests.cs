@@ -125,6 +125,7 @@ public class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IClassFixt
         var resolver = services.GetRequiredService<ITenantResolver>();
         (await new BemAqui.Marketplaces.Application.Queue.ChannelQueueWakeRecurringJob(directory, jobs, resolver).ExecuteAsync(CancellationToken.None)).Should().Be(0);
         (await new BemAqui.Marketplaces.Application.Queue.ChannelQueuePurgeRecurringJob(directory, jobs, resolver).ExecuteAsync(CancellationToken.None)).Should().Be(0);
+        (await new BemAqui.Marketplaces.Application.Authorization.ChannelTokenRenewalRecurringJob(directory, jobs, resolver).ExecuteAsync(CancellationToken.None)).Should().Be(0, "MKT-00b2: a renovação não é enfileirada sem o módulo");
         jobs.Created.Should().BeEmpty();
 
         foreach (var tenant in new[] { factory, retail })
@@ -147,6 +148,9 @@ public class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IClassFixt
                 .ExecuteAsync(tenant.Id, new BemAqui.Marketplaces.Application.Queue.ChannelQueueArgs(accountId, DateTimeOffset.UtcNow.AddMinutes(5)), CancellationToken.None);
             await Microsoft.Extensions.DependencyInjection.ActivatorUtilities.CreateInstance<BemAqui.Marketplaces.Application.Queue.ChannelQueueWakeJob>(services)
                 .ExecuteAsync(tenant.Id, new BemAqui.Marketplaces.Application.Queue.ChannelQueueWakeArgs(), CancellationToken.None);
+            // MKT-00b2: a renovação enfileirada e depois desligada sai sem decifrar token nem chamar o canal.
+            await Microsoft.Extensions.DependencyInjection.ActivatorUtilities.CreateInstance<BemAqui.Marketplaces.Application.Authorization.ChannelTokenRenewalJob>(services)
+                .ExecuteAsync(tenant.Id, new BemAqui.Marketplaces.Application.Authorization.ChannelTokenRenewalArgs(), CancellationToken.None);
 
             await using var check = await _harness.ScopeAsync(tenant);
             var checkDb = check.ServiceProvider.GetRequiredService<BemAqui.Host.Persistence.TenantDbContext>();
