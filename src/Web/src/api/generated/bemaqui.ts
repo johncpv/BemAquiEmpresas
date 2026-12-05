@@ -1482,6 +1482,7 @@ import type {
   SuspendTenantRequest,
   SyncDivergenceList,
   SyncDivergenceView,
+  SyncRequestDetail,
   SyncResolveRequest,
   TaxRuleList,
   TaxRuleValues,
@@ -141388,6 +141389,237 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getResumeChannelAccountMutationOptions(options), queryClient);
+    }
+
+export const getSyncChannelAccountNowUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/marketplaces/accounts/${id}/sync-now`
+}
+
+export const syncChannelAccountNow = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<number> => {
+
+  return apiFetch<number>(getSyncChannelAccountNowUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getSyncChannelAccountNowMutationKey = () => ['syncChannelAccountNow'] as const;
+
+export const getSyncChannelAccountNowMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof syncChannelAccountNow>>, TError,SyncChannelAccountNowMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof syncChannelAccountNow>>, TError,SyncChannelAccountNowMutationVariables, TContext> => {
+
+const mutationKey = getSyncChannelAccountNowMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof syncChannelAccountNow>>, SyncChannelAccountNowMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  syncChannelAccountNow(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SyncChannelAccountNowMutationResult = NonNullable<Awaited<ReturnType<typeof syncChannelAccountNow>>>
+
+    export type SyncChannelAccountNowMutationError = unknown
+    export type SyncChannelAccountNowMutationVariables = {id: string}
+
+    export const useSyncChannelAccountNow = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof syncChannelAccountNow>>, TError,SyncChannelAccountNowMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof syncChannelAccountNow>>,
+        TError,
+        SyncChannelAccountNowMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSyncChannelAccountNowMutationOptions(options), queryClient);
+    }
+
+export const getGetSyncRequestUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/marketplaces/sync-requests/${id}`
+}
+
+export const getSyncRequest = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<SyncRequestDetail> => {
+
+  return apiFetch<SyncRequestDetail>(getGetSyncRequestUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetSyncRequestQueryKey = (id: string,) => {
+    return [
+    `/api/v1/marketplaces/sync-requests/${id}`
+    ] as const;
+    }
+
+
+export const getGetSyncRequestQueryOptions = <TData = Awaited<ReturnType<typeof getSyncRequest>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSyncRequest>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetSyncRequestQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSyncRequest>>> = ({ signal }) => getSyncRequest(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getSyncRequest>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetSyncRequestQueryResult = NonNullable<Awaited<ReturnType<typeof getSyncRequest>>>
+export type GetSyncRequestQueryError = unknown
+
+
+export function useGetSyncRequest<TData = Awaited<ReturnType<typeof getSyncRequest>>, TError = unknown>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSyncRequest>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSyncRequest>>,
+          TError,
+          Awaited<ReturnType<typeof getSyncRequest>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetSyncRequest<TData = Awaited<ReturnType<typeof getSyncRequest>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSyncRequest>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSyncRequest>>,
+          TError,
+          Awaited<ReturnType<typeof getSyncRequest>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetSyncRequest<TData = Awaited<ReturnType<typeof getSyncRequest>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSyncRequest>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetSyncRequest<TData = Awaited<ReturnType<typeof getSyncRequest>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSyncRequest>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetSyncRequestQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getResendSyncRequestUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/marketplaces/sync-requests/${id}/resend`
+}
+
+export const resendSyncRequest = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<SyncRequestDetail> => {
+
+  return apiFetch<SyncRequestDetail>(getResendSyncRequestUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getResendSyncRequestMutationKey = () => ['resendSyncRequest'] as const;
+
+export const getResendSyncRequestMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resendSyncRequest>>, TError,ResendSyncRequestMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof resendSyncRequest>>, TError,ResendSyncRequestMutationVariables, TContext> => {
+
+const mutationKey = getResendSyncRequestMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof resendSyncRequest>>, ResendSyncRequestMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  resendSyncRequest(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ResendSyncRequestMutationResult = NonNullable<Awaited<ReturnType<typeof resendSyncRequest>>>
+
+    export type ResendSyncRequestMutationError = unknown
+    export type ResendSyncRequestMutationVariables = {id: string}
+
+    export const useResendSyncRequest = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resendSyncRequest>>, TError,ResendSyncRequestMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof resendSyncRequest>>,
+        TError,
+        ResendSyncRequestMutationVariables,
+        TContext
+      > => {
+      return useMutation(getResendSyncRequestMutationOptions(options), queryClient);
     }
 
 export const getListImportRunsUrl = (params?: ListImportRunsParams,) => {

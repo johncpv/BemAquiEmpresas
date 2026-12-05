@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using BemAqui.BuildingBlocks.Web;
 using BemAqui.Marketplaces.Application;
+using BemAqui.Marketplaces.Application.Queue;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -46,6 +47,15 @@ internal static class MarketplacesEndpoints
         accounts.MapPost("/{id:guid}/resume", async (Guid id, ChannelAccountVersionRequest request, ChannelAccountService service, CancellationToken ct) =>
                 (await service.ResumeAsync(id, request.ToInput(), ct)).ToHttpResult())
             .RequirePermission("marketplaces.edit").WithName("ResumeChannelAccount").Produces<ChannelAccountDetail>();
+
+        // Fila de chamadas (MKT-00d1): o detalhe e "Reenviar" do pedido e "Tentar agora" da conta; a tela é a Saúde da integração (MKT-00d2).
+        var requests = api.MapGroup("/marketplaces/sync-requests").WithTags("Canais de venda").RequireModule("marketplaces");
+        requests.MapGet("/{id:guid}", async (Guid id, SyncQueueService service, CancellationToken ct) => (await service.GetAsync(id, ct)).ToHttpResult())
+            .RequirePermission("marketplaces.view").WithName("GetSyncRequest").Produces<SyncRequestDetail>();
+        requests.MapPost("/{id:guid}/resend", async (Guid id, SyncQueueService service, CancellationToken ct) => (await service.ResendAsync(id, ct)).ToHttpResult())
+            .RequirePermission("marketplaces.edit").RequireRateLimiting(MarketplacesRetryPolicy.Name).WithName("ResendSyncRequest").Produces<SyncRequestDetail>();
+        accounts.MapPost("/{id:guid}/sync-now", async (Guid id, SyncQueueService service, CancellationToken ct) => (await service.RunNowAsync(id, ct)).ToHttpResult())
+            .RequirePermission("marketplaces.edit").RequireRateLimiting(MarketplacesRetryPolicy.Name).WithName("SyncChannelAccountNow").Produces<int>();
         return api;
     }
 }

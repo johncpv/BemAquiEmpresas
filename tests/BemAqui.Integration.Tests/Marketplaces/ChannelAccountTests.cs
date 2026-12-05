@@ -302,12 +302,12 @@ public class ChannelAccountTests(TenancyFixture tenancy) : IClassFixture<Tenancy
     }
 
     [Fact]
-    public async Task So_nascem_o_schema_marketplaces_com_duas_tabelas_e_o_modulo_fica_fora_dos_planos()
+    public async Task So_nascem_o_schema_marketplaces_com_as_tabelas_do_modulo_e_o_modulo_fica_fora_dos_planos()
     {
         await _harness.ReadyAsync();
         var tables = await _harness.WithDbAsync(tenancy.TenantA, db => db.Database.SqlQuery<string>(
             $"SELECT table_name AS \"Value\" FROM information_schema.tables WHERE table_schema = 'marketplaces' ORDER BY table_name").ToListAsync());
-        tables.Should().Equal("channel_accounts", "sync_cursors");
+        tables.Should().Equal("channel_accounts", "channel_throttle", "health_events", "sync_cursors", "sync_requests");
 
         await using var scope = _harness.Factory.Services.CreateAsyncScope();
         var catalog = scope.ServiceProvider.GetRequiredService<BemAqui.Platform.Infrastructure.Catalog.CatalogDbContext>();

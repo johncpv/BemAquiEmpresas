@@ -11,6 +11,7 @@ using System.Net.Http.Json;
 using FluentAssertions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace BemAqui.Integration.Tests.Marketplaces;
@@ -37,6 +38,7 @@ public class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IClassFixt
         ["menu_e_permissoes_so_mudam_em_hidden"] = (s, factory, retail) => s.MenuAndPermissionsAsync(factory, retail),
         ["ajuda_nao_cita_o_modulo"] = (s, factory, retail) => s.HelpAsync(factory, retail),
         ["registro_de_conectores_nao_resolve_para_o_tenant"] = (s, factory, retail) => s.RegistryDoesNotResolveAsync(factory, retail),
+        ["fila_de_chamadas_nao_enfileira_nem_executa"] = (s, factory, retail) => s.ChannelQueueDoesNothingAsync(factory, retail),
     };
 
     public static IEnumerable<string> Cases => Table.Keys;
@@ -56,7 +58,7 @@ public class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IClassFixt
     [Fact]
     public void A_tabela_tem_os_casos_desta_historia()
     {
-        Cases.Should().Contain(["rotas_de_api_respondem_403_module_not_released", "menu_e_permissoes_so_mudam_em_hidden", "ajuda_nao_cita_o_modulo", "registro_de_conectores_nao_resolve_para_o_tenant"]);
+        Cases.Should().Contain(["rotas_de_api_respondem_403_module_not_released", "menu_e_permissoes_so_mudam_em_hidden", "ajuda_nao_cita_o_modulo", "registro_de_conectores_nao_resolve_para_o_tenant", "fila_de_chamadas_nao_enfileira_nem_executa"]);
     }
 
     private async Task<Tenant> RetailTenantAsync()
@@ -87,6 +89,57 @@ public class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IClassFixt
         public SemaphoreSlim Gate { get; } = new(1, 1);
 
         public Tenant? Tenant { get; set; }
+    }
+
+    /// <summary>
+    /// A fila de chamadas (MKT-00d1 CA 1): os recorrentes não enfileiram nada para tenant sem o módulo; um job já enfileirado confere de novo e sai sem chamar o canal
+    /// nem reservar cota; o pedido pendente fica como está; e nenhum pedido nasce (enfileirar responde 403 <c>module_not_released</c>).
+    /// </summary>
+    private async Task ChannelQueueDoesNothingAsync(Tenant factory, Tenant retail)
+    {
+        var services = _harness.Factory.Services;
+        var jobs = new BemAqui.Integration.Tests.Messaging.CapturingJobClient();
+        var directory = services.GetRequiredService<ITenantDirectory>();
+        var resolver = services.GetRequiredService<ITenantResolver>();
+        (await new BemAqui.Marketplaces.Application.Queue.ChannelQueueWakeRecurringJob(directory, jobs, resolver).ExecuteAsync(CancellationToken.None)).Should().Be(0);
+        (await new BemAqui.Marketplaces.Application.Queue.ChannelQueuePurgeRecurringJob(directory, jobs, resolver).ExecuteAsync(CancellationToken.None)).Should().Be(0);
+        jobs.Created.Should().BeEmpty();
+
+        foreach (var tenant in new[] { factory, retail })
+        {
+            Guid accountId;
+            Guid requestId;
+            await using (var scope = await _harness.ScopeAsync(tenant))
+            {
+                var db = scope.ServiceProvider.GetRequiredService<BemAqui.Host.Persistence.TenantDbContext>();
+                var account = BemAqui.Marketplaces.Domain.ChannelAccount.Connect("test", "S" + Guid.NewGuid().ToString("N")[..12], "Loja Teste", null, DateTimeOffset.UtcNow).Value;
+                var request = BemAqui.Marketplaces.Domain.SyncRequest.Create(
+                    account.Id, "test.stock", "k1", "{}", BemAqui.Marketplaces.Domain.SyncPriority.Stock, BemAqui.Marketplaces.Domain.SyncRequestOrigin.System, DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow).Value;
+                db.ChannelAccounts.Add(account);
+                db.SyncRequests.Add(request);
+                await db.SaveChangesAsync();
+                (accountId, requestId) = (account.Id, request.Id);
+            }
+
+            await Microsoft.Extensions.DependencyInjection.ActivatorUtilities.CreateInstance<BemAqui.Marketplaces.Application.Queue.ChannelQueueJob>(services)
+                .ExecuteAsync(tenant.Id, new BemAqui.Marketplaces.Application.Queue.ChannelQueueArgs(accountId, DateTimeOffset.UtcNow.AddMinutes(5)), CancellationToken.None);
+            await Microsoft.Extensions.DependencyInjection.ActivatorUtilities.CreateInstance<BemAqui.Marketplaces.Application.Queue.ChannelQueueWakeJob>(services)
+                .ExecuteAsync(tenant.Id, new BemAqui.Marketplaces.Application.Queue.ChannelQueueWakeArgs(), CancellationToken.None);
+
+            await using var check = await _harness.ScopeAsync(tenant);
+            var checkDb = check.ServiceProvider.GetRequiredService<BemAqui.Host.Persistence.TenantDbContext>();
+            var stored = await checkDb.SyncRequests.AsNoTracking().SingleAsync(r => r.Id == requestId);
+            stored.Status.Should().Be(BemAqui.Marketplaces.Domain.SyncRequestStatus.Pending);
+            stored.Attempts.Should().Be(0);
+            (await checkDb.ChannelThrottles.AnyAsync(t => t.AccountId == accountId)).Should().BeFalse("o job saiu antes de tocar no orçamento");
+            var enqueue = await check.ServiceProvider.GetRequiredService<BemAqui.Marketplaces.Application.Queue.ISyncQueue>()
+                .EnqueueAsync(new BemAqui.Marketplaces.Application.Queue.SyncEnqueueRequest(accountId, "sweep", "orders"));
+            enqueue.IsFailure.Should().BeTrue();
+            enqueue.Error!.Code.Should().Be("module_not_released");
+        }
+
+        await using var catalog = services.CreateAsyncScope();
+        (await catalog.ServiceProvider.GetRequiredService<BemAqui.Platform.Infrastructure.Catalog.CatalogDbContext>().MarketplaceAppQuotas.AnyAsync(q => q.Channel == "test")).Should().BeFalse("nenhuma cota foi reservada");
     }
 
     /// <summary>Toda rota de <c>/api/v1/marketplaces/*</c>, de qualquer verbo, responde 403 <c>module_not_released</c> com a mensagem padrão (a lista vem do próprio mapa de rotas).</summary>

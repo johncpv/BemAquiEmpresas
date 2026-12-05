@@ -70,6 +70,10 @@ Toda chamada ao canal passa por uma fila no banco do tenant (`sync_requests`), e
 
 Os jobs rodam numa fila própria do Hangfire, para a sincronização não disputar com outbox e fiscal.
 
+**Premissa registrada (MKT-00d1, 04/12/2026).** Há **um processo de jobs e dois trabalhadores para todas as filas** (`JobQueues.All`, `WorkerCount` padrão 2): a fila `channels` é só uma fila a mais nesse servidor, **sem trabalhador próprio**; trabalhador próprio pediria um segundo processo, que não existe. O que impede a sincronização de ocupar `outbox` e `fiscal` são: a ordem das filas no servidor (`channels` é a última), o **lote** e o **tempo máximos** de cada execução (um job por conta, que termina e volta ao **fim** da fila `channels`) e o **rodízio** entre contas e empresas. Se a medição da carga (conta com milhares de pedidos e a espera de `outbox` e `fiscal`) mostrar que não basta, entra uma história de infraestrutura para o segundo processo (revisão §8, item 6).
+
+**Cotas do aplicativo.** O orçamento do aplicativo entre empresas é reservado no catálogo (`catalog.marketplace_app_quotas`) em blocos por janela de um minuto; a soma dos blocos de todas as empresas nunca passa do limite do aplicativo, e conta sem pedido pendente não reserva nada. Até a tabela de aplicativos do catálogo existir (MKT-00b2), a pausa do aplicativo mora numa linha de controle da mesma tabela. Todo número de canal (limite por conta e por aplicativo) vem do `Limits` do conector; o núcleo só tem os limites de configuração (`Marketplaces:Queue`).
+
 ### 7. Um estoque só, com reserva de segurança e evento
 
 1. **Não há quota por canal.** Todo canal enxerga o disponível do local da conta menos a **reserva de segurança** (unidades ou %, por conta, com exceção por produto, padrão zero), nunca negativo; kit pelo menor componente; dividido pela quantidade por unidade vendida do vínculo.

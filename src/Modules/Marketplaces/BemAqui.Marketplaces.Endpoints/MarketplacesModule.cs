@@ -1,6 +1,7 @@
 using System.Reflection;
 using BemAqui.BuildingBlocks.Modules;
 using BemAqui.Marketplaces.Infrastructure;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,7 +18,11 @@ public sealed class MarketplacesModule : IModule
 
     public Assembly? PersistenceAssembly => typeof(MarketplacesInfrastructure).Assembly;
 
-    public void AddServices(IServiceCollection services, IConfiguration configuration) => services.AddMarketplacesInfrastructure();
+    public void AddServices(IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddMarketplacesInfrastructure(configuration);
+        services.Configure<RateLimiterOptions>(o => o.AddPolicy<string, MarketplacesRetryPolicy>(MarketplacesRetryPolicy.Name));
+    }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints) => endpoints.MapMarketplacesEndpoints();
 }

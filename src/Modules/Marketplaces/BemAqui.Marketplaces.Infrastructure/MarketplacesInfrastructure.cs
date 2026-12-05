@@ -1,6 +1,8 @@
 using BemAqui.BuildingBlocks.Persistence.Auditing;
 using BemAqui.Marketplaces.Application;
 using BemAqui.Marketplaces.Application.Connectors;
+using BemAqui.Marketplaces.Application.Queue;
+using Microsoft.Extensions.Configuration;
 using BemAqui.Marketplaces.Domain;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -14,7 +16,7 @@ public static class MarketplacesInfrastructure
     /// Serviços do módulo: o registro de conectores (singleton, conferido na subida), o resolvedor por tenant e as contas do canal. O build desta história
     /// <b>não registra conector algum</b>: o de teste entra só nos projetos de teste e os de canal chegam com as histórias deles (MKT-01a em diante).
     /// </summary>
-    public static IServiceCollection AddMarketplacesInfrastructure(this IServiceCollection services)
+    public static IServiceCollection AddMarketplacesInfrastructure(this IServiceCollection services, IConfiguration? configuration = null)
     {
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton(sp => new ConnectorRegistry(sp.GetServices<IMarketplaceConnector>()));
@@ -22,6 +24,29 @@ public static class MarketplacesInfrastructure
         services.TryAddScoped<ConnectorResolver>();
         services.TryAddScoped<ChannelAccountService>();
         services.AddAuditableEntity<ChannelAccount>("marketplaces");
+
+        // Fila de chamadas ao canal (MKT-00d1): a configuração, o orçamento, o enfileirador, o executor e as varreduras. Sem conector registrado e sem a porta de
+        // tokens (MKT-00b2), nada chama o canal: os pedidos ficam pendentes.
+        if (configuration is not null)
+        {
+            services.Configure<ChannelQueueOptions>(configuration.GetSection(ChannelQueueOptions.Section));
+        }
+        else
+        {
+            services.AddOptions<ChannelQueueOptions>();
+        }
+
+        services.TryAddScoped<ChannelBudget>();
+        services.TryAddScoped<IChannelHealth, ChannelHealthService>();
+        services.TryAddScoped<SyncKindCatalog>();
+        services.TryAddScoped<SyncQueueService>();
+        services.TryAddScoped<ISyncQueue>(sp => sp.GetRequiredService<SyncQueueService>());
+        services.TryAddScoped<SyncRunner>();
+        services.TryAddScoped<ChannelQueueScheduler>();
+        services.TryAddScoped<ChannelQueuePurge>();
+        services.TryAddScoped<IChannelTokens, NoChannelTokens>();
+        services.TryAddScoped<IDeniedResourceMemory, NoDeniedResourceMemory>();
+        services.TryAddScoped<IChannelQueueDispatcher, HangfireChannelQueueDispatcher>();
         return services;
     }
 }

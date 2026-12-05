@@ -53,5 +53,8 @@ public static class JobQueues
     public const string Fiscal = "fiscal";
     public const string Maintenance = "maintenance";
 
-    public static readonly string[] All = [Default, Outbox, Email, Fiscal, Maintenance];
+    /// <summary>Chamadas ao canal de venda (MKT-00d1). Premissa registrada na ADR 0060: um processo de jobs e dois trabalhadores para todas as filas; lote e tempo máximos mais rodízio impedem esta fila de ocupar <c>outbox</c> e <c>fiscal</c>.</summary>
+    public const string Channels = "channels";
+
+    public static readonly string[] All = [Default, Outbox, Email, Fiscal, Maintenance, Channels];
 }

@@ -112,6 +112,32 @@ internal static partial class MarketplacesRules
     public static IReadOnlyList<string> CatalogTableViolations(IEnumerable<(string File, string Source)> files) =>
         files.Where(f => CatalogTable().IsMatch(f.Source)).Select(f => f.File + ": tabela de catálogo da plataforma só no módulo de plataforma").ToList();
 
+
+    /// <summary>
+    /// Quem chama o conector (MKT-00d1 CA 22): só a pasta do conector, o executor da fila (<c>SyncRunner</c> e os <c>*Executor</c> de cada tipo de pedido, registrados pela
+    /// história dona) e o fluxo de autorização. Tela, endpoint, consumidor de evento e módulo de fora não citam o conector nem o registro: tudo passa pela fila.
+    /// </summary>
+    public static IReadOnlyList<string> DirectConnectorUseViolations(IEnumerable<(string File, string Source)> files) =>
+        files.Where(f => ConnectorUse().IsMatch(f.Source) && !IsConnectorCaller(f.File))
+            .Select(f => f.File + ": só o executor da fila e o fluxo de autorização chamam o conector; o resto enfileira um pedido (ISyncQueue)").ToList();
+
+    private static bool IsConnectorCaller(string file)
+    {
+        var name = Path.GetFileName(file);
+        var path = file.Replace('\\', '/');
+        // Só vale dentro do módulo: arquivo de outro módulo com o mesmo nome (SyncRunner.cs, *Executor.cs, *Authorization*) não ganha a exceção.
+        if (!path.Contains("src/Modules/Marketplaces/", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        return path.Contains("/Connectors/", StringComparison.Ordinal) || name is "SyncRunner.cs" or "QueueContracts.cs" or "MarketplacesInfrastructure.cs"
+            || name.EndsWith("Executor.cs", StringComparison.Ordinal) || name.Contains("Authorization", StringComparison.Ordinal);
+    }
+
+    [GeneratedRegex(@"\bIMarketplaceConnector\b|\bConnectorRegistry\b")]
+    private static partial Regex ConnectorUse();
+
     [GeneratedRegex(@"DbContext\b|\bDbSet<")]
     private static partial Regex DbContextPattern();
 
