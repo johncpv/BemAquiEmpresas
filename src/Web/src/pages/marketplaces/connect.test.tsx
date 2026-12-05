@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as api from '@/api/generated/bemaqui'
@@ -56,7 +56,7 @@ describe('Conectar conta (MKT-00b1 CA 20)', () => {
       { channel: 'off', name: 'Canal Fechado', released: false, available: false },
       { channel: 'wait', name: 'Canal Espera', released: true, available: false },
     ]))
-    await renderPage(() => <ConnectAccountPanel open onOpenChange={() => undefined} />)
+    await renderPage(() => <div><ConnectAccountPanel open onOpenChange={() => undefined} /></div>)
     expect(screen.getByText('Funcionalidade não liberada nessa versão do sistema.')).not.toBeNull()
     expect(screen.getByText('O Canal Espera ainda não liberou o BemAqui para esta conta. Isso depende da aprovação do aplicativo e não é um erro seu.')).not.toBeNull()
     expect(screen.getAllByRole('button', { name: 'Escolher' })).toHaveLength(1)
@@ -73,11 +73,15 @@ describe('Conectar conta (MKT-00b1 CA 20)', () => {
     vi.mocked(api.useListConnectChannels).mockReturnValue(query([{ channel: 'test', name: 'Canal Teste', released: true, available: true }]))
     const assign = vi.spyOn(navigation, 'assign').mockImplementation(() => undefined)
     vi.mocked(api.startChannelConnection).mockResolvedValueOnce({ authorizationUrl: 'https://autorizacao.canal-teste.example/a?state=x', expiresAt: '2026-12-04T12:10:00Z' })
-    await renderPage(() => <ConnectAccountPanel open onOpenChange={() => undefined} />)
+    await renderPage(() => <div><ConnectAccountPanel open onOpenChange={() => undefined} /></div>)
     fireEvent.click(screen.getByRole('button', { name: 'Escolher' }))
     fireEvent.click(screen.getByRole('button', { name: 'Ir para o Canal Teste' }))
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://autorizacao.canal-teste.example/a?state=x'))
     expect(api.startChannelConnection).toHaveBeenCalledWith({ channel: 'test' })
+    expect(screen.getByRole('button', { name: 'Abrindo…' })).not.toBeNull()
+    cleanup()
+    await renderPage(() => <div><ConnectAccountPanel open onOpenChange={() => undefined} /></div>)
+    fireEvent.click(screen.getByRole('button', { name: 'Escolher' }))
 
     vi.mocked(api.startChannelConnection).mockRejectedValueOnce(problem(409, 'channel_app_unavailable', 'O Canal Teste ainda não liberou o BemAqui para esta conta. Isso depende da aprovação do aplicativo e não é um erro seu.'))
     fireEvent.click(screen.getByRole('button', { name: 'Ir para o Canal Teste' }))

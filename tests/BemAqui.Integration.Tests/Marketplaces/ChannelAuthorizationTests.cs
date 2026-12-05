@@ -295,6 +295,9 @@ public class ChannelAuthorizationTests(TenancyFixture tenancy) : IClassFixture<T
             (await CompleteAsync(client, code, started.State, started.Cookie)).StatusCode.Should().Be(HttpStatusCode.BadRequest, "o state fica consumido");
         }
 
+        // Outro usuário: o limite de início (5 por minuto por usuário) já foi gasto acima.
+        (_, client) = await _h.OwnerAsync(tenancy.TenantA, recentTwoFactor: true);
+
         // CA 16: a transação do tenant cai depois da reserva no índice; a compensação solta a entrada e nada fica gravado.
         var seller = NewSeller();
         await _h.WithDbAsync(tenancy.TenantA, async db =>
@@ -316,7 +319,7 @@ public class ChannelAuthorizationTests(TenancyFixture tenancy) : IClassFixture<T
             Code(await JsonAsync(failed)).Should().Be("connection_failed");
             (await IndexAsync(boom)).Should().BeNull("a compensação soltou a reserva");
             (await AccountsAsync(tenancy.TenantA, boom)).Should().Be(0);
-            (await _h.WithDbAsync(tenancy.TenantA, db => db.EmailLogs.CountAsync(m => m.Model.Contains(boom)))).Should().Be(0);
+            (await _h.WithDbAsync(tenancy.TenantA, db => db.EmailLogs.AsNoTracking().Where(m => m.Template == ChannelAuthorizationService.ConnectedTemplate).Select(m => m.Model).ToListAsync())).Should().NotContain(m => m.Contains(boom, StringComparison.Ordinal));
         }
         finally
         {

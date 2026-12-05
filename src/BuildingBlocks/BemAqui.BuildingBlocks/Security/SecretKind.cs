@@ -41,6 +41,6 @@ public enum SecretKind
     /// </summary>
     MarketplaceToken,
 
-    /// <summary>Segredo do aplicativo do ERP num canal de venda (MKT-00b1): escopo da plataforma, item = o aplicativo (<c>catalog.marketplace_apps</c>).</summary>
+    /// <summary>Segredo do aplicativo do ERP num canal de venda (MKT-00b1): escopo da plataforma, item = o aplicativo (tabela de aplicativos de canal do catálogo).</summary>
     MarketplaceAppCredentials,
 }

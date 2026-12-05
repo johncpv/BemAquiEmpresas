@@ -51,7 +51,7 @@ public class ChannelAuthorizationRulesTests
     public void PKCE_S256_segue_a_RFC_7636()
     {
         // Vetor do apêndice B da RFC 7636.
-        Pkce.Challenge("dBjftJeZ4CVP-1B5jxXcmXZsgEMq2XRLntTgwdFnOdM").Should().Be("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
+        Pkce.Challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk").Should().Be("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
         var verifier = Pkce.NewVerifier();
         Pkce.IsVerifier(verifier).Should().BeTrue();
         verifier.Should().HaveLength(43);
