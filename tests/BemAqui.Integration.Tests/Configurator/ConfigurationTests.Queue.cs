@@ -43,8 +43,9 @@ public partial class ConfigurationTests
         var number = memorial.GetProperty("number").GetString()!;
 
         // CA 1 e 2: o aviso leva número, produto e link do memorial; pedir de novo na mesma hora não repete.
-        (await OkAsync(await seller.PostAsync($"{Memorials}/{Id(memorial)}/request-validation", null))).GetProperty("validationRequestedAt").ValueKind.Should().Be(JsonValueKind.String);
-        await OkAsync(await seller.PostAsync($"{Memorials}/{Id(memorial)}/request-validation", null));
+        memorial = await OkAsync(await seller.PostAsync($"{Memorials}/{Id(memorial)}/request-validation", null));
+        memorial.GetProperty("validationRequestedAt").ValueKind.Should().Be(JsonValueKind.String);
+        memorial = await OkAsync(await seller.PostAsync($"{Memorials}/{Id(memorial)}/request-validation", null));
         var asked = await NoticesAsync(main, approver, ConfigurationNotifier.RequestedType);
         var notice = asked.Should().ContainSingle(n => n.Link == $"/app/configurador/memoriais/{Id(memorial)}").Subject;
         notice.Title.Should().Contain(number).And.Contain("Portão sob medida").And.NotContain("R$");
@@ -59,7 +60,7 @@ public partial class ConfigurationTests
 
         // CA 3: com ajuste da Engenharia, o texto manda atualizar o item.
         var second = await SaveAsync(seller, Answers(b, 1000));
-        await OkAsync(await seller.PostAsync($"{Memorials}/{Id(second)}/request-validation", null));
+        second = await OkAsync(await seller.PostAsync($"{Memorials}/{Id(second)}/request-validation", null));
         var line = LineOf(second, b.Component);
         var adjusted = await OkAsync(await AdjustAsync(approver, second, new { version = Version(second), kind = "Change", lineId = line.GetProperty("id").GetGuid(), itemId = b.Component.Id, quantity = 2100m, reason = "Perda maior no corte" }));
         await OkAsync(await approver.PostAsJsonAsync($"{Memorials}/{Id(second)}/validate", new { version = Version(adjusted) }));
@@ -95,9 +96,9 @@ public partial class ConfigurationTests
         QueueItem(await JsonAsync(await approver.GetAsync(Pauta))).Should().BeNull();
 
         // CA 5: os pedidos entram, o mais antigo primeiro, com o link para a lista no filtro "Pedidas".
-        await OkAsync(await owner.PostAsync($"{Memorials}/{Id(older)}/request-validation", null));
+        older = await OkAsync(await owner.PostAsync($"{Memorials}/{Id(older)}/request-validation", null));
         await Task.Delay(50);
-        await OkAsync(await owner.PostAsync($"{Memorials}/{Id(newer)}/request-validation", null));
+        newer = await OkAsync(await owner.PostAsync($"{Memorials}/{Id(newer)}/request-validation", null));
         var item = QueueItem(await JsonAsync(await approver.GetAsync(Pauta)))!.Value;
         item.GetProperty("count").GetInt32().Should().Be(2);
         item.GetProperty("link").GetString().Should().Be("/app/configurador/memoriais?pedidas=true");
