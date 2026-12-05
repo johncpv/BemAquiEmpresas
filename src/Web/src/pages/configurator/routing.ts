@@ -18,10 +18,10 @@ export interface RoutingStepRow {
  * cujas letras o roteiro de referência não tem (ficam guardadas e só valem em roteiro com a mesma letra).
  */
 export function routingStepsOf(reference: { codes: readonly string[]; stepNames: readonly string[] } | null, rules: readonly RoutingRuleDoc[]): RoutingStepRow[] {
-  const indexOf = new Map(rules.map((r, i) => [r.code, i]))
+  const indexOf = new Map(rules.map((r, i) => [r.code ?? '', i]))
   const rows: RoutingStepRow[] = (reference?.codes ?? []).map((code, i) => ({ code, name: reference?.stepNames[i] ?? null, ruleIndex: indexOf.get(code) ?? null }))
   const seen = new Set(rows.map((r) => r.code))
-  rules.forEach((r, i) => { if (!seen.has(r.code)) rows.push({ code: r.code, name: r.stepLabel ?? null, ruleIndex: i }) })
+  rules.forEach((r, i) => { const code = r.code ?? ''; if (!seen.has(code)) rows.push({ code, name: r.stepLabel ?? null, ruleIndex: i }) })
   return rows
 }
 
@@ -29,7 +29,7 @@ export function routingStepsOf(reference: { codes: readonly string[]; stepNames:
 export function rulesOutsideReference(rules: readonly RoutingRuleDoc[], reference: { codes: readonly string[] } | null): string[] {
   if (!reference) return []
   const codes = new Set(reference.codes)
-  return rules.map((r) => r.code).filter((c) => !codes.has(c))
+  return rules.map((r) => r.code ?? '').filter((c) => !codes.has(c))
 }
 
 /** Total de horas das etapas que entram na simulação (só as com horas conhecidas). */

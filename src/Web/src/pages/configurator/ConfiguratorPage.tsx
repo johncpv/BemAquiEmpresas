@@ -333,7 +333,7 @@ function Editor({ detail, revision, reload }: { detail: Detail; revision: Revisi
                 kinds={ruleKinds} insights={insights} serverErrors={fields} readOnly={readOnly} />,
             },
             {
-              id: 'roteiro', label: 'Roteiro', keepMounted: true,
+              id: 'roteiro', label: 'Roteiro',
               content: <RoutingTab rules={draft.routingRules} reference={draft.routingReference} onRules={(routingRules) => setDraft({ ...draft, routingRules })}
                 onReference={(routingReference) => setDraft({ ...draft, routingReference })} kinds={ruleKinds} serverErrors={fields} readOnly={readOnly} onSimulate={openSimulate} />,
             },
