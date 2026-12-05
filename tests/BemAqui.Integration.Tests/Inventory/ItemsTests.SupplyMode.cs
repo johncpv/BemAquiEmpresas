@@ -63,8 +63,8 @@ public partial class ItemsTests
         await using var scope = await ScopeAsync();
         (await scope.ServiceProvider.GetRequiredService<IItems>().FindAsync([id])).Single().SupplyMode.Should().Be(SupplyMode.Make);
         var audit = await WithTenantDbAsync(db => db.AuditEntries.AsNoTracking().Where(a => a.Entity == nameof(Item) && a.EntityId == id.ToString()).ToListAsync());
-        audit.Should().Contain(a => a.Changes != null && a.Changes.Contains("SupplyMode") && a.Changes.Contains("Make") && a.Changes.Contains("Buy"));
-        (await WithTenantDbAsync(db => db.OutboxMessages.AsNoTracking().CountAsync(m => m.Type == typeof(ItemSupplyModeChanged).FullName && m.Payload.Contains(id.ToString())))).Should().Be(1);
+        audit.Should().Contain(a => a.Changes != null && a.Changes.Contains("supplyMode") && a.Changes.Contains("Make") && a.Changes.Contains("Buy"));
+        (await WithTenantDbAsync(db => db.OutboxMessages.AsNoTracking().Where(m => m.Type == typeof(ItemSupplyModeChanged).FullName).ToListAsync())).Count(m => m.Payload.Contains(id.ToString())).Should().Be(1);
 
         var service = await CreatedAsync(await warehouse.PostAsJsonAsync(ItemsUrl, Item(unit, type: "Service", ncm: null)));
         var serviceBody = Item(unit, type: "Service", ncm: null);
@@ -92,8 +92,8 @@ public partial class ItemsTests
         var again = await JsonAsync(await warehouse.PostAsJsonAsync($"{ItemsUrl}/supply-mode", new { itemIds = new[] { a, b }, supplyMode = "Make" }));
         again.GetProperty("changed").GetInt32().Should().Be(0);
 
-        var audited = await WithTenantDbAsync(db => db.AuditEntries.AsNoTracking().Where(x => x.Entity == nameof(Item) && (x.EntityId == a.ToString() || x.EntityId == b.ToString()) && x.Changes!.Contains("Make")).Select(x => x.EntityId).Distinct().ToListAsync());
-        audited.Should().HaveCount(2, "a auditoria é item a item");
+        var entries = await WithTenantDbAsync(db => db.AuditEntries.AsNoTracking().Where(x => x.Entity == nameof(Item) && (x.EntityId == a.ToString() || x.EntityId == b.ToString())).ToListAsync());
+        entries.Where(x => x.Changes != null && x.Changes.Contains("Make")).Select(x => x.EntityId).Distinct().Should().HaveCount(2, "a auditoria é item a item");
 
         var list = await JsonAsync(await warehouse.GetAsync($"{ItemsUrl}?supplyMode=Make&pageSize=100"));
         var listed = list.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetGuid()).ToList();

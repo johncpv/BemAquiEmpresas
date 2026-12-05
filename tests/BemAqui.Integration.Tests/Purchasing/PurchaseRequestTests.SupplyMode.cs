@@ -169,6 +169,7 @@ public partial class PurchaseRequestTests
     public async Task Previa_do_lote_informa_as_linhas_de_compra_que_saem()
     {
         await SetReleasedAsync(true);
+        await SetModuleReleasedAsync("production", true);
         var order = Order();
         var open = await ItemAsync();
         var quoted = await ItemAsync();
