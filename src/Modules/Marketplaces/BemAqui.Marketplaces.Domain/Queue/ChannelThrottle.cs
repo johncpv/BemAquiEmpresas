@@ -1,0 +1,121 @@
+using BemAqui.SharedKernel;
+
+namespace BemAqui.Marketplaces.Domain;
+
+/// <summary>
+/// Orçamento da conta na janela de um minuto e a pausa por "muitas chamadas" (<c>marketplaces.channel_throttle</c>, modelo §2.3). Uma linha por conta. As
+/// contagens mudam por <c>UPDATE</c> atômico da fila (dois trabalhadores nunca passam do limite), por isso não são auditadas. <c>QueuedUntil</c> é a reserva do
+/// job da conta: só um job por conta está na fila do Hangfire por vez (rodízio, CA 9).
+/// </summary>
+public sealed class ChannelThrottle : Entity
+{
+    public Guid AccountId { get; private set; }
+
+    public DateTimeOffset WindowStart { get; private set; }
+
+    public int CallsUsed { get; private set; }
+
+    public int NoticeCallsUsed { get; private set; }
+
+    public DateTimeOffset? PausedUntil { get; private set; }
+
+    public DateTimeOffset? QueuedUntil { get; private set; }
+
+    public static ChannelThrottle Create(Guid accountId, DateTimeOffset window) => new() { AccountId = accountId, WindowStart = window };
+}
+
+/// <summary>Gravidade do evento de saúde na tela da MKT-00d2 (chip de estado).</summary>
+public enum HealthSeverity
+{
+    Info,
+    Warning,
+    Critical,
+}
+
+/// <summary>
+/// Evento de saúde da integração (<c>marketplaces.health_events</c>, modelo §2.6): o mesmo problema soma <c>Occurrences</c> na linha aberta (único parcial por
+/// conta, tipo e referência) e a linha fecha quando a causa some (CA 19). Só ids, tipo e mensagem neutra; nunca resposta do canal, token nem dado pessoal.
+/// </summary>
+public sealed class HealthEvent : Entity
+{
+    public const string OpenIndex = "ux_health_events_open";
+    public const int MessageMax = 300;
+
+    public Guid AccountId { get; private set; }
+
+    public string Kind { get; private set; } = string.Empty;
+
+    public string Reference { get; private set; } = string.Empty;
+
+    public HealthSeverity Severity { get; private set; }
+
+    public string Message { get; private set; } = string.Empty;
+
+    public int Occurrences { get; private set; }
+
+    public DateTimeOffset FirstAt { get; private set; }
+
+    public DateTimeOffset LastAt { get; private set; }
+
+    public DateTimeOffset? ResolvedAt { get; private set; }
+
+    public static HealthEvent Open(Guid accountId, string kind, string reference, HealthSeverity severity, string message, DateTimeOffset now) =>
+        new() { AccountId = accountId, Kind = kind, Reference = reference, Severity = severity, Message = Cut(message), Occurrences = 1, FirstAt = now, LastAt = now };
+
+    public void Repeat(string message, DateTimeOffset now)
+    {
+        Occurrences++;
+        Message = Cut(message);
+        LastAt = now;
+    }
+
+    public void Resolve(DateTimeOffset now) => ResolvedAt = now;
+
+    private static string Cut(string text) => text.Length <= MessageMax ? text : text[..MessageMax];
+}
+
+/// <summary>Tipos de evento de saúde desta história (a tela é da MKT-00d2).</summary>
+public static class HealthKinds
+{
+    public const string CallFailed = "call_failed";
+    public const string CallRejected = "call_rejected";
+    public const string TooManyNotices = "too_many_notices";
+}
+
+/// <summary>
+/// Regras puras da fila (testadas em unidade): janela do orçamento, espera crescente com variação, piso e teto do tempo pedido pelo canal (entrada não
+/// confiável) e fatia do orçamento reservada a avisos. Nenhum número de canal aqui: os limites vêm do <c>Limits</c> do conector.
+/// </summary>
+public static class SyncPolicy
+{
+    public static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
+
+    public static DateTimeOffset WindowOf(DateTimeOffset at) => new(at.Ticks - (at.Ticks % Window.Ticks), TimeSpan.Zero);
+
+    public static DateTimeOffset NextWindow(DateTimeOffset at) => WindowOf(at) + Window;
+
+    /// <summary>Espera da n-ésima tentativa (1, 2, ...): base × 2^(n-1) com teto, mais variação de até 20% para as contas não baterem juntas. <paramref name="jitter"/> em [0, 1).</summary>
+    public static TimeSpan Backoff(int attempt, TimeSpan baseDelay, TimeSpan maxDelay, double jitter)
+    {
+        var exponent = Math.Clamp(attempt - 1, 0, 20);
+        var seconds = Math.Min(baseDelay.TotalSeconds * Math.Pow(2, exponent), maxDelay.TotalSeconds);
+        var varied = seconds * (1 + (Math.Clamp(jitter, 0, 0.999999) * 0.2));
+        return TimeSpan.FromSeconds(Math.Min(varied, maxDelay.TotalSeconds * 1.2));
+    }
+
+    /// <summary>
+    /// Tempo pedido pelo canal: entrada não confiável. Sem valor, zero ou negativo vale a espera crescente (<paramref name="fallback"/>); com valor, entre o piso e o teto.
+    /// </summary>
+    public static TimeSpan ClampRetryAfter(TimeSpan? requested, TimeSpan floor, TimeSpan ceiling, TimeSpan fallback)
+    {
+        if (requested is not { } value || value <= TimeSpan.Zero)
+        {
+            return fallback < floor ? floor : fallback > ceiling ? ceiling : fallback;
+        }
+
+        return value < floor ? floor : value > ceiling ? ceiling : value;
+    }
+
+    /// <summary>Quantas chamadas da janela os pedidos nascidos de aviso podem gastar: a fatia do limite da conta, no mínimo uma.</summary>
+    public static int NoticeAllowance(int callsPerWindow, double slice) => Math.Max(1, (int)Math.Floor(callsPerWindow * Math.Clamp(slice, 0, 1)));
+}

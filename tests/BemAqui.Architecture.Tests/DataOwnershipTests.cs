@@ -49,6 +49,13 @@ public partial class DataOwnershipTests
         ["Commercial/BemAqui.Commercial.Application/MrrSnapshotJobs.cs"] ="fotografia diária do MRR (REC-01f CA 5): INSERT … ON CONFLICT (snapshot_date) em commercial.mrr_snapshots; projeção derivada, idempotente por data",
         ["Pos/BemAqui.Pos.Application/PosEventIngestion.cs"] = "registro imutável dos eventos do caixa (OFF-02, ADR 0050): INSERT … ON CONFLICT (event_id) DO NOTHING em pos.device_events, que não é auditado porque é a própria trilha; as pendências que nascem dele são auditadas",
         ["Pos/BemAqui.Pos.Application/PosCatalogProjector.cs"] = "modelo de leitura do caixa (OFF-01): pos.catalog_items é projeção do Catálogo e das formas de pagamento, regravada em lote (upsert e marca de removido com change_seq); não é dado de negócio nem auditável, a trilha fica nos donos",
+        // MKT-00d1: a fila de chamadas ao canal (ADR 0060 §6) não é dado de negócio nem auditável por linha (volume de pedidos, contagens e eventos de saúde); "Reenviar" grava a auditoria Resent.
+        ["Marketplaces/BemAqui.Marketplaces.Application/Queue/ChannelBudget.cs"] = "orçamento da conta na janela (MKT-00d1 CA 10 e 14): UPDATE atômico condicionado ao limite, para dois trabalhadores nunca passarem dele; contagem efêmera, sem dado de negócio",
+        ["Marketplaces/BemAqui.Marketplaces.Application/Queue/ChannelHealthService.cs"] = "evento de saúde (MKT-00d1 CA 19): INSERT … ON CONFLICT soma occurrences na linha aberta e fecha quando a causa some; só ids, tipo e mensagem neutra",
+        ["Marketplaces/BemAqui.Marketplaces.Application/Queue/ChannelQueueJobs.cs"] = "expurgo da fila (MKT-00d1 CA 21): pedidos feitos e mortos e eventos resolvidos fora do prazo; não são dado de negócio e a ação de reenvio tem auditoria própria",
+        ["Marketplaces/BemAqui.Marketplaces.Application/Queue/SyncQueueService.cs"] = "junção dos pedidos (MKT-00d1 CA 4): INSERT … ON CONFLICT DO NOTHING no índice único parcial; \"Tentar agora\" só adianta not_before dos pendentes; \"Reenviar\" grava a auditoria Resent",
+        ["Marketplaces/BemAqui.Marketplaces.Application/Queue/SyncRunner.cs"] = "estado da fila (MKT-00d1): recuperação de pedido em execução sem trabalhador e adiamento do que está pendente para a próxima janela do orçamento; a transição de cada pedido é gravada pela entidade rastreada",
+        ["Platform/BemAqui.Platform.Infrastructure/Catalog/CatalogMarketplaceDirectory.cs"] = "cotas e pausa do aplicativo no catálogo (MKT-00d1 CA 11 e 12): INSERT … ON CONFLICT da linha da janela, pausa que nunca encurta e expurgo das janelas encerradas; só canal, janela e contagem, sem dado de empresa",
     };
 
     [GeneratedRegex(@"\.(ExecuteUpdate|ExecuteDelete|ExecuteSql)\w*\(")]

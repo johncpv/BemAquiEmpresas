@@ -1,0 +1,384 @@
+using BemAqui.BuildingBlocks.Identity;
+using BemAqui.BuildingBlocks.Notifications;
+using BemAqui.BuildingBlocks.Observability;
+using BemAqui.BuildingBlocks.Tenancy;
+using BemAqui.Marketplaces.Application.Connectors;
+using BemAqui.Marketplaces.Domain;
+using BemAqui.Platform.Contracts;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace BemAqui.Marketplaces.Application.Queue;
+
+/// <summary>Por que uma execução do job da conta terminou: o rodízio só volta à fila quando ainda há trabalho que cabe agora (lote ou tempo), nunca quando parou por pausa, orçamento ou falta de acesso.</summary>
+public enum RunEnd
+{
+    /// <summary>Nada a fazer agora (fila vazia, conta pausada, orçamento esgotado, sem acesso, módulo desligado).</summary>
+    Idle,
+
+    /// <summary>Atingiu o lote ou o tempo: há trabalho que cabe agora, a conta volta ao fim da vez.</summary>
+    LimitReached,
+}
+
+public sealed record RunSummary(int Executed, RunEnd End);
+
+/// <summary>
+/// Executor da fila de uma conta (MKT-00d1): pega pedidos pendentes por prioridade, um por vez, <b>nunca dois da mesma conta, tipo e chave ao mesmo tempo</b>
+/// (<c>FOR UPDATE SKIP LOCKED</c> mais a exclusão do que já está em execução), respeita o orçamento da conta, a cota do aplicativo e a fatia de aviso, e aplica as
+/// regras de erro dos CAs 12 e 16 a 18. Executa no máximo o lote e o tempo configurados e termina (rodízio entre contas, S-9). É o único lugar, com o fluxo de
+/// autorização, que chama o conector (CA 22). Token só em memória, pela porta de tokens; a mensagem de erro é sempre código e texto seguro, nunca o corpo do canal.
+/// </summary>
+public sealed partial class SyncRunner(
+    IMarketplacesDb db, ConnectorRegistry registry, ConnectorResolver resolver, TenantContextHolder tenant, SyncKindCatalog kinds, ChannelBudget budget, IChannelTokens tokens,
+    IMarketplaceDirectory directory, IChannelHealth health, IDeniedResourceMemory denied, INotificationService notifications, IUserDirectory users, IAlertSink alerts,
+    IOptions<ChannelQueueOptions> options, TimeProvider clock, ILogger<SyncRunner> logger)
+{
+    public const string DeadLetterNotificationType = "marketplaces.call_dead_lettered";
+    public const string ResendLink = "/app/canais";
+
+    public async Task<RunSummary> RunAsync(Guid accountId, CancellationToken cancellationToken = default)
+    {
+        var settings = options.Value;
+        // Confere de novo no início (o módulo pode ter sido desligado entre o enfileiramento e a execução): sem módulo, não chama o canal nem reserva cota.
+        if (tenant.Resolved?.IsReleased(ConnectorResolver.BaseModule) != true)
+        {
+            return new RunSummary(0, RunEnd.Idle);
+        }
+
+        var account = await db.ChannelAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == accountId, cancellationToken);
+        if (account is null || account.Status != ChannelAccountStatus.Connected || !resolver.IsChannelReleased(account.Channel) || registry.Find(account.Channel) is not { } connector)
+        {
+            return new RunSummary(0, RunEnd.Idle);
+        }
+
+        var limits = connector.Limits;
+        var kindNames = kinds.ExecutorKinds.ToArray();
+        var started = clock.GetUtcNow();
+        var deadline = started + TimeSpan.FromSeconds(settings.MaxRunSeconds);
+        await RecoverLostAsync(accountId, started, cancellationToken);
+
+        var executed = 0;
+        var quotaLeft = 0;
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            var now = clock.GetUtcNow();
+            if (executed >= settings.BatchSize || now >= deadline)
+            {
+                return new RunSummary(executed, RunEnd.LimitReached);
+            }
+
+            var window = SyncPolicy.WindowOf(now);
+            var snapshot = await budget.ReadAsync(accountId, window, cancellationToken);
+            if (snapshot.PausedUntil is { } paused && paused > now)
+            {
+                break;
+            }
+
+            if (quotaLeft <= 0 && await directory.AppPausedUntilAsync(account.Channel, now, cancellationToken) is not null)
+            {
+                break;
+            }
+
+            if (snapshot.CallsUsed >= limits.CallsPerMinutePerAccount)
+            {
+                await DeferDueAsync(accountId, SyncPolicy.NextWindow(now), null, now, cancellationToken);
+                break;
+            }
+
+            if (limits.CallsPerMinutePerApp is { } appLimit && quotaLeft <= 0)
+            {
+                // Conta sem pendência não segura cota (CA 11): só reserva o bloco quando há pedido vencido que cabe agora.
+                if (!await db.SyncRequests.AnyAsync(r => r.AccountId == accountId && r.Status == SyncRequestStatus.Pending && r.NotBefore <= now && kindNames.Contains(r.Kind), cancellationToken))
+                {
+                    break;
+                }
+
+                quotaLeft = await directory.ReserveQuotaAsync(account.Channel, appLimit, settings.QuotaBlock, window, now, cancellationToken);
+                if (quotaLeft <= 0)
+                {
+                    // Limite do aplicativo esgotado (ou aplicativo pausado): todas as empresas esperam a janela virar, sem fração fixa por conta.
+                    if (await directory.AppPausedUntilAsync(account.Channel, now, cancellationToken) is null)
+                    {
+                        await DeferDueAsync(accountId, SyncPolicy.NextWindow(now), null, now, cancellationToken);
+                    }
+
+                    break;
+                }
+            }
+
+            var noticeAllowance = SyncPolicy.NoticeAllowance(limits.CallsPerMinutePerAccount, settings.NoticeSlice);
+            var noticeAllowed = snapshot.NoticeCallsUsed < noticeAllowance;
+            var request = await ClaimNextAsync(accountId, kindNames, noticeAllowed, now, cancellationToken);
+            if (request is null)
+            {
+                if (!noticeAllowed)
+                {
+                    // A fatia de aviso acabou: os pedidos nascidos de aviso esperam a próxima janela; os demais já seguiram (CA 14).
+                    await DeferDueAsync(accountId, SyncPolicy.NextWindow(now), SyncRequestOrigin.Webhook, now, cancellationToken);
+                }
+
+                break;
+            }
+
+            var step = await ExecuteOneAsync(request, account, connector, limits, window, noticeAllowance, cancellationToken);
+            if (step.Consumed)
+            {
+                executed++;
+                if (limits.CallsPerMinutePerApp is not null)
+                {
+                    quotaLeft = Math.Max(0, quotaLeft - step.Calls);
+                }
+            }
+
+            if (step.Stop)
+            {
+                break;
+            }
+
+            if (step.ZeroQuota)
+            {
+                quotaLeft = 0;
+            }
+        }
+
+        return new RunSummary(executed, RunEnd.Idle);
+    }
+
+    /// <summary>
+    /// Retira o próximo pedido da conta (CA 5 e 7): o de menor prioridade, depois o mais antigo, que não tenha outro da mesma conta, tipo e chave em execução, sem
+    /// pegar o que outro trabalhador já travou. Dois trabalhadores nunca recebem o mesmo pedido, nem dois da mesma chave.
+    /// </summary>
+    public async Task<SyncRequest?> ClaimNextAsync(Guid accountId, IReadOnlyCollection<string> kindNames, bool noticeAllowed, DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        var lockedUntil = now + TimeSpan.FromSeconds(options.Value.LeaseSeconds);
+        var names = kindNames.ToArray();
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var next = (await db.SyncRequests.FromSql(
+            $@"SELECT r.* FROM marketplaces.sync_requests r
+               WHERE r.account_id = {accountId} AND r.status = 'Pending' AND r.not_before <= {now} AND r.kind = ANY({names})
+                 AND ({noticeAllowed} OR r.origin <> 'Webhook')
+                 AND NOT EXISTS (SELECT 1 FROM marketplaces.sync_requests x
+                                 WHERE x.account_id = r.account_id AND x.kind = r.kind AND x.""key"" = r.""key"" AND x.status = 'Running' AND x.locked_until > {now})
+               ORDER BY r.priority, r.not_before, r.created_at, r.id
+               LIMIT 1 FOR UPDATE SKIP LOCKED").ToListAsync(cancellationToken)).FirstOrDefault();
+        if (next is null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+            return null;
+        }
+
+        next.StartRunning(lockedUntil, now);
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return next;
+    }
+
+    /// <summary>Pedido "em execução" cujo trabalhador sumiu (a reserva venceu) volta a pendente; se já existe outro igual esperando, o antigo é descartado como superado.</summary>
+    private async Task RecoverLostAsync(Guid accountId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await db.Database.ExecuteSqlAsync(
+            $@"UPDATE marketplaces.sync_requests x SET status = 'Done', locked_until = NULL, completed_at = {now}, updated_at = {now}
+               WHERE x.account_id = {accountId} AND x.status = 'Running' AND x.locked_until <= {now}
+                 AND EXISTS (SELECT 1 FROM marketplaces.sync_requests p WHERE p.account_id = x.account_id AND p.kind = x.kind AND p.""key"" = x.""key"" AND p.status = 'Pending')", cancellationToken);
+        await db.Database.ExecuteSqlAsync(
+            $"UPDATE marketplaces.sync_requests SET status = 'Pending', locked_until = NULL, updated_at = {now} WHERE account_id = {accountId} AND status = 'Running' AND locked_until <= {now}", cancellationToken);
+    }
+
+    /// <summary>Orçamento esgotado (CA 10): o que está pendente e já vencido ganha <c>not_before</c> no início da próxima janela. Com <paramref name="origin"/>, só esse tipo de origem.</summary>
+    private async Task DeferDueAsync(Guid accountId, DateTimeOffset until, SyncRequestOrigin? origin, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var query = db.SyncRequests.Where(r => r.AccountId == accountId && r.Status == SyncRequestStatus.Pending && r.NotBefore <= now);
+        if (origin is { } only)
+        {
+            query = query.Where(r => r.Origin == only);
+        }
+
+        await query.ExecuteUpdateAsync(s => s.SetProperty(r => r.NotBefore, until).SetProperty(r => r.UpdatedAt, now), cancellationToken);
+    }
+
+    private sealed record Step(bool Consumed, bool Stop, int Calls = 0, bool ZeroQuota = false);
+
+    private async Task<Step> ExecuteOneAsync(
+        SyncRequest request, ChannelAccount account, IMarketplaceConnector connector, ConnectorLimits limits, DateTimeOffset window, int noticeAllowance, CancellationToken cancellationToken)
+    {
+        var settings = options.Value;
+        var executor = kinds.Executor(request.Kind);
+        var now = clock.GetUtcNow();
+        if (executor is null)
+        {
+            await DeferAsync(request, now + TimeSpan.FromSeconds(settings.NotReadyDelaySeconds), false, null, cancellationToken);
+            return new Step(false, false);
+        }
+
+        var isNotice = request.Origin == SyncRequestOrigin.Webhook;
+        var calls = 0;
+        var renewed = false;
+        var payload = SyncPayload.Read(request.Payload);
+        while (true)
+        {
+            var authenticator = await tokens.AuthenticatorAsync(account.Id, cancellationToken);
+            if (authenticator is null)
+            {
+                // Conta sem acesso utilizável: o pedido espera, sem contar tentativa e sem gastar chamada.
+                await DeferAsync(request, clock.GetUtcNow() + TimeSpan.FromSeconds(settings.NotReadyDelaySeconds), false, null, cancellationToken);
+                return new Step(calls > 0, true, calls);
+            }
+
+            if (!await budget.TryConsumeAsync(account.Id, window, limits.CallsPerMinutePerAccount, noticeAllowance, isNotice, cancellationToken))
+            {
+                await DeferAsync(request, SyncPolicy.NextWindow(clock.GetUtcNow()), false, null, cancellationToken);
+                return new Step(calls > 0, true, calls);
+            }
+
+            calls++;
+            var call = new ChannelCall(new ChannelAccountRef(account.Id, account.SellerId), authenticator, limits);
+            var context = new SyncContext(request.Id, request.Kind, request.Key, payload, request.Origin, call, connector);
+            SyncExecution result;
+            try
+            {
+                result = await executor.ExecuteAsync(context, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                await DeferAsync(request, clock.GetUtcNow(), false, null, CancellationToken.None);
+                throw;
+            }
+#pragma warning disable CA1031 // falha inesperada do executor: vira falha passageira com mensagem neutra; só o tipo da exceção vai ao log (nunca a mensagem, que pode ter dado do canal)
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                LogExecutorFailed(logger, request.Kind, ex.GetType().Name);
+                result = SyncExecution.Fail(ConnectorError.Transient());
+            }
+
+            // O tempo pedido pelo canal (inclusive negativo ou absurdo) é tratado pela fila, com piso e teto (CA 12); os demais erros passam pela conferência do conector.
+            var error = result.Error is null or ConnectorError.RateLimitedError ? result.Error : ConnectorGuard.CheckError(result.Error);
+            if (error is ConnectorError.UnauthorizedError)
+            {
+                if (renewed)
+                {
+                    // Repetiu uma vez e o canal ainda recusa a conta: espera com contagem de tentativa (o registro morto é o fim da linha).
+                    return await ApplyAsync(request, account, ConnectorError.Transient(), window, calls, cancellationToken);
+                }
+
+                renewed = true;
+                switch (await tokens.RenewAsync(account.Id, cancellationToken))
+                {
+                    case TokenRenewal.Renewed:
+                        continue;
+                    case TokenRenewal.AccessExpired:
+                        await DeferAsync(request, clock.GetUtcNow() + TimeSpan.FromSeconds(settings.NotReadyDelaySeconds), false, null, cancellationToken);
+                        return new Step(true, true, calls);
+                    default:
+                        return await ApplyAsync(request, account, ConnectorError.Transient(), window, calls, cancellationToken);
+                }
+            }
+
+            return await ApplyAsync(request, account, error, window, calls, cancellationToken);
+        }
+    }
+
+    private async Task<Step> ApplyAsync(SyncRequest request, ChannelAccount account, ConnectorError? error, DateTimeOffset window, int calls, CancellationToken cancellationToken)
+    {
+        var settings = options.Value;
+        var now = clock.GetUtcNow();
+        switch (error)
+        {
+            case null:
+                request.Complete(now);
+                await db.SaveChangesAsync(cancellationToken);
+                await health.ResolveAsync(account.Id, HealthKinds.CallFailed, request.Kind, cancellationToken);
+                await health.ResolveAsync(account.Id, HealthKinds.CallRejected, request.Kind, cancellationToken);
+                return new Step(true, false, calls);
+
+            case ConnectorError.RateLimitedError limited:
+            {
+                var fallback = SyncPolicy.Backoff(request.Attempts + 1, TimeSpan.FromSeconds(settings.BackoffBaseSeconds), TimeSpan.FromSeconds(settings.BackoffMaxSeconds), Random.Shared.NextDouble());
+                var wait = SyncPolicy.ClampRetryAfter(
+                    limited.RetryAfter, TimeSpan.FromSeconds(settings.RetryAfterFloorSeconds), TimeSpan.FromSeconds(settings.RetryAfterCeilingSeconds), fallback);
+                var until = now + wait;
+                await DeferAsync(request, until, false, null, cancellationToken);
+                if (limited.Scope == ConnectorScope.Account)
+                {
+                    await budget.PauseAsync(account.Id, window, until, cancellationToken);
+                    return new Step(true, true, calls);
+                }
+
+                await directory.PauseAppAsync(account.Channel, until, "rate_limited", window, cancellationToken);
+                return new Step(true, true, calls, ZeroQuota: true);
+            }
+
+            case ConnectorError.AppUnauthorizedError:
+            {
+                // Erro do aplicativo, não da conta: pausa o aplicativo para todas as empresas, avisa a plataforma e nenhuma conta muda de situação (S-1).
+                var until = now + TimeSpan.FromHours(settings.AppUnauthorizedPauseHours);
+                await DeferAsync(request, until, false, null, cancellationToken);
+                await directory.PauseAppAsync(account.Channel, until, "unauthorized", window, cancellationToken);
+                await alerts.RaiseAsync(new Alert("marketplace_app_unauthorized", null, "O canal recusou o acesso do aplicativo do ERP: o aplicativo foi pausado para todas as empresas."), cancellationToken);
+                return new Step(true, true, calls, ZeroQuota: true);
+            }
+
+            case ConnectorError.NotFoundError when request.Origin == SyncRequestOrigin.Webhook:
+                // Reconsulta de aviso de algo que não existe (mais): concluída sem efeito e lembrada como recurso negado.
+                request.Complete(now);
+                await db.SaveChangesAsync(cancellationToken);
+                await denied.RememberAsync(account.Id, request.Kind, request.Key, cancellationToken);
+                return new Step(true, false, calls);
+
+            case ConnectorError.NotFoundError:
+                return await FailAsync(request, account, "not_found", "O canal não encontrou o recurso pedido.", calls, cancellationToken);
+
+            case ConnectorError.ConflictError conflict:
+                return await FailAsync(request, account, conflict.Code, "O canal recusou por conflito com o estado dele.", calls, cancellationToken);
+
+            case ConnectorError.RejectedError rejected:
+                return await FailAsync(request, account, rejected.Code, rejected.SafeMessage, calls, cancellationToken);
+
+            default:
+            {
+                // Transient (e o que mais vier): nova tentativa com espera crescente e variação; esgotadas, registro morto.
+                var attempt = request.Attempts + 1;
+                if (attempt >= settings.MaxAttempts)
+                {
+                    request.DeadLetter("transient: O canal não respondeu depois de várias tentativas.", now);
+                    await db.SaveChangesAsync(cancellationToken);
+                    await health.RecordAsync(account.Id, HealthKinds.CallFailed, request.Kind, HealthSeverity.Critical, "Uma chamada ao canal não foi concluída depois de várias tentativas.", cancellationToken);
+                    await NotifyDeadLetterAsync(request, cancellationToken);
+                    return new Step(true, false, calls);
+                }
+
+                var delay = SyncPolicy.Backoff(attempt, TimeSpan.FromSeconds(settings.BackoffBaseSeconds), TimeSpan.FromSeconds(settings.BackoffMaxSeconds), Random.Shared.NextDouble());
+                request.Defer(now + delay, now, true, "transient: O canal não respondeu; nova tentativa programada.");
+                await db.SaveChangesAsync(cancellationToken);
+                return new Step(true, false, calls);
+            }
+        }
+    }
+
+    private async Task<Step> FailAsync(SyncRequest request, ChannelAccount account, string code, string safeMessage, int calls, CancellationToken cancellationToken)
+    {
+        request.Fail($"{code}: {safeMessage}", clock.GetUtcNow());
+        await db.SaveChangesAsync(cancellationToken);
+        await health.RecordAsync(account.Id, HealthKinds.CallRejected, request.Kind, HealthSeverity.Warning, "O canal recusou uma chamada; confira o pedido e reenvie.", cancellationToken);
+        return new Step(true, false, calls);
+    }
+
+    private async Task DeferAsync(SyncRequest request, DateTimeOffset notBefore, bool countAttempt, string? error, CancellationToken cancellationToken)
+    {
+        request.Defer(notBefore, clock.GetUtcNow(), countAttempt, error);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    private async Task NotifyDeadLetterAsync(SyncRequest request, CancellationToken cancellationToken)
+    {
+        foreach (var user in await users.UsersWithPermissionAsync("marketplaces.edit", cancellationToken))
+        {
+            await notifications.NotifyOnceAsync(
+                user, DeadLetterNotificationType, "Uma chamada ao canal de venda parou depois de várias tentativas. Confira a integração e reenvie.", ResendLink, "mkt-dead:" + request.Id, cancellationToken);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Executor do pedido {Kind} falhou ({ExceptionType}).")]
+    private static partial void LogExecutorFailed(ILogger logger, string kind, string exceptionType);
+}

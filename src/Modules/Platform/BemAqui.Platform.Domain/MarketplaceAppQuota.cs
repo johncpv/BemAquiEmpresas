@@ -1,0 +1,24 @@
+using BemAqui.SharedKernel;
+
+namespace BemAqui.Platform.Domain;
+
+/// <summary>
+/// Cota do aplicativo do ERP num canal (<c>catalog.marketplace_app_quotas</c>, MKT-00d1 CA 11): bloco de chamadas da janela de um minuto que uma conta de
+/// qualquer empresa reservou para uso próximo; a soma dos blocos de uma janela nunca passa do limite do aplicativo. A linha de janela <see cref="ControlWindow"/>
+/// guarda a pausa do aplicativo (muitas chamadas ou credencial do aplicativo recusada) até a tabela de aplicativos do catálogo (MKT-00b2) existir.
+/// Sem dado de empresa nem credencial: só canal, janela e contagem. Dado da plataforma, sem auditoria por linha.
+/// </summary>
+public sealed class MarketplaceAppQuota : Entity
+{
+    public static readonly DateTimeOffset ControlWindow = DateTimeOffset.UnixEpoch;
+
+    public required string Channel { get; init; }
+
+    public required DateTimeOffset WindowStart { get; init; }
+
+    public int Reserved { get; set; }
+
+    public DateTimeOffset? PausedUntil { get; set; }
+
+    public string? PauseReason { get; set; }
+}

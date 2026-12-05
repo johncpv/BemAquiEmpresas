@@ -6,7 +6,7 @@
 | Título | Toda chamada ao canal passa por uma fila por conta, que junta pedidos repetidos, nunca roda dois da mesma chave ao mesmo tempo, respeita o limite da conta e as cotas do orçamento do aplicativo, divide a vez entre as contas, limita o que aviso pode gastar e tenta de novo com espera crescente |
 | Tamanho | M |
 | Marco | M1 — Conectar e vincular |
-| Status | Ready (revisada em 03/12/2026; aguarda as decisões [PO] de duvidas.md) |
+| Status | Done (implementada em 04/12/2026; aguarda revisão de segurança) |
 | Requisitos | [Revisão](../integracoes/marketplaces/05-revisao.md) §2.2, §3 (S-1, S-2, S-9), §4 (A-1, A-10) e §8 (item 6) · [Plano](../integracoes/marketplaces/00-plano.md) §1.3 (lacuna 11), §5 (Fila de chamadas) e §10 · [modelo de dados](../integracoes/marketplaces/02-modelo-de-dados.md) §2.3, §2.6, §3 e §10 (pontos 3 e 16) · [fluxos](../integracoes/marketplaces/03-fluxos.md) regras gerais e §6.4 · [ADR 0060](../adr/0060-marketplaces-base-de-canais.md) §6 · ADR 0006 (jobs por tenant) · ADR 0019 §12 (jobs idempotentes) |
 | Dependências | MKT-00a |
 | Bloqueia | MKT-00d2, MKT-00e1, MKT-01b |

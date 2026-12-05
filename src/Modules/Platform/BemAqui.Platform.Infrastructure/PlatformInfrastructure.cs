@@ -41,6 +41,7 @@ public static class PlatformInfrastructure
         services.TryAddSingleton<ITenantDatabaseAdmin, PostgresTenantDatabaseAdmin>();
         services.TryAddScoped<ProvisioningService>();
         services.TryAddScoped<BemAqui.Platform.Contracts.ITenantProfile, Catalog.CatalogTenantProfile>();
+        services.TryAddScoped<BemAqui.Platform.Contracts.IMarketplaceDirectory, Catalog.CatalogMarketplaceDirectory>();
         services.TryAddScoped<BemAqui.Platform.Application.Modules.ITenantModulesDb>(sp => sp.GetRequiredService<CatalogDbContext>());
         services.TryAddScoped<BemAqui.Platform.Application.Modules.TenantModuleService>();
         // PERF-04: os pacotes de dados iniciais do perfil rodam com os seeders (provisionamento e migrate) e ao adicionar perfil na aba Perfis.

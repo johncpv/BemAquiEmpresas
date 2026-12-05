@@ -2437,6 +2437,7 @@ export * from './syncDivergenceList';
 export * from './syncDivergenceListOpenByKind';
 export * from './syncDivergenceStatus';
 export * from './syncDivergenceView';
+export * from './syncRequestDetail';
 export * from './syncResolution';
 export * from './syncResolveRequest';
 export * from './tableDoc';

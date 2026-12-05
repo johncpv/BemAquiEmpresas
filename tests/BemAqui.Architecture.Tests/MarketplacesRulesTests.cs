@@ -92,6 +92,24 @@ public class MarketplacesRulesTests
         Sources(Path.Combine(Solution.RootDirectory, "src", "Host")).Where(f => f.Source.Contains("IMarketplaceConnector", StringComparison.Ordinal)).Should().BeEmpty();
     }
 
+
+    [Fact]
+    public void So_o_executor_da_fila_e_o_fluxo_de_autorizacao_chamam_o_conector() =>
+        MarketplacesRules.DirectConnectorUseViolations(Sources(Path.Combine(Solution.RootDirectory, "src"))).Should().BeEmpty();
+
+    [Fact]
+    public void Regra_da_chamada_direta_acusa_tela_endpoint_e_consumidor()
+    {
+        MarketplacesRules.DirectConnectorUseViolations(
+        [
+            ("src/Modules/Marketplaces/BemAqui.Marketplaces.Endpoints/OrdersEndpoints.cs", "class E(IMarketplaceConnector connector) {}"),
+            ("src/Modules/Sales/BemAqui.Sales.Application/OnOrder.cs", "class C(ConnectorRegistry registry) {}"),
+            ("src/Modules/Marketplaces/BemAqui.Marketplaces.Application/Queue/SyncRunner.cs", "class R(ConnectorRegistry registry) {}"),
+            ("src/Modules/Marketplaces/BemAqui.Marketplaces.Application/Stock/PublishStockExecutor.cs", "class P { IMarketplaceConnector c; }"),
+            ("src/Modules/Marketplaces/BemAqui.Marketplaces.Infrastructure/Connectors/X.cs", "class X : IMarketplaceConnector {}"),
+        ]).Should().HaveCount(2).And.OnlyContain(v => v.Contains("Endpoints", StringComparison.Ordinal) || v.Contains("Sales", StringComparison.Ordinal));
+    }
+
     /// <summary>Contrato ruim para provar que a regra acusa: token em texto e chamada sem autenticador.</summary>
     private interface IBadConnector
     {

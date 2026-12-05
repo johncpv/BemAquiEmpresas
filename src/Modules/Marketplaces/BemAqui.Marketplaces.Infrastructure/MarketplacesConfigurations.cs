@@ -42,3 +42,51 @@ internal sealed class SyncCursorConfiguration : IEntityTypeConfiguration<SyncCur
         b.HasIndex(e => new { e.AccountId, e.Kind }).IsUnique().HasDatabaseName(SyncCursor.AccountKindIndex);
     }
 }
+
+/// <summary>
+/// <c>marketplaces.sync_requests</c> (modelo §2.3, MKT-00d1): único <c>Pending</c> por (conta, tipo, chave) (CA 4); tipo e situação são texto conferido no domínio,
+/// <b>sem</b> <c>CHECK</c> fechado no tipo (A-10); prioridade em <c>smallint</c>. O índice de busca serve o <c>FOR UPDATE SKIP LOCKED</c> da fila.
+/// </summary>
+internal sealed class SyncRequestConfiguration : IEntityTypeConfiguration<SyncRequest>
+{
+    public void Configure(EntityTypeBuilder<SyncRequest> b)
+    {
+        b.ToTable("sync_requests", MarketplacesSchema.Name);
+        b.Property(e => e.Kind).HasMaxLength(SyncKinds.KindMax);
+        b.Property(e => e.Key).HasColumnName("key").HasMaxLength(SyncKinds.KeyMax);
+        b.Property(e => e.Payload).HasMaxLength(SyncPayload.MaxLength);
+        b.Property(e => e.Origin).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.LastError).HasMaxLength(ChannelValues.SafeMessageMax);
+        b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.AccountId, e.Kind, e.Key }).IsUnique().HasFilter("status = 'Pending'").HasDatabaseName(SyncRequest.PendingIndex);
+        b.HasIndex(e => new { e.AccountId, e.Status, e.Priority, e.NotBefore }).HasDatabaseName("ix_sync_requests_queue");
+        b.HasIndex(e => new { e.Status, e.CompletedAt }).HasDatabaseName("ix_sync_requests_purge");
+    }
+}
+
+/// <summary><c>marketplaces.channel_throttle</c> (modelo §2.3): uma linha por conta; as contagens mudam por <c>UPDATE</c> atômico da fila.</summary>
+internal sealed class ChannelThrottleConfiguration : IEntityTypeConfiguration<ChannelThrottle>
+{
+    public void Configure(EntityTypeBuilder<ChannelThrottle> b)
+    {
+        b.ToTable("channel_throttle", MarketplacesSchema.Name);
+        b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => e.AccountId).IsUnique().HasDatabaseName("ux_channel_throttle_account");
+    }
+}
+
+/// <summary><c>marketplaces.health_events</c> (modelo §2.6): uma linha aberta por (conta, tipo, referência); repetir soma <c>occurrences</c> (CA 19).</summary>
+internal sealed class HealthEventConfiguration : IEntityTypeConfiguration<HealthEvent>
+{
+    public void Configure(EntityTypeBuilder<HealthEvent> b)
+    {
+        b.ToTable("health_events", MarketplacesSchema.Name);
+        b.Property(e => e.Kind).HasMaxLength(40);
+        b.Property(e => e.Reference).HasMaxLength(SyncKinds.KeyMax);
+        b.Property(e => e.Severity).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.Message).HasMaxLength(HealthEvent.MessageMax);
+        b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.AccountId, e.Kind, e.Reference }).IsUnique().HasFilter("resolved_at IS NULL").HasDatabaseName(HealthEvent.OpenIndex);
+    }
+}

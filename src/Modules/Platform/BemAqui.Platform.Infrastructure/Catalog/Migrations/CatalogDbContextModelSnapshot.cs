@@ -237,6 +237,46 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                     b.ToTable("conecta_registration_proofs", "catalog");
                 });
 
+            modelBuilder.Entity("BemAqui.Platform.Domain.MarketplaceAppQuota", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("channel");
+
+                    b.Property<string>("PauseReason")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("pause_reason");
+
+                    b.Property<DateTimeOffset?>("PausedUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("paused_until");
+
+                    b.Property<int>("Reserved")
+                        .HasColumnType("integer")
+                        .HasColumnName("reserved");
+
+                    b.Property<DateTimeOffset>("WindowStart")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("window_start");
+
+                    b.HasKey("Id")
+                        .HasName("pk_marketplace_app_quotas");
+
+                    b.HasIndex("Channel", "WindowStart")
+                        .IsUnique()
+                        .HasDatabaseName("ix_marketplace_app_quotas_channel_window_start");
+
+                    b.ToTable("marketplace_app_quotas", "catalog");
+                });
+
             modelBuilder.Entity("BemAqui.Platform.Domain.PartnerApp", b =>
                 {
                     b.Property<Guid>("Id")

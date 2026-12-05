@@ -1,6 +1,7 @@
 using BemAqui.Marketplaces.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 
 namespace BemAqui.Marketplaces.Application;
 
@@ -11,6 +12,18 @@ public interface IMarketplacesDb
 
     /// <summary>Cursor de varredura por conta e tipo, fora da linha auditada da conta (A-10).</summary>
     DbSet<SyncCursor> SyncCursors { get; }
+
+    /// <summary>Pedidos de chamada ao canal (MKT-00d1).</summary>
+    DbSet<SyncRequest> SyncRequests { get; }
+
+    /// <summary>Orçamento da conta na janela e pausa por "muitas chamadas" (MKT-00d1).</summary>
+    DbSet<ChannelThrottle> ChannelThrottles { get; }
+
+    /// <summary>Eventos de saúde da integração (MKT-00d1; a tela é da MKT-00d2).</summary>
+    DbSet<HealthEvent> HealthEvents { get; }
+
+    /// <summary>Acesso ao banco do tenant para as escritas atômicas da fila (<c>ON CONFLICT</c>, <c>FOR UPDATE SKIP LOCKED</c>).</summary>
+    DatabaseFacade Database { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 

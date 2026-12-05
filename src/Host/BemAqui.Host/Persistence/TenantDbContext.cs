@@ -385,6 +385,12 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
 
     public DbSet<BemAqui.Marketplaces.Domain.SyncCursor> SyncCursors => Set<BemAqui.Marketplaces.Domain.SyncCursor>();
 
+    public DbSet<BemAqui.Marketplaces.Domain.SyncRequest> SyncRequests => Set<BemAqui.Marketplaces.Domain.SyncRequest>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.ChannelThrottle> ChannelThrottles => Set<BemAqui.Marketplaces.Domain.ChannelThrottle>();
+
+    public DbSet<BemAqui.Marketplaces.Domain.HealthEvent> HealthEvents => Set<BemAqui.Marketplaces.Domain.HealthEvent>();
+
     public DbSet<BemAqui.Purchasing.Domain.PurchaseRequest> PurchaseRequests => Set<BemAqui.Purchasing.Domain.PurchaseRequest>();
 
     public DbSet<BemAqui.Purchasing.Domain.PurchaseRequestLine> PurchaseRequestLines => Set<BemAqui.Purchasing.Domain.PurchaseRequestLine>();

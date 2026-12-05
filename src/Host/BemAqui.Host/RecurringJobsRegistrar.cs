@@ -165,6 +165,12 @@ internal sealed class RecurringJobsRegistrar(IRecurringJobManager recurring, ICo
         // Manutenção preventiva (PAT-03a CA 3): 06:00 de São Paulo, um job por tenant com o assets liberado (aviso na antecedência e OS no vencimento).
         recurring.AddOrUpdate<BemAqui.Assets.Application.MaintenanceDueRecurringJob>(BemAqui.Assets.Application.MaintenanceDueRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
             BemAqui.Assets.Application.MaintenanceDueRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
+        // Fila de chamadas ao canal de venda (MKT-00d1): a varredura que acorda as contas com pedido vencido (a cada minuto) e o expurgo diário (03:20), um job por tenant
+        // com o módulo marketplaces liberado.
+        recurring.AddOrUpdate<BemAqui.Marketplaces.Application.Queue.ChannelQueueWakeRecurringJob>(BemAqui.Marketplaces.Application.Queue.ChannelQueueWakeRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
+            BemAqui.Marketplaces.Application.Queue.ChannelQueueWakeRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
+        recurring.AddOrUpdate<BemAqui.Marketplaces.Application.Queue.ChannelQueuePurgeRecurringJob>(BemAqui.Marketplaces.Application.Queue.ChannelQueuePurgeRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
+            BemAqui.Marketplaces.Application.Queue.ChannelQueuePurgeRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
         return Task.CompletedTask;
     }
 

@@ -57,6 +57,9 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
     /// <summary>Retiradas da liberação ainda não confirmadas no tenant (INT-11 CA 18, T12).</summary>
     public DbSet<PartnerAppWithdrawal> PartnerAppWithdrawals => Set<PartnerAppWithdrawal>();
 
+    /// <summary>Cotas do aplicativo do ERP nos canais de venda e a pausa do aplicativo (MKT-00d1 CA 11).</summary>
+    public DbSet<MarketplaceAppQuota> MarketplaceAppQuotas => Set<MarketplaceAppQuota>();
+
     /// <summary>Auditoria das alterações do catálogo (ex.: suspensão de tenant), imutável como a dos tenants.</summary>
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 
@@ -252,6 +255,14 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             b.HasIndex(e => e.SecretHash).IsUnique();
             b.HasIndex(e => new { e.PartnerAppId, e.Environment });
             b.HasOne<PartnerApp>().WithMany().HasForeignKey(e => e.PartnerAppId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<MarketplaceAppQuota>(b =>
+        {
+            b.ToTable("marketplace_app_quotas");
+            b.Property(e => e.Channel).HasMaxLength(32);
+            b.Property(e => e.PauseReason).HasMaxLength(40);
+            b.HasIndex(e => new { e.Channel, e.WindowStart }).IsUnique();
         });
 
         modelBuilder.Entity<SandboxInviteAddress>(b =>

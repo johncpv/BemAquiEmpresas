@@ -1,0 +1,116 @@
+using BemAqui.Marketplaces.Application.Connectors;
+using BemAqui.Marketplaces.Domain;
+using BemAqui.SharedKernel;
+
+namespace BemAqui.Marketplaces.Application.Queue;
+
+/// <summary>Resultado de enfileirar: o pedido novo, o repetido que se juntou ao que já esperava, ou a varredura que tomou o lugar dos avisos em excesso (CA 4 e 15).</summary>
+public enum SyncEnqueueOutcome
+{
+    Created,
+    Merged,
+    SweepInstead,
+}
+
+/// <summary>
+/// O que enfileirar. <see cref="Subject"/> é o assunto do aviso (ex.: pedido, anúncio): com o teto de pendentes de aviso atingido, o pedido de recurso vira um pedido
+/// de varredura do assunto (CA 15). <see cref="Payload"/> só leva as chaves que o tipo declara.
+/// </summary>
+public sealed record SyncEnqueueRequest(
+    Guid AccountId, string Kind, string Key, SyncRequestOrigin Origin = SyncRequestOrigin.System, IReadOnlyDictionary<string, string>? Payload = null,
+    SyncPriority? Priority = null, string? Subject = null, DateTimeOffset? NotBefore = null);
+
+/// <summary>Fila de chamadas ao canal (ADR 0060 §6): toda chamada ao canal passa por aqui. Só enfileira; quem chama o canal é o executor da fila.</summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "CA1711", Justification = "Nome do contrato definido pela história MKT-00d1 (ISyncQueue).")]
+public interface ISyncQueue
+{
+    Task<Result<SyncEnqueueOutcome>> EnqueueAsync(SyncEnqueueRequest request, CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// O que um executor recebe: o pedido (tipo, chave e <c>payload</c> só de ids), a conta e a chamada montada pela fila (conta, limites e autenticador). O token nunca
+/// passa por aqui: o autenticador aplica a credencial na requisição.
+/// </summary>
+public sealed record SyncContext(Guid RequestId, string Kind, string Key, IReadOnlyDictionary<string, string> Payload, SyncRequestOrigin Origin, ChannelCall Call, IMarketplaceConnector Connector);
+
+/// <summary>Resultado de um executor: concluído ou o erro neutro do conector (a fila decide a espera, a nova tentativa e o aviso).</summary>
+public sealed record SyncExecution(ConnectorError? Error)
+{
+    public static SyncExecution Ok { get; } = new((ConnectorError?)null);
+
+    public static SyncExecution Fail(ConnectorError error) => new(error ?? throw new ArgumentNullException(nameof(error)));
+}
+
+/// <summary>
+/// Executor de um tipo de pedido, registrado pela história dona do tipo (importar anúncios, publicar estoque, buscar pedido...). É o único lugar, além do fluxo
+/// de autorização, que chama o conector (CA 22). Lê o valor do momento: o pedido diz o que conferir, não o valor.
+/// </summary>
+public interface ISyncExecutor
+{
+    string Kind { get; }
+
+    SyncPriority Priority { get; }
+
+    /// <summary>Chaves aceitas no <c>payload</c> do tipo (CA 6).</summary>
+    IReadOnlyCollection<string> PayloadKeys { get; }
+
+    Task<SyncExecution> ExecuteAsync(SyncContext context, CancellationToken cancellationToken);
+}
+
+/// <summary>Resultado do pedido de renovação do acesso à porta de tokens.</summary>
+public enum TokenRenewal
+{
+    /// <summary>Renovado: a chamada pode ser repetida uma vez.</summary>
+    Renewed,
+
+    /// <summary>A conta foi a "Acesso vencido": o pedido fica pendente, sem contar tentativa.</summary>
+    AccessExpired,
+
+    /// <summary>Não foi possível renovar agora (falha passageira): conta como tentativa.</summary>
+    Failed,
+}
+
+/// <summary>
+/// Porta de tokens (CA 17), implementada pela MKT-00b2: entrega o autenticador de cada chamada e renova o acesso. O token só existe em memória, na hora da chamada;
+/// a fila nunca o grava nem o lê. Sem implementação registrada, a fila deixa os pedidos pendentes.
+/// </summary>
+public interface IChannelTokens
+{
+    /// <summary>Autenticador da chamada da conta, ou nulo se a conta não tem acesso utilizável agora.</summary>
+    Task<IChannelAuthenticator?> AuthenticatorAsync(Guid accountId, CancellationToken cancellationToken = default);
+
+    Task<TokenRenewal> RenewAsync(Guid accountId, CancellationToken cancellationToken = default);
+}
+
+/// <summary>Sem a MKT-00b2 ligada, nenhuma conta tem acesso: os pedidos ficam pendentes (e visíveis na Saúde da integração).</summary>
+public sealed class NoChannelTokens : IChannelTokens
+{
+    public Task<IChannelAuthenticator?> AuthenticatorAsync(Guid accountId, CancellationToken cancellationToken = default) => Task.FromResult<IChannelAuthenticator?>(null);
+
+    public Task<TokenRenewal> RenewAsync(Guid accountId, CancellationToken cancellationToken = default) => Task.FromResult(TokenRenewal.AccessExpired);
+}
+
+/// <summary>Saúde da integração (CA 16 e 19): registra o problema somando ocorrências na linha aberta e fecha quando a causa some.</summary>
+public interface IChannelHealth
+{
+    Task RecordAsync(Guid accountId, string kind, string reference, HealthSeverity severity, string message, CancellationToken cancellationToken = default);
+
+    Task ResolveAsync(Guid accountId, string kind, string reference, CancellationToken cancellationToken = default);
+}
+
+/// <summary>Memória curta de recurso negado (MKT-00c2): recurso que o canal diz não existir numa reconsulta de aviso. Sem a MKT-00c2, não faz nada.</summary>
+public interface IDeniedResourceMemory
+{
+    Task RememberAsync(Guid accountId, string kind, string key, CancellationToken cancellationToken = default);
+}
+
+public sealed class NoDeniedResourceMemory : IDeniedResourceMemory
+{
+    public Task RememberAsync(Guid accountId, string kind, string key, CancellationToken cancellationToken = default) => Task.CompletedTask;
+}
+
+/// <summary>Põe o job da conta na fila de jobs (<c>channels</c>). Separado para o teste medir a ordem de atendimento sem servidor de jobs.</summary>
+public interface IChannelQueueDispatcher
+{
+    void Dispatch(Guid tenantId, Guid accountId);
+}
