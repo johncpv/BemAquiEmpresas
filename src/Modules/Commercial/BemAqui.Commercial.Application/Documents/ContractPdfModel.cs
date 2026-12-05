@@ -138,7 +138,7 @@ public static class ContractPdf
             .Select(a => new ContractPdfAmendment(a.Number, a.ApprovedAt is { } at ? DateOnly.FromDateTime(BemAqui.BuildingBlocks.Time.BusinessTime.ToBusiness(at).DateTime) : null, a.Description, a.ValueDelta, a.DaysDelta)).ToList();
         return new ContractPdfModel(
             contract.Number, contract.Status, StatusLabel(contract.Status), legalName, contract.PartyDocument is { Length: > 0 } doc ? BrazilianDocuments.Format(doc) : null, partyAddress,
-            contract.ProjectNumber, contract.ProjectName, contract.QuoteNumber, contract.QuoteRevision, contract.SignedAt, contract.TotalValue, contract.CurrentValue ?? contract.TotalValue,
+            contract.ProjectNumber, contract.ProjectName, contract.QuoteNumber ?? string.Empty, contract.QuoteRevision ?? 0, contract.SignedAt, contract.TotalValue, contract.CurrentValue ?? contract.TotalValue,
             project?.PromisedDate, contract.Snapshot.DeliveryDays, project?.SiteAddress, contract.IsOnboarding || contract.Snapshot.IsOnboarding, contract.CancelReason, items, milestones,
             approved, today, contract.Snapshot.Subscriptions is { Count: > 0 } plans
                 ? plans.OrderBy(p => p.Sequence).Select(p => SubscriptionPdf.Block(p.PlanName, p.Terms, project?.ExecutionKind ?? ExecutionKind.Service, null)).ToList()

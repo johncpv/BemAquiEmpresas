@@ -42,7 +42,7 @@ public sealed partial class ContractService(
         var names = (await parties.FindManyAsync(rows.Select(r => r.Contract.PartyId).Distinct().ToList(), cancellationToken)).ToDictionary(p => p.Id, p => p.TradeName ?? p.LegalName);
         return new ContractPage(
             rows.Select(r => new ContractSummary(r.Contract.Id, r.Contract.Number, r.Contract.PartyId, names.GetValueOrDefault(r.Contract.PartyId, string.Empty), r.Contract.TotalValue,
-                r.Contract.SignedAt, r.Contract.Status, r.Project?.Id, r.Project?.Number)).ToList(),
+                r.Contract.SignedAt, r.Contract.Status, r.Project?.Id, r.Project?.Number, r.Contract.ExternalOrigin)).ToList(),
             page.Page, page.PageSize, total);
     }
 
@@ -54,7 +54,10 @@ public sealed partial class ContractService(
             return NotFound();
         }
 
-        var quote = await db.Quotes.IgnoreQueryFilters().AsNoTracking().Where(q => q.Id == contract.QuoteId).Select(q => new { q.Number, q.Revision }).FirstAsync(cancellationToken);
+        // INT-07b: o contrato externo não tem orçamento de origem.
+        var quote = contract.QuoteId is { } quoteId
+            ? await db.Quotes.IgnoreQueryFilters().AsNoTracking().Where(q => q.Id == quoteId).Select(q => new { q.Number, q.Revision }).FirstAsync(cancellationToken)
+            : null;
         var project = await db.Projects.AsNoTracking().Where(p => p.ContractId == id).Select(p => new { p.Id, p.Number, p.Name, p.Status, p.ExecutionKind }).FirstOrDefaultAsync(cancellationToken);
         var milestones = await db.ContractMilestones.AsNoTracking().Where(m => m.ContractId == id).OrderBy(m => m.Sequence)
             .Select(m => new ContractMilestoneView(m.Id, m.Sequence, m.Description, m.Percent, m.Amount, m.Trigger, m.TriggerEvent, m.DueDate, m.DaysAfterEvent, false, null, m.ReceivedBeforeOnboarding,
@@ -63,7 +66,7 @@ public sealed partial class ContractService(
         var frozen = ContractSnapshots.Read(contract.Snapshot, false).Stages ?? [];
         milestones = milestones.Select(m => m.TriggerStageCode is { } code ? m with { TriggerStageName = frozen.FirstOrDefault(s => s.Code == code)?.Name } : m).ToList();
         var party = await parties.FindAsync(contract.PartyId, cancellationToken);
-        var account = await chart.FindAsync([contract.RevenueAccountId], cancellationToken) is [var found, ..] ? found : null;
+        var account = contract.RevenueAccountId is { } accountId && await chart.FindAsync([accountId], cancellationToken) is [var found, ..] ? found : null;
         var withCost = await permissions.HasPermissionAsync("projects", "view_cost", cancellationToken);
         var parcels = await receivables.ForContractAsync(id, cancellationToken);
         var withFinance = await permissions.HasPermissionAsync("finance", "view", cancellationToken);
@@ -81,7 +84,7 @@ public sealed partial class ContractService(
             : m).ToList();
         return new ContractDetail(
             contract.Id, contract.Number, contract.Status, contract.PartyId, party is null ? string.Empty : party.TradeName ?? party.LegalName, party?.Document, contract.TotalValue,
-            contract.SignedAt, contract.RevenueAccountId, account is null ? null : $"{account.Code} {account.Name}", contract.QuoteId, quote.Number, quote.Revision, project?.Id,
+            contract.SignedAt, contract.RevenueAccountId, account is null ? null : $"{account.Code} {account.Name}", contract.QuoteId, quote?.Number, quote?.Revision, project?.Id,
             project?.Number, project?.Name, contract.CreatedAt, milestoneViews, snapshot,
             parcels.Count, contract.Version, contract.CancelReason, contract.CancelledAt, contract.CompletedAt, project?.Status, contract.IsOnboarding,
             contract.TotalValue + await db.ContractAmendments.Where(a => a.ContractId == id && a.Status == AmendmentStatus.Approved).SumAsync(a => a.ValueDelta, cancellationToken),
@@ -89,7 +92,8 @@ public sealed partial class ContractService(
             project?.ExecutionKind ?? (ContractSnapshots.Read(contract.Snapshot, false).ExecutionKind == nameof(ExecutionKind.Service) ? ExecutionKind.Service : ExecutionKind.Fabrication),
             subscriptions,
             // COM-10a CA 16: as cláusulas congeladas na aprovação; nulo sem cláusulas.
-            BemAqui.BuildingBlocks.Terms.TermsMarkup.Deserialize(contract.Terms) is { Count: > 0 } terms ? terms : null);
+            BemAqui.BuildingBlocks.Terms.TermsMarkup.Deserialize(contract.Terms) is { Count: > 0 } terms ? terms : null,
+            contract.ExternalOrigin);
     }
 
     /// <summary>Contrato do orçamento aprovado, para o link do 409 "já foi aprovado" e do orçamento (CA 9).</summary>
