@@ -28,6 +28,12 @@ public sealed class ContractDocumentService(
         }
 
         var contract = detail.Value;
+        // INT-07b: o contrato externo não tem proposta firmada (orçamento, itens, marcos): não há PDF para gerar.
+        if (contract.ExternalOrigin is not null)
+        {
+            return Error.Conflict("contract_external_no_pdf", "Contrato de aplicativo parceiro não tem PDF: ele não vem de um orçamento.");
+        }
+
         var list = await amendments.ListAsync(id, cancellationToken);
         if (ContractPdf.Lines(contract, list.Count) > ContractPdf.MaxLines)
         {

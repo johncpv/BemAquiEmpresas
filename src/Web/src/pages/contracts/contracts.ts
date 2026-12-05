@@ -61,6 +61,15 @@ export function receivablesState(receivables: number, createdAt: string, now = D
   return now - Date.parse(createdAt) > 30_000 ? 'slow' : 'pending'
 }
 
+/** INT-07b CA 2 e 7: o contrato (e o projeto) que vem de aplicativo parceiro; o ERP não guarda a URL do parceiro, então não há "Ver no {aplicativo}". */
+export const EXTERNAL_CONTRACT_LABEL = 'Contrato externo'
+
+/** Texto da Dica de só leitura (CA 7): "Este contrato vem do {aplicativo}". A origem chega como "Aplicativo {nome}". */
+export function externalOriginText(origin: string | null | undefined): string {
+  const name = origin?.replace(/^Aplicativo\s+/, '').trim()
+  return name ? `Este contrato vem do ${name}. Título, vigência e cliente mudam lá, não aqui.` : 'Este contrato vem de um aplicativo parceiro. Título, vigência e cliente mudam lá, não aqui.'
+}
+
 export const CONTRACT_DICAS = {
   snapshot: 'Cópia congelada do orçamento aprovado; muda só por aditivo.',
   assinatura: 'Data em que o cliente assinou. Padrão hoje; não pode ser no futuro.',
