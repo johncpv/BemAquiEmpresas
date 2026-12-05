@@ -21,6 +21,8 @@ x-api-env: &api-env
   DataProtection__CertificatePasswordFile: /run/secrets/dp-cert-password
   DataProtection__AllowKeyRingCreation: ${ALLOW_KEY_RING_CREATION:-false}
   Platform__Host: ${PLATFORM_HOST}
+  # Conta de canal (MKT-00b2, ADR 0060 S-6): valor próprio por ambiente; sem ele a API não sobe.
+  Marketplaces__EnvironmentId: ${MARKETPLACES_ENVIRONMENT_ID:-konebras}
   Alerts__PlatformBaseUrl: https://${PLATFORM_HOST}
   Alerts__Recipients__0: ${ALERT_RECIPIENT}
   # Só o container stack-nginx é proxy confiável (D19): o nome é resolvido na subida, não a sub-rede inteira da stack_stack.
