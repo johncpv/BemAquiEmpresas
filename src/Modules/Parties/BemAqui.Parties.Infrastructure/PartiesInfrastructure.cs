@@ -19,6 +19,7 @@ public static class PartiesInfrastructure
         services.TryAddScoped<PartyService>();
         services.TryAddScoped<IdentityChallengeService>();
         services.TryAddScoped<PartnerPartyService>(); // INT-07a
+        services.TryAddScoped<IPartnerPartyLinks>(sp => sp.GetRequiredService<PartnerPartyService>()); // INT-07b
         services.TryAddSingleton<IdentityCodePepper>();
         services.TryAddScoped<PartiesContract>();
         services.TryAddScoped<IParties>(sp => sp.GetRequiredService<PartiesContract>());

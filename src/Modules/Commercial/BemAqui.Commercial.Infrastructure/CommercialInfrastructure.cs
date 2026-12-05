@@ -61,6 +61,7 @@ public static class CommercialInfrastructure
         services.TryAddScoped<ICommercialParameters>(sp => sp.GetRequiredService<CommercialParametersService>());
         services.TryAddScoped<QuoteApprovalService>();
         services.TryAddScoped<ContractService>();
+        services.TryAddScoped<PartnerContractService>(); // INT-07b
         services.TryAddScoped<ContractResultService>();
         services.TryAddScoped<ProjectService>();
         // COM-09: edição direta do custo orçado, com motivo e trilha.
@@ -145,6 +146,8 @@ public static class CommercialInfrastructure
         services.AddAuditableEntity<CommercialParameter>("settings");
         services.AddAuditableEntity<Contract>("projects");
         services.AddAuditableEntity<ContractMilestone>("projects");
+        services.AddAuditableEntity<ContractExternalRef>("projects"); // INT-07b
+        services.AddAuditableEntity<ContractExternalAgreement>("projects");
         services.AddAuditableEntity<Project>("projects");
         services.AddAuditableEntity<ProjectItem>("projects");
         services.AddAuditableEntity<ProjectAcceptance>("projects");
