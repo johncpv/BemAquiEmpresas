@@ -43,7 +43,7 @@ public sealed class FabricationMemorialRoutingTests(TenancyFixture tenancy) : Fa
     private static object Free(string formula) => Part("Free", new { formula });
 
     /// <summary>Configurador liberado com regras de roteiro; devolve o id e a revisão liberada.</summary>
-    private static async Task<(Guid Id, Guid Revision)> ConfiguratorAsync(HttpClient owner, Guid product, Guid material)
+    private static async Task<(Guid Id, Guid Revision)> ConfiguratorAsync(HttpClient owner, Guid product, Guid material, bool withRules = true)
     {
         var created = await owner.SendAsync(Post(Configurators, new { code = "RT-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant(), name = "Grade sob medida", description = (string?)null, responsibilityNotice = (string?)null }));
         created.StatusCode.Should().Be(HttpStatusCode.Created, await created.Content.ReadAsStringAsync());
@@ -69,14 +69,14 @@ public sealed class FabricationMemorialRoutingTests(TenancyFixture tenancy) : Fa
                 productRule = Part("FixedItem", new { item = new { item = product } }),
                 lines = new[] { new { id = (Guid?)null, item = Part("FixedItem", new { item = new { item = material } }), quantity = Part("Fixed", new { quantity = 1 }), when = (object?)null, scrapPct = (decimal?)null } },
                 scenarios = new[] { CaseSupport.Scenario(("largura_mm", "3000")) },
-                routingRules = new object[]
+                routingRules = !withRules ? Array.Empty<object>() : new object[]
                 {
                     new { id = (Guid?)null, code = "M", stepLabel = "Montagem", when = Free("largura_mm >= 2000"), hours = (object?)null },
                     new { id = (Guid?)null, code = "C", stepLabel = "Corte", when = (object?)null, hours = Free("largura_mm / 1000") },
                     new { id = (Guid?)null, code = "Q", stepLabel = "Qualidade", when = Free("FALSO"), hours = (object?)null },
                     new { id = (Guid?)null, code = "Z", stepLabel = "Pintura", when = (object?)null, hours = Part("Fixed", new { quantity = 2 }) },
                 },
-                routingReference = new { routingTemplateId = (Guid?)null, label = "Roteiro de referência" },
+                routingReference = withRules ? new { routingTemplateId = (Guid?)null, label = "Roteiro de referência" } : null,
             },
             tables = Array.Empty<object>(),
             removedTableIds = Array.Empty<Guid>(),
@@ -86,11 +86,19 @@ public sealed class FabricationMemorialRoutingTests(TenancyFixture tenancy) : Fa
         var savedView = await JsonAsync(saved);
 
         // CA 2: as regras ficam na definição (versão 2 do documento), com id estável, a fórmula gerada no servidor e o hash novo.
-        savedView.GetProperty("definition").GetProperty("schemaVersion").GetInt32().Should().Be(2);
         var rules = savedView.GetProperty("definition").GetProperty("routingRules").EnumerateArray().ToList();
-        rules.Should().HaveCount(4);
-        rules.Should().OnlyContain(r => r.GetProperty("id").GetGuid() != Guid.Empty);
-        rules[3].GetProperty("hours").GetProperty("formula").GetString().Should().NotBeNullOrWhiteSpace();
+        if (withRules)
+        {
+            savedView.GetProperty("definition").GetProperty("schemaVersion").GetInt32().Should().Be(2);
+            rules.Should().HaveCount(4);
+            rules.Should().OnlyContain(r => r.GetProperty("id").GetGuid() != Guid.Empty);
+            rules[3].GetProperty("hours").GetProperty("formula").GetString().Should().NotBeNullOrWhiteSpace();
+        }
+        else
+        {
+            savedView.GetProperty("definition").GetProperty("schemaVersion").GetInt32().Should().Be(1, "sem regras de roteiro o documento fica na versão 1");
+            rules.Should().BeEmpty();
+        }
 
         var promoted = await CaseSupport.PromoteFirstAsync(owner, url, savedView);
         var released = await owner.PostAsJsonAsync($"{url}/release", new { version = promoted });
@@ -99,7 +107,7 @@ public sealed class FabricationMemorialRoutingTests(TenancyFixture tenancy) : Fa
     }
 
     /// <summary>Memorial validado ligado ao item do projeto, calculado com a revisão liberada e a largura dada (gravado direto, como a aprovação deixaria).</summary>
-    private async Task<Configuration> MemorialAsync(Guid project, Guid projectItem, Guid configurator, Guid revision, Guid product, decimal width, Guid validatedBy)
+    private async Task<Configuration> MemorialAsync(Guid project, Guid projectItem, Guid configurator, Guid revision, Guid product, decimal width, Guid validatedBy, bool validate = true)
     {
         await using var scope = await ScopeAsync();
         var db = scope.ServiceProvider.GetRequiredService<BemAqui.Host.Persistence.TenantDbContext>();
@@ -114,8 +122,12 @@ public sealed class FabricationMemorialRoutingTests(TenancyFixture tenancy) : Fa
         memorial.Recount([]);
         db.Configurations.Add(memorial);
         await db.SaveChangesAsync();
-        memorial.Validate("hash-" + memorial.Id.ToString("N")[..8], null, null, now, validatedBy);
-        await db.SaveChangesAsync();
+        if (validate)
+        {
+            memorial.Validate("hash-" + memorial.Id.ToString("N")[..8], null, null, now, validatedBy);
+            await db.SaveChangesAsync();
+        }
+
         return memorial;
     }
 
@@ -198,5 +210,100 @@ public sealed class FabricationMemorialRoutingTests(TenancyFixture tenancy) : Fa
         {
             (await scope.ServiceProvider.GetRequiredService<IConfigurationRouting>().RoutingAsync(os.ProjectItemId!.Value, [new RoutingStepInput("C", 1m, false, false)])).Should().BeNull();
         }
+    }
+
+    /// <summary>OS de fabricação (C, M, Q) de um produto novo, com o configurador liberado; o memorial é de quem chama.</summary>
+    private async Task<(Guid OwnerId, HttpClient Owner, Guid Order, ProductionOrder Os, Guid Product, Guid Configurator, Guid Revision)> SetupAsync(bool withRules = true)
+    {
+        await SetConfiguratorAsync(true);
+        var (ownerId, owner) = await ActorAsync(Group.OwnerSeedKey);
+        var product = await ProductAsync(Unique("Grade roteiro"));
+        var material = await MaterialAsync(Unique("Barra roteiro"));
+        var (configurator, revision) = await ConfiguratorAsync(owner, product, material, withRules);
+        var (_, order, _, _) = await BomOrderAsync(quantity: 1m, product: product);
+        var os = await WithDbAsync(db => db.ProductionOrders.AsNoTracking().SingleAsync(o => o.Id == order));
+        return (ownerId, owner, order, os, product, configurator, revision);
+    }
+
+    private static async Task<uint> VersionOfAsync(HttpClient client, Guid order) => (await JsonAsync(await client.GetAsync($"{Base}/{order}"))).GetProperty("version").GetUInt32();
+
+    [Fact]
+    public async Task OS_iniciada_nao_oferece_nem_aplica_e_quem_so_ve_nao_aplica()
+    {
+        var (ownerId, owner, order, os, product, configurator, revision) = await SetupAsync();
+        await MemorialAsync(os.ProjectId, os.ProjectItemId!.Value, configurator, revision, product, 1500m, ownerId);
+
+        // Quem só vê a produção: a faixa abre, a ação não (403 antes de qualquer regra).
+        var (_, viewer) = await ActorAsync("production:view");
+        (await viewer.GetAsync($"{Base}/{order}/memorial-routing")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await viewer.PostAsJsonAsync($"{Base}/{order}/memorial-routing", new { version = await VersionOfAsync(owner, order) })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await StepsAsync(order)).Select(s => s.Code).Should().Equal("C", "M", "Q");
+
+        // OS com etapa em andamento: sem ação na faixa e o POST responde 409.
+        await MarkStepAsync(order, 1, ProductionStepStatus.InProgress);
+        (await JsonAsync(await owner.GetAsync($"{Base}/{order}/memorial-routing"))).GetProperty("canApply").GetBoolean().Should().BeFalse();
+        var refused = await owner.PostAsJsonAsync($"{Base}/{order}/memorial-routing", new { version = await VersionOfAsync(owner, order) });
+        refused.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        Code(await JsonAsync(refused)).Should().Be("production_order_started");
+        (await StepsAsync(order)).Select(s => s.Code).Should().Equal("C", "M", "Q");
+    }
+
+    [Fact]
+    public async Task Aplicar_de_novo_com_o_mesmo_memorial_responde_409_memorial_routing_unchanged()
+    {
+        var (ownerId, owner, order, os, product, configurator, revision) = await SetupAsync();
+        await MemorialAsync(os.ProjectId, os.ProjectItemId!.Value, configurator, revision, product, 1500m, ownerId);
+        var first = await owner.PostAsJsonAsync($"{Base}/{order}/memorial-routing", new { version = await VersionOfAsync(owner, order) });
+        first.StatusCode.Should().Be(HttpStatusCode.OK, await first.Content.ReadAsStringAsync());
+
+        var again = await owner.PostAsJsonAsync($"{Base}/{order}/memorial-routing", new { version = await VersionOfAsync(owner, order) });
+        again.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        Code(await JsonAsync(again)).Should().Be("memorial_routing_unchanged");
+        (await StepsAsync(order)).Select(s => s.Code).Should().Equal("C", "Q");
+    }
+
+    [Fact]
+    public async Task Caminho_automatico_o_evento_do_item_gera_a_OS_ja_com_o_roteiro_do_memorial_e_avisa_a_letra_ausente()
+    {
+        var (ownerId, owner, order, os, product, configurator, revision) = await SetupAsync();
+        var memorial = await MemorialAsync(os.ProjectId, os.ProjectItemId!.Value, configurator, revision, product, 1500m, ownerId);
+
+        // A OS que o evento já tinha criado é cancelada; a reentrega do evento do item gera a nova, agora com o memorial validado.
+        (await owner.PostAsJsonAsync($"{Base}/{order}/cancel", new { reason = "Refazer pelo evento", version = await VersionOfAsync(owner, order) })).StatusCode.Should().Be(HttpStatusCode.OK);
+        await PublishRawAsync(Payload(os.ProjectId, os.ProjectItemId!.Value, product, 1m, "\"Kind\":\"Equipment\",\"IsOnboarding\":false"));
+        await DrainAsync();
+
+        var created = (await OrderOfAsync(os.ProjectItemId!.Value))!;
+        created.Id.Should().NotBe(order);
+        created.RoutingFromConfigurationRootId.Should().Be(memorial.RootId);
+        (await StepsAsync(created.Id)).Select(s => (s.Code, s.StandardHours)).Should().Equal(("C", 1.5m), ("Q", 0.5m));
+        var notices = await WithDbAsync(db => db.Notifications.AsNoTracking().Where(n => n.Type == "configurator.routing_step_missing" && n.UserId == ownerId).Select(n => n.Title).ToListAsync());
+        notices.Should().Contain(t => t.Contains("não tem a etapa Z", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Regressao_memorial_nao_validado_ou_configurador_sem_regras_de_roteiro_deixam_o_roteiro_como_hoje()
+    {
+        // Memorial ainda não validado: nada a aplicar.
+        var (ownerId, owner, order, os, product, configurator, revision) = await SetupAsync();
+        await MemorialAsync(os.ProjectId, os.ProjectItemId!.Value, configurator, revision, product, 1500m, ownerId, validate: false);
+        var band = await JsonAsync(await owner.GetAsync($"{Base}/{order}/memorial-routing"));
+        band.GetProperty("applied").GetBoolean().Should().BeFalse();
+        band.GetProperty("canApply").GetBoolean().Should().BeFalse();
+        var refused = await owner.PostAsJsonAsync($"{Base}/{order}/memorial-routing", new { version = await VersionOfAsync(owner, order) });
+        refused.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        Code(await JsonAsync(refused)).Should().Be("memorial_routing_unavailable");
+        (await StepsAsync(order)).Select(s => (s.Code, s.StandardHours)).Should().Equal(("C", 1m), ("M", 2m), ("Q", 0.5m));
+
+        // Configurador sem regras de roteiro (documento na versão 1), memorial validado: o roteiro segue o de hoje.
+        var (ownerId2, owner2, order2, os2, product2, configurator2, revision2) = await SetupAsync(withRules: false);
+        await MemorialAsync(os2.ProjectId, os2.ProjectItemId!.Value, configurator2, revision2, product2, 1500m, ownerId2);
+        var band2 = await JsonAsync(await owner2.GetAsync($"{Base}/{order2}/memorial-routing"));
+        band2.GetProperty("applied").GetBoolean().Should().BeFalse();
+        band2.GetProperty("canApply").GetBoolean().Should().BeFalse();
+        var refused2 = await owner2.PostAsJsonAsync($"{Base}/{order2}/memorial-routing", new { version = await VersionOfAsync(owner2, order2) });
+        refused2.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        Code(await JsonAsync(refused2)).Should().Be("memorial_routing_unavailable");
+        (await StepsAsync(order2)).Select(s => (s.Code, s.StandardHours)).Should().Equal(("C", 1m), ("M", 2m), ("Q", 0.5m));
     }
 }

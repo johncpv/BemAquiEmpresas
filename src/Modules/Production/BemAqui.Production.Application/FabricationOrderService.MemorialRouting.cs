@@ -44,8 +44,21 @@ public sealed partial class FabricationOrderService
         order.RoutingFromConfigurationRootId = routing.RootId;
         order.RoutingConfigurationRevision = routing.Revision;
         order.RoutingConfigurationChanges = MemorialRoutingRules.Serialize(changes);
-        await NotifyMissingRoutingCodesAsync(routing, routingId, routingName, ct);
+        pendingRoutingNotices.Add((routing, routingId, routingName)); // o aviso sai depois do SaveChanges de quem chama
         return applied;
+    }
+
+    /// <summary>Avisos de letra ausente das OS montadas na criação; saem depois do SaveChanges, como os demais avisos.</summary>
+    private readonly List<(ConfiguredRouting Routing, Guid RoutingId, string Name)> pendingRoutingNotices = [];
+
+    private async Task FlushMissingRoutingNoticesAsync(CancellationToken ct)
+    {
+        var pending = pendingRoutingNotices.ToList();
+        pendingRoutingNotices.Clear();
+        foreach (var (routing, routingId, name) in pending)
+        {
+            await NotifyMissingRoutingCodesAsync(routing, routingId, name, ct);
+        }
     }
 
     private async Task<ConfiguredRouting?> ConfiguredRoutingAsync(Guid projectItemId, List<FabricationStepDraft> steps, CancellationToken ct)
@@ -143,6 +156,11 @@ public sealed partial class FabricationOrderService
         if (configured is null)
         {
             return Error.Conflict("memorial_routing_unavailable", "O item desta OS não tem memorial validado com regras de roteiro.");
+        }
+
+        if (configured.RootId == order.RoutingFromConfigurationRootId && configured.Revision == order.RoutingConfigurationRevision)
+        {
+            return Error.Conflict("memorial_routing_unchanged", "O roteiro desta OS já segue o memorial vigente. Recarregue a tela.");
         }
 
         var (applied, changes) = MemorialRoutingRules.Apply(drafts, configured, routing.Name);

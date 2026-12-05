@@ -80,6 +80,14 @@ Escolher entre roteiros diferentes por regra. Trocar o centro de trabalho por re
 - **Roteiro sem revisão.** Como o roteiro da Engenharia muda no lugar, a regra pode ficar órfã (CA 10). Premissa: avisar, sem travar.
 - **Horas na validação.** O engenheiro valida o memorial sem ver o roteiro resultante, porque ele depende do roteiro que a Produção escolher. Premissa: o Simular e a faixa na OS bastam; se o PO quiser as horas no memorial, o memorial precisa conhecer o roteiro, o que reabre a A-12.
 
+## Notas da implementação (revisão de 05/12/2026)
+- **Leitura com só `production.view`.** O GET da faixa mostra número e revisão do memorial a quem só tem `production.view`. Decisão consciente: o número identifica o memorial, sem expor perguntas, valores ou regras.
+- **CA 13 (capacidade)** não tem teste próprio: o cálculo de capacidade lê as etapas e as horas gravadas na OS, que já são as do memorial; a cobertura é a do planejamento existente.
+- **Faixa em erro.** Se a leitura da faixa falhar, ela some em vez de mostrar erro (aceito: a faixa é apoio, não bloqueia a OS).
+- **Falha do Configurador.** A captura de falha na criação da OS (a OS nasce com o roteiro como ele é) não cobre erro SQL dentro da transação do Configurador; esse erro derruba a transação, como qualquer outro.
+- **Repetir "Aplicar".** Aplicar de novo com o mesmo memorial (mesma raiz e revisão) responde 409 `memorial_routing_unchanged`.
+- **Versão do documento.** `schemaVersion` 2 só quando há regras de roteiro; a referência sozinha não muda o formato nem o `definition_hash`.
+
 ## Change Log
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|

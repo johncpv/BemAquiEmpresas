@@ -106,7 +106,7 @@ public sealed record DefinitionDoc(int SchemaVersion, IReadOnlyList<QuestionDoc>
     public static int SchemaVersionFor(DefinitionDoc doc)
     {
         ArgumentNullException.ThrowIfNull(doc);
-        return doc.RoutingRules.Count > 0 || doc.RoutingReference is not null ? CurrentSchemaVersion : BaseSchemaVersion;
+        return doc.RoutingRules.Count > 0 ? CurrentSchemaVersion : BaseSchemaVersion;
     }
 
     /// <summary>Cálculos nomeados (CFG-02a): aba Cálculos.</summary>
