@@ -102,10 +102,13 @@ public sealed partial class FabricationOrderService
     private async Task ReplaceStepsAsync(ProductionOrder order, List<ProductionOrderStep> current, IReadOnlyList<FabricationStepDraft> steps, CancellationToken ct)
     {
         var checklist = await db.ProductionOrderChecklist.Where(c => c.OrderId == order.Id && c.StepId != null).ToListAsync(ct);
+        // CFG-04c CA 5: a OS que já tinha a conferência do contrato a recebe de novo, do memorial validado vigente (sem duplicar: as linhas antigas saem todas).
+        var memorial = checklist.Any(c => c.Origin == ChecklistItemOrigin.Contract) ? await contract.ForProjectItemAsync(order.ProjectItemId, ct) : null;
         db.ProductionOrderChecklist.RemoveRange(checklist);
         var keep = steps.Where(s => s.Id is not null).Select(s => s.Id!.Value).ToHashSet();
         db.ProductionOrderSteps.RemoveRange(current.Where(s => !keep.Contains(s.Id)));
         var byId = current.ToDictionary(s => s.Id);
+        var qualityIndex = memorial is null ? -1 : ContractChecklistRules.QualityIndex(steps.Select(s => s.IsQualityStep).ToList());
         for (var i = 0; i < steps.Count; i++)
         {
             var s = steps[i];
@@ -132,9 +135,56 @@ public sealed partial class FabricationOrderService
             {
                 db.ProductionOrderChecklist.Add(new ProductionOrderChecklistItem { OrderId = order.Id, StepId = step.Id, Sequence = n + 1, Text = s.Checklist[n] });
             }
+
+            if (i == qualityIndex && memorial is not null)
+            {
+                AddContractItems(order, step.Id, s.Checklist.Count, memorial);
+            }
         }
 
+        if (memorial is not null && qualityIndex < 0)
+        {
+            contractNotices.Add((order.Id, "contract-no-quality", ContractChecklistRules.NoQualityNotice(order.Number, memorial.Number)));
+        }
+
+        await FlushContractNoticesAsync(order.Id, ct);
         db.Entry(order).Property(o => o.Priority).IsModified = true;
+    }
+
+    /// <summary>
+    /// "Trazer a conferência do contrato" (CFG-04c CA 3): numa OS ainda não iniciada, inclui na etapa de qualidade os itens da especificação do memorial validado
+    /// (depois dos do roteiro), no lugar dos que já vieram dele (sem duplicar). Efeito só no checklist; nada financeiro, fiscal ou de estoque.
+    /// </summary>
+    public async Task<Result<FabricationOrderDetail>> BringContractChecklistAsync(Guid id, FabricationContractInput input, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        var loaded = await LoadEditableAsync(id, input.Version, cancellationToken);
+        if (loaded.IsFailure)
+        {
+            return loaded.Error!;
+        }
+
+        var (order, steps) = loaded.Value;
+        var memorial = await contract.ForProjectItemAsync(order.ProjectItemId, cancellationToken);
+        if (memorial is null)
+        {
+            return Error.Conflict("contract_checklist_unavailable", "Esta OS não tem memorial validado com itens para conferir.");
+        }
+
+        var qualityIndex = ContractChecklistRules.QualityIndex(steps.Select(s => s.IsQualityStep).ToList());
+        if (qualityIndex < 0)
+        {
+            return Error.Conflict("contract_checklist_no_quality_step", "O roteiro da OS não tem etapa de qualidade para receber a conferência.");
+        }
+
+        var target = steps[qualityIndex];
+        var rows = await db.ProductionOrderChecklist.Where(c => c.StepId == target.Id).ToListAsync(cancellationToken);
+        db.ProductionOrderChecklist.RemoveRange(rows.Where(c => c.Origin == ChecklistItemOrigin.Contract));
+        AddContractItems(order, target.Id, rows.Count(c => c.Origin != ChecklistItemOrigin.Contract), memorial);
+        db.Entry(order).Property(o => o.Priority).IsModified = true;
+        await db.SaveChangesAsync(cancellationToken);
+        await FlushContractNoticesAsync(order.Id, cancellationToken);
+        return await GetAsync(id, cancellationToken);
     }
 
     /// <summary>OS de fabricação aberta, na versão que o cliente abriu, sem etapa iniciada (CA 8, 24).</summary>

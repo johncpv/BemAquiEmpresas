@@ -5,6 +5,7 @@ import { notifySuccess } from '@/components/ui/messages'
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
 import { StatusChip } from '@/components/ui/status-chip'
 import { Tag } from '@/components/ui/tag'
+import { ContractDiffers, ContractHeading } from '@/pages/production/contract-checklist'
 import { Dica } from '@/help/Dica'
 import { useCan } from '@/pages/use-can'
 import { RoutingEditor } from '../../engineering/routings/RoutingEditor'
@@ -99,6 +100,14 @@ export function FabricationSteps({ order: o, onSaved, forecast }: { order: Fabri
             </p>
             <StepForecastLine forecast={stepForecast(forecast, s.id)} />
             {s.checklist.length > 0 ? <ul aria-label={`Checklist da etapa ${s.name}`} className="mt-2 list-disc pl-5">{s.checklist.map((t, n) => <li key={n}>{t}</li>)}</ul> : null}
+            {s.contractChecks && s.contractChecks.length > 0 ? (
+              <div>
+                <ContractHeading memorial={o.contract?.memorialLabel ?? null} />
+                <ul aria-label={`Conforme contrato da etapa ${s.name}`} className="mt-1 list-disc pl-5">
+                  {s.contractChecks.map((c) => <li key={c.id}>{c.text}{c.differsFromContract ? <ContractDiffers /> : null}</li>)}
+                </ul>
+              </div>
+            ) : null}
             {canConcludeStep(o, s.id, canApprove) ? (
               <button type="button" aria-label={`${stepActionLabel(s)} da ${o.number}`} onClick={() => setConcluding(s.id)}
                 className="mt-2 rounded-md border border-border px-3 py-2 text-sm font-semibold">Concluir etapa</button>

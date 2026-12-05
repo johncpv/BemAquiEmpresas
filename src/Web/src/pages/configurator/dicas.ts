@@ -1,6 +1,7 @@
 /** Textos das `<Dica>` do configurador (CFG-01b CA 42). */
 export const CONFIGURATOR_DICAS = {
   configurador: 'O modelo de uma família de produto. Reúne as perguntas da obra, os dados técnicos e, nas próximas etapas, as regras que viram lista de materiais.',
+  conferirQualidade: 'Vira um item do checklist da etapa de qualidade das obras, com o valor combinado no contrato. Só entra se "Aparece na especificação" também estiver marcado.',
   pergunta: 'Um dado que alguém informa em cada obra, como a largura do vão. Tem tipo e "Quem responde".',
   constante: 'Valor numérico da empresa usado nas regras, como rendimento, folga ou perda. Pode ficar vazio até alguém cadastrar.',
   tabelaExata: 'Acha a linha pela combinação exata das colunas "Procurar por".',

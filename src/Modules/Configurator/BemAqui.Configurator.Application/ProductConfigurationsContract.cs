@@ -368,7 +368,32 @@ public sealed class ProductConfigurationsContract(
         return new ValidatedMemorial(configuration.Id, configuration.RootId, configuration.Number, configuration.Revision, configuration.ValidatedHash!, configuration.ValidatedAt!.Value,
             name, configuration.ProductItemId, configuration.CommercialChanged,
             lines.Where(l => !l.IsRemoved && l.ItemId is not null && l.Quantity is not null && l.Pending == PendingKind.None)
-                .Select(l => new ValidatedMemorialLine(l.Sequence, l.ItemId!.Value, l.Quantity!.Value, l.UnitId, l.ScrapPct, l.IsAdjusted, l.IsAdjusted ? l.OverrideReason : null)).ToList());
+                .Select(l => new ValidatedMemorialLine(l.Sequence, l.ItemId!.Value, l.Quantity!.Value, l.UnitId, l.ScrapPct, l.IsAdjusted, l.IsAdjusted ? l.OverrideReason : null)).ToList(),
+            await QualityChecksAsync(configuration, cancellationToken));
+    }
+
+    /// <summary>
+    /// CFG-04c: os itens de conferência da Qualidade (texto gravado na especificação; só rótulo, valor e unidade). Memorial revisado depois do contrato
+    /// (<c>commercial_changed</c>): o item cujo valor difere da especificação da revisão 0 (a vendida) ou que não existia nela leva a marca "difere do contrato".
+    /// </summary>
+    private async Task<IReadOnlyList<ValidatedMemorialCheck>> QualityChecksAsync(Configuration configuration, CancellationToken cancellationToken)
+    {
+        var spec = (JsonSerializer.Deserialize<List<ConfigurationSpecLine>>(configuration.Specification, ConfiguratorRevisionService.Json) ?? [])
+            .Where(l => !string.IsNullOrWhiteSpace(l.CheckText) && l.Pending == PendingKind.None).ToList();
+        if (spec.Count == 0)
+        {
+            return [];
+        }
+
+        Dictionary<string, string>? sold = null;
+        if (configuration.CommercialChanged && configuration.Revision > 0)
+        {
+            var original = await db.Configurations.AsNoTracking().Where(c => c.RootId == configuration.RootId && c.Revision == 0).Select(c => c.Specification).FirstOrDefaultAsync(cancellationToken);
+            sold = (original is null ? [] : JsonSerializer.Deserialize<List<ConfigurationSpecLine>>(original, ConfiguratorRevisionService.Json) ?? [])
+                .GroupBy(l => l.Key, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Value, StringComparer.Ordinal);
+        }
+
+        return spec.Select(l => new ValidatedMemorialCheck(l.CheckText!, sold is not null && (!sold.TryGetValue(l.Key, out var was) || !string.Equals(was, l.Value, StringComparison.Ordinal)))).ToList();
     }
 
     public async Task<IReadOnlyDictionary<Guid, MemorialOrigin>> OriginsAsync(IReadOnlyCollection<Guid> configurationIds, CancellationToken cancellationToken = default)

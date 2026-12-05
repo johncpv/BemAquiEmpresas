@@ -12,5 +12,6 @@
     <ProjectReference Include="..\..\Identity\BemAqui.Identity.Contracts\BemAqui.Identity.Contracts.csproj" />
     <ProjectReference Include="..\..\Fiscal\BemAqui.Fiscal.Contracts\BemAqui.Fiscal.Contracts.csproj" />
     <ProjectReference Include="..\..\Assets\BemAqui.Assets.Contracts\BemAqui.Assets.Contracts.csproj" />
+    <ProjectReference Include="..\..\Configurator\BemAqui.Configurator.Contracts\BemAqui.Configurator.Contracts.csproj" />
   </ItemGroup>
 </Project>

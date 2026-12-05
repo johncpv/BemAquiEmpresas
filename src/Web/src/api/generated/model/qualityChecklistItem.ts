@@ -14,4 +14,8 @@ export interface QualityChecklistItem {
   markedAt: string | null;
   /** @nullable */
   markedByName: string | null;
+  fromContract?: boolean;
+  differsFromContract?: boolean;
+  /** @nullable */
+  contractMemorial?: string | null;
 }
