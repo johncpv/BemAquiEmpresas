@@ -255,9 +255,9 @@ public class PartnerContractTests(TenancyFixture tenancy) : IClassFixture<Tenanc
 
         var unknown = await BodyAsync(await PutAsync(one, Contracts + NewId("c"), Body("nao-enviado")), HttpStatusCode.UnprocessableEntity);
         unknown.GetProperty("code").GetString().Should().Be("validation", "CA 5");
-        unknown.GetProperty("fields").TryGetProperty("partyExternalId", out _).Should().BeTrue();
+        unknown.GetProperty("errors").TryGetProperty("partyExternalId", out _).Should().BeTrue();
         var other = await BodyAsync(await PutAsync(two, Contracts + NewId("c"), Body(party)), HttpStatusCode.UnprocessableEntity);
-        other.GetProperty("fields").TryGetProperty("partyExternalId", out _).Should().BeTrue("o cliente do outro aplicativo responde igual ao inexistente");
+        other.GetProperty("errors").TryGetProperty("partyExternalId", out _).Should().BeTrue("o cliente do outro aplicativo responde igual ao inexistente");
 
         (await PutAsync(one, Contracts + NewId("c"), Body(party))).StatusCode.Should().Be(HttpStatusCode.Created);
         var duplicate = await BodyAsync(await PutAsync(one, Contracts + NewId("c"), Body(party)), HttpStatusCode.Conflict);
@@ -313,7 +313,7 @@ public class PartnerContractTests(TenancyFixture tenancy) : IClassFixture<Tenanc
 
         var unknown = await BodyAsync(await PutAsync(app, Contracts + NewId("c"),
             Body(party, subscriptions: new[] { new { externalId = "lic-1", billingDay = 10, items = new[] { new { itemCode = "NAO-EXISTE", unitPrice = 10m, quantity = 1 } } } })), HttpStatusCode.UnprocessableEntity);
-        unknown.GetProperty("fields").EnumerateObject().Select(f => f.Name).Should().Contain("subscriptions[0].items[0].itemCode", "CA 3");
+        unknown.GetProperty("errors").EnumerateObject().Select(f => f.Name).Should().Contain("subscriptions[0].items[0].itemCode", "CA 3");
 
         var id = NewId("ctr");
         var created = await BodyAsync(await PutAsync(app, Contracts + id, Body(party, subscriptions: new[] { subscription })), HttpStatusCode.Created);
@@ -431,7 +431,7 @@ public class PartnerContractTests(TenancyFixture tenancy) : IClassFixture<Tenanc
         var ending = await BodyAsync(await PutAsync(app, Contracts + id,
             Body(party, status: "ended", subscriptions: new object[] { subscription, new { externalId = "lic-2", billingDay = 10, items = new[] { new { itemCode = code, unitPrice = 5m, quantity = 1 } } } })),
             HttpStatusCode.UnprocessableEntity);
-        ending.GetProperty("fields").EnumerateObject().Select(f => f.Name).Should().Contain("subscriptions");
+        ending.GetProperty("errors").EnumerateObject().Select(f => f.Name).Should().Contain("subscriptions");
         (await QueryAsync(db => db.ContractSubscriptions.CountAsync(x => x.ExternalId == "lic-2"))).Should().Be(0, "nada foi gravado");
     }
 }
