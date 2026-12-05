@@ -4,6 +4,7 @@
  * BemAqui.Host | v1
  * OpenAPI spec version: 1.0.0
  */
+import type { CaseExpectationDoc } from './caseExpectationDoc';
 import type { ExpectedLineDoc } from './expectedLineDoc';
 import type { ScenarioAnswerDoc } from './scenarioAnswerDoc';
 
@@ -17,4 +18,10 @@ export interface ScenarioDoc {
   answers: ScenarioAnswerDoc[] | null;
   /** @nullable */
   expected: ExpectedLineDoc[] | null;
+  isTestCase?: boolean;
+  testExpected?: null | CaseExpectationDoc;
+  /** @nullable */
+  checkedBy?: string | null;
+  /** @nullable */
+  checkedAt?: string | null;
 }

@@ -377,6 +377,10 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
 
     public DbSet<BemAqui.Configurator.Domain.Registry.ConfiguratorTable> ConfiguratorTables => Set<BemAqui.Configurator.Domain.Registry.ConfiguratorTable>();
 
+    public DbSet<BemAqui.Configurator.Domain.Registry.EngineCheck> EngineChecks => Set<BemAqui.Configurator.Domain.Registry.EngineCheck>();
+
+    public DbSet<BemAqui.Configurator.Domain.Registry.EngineCheckState> EngineCheckStates => Set<BemAqui.Configurator.Domain.Registry.EngineCheckState>();
+
     public DbSet<BemAqui.Configurator.Domain.Memorials.Configuration> Configurations => Set<BemAqui.Configurator.Domain.Memorials.Configuration>();
 
     public DbSet<BemAqui.Configurator.Domain.Memorials.ConfigurationLine> ConfigurationLines => Set<BemAqui.Configurator.Domain.Memorials.ConfigurationLine>();

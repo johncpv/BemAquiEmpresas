@@ -174,7 +174,7 @@ public sealed partial class ConfiguratorSimulationService(
     }
 
     /// <summary>As respostas guardadas no cenário: a que não tem mais pergunta é ignorada (e contada); texto que não vira o tipo da pergunta é erro por chave.</summary>
-    private static Dictionary<string, InputValue> FromScenario(DefinitionDoc doc, ScenarioDoc scenario, Dictionary<string, List<string>> errors, out int ignored)
+    internal static Dictionary<string, InputValue> FromScenario(DefinitionDoc doc, ScenarioDoc scenario, Dictionary<string, List<string>> errors, out int ignored)
     {
         ignored = 0;
         var result = new Dictionary<string, InputValue>(StringComparer.Ordinal);

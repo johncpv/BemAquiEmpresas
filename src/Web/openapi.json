@@ -55835,6 +55835,81 @@
         }
       }
     },
+    "/api/v1/configurator/configurators/{id}/engine-checks": {
+      "get": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "ListConfiguratorEngineChecks",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EngineCheckView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurators/{id}/engine-checks/rerun": {
+      "post": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "RerunConfiguratorEngineCheck",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngineCheckView"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/configurator/configurators/{id}/history": {
       "get": {
         "tags": [
@@ -56142,6 +56217,263 @@
               "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurators/{id}/revisions/{revisionId}/test-cases/run": {
+      "post": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "RunConfiguratorTestCases",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "revisionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunCasesInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestCaseRunView"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurators/{id}/revisions/{revisionId}/scenarios/{scenarioId}/promote": {
+      "post": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "PromoteConfiguratorTestCase",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "revisionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "scenarioId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromoteCaseInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionView"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurators/{id}/revisions/{revisionId}/test-cases/{scenarioId}/accept-current": {
+      "post": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "AcceptConfiguratorTestCaseResult",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "revisionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "scenarioId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptCaseInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionView"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurators/{id}/revisions/{revisionId}/test-cases/{scenarioId}/demote": {
+      "post": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "DemoteConfiguratorTestCase",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "revisionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "scenarioId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionView"
                 }
               }
             }
@@ -58701,6 +59033,22 @@
             "items": {
               "$ref": "#/components/schemas/AcceptanceTermSend"
             }
+          }
+        }
+      },
+      "AcceptCaseInput": {
+        "required": [
+          "version",
+          "signature"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "signature": {
+            "type": "string"
           }
         }
       },
@@ -68456,6 +68804,253 @@
           },
           "suggested": {
             "type": "boolean"
+          }
+        }
+      },
+      "CaseExpectationDoc": {
+        "required": [
+          "productItemId",
+          "productPending",
+          "lines",
+          "unidentifiedPending"
+        ],
+        "type": "object",
+        "properties": {
+          "productItemId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "productPending": {
+            "$ref": "#/components/schemas/PendingKind"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CaseLineDoc"
+            }
+          },
+          "unidentifiedPending": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CaseItemView": {
+        "required": [
+          "id",
+          "code",
+          "name",
+          "isActive"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CaseLineDoc": {
+        "required": [
+          "itemId",
+          "quantity",
+          "pending"
+        ],
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "pending": {
+            "$ref": "#/components/schemas/PendingKind"
+          }
+        }
+      },
+      "CaseProductView": {
+        "required": [
+          "item",
+          "pending"
+        ],
+        "type": "object",
+        "properties": {
+          "item": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CaseItemView"
+              }
+            ]
+          },
+          "pending": {
+            "$ref": "#/components/schemas/PendingKind"
+          }
+        }
+      },
+      "CaseResultView": {
+        "required": [
+          "scenarioId",
+          "name",
+          "isTestCase",
+          "preview",
+          "hasPasted",
+          "passed",
+          "message",
+          "questionKey",
+          "signature",
+          "expectedProduct",
+          "calculatedProduct",
+          "expectedUnidentified",
+          "calculatedUnidentified",
+          "equalRows",
+          "differentRows",
+          "rows"
+        ],
+        "type": "object",
+        "properties": {
+          "scenarioId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "isTestCase": {
+            "type": "boolean"
+          },
+          "preview": {
+            "type": "boolean"
+          },
+          "hasPasted": {
+            "type": "boolean"
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "questionKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "signature": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "expectedProduct": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CaseProductView"
+              }
+            ]
+          },
+          "calculatedProduct": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CaseProductView"
+              }
+            ]
+          },
+          "expectedUnidentified": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "calculatedUnidentified": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "equalRows": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "differentRows": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CaseRowView"
+            }
+          }
+        }
+      },
+      "CaseRowView": {
+        "required": [
+          "item",
+          "expectedQuantity",
+          "expectedPending",
+          "calculatedQuantity",
+          "calculatedPending",
+          "difference",
+          "situation"
+        ],
+        "type": "object",
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/CaseItemView"
+          },
+          "expectedQuantity": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "expectedPending": {
+            "$ref": "#/components/schemas/PendingKind"
+          },
+          "calculatedQuantity": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "calculatedPending": {
+            "$ref": "#/components/schemas/PendingKind"
+          },
+          "difference": {
+            "type": "number",
+            "format": "double"
+          },
+          "situation": {
+            "$ref": "#/components/schemas/ComparisonSituation"
           }
         }
       },
@@ -78416,6 +79011,97 @@
           "thirdPartiesRate": {
             "type": "number",
             "format": "double"
+          }
+        }
+      },
+      "EngineCheckFailure": {
+        "required": [
+          "scenarioId",
+          "name",
+          "message",
+          "differentRows",
+          "productDiffers"
+        ],
+        "type": "object",
+        "properties": {
+          "scenarioId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "message": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "differentRows": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "productDiffers": {
+            "type": "boolean"
+          }
+        }
+      },
+      "EngineCheckView": {
+        "required": [
+          "id",
+          "configuratorId",
+          "revisionId",
+          "revision",
+          "fromVersion",
+          "toVersion",
+          "passed",
+          "failed",
+          "ranAt",
+          "failures"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "configuratorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "fromVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "toVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "passed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "ranAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "failures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EngineCheckFailure"
+            }
           }
         }
       },
@@ -120682,6 +121368,29 @@
           }
         }
       },
+      "PromoteCaseInput": {
+        "required": [
+          "version",
+          "source",
+          "signature"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "source": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "signature": {
+            "type": "string"
+          }
+        }
+      },
       "ProvisionAccepted": {
         "required": [
           "key"
@@ -129387,6 +130096,11 @@
             "items": {
               "type": "string"
             }
+          },
+          "testCases": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
           }
         }
       },
@@ -131603,6 +132317,16 @@
             "type": "integer",
             "format": "int32",
             "default": 0
+          },
+          "testCases": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "scenarios": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
           }
         }
       },
@@ -131764,6 +132488,13 @@
               "null",
               "string"
             ]
+          },
+          "testCasesPassed": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -133625,6 +134356,21 @@
             "items": {
               "$ref": "#/components/schemas/RuleKindDescription"
             }
+          }
+        }
+      },
+      "RunCasesInput": {
+        "required": [
+          "scenarioId"
+        ],
+        "type": "object",
+        "properties": {
+          "scenarioId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -136604,6 +137350,33 @@
             "items": {
               "$ref": "#/components/schemas/ExpectedLineDoc"
             }
+          },
+          "isTestCase": {
+            "type": "boolean"
+          },
+          "testExpected": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CaseExpectationDoc"
+              }
+            ]
+          },
+          "checkedBy": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "checkedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -148488,6 +149261,45 @@
           "version": {
             "type": "integer",
             "format": "uint32"
+          }
+        }
+      },
+      "TestCaseRunView": {
+        "required": [
+          "configuratorId",
+          "revisionId",
+          "total",
+          "passed",
+          "failed",
+          "results"
+        ],
+        "type": "object",
+        "properties": {
+          "configuratorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "passed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CaseResultView"
+            }
           }
         }
       },
