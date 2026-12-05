@@ -379,6 +379,11 @@ public sealed class PartnerContractService(
             return changed;
         }
 
+        if (ending && (input.Subscriptions ?? []).Any(s => !existing.Any(e => e.ExternalId == s.ExternalId)))
+        {
+            return Invalid("subscriptions", "Não é possível criar uma assinatura nova no mesmo envio que encerra o contrato. Encerre o contrato sem assinatura nova.");
+        }
+
         project.Name = input.Title!.Trim();
         link.EndsOn = input.EndsOn;
         link.Category = Clean(input.Category);

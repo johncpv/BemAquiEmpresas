@@ -65,3 +65,5 @@ Nenhuma muda um CA; cada uma fecha um ponto de segurança ou de formato que a hi
 ## Fica para depois
 - Trava de **fechamento pendente** no `ended` (INT-09a) e título pelo aplicativo (INT-08a).
 - Quantidade do mês por `usage` e cobrança da assinatura externa (REC-01g).
+- Achados baixos da revisão de segurança: (3) o índice único cliente+app vale também para contrato encerrado, então o cliente que volta não abre contrato novo (decisão pendente); (4) a validação "nasce active" antes do lock pode dar 422 indevido em corrida; (5) o Down da migration exige apagar os contratos externos antes; (6) cliente inativado no ERP impede o app de encerrar o contrato; (7) `projects.register_external` aparece no editor de grupos humanos sem efeito.
+- Campo no DTO da assinatura para esconder as ações no front por assinatura (hoje a tela usa o `externalOrigin` do contrato); `IssueExtraAsync` (Finance) não vê a assinatura externa, o bloqueio fica no ciclo de vida do Commercial.

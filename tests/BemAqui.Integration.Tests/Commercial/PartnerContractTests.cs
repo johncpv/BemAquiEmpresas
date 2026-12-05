@@ -403,4 +403,35 @@ public class PartnerContractTests(TenancyFixture tenancy) : IClassFixture<Tenanc
             .CreateAsync(link.ContractId, new AmendmentInput("Mudar o contrato", 0m, 0, null, null, null, null));
         amendment.IsFailure.Should().BeTrue("contrato externo não recebe aditivo");
     }
+
+    [Fact]
+    public async Task ERP_nao_suspende_nem_propoe_troca_em_assinatura_externa_e_encerrar_com_assinatura_nova_responde_422()
+    {
+        var app = await AppAsync(NewId("assext"));
+        var party = await PartyAsync(app);
+        var code = await RecurringItemAsync();
+        var id = NewId("ctr");
+        var subscription = new { externalId = "lic-1", billingDay = 10, items = new[] { new { itemCode = code, unitPrice = 20m, quantity = 1 } } };
+        (await PutAsync(app, Contracts + id, Body(party, subscriptions: new[] { subscription }))).StatusCode.Should().Be(HttpStatusCode.Created);
+
+        await using (var scope = await ScopeAsync())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
+            var link = await db.ContractExternalRefs.SingleAsync(r => r.ExternalId == id);
+            var s = await db.ContractSubscriptions.AsNoTracking().SingleAsync(x => x.ContractId == link.ContractId && x.ExternalId == "lic-1");
+            var lifecycle = scope.ServiceProvider.GetRequiredService<SubscriptionLifecycleService>();
+            var suspend = await lifecycle.SuspendAsync(link.ContractId, s.Id, new SuspendSubscriptionInput("Teste de suspensão", s.Version));
+            suspend.IsFailure.Should().BeTrue();
+            suspend.Error!.Code.Should().Be("external_contract_read_only");
+            var change = await lifecycle.ProposeChangeAsync(link.ContractId, s.Id, new PlanChangeInput(null, 30m, null, false, true, null, false, "Teste de troca", s.Version));
+            change.IsFailure.Should().BeTrue();
+            change.Error!.Code.Should().Be("external_contract_read_only");
+        }
+
+        var ending = await BodyAsync(await PutAsync(app, Contracts + id,
+            Body(party, status: "ended", subscriptions: new object[] { subscription, new { externalId = "lic-2", billingDay = 10, items = new[] { new { itemCode = code, unitPrice = 5m, quantity = 1 } } } })),
+            HttpStatusCode.UnprocessableEntity);
+        ending.GetProperty("fields").EnumerateObject().Select(f => f.Name).Should().Contain("subscriptions");
+        (await QueryAsync(db => db.ContractSubscriptions.CountAsync(x => x.ExternalId == "lic-2"))).Should().Be(0, "nada foi gravado");
+    }
 }

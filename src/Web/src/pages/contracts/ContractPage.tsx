@@ -88,7 +88,7 @@ export function ContractPage() {
         // REC-01a CA 10: a aba só existe no contrato com assinatura (o contrato de fabricação não muda). REC-01c: também no contrato ativo, para quem pode
         // "Transformar em assinatura" (perfil Serviços ou Assinaturas já em uso); na fábrica sem assinatura, nada muda.
         ...(c.subscriptions || (canMigrate && c.status === 'Active')
-          ? [{ id: 'assinatura', label: 'Assinatura', content: <ContractSubscriptionsTab contractId={id} active={c.status === 'Active'} /> }] : []),
+          ? [{ id: 'assinatura', label: 'Assinatura', content: <ContractSubscriptionsTab contractId={id} active={c.status === 'Active'} external={external} /> }] : []),
         // COM-10a CA 16: a aba só existe no contrato com cláusulas (congeladas na aprovação).
         ...(c.terms?.length ? [{ id: 'termos', label: 'Termos', content: <ContractTermsTab blocks={c.terms} /> }] : []),
         // INT-07b: contrato externo muda pelo aplicativo parceiro, nunca por aditivo.
