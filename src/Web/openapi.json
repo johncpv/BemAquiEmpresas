@@ -25102,6 +25102,76 @@
         }
       }
     },
+    "/api/v1/production/production-orders/{id}/memorial-routing": {
+      "get": {
+        "tags": [
+          "Produ\u00E7\u00E3o"
+        ],
+        "operationId": "GetFabricationMemorialRouting",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FabricationMemorialRoutingView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Produ\u00E7\u00E3o"
+        ],
+        "operationId": "ApplyFabricationMemorialRouting",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FabricationMemorialRoutingInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FabricationOrderDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/production/board": {
       "get": {
         "tags": [
@@ -77129,6 +77199,22 @@
             "items": {
               "$ref": "#/components/schemas/ScenarioDoc"
             }
+          },
+          "routingRules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoutingRuleDoc"
+            }
+          },
+          "routingReference": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RoutingReferenceDoc"
+              }
+            ]
           }
         }
       },
@@ -79848,6 +79934,72 @@
           "projectItemId": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "FabricationMemorialRoutingInput": {
+        "required": [
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
+      },
+      "FabricationMemorialRoutingView": {
+        "required": [
+          "applied",
+          "label",
+          "removed",
+          "changed",
+          "warnings",
+          "canApply",
+          "preview"
+        ],
+        "type": "object",
+        "properties": {
+          "applied": {
+            "type": "boolean"
+          },
+          "label": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "removed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemorialRoutingRemoved"
+            }
+          },
+          "changed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemorialRoutingHours"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "canApply": {
+            "type": "boolean"
+          },
+          "preview": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MemorialRoutingPreview"
+              }
+            ]
           }
         }
       },
@@ -96902,6 +97054,88 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "MemorialRoutingHours": {
+        "required": [
+          "code",
+          "name",
+          "from",
+          "to"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "from": {
+            "type": "number",
+            "format": "double"
+          },
+          "to": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "MemorialRoutingPreview": {
+        "required": [
+          "label",
+          "removed",
+          "changed",
+          "warnings",
+          "stepCount",
+          "totalHours"
+        ],
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "removed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemorialRoutingRemoved"
+            }
+          },
+          "changed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemorialRoutingHours"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "stepCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalHours": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "MemorialRoutingRemoved": {
+        "required": [
+          "code",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
           }
         }
       },
@@ -134734,6 +134968,84 @@
           }
         }
       },
+      "RoutingReferenceDoc": {
+        "required": [
+          "routingTemplateId",
+          "label"
+        ],
+        "type": "object",
+        "properties": {
+          "routingTemplateId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "label": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "RoutingRuleDoc": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "stepLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "when": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RulePartDoc"
+              }
+            ]
+          },
+          "hours": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RulePartDoc"
+              }
+            ]
+          },
+          "notes": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "problems": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RuleIssueDoc"
+            }
+          }
+        }
+      },
       "RoutingStepInput": {
         "required": [
           "id",
@@ -141166,6 +141478,95 @@
           }
         }
       },
+      "SimRouting": {
+        "required": [
+          "steps",
+          "referenceLabel",
+          "referenceId"
+        ],
+        "type": "object",
+        "properties": {
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SimRoutingStep"
+            }
+          },
+          "referenceLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "referenceId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "SimRoutingStep": {
+        "required": [
+          "ruleId",
+          "code",
+          "stepLabel",
+          "included",
+          "hours",
+          "pending",
+          "reason",
+          "why"
+        ],
+        "type": "object",
+        "properties": {
+          "ruleId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "stepLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "included": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "hours": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "pending": {
+            "$ref": "#/components/schemas/PendingKind"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "why": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SimWhy"
+              }
+            ]
+          }
+        }
+      },
       "SimSkippedRule": {
         "required": [
           "ruleId",
@@ -141448,6 +141849,16 @@
           "ignoredAnswers": {
             "type": "integer",
             "format": "int32"
+          },
+          "routing": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SimRouting"
+              }
+            ]
           }
         }
       },

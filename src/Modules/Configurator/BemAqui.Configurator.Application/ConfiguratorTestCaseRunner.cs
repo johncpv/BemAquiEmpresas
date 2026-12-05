@@ -128,6 +128,65 @@ public sealed class ConfiguratorTestCaseRunner(ConfiguratorDefinitionLoader load
         return calculated with { Passed = comparison.Passed, Comparison = comparison };
     }
 
+    /// <summary>
+    /// CFG-06 CA 5: calcula cada cenário salvo (os de tela e os casos de teste) e devolve, em texto, as regras de roteiro cujas "Horas" deram negativo
+    /// ("Cenário X: etapa B deu -2 h"). Sem regra de roteiro com horas, não calcula nada. Cenário cujas respostas não servem mais fica de fora (a trava dos
+    /// casos de teste já cuida dele). Porta cheia ou prazo estourado: o erro, sem resultado parcial.
+    /// </summary>
+    public async Task<Result<IReadOnlyList<string>>> NegativeRoutingHoursAsync(Domain.Registry.ConfiguratorRevision revision, IEnumerable<ScenarioDoc> scenarios, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(revision);
+        ArgumentNullException.ThrowIfNull(scenarios);
+        var found = new List<string>();
+        var doc = revision.Definition;
+        if (!doc.RoutingRules.Any(r => r.Hours is not null))
+        {
+            return found;
+        }
+
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        budget.CancelAfter(TotalBudget);
+        try
+        {
+            foreach (var scenario in scenarios)
+            {
+                var errors = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+                var inputs = ConfiguratorSimulationService.FromScenario(doc, scenario, errors, out var ignored);
+                if (ignored > 0 || errors.Count > 0)
+                {
+                    continue;
+                }
+
+                var calculated = await calculator.CalculateAsync(
+                    async ct =>
+                    {
+                        var compiled = await loader.CompileRevisionAsync(revision, ct);
+                        return compiled.IsFailure ? compiled.Error! : new PreparedCalculation(compiled.Value, inputs, null);
+                    },
+                    includeExplanation: false,
+                    budget.Token);
+                if (calculated.IsFailure)
+                {
+                    return calculated.Error!;
+                }
+
+                foreach (var outcome in calculated.Value.Result.Routing.Where(o => o.Hours is < 0m))
+                {
+                    found.Add($"{scenario.Name}: a etapa {outcome.Code} deu {Numbers.Format(outcome.Hours!.Value)} h.");
+                }
+            }
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return Error.TooManyRequests("calculation_busy", "A conferência das regras de roteiro demorou mais que o permitido. Tente de novo em instantes.") with
+            {
+                Data = new Dictionary<string, object?> { ["retryAfterSeconds"] = 5 },
+            };
+        }
+
+        return found;
+    }
+
     private static CaseVerdict Obsolete(ScenarioDoc scenario, string? key) =>
         new(scenario, false, key is null ? ObsoleteMessage + "." : $"{ObsoleteMessage}: confira a pergunta \"{Names.Safe(key)}\".", key, null, null);
 }

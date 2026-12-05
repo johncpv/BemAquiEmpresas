@@ -33,6 +33,7 @@ import { CalculationsTab } from './CalculationsTab'
 import { ChecksTab } from './ChecksTab'
 import { MaterialRulesTab } from './MaterialRulesTab'
 import { QuestionsTab } from './QuestionsTab'
+import { RoutingTab } from './RoutingTab'
 import { type Created, QuickCreateDialog, type QuickKind } from './QuickCreate'
 import { RuleProvider } from './rule-context'
 import { ImportConfigurator } from './ImportConfigurator'
@@ -174,7 +175,7 @@ function Editor({ detail, revision, reload }: { detail: Detail; revision: Revisi
   const questionErrors = fieldMessages(fields, 'questions')
   const constantErrors = fieldMessages(fields, 'constants')
   const tableErrors = serverFields ? serverTableErrors(serverFields.fields, serverFields.sent, draft.tables) : new Map()
-  const generalErrors = Object.entries(fields).filter(([path]) => !/^(questions|constants|tables|variables|productRule|lines|checks)\b/.test(path))
+  const generalErrors = Object.entries(fields).filter(([path]) => !/^(questions|constants|tables|variables|productRule|lines|checks|routingRules)\b/.test(path))
   const errorCount = Object.keys(fields).length
 
   const scope = scopeOptions(draft.questions, draft.constants, draft.variables)
@@ -197,7 +198,7 @@ function Editor({ detail, revision, reload }: { detail: Detail; revision: Revisi
     create: createInPlace,
   }
   const allKeys = [...draft.questions.map((q) => q.key), ...draft.constants.map((c) => c.key), ...draft.tables.map((t) => t.key)].map((k) => k ?? '')
-  const goFinding = (target: string) => goTab(target === 'produto' || target === 'regras' ? 'regras-de-material' : target === 'calculos' ? 'calculos' : target === 'verificacoes' ? 'verificacoes' : 'dados-tecnicos')
+  const goFinding = (target: string) => goTab(target === 'produto' || target === 'regras' ? 'regras-de-material' : target === 'calculos' ? 'calculos' : target === 'verificacoes' ? 'verificacoes' : target === 'roteiro' ? 'roteiro' : 'dados-tecnicos')
   const insights = view.insights ?? { usage: [], lines: [] }
   const removeVariable = async (variable: VariableDoc, confirmUse: boolean) => {
     if (!variable.id) return setDraft({ ...draft, variables: draft.variables.filter((v) => v !== variable) })
@@ -212,7 +213,7 @@ function Editor({ detail, revision, reload }: { detail: Detail; revision: Revisi
     }
   }
   const saveScenarios = (scenarios: ScenarioDoc[]) => persist({ ...draft, scenarios }, true)
-  const goRule = (kind: string, _id: string | null) => goTab(kind === 'variable' ? 'calculos' : kind === 'check' ? 'verificacoes' : 'regras-de-material')
+  const goRule = (kind: string, _id: string | null) => goTab(kind === 'variable' ? 'calculos' : kind === 'check' ? 'verificacoes' : kind === 'routing' ? 'roteiro' : 'regras-de-material')
   const openSimulate = () => (dirty && isDraft && canEdit ? setAskSaveToSimulate(true) : setSimulating(true))
   const runsNow = runs?.hash === view.definitionHash ? runs.outcomes : null
   // CFG-02c: casos de teste. O resultado da última rodada só vale para a versão gravada da revisão.
@@ -330,6 +331,11 @@ function Editor({ detail, revision, reload }: { detail: Detail; revision: Revisi
               id: 'regras-de-material', label: 'Regras de material', keepMounted: true,
               content: <MaterialRulesTab product={draft.productRule} lines={draft.lines} onProduct={(productRule) => setDraft({ ...draft, productRule })} onLines={(lines) => setDraft({ ...draft, lines })}
                 kinds={ruleKinds} insights={insights} serverErrors={fields} readOnly={readOnly} />,
+            },
+            {
+              id: 'roteiro', label: 'Roteiro',
+              content: <RoutingTab rules={draft.routingRules} reference={draft.routingReference} onRules={(routingRules) => setDraft({ ...draft, routingRules })}
+                onReference={(routingReference) => setDraft({ ...draft, routingReference })} kinds={ruleKinds} serverErrors={fields} readOnly={readOnly} onSimulate={openSimulate} />,
             },
             {
               id: 'verificacoes', label: 'Verificações', keepMounted: true,
