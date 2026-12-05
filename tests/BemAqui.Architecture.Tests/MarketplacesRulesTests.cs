@@ -120,6 +120,17 @@ public class MarketplacesRulesTests
         ]).Should().HaveCount(4).And.OnlyContain(v => v.Contains("Endpoints", StringComparison.Ordinal) || v.Contains("Sales", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void CI_tem_o_bloco_canais_e_o_resto_o_exclui_para_nenhum_teste_rodar_em_dois_blocos()
+    {
+        var workflow = File.ReadAllText(Path.Combine(Solution.RootDirectory, ".github", "workflows", "ci.yml"));
+        const string Namespace = "BemAqui.Integration.Tests.Marketplaces*";
+        workflow.Should().Contain("- name: canais");
+        workflow.Should().Contain($"--filter-namespace \"{Namespace}\"");
+        workflow.Should().Contain($"--filter-not-namespace \"{Namespace}\"", "o bloco \"resto\" pega tudo que os outros excluem (MKT-00a CA 3, A-13)");
+        workflow.Split($"--filter-namespace \"{Namespace}\"").Length.Should().Be(2, "o namespace do módulo está em um bloco só");
+    }
+
     /// <summary>Contrato ruim para provar que a regra acusa: token em texto e chamada sem autenticador.</summary>
     private interface IBadConnector
     {
