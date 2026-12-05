@@ -12,6 +12,7 @@ O memorial de cálculo guarda o resultado de um configurador para uma obra: as r
 ## Como usar
 - A aba **A validar** abre primeiro e mostra os memoriais em sugestão, com os pedidos de validação no topo. **Validados** mostra os aprovados e **Todos** mostra também os substituídos e cancelados.
 - Marque **Só as pedidas** para ver apenas os memoriais em que alguém pediu validação.
+- Quem valida também vê a fila na **Minha pauta**: "N memoriais a validar", com o pedido mais antigo primeiro. O atalho leva a esta lista já com **Só as pedidas** marcado. Memorial em sugestão sem pedido de validação não entra na pauta. Pedir validação avisa quem aprova no sino, e a validação avisa de volta quem pediu.
 - Busque pelo número (ex.: CFG-2026-0001).
 - Os selos mostram o que pede atenção: **Com pendência** (algo ficou "Fora das regras" ou "Valor não cadastrado"), **Usa valor a validar** (usou uma constante técnica ainda não conferida), **Regras desatualizadas** (o configurador ganhou nova revisão depois do cálculo) e **Não pode seguir** (uma verificação de bloqueio falhou).
 - **Novo memorial** abre as perguntas de um configurador liberado, calcula sem gravar nada e oferece **Salvar memorial**. Só ao salvar o memorial recebe número.

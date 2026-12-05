@@ -37,7 +37,8 @@ public sealed partial class ConfigurationService(
     ITenantContext tenant,
     TimeProvider clock,
     ILogger<ConfigurationService> logger,
-    BemAqui.Configurator.Contracts.IQuoteItemOrigins origins)
+    BemAqui.Configurator.Contracts.IQuoteItemOrigins origins,
+    ConfigurationNotifier notifier)
 {
     private static JsonSerializerOptions Json => ConfiguratorRevisionService.Json;
 
