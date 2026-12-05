@@ -10,6 +10,14 @@ namespace BemAqui.Configurator.Contracts;
 public sealed record ConfigurationValidated(
     Guid ConfigurationId, Guid RootId, string Number, int Revision, string ValidatedHash, Guid? QuoteItemId, Guid? ProjectId, Guid? ProjectItemId) : IIntegrationEvent;
 
+/// <summary>
+/// Revisão do memorial validada (CFG-04b CA 3), no outbox na mesma transação, quando a validação substitui uma revisão anterior da mesma raiz. <c>CommercialChanged</c> é
+/// a marca "muda o que foi vendido" da revisão. O Comercial avisa o gerente do projeto e a Engenharia avisa quem tem BOM liberada da revisão anterior; nenhum consumidor
+/// muda contrato, aditivo ou BOM.
+/// </summary>
+public sealed record ConfigurationRevised(
+    Guid RootId, Guid ConfigurationId, Guid PreviousId, bool CommercialChanged, Guid? ProjectId, Guid? ProjectItemId, string Number = "", int Revision = 0) : IIntegrationEvent;
+
 /// <summary>De onde o memorial nasce, para quem grava pelo contrato.</summary>
 public enum ConfigurationSource
 {
