@@ -144,6 +144,27 @@ public partial class PurchaseRequestTests
     }
 
     /// <summary>CA 3: a prévia do lote conta as linhas abertas que saem e as que ficam, com os números das solicitações.</summary>
+    /// <summary>A prévia não promete cancelamento quando a regra não se aplica (sem o módulo Produção).</summary>
+    [Fact]
+    public async Task Previa_do_lote_fica_vazia_sem_o_modulo_Producao()
+    {
+        await SetReleasedAsync(true);
+        var order = Order();
+        var item = await ItemAsync();
+        Short(order, item, 2m);
+        await DeliverAsync(order, item, 2m);
+        await SetModuleReleasedAsync("production", false);
+        try
+        {
+            await using var scope = await ScopeAsync();
+            (await scope.ServiceProvider.GetRequiredService<IEnumerable<IItemSupplyImpactProvider>>().Single().ImpactOfMakeAsync([item])).Should().BeEmpty();
+        }
+        finally
+        {
+            await SetModuleReleasedAsync("production", true);
+        }
+    }
+
     [Fact]
     public async Task Previa_do_lote_informa_as_linhas_de_compra_que_saem()
     {

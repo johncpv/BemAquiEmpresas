@@ -23,7 +23,9 @@ describe('"Marcar como fabricado / comprado" em lote (CFG-05a CA 3)', () => {
 
   it('sem mudança ou acima de 500 itens a confirmação fica pendente', () => {
     expect(supplyBatchCopy('Make', preview({ willChange: 0, alreadyThere: 2 }), 2).preconditions.some((p) => !p.ok)).toBe(true)
-    expect(supplyBatchCopy('Make', null, 501).preconditions[0].ok).toBe(false)
+    expect(supplyBatchCopy('Make', null, 501).preconditions[0].text).toContain('limite é 500')
+    expect(supplyBatchCopy('Make', null, 3).preconditions.some((p) => !p.ok)).toBe(true)
+    expect(supplyBatchCopy('Make', null, 3, true).preconditions.map((p) => p.text).join(' ')).toContain('Não foi possível calcular')
     expect(supplyBatchCopy('Make', preview({}), 3).preconditions.every((p) => p.ok)).toBe(true)
   })
 })

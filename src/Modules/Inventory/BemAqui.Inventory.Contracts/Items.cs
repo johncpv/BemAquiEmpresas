@@ -117,7 +117,7 @@ public interface IItemCategories
 /// Itens que mudaram de "Como é suprido" (CFG-05a CA 6), unitária ou em lote, no outbox: a Compras recompõe a falta das OS que usam os
 /// itens (a linha automática de item Fabricado sai, a de item Comprado volta) e avisa quem compra. Só ids (ADR 0037 §2).
 /// </summary>
-public sealed record ItemSupplyModeChanged(IReadOnlyList<Guid> ItemIds, SupplyMode SupplyMode, Guid? ChangedBy) : IIntegrationEvent;
+public sealed record ItemSupplyModeChanged(IReadOnlyList<Guid> ItemIds, SupplyMode SupplyMode, Guid? ChangedBy, Guid? ChangeId = null) : IIntegrationEvent;
 
 /// <summary>Linha de solicitação de compra automática que sairia (ou ficaria) ao marcar o item como Fabricado (CFG-05a CA 3).</summary>
 public sealed record SupplyModeImpactLine(Guid ItemId, Guid RequestId, string RequestNumber, bool WillLeave);

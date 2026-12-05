@@ -35,7 +35,7 @@ public sealed partial class ShortageRecomposer(
     public const string MakeLabel = "Sistema · Item passou a Fabricado";
     public const string MakeLeftNoticeType = "purchasing.supply_make_left";
     public const string MakeStaysNoticeType = "purchasing.supply_make_stays";
-    private const string ProductionModule = "production";
+    public const string ProductionModule = "production";
 
     public bool ModuleReleased => tenant.Resolved?.IsReleased(Module) == true;
 
@@ -49,7 +49,7 @@ public sealed partial class ShortageRecomposer(
     /// <summary>
     /// Recompõe as linhas da falta de uma OS, na transação do chamador (a da inbox ou a da recomposição). Devolve quantas linhas mudaram.
     /// </summary>
-    public async Task<int> RecomposeOrderAsync(Guid productionOrderId, bool onboarding = false, Guid? supplyChangedBy = null, CancellationToken cancellationToken = default)
+    public async Task<int> RecomposeOrderAsync(Guid productionOrderId, bool onboarding = false, Guid? supplyChangedBy = null, Guid? supplyChangeId = null, CancellationToken cancellationToken = default)
     {
         if (db.Database.CurrentTransaction is null)
         {
@@ -174,7 +174,7 @@ public sealed partial class ShortageRecomposer(
         }
 
         await NotifyDropsAsync(notices, order?.Number, productionOrderId, cancellationToken);
-        await NotifyMakeAsync(makeNotices, supplyChangedBy, cancellationToken);
+        await NotifyMakeAsync(makeNotices, supplyChangedBy, supplyChangeId, cancellationToken);
         origin.Label = previousLabel;
         return changed;
     }
@@ -266,7 +266,7 @@ public sealed partial class ShortageRecomposer(
     /// Aviso a quem tem <c>purchasing.edit</c> (CFG-05a CA 6 e revisão S-11): um por solicitação e por situação (saiu / continua), agrupando os
     /// itens do mesmo lote, nunca em silêncio.
     /// </summary>
-    private async Task NotifyMakeAsync(List<MakeNotice> notices, Guid? changedBy, CancellationToken ct)
+    private async Task NotifyMakeAsync(List<MakeNotice> notices, Guid? changedBy, Guid? changeId, CancellationToken ct)
     {
         if (notices.Count == 0)
         {
@@ -282,13 +282,27 @@ public sealed partial class ShortageRecomposer(
         {
             var itemIds = group.Select(n => n.ItemId).Distinct().Order().ToList();
             var text = MakeNotice.Text(itemIds.Select(i => names.GetValueOrDefault(i) ?? "item").ToList(), numbers.GetValueOrDefault(group.Key.RequestId) ?? "SC", group.Key.Left, by);
-            var key = $"purchasing-supply-make:{group.Key.RequestId:N}:{(group.Key.Left ? "left" : "stays")}:{string.Join(string.Empty, itemIds.Select(i => i.ToString("N")[..8]))}";
+            var key = MakeKey(group.Key.RequestId, group.Key.Left, changeId);
             foreach (var buyer in buyers)
             {
-                await notifications.NotifyOnceAsync(buyer, group.Key.Left ? MakeLeftNoticeType : MakeStaysNoticeType, text, Link + group.Key.RequestId, key, ct);
+                var sent = await notifications.NotifyOnceAsync(buyer, group.Key.Left ? MakeLeftNoticeType : MakeStaysNoticeType, text, Link + group.Key.RequestId, key, ct);
+                if (sent.IsFailure)
+                {
+                    LogMakeNoticeFailed(logger, group.Key.RequestId, buyer, sent.Error?.Code);
+                }
             }
         }
     }
+
+    /// <summary>Chave curta (SHA-256 truncado) de requestId, estado e id da mudança: não passa do limite da chave e a volta Comprado para Fabricado avisa de novo.</summary>
+    public static string MakeKey(Guid requestId, bool left, Guid? changeId)
+    {
+        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{requestId:N}|{(left ? "left" : "stays")}|{changeId?.ToString("N") ?? "auto"}"));
+        return "purchasing-supply-make:" + Convert.ToHexStringLower(hash)[..16];
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Aviso de item Fabricado não gravado para a solicitação {RequestId} (usuário {UserId}): {Code}.")]
+    private static partial void LogMakeNoticeFailed(ILogger logger, Guid requestId, Guid userId, string? code);
 
     /// <summary>Uma recomposição por OS de cada vez (fonte lida e gravada sob a mesma trava).</summary>
     private async Task LockOrderAsync(Guid productionOrderId, CancellationToken ct)

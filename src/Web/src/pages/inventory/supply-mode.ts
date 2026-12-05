@@ -9,7 +9,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
  * Textos do diálogo "Marcar como fabricado / comprado" (CFG-05a CA 3). Ao marcar Fabricado, a prévia diz quantas linhas da solicitação de compra
  * automática saem e de quais solicitações, e quantas ficam (editadas à mão ou já cotadas) para a pessoa decidir.
  */
-export function supplyBatchCopy(mode: SupplyMode, preview: SupplyModeBatchPreview | null, selected: number) {
+export function supplyBatchCopy(mode: SupplyMode, preview: SupplyModeBatchPreview | null, selected: number, failed = false) {
   const make = mode === 'Make'
   const changing = preview?.willChange ?? selected
   const staying = preview?.linesStaying ?? 0
@@ -26,7 +26,11 @@ export function supplyBatchCopy(mode: SupplyMode, preview: SupplyModeBatchPrevie
       ? 'A falta destes itens deixa de virar solicitação de compra e passa a aparecer em Produção, Fabricados em falta. Quem compra é avisado de toda linha que sair.'
       : 'A falta destes itens volta a virar solicitação de compra, como antes.',
     preconditions: [
-      { ok: selected > 0 && selected <= MAX_SUPPLY_BATCH, text: `Marque de 1 a ${MAX_SUPPLY_BATCH} itens.` },
+      selected > MAX_SUPPLY_BATCH
+        ? { ok: false, text: `Você marcou ${selected} itens e o limite é ${MAX_SUPPLY_BATCH} por vez. Desmarque alguns ou aplique em partes.` }
+        : { ok: selected > 0, text: 'Marque ao menos um item.' },
+      ...(failed ? [{ ok: false, text: 'Não foi possível calcular o impacto. Feche e abra de novo; se persistir, confira a conexão e tente mais tarde.' }]
+        : selected > 0 && selected <= MAX_SUPPLY_BATCH && !preview ? [{ ok: false, text: 'Calculando o impacto…' }] : []),
       ...(preview ? [{ ok: preview.willChange > 0, text: 'Os itens marcados já estão assim: nada a mudar.' }] : []),
     ],
     requests,

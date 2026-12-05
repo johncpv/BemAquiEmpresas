@@ -146,7 +146,7 @@ public sealed partial class ItemService
     }
 
     private void PublishSupplyMode(IReadOnlyList<Guid> itemIds, SupplyMode mode) =>
-        events.Publish(new ItemSupplyModeChanged(itemIds, mode, currentUser.UserId));
+        events.Publish(new ItemSupplyModeChanged(itemIds, mode, currentUser.UserId, Guid.CreateVersion7()));
 
     private async Task<Result<ItemDetail>> SaveAsync(Item item, CancellationToken cancellationToken)
     {

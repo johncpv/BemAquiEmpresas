@@ -11,7 +11,7 @@ Ver e alterar os dados de um item: identificação, dados fiscais, estoque míni
 
 ## Como usar
 - Altere o que precisar e clique em **Salvar item**.
-- **Como é suprido** diz se o item é **Comprado** (a falta dele vira solicitação de compra) ou **Fabricado** (a falta vai para Produção, Fabricados em falta, para o PCP). Em item novo, o tipo sugere o valor (Produto acabado sugere Fabricado) e você confirma ao salvar. Serviço não tem o campo. Mudar não altera o custo nem o tipo.
+- **Como é suprido** diz se o item é **Comprado** (a falta dele vira solicitação de compra) ou **Fabricado** (a falta vai para Produção, Fabricados em falta, para o PCP). Em item novo, o tipo sugere o valor (Produto acabado sugere Fabricado) e você confirma ao salvar. Serviço não tem o campo. Mudar não altera o custo nem o tipo. Atenção: o estoque mínimo de um item Fabricado ainda gera solicitação de compra, até a próxima melhoria.
 - O custo médio aparece só para leitura: ele é calculado pelos movimentos de estoque.
 - Para quem vê Compras, **Última compra** mostra o preço e o fornecedor do último pedido aprovado do item, com o link para o pedido.
 - **Duplicar item** abre um item novo com estes dados, sem o código.

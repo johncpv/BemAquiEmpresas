@@ -20,10 +20,13 @@ export function SupplyModeBatch({ ids, mode, onDone }: Props) {
   const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)
   const [preview, setPreview] = useState<SupplyModeBatchPreview | null>(null)
-  const copy = supplyBatchCopy(mode, preview, ids.length)
+  const [failed, setFailed] = useState(false)
+  const copy = supplyBatchCopy(mode, preview, ids.length, failed)
   const load = () => {
     setPreview(null)
-    void previewItemsSupplyMode({ itemIds: ids, supplyMode: mode }).then(setPreview).catch(() => setPreview(null))
+    setFailed(false)
+    if (ids.length === 0 || ids.length > 500) return
+    void previewItemsSupplyMode({ itemIds: ids, supplyMode: mode }).then(setPreview).catch(() => setFailed(true))
   }
 
   return (

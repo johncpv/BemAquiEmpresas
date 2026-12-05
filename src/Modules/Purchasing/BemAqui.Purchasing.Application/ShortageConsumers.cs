@@ -96,7 +96,7 @@ public sealed class ItemSupplyModeChangedHandler(ShortageRecomposer recomposer, 
         var withShortage = (await reservations.OpenShortagesAsync(cancellationToken)).Where(s => itemIds.Contains(s.ItemId)).Select(s => s.ProductionOrderId);
         foreach (var orderId in withLine.Union(withShortage).Distinct().Order())
         {
-            await recomposer.RecomposeOrderAsync(orderId, cancellationToken: cancellationToken, supplyChangedBy: integrationEvent.ChangedBy);
+            await recomposer.RecomposeOrderAsync(orderId, cancellationToken: cancellationToken, supplyChangedBy: integrationEvent.ChangedBy, supplyChangeId: integrationEvent.ChangeId);
         }
     }
 }
@@ -110,7 +110,8 @@ public sealed class PurchasingSupplyImpact(IPurchasingDb db, TenantContextHolder
     public async Task<IReadOnlyList<SupplyModeImpactLine>> ImpactOfMakeAsync(IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(itemIds);
-        if (itemIds.Count == 0 || tenant.Resolved?.IsReleased(ShortageRecomposer.Module) != true)
+        // Mesma regra do ShortageRecomposer: sem o módulo Produção liberado, o item Fabricado segue na compra; a prévia não promete cancelamento.
+        if (itemIds.Count == 0 || tenant.Resolved?.IsReleased(ShortageRecomposer.Module) != true || tenant.Resolved?.IsReleased(ShortageRecomposer.ProductionModule) != true)
         {
             return [];
         }
