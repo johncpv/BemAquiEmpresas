@@ -26,8 +26,8 @@ public sealed record RenameRequest(Guid Id, string NewKey);
 
 public sealed record RenamePreviewInput(IReadOnlyList<RenameRequest> Renames);
 
-/// <summary>A prévia do renomear (CFG-02d CA 9): as trocas válidas e o antes e o depois de cada fórmula livre que será reescrita.</summary>
-public sealed record RenamePreview(IReadOnlyList<RenameItem> Renames, IReadOnlyList<RewrittenFormula> Formulas);
+/// <summary>A prévia do renomear (CFG-02d CA 9): as trocas válidas e o antes e o depois de cada fórmula livre que será reescrita. <c>Conflict</c> é o aviso da troca cruzada ou em cadeia, que a gravação recusa.</summary>
+public sealed record RenamePreview(IReadOnlyList<RenameItem> Renames, IReadOnlyList<RewrittenFormula> Formulas, string? Conflict);
 
 public sealed record RenameItem(Guid Id, string OldKey, string NewKey);
 

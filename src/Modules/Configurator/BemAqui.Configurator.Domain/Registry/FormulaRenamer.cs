@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using BemAqui.Configurator.Domain.Engine;
 
 namespace BemAqui.Configurator.Domain.Registry;
@@ -16,7 +17,10 @@ public static class FormulaRenamer
 {
     private const string FreeKind = "Free";
 
-    /// <summary>As chaves que mudaram, casando pelo id estável: chave antiga para a nova. Chave nova que coincide com outra antiga não entra (troca cruzada é ambígua).</summary>
+    /// <summary>
+    /// As chaves que mudaram, casando pelo id estável: chave antiga para a nova. Troca cruzada ou em cadeia entra no plano e é recusada por <see cref="Conflict"/>
+    /// (quem grava confere antes de aplicar; antes ela era descartada em silêncio).
+    /// </summary>
     public static IReadOnlyDictionary<string, string> Plan(DefinitionDoc before, DefinitionDoc after)
     {
         ArgumentNullException.ThrowIfNull(before);
@@ -37,7 +41,53 @@ public static class FormulaRenamer
         Pair(before.Questions.Select(q => (q.Id, q.Key)), after.Questions.Select(q => (q.Id, q.Key)));
         Pair(before.Constants.Select(c => (c.Id, c.Key)), after.Constants.Select(c => (c.Id, c.Key)));
         Pair(before.Variables.Select(v => (v.Id, v.Key)), after.Variables.Select(v => (v.Id, v.Key)));
-        return plan.Where(p => !plan.Values.Contains(p.Key, StringComparer.Ordinal)).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
+        return plan;
+    }
+
+    /// <summary>
+    /// A recusa da troca cruzada ou em cadeia (a→b com b→a; a→b com b→c): a chave nova de uma troca é a chave antiga de outra, e reescrever as fórmulas de uma vez
+    /// não tem leitura segura. Devolve a mensagem em PT-BR, ou <c>null</c> quando o plano pode ser aplicado.
+    /// </summary>
+    public static string? Conflict(IReadOnlyDictionary<string, string> renames)
+    {
+        ArgumentNullException.ThrowIfNull(renames);
+        var tangled = renames.Where(r => renames.ContainsKey(r.Value) || renames.Values.Contains(r.Key, StringComparer.Ordinal))
+            .OrderBy(r => r.Key, StringComparer.Ordinal).Select(r => $"{r.Key} → {r.Value}").ToList();
+        return tangled.Count == 0
+            ? null
+            : $"Troque uma chave por vez: {string.Join(", ", tangled)} usam uma chave que outra troca está deixando. Salve uma troca e depois a outra.";
+    }
+
+    /// <summary>
+    /// As respostas dos casos de teste (CFG-02c) com a chave da pergunta trocada: a resposta é guardada pela chave e, sem isso, o caso perderia a resposta em
+    /// silêncio. Resposta que já existe com a chave nova no mesmo caso fica como está.
+    /// </summary>
+    public static DefinitionDoc RewriteScenarios(DefinitionDoc definition, IReadOnlyDictionary<string, string> renames)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        ArgumentNullException.ThrowIfNull(renames);
+        // A resposta pode chegar nula ou sem chave no corpo cru (o validador recusa depois); aqui só é pulada.
+        bool Named(ScenarioAnswerDoc? a, out string key) { key = a?.Key ?? string.Empty; return key.Length > 0; }
+        bool Cites(ScenarioDoc s) => (s.Answers ?? []).Any(a => Named(a, out var key) && renames.ContainsKey(key));
+        if (renames.Count == 0 || !definition.Scenarios.Any(Cites))
+        {
+            return definition;
+        }
+
+        var scenarios = definition.Scenarios.Select(s =>
+        {
+            if (!Cites(s))
+            {
+                return s;
+            }
+
+            var present = s.Answers!.Where(a => Named(a, out _)).Select(a => a.Key).ToHashSet(StringComparer.Ordinal);
+            return s with
+            {
+                Answers = s.Answers!.Select(a => Named(a, out var key) && renames.TryGetValue(key, out var next) && !present.Contains(next) ? a with { Key = next } : a).ToList(),
+            };
+        }).ToList();
+        return definition with { Scenarios = scenarios };
     }
 
     /// <summary>O texto com as chaves trocadas, ou <c>null</c> quando nada muda (ou a fórmula não tem análise). Só nomes de valor são trocados.</summary>
@@ -148,7 +198,7 @@ public static class FormulaRenamer
         return changed ? result.ToString() : null;
     }
 
-    /// <summary>Reescreve as fórmulas livres e as mensagens da definição; devolve a definição nova e a lista do antes e do depois (a prévia).</summary>
+    /// <summary>Reescreve as fórmulas livres, as mensagens e as respostas dos casos de teste da definição; devolve a definição nova e a lista do antes e do depois (a prévia).</summary>
     public static (DefinitionDoc Definition, IReadOnlyList<RewrittenFormula> Rewritten) Apply(DefinitionDoc definition, IReadOnlyDictionary<string, string> renames)
     {
         ArgumentNullException.ThrowIfNull(definition);
@@ -196,33 +246,17 @@ public static class FormulaRenamer
             checks.Add(next);
         }
 
-        return (definition with { Variables = variables, ProductRule = product, Lines = lines, Checks = checks }, rewritten);
+        return (RewriteScenarios(definition, renames) with { Variables = variables, ProductRule = product, Lines = lines, Checks = checks }, rewritten);
     }
 
     private static string Name(string label, string key) => string.IsNullOrWhiteSpace(label) ? key : label;
 
+    /// <summary>Os parâmetros com a fórmula trocada (sem <c>System.IO</c>: o domínio do motor não depende de fluxo, M-8).</summary>
     private static JsonElement WithFormula(JsonElement parameters, string formula)
     {
-        using var stream = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(stream))
-        {
-            writer.WriteStartObject();
-            foreach (var property in parameters.EnumerateObject())
-            {
-                if (property.NameEquals("formula"))
-                {
-                    writer.WriteString("formula", formula);
-                }
-                else
-                {
-                    property.WriteTo(writer);
-                }
-            }
-
-            writer.WriteEndObject();
-        }
-
-        using var document = JsonDocument.Parse(stream.ToArray());
+        var node = JsonNode.Parse(parameters.GetRawText())!.AsObject();
+        node["formula"] = formula;
+        using var document = JsonDocument.Parse(node.ToJsonString());
         return document.RootElement.Clone();
     }
 }

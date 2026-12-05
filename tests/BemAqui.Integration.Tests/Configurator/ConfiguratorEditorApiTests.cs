@@ -196,6 +196,66 @@ public class ConfiguratorEditorApiTests(TenancyFixture tenancy) : IClassFixture<
         after.GetProperty("definition").GetProperty("variables")[0].GetProperty("ruleParams").GetProperty("formula").GetString().Should().Be("vao_mm * 2");
     }
 
+    /// <summary>Corpo com duas perguntas (pelo id, quando já gravadas), o cálculo "area" em fórmula livre e um caso de teste que responde às duas.</summary>
+    private static object TwoQuestionsBody(uint version, (Guid? Id, string Key) first, (Guid? Id, string Key) second, string formula, bool rewrite, (string First, string Second)? answeredKeys = null) => new
+    {
+        version,
+        rewriteFormulas = rewrite,
+        definition = new
+        {
+            schemaVersion = 1,
+            questions = new[] { first, second }.Select(q => new Dictionary<string, object?>
+            {
+                ["id"] = q.Id, ["key"] = q.Key, ["label"] = q.Key, ["kind"] = "Decimal", ["unitLabel"] = "mm", ["isRequired"] = true, ["min"] = 500m, ["max"] = 6000m,
+                ["defaultValue"] = "1000", ["answeredBy"] = "Sales", ["isCommercial"] = false, ["inSpecification"] = true, ["checkOnQuality"] = false,
+            }).ToArray(),
+            constants = Array.Empty<object>(),
+            variables = new[] { new { id = (Guid?)null, key = "area", label = "Área", ruleKind = "Free", ruleKindVersion = 1, ruleParams = new { formula }, inSpecification = true } },
+            productRule = (object?)null,
+            lines = Array.Empty<object>(),
+            checks = Array.Empty<object>(),
+            scenarios = new[] { new { id = (Guid?)null, name = "Portão largo", notes = (string?)null, answers = new[] { new { key = answeredKeys?.First ?? first.Key, value = "3000" }, new { key = answeredKeys?.Second ?? second.Key, value = "2000" } }, expected = Array.Empty<object>() } },
+        },
+        tables = Array.Empty<object>(),
+        removedTableIds = Array.Empty<Guid>(),
+    };
+
+    [Fact]
+    public async Task Troca_cruzada_de_chaves_e_recusada_na_previa_e_na_gravacao_e_renomear_leva_as_respostas_dos_casos_de_teste()
+    {
+        var owner = await OwnerAsync(await TenantAsync());
+        var (id, draft) = await CreateAsync(owner);
+        var view = await JsonAsync(await owner.GetAsync($"{Api}/{id}/revisions/{draft}"));
+        var first = await owner.PutAsJsonAsync($"{Api}/{id}/revisions/{draft}", TwoQuestionsBody(view.GetProperty("version").GetUInt32(), (null, "largura_mm"), (null, "altura_mm"), "largura_mm * 2 + altura_mm", false));
+        first.StatusCode.Should().Be(HttpStatusCode.OK, await first.Content.ReadAsStringAsync());
+        var saved = await JsonAsync(first);
+        var questions = saved.GetProperty("definition").GetProperty("questions");
+        var width = questions[0].GetProperty("id").GetGuid();
+        var height = questions[1].GetProperty("id").GetGuid();
+        var version = saved.GetProperty("version").GetUInt32();
+
+        // a ↔ b: a prévia avisa e não lista fórmulas; a gravação recusa com 422 e a mesma mensagem.
+        var preview = await JsonAsync(await owner.SendAsync(Post($"{Api}/{id}/revisions/{draft}/rename-preview",
+            new { renames = new[] { new { id = width, newKey = "altura_mm" }, new { id = height, newKey = "largura_mm" } } })));
+        preview.GetProperty("conflict").GetString().Should().StartWith("Troque uma chave por vez:");
+        preview.GetProperty("formulas").GetArrayLength().Should().Be(0);
+
+        var swapped = await owner.PutAsJsonAsync($"{Api}/{id}/revisions/{draft}", TwoQuestionsBody(version, (width, "altura_mm"), (height, "largura_mm"), "largura_mm * 2 + altura_mm", true));
+        swapped.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        (await JsonAsync(swapped)).GetProperty("detail").GetString().Should().StartWith("Troque uma chave por vez:");
+
+        // Em cadeia (a → b e b → c) também.
+        var chained = await owner.PutAsJsonAsync($"{Api}/{id}/revisions/{draft}", TwoQuestionsBody(version, (width, "altura_mm"), (height, "alt_mm"), "largura_mm * 2 + altura_mm", true));
+        chained.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+
+        // Uma troca só: a fórmula e a resposta do caso de teste (enviada com a chave antiga, como a tela guarda) acompanham a chave nova.
+        var single = await owner.PutAsJsonAsync($"{Api}/{id}/revisions/{draft}", TwoQuestionsBody(version, (width, "vao_mm"), (height, "altura_mm"), "largura_mm * 2 + altura_mm", true, ("largura_mm", "altura_mm")));
+        single.StatusCode.Should().Be(HttpStatusCode.OK, await single.Content.ReadAsStringAsync());
+        var definition = (await JsonAsync(single)).GetProperty("definition");
+        definition.GetProperty("variables")[0].GetProperty("ruleParams").GetProperty("formula").GetString().Should().Be("vao_mm * 2 + altura_mm");
+        definition.GetProperty("scenarios")[0].GetProperty("answers").EnumerateArray().Select(a => a.GetProperty("key").GetString()).Should().Equal("vao_mm", "altura_mm");
+    }
+
     [Fact]
     public async Task Lista_das_funcoes_exige_so_ver_e_traz_as_16()
     {

@@ -117,15 +117,43 @@ public class EditorRulesTests
     }
 
     [Fact]
-    public void Plano_de_renomear_casa_pelo_id_e_ignora_troca_cruzada()
+    public void Plano_de_renomear_casa_pelo_id_e_recusa_troca_cruzada_ou_em_cadeia()
     {
         var before = Definition(Free(Area, "area", "Área", "largura"));
         var renamed = before with { Variables = [Free(Area, "area_total", "Área", "largura")], Questions = [Question(Width, "vao", "Largura"), Question(Height, "altura", "Altura")] };
 
-        FormulaRenamer.Plan(before, renamed).Should().BeEquivalentTo(new Dictionary<string, string> { ["area"] = "area_total", ["largura"] = "vao" });
+        var plan = FormulaRenamer.Plan(before, renamed);
+        plan.Should().BeEquivalentTo(new Dictionary<string, string> { ["area"] = "area_total", ["largura"] = "vao" });
+        FormulaRenamer.Conflict(plan).Should().BeNull();
 
         var swapped = before with { Questions = [Question(Width, "altura", "Largura"), Question(Height, "largura", "Altura")] };
-        FormulaRenamer.Plan(before, swapped).Should().BeEmpty("trocar duas chaves entre si é ambíguo e não é reescrito");
+        FormulaRenamer.Conflict(FormulaRenamer.Plan(before, swapped)).Should().StartWith("Troque uma chave por vez: altura → largura, largura → altura", "trocar duas chaves entre si é ambíguo");
+
+        var chained = before with { Questions = [Question(Width, "altura", "Largura"), Question(Height, "alt", "Altura")] };
+        FormulaRenamer.Conflict(FormulaRenamer.Plan(before, chained)).Should().StartWith("Troque uma chave por vez:", "a chave nova de uma troca é a antiga de outra");
+    }
+
+    [Fact]
+    public void Renomear_pergunta_reescreve_as_respostas_dos_casos_de_teste()
+    {
+        var doc = Definition(Free(Area, "area", "Área", "largura * altura")) with
+        {
+            Scenarios =
+            [
+                new ScenarioDoc(Guid.Parse("00000000-0000-7000-8000-000000000051"), "Portão largo", null, [new ScenarioAnswerDoc("largura", "3000"), new ScenarioAnswerDoc("altura", "2000")], []),
+                new ScenarioDoc(Guid.Parse("00000000-0000-7000-8000-000000000052"), "Sem largura", null, [new ScenarioAnswerDoc("altura", "1800")], []),
+            ],
+        };
+        var renames = new Dictionary<string, string> { ["largura"] = "vao" };
+
+        var applied = FormulaRenamer.Apply(doc, renames).Definition;
+        applied.Scenarios[0].Answers!.Select(a => a.Key).Should().Equal("vao", "altura");
+        applied.Scenarios[1].Should().BeSameAs(doc.Scenarios[1]);
+        applied.Variables[0].Formula.Should().Be("vao * altura");
+
+        var onlyCases = FormulaRenamer.RewriteScenarios(doc, renames);
+        onlyCases.Scenarios[0].Answers!.Select(a => a.Key).Should().Equal("vao", "altura");
+        onlyCases.Variables[0].Formula.Should().Be("largura * altura", "sem o Renomear confirmado a fórmula livre fica como está");
     }
 
     [Fact]

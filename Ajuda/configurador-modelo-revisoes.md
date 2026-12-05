@@ -18,5 +18,7 @@ Ver o que mudou entre duas revisões do modelo antes de liberar ou de trocar a r
 ## Renomear uma chave
 No rascunho da primeira revisão a chave de um valor pode ser trocada. As fórmulas livres que usavam a chave antiga são mostradas, antes e depois, para você confirmar; ao salvar elas são reescritas. As regras prontas apontam pelo id e não precisam mudar.
 
+As respostas dos casos de teste acompanham a chave nova da pergunta. Troque uma chave por vez: trocar duas chaves entre si (ou passar a chave de um valor para outro na mesma gravação) é recusado; salve uma troca e depois a outra.
+
 ## Perguntas frequentes
 **Posso comparar com uma revisão descartada?** Não: só as que existem no modelo.

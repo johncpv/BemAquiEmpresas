@@ -153,6 +153,11 @@ function Editor({ detail, revision, reload }: { detail: Detail; revision: Revisi
     if (renames.length === 0) return false
     try {
       const preview = await previewConfiguratorRename(detail.id, revision.id, { renames })
+      // Troca cruzada ou em cadeia (a → b com b → a): a gravação recusa; o aviso vem da prévia e nada é gravado.
+      if (preview.conflict) {
+        notifyError(preview.conflict)
+        return null
+      }
       if (preview.formulas.length === 0) return false
       return (await new Promise<boolean>((resolve) => setRenameAsk({ preview, resolve }))) ? true : null
     } catch {

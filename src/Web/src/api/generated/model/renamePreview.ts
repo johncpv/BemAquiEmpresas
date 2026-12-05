@@ -10,4 +10,6 @@ import type { RewrittenFormula } from './rewrittenFormula';
 export interface RenamePreview {
   renames: RenameItem[];
   formulas: RewrittenFormula[];
+  /** @nullable */
+  conflict: string | null;
 }

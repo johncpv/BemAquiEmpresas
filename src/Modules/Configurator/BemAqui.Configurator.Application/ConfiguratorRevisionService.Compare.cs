@@ -71,7 +71,8 @@ public sealed partial class ConfiguratorRevisionService
         }
 
         var map = items.ToDictionary(i => i.OldKey, i => i.NewKey, StringComparer.Ordinal);
-        return new RenamePreview(items, FormulaRenamer.Apply(definition, map).Rewritten);
+        // Troca cruzada ou em cadeia: o mesmo aviso que a gravação devolve, sem a lista (a gravação vai recusar).
+        return FormulaRenamer.Conflict(map) is { } tangled ? new RenamePreview(items, [], tangled) : new RenamePreview(items, FormulaRenamer.Apply(definition, map).Rewritten, null);
     }
 
     /// <summary>As contagens da comparação com a revisão liberada que esta vai substituir (CA 13), ou <c>null</c> na primeira liberação.</summary>

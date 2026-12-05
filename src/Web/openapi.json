@@ -131410,7 +131410,8 @@
       "RenamePreview": {
         "required": [
           "renames",
-          "formulas"
+          "formulas",
+          "conflict"
         ],
         "type": "object",
         "properties": {
@@ -131425,6 +131426,12 @@
             "items": {
               "$ref": "#/components/schemas/RewrittenFormula"
             }
+          },
+          "conflict": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

@@ -79,10 +79,17 @@ public sealed partial class ConfiguratorRevisionService(
             KnownItemIds = ItemIdsOf(currentDocs),
         };
         var incoming = input.Definition ?? DefinitionDoc.Empty;
-        if (input.RewriteFormulas && FormulaRenamer.Plan(revision.Definition, incoming) is { Count: > 0 } renames)
+        if (FormulaRenamer.Plan(revision.Definition, incoming) is { Count: > 0 } renames)
         {
+            // Troca cruzada ou em cadeia (a→b com b→a) não tem leitura segura: recusa em vez de gravar só parte das trocas.
+            if (FormulaRenamer.Conflict(renames) is { } tangled)
+            {
+                return ConfiguratorRules.Invalid("definition", tangled);
+            }
+
             // CFG-02d CA 9: "Renomear" confirmado; as fórmulas livres que citam a chave antiga saem reescritas na mesma gravação (regra pronta aponta pelo id).
-            incoming = FormulaRenamer.Apply(incoming, renames).Definition;
+            // As respostas dos casos de teste (CFG-02c) são guardadas pela chave da pergunta e acompanham a troca sempre.
+            incoming = input.RewriteFormulas ? FormulaRenamer.Apply(incoming, renames).Definition : FormulaRenamer.RewriteScenarios(incoming, renames);
         }
 
         var content = DefinitionValidator.Validate(incoming, input.Tables ?? [], context, bag);
