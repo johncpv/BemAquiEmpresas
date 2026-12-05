@@ -34,4 +34,13 @@ public enum SecretKind
 
     /// <summary>Token de confirmação do registro do ambiente no Conecta (INT-05 CA 20), só até a confirmação, no escopo da plataforma.</summary>
     ConectaConfirmToken,
+
+    /// <summary>
+    /// Token de acesso e de renovação da conta de um canal de venda e o verificador do PKCE da autorização (MKT-00b1, ADR 0060 §3, adendo à ADR 0007):
+    /// escopo do tenant, item = a conta (ou o <c>oauth_state</c>). Só o serviço de tokens do módulo Canais de venda cifra e decifra.
+    /// </summary>
+    MarketplaceToken,
+
+    /// <summary>Segredo do aplicativo do ERP num canal de venda (MKT-00b1): escopo da plataforma, item = o aplicativo (<c>catalog.marketplace_apps</c>).</summary>
+    MarketplaceAppCredentials,
 }

@@ -84,13 +84,16 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
 
     public DateTimeOffset CreatedAt { get; private set; }
 
+    /// <summary>Ambiente em que a conta nasceu (S-6): cópia do banco em outro ambiente não usa o token (MKT-00b2 pausa). Nulo nas contas anteriores à MKT-00b1.</summary>
+    public string? OriginEnvironment { get; private set; }
+
     public uint Version { get; set; }
 
     /// <summary>Nome na lista: "{Canal} — {apelido}" é montado pela tela; aqui o apelido que vale (o do ERP, senão o do canal).</summary>
     public string DisplayName => string.IsNullOrWhiteSpace(Label) ? Nickname : Label;
 
     /// <summary>Conta nova, já conectada (a autorização da MKT-00b1 chama; aqui os valores do canal são conferidos como entrada não confiável).</summary>
-    public static Result<ChannelAccount> Connect(string channel, string sellerId, string nickname, Guid? connectedBy, DateTimeOffset at)
+    public static Result<ChannelAccount> Connect(string channel, string sellerId, string nickname, Guid? connectedBy, DateTimeOffset at, string? originEnvironment = null, Guid? id = null)
     {
         if (!ChannelValues.IsChannelCode(channel))
         {
@@ -102,7 +105,38 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
             return Error.Validation("connector_value_invalid", "O canal devolveu dados da conta fora do esperado. Tente de novo; se continuar, veja a Saúde da integração.");
         }
 
-        return new ChannelAccount { Channel = channel, SellerId = sellerId, Nickname = nickname, ConnectedAt = at, ConnectedBy = connectedBy, CreatedAt = at };
+        // O id pode vir pronto: a autorização reserva o vendedor no índice do catálogo com o id da conta antes de gravá-la no tenant.
+        return new ChannelAccount
+        {
+            Id = id is { } fixedId && fixedId != Guid.Empty ? fixedId : Guid.CreateVersion7(),
+            Channel = channel,
+            SellerId = sellerId,
+            Nickname = nickname,
+            ConnectedAt = at,
+            ConnectedBy = connectedBy,
+            CreatedAt = at,
+            OriginEnvironment = originEnvironment is { Length: > 0 and <= OriginEnvironmentMax } ? originEnvironment : null,
+        };
+    }
+
+    public const int OriginEnvironmentMax = 64;
+
+    /// <summary>
+    /// "Liberar vendedor" da plataforma (MKT-00b1 CA 19): a conta vai a <c>Disconnected</c> sem pessoa da empresa (quem liberou está na auditoria do catálogo).
+    /// Conta já desconectada não muda.
+    /// </summary>
+    public bool ReleaseByPlatform(DateTimeOffset at)
+    {
+        if (Status == ChannelAccountStatus.Disconnected)
+        {
+            return false;
+        }
+
+        Status = ChannelAccountStatus.Disconnected;
+        StatusReason = "Liberada pela plataforma do BemAqui.";
+        DisconnectedAt = at;
+        DisconnectedBy = null;
+        return true;
     }
 
     /// <summary>"Pausar": só de <c>Connected</c>, por pessoa. A pausa guarda quem e quando.</summary>

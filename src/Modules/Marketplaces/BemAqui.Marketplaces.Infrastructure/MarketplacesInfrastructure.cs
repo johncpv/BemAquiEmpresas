@@ -23,6 +23,12 @@ public static class MarketplacesInfrastructure
         services.AddHostedService<ConnectorRegistryStartupCheck>();
         services.TryAddScoped<ConnectorResolver>();
         services.TryAddScoped<ChannelAccountService>();
+        // MKT-00b1: autorização da conta (state, PKCE, cookie de início), serviço de tokens e o que a plataforma pede ao módulo.
+        services.TryAddSingleton<BemAqui.Marketplaces.Application.Authorization.OAuthStateCodec>();
+        services.TryAddScoped<ChannelTokenStore>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Authorization.ChannelAuthorizationService>();
+        services.TryAddScoped<BemAqui.BuildingBlocks.Integration.IMarketplaceTenantOps, BemAqui.Marketplaces.Application.Authorization.MarketplaceTenantOps>();
+        services.TryAddSingleton<BemAqui.BuildingBlocks.Integration.IMarketplaceChannelInfo, BemAqui.Marketplaces.Application.Authorization.ConnectorChannelInfo>();
         services.AddAuditableEntity<ChannelAccount>("marketplaces");
 
         // Fila de chamadas ao canal (MKT-00d1): a configuração, o orçamento, o enfileirador, o executor e as varreduras. Sem conector registrado e sem a porta de

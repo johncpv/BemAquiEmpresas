@@ -7,8 +7,9 @@ public sealed record AppRefusalPolicy(int MinTenants, TimeSpan Window, TimeSpan 
 public sealed record AppRefusalOutcome(bool Paused, DateTimeOffset? PausedUntil, int DistinctTenants, int Level);
 
 /// <summary>
-/// Orçamento e pausa do aplicativo do ERP num canal de venda (MKT-00d1), lidos e gravados no catálogo da plataforma: valem para todas as empresas.
-/// Só o código do canal e números; nunca credencial nem dado de empresa.
+/// Catálogo de canais da plataforma (modelo §5.8): (1) MKT-00d1, orçamento e pausa do aplicativo do ERP num canal, que valem para todas as empresas (só o código do
+/// canal e números); (2) MKT-00b1, o aplicativo do canal e o índice de vendedores, que diz em qual empresa uma conta de vendedor está ativa (<b>sem</b> nome, apelido,
+/// e-mail nem documento). Implementado pelo módulo de plataforma; as tabelas são do catálogo.
 /// </summary>
 public interface IMarketplaceDirectory
 {
@@ -38,4 +39,22 @@ public interface IMarketplaceDirectory
 
     /// <summary>Apaga as cotas de janelas encerradas há mais de <paramref name="olderThan"/> (a linha de controle da pausa fica) e as recusas já fora da janela de corroboração.</summary>
     Task<int> PurgeQuotasAsync(DateTimeOffset olderThan, CancellationToken cancellationToken = default);
+
+    /// <summary>O aplicativo do canal, sem o segredo; nulo se não há cadastro.</summary>
+    Task<MarketplaceAppInfo?> AppAsync(string channel, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Reserva o vendedor para a conta da empresa. Ativo na mesma empresa (entrada sem conta, por exemplo de uma compensação que falhou) passa a apontar para a
+    /// conta nova; ativo em outra empresa recusa. A unicidade é garantida pelo índice único parcial do catálogo: duas reservas simultâneas, uma vence.
+    /// </summary>
+    Task<SellerClaimOutcome> ClaimSellerAsync(string channel, string sellerId, Guid tenantId, Guid accountId, CancellationToken cancellationToken = default);
+
+    /// <summary>Solta a reserva da conta (compensação de uma conexão que não gravou). Só a entrada ativa desta empresa e desta conta; as demais não mudam.</summary>
+    Task ReleaseSellerAsync(string channel, string sellerId, Guid tenantId, Guid accountId, CancellationToken cancellationToken = default);
+
+    /// <summary>Empresa e conta em que o vendedor está ativo, ou nulo.</summary>
+    Task<(Guid TenantId, Guid AccountId)?> ResolveSellerAsync(string channel, string sellerId, CancellationToken cancellationToken = default);
+
+    /// <summary>O host do tenant sob o domínio da plataforma (onde a conexão começa e termina, premissa da S-5); nulo se o tenant não tem um.</summary>
+    Task<string?> PlatformHostAsync(Guid tenantId, CancellationToken cancellationToken = default);
 }

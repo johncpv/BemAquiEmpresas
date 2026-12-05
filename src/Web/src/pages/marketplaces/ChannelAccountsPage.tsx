@@ -6,6 +6,7 @@ import { Dica } from '@/help/Dica'
 import { formatInstantDate } from '@/lib/format'
 import { PageHeading } from '@/shell/PageHeading'
 import { AccountStatusChip } from './AccountStatusChip'
+import { ConnectAccountButton } from './ChannelsStartPage'
 import { accountTitle, ACCOUNTS_ERROR, CHANNEL_DICAS, EMPTY_ACCOUNTS, NOT_RELEASED_REASON } from './channels'
 
 /**
@@ -17,6 +18,7 @@ export function ChannelAccountsPage() {
   return (
     <>
       <PageHeading title="Contas"
+        actions={<ConnectAccountButton />}
         description={<span className="inline-flex items-center">As contas que a empresa tem em cada canal de venda.<Dica nome="Conta do canal" texto={CHANNEL_DICAS.conta} /></span>} />
       <AccountList query={query} />
     </>

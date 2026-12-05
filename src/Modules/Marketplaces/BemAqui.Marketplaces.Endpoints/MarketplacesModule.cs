@@ -20,6 +20,7 @@ public sealed class MarketplacesModule : IModule
 
     public void AddServices(IServiceCollection services, IConfiguration configuration)
     {
+        services.Configure<BemAqui.Marketplaces.Application.Authorization.MarketplacesOptions>(configuration.GetSection(BemAqui.Marketplaces.Application.Authorization.MarketplacesOptions.Section));
         services.AddMarketplacesInfrastructure(configuration);
         services.Configure<RateLimiterOptions>(o => o.AddPolicy<string, MarketplacesRetryPolicy>(MarketplacesRetryPolicy.Name));
     }

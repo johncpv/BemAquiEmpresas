@@ -2,14 +2,14 @@ using BemAqui.Platform.Contracts;
 using BemAqui.Platform.Domain;
 using Microsoft.EntityFrameworkCore;
 
-namespace BemAqui.Platform.Infrastructure.Catalog;
+namespace BemAqui.Platform.Application.Marketplaces;
 
 /// <summary>
 /// Cotas e pausa do aplicativo no catálogo (MKT-00d1 CA 11 e 12). A reserva trava a linha da janela (<c>FOR UPDATE</c>) numa transação curta, então a soma dos
 /// blocos de todas as empresas nunca passa do limite, mesmo com muitos trabalhadores ao mesmo tempo. A pausa por credencial recusada só vale com corroboração
 /// de empresas distintas (I-2) e é escalonada.
 /// </summary>
-internal sealed class CatalogMarketplaceDirectory(CatalogDbContext db) : IMarketplaceDirectory
+public sealed partial class MarketplaceDirectory
 {
     public async Task<int> ReserveQuotaAsync(string channel, int appLimit, int block, DateTimeOffset window, DateTimeOffset now, CancellationToken cancellationToken = default)
     {

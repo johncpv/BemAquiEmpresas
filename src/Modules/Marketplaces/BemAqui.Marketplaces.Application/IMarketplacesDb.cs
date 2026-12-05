@@ -25,6 +25,12 @@ public interface IMarketplacesDb
     /// <summary>Acesso ao banco do tenant para as escritas atômicas da fila (<c>ON CONFLICT</c>, <c>FOR UPDATE SKIP LOCKED</c>).</summary>
     DatabaseFacade Database { get; }
 
+    /// <summary>Inícios de autorização (MKT-00b1): só o hash do <c>state</c>, o verificador do PKCE cifrado e o hash do cookie de início.</summary>
+    DbSet<OAuthState> OAuthStates { get; }
+
+    /// <summary>Tokens das contas, cifrados. Só o <see cref="ChannelTokenStore"/> usa (teste de arquitetura).</summary>
+    DbSet<ChannelAccountToken> ChannelAccountTokens { get; }
+
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 
     EntityEntry<TEntity> Entry<TEntity>(TEntity entity)

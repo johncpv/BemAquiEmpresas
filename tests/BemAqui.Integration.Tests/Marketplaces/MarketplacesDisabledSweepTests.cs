@@ -39,6 +39,7 @@ public class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IClassFixt
         ["ajuda_nao_cita_o_modulo"] = (s, factory, retail) => s.HelpAsync(factory, retail),
         ["registro_de_conectores_nao_resolve_para_o_tenant"] = (s, factory, retail) => s.RegistryDoesNotResolveAsync(factory, retail),
         ["fila_de_chamadas_nao_enfileira_nem_executa"] = (s, factory, retail) => s.ChannelQueueDoesNothingAsync(factory, retail),
+        ["conectar_nao_grava_state_nem_email"] = (s, factory, retail) => s.ConnectDoesNothingAsync(factory, retail),
     };
 
     public static IEnumerable<string> Cases => Table.Keys;
@@ -58,7 +59,7 @@ public class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IClassFixt
     [Fact]
     public void A_tabela_tem_os_casos_desta_historia()
     {
-        Cases.Should().Contain(["rotas_de_api_respondem_403_module_not_released", "menu_e_permissoes_so_mudam_em_hidden", "ajuda_nao_cita_o_modulo", "registro_de_conectores_nao_resolve_para_o_tenant", "fila_de_chamadas_nao_enfileira_nem_executa"]);
+        Cases.Should().Contain(["rotas_de_api_respondem_403_module_not_released", "menu_e_permissoes_so_mudam_em_hidden", "ajuda_nao_cita_o_modulo", "registro_de_conectores_nao_resolve_para_o_tenant", "fila_de_chamadas_nao_enfileira_nem_executa", "conectar_nao_grava_state_nem_email"]);
     }
 
     private async Task<Tenant> RetailTenantAsync()
@@ -81,6 +82,26 @@ public class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IClassFixt
         finally
         {
             state.Gate.Release();
+        }
+    }
+
+    /// <summary>MKT-00b1: com o módulo desligado, iniciar e concluir a conexão respondem 403 mesmo com o 2FA recente; nada de <c>oauth_state</c> nem de e-mail.</summary>
+    private async Task ConnectDoesNothingAsync(Tenant factory, Tenant retail)
+    {
+        foreach (var tenant in new[] { factory, retail })
+        {
+            var (_, client) = await _harness.OwnerAsync(tenant, recentTwoFactor: true);
+            var states = await _harness.WithDbAsync(tenant, db => Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.CountAsync(db.OAuthStates));
+            foreach (var (url, body) in new (string, object)[] { ("/api/v1/marketplaces/oauth/start", new { channel = MarketplacesHarness.TestChannel }), ("/api/v1/marketplaces/oauth/complete", new { channel = MarketplacesHarness.TestChannel, code = "ok:X1", state = "x" }) })
+            {
+                var response = await client.PostAsJsonAsync(url, body);
+                response.StatusCode.Should().Be(HttpStatusCode.Forbidden, url);
+                (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be("module_not_released");
+                response.Headers.Contains("Set-Cookie").Should().BeFalse("sem cookie de início");
+            }
+
+            (await _harness.WithDbAsync(tenant, db => Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.CountAsync(db.OAuthStates))).Should().Be(states);
+            (await _harness.WithDbAsync(tenant, db => Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.CountAsync(db.EmailLogs, m => m.Template.StartsWith("marketplace-")))).Should().Be(0);
         }
     }
 

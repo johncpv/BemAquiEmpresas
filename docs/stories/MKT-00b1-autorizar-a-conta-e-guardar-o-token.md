@@ -6,7 +6,7 @@
 | Título | O ERP passa a ser cliente OAuth de um canal: o aplicativo do canal é cadastrado na plataforma, a pessoa conecta a conta com 2FA no ato, PKCE e conferência do mesmo navegador, o token fica cifrado por conta, os Proprietários são avisados por e-mail e a plataforma tem como liberar um vendedor preso no índice |
 | Tamanho | M |
 | Marco | M1 — Conectar e vincular |
-| Status | Ready (revisada em 03/12/2026; aguarda as decisões [PO] de duvidas.md) |
+| Status | Done (implementada em 04/12/2026; aguarda revisão de segurança) |
 | Requisitos | [Revisão](../integracoes/marketplaces/05-revisao.md) §2.2, §3 (S-5, S-6), §4 (A-3, A-10, A-12), §6 e §7 (volta da autorização) · [Plano](../integracoes/marketplaces/00-plano.md) §5 (Autorização) e §10 · [modelo de dados](../integracoes/marketplaces/02-modelo-de-dados.md) §2.1, §3, §5.1 (autorização), §5.8, §7 e §8 · [fluxos](../integracoes/marketplaces/03-fluxos.md) §2 e §15.1 · [telas](../integracoes/marketplaces/04-telas.md) §2 (passo 1), §3.2 e §4 · [ADR 0060](../adr/0060-marketplaces-base-de-canais.md) §3 · ADR 0007 (segredos; recebe adendo) · ADR 0008 (2FA no ato; recebe adendo) · ADR 0053 (o ERP como servidor OAuth, para não confundir) |
 | Dependências | MKT-00a |
 | Bloqueia | MKT-00b2, MKT-00c1, MKT-01a |
