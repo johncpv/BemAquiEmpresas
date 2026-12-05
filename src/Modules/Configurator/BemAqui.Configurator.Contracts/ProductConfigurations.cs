@@ -158,6 +158,9 @@ public interface IQuoteItemOrigins
 {
     /// <summary>Verdadeiro quando o item é de um orçamento em rascunho (ou não existe mais); falso quando o orçamento foi enviado, aprovado, perdido ou superado.</summary>
     Task<bool> AcceptsChangesAsync(Guid quoteItemId, CancellationToken cancellationToken = default);
+
+    /// <summary>O orçamento do item, para o link de volta do aviso de memorial validado (CFG-03c); nulo quando o item não existe mais.</summary>
+    Task<Guid?> QuoteIdAsync(Guid quoteItemId, CancellationToken cancellationToken = default);
 }
 
 /// <summary>

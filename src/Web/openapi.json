@@ -3143,6 +3143,126 @@
         }
       }
     },
+    "/api/v1/platform/marketplaces/apps/{channel}/secret": {
+      "post": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "RotateMarketplaceAppSecret",
+        "parameters": [
+          {
+            "name": "channel",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RotateMarketplaceAppSecretRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketplaceAppRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/marketplaces/apps/{channel}/secret/complete": {
+      "post": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "CompleteMarketplaceAppSecretRotation",
+        "parameters": [
+          {
+            "name": "channel",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarketplaceAppStepUpRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketplaceAppRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/marketplaces/apps/{channel}/resume": {
+      "post": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "ResumeMarketplaceApp",
+        "parameters": [
+          {
+            "name": "channel",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarketplaceAppStepUpRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketplaceAppRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/platform/marketplaces/sellers": {
       "get": {
         "tags": [
@@ -42923,6 +43043,47 @@
         }
       }
     },
+    "/api/v1/finance/bank-accounts/{id}/statement-lines/import-csv": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "operationId": "ImportBankStatementCsv",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/StatementOfxForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankStatementImportResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/finance/bank-accounts/{id}/statement-lines/fetch": {
       "post": {
         "tags": [
@@ -58180,6 +58341,71 @@
         }
       }
     },
+    "/api/v1/marketplaces/accounts/{id}/reauthorize": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "ReauthorizeChannelAccount",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectStartResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/disconnect": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "DisconnectChannelAccount",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisconnectChannelAccountRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/api/v1/settings/import-runs": {
       "get": {
         "tags": [
@@ -64470,7 +64696,8 @@
       "BankAccountKind": {
         "enum": [
           "Bank",
-          "Cash"
+          "Cash",
+          "Gateway"
         ]
       },
       "BankBalanceDay": {
@@ -65405,7 +65632,8 @@
           "counterpartyMasked",
           "batches",
           "lastFetchAt",
-          "nextFetchAt"
+          "nextFetchAt",
+          "accountKind"
         ],
         "type": "object",
         "properties": {
@@ -65501,6 +65729,9 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "accountKind": {
+            "type": "string"
           }
         }
       },
@@ -70944,6 +71175,21 @@
           "version": {
             "type": "integer",
             "format": "uint32"
+          },
+          "accessEndsInDays": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "channelUnavailable": {
+            "type": "boolean",
+            "default": false
+          },
+          "pausedByEnvironment": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -74154,6 +74400,10 @@
           },
           "name": {
             "type": "string"
+          },
+          "reauthorized": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -77113,6 +77363,20 @@
           },
           "code": {
             "type": "string"
+          }
+        }
+      },
+      "DisconnectChannelAccountRequest": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -96627,8 +96891,43 @@
           "version": {
             "type": "integer",
             "format": "uint32"
+          },
+          "pauseReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pausedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "previousSecretUntil": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
+      },
+      "MarketplaceAppStepUpRequest": {
+        "required": [
+          "totpCode"
+        ],
+        "type": "object",
+        "properties": {
+          "totpCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "MarketplaceSellerLookup": {
         "required": [
@@ -134418,6 +134717,28 @@
             "format": "uint32"
           }
         }
+      },
+      "RotateMarketplaceAppSecretRequest": {
+        "required": [
+          "secret",
+          "totpCode"
+        ],
+        "type": "object",
+        "properties": {
+          "secret": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "totpCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "RotateOutboundSecretRequest": {
         "required": [

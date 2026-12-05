@@ -20,7 +20,10 @@ public sealed class MarketplacesModule : IModule
 
     public void AddServices(IServiceCollection services, IConfiguration configuration)
     {
-        services.Configure<BemAqui.Marketplaces.Application.Authorization.MarketplacesOptions>(configuration.GetSection(BemAqui.Marketplaces.Application.Authorization.MarketplacesOptions.Section));
+        services.AddOptions<BemAqui.Marketplaces.Application.Authorization.MarketplacesOptions>()
+            .Bind(configuration.GetSection(BemAqui.Marketplaces.Application.Authorization.MarketplacesOptions.Section)).ValidateOnStart();
+        services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<BemAqui.Marketplaces.Application.Authorization.MarketplacesOptions>,
+            BemAqui.Marketplaces.Application.Authorization.MarketplacesOptionsValidator>();
         services.AddMarketplacesInfrastructure(configuration);
         services.Configure<RateLimiterOptions>(o => o.AddPolicy<string, MarketplacesRetryPolicy>(MarketplacesRetryPolicy.Name));
         services.Configure<RateLimiterOptions>(o => o.AddPolicy<string, MarketplacesImportPolicy>(MarketplacesImportPolicy.Name));

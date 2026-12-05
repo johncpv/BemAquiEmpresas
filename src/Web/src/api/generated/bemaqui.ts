@@ -292,6 +292,7 @@ import type {
   DeviceThemeInput,
   DisableBankIntegrationParams,
   DisableTwoFactorRequest,
+  DisconnectChannelAccountRequest,
   DiscountsAndCancellations,
   DismissAdjustmentInput,
   DocumentCheck,
@@ -806,6 +807,7 @@ import type {
   ManualPostingLineView,
   MarginOverview,
   MarketplaceAppRow,
+  MarketplaceAppStepUpRequest,
   MarketplaceSellerLookup,
   MarketplaceSellerReleaseResult,
   MaterialCost,
@@ -1335,6 +1337,7 @@ import type {
   RfqSubmitResult,
   RfqSupplierInput,
   RfqVersionInput,
+  RotateMarketplaceAppSecretRequest,
   RotateOutboundSecretRequest,
   RotateWebhookRequest,
   RoutingItemLinkInput,
@@ -10012,6 +10015,255 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getSaveMarketplaceAppMutationOptions(options), queryClient);
+    }
+
+export const getRotateMarketplaceAppSecretUrl = (channel: string,) => {
+
+
+
+
+  return `/api/v1/platform/marketplaces/apps/${channel}/secret`
+}
+
+export const rotateMarketplaceAppSecret = async (channel: string,
+    rotateMarketplaceAppSecretRequest: RotateMarketplaceAppSecretRequest, options?: Parameters<typeof apiFetch>[1]): Promise<MarketplaceAppRow> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<MarketplaceAppRow>(getRotateMarketplaceAppSecretUrl(channel),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(rotateMarketplaceAppSecretRequest)
+  }
+);}
+
+
+
+
+
+export const getRotateMarketplaceAppSecretMutationKey = () => ['rotateMarketplaceAppSecret'] as const;
+
+export const getRotateMarketplaceAppSecretMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rotateMarketplaceAppSecret>>, TError,RotateMarketplaceAppSecretMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof rotateMarketplaceAppSecret>>, TError,RotateMarketplaceAppSecretMutationVariables, TContext> => {
+
+const mutationKey = getRotateMarketplaceAppSecretMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof rotateMarketplaceAppSecret>>, RotateMarketplaceAppSecretMutationVariables> = (props) => {
+          const {channel,data} = props ?? {};
+
+          return  rotateMarketplaceAppSecret(channel,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RotateMarketplaceAppSecretMutationResult = NonNullable<Awaited<ReturnType<typeof rotateMarketplaceAppSecret>>>
+    export type RotateMarketplaceAppSecretMutationBody = RotateMarketplaceAppSecretRequest
+    export type RotateMarketplaceAppSecretMutationError = unknown
+    export type RotateMarketplaceAppSecretMutationVariables = {channel: string;data: RotateMarketplaceAppSecretRequest}
+
+    export const useRotateMarketplaceAppSecret = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rotateMarketplaceAppSecret>>, TError,RotateMarketplaceAppSecretMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof rotateMarketplaceAppSecret>>,
+        TError,
+        RotateMarketplaceAppSecretMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRotateMarketplaceAppSecretMutationOptions(options), queryClient);
+    }
+
+export const getCompleteMarketplaceAppSecretRotationUrl = (channel: string,) => {
+
+
+
+
+  return `/api/v1/platform/marketplaces/apps/${channel}/secret/complete`
+}
+
+export const completeMarketplaceAppSecretRotation = async (channel: string,
+    marketplaceAppStepUpRequest: MarketplaceAppStepUpRequest, options?: Parameters<typeof apiFetch>[1]): Promise<MarketplaceAppRow> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<MarketplaceAppRow>(getCompleteMarketplaceAppSecretRotationUrl(channel),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(marketplaceAppStepUpRequest)
+  }
+);}
+
+
+
+
+
+export const getCompleteMarketplaceAppSecretRotationMutationKey = () => ['completeMarketplaceAppSecretRotation'] as const;
+
+export const getCompleteMarketplaceAppSecretRotationMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeMarketplaceAppSecretRotation>>, TError,CompleteMarketplaceAppSecretRotationMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof completeMarketplaceAppSecretRotation>>, TError,CompleteMarketplaceAppSecretRotationMutationVariables, TContext> => {
+
+const mutationKey = getCompleteMarketplaceAppSecretRotationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof completeMarketplaceAppSecretRotation>>, CompleteMarketplaceAppSecretRotationMutationVariables> = (props) => {
+          const {channel,data} = props ?? {};
+
+          return  completeMarketplaceAppSecretRotation(channel,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CompleteMarketplaceAppSecretRotationMutationResult = NonNullable<Awaited<ReturnType<typeof completeMarketplaceAppSecretRotation>>>
+    export type CompleteMarketplaceAppSecretRotationMutationBody = MarketplaceAppStepUpRequest
+    export type CompleteMarketplaceAppSecretRotationMutationError = unknown
+    export type CompleteMarketplaceAppSecretRotationMutationVariables = {channel: string;data: MarketplaceAppStepUpRequest}
+
+    export const useCompleteMarketplaceAppSecretRotation = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeMarketplaceAppSecretRotation>>, TError,CompleteMarketplaceAppSecretRotationMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof completeMarketplaceAppSecretRotation>>,
+        TError,
+        CompleteMarketplaceAppSecretRotationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCompleteMarketplaceAppSecretRotationMutationOptions(options), queryClient);
+    }
+
+export const getResumeMarketplaceAppUrl = (channel: string,) => {
+
+
+
+
+  return `/api/v1/platform/marketplaces/apps/${channel}/resume`
+}
+
+export const resumeMarketplaceApp = async (channel: string,
+    marketplaceAppStepUpRequest: MarketplaceAppStepUpRequest, options?: Parameters<typeof apiFetch>[1]): Promise<MarketplaceAppRow> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<MarketplaceAppRow>(getResumeMarketplaceAppUrl(channel),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(marketplaceAppStepUpRequest)
+  }
+);}
+
+
+
+
+
+export const getResumeMarketplaceAppMutationKey = () => ['resumeMarketplaceApp'] as const;
+
+export const getResumeMarketplaceAppMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resumeMarketplaceApp>>, TError,ResumeMarketplaceAppMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof resumeMarketplaceApp>>, TError,ResumeMarketplaceAppMutationVariables, TContext> => {
+
+const mutationKey = getResumeMarketplaceAppMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof resumeMarketplaceApp>>, ResumeMarketplaceAppMutationVariables> = (props) => {
+          const {channel,data} = props ?? {};
+
+          return  resumeMarketplaceApp(channel,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ResumeMarketplaceAppMutationResult = NonNullable<Awaited<ReturnType<typeof resumeMarketplaceApp>>>
+    export type ResumeMarketplaceAppMutationBody = MarketplaceAppStepUpRequest
+    export type ResumeMarketplaceAppMutationError = unknown
+    export type ResumeMarketplaceAppMutationVariables = {channel: string;data: MarketplaceAppStepUpRequest}
+
+    export const useResumeMarketplaceApp = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resumeMarketplaceApp>>, TError,ResumeMarketplaceAppMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof resumeMarketplaceApp>>,
+        TError,
+        ResumeMarketplaceAppMutationVariables,
+        TContext
+      > => {
+      return useMutation(getResumeMarketplaceAppMutationOptions(options), queryClient);
     }
 
 export const getLookupMarketplaceSellerUrl = (params?: LookupMarketplaceSellerParams,) => {
@@ -107901,6 +108153,79 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getImportBankStatementOfxMutationOptions(options), queryClient);
     }
 
+export const getImportBankStatementCsvUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/finance/bank-accounts/${id}/statement-lines/import-csv`
+}
+
+export const importBankStatementCsv = async (id: string,
+    statementOfxForm: StatementOfxForm, options?: Parameters<typeof apiFetch>[1]): Promise<BankStatementImportResult> => {
+    const formData = new FormData();
+if(statementOfxForm.file !== undefined && statementOfxForm.file !== null) {
+ formData.append(`file`, statementOfxForm.file);
+ }
+
+  return apiFetch<BankStatementImportResult>(getImportBankStatementCsvUrl(id),
+  {
+    ...options,
+    method: 'POST'
+    ,
+    body: formData
+  }
+);}
+
+
+
+
+
+export const getImportBankStatementCsvMutationKey = () => ['importBankStatementCsv'] as const;
+
+export const getImportBankStatementCsvMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof importBankStatementCsv>>, TError,ImportBankStatementCsvMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof importBankStatementCsv>>, TError,ImportBankStatementCsvMutationVariables, TContext> => {
+
+const mutationKey = getImportBankStatementCsvMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof importBankStatementCsv>>, ImportBankStatementCsvMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  importBankStatementCsv(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ImportBankStatementCsvMutationResult = NonNullable<Awaited<ReturnType<typeof importBankStatementCsv>>>
+    export type ImportBankStatementCsvMutationBody = StatementOfxForm
+    export type ImportBankStatementCsvMutationError = unknown
+    export type ImportBankStatementCsvMutationVariables = {id: string;data: StatementOfxForm}
+
+    export const useImportBankStatementCsv = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof importBankStatementCsv>>, TError,ImportBankStatementCsvMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof importBankStatementCsv>>,
+        TError,
+        ImportBankStatementCsvMutationVariables,
+        TContext
+      > => {
+      return useMutation(getImportBankStatementCsvMutationOptions(options), queryClient);
+    }
+
 export const getFetchBankStatementUrl = (id: string,) => {
 
 
@@ -144202,6 +144527,157 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getCompleteChannelConnectionMutationOptions(options), queryClient);
+    }
+
+export const getReauthorizeChannelAccountUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/marketplaces/accounts/${id}/reauthorize`
+}
+
+export const reauthorizeChannelAccount = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<ConnectStartResponse> => {
+
+  return apiFetch<ConnectStartResponse>(getReauthorizeChannelAccountUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getReauthorizeChannelAccountMutationKey = () => ['reauthorizeChannelAccount'] as const;
+
+export const getReauthorizeChannelAccountMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reauthorizeChannelAccount>>, TError,ReauthorizeChannelAccountMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reauthorizeChannelAccount>>, TError,ReauthorizeChannelAccountMutationVariables, TContext> => {
+
+const mutationKey = getReauthorizeChannelAccountMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reauthorizeChannelAccount>>, ReauthorizeChannelAccountMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  reauthorizeChannelAccount(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReauthorizeChannelAccountMutationResult = NonNullable<Awaited<ReturnType<typeof reauthorizeChannelAccount>>>
+
+    export type ReauthorizeChannelAccountMutationError = unknown
+    export type ReauthorizeChannelAccountMutationVariables = {id: string}
+
+    export const useReauthorizeChannelAccount = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reauthorizeChannelAccount>>, TError,ReauthorizeChannelAccountMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof reauthorizeChannelAccount>>,
+        TError,
+        ReauthorizeChannelAccountMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReauthorizeChannelAccountMutationOptions(options), queryClient);
+    }
+
+export const getDisconnectChannelAccountUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/marketplaces/accounts/${id}/disconnect`
+}
+
+export const disconnectChannelAccount = async (id: string,
+    disconnectChannelAccountRequest: DisconnectChannelAccountRequest, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<void>(getDisconnectChannelAccountUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(disconnectChannelAccountRequest)
+  }
+);}
+
+
+
+
+
+export const getDisconnectChannelAccountMutationKey = () => ['disconnectChannelAccount'] as const;
+
+export const getDisconnectChannelAccountMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof disconnectChannelAccount>>, TError,DisconnectChannelAccountMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof disconnectChannelAccount>>, TError,DisconnectChannelAccountMutationVariables, TContext> => {
+
+const mutationKey = getDisconnectChannelAccountMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof disconnectChannelAccount>>, DisconnectChannelAccountMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  disconnectChannelAccount(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DisconnectChannelAccountMutationResult = NonNullable<Awaited<ReturnType<typeof disconnectChannelAccount>>>
+    export type DisconnectChannelAccountMutationBody = DisconnectChannelAccountRequest
+    export type DisconnectChannelAccountMutationError = unknown
+    export type DisconnectChannelAccountMutationVariables = {id: string;data: DisconnectChannelAccountRequest}
+
+    export const useDisconnectChannelAccount = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof disconnectChannelAccount>>, TError,DisconnectChannelAccountMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof disconnectChannelAccount>>,
+        TError,
+        DisconnectChannelAccountMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDisconnectChannelAccountMutationOptions(options), queryClient);
     }
 
 export const getListImportRunsUrl = (params?: ListImportRunsParams,) => {

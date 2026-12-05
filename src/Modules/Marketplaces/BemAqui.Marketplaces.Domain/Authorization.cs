@@ -50,6 +50,9 @@ public sealed class OAuthState : Entity
         ExpiresAt = at + Lifetime,
     };
 
+    /// <summary>Início de "Reautorizar" (MKT-00b2 CA 16): a conclusão só troca os tokens desta conta, nunca a de um id que viesse na volta.</summary>
+    public void ForAccount(Guid accountId) => AccountId = accountId;
+
     /// <summary>O verificador cifrado entra depois de criado, porque o <c>Id</c> é o item do propósito.</summary>
     public void SetVerifierCipher(string? cipher) => PkceVerifierCipher = cipher;
 }
@@ -58,7 +61,9 @@ public sealed class OAuthState : Entity
 /// Tokens da conta do canal (<c>marketplaces.channel_account_tokens</c>, modelo §2.1): uma linha por conta, com o mesmo <c>Id</c> da conta (o item do
 /// propósito do segredo e a chave da recifragem). Os dois tokens ficam cifrados com o tipo de segredo do token de canal. <b>Só o serviço de tokens lê esta
 /// tabela</b>; não é auditada (só "conectada" na conta), nunca sai em resposta, log, evento ou exportação. Apagada ao desconectar.
-/// Renovação, trava e geração (MKT-00b2) já têm as colunas.
+/// Renovação (MKT-00b2): só grava quem leu a geração vigente (<see cref="RefreshGeneration"/>) e tem a trava (<see cref="RefreshingUntil"/> e o dono
+/// <see cref="RefreshOwner"/>, a coluna <c>refresh_owner</c>, que faz o papel de <c>refreshing_by</c>); <see cref="RefreshNotBefore"/> é a espera crescente
+/// depois de uma falha passageira.
 /// </summary>
 public sealed class ChannelAccountToken : Entity
 {
@@ -85,6 +90,29 @@ public sealed class ChannelAccountToken : Entity
     public string? LastErrorCode { get; private set; }
 
     public int FailedRefreshes { get; private set; }
+
+    /// <summary>Próxima renovação não antes de (espera crescente depois de falha passageira, MKT-00b2 CA 6).</summary>
+    public DateTimeOffset? RefreshNotBefore { get; private set; }
+
+    /// <summary>
+    /// "Reautorizar" (MKT-00b2 CA 16): os tokens novos da mesma conta substituem os antigos, as validades vêm da resposta, a geração avança (renovação em voo
+    /// com a geração antiga não grava mais) e a trava e a espera são soltas.
+    /// </summary>
+    public void Replace(string accessCipher, string? refreshCipher, DateTimeOffset accessExpiresAt, DateTimeOffset? refreshExpiresAt, string? scopes, DateTimeOffset at)
+    {
+        AccessCipher = accessCipher;
+        RefreshCipher = refreshCipher;
+        AccessExpiresAt = accessExpiresAt;
+        RefreshExpiresAt = refreshExpiresAt;
+        Scopes = scopes;
+        RefreshGeneration++;
+        RefreshingUntil = null;
+        RefreshOwner = null;
+        RefreshNotBefore = null;
+        LastRefreshedAt = at;
+        LastErrorCode = null;
+        FailedRefreshes = 0;
+    }
 
     public DateTimeOffset CreatedAt { get; private set; }
 

@@ -14,7 +14,8 @@ rm -f "$OUT/images.tar.gz"
 run=$(gh api "repos/$REPO/actions/artifacts?name=images-$SHA&per_page=5" \
   --jq '[.artifacts[] | select(.expired == false)][0].workflow_run.id // empty')
 if [ -z "$run" ]; then
-  since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  # Dois minutos de folga: o relógio local pode estar à frente do GitHub (05/12/2026: o run não foi achado por segundos).
+  since=$(date -u -d "-2 min" +%Y-%m-%dT%H:%M:%SZ)
   gh workflow run images.yml -R "$REPO" --ref main -f ref="$SHA" > /dev/null
   echo "imagens: workflow disparado para $SHA"
   tries=0

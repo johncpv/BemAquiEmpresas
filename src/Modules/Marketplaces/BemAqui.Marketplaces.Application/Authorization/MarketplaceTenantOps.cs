@@ -44,7 +44,12 @@ public sealed class MarketplaceTenantOps(
             }
         }
 
-        await db.SaveChangesAsync(cancellationToken);
+        if (!await tokens.SaveAsync(cancellationToken))
+        {
+            // Conflito com a linha da conta: a liberação da plataforma trata como "a desconexão termina em instantes" e o job agendado repete (idempotente).
+            throw new InvalidOperationException("Conflito ao gravar a liberação da conta; o job tenta de novo.");
+        }
+
         return true;
     }
 }

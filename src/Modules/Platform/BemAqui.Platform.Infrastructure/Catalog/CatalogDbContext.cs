@@ -63,6 +63,9 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
     /// <summary>Recusas da credencial do aplicativo por empresa, para corroborar antes de pausar o aplicativo (MKT-00d1 I-2).</summary>
     public DbSet<MarketplaceAppRefusal> MarketplaceAppRefusals => Set<MarketplaceAppRefusal>();
 
+    /// <summary>Erros da conta na renovação, por conta e empresa, para o disjuntor do canal (MKT-00b2 CA 11).</summary>
+    public DbSet<MarketplaceAccountFailure> MarketplaceAccountFailures => Set<MarketplaceAccountFailure>();
+
     /// <summary>Aplicativo do ERP em cada canal de venda (MKT-00b1, modelo §3): o segredo só cifrado.</summary>
     public DbSet<MarketplaceApp> MarketplaceApps => Set<MarketplaceApp>();
 
@@ -281,6 +284,14 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             b.HasIndex(e => new { e.Channel, e.OccurredAt });
         });
 
+        modelBuilder.Entity<MarketplaceAccountFailure>(b =>
+        {
+            b.ToTable("marketplace_account_failures");
+            b.Property(e => e.Channel).HasMaxLength(32);
+            b.Property(e => e.SellerId).HasMaxLength(64);
+            b.HasIndex(e => new { e.Channel, e.OccurredAt });
+        });
+
         modelBuilder.Entity<SandboxInviteAddress>(b =>
         {
             b.ToTable("sandbox_invite_addresses");
@@ -316,6 +327,8 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             b.HasIndex(e => e.Channel).IsUnique();
             b.Property(e => e.ClientId).HasMaxLength(80);
             b.Property(e => e.CredentialsCipher).HasMaxLength(2048);
+            b.Property(e => e.PreviousCredentialsCipher).HasMaxLength(2048);
+            b.Property(e => e.PauseReason).HasMaxLength(200);
             b.Property(e => e.RedirectUri).HasMaxLength(500);
             b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
             b.Property(e => e.PkceExceptionReason).HasMaxLength(300);

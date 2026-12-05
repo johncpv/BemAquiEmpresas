@@ -179,6 +179,13 @@ internal sealed class RecurringJobsRegistrar(IRecurringJobManager recurring, ICo
         // Importação diária de anúncios (MKT-00e1, 04:10): um job por tenant com o módulo marketplaces liberado; só enfileira o pedido de cada conta conectada.
         recurring.AddOrUpdate<BemAqui.Marketplaces.Application.Listings.ListingImportRecurringJob>(BemAqui.Marketplaces.Application.Listings.ListingImportRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
             BemAqui.Marketplaces.Application.Listings.ListingImportRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
+
+        // Renovação do acesso às contas de canal (MKT-00b2 CA 9): a cada 10 minutos, um job por tenant com o módulo marketplaces liberado; e a saída da empresa
+        // (CA 19), varredura diária da plataforma que enfileira um job por conta vencida, com o tenantId.
+        recurring.AddOrUpdate<BemAqui.Marketplaces.Application.Authorization.ChannelTokenRenewalRecurringJob>(BemAqui.Marketplaces.Application.Authorization.ChannelTokenRenewalRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
+            BemAqui.Marketplaces.Application.Authorization.ChannelTokenRenewalRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
+        recurring.AddOrUpdate<BemAqui.Platform.Application.Marketplaces.MarketplaceExitSweepJob>(BemAqui.Platform.Application.Marketplaces.MarketplaceExitSweepJob.Id, j => j.ExecuteAsync(new BemAqui.Platform.Application.Marketplaces.MarketplaceExitSweepArgs(), CancellationToken.None),
+            BemAqui.Platform.Application.Marketplaces.MarketplaceExitSweepJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
         return Task.CompletedTask;
     }
 
