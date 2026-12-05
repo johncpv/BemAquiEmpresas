@@ -1,6 +1,7 @@
 using BemAqui.Marketplaces.Application.Connectors;
 using BemAqui.Marketplaces.Application.Queue;
 using BemAqui.Marketplaces.Domain;
+using Microsoft.EntityFrameworkCore;
 
 namespace BemAqui.Marketplaces.Application.Listings;
 
@@ -9,7 +10,7 @@ namespace BemAqui.Marketplaces.Application.Listings;
 /// hash do que está guardado, nada é gravado; "não existe" marca como removido; vendedor diferente do da conta descarta. A resposta do canal vale como entrada
 /// não confiável.
 /// </summary>
-public sealed class FetchListingExecutor(ListingImporter importer) : ISyncExecutor
+public sealed class FetchListingExecutor(ListingImporter importer, IMarketplacesDb db) : ISyncExecutor
 {
     public string Kind => ListingSyncKinds.Fetch;
 
@@ -23,6 +24,12 @@ public sealed class FetchListingExecutor(ListingImporter importer) : ISyncExecut
     {
         ArgumentNullException.ThrowIfNull(context);
         if (!ChannelValues.IsExternalId(context.Key))
+        {
+            return SyncExecution.Ok;
+        }
+
+        var accountRef = context.Call.Account.AccountId;
+        if (!await db.ChannelAccounts.AsNoTracking().AnyAsync(a => a.Id == accountRef && a.Status == ChannelAccountStatus.Connected, cancellationToken))
         {
             return SyncExecution.Ok;
         }

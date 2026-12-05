@@ -36,6 +36,12 @@ internal sealed class ListingScript
 
     /// <summary>Cursor devolvido na última página em vez de nulo (o canal que "não anda").</summary>
     public string? LastCursor { get; set; }
+
+    /// <summary>Próximo cursor por índice da página (o canal que volta a uma página já vista).</summary>
+    public Func<int, string?>? NextOf { get; set; }
+
+    /// <summary>A resposta vem sem a lista de itens (nulo), como um canal com defeito.</summary>
+    public bool NullItems { get; set; }
 }
 
 /// <summary>Conector de teste dos anúncios (MKT-00e1): responde o que o roteiro do vendedor manda; só lê, nunca altera.</summary>
@@ -80,8 +86,8 @@ internal sealed class ListingTestConnector(string channel) : IMarketplaceConnect
             return ConnectorResult<ListingPage>.Fail(error);
         }
 
-        var next = index + 1 < script.Pages.Count ? "p" + (index + 1) : script.LastCursor;
-        return ConnectorResult<ListingPage>.Ok(new ListingPage(script.Pages.Count == 0 ? [] : script.Pages[index], next));
+        var next = script.NextOf is { } nextOf ? nextOf(index) : index + 1 < script.Pages.Count ? "p" + (index + 1) : script.LastCursor;
+        return ConnectorResult<ListingPage>.Ok(new ListingPage(script.NullItems ? null! : script.Pages.Count == 0 ? [] : script.Pages[index], next));
     }
 
     public async Task<ConnectorResult<ListingData>> GetListingAsync(ChannelCall call, string listingId, CancellationToken cancellationToken = default)

@@ -224,6 +224,40 @@ public class ListingRulesTests
     }
 
     [Fact]
+    public void Texto_com_par_substituto_solto_etiqueta_ou_nulo_e_limpo()
+    {
+        ListingText.Clean("a\uD800b", 50).Should().Be("ab");
+        ListingText.Clean("a\uDC00b", 50).Should().Be("ab");
+        ListingText.Clean("a\0b", 50).Should().Be("a b");
+        ListingText.Clean("a" + char.ConvertFromUtf32(0xE0041) + "b", 50).Should().Be("ab");
+        ListingText.Clean("ok " + char.ConvertFromUtf32(0x1F600), 50).Should().Be("ok " + char.ConvertFromUtf32(0x1F600));
+        ListingText.Clean("\uD800", 50).Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("{\"a\":\"x\\u0000y\"}")]
+    [InlineData("{\"a\":\"\\uD800\"}")]
+    [InlineData("{\"a\":\"\\uDC00\"}")]
+    [InlineData("{\"\\u0000\":1}")]
+    public void Dado_do_conector_com_nulo_ou_par_substituto_solto_e_descartado(string json) => ListingText.SafeJsonObject(json).Should().BeNull();
+
+    [Fact]
+    public void Dado_do_conector_valido_continua_aceito()
+    {
+        ListingText.SafeJsonObject("{\"a\":\"\\uD83D\\uDE00\"}").Should().NotBeNull();
+        ListingText.SafeJsonObject("{\"a\":1}").Should().Be("{\"a\":1}");
+    }
+
+    [Fact]
+    public void Dominio_publico_de_dois_rotulos_nao_vale_como_endereco_do_canal()
+    {
+        ChannelValues.IsChannelHost("com.br").Should().BeFalse();
+        ChannelValues.IsChannelHost("canal.com.br").Should().BeTrue();
+        ChannelValues.IsChannelHost("canal.com").Should().BeTrue();
+        ChannelValues.IsChannelHost("canal.example.com").Should().BeTrue();
+    }
+
+    [Fact]
     public async Task Conector_sem_o_grupo_de_anuncios_responde_nao_suportado_e_sem_enderecos()
     {
         IMarketplaceConnector connector = new HostsConnector([], null);

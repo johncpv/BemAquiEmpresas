@@ -245,6 +245,79 @@ public class ListingImportTests(TenancyFixture tenancy) : IClassFixture<TenancyF
         script.ListCalls.Should().BeLessThan(10, "o canal que não anda não prende a fila");
     }
 
+    // ---- remoção só com importação completa
+    [Fact]
+    public async Task Lista_ausente_item_recusado_ou_zero_anuncios_nao_marcam_nada_como_removido()
+    {
+        var (account, seller, script) = await _h.AccountAsync(A);
+        script.Pages = [[Anuncio("L1", seller), Anuncio("L2", seller)]];
+        await _h.ImportAsync(A, account);
+
+        // 1) Lista ausente (nula): a página é recusada.
+        _h.Clock.Advance(TimeSpan.FromMinutes(5));
+        script.NullItems = true;
+        await _h.ImportAsync(A, account);
+        (await _h.ListingsAsync(A, account)).Should().OnlyContain(l => l.RemovedAt == null);
+
+        // 2) Um item recusado na página: a importação fica incompleta e o L2 que não veio não é removido.
+        _h.Clock.Advance(TimeSpan.FromMinutes(5));
+        script.NullItems = false;
+        script.Pages = [[Anuncio("L1", seller), Anuncio("L3", seller, price: -1m)]];
+        await _h.ImportAsync(A, account);
+        (await _h.ListingsAsync(A, account)).Should().OnlyContain(l => l.RemovedAt == null);
+
+        // 3) Zero anúncios para uma conta que tinha anúncios ativos: evento de saúde e nada removido.
+        _h.Clock.Advance(TimeSpan.FromMinutes(5));
+        script.Pages = [[]];
+        await _h.ImportAsync(A, account);
+        (await _h.ListingsAsync(A, account)).Should().OnlyContain(l => l.RemovedAt == null);
+        await using var scope = await _h.ScopeAsync(A);
+        var db = scope.ServiceProvider.GetRequiredService<IMarketplacesDb>();
+        (await db.HealthEvents.AsNoTracking().AnyAsync(h => h.AccountId == account && h.Kind == ListingSyncKinds.HealthIncomplete && h.ResolvedAt == null)).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Cursor_em_ciclo_para_como_incompleto_com_evento_de_saude()
+    {
+        var (account, seller, script) = await _h.AccountAsync(A);
+        script.Pages = [[Anuncio("L1", seller)], [Anuncio("L2", seller)]];
+        await _h.ImportAsync(A, account);
+
+        _h.Clock.Advance(TimeSpan.FromMinutes(5));
+        script.Pages = [[Anuncio("L1", seller)], [Anuncio("L2", seller)]];
+        script.NextOf = index => index == 0 ? "p1" : "p0";
+        await _h.ImportAsync(A, account);
+        script.ListCalls.Should().BeLessThan(40, "A, B, A, B... não prende a fila");
+        (await _h.ListingsAsync(A, account)).Should().OnlyContain(l => l.RemovedAt == null);
+        await using var scope = await _h.ScopeAsync(A);
+        var db = scope.ServiceProvider.GetRequiredService<IMarketplacesDb>();
+        (await db.HealthEvents.AsNoTracking().AnyAsync(h => h.AccountId == account && h.Kind == ListingSyncKinds.HealthIncomplete && h.ResolvedAt == null)).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Variacoes_acima_do_maximo_sao_cortadas_e_a_importacao_fica_incompleta()
+    {
+        var (account, seller, script) = await _h.AccountAsync(A);
+        var many = Enumerable.Range(0, 305).Select(i => new ListingVariationData("V" + i, null, null, [], 1m, 1m)).ToList();
+        script.Pages = [[Anuncio("L1", seller, variations: many)]];
+        await _h.ImportAsync(A, account);
+        (await _h.ListingsAsync(A, account)).Single().Variations.Should().HaveCount(300);
+        await using var scope = await _h.ScopeAsync(A);
+        var db = scope.ServiceProvider.GetRequiredService<IMarketplacesDb>();
+        (await db.HealthEvents.AsNoTracking().AnyAsync(h => h.AccountId == account && h.Kind == ListingSyncKinds.HealthIncomplete && h.ResolvedAt == null)).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Texto_com_par_substituto_solto_ou_nulo_nao_derruba_a_importacao()
+    {
+        var (account, seller, script) = await _h.AccountAsync(A);
+        script.Pages = [[Anuncio("L1", seller, title: "Mesa\uD800 azul", sku: "S\0K"), Anuncio("L2", seller)]];
+        await _h.ImportAsync(A, account);
+        var listings = await _h.ListingsAsync(A, account);
+        listings.Select(l => l.ExternalId).Should().Equal("L1", "L2");
+        listings.Single(l => l.ExternalId == "L1").Title.Should().Be("Mesa azul");
+    }
+
     // ---- CA 10: releitura
     [Fact]
     public async Task Releitura_so_regrava_se_o_hash_mudou_e_nao_existe_marca_como_removido()

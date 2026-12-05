@@ -11,9 +11,9 @@ public enum ListingRejection
     Foreign,
 }
 
-public sealed record SanitizedListing(ListingSnapshot? Snapshot, ListingRejection Rejection);
+public sealed record SanitizedListing(ListingSnapshot? Snapshot, ListingRejection Rejection, bool Capped = false);
 
-public sealed record SanitizedPage(IReadOnlyList<ListingSnapshot> Accepted, int Invalid, int Foreign, bool Truncated);
+public sealed record SanitizedPage(IReadOnlyList<ListingSnapshot> Accepted, int Invalid, int Foreign, bool Truncated, bool ItemsCapped = false);
 
 /// <summary>
 /// Tudo que o conector devolve de anúncio é entrada não confiável (MKT-00e1 CA 6, 7 e 8): vendedor conferido, ids como ids, título, SKU e atributos sem caractere de
@@ -44,6 +44,7 @@ public static class ListingSanitizer
             return new SanitizedListing(null, ListingRejection.Invalid);
         }
 
+        var capped = (data.Variations?.Count ?? 0) > Math.Max(0, options.MaxVariationsPerListing);
         var variations = new List<VariationSnapshot>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var variation in (data.Variations ?? []).Take(Math.Max(0, options.MaxVariationsPerListing)))
@@ -54,6 +55,7 @@ public static class ListingSanitizer
                 return new SanitizedListing(null, ListingRejection.Invalid);
             }
 
+            capped |= (variation.Attributes?.Count ?? 0) > Math.Max(0, options.MaxAttributesPerVariation);
             var attributes = new List<ListingProperty>();
             foreach (var attribute in (variation.Attributes ?? []).Take(Math.Max(0, options.MaxAttributesPerVariation)))
             {
@@ -74,7 +76,7 @@ public static class ListingSanitizer
         var snapshot = new ListingSnapshot(
             data.ExternalId, title, ListingText.Clean(data.SellerSku, ListingLimits.SkuMax), ListingText.Clean(data.Barcode, ListingLimits.BarcodeMax), data.Status, data.Fulfillment,
             data.IsCatalog, Money(data.Price), Quantity(data.Quantity), ListingText.SafeLink(data.Permalink, channelHosts), ListingText.SafeJsonObject(data.ConnectorData), variations);
-        return new SanitizedListing(snapshot, ListingRejection.None);
+        return new SanitizedListing(snapshot, ListingRejection.None, capped);
     }
 
     /// <summary>
@@ -94,9 +96,11 @@ public static class ListingSanitizer
         var ids = new HashSet<string>(StringComparer.Ordinal);
         var invalid = 0;
         var foreign = 0;
+        var itemsCapped = false;
         foreach (var item in page.Items.Take(limit))
         {
             var result = Sanitize(item, accountSellerId, channelHosts, options);
+            itemsCapped |= result.Capped;
             switch (result.Rejection)
             {
                 case ListingRejection.Invalid:
@@ -115,7 +119,7 @@ public static class ListingSanitizer
             }
         }
 
-        return new SanitizedPage(accepted, invalid, foreign, truncated);
+        return new SanitizedPage(accepted, invalid, foreign, truncated, itemsCapped);
     }
 
     private static decimal? Money(decimal? value) => value is null ? null : Math.Round(value.Value, 2, MidpointRounding.AwayFromZero);

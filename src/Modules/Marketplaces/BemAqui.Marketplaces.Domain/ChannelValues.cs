@@ -29,7 +29,8 @@ public static partial class ChannelValues
     public static bool IsChannelCode(string? value) => value is not null && ChannelPattern().IsMatch(value);
 
     /// <summary>Domínio do canal para links (S-11): minúsculas, ao menos um ponto, sem esquema, caminho nem porta (até 100 caracteres).</summary>
-    public static bool IsChannelHost(string? value) => value is { Length: > 0 and <= 100 } && HostPattern().IsMatch(value);
+    public static bool IsChannelHost(string? value) =>
+        value is { Length: > 0 and <= 100 } && HostPattern().IsMatch(value) && !(value.Count(c => c == '.') == 1 && value[(value.LastIndexOf('.') + 1)..].Length == 2);
 
     /// <summary>Id externo (vendedor, anúncio, código de erro): só letras, dígitos, hífen e sublinhado, de 1 a 40 caracteres.</summary>
     public static bool IsExternalId(string? value) => value is { Length: > 0 and <= ExternalIdMax } && ExternalIdPattern().IsMatch(value);

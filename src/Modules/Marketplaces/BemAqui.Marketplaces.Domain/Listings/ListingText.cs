@@ -56,15 +56,24 @@ public static class ListingText
 
         var builder = new StringBuilder(Math.Min(value.Length, max + 2));
         var lastSpace = true;
-        foreach (var c in value)
+        var rest = value.AsSpan();
+        while (!rest.IsEmpty && builder.Length < max + 1)
         {
-            var category = char.GetUnicodeCategory(c);
-            if (category == UnicodeCategory.Format)
+            // Par substituto solto (sem o outro lado) não é texto válido: o jsonb e o Npgsql o recusam. Descartado, nunca gravado.
+            if (Rune.DecodeFromUtf16(rest, out var rune, out var consumed) != System.Buffers.OperationStatus.Done)
+            {
+                rest = rest[Math.Max(consumed, 1)..];
+                continue;
+            }
+
+            rest = rest[consumed..];
+            var category = Rune.GetUnicodeCategory(rune);
+            if (category is UnicodeCategory.Format or UnicodeCategory.OtherNotAssigned or UnicodeCategory.PrivateUse || IsTag(rune))
             {
                 continue;
             }
 
-            var space = char.IsControl(c) || char.IsWhiteSpace(c) || category is UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator;
+            var space = Rune.IsControl(rune) || Rune.IsWhiteSpace(rune) || category is UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator;
             if (space)
             {
                 if (!lastSpace)
@@ -76,12 +85,8 @@ public static class ListingText
                 continue;
             }
 
-            builder.Append(c);
+            builder.Append(rune.ToString());
             lastSpace = false;
-            if (builder.Length >= max + 1)
-            {
-                break;
-            }
         }
 
         var text = builder.ToString().TrimEnd();
@@ -125,6 +130,69 @@ public static class ListingText
         return normalized.Length <= ListingLimits.PermalinkMax ? normalized : null;
     }
 
+    private static bool IsTag(Rune rune) => rune.Value is >= 0xE0000 and <= 0xE007F;
+
+    /// <summary>Texto que o jsonb e o Npgsql aceitam: sem U+0000 e sem par substituto solto (também depois de escapado no JSON).</summary>
+    internal static bool IsStorableText(string text)
+    {
+        var rest = text.AsSpan();
+        while (!rest.IsEmpty)
+        {
+            if (rest[0] == (char)0 || Rune.DecodeFromUtf16(rest, out _, out var consumed) != System.Buffers.OperationStatus.Done)
+            {
+                return false;
+            }
+
+            rest = rest[consumed..];
+        }
+
+        return true;
+    }
+
+    /// <summary>Escapes JSON de 4 dígitos hexadecimais: recusa o nulo e o par substituto sem o outro lado (o jsonb não os aceita). Conservador: na dúvida, recusa.</summary>
+    private static bool HasBadEscape(string json)
+    {
+        var i = 0;
+        while ((i = json.IndexOf("\\u", i, StringComparison.Ordinal)) >= 0)
+        {
+            if (!TryUnit(json, i, out var unit) || unit == 0)
+            {
+                return true;
+            }
+
+            i += 6;
+            if (char.IsHighSurrogate((char)unit))
+            {
+                if (i + 2 > json.Length || json[i] != '\\' || json[i + 1] != 'u' || !TryUnit(json, i, out var low) || !char.IsLowSurrogate((char)low))
+                {
+                    return true;
+                }
+
+                i += 6;
+            }
+            else if (char.IsLowSurrogate((char)unit))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool TryUnit(string json, int index, out ushort unit)
+    {
+        unit = 0;
+        return index + 6 <= json.Length && ushort.TryParse(json.AsSpan(index + 2, 4), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out unit);
+    }
+
+    private static bool IsStorable(JsonElement element) => element.ValueKind switch
+    {
+        JsonValueKind.String => IsStorableText(element.GetString() ?? string.Empty),
+        JsonValueKind.Object => element.EnumerateObject().All(p => IsStorableText(p.Name) && IsStorable(p.Value)),
+        JsonValueKind.Array => element.EnumerateArray().All(IsStorable),
+        _ => true,
+    };
+
     /// <summary>Dado livre do conector (<c>connector_data</c>): só vale se for um objeto JSON de até 2000 caracteres; senão é descartado.</summary>
     public static string? SafeJsonObject(string? json)
     {
@@ -133,10 +201,15 @@ public static class ListingText
             return null;
         }
 
+        if (HasBadEscape(json))
+        {
+            return null;
+        }
+
         try
         {
             using var document = JsonDocument.Parse(json);
-            return document.RootElement.ValueKind == JsonValueKind.Object ? document.RootElement.GetRawText() : null;
+            return document.RootElement.ValueKind == JsonValueKind.Object && IsStorable(document.RootElement) ? document.RootElement.GetRawText() : null;
         }
         catch (JsonException)
         {
