@@ -49,7 +49,7 @@ public static class ProductionOrderPdf
     public static int Lines(FabricationOrderDetail order, OrderMaterialInfo? material)
     {
         ArgumentNullException.ThrowIfNull(order);
-        return order.Steps.Count + order.Steps.Sum(s => s.Checklist.Count) + (material?.Lines.Count ?? 0);
+        return order.Steps.Count + order.Steps.Sum(s => s.Checklist.Count + (s.ContractChecks?.Count ?? 0)) + (material?.Lines.Count ?? 0);
     }
 
     public static string StatusLabel(ProductionOrderStatus status) => status switch
@@ -89,7 +89,7 @@ public static class ProductionOrderPdf
             var text = s.Status == ProductionStepStatus.Done || closed || f is null
                 ? null
                 : f.PlannedStart is { } start && f.PlannedEnd is { } end ? $"{PdfTheme.Date(start)} → {PdfTheme.Date(end)}" : "Sem previsão: " + (f.NoForecastReason ?? "fora do plano");
-            return new ProductionOrderPdfStep(s.Code, s.Name, s.WorkCenterName, s.StandardHours, text, StepLabel(s.Status), s.IsQualityStep, s.Checklist, s.Status == ProductionStepStatus.Done,
+            return new ProductionOrderPdfStep(s.Code, s.Name, s.WorkCenterName, s.StandardHours, text, StepLabel(s.Status), s.IsQualityStep, [.. s.Checklist, .. (s.ContractChecks ?? []).Select(c => c.Text)], s.Status == ProductionStepStatus.Done,
                 link("/fab/etapa/" + s.Id));
         }).ToList();
         var plannedEnd = closed || forecast is null ? null : forecast.PlannedEnd is { } pe ? PdfTheme.Date(pe) : "Sem previsão: " + (forecast.NoForecastReason ?? "fora do plano");

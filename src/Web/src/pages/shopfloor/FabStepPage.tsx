@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import {
   finishShopfloorStep, getDownloadShopfloorAttachmentUrl, getGetShopfloorQueueQueryKey, getGetShopfloorStepQueryKey, leaveShopfloorStep, markShopfloorChecklist, pauseShopfloorStep, resumeShopfloorStep,
   startShopfloorStep, useGetShopfloorStep,
@@ -13,6 +13,8 @@ import { notifyError, notifySuccess } from '@/components/ui/messages'
 import { StageIndicator } from '@/components/ui/stage-indicator'
 import { StatusChip } from '@/components/ui/status-chip'
 import { useHelp } from '@/help/help-context'
+import { ContractHeading } from '@/pages/production/contract-checklist'
+import { CONTRACT_DIFFERS, contractMemorial, splitContract } from '@/pages/production/contract-checklist-rules'
 import { refreshShopfloor, useProductionLive } from '@/pages/production/kanban/useBoardLive'
 import { cn } from '@/lib/utils'
 import { FabMaterial } from './FabMaterial'
@@ -153,14 +155,17 @@ function StepBody({ detail: d, fetchedAt, onChanged, onFinished }: {
         <h2 id="checklist" className="text-[20px] font-bold">Checklist</h2>
         {d.checklist.length === 0 ? <p className="text-[18px] text-muted-foreground">Esta etapa não tem checklist.</p> : (
           <div className="space-y-[8px]">
-            {d.checklist.map((item) => (
-              <FloorCheck key={item.id} checked={item.done} label={item.text} disabled={!mine || busy}
+            {[...splitContract(d.checklist).own, ...splitContract(d.checklist).contract].map((item, index, all) => (
+              <Fragment key={item.id}>
+                {item.fromContract && !all[index - 1]?.fromContract ? <ContractHeading memorial={contractMemorial(d.checklist)} large /> : null}
+              <FloorCheck checked={item.done} label={item.differsFromContract ? `${item.text} (${CONTRACT_DIFFERS})` : item.text} disabled={!mine || busy}
                 detail={item.done && item.markedByName ? `Marcado por ${item.markedByName}` : undefined}
                 onChange={(done) => {
                   // Marca na hora (toque com luva precisa de resposta imediata); o servidor confirma e grava quem marcou.
                   void onChanged({ ...d, checklist: d.checklist.map((c) => (c.id === item.id ? { ...c, done } : c)) })
                   void act(() => markShopfloorChecklist(d.step.stepId, item.id, { done }), '')
                 }} />
+              </Fragment>
             ))}
           </div>
         )}

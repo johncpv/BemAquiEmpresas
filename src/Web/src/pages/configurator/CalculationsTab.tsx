@@ -26,6 +26,7 @@ export function CalculationDialog({ initial, kinds, takenKeys, serverErrors, onS
   const [unit, setUnit] = useState(initial?.unitLabel ?? '')
   const [decimals, setDecimals] = useState<number | null>(initial?.decimals ?? null)
   const [inSpec, setInSpec] = useState(initial?.inSpecification ?? false)
+  const [checkQuality, setCheckQuality] = useState(initial?.checkOnQuality ?? false)
   const [rule, setRule] = useState<RuleValue>(() => (initial?.ruleKind ? { ruleKind: initial.ruleKind, ruleKindVersion: initial.ruleKindVersion ?? null, ruleParams: (initial.ruleParams ?? {}) as Params } : emptyRule(options[0])))
   const [error, setError] = useState('')
   const finalKey = keyEdited ? key : uniqueKey(suggestKey(label), takenKeys)
@@ -35,7 +36,7 @@ export function CalculationDialog({ initial, kinds, takenKeys, serverErrors, onS
     if (!kind) return setError('Escolha o tipo de regra.')
     if (finalKey === '') return setError('Use letras no rótulo ou digite a chave em "Avançado".')
     const next: VariableDoc = {
-      ...(initial ?? {}), id: initial?.id ?? null, key: finalKey, label: label.trim(), unitLabel: unit.trim() || null, decimals, inSpecification: inSpec,
+      ...(initial ?? {}), id: initial?.id ?? null, key: finalKey, label: label.trim(), unitLabel: unit.trim() || null, decimals, inSpecification: inSpec, checkOnQuality: checkQuality,
       ruleKind: rule.ruleKind, ruleKindVersion: rule.ruleKindVersion ?? null, ruleParams: cleanParams(kind.fields, rule.ruleParams),
     }
     onSave(initial ? carry(initial, next) : next)
@@ -47,6 +48,7 @@ export function CalculationDialog({ initial, kinds, takenKeys, serverErrors, onS
         <Field label="Unidade (opcional)">{(a) => <input {...a} className={input} maxLength={12} value={unit} onChange={(e) => setUnit(e.target.value)} />}</Field>
         <Field label="Casas decimais (opcional)" hint="De 0 a 6.">{(a) => <NumberInput {...a} scale={0} value={decimals} onChange={(n) => setDecimals(n === null ? null : Math.min(6, Math.max(0, Math.trunc(n))))} />}</Field>
         <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={inSpec} onChange={(e) => setInSpec(e.target.checked)} />Aparece na especificação</label>
+        <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={checkQuality} onChange={(e) => setCheckQuality(e.target.checked)} />Conferir na Qualidade<Dica nome="Conferir na Qualidade" texto={CONFIGURATOR_DICAS.conferirQualidade} /></label>
       </div>
       <RuleBlock title="Como calcular" site="calculation" kinds={options} value={rule} onChange={setRule} errors={serverErrors ? ruleErrors(serverErrors, 'variables[0]') : {}} />
       <details className="text-sm">

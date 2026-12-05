@@ -81,7 +81,8 @@ public sealed record ConfigurationAnswer(string Key, string Label, string Value,
 public sealed record ConfigurationProduct(SimItem? Item, PendingKind Pending, string? Reason, bool DefinedByEngineering, string? DefinedReason, string? WhyId);
 
 /// <summary>Linha da especificação, com o chip "Estimado" quando a resposta ficou no valor inicial (S-7).</summary>
-public sealed record ConfigurationSpecLine(string Key, string Label, string Value, string? Unit, bool IsCalculation, PendingKind Pending, bool Estimated, string? WhyId);
+/// <remarks>CheckText (CFG-04c): texto de conferência da Qualidade, só rótulo, valor e unidade; vazio quando o item não é conferido ou não tem valor.</remarks>
+public sealed record ConfigurationSpecLine(string Key, string Label, string Value, string? Unit, bool IsCalculation, PendingKind Pending, bool Estimated, string? WhyId, string? CheckText = null);
 
 /// <summary>Um cálculo com o valor (só para quem tem <c>configurator.view</c>, S-1).</summary>
 public sealed record ConfigurationValue(string Key, string Label, string Value, string? Unit, PendingKind Pending, string? WhyId);
@@ -214,7 +215,8 @@ public sealed record ValidationPreview(
     int BomMaxLines,
     string? ResponsibleRegister,
     string ResponsibilityNotice,
-    string Declaration);
+    string Declaration,
+    bool AmendmentWarning = false);
 
 /// <summary>Filtro da lista: <c>to_validate</c> (padrão), <c>validated</c> ou <c>all</c>.</summary>
 public sealed record ConfigurationFilter(string? Tab, bool Requested, string? Q);

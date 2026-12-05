@@ -27,6 +27,7 @@ import { buildAnswers, formatQuantity, formatValue } from './simulation'
 import { ValidateDialog } from './ValidateDialog'
 import { WhyButton } from './Why'
 import { MemorialBomLinks } from './MemorialBomLinks'
+import { MemorialComparison } from './MemorialComparison'
 import { CommercialChip } from '../engineering/boms/MemorialBom'
 
 const ORIGIN_LABEL: Record<string, string> = { Quote: 'Orçamento', Project: 'Projeto', Standalone: 'Avulso' }
@@ -97,6 +98,8 @@ function MemorialBody({ view, refresh }: { view: ConfigurationView; refresh: () 
       ) : null}
       {view.status === 'Validated' || view.status === 'Superseded' ? <ValidationInfo view={view} /> : null}
       <MemorialBomLinks view={view} />
+      {editable && view.revision > 0 && view.estimatedKeys.length > 0 ? <VisitNote view={view} /> : null}
+      <MemorialComparison view={view} />
       {view.status === 'Cancelled' ? <p className="mb-4 rounded-md border border-border bg-muted px-3 py-2 text-sm">Cancelado{view.cancelledAt ? ` em ${formatDateTime(view.cancelledAt)}` : ''}: {view.cancelReason}</p> : null}
 
       <div className="grid gap-4 lg:grid-cols-[minmax(280px,360px)_1fr]">
@@ -167,6 +170,17 @@ function MemorialBody({ view, refresh }: { view: ConfigurationView; refresh: () 
       {canView && view.id ? <History id={view.id} /> : null}
       {validateOpen ? <ValidateDialog view={view} onClose={() => setValidateOpen(false)} refresh={refresh} /> : null}
     </>
+  )
+}
+
+/** Revisão depois da visita técnica (CFG-04b CA 1): as medidas que ainda estão estimadas, para informar com o que se mediu na obra. */
+function VisitNote({ view }: { view: ConfigurationView }) {
+  const estimated = view.answers.filter((a) => a.estimated)
+  return (
+    <p role="note" className="mb-4 rounded-md border border-border bg-muted px-3 py-2 text-sm">
+      Informe as medidas da visita técnica: {estimated.map((a) => a.label).join(', ')} ainda {estimated.length === 1 ? 'está' : 'estão'} como estimado. Use <b>Recalcular</b> para trocar pelos valores medidos.
+      A revisão anterior continua valendo até esta ser validada.
+    </p>
   )
 }
 

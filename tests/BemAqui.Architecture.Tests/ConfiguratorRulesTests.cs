@@ -44,9 +44,9 @@ public class ConfiguratorRulesTests
             .ToList();
         modules.Should().NotContain(["Engineering", "Commercial", "Production"]);
 
-        // Quem pode referenciar o Contracts do Configurador: só Commercial.Application e Engineering.Application (CFG-03).
+        // Quem pode referenciar o Contracts do Configurador: só Commercial.Application, Engineering.Application (CFG-03) e Production.Application (CFG-04c, só leitura).
         Solution.Projects.Where(p => p.Module is not null and not "Configurator" && p.ProjectReferences.Any(r => r == "BemAqui.Configurator.Contracts"))
-            .Select(p => p.Name).Should().BeSubsetOf(["BemAqui.Commercial.Application", "BemAqui.Engineering.Application"]);
+            .Select(p => p.Name).Should().BeSubsetOf(["BemAqui.Commercial.Application", "BemAqui.Engineering.Application", "BemAqui.Production.Application"]);
     }
 
     [Fact]

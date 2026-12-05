@@ -9,6 +9,7 @@ import { Dica } from '@/help/Dica'
 import { CONFIGURATOR_DICAS } from './dicas'
 import { btn, btnPrimary, input } from './fields'
 import { focusProblem } from './memorial'
+import { AMENDMENT_ACK } from './memorial-revision'
 
 /**
  * "Validar memorial" (CA 23 a 31): a prévia mostra os ajustes, as medidas estimadas, os alertas, o teto da lista da OS, o registro profissional, o aviso de
@@ -19,11 +20,12 @@ export function ValidateDialog({ view, onClose, refresh }: { view: Configuration
   const preview = useGetConfigurationValidationPreview(view.id!, { query: { gcTime: 0 } })
   const [notes, setNotes] = useState('')
   const [agreed, setAgreed] = useState(false)
+  const [amendmentAck, setAmendmentAck] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<{ message: string; code?: string; issues?: ConfigurationIssue[] } | null>(null)
   const p = preview.data
   const issues = error?.issues ?? p?.issues ?? []
-  const canValidate = !!p && p.canValidate && issues.length === 0 && agreed && notes.length <= 500 && !busy
+  const canValidate = !!p && p.canValidate && issues.length === 0 && agreed && (!p.amendmentWarning || amendmentAck) && notes.length <= 500 && !busy
 
   const validate = async () => {
     setBusy(true); setError(null)
@@ -67,6 +69,12 @@ export function ValidateDialog({ view, onClose, refresh }: { view: Configuration
                 {p.estimatedLabels.length > 0 ? <p className="rounded-md border border-warn bg-warn-soft px-3 py-2 text-warn-ink">Medidas estimadas (ninguém informou): {p.estimatedLabels.join(', ')}.</p> : null}
                 {p.alerts.length > 0 ? <Block title="Alertas" items={p.alerts} /> : null}
                 {p.lineCount > p.bomMaxLines ? <p className="rounded-md border border-warn bg-warn-soft px-3 py-2 text-warn-ink">A lista tem {p.lineCount} linhas. A lista de materiais da OS aceita até {p.bomMaxLines}: a Engenharia vai precisar dividir.</p> : null}
+                {p.amendmentWarning ? (
+                  <label className="flex items-start gap-2 rounded-md border border-warn bg-warn-soft px-3 py-2 text-warn-ink">
+                    <input type="checkbox" checked={amendmentAck} onChange={(e) => setAmendmentAck(e.target.checked)} className="mt-1" />
+                    <span><b>Esta mudança altera o que foi vendido.</b> {AMENDMENT_ACK}. O contrato não muda sozinho: o aditivo é criado e aprovado à parte.</span>
+                  </label>
+                ) : null}
                 <p><b>Registro profissional:</b> {p.responsibleRegister ?? 'Sem registro profissional no cadastro. O memorial será validado sem registro.'}</p>
                 <div className="rounded-md border border-border bg-muted px-3 py-2"><p className="font-semibold">Aviso de responsabilidade</p><p className="whitespace-pre-line">{p.responsibilityNotice}</p></div>
                 <label className="flex items-start gap-2"><input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-1" /><span>{p.declaration}</span></label>
