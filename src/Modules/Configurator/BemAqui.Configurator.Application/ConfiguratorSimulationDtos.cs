@@ -89,4 +89,17 @@ public sealed record SimulationView(
     IReadOnlyList<SimSuggestion> Suggestions,
     IReadOnlyDictionary<string, SimWhy> Why,
     SimComparison? Comparison,
-    int IgnoredAnswers);
+    int IgnoredAnswers)
+{
+    /// <summary>Seção Roteiro (CFG-06 CA 4): o resultado das regras de roteiro por letra, com o "Por quê?" de cada uma. Nula sem regras de roteiro.</summary>
+    public SimRouting? Routing { get; init; }
+}
+
+/// <summary>
+/// Resultado de uma regra de roteiro no Simular (CFG-06 CA 4): a letra, o rótulo da etapa, se entra (nulo = "Quando entra" sem valor, a etapa fica), as horas
+/// calculadas (nulo = "as do roteiro") e a pendência das horas, com o motivo e o "Por quê?".
+/// </summary>
+public sealed record SimRoutingStep(Guid RuleId, string Code, string? StepLabel, bool? Included, decimal? Hours, PendingKind Pending, string? Reason, SimWhy? Why);
+
+/// <summary>Seção Roteiro do Simular: as regras na ordem do documento e o roteiro de referência (rótulo) para a tela casar as letras e somar as horas.</summary>
+public sealed record SimRouting(IReadOnlyList<SimRoutingStep> Steps, string? ReferenceLabel, Guid? ReferenceId);

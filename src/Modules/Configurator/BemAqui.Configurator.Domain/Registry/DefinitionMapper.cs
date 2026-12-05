@@ -32,12 +32,18 @@ public static class DefinitionMapper
             .Where(c => c.Id is not null && c.Formula is not null && !(includeBroken && c.HasIssues))
             .Select(c => new CheckDef(c.Id!.Value, c.Formula!, c.Severity, c.Message))
             .ToList();
+        // CFG-06: regra de roteiro sem fórmula na parte que tem (ficou "Com erro") não entra no motor; a etapa fica com o roteiro.
+        var routing = definition.RoutingRules
+            .Where(r => r.Id is not null && !(includeBroken && r.HasIssues) && (r.When is null || r.When.Formula is not null) && (r.Hours is null || r.Hours.Formula is not null))
+            .Select(r => new RoutingRuleDef(r.Id!.Value, r.Code, r.When?.Formula, r.Hours?.Formula))
+            .ToList();
         return baseDefinition with
         {
             Calculations = calculations,
             Product = definition.ProductRule?.Formula is { } product && !(includeBroken && definition.ProductRule.HasIssues) ? new ProductRuleDef(product) : null,
             Rules = rules,
             Checks = checks,
+            Routing = routing,
         };
     }
 

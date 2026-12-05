@@ -174,8 +174,9 @@ public sealed partial class FabricationOrderService
         if (await SuggestAsync(item.RoutingTemplateId, item.ItemId, ct) is { } routing)
         {
             order.RoutingTemplateId = routing.Id;
-            AddSteps(order, routing.Steps.Select(s => new FabricationStepDraft(null, s.Sequence, s.Name, s.Code, s.WorkCenterId, s.StandardHours, s.IsQualityStep, s.RequiresApproval,
-                s.Checklist.OrderBy(c => c.Sequence).Select(c => c.Text).ToList())).ToList());
+            // CFG-06: o memorial validado do item pode tirar etapas e mudar horas (sem memorial com regras de roteiro, as etapas são as do roteiro).
+            AddSteps(order, await AdjustByMemorialAsync(order, item.Id, routing.Id, routing.Name, routing.Steps.Select(s => new FabricationStepDraft(null, s.Sequence, s.Name, s.Code,
+                s.WorkCenterId, s.StandardHours, s.IsQualityStep, s.RequiresApproval, s.Checklist.OrderBy(c => c.Sequence).Select(c => c.Text).ToList())).ToList(), ct));
         }
 
         return order;

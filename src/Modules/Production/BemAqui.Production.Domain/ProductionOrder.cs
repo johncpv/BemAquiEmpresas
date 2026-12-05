@@ -105,6 +105,18 @@ public sealed class ProductionOrder : Entity, IAuditable, IConcurrencyVersioned,
     /// <summary>Roteiro de onde as etapas foram copiadas (só informativo: nada aponta para a etapa do template).</summary>
     public Guid? RoutingTemplateId { get; set; }
 
+    /// <summary>CFG-06: raiz do memorial validado cujas regras de roteiro ajustaram as etapas (nulo = etapas copiadas do roteiro como ele é).</summary>
+    public Guid? RoutingFromConfigurationRootId { get; set; }
+
+    /// <summary>CFG-06: revisão do memorial aplicada às etapas.</summary>
+    public int? RoutingConfigurationRevision { get; set; }
+
+    /// <summary>
+    /// CFG-06 CA 8: o que o memorial mudou nas etapas (número do memorial, etapas que saíram, horas que mudaram e avisos), em JSON, para a faixa "Roteiro
+    /// ajustado pelo memorial". Gravado com as etapas; a edição manual depois não o reescreve.
+    /// </summary>
+    public string? RoutingConfigurationChanges { get; set; }
+
     public DateTimeOffset? ActualStart { get; set; }
 
     /// <summary>Fim real: a conclusão da OS (PRD-06a1 CA 3); o estorno da conclusão limpa.</summary>

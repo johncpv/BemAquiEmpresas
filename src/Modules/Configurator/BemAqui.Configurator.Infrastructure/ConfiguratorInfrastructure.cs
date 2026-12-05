@@ -49,6 +49,8 @@ public static class ConfiguratorInfrastructure
         services.AddAuditableEntity<ConfiguratorRevision>("configurator");
         // CFG-03a: o cabeçalho do memorial é auditado; a linha só entra (como evento) no ajuste e na validação (A-5).
         services.AddAuditableEntity<Configuration>("configurator");
+        // CFG-06: roteiro da OS pelo memorial validado (só leitura, para a Produção).
+        services.TryAddScoped<IConfigurationRouting, ConfigurationRoutingContract>();
         return services;
     }
 }

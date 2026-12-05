@@ -79,6 +79,15 @@ public static class ReleaseRules
             AddIssues(findings, "verificacoes", c.Id, $"Verificação '{Short(c.Message)}'", c.Issues);
         }
 
+        // CFG-06 CA 5: regra de roteiro "Com erro" ou letra repetida impede a liberação.
+        foreach (var r in checkedDoc.RoutingRules)
+        {
+            var name = $"Regra de roteiro da etapa {r.Code}";
+            AddIssues(findings, "roteiro", r.Id, name, r.When?.Issues);
+            AddIssues(findings, "roteiro", r.Id, name, r.Hours?.Issues);
+            AddIssues(findings, "roteiro", r.Id, name, r.Problems);
+        }
+
         foreach (var issue in unassigned)
         {
             findings.Add(new ReleaseFinding("definicao", null, $"{Capital(issue.Location.ToString())}: {issue.Message}", issue.Code));

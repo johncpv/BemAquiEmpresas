@@ -61,6 +61,7 @@ public static class DefinitionChecker
             var loc = new FormulaLocation(LocationKind.Definition);
             var bad =
                 def.Questions is null || def.Constants is null || def.Tables is null || def.Calculations is null || def.Rules is null || def.Checks is null
+                || def.Routing is null || def.Routing.Any(r => r is null || r.Code is null)
                 || def.Questions.Any(q => q is null || q.Key is null || (q.Options is not null && q.Options.Any(o => o is null)))
                 || def.Constants.Any(c => c is null || c.Key is null)
                 || def.Calculations.Any(c => c is null || c.Key is null || c.Formula is null)
@@ -154,6 +155,17 @@ public static class DefinitionChecker
                 }
             }
 
+            var routing = new List<CompiledRouting>();
+            foreach (var rule in def.Routing)
+            {
+                var condition = RoutingPart(rule, rule.Condition, "quando entra", FormulaType.Logical);
+                var hours = RoutingPart(rule, rule.Hours, "horas", FormulaType.Number);
+                if ((rule.Condition is null || condition is not null) && (rule.Hours is null || hours is not null))
+                {
+                    routing.Add(new CompiledRouting(rule, condition, hours));
+                }
+            }
+
             if (options.ForRelease)
             {
                 CheckScrap(rules);
@@ -164,7 +176,7 @@ public static class DefinitionChecker
                 return Finish(null);
             }
 
-            return Finish(new CompiledDefinition(def, compiledCalcs, product, rules, checks, tables, new Dictionary<string, ItemInfo>(_foundItems, StringComparer.Ordinal)));
+            return Finish(new CompiledDefinition(def, compiledCalcs, product, rules, checks, tables, new Dictionary<string, ItemInfo>(_foundItems, StringComparer.Ordinal)) { Routing = routing });
         }
 
         /// <summary>O grupo da regra vai para a lista de materiais e para o texto do hash: sem controle, sem barra vertical, até 200 caracteres.</summary>
@@ -188,6 +200,17 @@ public static class DefinitionChecker
             {
                 Error(EngineErrorCodes.InvalidText, $"O grupo: {problem}", loc);
             }
+        }
+
+        private CompiledFormula? RoutingPart(RoutingRuleDef rule, string? text, string field, FormulaType expected)
+        {
+            if (text is null)
+            {
+                return null;
+            }
+
+            var loc = new FormulaLocation(LocationKind.RoutingRule, rule.Code, rule.Id, field);
+            return Parse(text, loc) is { } tree ? Compile(tree, text, loc, expected) : null;
         }
 
         private CompiledFormula? RulePart(MaterialRuleDef rule, string? text, string field, FormulaType expected)
@@ -222,6 +245,7 @@ public static class DefinitionChecker
             Limit(def.Calculations.Count, EngineLimits.MaxCalculations, "cálculos");
             Limit(def.Rules.Count, EngineLimits.MaxMaterialRules, "regras de material");
             Limit(def.Checks.Count, EngineLimits.MaxChecks, "verificações");
+            Limit(def.Routing.Count, EngineLimits.MaxRoutingRules, "regras de roteiro");
             Limit(def.Tables.Count, EngineLimits.MaxTables, "tabelas");
             foreach (var table in def.Tables)
             {

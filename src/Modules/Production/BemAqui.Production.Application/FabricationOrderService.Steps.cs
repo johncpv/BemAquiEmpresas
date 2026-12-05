@@ -88,6 +88,7 @@ public sealed partial class FabricationOrderService
         }
 
         order.RoutingTemplateId = routing.Id;
+        ClearMemorialRouting(order); // CFG-06: o roteiro novo vem como é; "Aplicar o roteiro do memorial" volta a aparecer.
         await ReplaceStepsAsync(order, current, routing.Steps.Select(s => new FabricationStepDraft(null, s.Sequence, s.Name, s.Code, s.WorkCenterId, s.StandardHours, s.IsQualityStep,
             s.RequiresApproval, s.Checklist.OrderBy(c => c.Sequence).Select(c => c.Text).ToList())).ToList(), cancellationToken);
         await board.ChangedAsync(order.Id, cancellationToken);
