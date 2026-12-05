@@ -184,6 +184,10 @@ public static class AuthRateLimiting
             o.AddPolicy(BemAqui.Finance.Application.BankIntegrationService.TestRateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
                 "bank-test|" + TenantKey(http) + "|" + (http.GetEndpoint()?.DisplayName ?? "-") + "|" + (http.RequestServices.GetService<ICurrentUser>()?.UserId?.ToString() ?? http.Connection.RemoteIpAddress?.ToString() ?? "-"),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = 6, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+            // "Marcar como fabricado / comprado" em lote (CFG-05a CA 12): prévia e aplicação, por usuário e empresa.
+            o.AddPolicy(BemAqui.Inventory.Application.ItemService.SupplyModeRateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
+                "item-supply-mode|" + TenantKey(http) + "|" + (http.RequestServices.GetService<ICurrentUser>()?.UserId?.ToString() ?? http.Connection.RemoteIpAddress?.ToString() ?? "-"),
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = BemAqui.Inventory.Application.ItemService.SupplyModePerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
             // Exportação CSV da receita recorrente (REC-01f, revisão de segurança M1): síncrona e com o tenant inteiro, então 10 por minuto por usuário e tenant.
             o.AddPolicy(BemAqui.Commercial.Application.RecurringRevenueService.ExportRateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
                 "revenue-export|" + TenantKey(http) + "|" + (http.RequestServices.GetService<ICurrentUser>()?.UserId?.ToString() ?? http.Connection.RemoteIpAddress?.ToString() ?? "-"),

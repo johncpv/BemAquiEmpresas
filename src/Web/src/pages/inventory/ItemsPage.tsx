@@ -1,32 +1,39 @@
 import { Link } from '@tanstack/react-router'
+import { useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Barcode, Layers } from 'lucide-react'
 import { getExportItemsUrl, useListItemCategories, useListItems } from '@/api/generated/bemaqui'
-import type { ItemListItem, ItemType } from '@/api/generated/model'
+import type { ItemListItem, ItemType, SupplyMode } from '@/api/generated/model'
 import { DataTable } from '@/components/data-table/DataTable'
 import { useTableFilters, useTableSearch } from '@/components/data-table/table-search'
 import { ExportMenu } from '@/components/ui/export-menu'
 import { StatusChip } from '@/components/ui/status-chip'
 import { Can } from '@/pages/ModuleGate'
+import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
-import { formatNcm, TYPE_LABELS, useTypeOptions } from './item-labels'
+import { formatNcm, SUPPLY_LABELS, TYPE_LABELS, useTypeOptions } from './item-labels'
+import { SupplyModeBatch } from './SupplyModeBatch'
 
 const quantity = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 4 })
 
 /** Estoque → Itens (CAD-02a CA 19): lista server-side com busca por código ou nome e filtros por tipo, categoria e situação na URL. */
 export function ItemsPage() {
   const [search] = useTableSearch()
-  const { tipo, categoria, inativos } = useTableFilters(['tipo', 'categoria'])
+  const { tipo, categoria, suprimento, inativos } = useTableFilters(['tipo', 'categoria', 'suprimento'])
+  const canEdit = useCan('inventory.edit')
+  const [selected, setSelected] = useState<string[]>([])
   const categories = useListItemCategories()
   const typeOptions = useTypeOptions()
   const type = typeOptions.some((o) => o.value === tipo) ? (tipo as ItemType) : undefined
-  const filters = { q: search.q, type, categoryId: categoria || undefined, includeInactive: inativos === 'true', sort: search.sort }
+  const supplyMode = suprimento === 'Buy' || suprimento === 'Make' ? (suprimento as SupplyMode) : undefined
+  const filters = { q: search.q, type, categoryId: categoria || undefined, supplyMode, includeInactive: inativos === 'true', sort: search.sort }
   const query = useListItems({ ...filters, page: search.page, pageSize: search.pageSize })
 
   const columns: ColumnDef<ItemListItem>[] = [
     { id: 'code', header: 'Código', meta: { sortField: 'code' }, cell: ({ row: { original: i } }) => <span className="font-mono">{i.code}</span> },
     { id: 'name', header: 'Nome', meta: { sortField: 'name' }, cell: ({ row: { original: i } }) => i.name },
     { id: 'type', header: 'Tipo', cell: ({ row: { original: i } }) => TYPE_LABELS[i.type] },
+    { id: 'supply', header: 'Como é suprido', meta: { secondary: true }, cell: ({ row: { original: i } }) => (i.type === 'Service' ? '—' : SUPPLY_LABELS[i.supplyMode ?? 'Buy']) },
     { id: 'category', header: 'Categoria', meta: { secondary: true }, cell: ({ row: { original: i } }) => i.categoryName ?? '—' },
     { id: 'unit', header: 'Unidade', cell: ({ row: { original: i } }) => i.unitCode },
     { id: 'ncm', header: 'NCM', meta: { secondary: true }, cell: ({ row: { original: i } }) => <span className="tabular-nums">{formatNcm(i.ncm) || '—'}</span> },
@@ -48,6 +55,12 @@ export function ItemsPage() {
       <PageHeading title="Estoque: Itens" description="Matérias-primas, componentes, produtos e serviços."
         actions={
           <>
+            {canEdit ? (
+              <>
+                <SupplyModeBatch ids={selected} mode="Make" onDone={() => setSelected([])} />
+                <SupplyModeBatch ids={selected} mode="Buy" onDone={() => setSelected([])} />
+              </>
+            ) : null}
             <Can perm="inventory.create">
               <Link to="/app/estoque/itens/novo" className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground">Novo item</Link>
             </Can>
@@ -63,9 +76,11 @@ export function ItemsPage() {
         toolbar={<ExportMenu formats={['xlsx']} fileBase="itens" empty={query.data?.total === 0} url={(format) => getExportItemsUrl({ ...filters, format })} />}
         filters={[
           { key: 'tipo', label: 'Tipo', options: typeOptions },
+          { key: 'suprimento', label: 'Como é suprido', options: [{ value: 'Buy', label: SUPPLY_LABELS.Buy }, { value: 'Make', label: SUPPLY_LABELS.Make }] },
           { key: 'categoria', label: 'Categoria', options: (categories.data ?? []).map((c) => ({ value: c.id, label: c.name })) },
         ]}
         inactiveFilter
+        selectable={canEdit ? { selected, onChange: setSelected, rowLabel: (i) => i.name } : undefined}
         empty={{
           title: 'Cadastre o primeiro item: matéria-prima, componente ou produto acabado.',
           description: 'Use o mesmo código do sistema antigo. O tipo sugere o lote, a série e a garantia.',

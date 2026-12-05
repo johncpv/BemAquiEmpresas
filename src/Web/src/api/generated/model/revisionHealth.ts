@@ -18,4 +18,6 @@ export interface RevisionHealth {
   lines?: number;
   ruleErrors?: number;
   checks?: number;
+  testCases?: number;
+  scenarios?: number;
 }

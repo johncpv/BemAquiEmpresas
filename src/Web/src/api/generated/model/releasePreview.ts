@@ -17,4 +17,5 @@ export interface ReleasePreview {
   responsibilityNotice: string;
   findings: ReleaseFinding[];
   warnings: string[];
+  testCases?: number;
 }

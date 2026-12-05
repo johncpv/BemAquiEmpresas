@@ -1,4 +1,5 @@
 using BemAqui.Inventory.Application;
+using BemAqui.Inventory.Contracts;
 using BemAqui.Inventory.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -44,8 +45,10 @@ internal sealed class ItemConfiguration : IEntityTypeConfiguration<Item>
 {
     public void Configure(EntityTypeBuilder<Item> b)
     {
-        b.ToTable("items", InventorySchema.Name);
+        b.ToTable("items", InventorySchema.Name, t => t.HasCheckConstraint("ck_items_supply_mode", "supply_mode IN ('Buy', 'Make')"));
         b.Property(e => e.Type).HasConversion<string>().HasMaxLength(20);
+        // CFG-05a: todo item existente nasce Buy (migration aditiva, nada muda até alguém marcar Fabricado).
+        b.Property(e => e.SupplyMode).HasConversion<string>().HasMaxLength(4).HasDefaultValue(SupplyMode.Buy);
         b.Property(e => e.Code).HasMaxLength(30);
         b.Property(e => e.Name).HasMaxLength(150);
         b.Property(e => e.SearchText).HasMaxLength(200);

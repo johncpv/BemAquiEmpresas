@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using BemAqui.Configurator.Domain.Engine;
 
 namespace BemAqui.Configurator.Domain.Registry;
 
@@ -26,6 +27,28 @@ public sealed record ExpectedLineDoc(Guid ItemId, decimal Quantity)
 /// </summary>
 public sealed record ScenarioDoc(Guid? Id, string Name, string? Notes, IReadOnlyList<ScenarioAnswerDoc>? Answers, IReadOnlyList<ExpectedLineDoc>? Expected)
 {
+    /// <summary>
+    /// Caso de teste (CFG-02c): o cenário promovido, que entra na trava da liberação. Os quatro campos de caso são do servidor: o que o cliente manda nesses
+    /// campos é descartado e o valor gravado volta (só "Promover", "Voltar a cenário" e "Gravar o resultado atual" os mudam).
+    /// </summary>
+    public bool IsTestCase { get; init; }
+
+    /// <summary>O resultado esperado completo (produto, linhas e pendências) que uma pessoa conferiu. Nunca leva custo.</summary>
+    public CaseExpectationDoc? TestExpected { get; init; }
+
+    public Guid? CheckedBy { get; init; }
+
+    public DateTimeOffset? CheckedAt { get; init; }
+
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? Extra { get; init; }
 }
+
+/// <summary>Linha do resultado esperado de um caso: o item (pelo id), a quantidade na unidade de estoque (4 casas; <c>null</c> quando é pendência) e o tipo da pendência.</summary>
+public sealed record CaseLineDoc(Guid ItemId, decimal? Quantity, PendingKind Pending);
+
+/// <summary>
+/// Resultado esperado de um caso (CFG-02c CA 1 e 5): o item do produto (ou a pendência dele), as linhas por item e quantas pendências sem item definido
+/// (que não casam com nenhuma linha) o resultado tem. A pendência esperada é parte legítima do resultado (D-24).
+/// </summary>
+public sealed record CaseExpectationDoc(Guid? ProductItemId, PendingKind ProductPending, IReadOnlyList<CaseLineDoc> Lines, int UnidentifiedPending);

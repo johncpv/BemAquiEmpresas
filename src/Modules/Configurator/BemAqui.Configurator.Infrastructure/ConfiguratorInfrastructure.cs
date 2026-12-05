@@ -33,6 +33,9 @@ public static class ConfiguratorInfrastructure
         services.TryAddScoped<ConfiguratorService>();
         services.TryAddScoped<ConfiguratorRevisionService>();
         services.TryAddScoped<ConfiguratorSimulationService>();
+        services.TryAddScoped<ConfiguratorTestCaseRunner>();
+        services.TryAddScoped<ConfiguratorTestCaseService>();
+        services.TryAddScoped<ConfiguratorEngineCheckService>();
         services.TryAddScoped<ConfiguratorDefinitionLoader>();
         services.AddOptions<ConfiguratorCalculateOptions>().Bind(configuration.GetSection(ConfiguratorCalculateOptions.Section));
         services.TryAddScoped<ConfigurationService>();
