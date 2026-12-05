@@ -107808,6 +107808,79 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getImportBankStatementOfxMutationOptions(options), queryClient);
     }
 
+export const getImportBankStatementCsvUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/finance/bank-accounts/${id}/statement-lines/import-csv`
+}
+
+export const importBankStatementCsv = async (id: string,
+    statementOfxForm: StatementOfxForm, options?: Parameters<typeof apiFetch>[1]): Promise<BankStatementImportResult> => {
+    const formData = new FormData();
+if(statementOfxForm.file !== undefined && statementOfxForm.file !== null) {
+ formData.append(`file`, statementOfxForm.file);
+ }
+
+  return apiFetch<BankStatementImportResult>(getImportBankStatementCsvUrl(id),
+  {
+    ...options,
+    method: 'POST'
+    ,
+    body: formData
+  }
+);}
+
+
+
+
+
+export const getImportBankStatementCsvMutationKey = () => ['importBankStatementCsv'] as const;
+
+export const getImportBankStatementCsvMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof importBankStatementCsv>>, TError,ImportBankStatementCsvMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof importBankStatementCsv>>, TError,ImportBankStatementCsvMutationVariables, TContext> => {
+
+const mutationKey = getImportBankStatementCsvMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof importBankStatementCsv>>, ImportBankStatementCsvMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  importBankStatementCsv(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ImportBankStatementCsvMutationResult = NonNullable<Awaited<ReturnType<typeof importBankStatementCsv>>>
+    export type ImportBankStatementCsvMutationBody = StatementOfxForm
+    export type ImportBankStatementCsvMutationError = unknown
+    export type ImportBankStatementCsvMutationVariables = {id: string;data: StatementOfxForm}
+
+    export const useImportBankStatementCsv = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof importBankStatementCsv>>, TError,ImportBankStatementCsvMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof importBankStatementCsv>>,
+        TError,
+        ImportBankStatementCsvMutationVariables,
+        TContext
+      > => {
+      return useMutation(getImportBankStatementCsvMutationOptions(options), queryClient);
+    }
+
 export const getFetchBankStatementUrl = (id: string,) => {
 
 

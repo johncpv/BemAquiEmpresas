@@ -31,4 +31,5 @@ export interface BankStatementView {
   lastFetchAt: string | null;
   /** @nullable */
   nextFetchAt: string | null;
+  accountKind: string;
 }
