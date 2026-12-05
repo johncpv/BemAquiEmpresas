@@ -378,12 +378,12 @@ public class ConfiguratorTestCaseTests(TenancyFixture tenancy) : IClassFixture<T
         var scenarioWithBoth = new
         {
             id = (Guid?)null, name = "Com folga", notes = (string?)null,
-            answers = new[] { new { key = "largura_mm", value = "1000" }, new { key = "folga_mm", value = "10" } }, expected = Array.Empty<object>(),
+            answers = new[] { new { key = "largura_mm", value = "1000" }, new { key = "folga_mm", value = "600" } }, expected = Array.Empty<object>(),
         };
         var two = await SavedAsync(owner, b, b.Saved, [scenarioWithBoth], questions: [Question(), extra]);
         var promoted = await PromoteAsync(owner, b, two, ScenarioId(two));
 
-        var removed = await SavedAsync(owner, b, promoted, [new { id = (Guid?)ScenarioId(promoted), name = "Com folga", notes = (string?)null, answers = new[] { new { key = "largura_mm", value = "1000" }, new { key = "folga_mm", value = "10" } }, expected = Array.Empty<object>() }]);
+        var removed = await SavedAsync(owner, b, promoted, [new { id = (Guid?)ScenarioId(promoted), name = "Com folga", notes = (string?)null, answers = new[] { new { key = "largura_mm", value = "1000" }, new { key = "folga_mm", value = "600" } }, expected = Array.Empty<object>() }]);
         removed.GetProperty("definition").GetProperty("scenarios")[0].GetProperty("isTestCase").GetBoolean().Should().BeTrue();
 
         var run = await JsonAsync(await RunAsync(owner, b, null));
@@ -423,7 +423,7 @@ public class ConfiguratorTestCaseTests(TenancyFixture tenancy) : IClassFixture<T
 
         // Um caso muda de resultado com a atualização do sistema (esperado alterado no banco): "Rodar de novo" acusa a falha, avisa quem aprova e não mexe na revisão.
         await WithDbAsync(main, db => db.Database.ExecuteSqlRawAsync(
-            "UPDATE configurator.configurator_revisions SET definition = jsonb_set(definition, '{scenarios,0,testExpected,lines,0,quantity}', '1') WHERE id = {0}", b.Draft));
+            "UPDATE configurator.configurator_revisions SET definition = jsonb_set(definition, '{{scenarios,0,testExpected,lines,0,quantity}}', '1') WHERE id = {0}", b.Draft));
         var rerun = await owner.PostAsJsonAsync($"{Api}/{b.Id}/engine-checks/rerun", new { });
         rerun.StatusCode.Should().Be(HttpStatusCode.OK, await rerun.Content.ReadAsStringAsync());
         (await JsonAsync(rerun)).GetProperty("failed").GetInt32().Should().Be(1);
