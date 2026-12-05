@@ -2,7 +2,7 @@
 namespace BemAqui.Configurator.Application;
 
 /// <summary>Uma diferença de resposta, de linha da especificação ou de pergunta que muda o que foi vendido: o rótulo e os dois valores em texto de tela.</summary>
-public sealed record ComparisonChange(string Key, string Label, string? Before, string? After, string? Unit);
+public sealed record MemorialComparisonChange(string Key, string Label, string? Before, string? After, string? Unit);
 
 /// <summary>
 /// Diferença da lista de materiais: <c>added</c> (só na revisão nova), <c>removed</c> (só na outra) ou <c>quantity</c> (mesma peça, quantidade diferente).
@@ -26,10 +26,10 @@ public sealed record ConfigurationComparison(
     bool RulesChanged,
     bool AnswersChanged,
     string Cause,
-    IReadOnlyList<ComparisonChange> Answers,
-    IReadOnlyList<ComparisonChange> Specification,
+    IReadOnlyList<MemorialComparisonChange> Answers,
+    IReadOnlyList<MemorialComparisonChange> Specification,
     IReadOnlyList<ComparisonLine> Lines,
-    IReadOnlyList<ComparisonChange> CommercialChanges,
+    IReadOnlyList<MemorialComparisonChange> CommercialChanges,
     bool CommercialChanged);
 
 /// <summary>Comparador puro de duas revisões do memorial (CFG-04b CA 2, 4 e 5), sobre as telas já mascaradas para quem pede.</summary>
@@ -53,20 +53,20 @@ public static class ConfigurationComparer
 
     private sealed record Row(string Key, string Label, string Value, string Raw, string? Unit);
 
-    private static List<ComparisonChange> Diff(IEnumerable<(string Key, string Label, string Value, string Raw, string? Unit)> before, IEnumerable<(string Key, string Label, string Value, string Raw, string? Unit)> after)
+    private static List<MemorialComparisonChange> Diff(IEnumerable<(string Key, string Label, string Value, string Raw, string? Unit)> before, IEnumerable<(string Key, string Label, string Value, string Raw, string? Unit)> after)
     {
         Dictionary<string, Row> Index(IEnumerable<(string Key, string Label, string Value, string Raw, string? Unit)> rows) =>
             rows.GroupBy(x => x.Key, StringComparer.Ordinal).ToDictionary(g => g.Key, g => new Row(g.First().Key, g.First().Label, g.First().Value, g.First().Raw, g.First().Unit), StringComparer.Ordinal);
         var old = Index(before);
         var now = Index(after);
-        var changes = new List<ComparisonChange>();
+        var changes = new List<MemorialComparisonChange>();
         foreach (var key in now.Keys.Concat(old.Keys.Where(k => !now.ContainsKey(k))))
         {
             var o = old.GetValueOrDefault(key);
             var n = now.GetValueOrDefault(key);
             if (!string.Equals(o is null ? null : Normal(o.Raw), n is null ? null : Normal(n.Raw), StringComparison.Ordinal))
             {
-                changes.Add(new ComparisonChange(key, (n ?? o)!.Label, o?.Value, n?.Value, (n ?? o)!.Unit));
+                changes.Add(new MemorialComparisonChange(key, (n ?? o)!.Label, o?.Value, n?.Value, (n ?? o)!.Unit));
             }
         }
 

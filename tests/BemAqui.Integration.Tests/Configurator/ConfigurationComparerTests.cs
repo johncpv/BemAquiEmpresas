@@ -35,7 +35,7 @@ public class ConfigurationComparerTests
         result.AnswersChanged.Should().BeTrue();
         result.Cause.Should().Be("answers");
         result.CommercialChanged.Should().BeTrue();
-        result.CommercialChanges.Should().ContainSingle().Which.Should().Match<ComparisonChange>(c => c.Key == "largura_mm" && c.Before == "1000" && c.After == "1500");
+        result.CommercialChanges.Should().ContainSingle().Which.Should().Match<MemorialComparisonChange>(c => c.Key == "largura_mm" && c.Before == "1000" && c.After == "1500");
         result.Answers.Should().ContainSingle("a altura não mudou");
     }
 

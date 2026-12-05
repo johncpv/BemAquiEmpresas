@@ -24,6 +24,8 @@ public static class ConfiguratorInfrastructure
         services.AddOptions<ConfiguratorSimulateOptions>().Bind(configuration.GetSection(ConfiguratorSimulateOptions.Section));
         services.AddOptions<ConfiguratorImportOptions>().Bind(configuration.GetSection(ConfiguratorImportOptions.Section));
         services.AddOptions<ConfiguratorExportOptions>().Bind(configuration.GetSection(ConfiguratorExportOptions.Section));
+        services.AddOptions<ConfiguratorAnalyzeOptions>().Bind(configuration.GetSection(ConfiguratorAnalyzeOptions.Section));
+        services.TryAddScoped<ConfiguratorAnalysisService>();
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<ConfiguratorCalculationGate>();
         services.TryAddSingleton<ConfiguratorImportGate>();

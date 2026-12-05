@@ -4,8 +4,8 @@
  * BemAqui.Host | v1
  * OpenAPI spec version: 1.0.0
  */
-import type { ComparisonChange } from './comparisonChange';
 import type { ComparisonLine } from './comparisonLine';
+import type { MemorialComparisonChange } from './memorialComparisonChange';
 
 export interface ConfigurationComparison {
   id: string;
@@ -18,9 +18,9 @@ export interface ConfigurationComparison {
   rulesChanged: boolean;
   answersChanged: boolean;
   cause: string;
-  answers: ComparisonChange[];
-  specification: ComparisonChange[];
+  answers: MemorialComparisonChange[];
+  specification: MemorialComparisonChange[];
   lines: ComparisonLine[];
-  commercialChanges: ComparisonChange[];
+  commercialChanges: MemorialComparisonChange[];
   commercialChanged: boolean;
 }

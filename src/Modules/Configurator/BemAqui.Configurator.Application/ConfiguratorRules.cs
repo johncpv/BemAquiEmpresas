@@ -44,6 +44,14 @@ public sealed class ConfiguratorSimulateOptions
     public int PermitPerMinute { get; set; } = 30;
 }
 
+/// <summary>Limite de taxa da análise da fórmula em edição (CFG-02d CA 2): por tenant e usuário; o padrão é de 120 por minuto (o editor pede com pausa entre as teclas).</summary>
+public sealed class ConfiguratorAnalyzeOptions
+{
+    public const string Section = "Configurator:Analyze";
+
+    public int PermitPerMinute { get; set; } = 120;
+}
+
 /// <summary>Limite de taxa da prévia e da importação (CFG-02e CA 10): por tenant e usuário; o padrão é de 10 por minuto.</summary>
 public sealed class ConfiguratorImportOptions
 {
