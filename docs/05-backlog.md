@@ -1396,7 +1396,7 @@ Pedido do PO de 02/12/2026 ([plano](produto/configurador/00-plano.md), [benchmar
 ### Entrega 2
 
 - **CFG-02c [ ] Casos de teste e trava na liberação (M)** — [story](stories/CFG-02c-casos-de-teste-e-trava-na-liberacao.md)
-- **CFG-02d [ ] Editor avançado e comparar revisões (M)** — [story](stories/CFG-02d-editor-avancado-e-comparar-revisoes.md)
+- **CFG-02d [x] Editor avançado e comparar revisões (M)** — [story](stories/CFG-02d-editor-avancado-e-comparar-revisoes.md)
 - **CFG-03c [ ] Fila de validação na Minha pauta e avisos (P)** — [story](stories/CFG-03c-2fa-no-ato-e-fila-de-validacao.md)
 - **CFG-04b [ ] Revisão depois da visita técnica e aviso de aditivo (M)** — [story](stories/CFG-04b-revisao-pos-visita-e-aviso-de-aditivo.md)
 - **CFG-04c [ ] Checklist de Qualidade conforme o contrato (P)** — [story](stories/CFG-04c-checklist-de-qualidade-conforme-contrato.md)

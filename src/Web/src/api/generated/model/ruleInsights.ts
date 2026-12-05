@@ -4,10 +4,13 @@
  * BemAqui.Host | v1
  * OpenAPI spec version: 1.0.0
  */
+import type { CalculationLevel } from './calculationLevel';
 import type { LineInsight } from './lineInsight';
 import type { ValueUsage } from './valueUsage';
 
 export interface RuleInsights {
   usage: ValueUsage[];
   lines: LineInsight[];
+  /** @nullable */
+  order?: CalculationLevel[] | null;
 }
