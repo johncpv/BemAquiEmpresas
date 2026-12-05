@@ -25,6 +25,8 @@ public static class CommercialInfrastructure
         services.TryAddScoped<QuoteSpecificationService>(); // CFG-03d: a especificação dos PDFs (viva ou a cópia do item)
         services.TryAddScoped<ConfigurationProjectLinker>(); // CFG-03d: refaz o vínculo pendente do memorial com o projeto
         services.TryAddScoped<ConfigurationValidatedConsumer>();
+        services.TryAddScoped<ConfigurationRevisedConsumer>(); // CFG-04b: avisa o gerente do projeto
+        services.TryAddScoped<ProjectSpecificationService>(); // CFG-04b: bloco "Especificação" do Projeto 360
         services.TryAddScoped<QuoteService>();
         services.TryAddScoped<QuoteTermsService>(); // COM-10a
         // CAD-07 (revisão de segurança B3): o Parties só apaga o logo trocado que nenhum documento aprovado congelou.
