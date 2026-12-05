@@ -99,3 +99,11 @@ export function focusProblem(issues: readonly { kind: string; lineId?: string | 
     target?.focus()
   }, 0)
 }
+
+/**
+ * Próximo passo depois de pedir a validação (CFG-03c CA 8): o memorial de orçamento leva de volta ao orçamento; o resto fica onde está.
+ * Sem rota própria: a tela volta pelo histórico, de onde a pessoa veio (o item do orçamento).
+ */
+export function requestNextStep(view: Pick<ConfigurationView, 'origin' | 'validationRequestedAt'>): { label: string } | null {
+  return view.origin === 'Quote' && view.validationRequestedAt ? { label: 'Voltar ao orçamento' } : null
+}
