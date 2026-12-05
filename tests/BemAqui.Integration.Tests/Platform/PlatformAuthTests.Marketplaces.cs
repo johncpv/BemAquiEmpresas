@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Json;
 using BemAqui.BuildingBlocks.Tenancy;
 using BemAqui.Host.Persistence;
+using BemAqui.Identity.Application;
+using BemAqui.Identity.Domain;
 using BemAqui.Integration.Tests.Marketplaces;
 using BemAqui.Marketplaces.Application.Connectors;
 using BemAqui.Marketplaces.Domain;
@@ -85,11 +87,18 @@ public partial class PlatformAuthTests
         var seller = "L" + Guid.NewGuid().ToString("N")[..12];
         var tenantId = tenancy.TenantA.Id;
 
+        // O TenantA é compartilhado com outros testes: este cria o seu próprio Proprietário, com e-mail conhecido, para o aviso não depender do estado alheio.
+        var ownerEmail = "mkt00b1" + Guid.NewGuid().ToString("N")[..10] + "@teste.com";
+        var (ownerId, _) = await tenancy.SeedUserAsync(tenancy.TenantA, ownerEmail);
+
         // Conta conectada no tenant A, com token, e a entrada no índice (como o "Conectar" deixa).
         var accountId = Guid.CreateVersion7();
         var info = (await MarketplacesFactory.Services.GetRequiredService<ITenantDirectory>().FindAsync(tenantId))!;
         await using (var scope = await MarketplacesFactory.Services.GetRequiredService<ITenantScopeFactory>().CreateScopeAsync(info))
         {
+            var identity = scope.ServiceProvider.GetRequiredService<IIdentityDb>();
+            identity.UserGroups.Add(new UserGroup { UserId = ownerId, GroupId = await identity.Groups.Where(g => g.SeedKey == Group.OwnerSeedKey).Select(g => g.Id).SingleAsync() });
+            await identity.SaveChangesAsync();
             var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
             var now = DateTimeOffset.UtcNow;
             db.ChannelAccounts.Add(ChannelAccount.Connect("test", seller, "Loja Teste", null, now, "teste", accountId).Value!);
@@ -130,7 +139,7 @@ public partial class PlatformAuthTests
             var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
             (await db.ChannelAccounts.AsNoTracking().SingleAsync(a => a.Id == accountId)).Status.Should().Be(ChannelAccountStatus.Disconnected);
             (await db.ChannelAccountTokens.AnyAsync(t => t.Id == accountId)).Should().BeFalse();
-            (await db.EmailLogs.AsNoTracking().Where(m => m.Template == "marketplace-seller-released").Select(m => m.Model).ToListAsync())
+            (await db.EmailLogs.AsNoTracking().Where(m => m.Template == "marketplace-seller-released" && m.To == ownerEmail).Select(m => m.Model).ToListAsync())
                 .Should().Contain(m => m.Contains("Loja Teste", StringComparison.Ordinal)).And.OnlyContain(m => !m.Contains("Pedido do titular", StringComparison.Ordinal));
         }
     }
