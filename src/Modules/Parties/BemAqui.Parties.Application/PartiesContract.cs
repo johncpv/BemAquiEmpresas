@@ -31,7 +31,14 @@ public sealed class PartiesContract(IPartiesDb db, PartyAddressIbge ibge) : IPar
         return await db.Parties.AsNoTracking().AnyAsync(p => p.Id == id && p.PhoneSetByApp && p.Phone == digits && !p.Contacts.Any(c => c.Phone == digits), cancellationToken);
     }
 
-    public async Task<Result> FillEmptyContactAsync(Guid id, PartyContactFill fill, CancellationToken cancellationToken = default)
+    public Task<Result> FillEmptyContactAsync(Guid id, PartyContactFill fill, CancellationToken cancellationToken = default) => FillAsync(id, fill, keepExisting: false, cancellationToken);
+
+    /// <summary>
+    /// Completa o contato (INT-03 CA 11). Com <paramref name="keepExisting"/> (INT-07a CA 2, "liga ao cadastro existente"), campo já preenchido com outro valor
+    /// <b>fica como está</b>, sem erro e sem dizer que estava preenchido: o aplicativo não descobre o contato do cadastro nem o sobrescreve. Dado inválido
+    /// continua recusado, igual para qualquer cadastro.
+    /// </summary>
+    public async Task<Result> FillAsync(Guid id, PartyContactFill fill, bool keepExisting, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(fill);
         var party = await db.Parties.Include(p => p.Addresses).FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
@@ -49,8 +56,8 @@ public sealed class PartiesContract(IPartiesDb db, PartyAddressIbge ibge) : IPar
             ? new AddressInput(AddressKind.Billing, PartyValidation.Digits(a.ZipCode) ?? string.Empty, a.Street ?? string.Empty, a.Number ?? string.Empty, a.Complement,
                 a.District ?? string.Empty, a.City ?? string.Empty, null, a.State ?? string.Empty, true)
             : null;
-        var invalid = PartyValidation.Party(party.Kind, null, party.LegalName, null, [PartyRoleKind.Customer], null, null, fill.Email, fill.Phone, null)
-            ?? PartyValidation.Address(address, "billingAddress.");
+        var invalid = PartyValidation.Party(party.Kind, null, party.LegalName, null, [PartyRoleKind.Customer], null, fill.MunicipalRegistration, fill.Email, fill.Phone, null)
+            ?? PartyValidation.Address(address, "address.");
         if (invalid is not null)
         {
             return invalid;
@@ -75,7 +82,7 @@ public sealed class PartiesContract(IPartiesDb db, PartyAddressIbge ibge) : IPar
             blocked["billingAddress"] = ["O endereço de cobrança já está preenchido. A troca é feita no ERP."];
         }
 
-        if (blocked.Count > 0)
+        if (blocked.Count > 0 && !keepExisting)
         {
             return Error.Validation(BackofficeOnlyCode, "Trocar um contato existente é só no ERP, por uma pessoa.", blocked);
         }
@@ -83,6 +90,7 @@ public sealed class PartiesContract(IPartiesDb db, PartyAddressIbge ibge) : IPar
         // INT-04 CA 11: o que o aplicativo preencheu fica marcado até uma pessoa confirmar no ERP.
         party.EmailSetByApp |= party.Email is null && email is not null;
         party.PhoneSetByApp |= party.Phone is null && phone is not null;
+        party.MunicipalRegistration ??= PartyValidation.Clean(fill.MunicipalRegistration);
         party.Email ??= email;
         party.Phone ??= phone;
         if (address is not null && billing is null)

@@ -122,8 +122,8 @@ public interface IParties
         Task.FromResult(Result.Failure(Error.NotFound(Error.Codes.NotFound, "Terceiro não encontrado.")));
 }
 
-/// <summary>O que o aplicativo pode completar no cadastro (INT-03 CA 11): e-mail, telefone e o endereço de cobrança.</summary>
-public sealed record PartyContactFill(string? Email, string? Phone, PartyAddressFill? BillingAddress);
+/// <summary>O que o aplicativo pode completar no cadastro (INT-03 CA 11): e-mail, telefone e o endereço de cobrança; a inscrição municipal só no PUT de cliente (INT-07a).</summary>
+public sealed record PartyContactFill(string? Email, string? Phone, PartyAddressFill? BillingAddress, string? MunicipalRegistration = null);
 
 /// <summary>Endereço de cobrança vindo do aplicativo: CEP, rua, número, complemento, bairro, cidade e UF (o código IBGE o ERP completa).</summary>
 public sealed record PartyAddressFill(string ZipCode, string Street, string Number, string? Complement, string District, string City, string State);

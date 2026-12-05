@@ -254,6 +254,8 @@ public sealed class IntegrationApiTests(BillingSlipFixture fixture) : IClassFixt
             ("POST", "/whatsapp-messages/{id:guid}/status", "conecta.send_whatsapp"),
             // ATD-03b CA 1: pedido de orçamento (orçamento em rascunho).
             ("POST", "/quote-requests", "quotes.create"),
+            // INT-07a (contrato partner-finance-v1): cliente pagador por externalId; o PUT aceita criar ou completar.
+            ("PUT", "/parties/{externalId}", "parties.create|parties.edit"), ("GET", "/parties/{externalId}", "parties.view"),
         };
         var endpoints = fixture.Factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
             .Where(e => e.RoutePattern.RawText!.StartsWith(Api + "/", StringComparison.Ordinal) && e.Metadata.GetMetadata<ConnectedAppEndpointAttribute>() is { Self: false })
@@ -263,7 +265,7 @@ public sealed class IntegrationApiTests(BillingSlipFixture fixture) : IClassFixt
             .ToList();
 
         endpoints.Should().BeEquivalentTo(expected, "toda rota de negócio da API de integração tem exatamente o escopo da tabela (CA 3)");
-        expected.Select(e => e.Scope).Distinct().Should().OnlyContain(scope => AllScopes.Contains(scope), "só escopos da ADR 0053");
+        expected.SelectMany(e => e.Scope.Split('|')).Distinct().Should().OnlyContain(scope => AllScopes.Contains(scope) || PartnerAppRules.PartnerFinanceV1Scopes.Contains(scope), "só escopos da ADR 0053 e do contrato partner-finance-v1");
     }
 
     // ---------- catálogo ----------

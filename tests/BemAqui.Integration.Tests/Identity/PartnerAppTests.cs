@@ -563,7 +563,7 @@ public class PartnerAppTests(TenancyFixture tenancy) : IClassFixture<TenancyFixt
 
     /// <summary>
     /// CA 16 (varredura): todo escopo permitido a parceiro no contrato <c>partner-finance-v1</c> é exigido por alguma rota do contrato, e nenhuma rota do
-    /// contrato é só da primeira parte. Nesta story o contrato ainda não tem rotas: o teste nasce valendo e passa a morder na INT-07a.
+    /// contrato é só da primeira parte. Desde a INT-07a o contrato tem rotas e o teste morde, com a lista dos escopos que ainda não têm rota.
     /// </summary>
     [Fact]
     public void Contrato_partner_finance_v1_exige_cada_escopo_do_parceiro_em_alguma_rota()
@@ -574,13 +574,16 @@ public class PartnerAppTests(TenancyFixture tenancy) : IClassFixture<TenancyFixt
             .ToList();
         if (routes.Count == 0)
         {
-            return; // INT-07a: as rotas entram e o teste passa a valer.
+            return; // sem rota do contrato (host sem módulo de terceiros): nada a varrer.
         }
 
         var required = routes.SelectMany(e => e.Metadata.GetOrderedMetadata<Microsoft.AspNetCore.Authorization.IAuthorizeData>())
             .Select(a => a.Policy).OfType<string>().Where(p => p.StartsWith(BemAqui.BuildingBlocks.Web.ModuleEndpoints.PermissionPolicyPrefix, StringComparison.Ordinal))
             .SelectMany(p => p[BemAqui.BuildingBlocks.Web.ModuleEndpoints.PermissionPolicyPrefix.Length..].Split('|')).ToHashSet(StringComparer.Ordinal);
-        PartnerAppRules.PartnerFinanceV1Scopes.Where(s => !required.Contains(s)).Should().BeEmpty("escopo de parceiro sem rota que o exija");
+        // INT-07a: só `parties.*` tem rota. Cada história seguinte tira da lista os escopos que passa a exigir (contrato, título, assinatura); a lista nunca cresce.
+        string[] withoutRoutesYet = ["projects.view", "finance.view", "finance.create", "finance.edit", "fiscal.view", "subscriptions.view", "subscriptions.edit"];
+        PartnerAppRules.PartnerFinanceV1Scopes.Where(s => !required.Contains(s) && !withoutRoutesYet.Contains(s)).Should().BeEmpty("escopo de parceiro sem rota que o exija");
+        required.Should().Contain(["parties.view", "parties.create", "parties.edit"]);
         routes.Should().NotContain(e => e.Metadata.GetMetadata<BemAqui.BuildingBlocks.Web.FirstPartyOnlyMetadata>() != null, "rota de parceiro não é só da primeira parte");
     }
 

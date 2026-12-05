@@ -8,7 +8,7 @@ public static class AppContracts
 {
     public const string IntegrationV1 = "integration-v1";
 
-    /// <summary>Contrato financeiro dos aplicativos parceiros (ADR 0058 §7 e §22). As rotas entram a partir da INT-07a.</summary>
+    /// <summary>Contrato financeiro dos aplicativos parceiros (ADR 0058 §7 e §22). As rotas entram a partir da INT-07a (clientes).</summary>
     public const string PartnerFinanceV1 = "partner-finance-v1";
 
     public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal) { IntegrationV1, PartnerFinanceV1 };

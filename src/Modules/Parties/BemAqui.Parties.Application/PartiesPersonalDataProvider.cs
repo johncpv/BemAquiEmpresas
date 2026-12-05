@@ -172,6 +172,7 @@ public sealed class PartiesPersonalDataProvider(IPartiesDb db, AttachmentService
         }
 
         var logos = await attachments.CountAsync(PartyLogoService.Owner, [party.Id], ct);
+        var refs = await db.PartyExternalRefs.Where(r => r.PartyId == party.Id).ToListAsync(ct);
         var contactData = context.Decide(RetentionGroups.Contact);
         var address = context.Decide(RetentionGroups.Address);
         var identification = context.Decide(RetentionGroups.Identification);
@@ -208,6 +209,8 @@ public sealed class PartiesPersonalDataProvider(IPartiesDb db, AttachmentService
             // (como os documentos do HR); o documento congelado que o referencia sai sem logo.
             party.LogoAttachmentId = null;
             await attachments.RemoveContentAsync(PartyLogoService.Owner, [party.Id], context.Marker, ct);
+            // INT-07a: o externalId do aplicativo pode ter sido derivado do titular; a ligação some e o aplicativo deixa de enxergar o cadastro.
+            db.PartyExternalRefs.RemoveRange(refs);
             party.AnonymizedAt ??= clock.GetUtcNow();
             party.AnonymizationRequest ??= context.RequestNumber;
             await db.SaveChangesAsync(ct);
@@ -217,6 +220,7 @@ public sealed class PartiesPersonalDataProvider(IPartiesDb db, AttachmentService
             .Fields(address, "Endereços", "parties.party_addresses", party.Addresses.Count)
             .Fields(identification, "Nome e CPF do cadastro (aparecem nas notas e títulos)", "parties.parties", 1)
             .Anonymize("Logos do terceiro (o arquivo é apagado)", "shared.attachments", logos)
+            .Anonymize("Ligações com aplicativos (o externalId deixa de apontar para o cadastro)", "parties.party_external_refs", refs.Count)
             .Keep("Cadastro do terceiro: fica inativo e marcado \"Anonimizado\"", "parties.parties", 1)
             .Build();
     }

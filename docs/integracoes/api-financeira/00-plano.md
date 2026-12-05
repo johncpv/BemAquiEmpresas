@@ -89,12 +89,13 @@ Base: `https://<domínio da empresa>/api/v1/integration`. Documento OpenAPI: `pa
 |---|---|
 | `document` | CNPJ ou CPF válido, obrigatório. PF só como **cliente pagador** |
 | `legalName`, `tradeName` | Razão social ou nome obrigatório |
-| `email`, `phone`, `address`, `municipalRegistration` | Opcionais. Em cliente que já existe, só preenchem campo vazio |
+| `email`, `phone`, `address`, `municipalRegistration` | Opcionais. Gravados só no cliente novo; em cliente que já existe (`matched`) são ignorados |
 
 - Documento que já existe no tenant: **liga** ao cadastro existente, não duplica. A resposta diz `created`, `updated` ou `matched`.
 - O documento nunca muda. Mudança de documento é pelo ERP.
 - **Prestador terceiro (promotor, entregador) nunca é enviado**, nem como cliente. Regra de LGPD na seção 7.
 - CPF sai mascarado no `GET`.
+- **`externalId` nunca é dado pessoal:** código do aplicativo, sem CPF, CNPJ, nome, e-mail ou telefone (CPF ou CNPJ válido é recusado). Em cliente que já existe (`matched`), o contato enviado é ignorado; só no `created` ele é gravado.
 
 **Contrato** — `PUT /contracts/{externalId}` · `GET /contracts/{externalId}`
 

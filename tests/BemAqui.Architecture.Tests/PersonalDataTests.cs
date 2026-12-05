@@ -24,6 +24,8 @@ public class PersonalDataTests
         ["PartyRole"] = ["Id", "PartyId", "Role"],
         ["PartyAddress"] = ["Id", "PartyId", "Kind", "ZipCode", "Street", "Number", "Complement", "District", "City", "IbgeCode", "State", "IsDefault"],
         ["PartyContact"] = ["Id", "PartyId", "Role", "ReceivesBilling"],
+        // INT-07a: só a ligação; o externalId é código do aplicativo e nunca dado pessoal (CPF e CNPJ são recusados), sem nome, documento nem contato.
+        ["PartyExternalRef"] = ["Id", "AppId", "ExternalId", "PartyId", "Origin", "ConnectionId", "CreatedAt"],
     };
 
     public static IReadOnlyList<string> Violations(IEnumerable<Type> auditable, IReadOnlyDictionary<string, string[]> allowed) =>

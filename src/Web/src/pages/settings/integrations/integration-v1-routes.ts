@@ -81,6 +81,18 @@ export const INTEGRATION_V1_ROUTES: readonly IntegrationRoute[] = [
     "operationId": "IntegrationVerifyIdentityChallenge"
   },
   {
+    "method": "PUT",
+    "path": "/api/v1/integration/parties/{externalId}",
+    "scope": "parties.create|parties.edit",
+    "operationId": "IntegrationPutParty"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/integration/parties/{externalId}",
+    "scope": "parties.view",
+    "operationId": "IntegrationGetParty"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/integration/customers/{id}/projects",
     "scope": "projects.view",
