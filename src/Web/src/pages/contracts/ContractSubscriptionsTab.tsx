@@ -25,7 +25,7 @@ import { useCanMigrateSubscription } from './use-can-migrate'
  * Aba "Assinatura" do contrato (REC-01a CA 10): a situação e a regra de início. REC-01c: "Transformar em assinatura" e a migrada. REC-01e: trocar plano,
  * suspender, retomar, cancelar com multa e o histórico, no cartão de cada assinatura.
  */
-export function ContractSubscriptionsTab({ contractId, active = false }: { contractId: string; active?: boolean }) {
+export function ContractSubscriptionsTab({ contractId, active = false, external = false }: { contractId: string; active?: boolean; external?: boolean }) {
   const canView = useCan('subscriptions.view')
   const canMigrate = useCanMigrateSubscription()
   const [migrating, setMigrating] = useState(false)
@@ -67,14 +67,14 @@ export function ContractSubscriptionsTab({ contractId, active = false }: { contr
       {migrate ? <div className="flex justify-end">{migrate}</div> : null}
       <SubscriptionAdjustments contractId={contractId} />
       <ul className="space-y-3" aria-label="Assinaturas do contrato">
-        {query.data.map((s) => <SubscriptionCard key={s.id} s={s} contractId={contractId} onChanged={refresh} />)}
+        {query.data.map((s) => <SubscriptionCard key={s.id} s={s} contractId={contractId} onChanged={refresh} external={external} />)}
       </ul>
       {panel}
     </div>
   )
 }
 
-function SubscriptionCard({ s, contractId, onChanged }: { s: ContractSubscriptionView; contractId: string; onChanged: () => Promise<void> }) {
+function SubscriptionCard({ s, contractId, onChanged, external }: { s: ContractSubscriptionView; contractId: string; onChanged: () => Promise<void>; external: boolean }) {
   const migrated = s.source === 'Migration'
   return (
     <li className="space-y-2 rounded-md border border-border bg-card p-4 text-sm">
@@ -101,7 +101,7 @@ function SubscriptionCard({ s, contractId, onChanged }: { s: ContractSubscriptio
         <div><dt className="text-xs text-muted-foreground">Aviso prévio</dt><dd className="tabular-nums">{s.noticeDays} dias</dd></div>
       </dl>
       {migrated && s.status === 'Active' ? <MigratedActions s={s} contractId={contractId} onChanged={onChanged} /> : null}
-      <SubscriptionLifecycle s={s} contractId={contractId} onChanged={onChanged} />
+      {external ? <p className="mt-2 text-sm text-muted-foreground">Esta assinatura vem de um aplicativo parceiro: suspender, cancelar e trocar de plano são feitos no aplicativo.</p> : <SubscriptionLifecycle s={s} contractId={contractId} onChanged={onChanged} />}
     </li>
   )
 }

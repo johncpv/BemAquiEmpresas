@@ -252,6 +252,14 @@ public sealed class ContractSubscription : Entity, IAuditable, IConcurrencyVersi
 
     public Guid? QuoteItemId { get; init; }
 
+    /// <summary>Código da assinatura no aplicativo parceiro (INT-07b), por contrato; nulo na assinatura do orçamento. Uma linha por item recorrente do bloco <c>subscriptions[].items[]</c>.</summary>
+    public string? ExternalId { get; init; }
+
+    /// <summary>Preço unitário e quantidade informados pelo aplicativo (INT-07b); a mensalidade é o produto. A REC-01g passa a variar a quantidade por mês.</summary>
+    public decimal? ExternalUnitPrice { get; init; }
+
+    public int? ExternalQuantity { get; init; }
+
     public string PlanName { get; private set; } = string.Empty;
 
     public decimal MonthlyAmount { get; init; }
@@ -477,7 +485,8 @@ public sealed class ContractSubscription : Entity, IAuditable, IConcurrencyVersi
         }
     }
 
-    public static ContractSubscription From(Guid contractId, Guid partyId, Guid? itemId, Guid? quoteItemId, string planName, SubscriptionTerms terms, DateTimeOffset now)
+    public static ContractSubscription From(Guid contractId, Guid partyId, Guid? itemId, Guid? quoteItemId, string planName, SubscriptionTerms terms, DateTimeOffset now,
+        string? externalId = null, decimal? externalUnitPrice = null, int? externalQuantity = null)
     {
         ArgumentNullException.ThrowIfNull(terms);
         return new ContractSubscription
@@ -485,7 +494,7 @@ public sealed class ContractSubscription : Entity, IAuditable, IConcurrencyVersi
             ContractId = contractId, PartyId = partyId, ItemId = itemId, QuoteItemId = quoteItemId, PlanName = planName, MonthlyAmount = terms.MonthlyAmount, DueDay = terms.DueDay,
             StartMode = terms.StartMode, StartDate = terms.StartDate, TriggerEvent = terms.TriggerEvent, TriggerStageCode = terms.TriggerStageCode, FidelityMonths = terms.FidelityMonths,
             FreeMonths = terms.FreeMonths, FirstMonthMode = terms.FirstMonthMode, AdjustmentIndex = terms.AdjustmentIndex, AdjustmentFixedPct = terms.AdjustmentFixedPct,
-            EarlyCancelFeePct = terms.EarlyCancelFeePct, NoticeDays = terms.NoticeDays, CreatedAt = now,
+            EarlyCancelFeePct = terms.EarlyCancelFeePct, NoticeDays = terms.NoticeDays, CreatedAt = now, ExternalId = externalId, ExternalUnitPrice = externalUnitPrice, ExternalQuantity = externalQuantity,
         };
     }
 
@@ -548,6 +557,18 @@ public sealed class ContractSubscription : Entity, IAuditable, IConcurrencyVersi
         Status = SubscriptionStatus.Active;
         StartedOn = on;
         AdjustmentBaseDate = on;
+        return true;
+    }
+
+    /// <summary>Contrato externo encerrado pelo aplicativo (INT-07b CA 4): a assinatura que ainda não acabou vai a <c>Ended</c>, sem multa nem título.</summary>
+    public bool EndWithContract()
+    {
+        if (IsFinished)
+        {
+            return false;
+        }
+
+        Status = SubscriptionStatus.Ended;
         return true;
     }
 
