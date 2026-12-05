@@ -34,11 +34,59 @@ internal sealed class MarketplacesHarness(TenancyFixture tenancy, string key, bo
     public const string TestChannel = "test";
     public const string OffChannel = "testoff";
 
+    /// <summary>Canal de teste cujo conector não declara PKCE (MKT-00b1 CA 10), no mesmo módulo do <c>test</c>.</summary>
+    public const string NoPkceChannel = "testnopkce";
+
+    /// <summary>Segredo do aplicativo do canal de teste (canário: nunca pode aparecer fora do corpo da troca do código).</summary>
+    public const string AppSecretCanary = "SEGREDO-APP-CANARIO-91f3";
+
+    /// <summary>Os conectores e o log em memória do host da classe (um por fixture).</summary>
+    public MarketplacesHostState Host => tenancy.State<MarketplacesHostState>();
+
+    public TestConnector Connector => Host.Connectors[TestChannel];
+
     public WebApplicationFactory<Program> Factory => tenancy.Shared(key, b => b.ConfigureTestServices(s =>
     {
-        s.AddSingleton<IMarketplaceConnector>(new TestConnector(TestChannel, "partner_apps"));
-        s.AddSingleton<IMarketplaceConnector>(new TestConnector(OffChannel, "conecta", "Canal de teste desligado"));
+        var host = tenancy.State<MarketplacesHostState>();
+        foreach (var connector in host.Connectors.Values)
+        {
+            s.AddSingleton<IMarketplaceConnector>(connector);
+        }
+
+        s.AddSingleton<Serilog.Core.ILogEventSink>(host.Logs);
     }));
+
+    /// <summary>Cadastra (ou atualiza) o aplicativo do canal no catálogo, com o segredo canário cifrado como a plataforma cifra.</summary>
+    public async Task AppAsync(string channel, MarketplaceAppStatus status, string? pkceException = null)
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<BemAqui.Platform.Infrastructure.Catalog.CatalogDbContext>();
+        var app = await db.MarketplaceApps.FirstOrDefaultAsync(a => a.Channel == channel);
+        if (app is null)
+        {
+            app = new MarketplaceApp { Channel = channel, CreatedAt = DateTimeOffset.UtcNow };
+            db.MarketplaceApps.Add(app);
+        }
+
+        app.ClientId = "cliente-" + channel;
+        app.RedirectUri = "https://integracoes.bemaquiapp.com.br/oauth/" + channel + "/callback";
+        app.Status = status;
+        app.PkceExceptionReason = pkceException;
+        app.CredentialsCipher = scope.ServiceProvider.GetRequiredService<BemAqui.BuildingBlocks.Security.ISecretProtector>()
+            .Protect(BemAqui.BuildingBlocks.Security.SecretScope.Platform, BemAqui.BuildingBlocks.Security.SecretKind.MarketplaceAppCredentials, app.Id, new BemAqui.SharedKernel.Secret(AppSecretCanary));
+        app.UpdatedAt = DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>Tudo o que o log da aplicação gravou, renderizado (para o canário).</summary>
+    public string RenderedLogs()
+    {
+        lock (Host.Logs.Events)
+        {
+            return string.Join('\n', Host.Logs.Events.Select(e => e.RenderMessage(System.Globalization.CultureInfo.InvariantCulture) + " "
+                + string.Join(';', e.Properties.Select(p => p.Key + "=" + p.Value)) + " " + e.Exception));
+        }
+    }
 
     public async Task ReadyAsync()
     {
@@ -71,6 +119,34 @@ internal sealed class MarketplacesHarness(TenancyFixture tenancy, string key, bo
         }
     }
 
+    /// <summary>O host da empresa sob o domínio da plataforma (onde a conexão começa e termina, S-5).</summary>
+    public static string PlatformHostOf(Tenant tenant) => tenant.Key + ".bemaquiapp.com.br";
+
+    /// <summary>Dá à empresa de teste um host sob o domínio da plataforma (a conexão recusa empresa sem ele, achado M-4). Idempotente.</summary>
+    public async Task EnsurePlatformHostAsync(Tenant tenant)
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<BemAqui.Platform.Infrastructure.Catalog.CatalogDbContext>();
+        var host = PlatformHostOf(tenant);
+        if (await db.TenantDomains.AnyAsync(d => d.Host == host))
+        {
+            return;
+        }
+
+        db.TenantDomains.Add(new TenantDomain { TenantId = tenant.Id, Host = host, IsPrimary = false });
+        await db.SaveChangesAsync();
+        Factory.Services.GetRequiredService<ITenantResolver>().Invalidate();
+    }
+
+    /// <summary>Libera os módulos de canais de venda na empresa (exceção manual).</summary>
+    public async Task ReleaseModulesAsync(Tenant tenant)
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        (await scope.ServiceProvider.GetRequiredService<TenantModuleService>()
+            .SaveAsync(tenant.Id, [new ModuleReleaseChange("marketplaces", true), new ModuleReleaseChange("partner_apps", true)], null, null)).IsSuccess.Should().BeTrue();
+        Factory.Services.GetRequiredService<ITenantResolver>().Invalidate();
+    }
+
     public async Task<AsyncServiceScope> ScopeAsync(Tenant tenant)
     {
         var info = (await Factory.Services.GetRequiredService<ITenantDirectory>().FindAsync(tenant.Id))!;
@@ -84,21 +160,44 @@ internal sealed class MarketplacesHarness(TenancyFixture tenancy, string key, bo
     }
 
     /// <summary>Usuário do tenant no grupo Proprietário (todas as ações dos módulos liberados), com o cliente HTTP do host derivado.</summary>
-    public async Task<(Guid UserId, HttpClient Client)> OwnerAsync(Tenant tenant)
+    public async Task<(Guid UserId, HttpClient Client)> OwnerAsync(Tenant tenant, bool recentTwoFactor = false, bool owner = true, string? host = null, bool platformHost = true)
     {
-        var host = tenant.Domains.First().Host;
+        if (platformHost)
+        {
+            await EnsurePlatformHostAsync(tenant);
+        }
+
+        host ??= platformHost ? PlatformHostOf(tenant) : tenant.Domains.First().Host;
         var (id, stamp) = await tenancy.SeedUserAsync(tenant, "m" + Guid.NewGuid().ToString("N")[..10] + "@teste.com");
         await using (var scope = await ScopeAsync(tenant))
         {
             var db = scope.ServiceProvider.GetRequiredService<IIdentityDb>();
-            db.UserGroups.Add(new UserGroup { UserId = id, GroupId = await db.Groups.Where(g => g.SeedKey == Group.OwnerSeedKey).Select(g => g.Id).SingleAsync() });
-            await db.SaveChangesAsync();
+            if (owner)
+            {
+                db.UserGroups.Add(new UserGroup { UserId = id, GroupId = await db.Groups.Where(g => g.SeedKey == Group.OwnerSeedKey).Select(g => g.Id).SingleAsync() });
+                await db.SaveChangesAsync();
+            }
+
             await scope.ServiceProvider.GetRequiredService<IPermissionService>().BumpAsync([id]);
         }
 
         var client = Factory.CreateClient();
         client.DefaultRequestHeaders.Host = host;
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(tenant.Id, host, userId: id, stamp: stamp));
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
+            TestTokens.Create(tenant.Id, host, userId: id, stamp: stamp, otpAt: recentTwoFactor ? DateTimeOffset.UtcNow : null));
         return (id, client);
     }
+}
+
+/// <summary>Conectores de teste e log em memória do host da classe (MKT-00b1): o teste confere o que o conector viu e que o canário não foi ao log.</summary>
+public sealed class MarketplacesHostState
+{
+    internal IReadOnlyDictionary<string, TestConnector> Connectors { get; } = new Dictionary<string, TestConnector>(StringComparer.Ordinal)
+    {
+        [MarketplacesHarness.TestChannel] = new(MarketplacesHarness.TestChannel, "partner_apps"),
+        [MarketplacesHarness.OffChannel] = new(MarketplacesHarness.OffChannel, "conecta", "Canal de teste desligado"),
+        [MarketplacesHarness.NoPkceChannel] = new(MarketplacesHarness.NoPkceChannel, "partner_apps", "Canal de teste sem PKCE", pkce: false),
+    };
+
+    public BemAqui.Integration.Tests.Observability.MemorySink Logs { get; } = new();
 }

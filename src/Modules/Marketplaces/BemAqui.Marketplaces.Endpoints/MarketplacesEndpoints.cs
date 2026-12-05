@@ -56,6 +56,7 @@ internal static class MarketplacesEndpoints
             .RequirePermission("marketplaces.edit").RequireRateLimiting(MarketplacesRetryPolicy.Name).WithName("ResendSyncRequest").Produces<SyncRequestDetail>();
         accounts.MapPost("/{id:guid}/sync-now", async (Guid id, SyncQueueService service, CancellationToken ct) => (await service.RunNowAsync(id, ct)).ToHttpResult())
             .RequirePermission("marketplaces.edit").RequireRateLimiting(MarketplacesRetryPolicy.Name).WithName("SyncChannelAccountNow").Produces<int>();
+        api.MapMarketplacesAuthorizationEndpoints();
         return api;
     }
 }

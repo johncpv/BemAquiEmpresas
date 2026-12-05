@@ -39,6 +39,14 @@ public class MarketplacesRulesTests
     }
 
     [Fact]
+    public void So_o_servico_de_tokens_le_token_e_segredo_do_aplicativo()
+    {
+        MarketplacesRules.SecretReaderViolations(Sources(Root)).Should().BeEmpty();
+        MarketplacesRules.SecretReaderViolations([("A/X.cs", "class X(ISecretProtector p) {}"), ("A/Y.cs", "class Y(IMarketplaceAppCredentials c) {}"), ("src/Modules/Marketplaces/" + MarketplacesRules.TokenStoreFile, "class S(ISecretProtector p) {}")])
+            .Should().HaveCount(2);
+    }
+
+    [Fact]
     public void Pasta_do_conector_nao_acessa_banco_segredo_nem_outro_modulo() =>
         MarketplacesRules.ConnectorFolderViolations(Sources(Path.Combine(Root, "BemAqui.Marketplaces.Infrastructure", "Connectors"))).Should().BeEmpty();
 

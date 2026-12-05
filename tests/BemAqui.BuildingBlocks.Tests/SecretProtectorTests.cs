@@ -68,6 +68,9 @@ public class SecretProtectorTests
     [InlineData(SecretKind.BlindIndexKey, "blind-index-key")]
     [InlineData(SecretKind.OutboundWebhookSecret, "outbound-webhook-secret")]
     [InlineData(SecretKind.ConectaConfirmToken, "conecta-confirm-token")]
+    [InlineData(SecretKind.MarketplaceToken, "marketplace-token")]
+    [InlineData(SecretKind.MarketplaceAppCredentials, "marketplace-app-credentials")]
+    [InlineData(SecretKind.MarketplaceRefreshToken, "marketplace-refresh-token")]
     public void Proposito_de_cada_tipo_e_fixo(SecretKind kind, string expected)
     {
         var tenant = Guid.Parse("0199f1a2-0000-7000-8000-000000000001");
@@ -101,6 +104,33 @@ public class SecretProtectorTests
         ((Action)(() => _protector.Unprotect(TenantB, SecretKind.InterCredentials, contaA, cipher))).Should().Throw<CryptographicException>();
         ((Action)(() => _protector.Unprotect(TenantA, SecretKind.InterCertificate, contaA, cipher))).Should().Throw<CryptographicException>();
         ((Action)(() => _protector.Unprotect(TenantA, SecretKind.InterCredentials, cipher))).Should().Throw<CryptographicException>("sem o item é outro propósito");
+    }
+
+    /// <summary>MKT-00b1 CA 5: o token de uma conta de canal não decifra com o id de outra conta, em outro tenant, nem como outro tipo; o segredo do aplicativo idem.</summary>
+    [Fact]
+    public void Token_de_conta_de_canal_e_segredo_do_aplicativo_ficam_presos_a_conta_ao_tenant_e_ao_tipo()
+    {
+        var account = Guid.CreateVersion7();
+        var cipher = _protector.Protect(TenantA, SecretKind.MarketplaceToken, account, new Secret("access-canario"));
+
+        _protector.Unprotect(TenantA, SecretKind.MarketplaceToken, account, cipher).Reveal().Should().Be("access-canario");
+        cipher.Should().NotContain("access-canario");
+        ((Action)(() => _protector.Unprotect(TenantA, SecretKind.MarketplaceToken, Guid.CreateVersion7(), cipher))).Should().Throw<CryptographicException>();
+        ((Action)(() => _protector.Unprotect(TenantB, SecretKind.MarketplaceToken, account, cipher))).Should().Throw<CryptographicException>();
+        ((Action)(() => _protector.Unprotect(TenantA, SecretKind.InterCredentials, account, cipher))).Should().Throw<CryptographicException>();
+        ((Action)(() => _protector.Unprotect(SecretScope.Platform, SecretKind.MarketplaceAppCredentials, account, cipher))).Should().Throw<CryptographicException>();
+
+        var app = Guid.CreateVersion7();
+        var appCipher = _protector.Protect(SecretScope.Platform, SecretKind.MarketplaceAppCredentials, app, new Secret("app-canario"));
+        _protector.Unprotect(SecretScope.Platform, SecretKind.MarketplaceAppCredentials, app, appCipher).Reveal().Should().Be("app-canario");
+        ((Action)(() => _protector.Unprotect(SecretScope.Platform, SecretKind.MarketplaceAppCredentials, Guid.CreateVersion7(), appCipher))).Should().Throw<CryptographicException>();
+        ((Action)(() => _protector.Unprotect(SecretScope.Platform, SecretKind.MarketplaceToken, app, appCipher))).Should().Throw<CryptographicException>();
+
+        // M-3: acesso e renovação da mesma conta têm propósitos distintos; um não abre no lugar do outro.
+        var refresh = _protector.Protect(TenantA, SecretKind.MarketplaceRefreshToken, account, new Secret("refresh-canario"));
+        _protector.Unprotect(TenantA, SecretKind.MarketplaceRefreshToken, account, refresh).Reveal().Should().Be("refresh-canario");
+        ((Action)(() => _protector.Unprotect(TenantA, SecretKind.MarketplaceToken, account, refresh))).Should().Throw<CryptographicException>();
+        ((Action)(() => _protector.Unprotect(TenantA, SecretKind.MarketplaceRefreshToken, account, cipher))).Should().Throw<CryptographicException>();
     }
 
     [Fact]

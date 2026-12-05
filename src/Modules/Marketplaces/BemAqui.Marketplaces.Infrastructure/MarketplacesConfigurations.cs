@@ -26,6 +26,7 @@ internal sealed class ChannelAccountConfiguration : IEntityTypeConfiguration<Cha
         b.Property(e => e.Label).HasMaxLength(ChannelValues.LabelMax);
         b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
         b.Property(e => e.StatusReason).HasMaxLength(ChannelValues.StatusReasonMax);
+        b.Property(e => e.OriginEnvironment).HasMaxLength(ChannelAccount.OriginEnvironmentMax);
         b.HasIndex(e => new { e.Channel, e.SellerId }).IsUnique().HasFilter("status <> 'Disconnected'").HasDatabaseName(ChannelAccount.SellerIndex);
     }
 }
@@ -88,5 +89,41 @@ internal sealed class HealthEventConfiguration : IEntityTypeConfiguration<Health
         b.Property(e => e.Message).HasMaxLength(HealthEvent.MessageMax);
         b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => new { e.AccountId, e.Kind, e.Reference }).IsUnique().HasFilter("resolved_at IS NULL").HasDatabaseName(HealthEvent.OpenIndex);
+    }
+}
+
+/// <summary>
+/// <c>marketplaces.oauth_states</c> (modelo §2.1, MKT-00b1): só o SHA-256 do <c>state</c> (único) e do cookie de início, o verificador do PKCE cifrado (coluna
+/// <c>_cipher</c>, registrada na recifragem) e a validade. Índice por criação para o expurgo de 24 horas.
+/// </summary>
+internal sealed class OAuthStateConfiguration : IEntityTypeConfiguration<OAuthState>
+{
+    public void Configure(EntityTypeBuilder<OAuthState> b)
+    {
+        b.ToTable("oauth_states", MarketplacesSchema.Name);
+        b.Property(e => e.StateHash).HasMaxLength(64);
+        b.HasIndex(e => e.StateHash).IsUnique().HasDatabaseName(OAuthState.StateHashIndex);
+        b.Property(e => e.Channel).HasMaxLength(32);
+        b.Property(e => e.PkceVerifierCipher).HasMaxLength(1024);
+        b.Property(e => e.BrowserBindingHash).HasMaxLength(64);
+        b.HasIndex(e => e.CreatedAt);
+    }
+}
+
+/// <summary>
+/// <c>marketplaces.channel_account_tokens</c> (modelo §2.1): uma linha por conta, com o id da conta (o item do propósito do segredo); os dois tokens só
+/// cifrados (colunas <c>_cipher</c>, registradas na recifragem). Fora da auditoria. A linha some ao desconectar; a conta nunca é apagada.
+/// </summary>
+internal sealed class ChannelAccountTokenConfiguration : IEntityTypeConfiguration<ChannelAccountToken>
+{
+    public void Configure(EntityTypeBuilder<ChannelAccountToken> b)
+    {
+        b.ToTable("channel_account_tokens", MarketplacesSchema.Name);
+        b.Property(e => e.AccessCipher).HasMaxLength(8192);
+        b.Property(e => e.RefreshCipher).HasMaxLength(8192);
+        b.Property(e => e.Scopes).HasMaxLength(ChannelAccountToken.ScopesMax);
+        b.Property(e => e.LastErrorCode).HasMaxLength(ChannelValues.ErrorCodeMax);
+        b.Property(e => e.Version).IsRowVersion();
+        b.HasOne<ChannelAccount>().WithOne().HasForeignKey<ChannelAccountToken>(e => e.Id).OnDelete(DeleteBehavior.Restrict);
     }
 }

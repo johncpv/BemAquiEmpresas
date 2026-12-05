@@ -30,8 +30,18 @@ internal static partial class MarketplacesRules
 
     private static readonly string[] SecretParameterHints = ["token", "secret", "credential", "password", "bearer", "apikey"];
 
-    /// <summary>Chamadas sem autenticador (as que ainda não têm conta nem credencial). Vazia: o núcleo só tem chamadas autenticadas. A MKT-00b1 declara as dela aqui.</summary>
-    public static readonly IReadOnlySet<string> UnauthenticatedCalls = new HashSet<string>(StringComparer.Ordinal);
+    /// <summary>Chamadas sem conta (ainda não há token da conta): a troca do código (MKT-00b1) leva o <c>ChannelApp</c>, cujo autenticador aplica a credencial do aplicativo.</summary>
+    public static readonly IReadOnlySet<string> UnauthenticatedCalls = new HashSet<string>(StringComparer.Ordinal) { "ExchangeCodeAsync" };
+
+    /// <summary>A única peça do módulo que lê segredo (MKT-00b1 CA 7, A-3): o serviço de tokens.</summary>
+    public const string TokenStoreFile = "BemAqui.Marketplaces.Application/ChannelTokenStore.cs";
+
+    private static readonly string[] SecretReaders = ["ISecretProtector", "IMarketplaceAppCredentials", "SecretKind.MarketplaceToken", "SecretKind.MarketplaceRefreshToken", "SecretKind.MarketplaceAppCredentials"];
+
+    /// <summary>Segredo lido fora do serviço de tokens: <c>ISecretProtector</c>, o segredo do aplicativo ou o tipo de segredo do token em outro arquivo do módulo.</summary>
+    public static IReadOnlyList<string> SecretReaderViolations(IEnumerable<(string File, string Source)> files) =>
+        files.Where(f => !f.File.EndsWith(TokenStoreFile, StringComparison.Ordinal) && SecretReaders.Any(r => f.Source.Contains(r, StringComparison.Ordinal)))
+            .Select(f => f.File + ": só o ChannelTokenStore lê token e segredo do aplicativo").ToList();
 
     public static string Hash(string word) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(word)));
 
@@ -132,7 +142,7 @@ internal static partial class MarketplacesRules
         }
 
         return path.Contains("/Connectors/", StringComparison.Ordinal) || name is "SyncRunner.cs" or "QueueContracts.cs" or "MarketplacesInfrastructure.cs"
-            || name.EndsWith("Executor.cs", StringComparison.Ordinal) || name.Contains("Authorization", StringComparison.Ordinal);
+            || name.EndsWith("Executor.cs", StringComparison.Ordinal) || name.Contains("Authorization", StringComparison.Ordinal) || path.Contains("/Authorization/", StringComparison.Ordinal);
     }
 
     [GeneratedRegex(@"\bIMarketplaceConnector\b|\bConnectorRegistry\b")]

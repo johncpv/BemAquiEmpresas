@@ -34,6 +34,9 @@ public static class AlertKinds
     /// </summary>
     public const string PartnerAppDefinition = "partner_app_definition";
 
+    /// <summary>Canais de venda (MKT-00b1, achado I-3): o canal recusou a credencial do aplicativo do ERP ou o segredo do aplicativo não decifra. Um alerta por canal.</summary>
+    public const string MarketplaceApp = "marketplace_app";
+
     /// <summary>Ambiente de teste (INT-12a CA 3 e 31): empresa de teste com o sandbox desligado, ou migração de empresa de teste que falhou.</summary>
     public const string Sandbox = "sandbox";
 
