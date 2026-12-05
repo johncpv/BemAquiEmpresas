@@ -44266,6 +44266,294 @@
         }
       }
     },
+    "/api/v1/connected-apps/partners/{clientId}/account-map": {
+      "get": {
+        "tags": [
+          "Aplicativos conectados"
+        ],
+        "operationId": "GetPartnerAccountMap",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerAccountMapView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/connected-apps/partners/{clientId}/account-map/rules": {
+      "put": {
+        "tags": [
+          "Aplicativos conectados"
+        ],
+        "operationId": "SavePartnerAccountRule",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerMapRuleInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerAccountMapView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/connected-apps/partners/{clientId}/account-map/rules/{ruleId}": {
+      "delete": {
+        "tags": [
+          "Aplicativos conectados"
+        ],
+        "operationId": "DeletePartnerAccountRule",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ruleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerAccountMapView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/connected-apps/partners/{clientId}/account-map/account-keys": {
+      "put": {
+        "tags": [
+          "Aplicativos conectados"
+        ],
+        "operationId": "SavePartnerAccountKey",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerAccountKeyInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerAccountMapView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/connected-apps/partners/{clientId}/account-map/account-keys/{keyId}": {
+      "delete": {
+        "tags": [
+          "Aplicativos conectados"
+        ],
+        "operationId": "DeletePartnerAccountKey",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "keyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerAccountMapView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/connected-apps/partners/{clientId}/account-map/default-cost-center": {
+      "put": {
+        "tags": [
+          "Aplicativos conectados"
+        ],
+        "operationId": "SavePartnerDefaultCostCenter",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerDefaultCostCenterInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerAccountMapView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/connected-apps/partners/{clientId}/account-map/use-suggestion": {
+      "post": {
+        "tags": [
+          "Aplicativos conectados"
+        ],
+        "operationId": "ApplyPartnerAccountSuggestion",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerAccountMapView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/connected-apps/partners/{clientId}/account-map/confirm": {
+      "post": {
+        "tags": [
+          "Aplicativos conectados"
+        ],
+        "operationId": "ConfirmPartnerAccountMap",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerAccountMapView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/sales/sales": {
       "get": {
         "tags": [
@@ -103402,6 +103690,131 @@
           "Confirmed"
         ]
       },
+      "PartnerAccountKeyInput": {
+        "required": [
+          "accountKey",
+          "bankAccountId"
+        ],
+        "type": "object",
+        "properties": {
+          "accountKey": {
+            "type": "string"
+          },
+          "bankAccountId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "PartnerAccountKeyRow": {
+        "required": [
+          "id",
+          "accountKey",
+          "bankAccountId",
+          "bankAccountLabel",
+          "bankAccountInactive",
+          "pendingSince"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "accountKey": {
+            "type": "string"
+          },
+          "bankAccountId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "bankAccountLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "bankAccountInactive": {
+            "type": "boolean"
+          },
+          "pendingSince": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "PartnerAccountMapView": {
+        "required": [
+          "clientId",
+          "rows",
+          "accountKeys",
+          "defaultCostCenterId",
+          "defaultCostCenterLabel",
+          "hasProposals",
+          "needsConfirmation",
+          "confirmedAt",
+          "doubleCounts"
+        ],
+        "type": "object",
+        "properties": {
+          "clientId": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerMapRow"
+            }
+          },
+          "accountKeys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerAccountKeyRow"
+            }
+          },
+          "defaultCostCenterId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "defaultCostCenterLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "hasProposals": {
+            "type": "boolean"
+          },
+          "needsConfirmation": {
+            "type": "boolean"
+          },
+          "confirmedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "doubleCounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerDoubleCount"
+            }
+          }
+        }
+      },
       "PartnerAppDetail": {
         "required": [
           "id",
@@ -104142,6 +104555,158 @@
         "properties": {
           "revoked": {
             "type": "boolean"
+          }
+        }
+      },
+      "PartnerDefaultCostCenterInput": {
+        "required": [
+          "costCenterId"
+        ],
+        "type": "object",
+        "properties": {
+          "costCenterId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "PartnerDoubleCount": {
+        "required": [
+          "category"
+        ],
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PartnerMapPath": {
+        "enum": [
+          "Receivable",
+          "Settlement",
+          "Closing"
+        ]
+      },
+      "PartnerMapRow": {
+        "required": [
+          "id",
+          "path",
+          "lineType",
+          "category",
+          "accountId",
+          "accountLabel",
+          "accountInactive",
+          "costCenterId",
+          "costCenterLabel",
+          "costCenterInactive",
+          "status",
+          "pendingSince"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "path": {
+            "$ref": "#/components/schemas/PartnerMapPath"
+          },
+          "lineType": {
+            "type": "string"
+          },
+          "category": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "accountId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "accountLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "accountInactive": {
+            "type": "boolean"
+          },
+          "costCenterId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "costCenterLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "costCenterInactive": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string"
+          },
+          "pendingSince": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "PartnerMapRuleInput": {
+        "required": [
+          "path",
+          "lineType",
+          "category",
+          "accountId",
+          "costCenterId"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "$ref": "#/components/schemas/PartnerMapPath"
+          },
+          "lineType": {
+            "type": "string"
+          },
+          "category": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "costCenterId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "confirmDoubleCount": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

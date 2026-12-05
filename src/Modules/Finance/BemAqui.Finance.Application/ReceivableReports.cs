@@ -47,12 +47,18 @@ public sealed class FinanceUsage(IFinanceDb db) : IBankAccountUsageProvider, IAc
     public Task<bool> HasMovementAsync(Guid accountId, CancellationToken cancellationToken = default) =>
         db.FinancialTransactions.AnyAsync(t => t.BankAccountId == accountId, cancellationToken);
 
+    /// <summary>INT-13: chave de conta do aplicativo ligada a ela; bloqueia só a exclusão.</summary>
+    public Task<bool> IsReferencedAsync(Guid accountId, CancellationToken cancellationToken = default) =>
+        db.PartnerAccountKeys.AnyAsync(k => k.BankAccountId == accountId, cancellationToken);
+
     async Task<bool> IAccountUsageProvider.HasEntriesAsync(Guid accountId, CancellationToken cancellationToken) =>
         await db.Receivables.AnyAsync(r => r.AccountId == accountId, cancellationToken) || await db.Payables.AnyAsync(p => p.AccountId == accountId, cancellationToken)
-        || await db.RecurringExpenses.IgnoreQueryFilters().AnyAsync(r => r.AccountId == accountId, cancellationToken);
+        || await db.RecurringExpenses.IgnoreQueryFilters().AnyAsync(r => r.AccountId == accountId, cancellationToken)
+        || await db.PartnerAccountRules.AnyAsync(r => r.AccountId == accountId, cancellationToken); // INT-13: conta do mapa do aplicativo
 
     async Task<bool> ICostCenterUsageProvider.HasEntriesAsync(Guid costCenterId, CancellationToken cancellationToken) =>
-        await db.Receivables.AnyAsync(r => r.CostCenterId == costCenterId, cancellationToken) || await db.Payables.AnyAsync(p => p.CostCenterId == costCenterId, cancellationToken);
+        await db.Receivables.AnyAsync(r => r.CostCenterId == costCenterId, cancellationToken) || await db.Payables.AnyAsync(p => p.CostCenterId == costCenterId, cancellationToken)
+        || await db.PartnerAccountRules.AnyAsync(r => r.CostCenterId == costCenterId, cancellationToken) || await db.PartnerAccountSettings.AnyAsync(s => s.DefaultCostCenterId == costCenterId, cancellationToken);
 
     public async Task<string?> UsageAsync(Guid partyId, CancellationToken cancellationToken = default) =>
         await db.Receivables.AnyAsync(r => r.PartyId == partyId, cancellationToken) ? "títulos a receber"

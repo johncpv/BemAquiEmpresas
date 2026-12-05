@@ -135,6 +135,19 @@ public sealed partial class BankAccountService(
         }
     }
 
+    private async Task<bool> IsReferencedAsync(Guid id, CancellationToken cancellationToken)
+    {
+        foreach (var usage in usages)
+        {
+            if (await usage.IsReferencedAsync(id, cancellationToken))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private async Task<bool> HasMovementAsync(Guid id, CancellationToken cancellationToken)
     {
         foreach (var usage in usages)

@@ -35,6 +35,7 @@ public partial class DataOwnershipTests
         ["Identity/BemAqui.Identity.Application/ConnectedApps/AppConnectionLifecycle.cs"] = "tokens opacos da conexão revogados juntos (revoked_at) na transação que revoga a conexão rastreada e auditada (INT-01 CA 13, 21 e 22)",
         ["Identity/BemAqui.Identity.Application/ConnectedApps/AppTokenAuthenticator.cs"] = "último uso e IP da conexão, no máximo 1 vez por minuto, fora da auditoria como o last_seen_at da TV (INT-01 CA 18)",
         ["Identity/BemAqui.Identity.Application/ConnectedApps/ConnectedAppJobs.cs"] = "expurgo diário de tokens, códigos e intenções vencidos ou revogados há 30 dias (INT-01, LGPD); o IP da conexão sai pela entidade rastreada",
+        ["Finance/BemAqui.Finance.Application/PartnerAccountPendingStore.cs"] = "pendência não auditável (INT-13 CA 3 e 6b): chaves que o aplicativo enviou sem mapa, sem valor e sem dado pessoal; upsert ON CONFLICT fora do rastreador, para a resolução recusada (422) nunca gravar o que o chamador deixou pendente no contexto; teto de 200 por aplicativo",
         ["Parties/BemAqui.Parties.Application/CnpjLookupService.cs"] = "expurgo do cache de consultas de CNPJ",
         ["Migrations/BemAqui.Migrations.Application/StagingService.cs"] = "expurgo da staging da importação (ADR 0017)",
         ["Migrations/BemAqui.Migrations.Application/ImportSession.cs"] = "xmin gravado na staging da importação",

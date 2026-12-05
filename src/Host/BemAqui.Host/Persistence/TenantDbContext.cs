@@ -151,6 +151,14 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
 
     public DbSet<RevenueTarget> RevenueTargets => Set<RevenueTarget>();
 
+    public DbSet<PartnerAccountRule> PartnerAccountRules => Set<PartnerAccountRule>();
+
+    public DbSet<PartnerAccountKey> PartnerAccountKeys => Set<PartnerAccountKey>();
+
+    public DbSet<PartnerAccountSettings> PartnerAccountSettings => Set<PartnerAccountSettings>();
+
+    public DbSet<PartnerAccountPending> PartnerAccountPending => Set<PartnerAccountPending>();
+
     public DbSet<BankIntegration> BankIntegrations => Set<BankIntegration>();
 
     public DbSet<BankStatementBatch> BankStatementBatches => Set<BankStatementBatch>();
