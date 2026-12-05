@@ -78,7 +78,14 @@ public sealed partial class ConfiguratorRevisionService(
             UntouchedTableKeys = currentDocs.Where(t => !incomingIds.Contains(t.Id!.Value) && !removed.Contains(t.Id!.Value)).Select(t => t.Key).ToHashSet(StringComparer.Ordinal),
             KnownItemIds = ItemIdsOf(currentDocs),
         };
-        var content = DefinitionValidator.Validate(input.Definition ?? DefinitionDoc.Empty, input.Tables ?? [], context, bag);
+        var incoming = input.Definition ?? DefinitionDoc.Empty;
+        if (input.RewriteFormulas && FormulaRenamer.Plan(revision.Definition, incoming) is { Count: > 0 } renames)
+        {
+            // CFG-02d CA 9: "Renomear" confirmado; as fórmulas livres que citam a chave antiga saem reescritas na mesma gravação (regra pronta aponta pelo id).
+            incoming = FormulaRenamer.Apply(incoming, renames).Definition;
+        }
+
+        var content = DefinitionValidator.Validate(incoming, input.Tables ?? [], context, bag);
         for (var t = 0; t < content.Tables.Count; t++)
         {
             if (content.Tables[t].Id is { } id && existing.Any(e => e.TableId == id) && content.Tables[t].Version is null)

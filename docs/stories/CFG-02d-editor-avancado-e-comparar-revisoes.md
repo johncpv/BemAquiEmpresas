@@ -6,7 +6,7 @@
 | Título | Fórmula livre com autocompletar e erro sublinhado na posição, a visão completa de dependências ("Usado em", em árvore, com renomear) e a comparação entre revisões do configurador |
 | Tamanho | M |
 | Entrega | 2 |
-| Status | Ready (revisada em 02/12/2026; decisões do PO confirmadas em 02/12/2026) |
+| Status | Done (implementada em 05/12/2026; aguarda revisão) |
 | Requisitos | [Plano](../produto/configurador/00-plano.md) §4, §4.1, §9.2 e §9.3 · [Linguagem](../produto/configurador/03-linguagem-de-formulas.md) §7 · [Telas](../produto/configurador/04-telas.md) §3 · [Revisão](../produto/configurador/05-revisao.md) §2 (E-4), §4, §5 (A-1, A-2), §6 (M-4) e §8 |
 | Dependências | Entrega 1 |
 | Bloqueia | CFG-E2 |
@@ -73,8 +73,15 @@ Abas "Cálculos", "Regras de material", "Verificações" e "Revisões" do editor
 - **Renomear chave depois da revisão 0** continua travado (CFG-01b, CA 16), porque memoriais antigos e fórmulas livres de revisões liberadas usam a chave. Premissa: mantido.
 - **Resumo da comparação na liberação** (CA 13): premissa de que cabe na confirmação sem alongá-la; se ficar longo, vira só o link "Ver o que muda".
 
+## Premissas adotadas na implementação (05/12/2026)
+- Editor: componente próprio (campo de texto com lista de sugestões e sublinhado), sem biblioteca. A análise é feita pelo servidor com o verificador real, com pausa de digitação e cota de 120 por minuto por usuário; corpo de até 16 KB.
+- Renomear continua travado depois da revisão 0. No rascunho da revisão 0 a prévia mostra as fórmulas livres afetadas e o salvar com a confirmação as reescreve; cancelar a confirmação desiste de salvar.
+- Resumo da comparação na liberação: contagem na confirmação e o link "Ver tudo" abre a aba Revisões; a comparação nunca traz custo.
+- A lista de funções do editor e da ajuda vem de uma fonte única (FormulaCatalog) no servidor.
+
 ## Change Log
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
 | 02/12/2026 | 0.1 | História escrita a partir do plano (§9.2) e das telas (§3). | Claude |
 | 02/12/2026 | 0.2 | Revisão independente (segurança, UX, arquitetura): saem desta história, por terem ido para a Entrega 1, "Marcar como validado" e o selo "A validar" por constante técnica (E-4, CFG-01b), o chip "Usa valor a validar" no memorial (CFG-03a) e os chips "usa:" com o aviso antes de excluir (revisão §8.2, CFG-02a). Ficam o editor avançado da fórmula livre, a visão completa de dependências em árvore com renomear em fórmula livre e a comparação entre revisões, agora sobre o documento jsonb e casando pelos ids estáveis (A-1, A-2), com regra pronta comparada por campos e versão do tipo (M-4) e o resumo da comparação na confirmação de liberar. Editor só leitura abaixo de tablet e teclado no editor (§8.5, §8.6). Vocabulário da revisão §4 ("constante técnica", "regras de material", "memorial"). | Claude |
+| 05/12/2026 | 0.3 | Implementada: editor da fórmula livre com autocompletar e erro sublinhado, árvore Usado em / Depende de com ordem de cálculo, aba Revisões com comparação, resumo na liberação e renomear com reescrita das fórmulas livres. | Claude |

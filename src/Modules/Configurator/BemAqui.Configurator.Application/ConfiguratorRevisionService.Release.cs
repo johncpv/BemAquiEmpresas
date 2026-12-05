@@ -46,7 +46,8 @@ public sealed partial class ConfiguratorRevisionService
         var problems = findings.Select(f => f.Message).Distinct().Take(20).ToList();
 
         return new ReleasePreview(revision.Revision, health.Questions, health.ConstantsToValidate, health.ConstantsEmpty, health.InactiveItems, problems.Count == 0, problems,
-            configurator.ResponsibilityNotice, findings.Take(50).ToList(), evaluation.Warnings, revision.Definition.Scenarios.Count(c => c.IsTestCase));
+            configurator.ResponsibilityNotice, findings.Take(50).ToList(), evaluation.Warnings, revision.Definition.Scenarios.Count(c => c.IsTestCase),
+            await ChangesSinceReleasedAsync(revision, tables, cancellationToken));
     }
 
     /// <summary>
