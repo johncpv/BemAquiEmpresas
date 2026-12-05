@@ -253,6 +253,10 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                         .HasColumnType("character varying(32)")
                         .HasColumnName("channel");
 
+                    b.Property<int>("PauseLevel")
+                        .HasColumnType("integer")
+                        .HasColumnName("pause_level");
+
                     b.Property<string>("PauseReason")
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)")
@@ -278,6 +282,36 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                         .HasDatabaseName("ix_marketplace_app_quotas_channel_window_start");
 
                     b.ToTable("marketplace_app_quotas", "catalog");
+                });
+
+            modelBuilder.Entity("BemAqui.Platform.Domain.MarketplaceAppRefusal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("channel");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_marketplace_app_refusals");
+
+                    b.HasIndex("Channel", "OccurredAt")
+                        .HasDatabaseName("ix_marketplace_app_refusals_channel_occurred_at");
+
+                    b.ToTable("marketplace_app_refusals", "catalog");
                 });
 
             modelBuilder.Entity("BemAqui.Platform.Domain.PartnerApp", b =>

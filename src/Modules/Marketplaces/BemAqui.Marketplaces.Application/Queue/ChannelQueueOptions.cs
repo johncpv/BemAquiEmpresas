@@ -1,3 +1,5 @@
+using BemAqui.Platform.Contracts;
+
 namespace BemAqui.Marketplaces.Application.Queue;
 
 /// <summary>
@@ -38,8 +40,36 @@ public sealed class ChannelQueueOptions
     /// <summary>Quanto tempo um pedido "em execução" vale antes de ser tratado como perdido (trabalhador que morreu).</summary>
     public int LeaseSeconds { get; set; } = 300;
 
-    /// <summary>Quanto o aplicativo fica pausado depois de a credencial dele ser recusada (a plataforma retoma antes, se quiser).</summary>
+    /// <summary>
+    /// Teto, em horas, da pausa do aplicativo depois de a credencial dele ser recusada (a plataforma retoma antes, se quiser). A pausa é escalonada: começa em
+    /// <see cref="AppUnauthorizedFirstPauseMinutes"/> e dobra a cada repetição até este teto.
+    /// </summary>
     public int AppUnauthorizedPauseHours { get; set; } = 24;
+
+    /// <summary>Primeira pausa do aplicativo, em minutos (dobra a cada repetição até <see cref="AppUnauthorizedPauseHours"/>).</summary>
+    public int AppUnauthorizedFirstPauseMinutes { get; set; } = 15;
+
+    /// <summary>Quantas empresas distintas precisam ter a credencial do aplicativo recusada, dentro da janela, para o aplicativo ser pausado para todas (corroboração).</summary>
+    public int AppUnauthorizedMinTenants { get; set; } = 3;
+
+    /// <summary>Janela, em minutos, em que as recusas de empresas distintas se somam.</summary>
+    public int AppUnauthorizedWindowMinutes { get; set; } = 15;
+
+    /// <summary>Tempo máximo, em segundos, de uma chamada ao canal. Sempre bem abaixo da reserva do pedido (<see cref="LeaseSeconds"/>): ver <see cref="EffectiveCallTimeout"/>.</summary>
+    public int CallTimeoutSeconds { get; set; } = 60;
+
+    /// <summary>Teto geral de pedidos pendentes por conta, de qualquer origem (a fila não cresce sem limite).</summary>
+    public int PendingCeilingPerAccount { get; set; } = 1000;
+
+    /// <summary>
+    /// Invariante: a chamada ao canal acaba (por tempo) bem antes de a reserva do pedido vencer; senão outro trabalhador recuperaria um pedido ainda em voo e a
+    /// chamada se repetiria. O tempo efetivo nunca passa de um terço da reserva.
+    /// </summary>
+    public TimeSpan EffectiveCallTimeout => TimeSpan.FromSeconds(Math.Max(1, Math.Min(CallTimeoutSeconds, LeaseSeconds / 3)));
+
+    public AppRefusalPolicy AppRefusal => new(
+        Math.Max(1, AppUnauthorizedMinTenants), TimeSpan.FromMinutes(Math.Max(1, AppUnauthorizedWindowMinutes)),
+        TimeSpan.FromMinutes(Math.Max(1, AppUnauthorizedFirstPauseMinutes)), TimeSpan.FromHours(Math.Max(1, AppUnauthorizedPauseHours)));
 
     /// <summary>Espera de um pedido sem acesso utilizável da conta ou com o tipo sem executor registrado.</summary>
     public int NotReadyDelaySeconds { get; set; } = 300;
@@ -50,3 +80,6 @@ public sealed class ChannelQueueOptions
 
     public int HealthResolvedRetentionDays { get; set; } = 180;
 }
+
+/// <summary>Números da corroboração da recusa do aplicativo, já normalizados.</summary>
+public sealed record AppRefusalSettings(int MinTenants, TimeSpan Window, TimeSpan FirstPause, TimeSpan MaxPause);

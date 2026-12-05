@@ -10,6 +10,15 @@ public class ChannelQueueRulesTests
     private static readonly DateTimeOffset Now = new(2026, 12, 4, 10, 0, 30, TimeSpan.Zero);
 
     [Fact]
+    public void Tempo_da_chamada_ao_canal_fica_bem_abaixo_da_reserva_do_pedido()
+    {
+        var defaults = new BemAqui.Marketplaces.Application.Queue.ChannelQueueOptions();
+        defaults.EffectiveCallTimeout.TotalSeconds.Should().BeLessThanOrEqualTo(defaults.LeaseSeconds / 3.0, "a chamada acaba antes de o pedido em execução ser tratado como perdido");
+        var absurd = new BemAqui.Marketplaces.Application.Queue.ChannelQueueOptions { CallTimeoutSeconds = 100_000, LeaseSeconds = 90 };
+        absurd.EffectiveCallTimeout.TotalSeconds.Should().BeLessThanOrEqualTo(30, "configuração absurda é limitada a um terço da reserva");
+    }
+
+    [Fact]
     public void Fila_dos_canais_existe_e_fica_na_lista_de_filas_do_servidor_unico()
     {
         JobQueues.Channels.Should().Be("channels");

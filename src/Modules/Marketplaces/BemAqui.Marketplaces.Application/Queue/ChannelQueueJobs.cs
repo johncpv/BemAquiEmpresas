@@ -12,8 +12,8 @@ using Microsoft.Extensions.Options;
 
 namespace BemAqui.Marketplaces.Application.Queue;
 
-/// <summary>Argumento do job da conta: só o id da conta (o <c>tenantId</c> é o primeiro argumento de todo <c>TenantJob</c>).</summary>
-public sealed record ChannelQueueArgs(Guid AccountId);
+/// <summary>Argumentos do job da conta: o id da conta e a reserva própria do job (o <c>tenantId</c> é o primeiro argumento de todo <c>TenantJob</c>).</summary>
+public sealed record ChannelQueueArgs(Guid AccountId, DateTimeOffset ReservedUntil);
 
 /// <summary>
 /// Executa a fila de UMA conta (CA 8 e 9): no máximo o lote e o tempo configurados, e termina. Se ainda sobrou trabalho que cabe agora, recoloca o job da conta
@@ -26,6 +26,23 @@ public sealed class ChannelQueueJob(ITenantDirectory directory, ITenantScopeFact
     protected override async Task RunAsync(IServiceProvider services, TenantInfo tenant, ChannelQueueArgs args, CancellationToken cancellationToken)
     {
         var budget = services.GetRequiredService<ChannelBudget>();
+        var clock = services.GetRequiredService<TimeProvider>();
+        var lease = QueueLease(services.GetRequiredService<IOptions<ChannelQueueOptions>>().Value);
+        // Só o dono da reserva roda: um job que sobrou (a reserva dele venceu e outro reservou) termina sem tocar na reserva do outro. Ao começar, a reserva é renovada
+        // para cobrir a execução; o valor novo é o que este job solta ou renova no fim.
+        if (services.GetRequiredService<TenantContextHolder>().Resolved?.IsReleased(ConnectorResolver.BaseModule) != true)
+        {
+            // Módulo desligado entre o enfileiramento e a execução: não roda nada e solta a reserva que era deste job.
+            await budget.ReleaseJobAsync(args.AccountId, args.ReservedUntil, CancellationToken.None);
+            return;
+        }
+
+        var mine = clock.GetUtcNow() + lease;
+        if (!await budget.ExtendJobAsync(args.AccountId, args.ReservedUntil, mine, cancellationToken))
+        {
+            return;
+        }
+
         var summary = new RunSummary(0, RunEnd.Idle);
         try
         {
@@ -33,16 +50,18 @@ public sealed class ChannelQueueJob(ITenantDirectory directory, ITenantScopeFact
         }
         finally
         {
-            var clock = services.GetRequiredService<TimeProvider>();
             if (summary.End == RunEnd.LimitReached)
             {
-                var settings = services.GetRequiredService<IOptions<ChannelQueueOptions>>().Value;
-                await budget.ExtendJobAsync(args.AccountId, clock.GetUtcNow() + QueueLease(settings), CancellationToken.None);
-                services.GetRequiredService<IChannelQueueDispatcher>().Dispatch(tenant.Id, args.AccountId);
+                // Volta ao fim da vez com a PRÓPRIA reserva renovada: nenhuma linha paralela, nenhum segundo job para a conta.
+                var next = clock.GetUtcNow() + lease;
+                if (await budget.ExtendJobAsync(args.AccountId, mine, next, CancellationToken.None))
+                {
+                    services.GetRequiredService<IChannelQueueDispatcher>().Dispatch(tenant.Id, args.AccountId, next);
+                }
             }
             else
             {
-                await budget.ReleaseJobAsync(args.AccountId, CancellationToken.None);
+                await budget.ReleaseJobAsync(args.AccountId, mine, CancellationToken.None);
             }
         }
     }
@@ -54,9 +73,9 @@ public sealed class ChannelQueueJob(ITenantDirectory directory, ITenantScopeFact
 /// <summary>Põe o <see cref="ChannelQueueJob"/> da conta na fila <c>channels</c> do Hangfire, só com ids.</summary>
 public sealed class HangfireChannelQueueDispatcher(IBackgroundJobClient jobs) : IChannelQueueDispatcher
 {
-    public void Dispatch(Guid tenantId, Guid accountId)
+    public void Dispatch(Guid tenantId, Guid accountId, DateTimeOffset reservedUntil)
     {
-        var args = new ChannelQueueArgs(accountId);
+        var args = new ChannelQueueArgs(accountId, reservedUntil);
         jobs.Create<ChannelQueueJob>(j => j.ExecuteAsync(tenantId, args, CancellationToken.None), new EnqueuedState(JobQueues.Channels));
     }
 }
@@ -95,7 +114,7 @@ public sealed class ChannelQueueScheduler(
 
             if (await budget.TryReserveJobAsync(account.Id, window, now, now + lease, cancellationToken))
             {
-                dispatcher.Dispatch(tenantId, account.Id);
+                dispatcher.Dispatch(tenantId, account.Id, now + lease);
                 woken++;
             }
         }

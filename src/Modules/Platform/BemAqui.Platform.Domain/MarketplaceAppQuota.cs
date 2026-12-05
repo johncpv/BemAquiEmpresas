@@ -21,4 +21,20 @@ public sealed class MarketplaceAppQuota : Entity
     public DateTimeOffset? PausedUntil { get; set; }
 
     public string? PauseReason { get; set; }
+
+    /// <summary>Degrau da pausa escalonada do aplicativo (só na linha de controle): 0 = primeira pausa; cada repetição dentro do prazo sobe um degrau e dobra a duração.</summary>
+    public int PauseLevel { get; set; }
+}
+
+/// <summary>
+/// Recusa da credencial do aplicativo vista por uma empresa (<c>catalog.marketplace_app_refusals</c>, MKT-00d1 I-2): só canal, empresa e hora, nunca resposta do canal
+/// nem credencial. O aplicativo só é pausado para todas quando empresas distintas em número suficiente recusam dentro da janela (corroboração).
+/// </summary>
+public sealed class MarketplaceAppRefusal : Entity
+{
+    public required string Channel { get; init; }
+
+    public required Guid TenantId { get; init; }
+
+    public required DateTimeOffset OccurredAt { get; init; }
 }

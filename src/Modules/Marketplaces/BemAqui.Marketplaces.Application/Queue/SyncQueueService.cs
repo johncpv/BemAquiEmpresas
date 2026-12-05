@@ -29,6 +29,9 @@ public sealed class SyncKindCatalog(IEnumerable<ISyncExecutor> executors)
     public IReadOnlyCollection<string> PayloadKeys(string kind) => kind == SyncKinds.Sweep ? SyncKinds.PayloadKeys : _executors[kind].PayloadKeys;
 
     public SyncPriority PriorityOf(string kind) => kind == SyncKinds.Sweep ? SyncPriority.Sweep : _executors[kind].Priority;
+
+    /// <summary>Lista fechada de assuntos que o tipo aceita ao virar varredura (a varredura em si aceita os assuntos de qualquer executor).</summary>
+    public IReadOnlyCollection<string> SubjectsOf(string kind) => kind == SyncKinds.Sweep ? _executors.Values.SelectMany(e => e.Subjects).Distinct().ToList() : _executors[kind].Subjects;
 }
 
 /// <summary>
@@ -37,7 +40,7 @@ public sealed class SyncKindCatalog(IEnumerable<ISyncExecutor> executors)
 /// assunto. Reenviar e o detalhe só enxergam pedidos do banco do tenant (outro tenant ou outra conta inexistente: 404, IDOR).
 /// </summary>
 public sealed class SyncQueueService(
-    IMarketplacesDb db, SyncKindCatalog kinds, ConnectorResolver connectors, IChannelHealth health, IChannelQueueDispatcher dispatcher, IAuditWriter audit,
+    IMarketplacesDb db, SyncKindCatalog kinds, ConnectorResolver connectors, IChannelHealth health, IChannelQueueDispatcher dispatcher, ChannelBudget budget, IAuditWriter audit,
     TenantContextHolder tenant, IOptions<ChannelQueueOptions> options, TimeProvider clock) : ISyncQueue
 {
     public async Task<Result<SyncEnqueueOutcome>> EnqueueAsync(SyncEnqueueRequest request, CancellationToken cancellationToken = default)
@@ -81,6 +84,14 @@ public sealed class SyncQueueService(
             }
         }
 
+        // Teto geral de pendentes da conta, de qualquer origem (a varredura fica de fora: o número dela é limitado pela lista fechada de assuntos).
+        if (request.Kind != SyncKinds.Sweep
+            && await db.SyncRequests.CountAsync(r => r.AccountId == request.AccountId && r.Status == SyncRequestStatus.Pending, cancellationToken) >= options.Value.PendingCeilingPerAccount)
+        {
+            return Error.TooManyRequests(
+                "marketplaces.queue_full", "A fila de chamadas desta conta está cheia. Aguarde as chamadas pendentes terminarem e tente de novo.");
+        }
+
         var inserted = await InsertAsync(request.AccountId, request.Kind, request.Key, payload.Value, request.Priority ?? kinds.PriorityOf(request.Kind), request.Origin, request.NotBefore ?? now, now, cancellationToken);
         return inserted ? SyncEnqueueOutcome.Created : SyncEnqueueOutcome.Merged;
     }
@@ -88,7 +99,7 @@ public sealed class SyncQueueService(
     private async Task<Result<SyncEnqueueOutcome>> SweepInsteadAsync(SyncEnqueueRequest request, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var subject = request.Subject ?? request.Kind;
-        if (!SyncKinds.IsKey(subject))
+        if (!SyncKinds.IsKey(subject) || !kinds.SubjectsOf(request.Kind).Contains(subject, StringComparer.Ordinal))
         {
             return Error.Validation(Error.Codes.Validation, "Assunto do aviso inválido.");
         }
@@ -151,7 +162,7 @@ public sealed class SyncQueueService(
             return Error.Conflict(Error.Codes.Conflict, "Já existe um pedido igual esperando a vez.");
         }
 
-        Dispatch(request.AccountId);
+        await DispatchAsync(request.AccountId, cancellationToken);
         return ToDetail(request);
     }
 
@@ -172,15 +183,28 @@ public sealed class SyncQueueService(
         var now = clock.GetUtcNow();
         var moved = await db.SyncRequests.Where(r => r.AccountId == accountId && r.Status == SyncRequestStatus.Pending && r.NotBefore > now)
             .ExecuteUpdateAsync(s => s.SetProperty(r => r.NotBefore, now), cancellationToken);
-        Dispatch(accountId);
+        await audit.RecordEventAsync(nameof(ChannelAccount), accountId.ToString(), "RunNow", new Dictionary<string, object?> { ["affected"] = moved }, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+        await DispatchAsync(accountId, cancellationToken);
         return moved;
     }
 
-    private void Dispatch(Guid accountId)
+    /// <summary>
+    /// Acorda a conta, mas só enfileira o job se a reserva dele (um por conta) for conseguida: com um job já esperando ou rodando, ele mesmo pega o pedido novo. Reenviar
+    /// ou "Tentar agora" em laço não abre execuções paralelas da mesma conta (e não reserva cota do aplicativo em duplicidade).
+    /// </summary>
+    private async Task DispatchAsync(Guid accountId, CancellationToken cancellationToken)
     {
-        if (tenant.Tenant is { } info)
+        if (tenant.Tenant is not { } info)
         {
-            dispatcher.Dispatch(info.Id, accountId);
+            return;
+        }
+
+        var now = clock.GetUtcNow();
+        var until = now + ChannelQueueJob.QueueLease(options.Value);
+        if (await budget.TryReserveJobAsync(accountId, SyncPolicy.WindowOf(now), now, until, cancellationToken))
+        {
+            dispatcher.Dispatch(info.Id, accountId, until);
         }
     }
 

@@ -122,7 +122,7 @@ public class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IClassFixt
             }
 
             await Microsoft.Extensions.DependencyInjection.ActivatorUtilities.CreateInstance<BemAqui.Marketplaces.Application.Queue.ChannelQueueJob>(services)
-                .ExecuteAsync(tenant.Id, new BemAqui.Marketplaces.Application.Queue.ChannelQueueArgs(accountId), CancellationToken.None);
+                .ExecuteAsync(tenant.Id, new BemAqui.Marketplaces.Application.Queue.ChannelQueueArgs(accountId, DateTimeOffset.UtcNow.AddMinutes(5)), CancellationToken.None);
             await Microsoft.Extensions.DependencyInjection.ActivatorUtilities.CreateInstance<BemAqui.Marketplaces.Application.Queue.ChannelQueueWakeJob>(services)
                 .ExecuteAsync(tenant.Id, new BemAqui.Marketplaces.Application.Queue.ChannelQueueWakeArgs(), CancellationToken.None);
 

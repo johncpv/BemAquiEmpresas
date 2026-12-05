@@ -52,14 +52,27 @@ public sealed class ChannelBudget(IMarketplacesDb db)
     public async Task<bool> TryReserveJobAsync(Guid accountId, DateTimeOffset window, DateTimeOffset now, DateTimeOffset until, CancellationToken cancellationToken = default)
     {
         await EnsureAsync(accountId, window, cancellationToken);
+        var reserved = until.ToUniversalTime();
         return await db.Database.ExecuteSqlAsync(
-            $"UPDATE marketplaces.channel_throttle SET queued_until = {until} WHERE account_id = {accountId} AND (queued_until IS NULL OR queued_until <= {now})", cancellationToken) == 1;
+            $"UPDATE marketplaces.channel_throttle SET queued_until = {reserved} WHERE account_id = {accountId} AND (queued_until IS NULL OR queued_until <= {now})", cancellationToken) == 1;
     }
 
-    public async Task ReleaseJobAsync(Guid accountId, CancellationToken cancellationToken = default) =>
-        await db.Database.ExecuteSqlAsync($"UPDATE marketplaces.channel_throttle SET queued_until = NULL WHERE account_id = {accountId}", cancellationToken);
+    /// <summary>Solta a reserva <b>própria</b> (<paramref name="mine"/>): se a reserva já é outra (venceu e outro job reservou), nada é solto.</summary>
+    public async Task ReleaseJobAsync(Guid accountId, DateTimeOffset mine, CancellationToken cancellationToken = default)
+    {
+        var held = mine.ToUniversalTime();
+        await db.Database.ExecuteSqlAsync($"UPDATE marketplaces.channel_throttle SET queued_until = NULL WHERE account_id = {accountId} AND queued_until = {held}", cancellationToken);
+    }
 
-    /// <summary>Renova a reserva do job que volta ao fim da vez (rodízio).</summary>
-    public async Task ExtendJobAsync(Guid accountId, DateTimeOffset until, CancellationToken cancellationToken = default) =>
-        await db.Database.ExecuteSqlAsync($"UPDATE marketplaces.channel_throttle SET queued_until = {until} WHERE account_id = {accountId}", cancellationToken);
+    /// <summary>
+    /// Troca a reserva <b>própria</b> (<paramref name="mine"/>) por <paramref name="until"/>: usada ao começar (confirma que o job ainda é o dono) e ao voltar ao fim da vez
+    /// (rodízio). Falso: a reserva já não é a deste job (outro reservou depois do vencimento); quem chamou não solta nem renova a de outro.
+    /// </summary>
+    public async Task<bool> ExtendJobAsync(Guid accountId, DateTimeOffset mine, DateTimeOffset until, CancellationToken cancellationToken = default)
+    {
+        var held = mine.ToUniversalTime();
+        var next = until.ToUniversalTime();
+        return await db.Database.ExecuteSqlAsync(
+            $"UPDATE marketplaces.channel_throttle SET queued_until = {next} WHERE account_id = {accountId} AND queued_until = {held}", cancellationToken) == 1;
+    }
 }

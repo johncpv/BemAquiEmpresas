@@ -54,6 +54,12 @@ public interface ISyncExecutor
     /// <summary>Chaves aceitas no <c>payload</c> do tipo (CA 6).</summary>
     IReadOnlyCollection<string> PayloadKeys { get; }
 
+    /// <summary>
+    /// Lista fechada de assuntos que o tipo aceita como "assunto do aviso" ao virar pedido de varredura (CA 15). Por padrão, só o próprio tipo; um valor fora da lista
+    /// é recusado (o assunto vem de aviso do canal, entrada não confiável).
+    /// </summary>
+    IReadOnlyCollection<string> Subjects => [Kind];
+
     Task<SyncExecution> ExecuteAsync(SyncContext context, CancellationToken cancellationToken);
 }
 
@@ -109,8 +115,11 @@ public sealed class NoDeniedResourceMemory : IDeniedResourceMemory
     public Task RememberAsync(Guid accountId, string kind, string key, CancellationToken cancellationToken = default) => Task.CompletedTask;
 }
 
-/// <summary>Põe o job da conta na fila de jobs (<c>channels</c>). Separado para o teste medir a ordem de atendimento sem servidor de jobs.</summary>
+/// <summary>
+/// Põe o job da conta na fila de jobs (<c>channels</c>). Separado para o teste medir a ordem de atendimento sem servidor de jobs. Só se chama com a reserva do job
+/// já feita (<c>ChannelBudget.TryReserveJobAsync</c>): <paramref name="reservedUntil"/> é a reserva própria desse job, e é ela que ele solta ou renova no fim.
+/// </summary>
 public interface IChannelQueueDispatcher
 {
-    void Dispatch(Guid tenantId, Guid accountId);
+    void Dispatch(Guid tenantId, Guid accountId, DateTimeOffset reservedUntil);
 }

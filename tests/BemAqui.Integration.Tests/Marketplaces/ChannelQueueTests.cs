@@ -217,7 +217,7 @@ public class ChannelQueueTests(TenancyFixture tenancy) : IClassFixture<TenancyFi
             }
 
             executions++;
-            await ActivatorUtilities.CreateInstance<ChannelQueueJob>(_h.Factory.Services).ExecuteAsync(job.TenantId, new ChannelQueueArgs(job.AccountId), CancellationToken.None);
+            await ActivatorUtilities.CreateInstance<ChannelQueueJob>(_h.Factory.Services).ExecuteAsync(job.TenantId, new ChannelQueueArgs(job.AccountId, job.ReservedUntil), CancellationToken.None);
         }
 
         var order = Probe.Calls.OrderBy(c => c.Sequence).Select(c => c.AccountId).ToList();
@@ -359,7 +359,9 @@ public class ChannelQueueTests(TenancyFixture tenancy) : IClassFixture<TenancyFi
             (await scope.ServiceProvider.GetRequiredService<BemAqui.Platform.Contracts.IMarketplaceDirectory>().AppPausedUntilAsync(QueueHarness.AppPause, _h.Clock.GetUtcNow())).Should().NotBeNull();
         }
 
-        (await _h.WithCatalogAsync(c => c.MarketplaceAppQuotas.CountAsync(q => q.Channel == QueueHarness.AppPause && q.WindowStart != MarketplaceAppQuota.ControlWindow))).Should().Be(0, "as cotas da janela foram zeradas");
+        var window = SyncPolicy.WindowOf(_h.Clock.GetUtcNow());
+        (await _h.WithCatalogAsync(c => c.MarketplaceAppQuotas.Where(q => q.Channel == QueueHarness.AppPause && q.WindowStart == window).Select(q => q.Reserved).SingleAsync()))
+            .Should().Be(1000, "a cota da janela fica saturada (M-1): o fim da pausa na mesma janela não libera o limite inteiro");
         (await _h.RequestsAsync(A, accountA)).Single().Attempts.Should().Be(0);
 
         _h.Clock.Advance(TimeSpan.FromMinutes(11));
@@ -486,7 +488,105 @@ public class ChannelQueueTests(TenancyFixture tenancy) : IClassFixture<TenancyFi
     }
 
     [Fact]
-    public async Task Credencial_do_aplicativo_recusada_pausa_o_aplicativo_para_todas_as_empresas_e_nenhuma_conta_muda_de_situacao()
+    public async Task Uma_recusa_isolada_do_aplicativo_nao_pausa_ninguem_e_trata_so_a_conta_afetada_com_alerta()
+    {
+        await _h.ReadyAsync();
+        await _h.WithCatalogAsync(async c =>
+        {
+            await c.MarketplaceAppQuotas.Where(q => q.Channel == QueueHarness.AppAuth).ExecuteDeleteAsync();
+            await c.MarketplaceAppRefusals.Where(q => q.Channel == QueueHarness.AppAuth).ExecuteDeleteAsync();
+            return 0;
+        });
+        var accountA = await ReadyAccountAsync(A, QueueHarness.AppAuth);
+        var accountB = await _h.AccountAsync(B, QueueHarness.AppAuth);
+        await _h.EnqueueAsync(A, accountA, QueueHarness.Stock, "k1");
+        await _h.EnqueueAsync(B, accountB, QueueHarness.Stock, "k1");
+        Probe.Behavior = ctx => ctx.Call.Account.AccountId == accountA ? ConnectorError.AppUnauthorized() : null;
+
+        (await _h.RunAsync(A, accountA)).Executed.Should().Be(1);
+        await using (var scope = await _h.ScopeAsync(A))
+        {
+            (await scope.ServiceProvider.GetRequiredService<BemAqui.Platform.Contracts.IMarketplaceDirectory>().AppPausedUntilAsync(QueueHarness.AppAuth, _h.Clock.GetUtcNow()))
+                .Should().BeNull("uma recusa de uma empresa só não pausa o aplicativo de todas");
+        }
+
+        (await _h.RequestsAsync(A, accountA)).Single().Attempts.Should().Be(1, "tratada como erro da conta: espera com tentativa");
+        (await _h.WithDbAsync(A, db => db.HealthEvents.CountAsync(h => h.AccountId == accountA && h.Kind == HealthKinds.AppRefused))).Should().Be(1);
+        (await _h.RunAsync(B, accountB)).Executed.Should().Be(1, "a outra empresa segue normalmente");
+        (await _h.RequestsAsync(B, accountB)).Single().Status.Should().Be(SyncRequestStatus.Done);
+    }
+
+    [Fact]
+    public async Task Recusa_do_aplicativo_so_pausa_com_empresas_distintas_e_a_pausa_escalona()
+    {
+        await _h.ReadyAsync();
+        await _h.WithCatalogAsync(async c =>
+        {
+            await c.MarketplaceAppQuotas.Where(q => q.Channel == QueueHarness.AppEscalation).ExecuteDeleteAsync();
+            await c.MarketplaceAppRefusals.Where(q => q.Channel == QueueHarness.AppEscalation).ExecuteDeleteAsync();
+            return 0;
+        });
+        var accountA = await ReadyAccountAsync(A, QueueHarness.AppEscalation);
+        var accountB = await _h.AccountAsync(B, QueueHarness.AppEscalation);
+        Probe.Behavior = _ => ConnectorError.AppUnauthorized();
+        var expected = new[] { 15, 30, 60 };
+        for (var level = 0; level < expected.Length; level++)
+        {
+            await _h.EnqueueAsync(A, accountA, QueueHarness.Stock, "k" + level);
+            await _h.EnqueueAsync(B, accountB, QueueHarness.Stock, "k" + level);
+            await _h.RunAsync(A, accountA);
+            await using (var scope = await _h.ScopeAsync(A))
+            {
+                (await scope.ServiceProvider.GetRequiredService<BemAqui.Platform.Contracts.IMarketplaceDirectory>().AppPausedUntilAsync(QueueHarness.AppEscalation, _h.Clock.GetUtcNow()))
+                    .Should().BeNull("a primeira empresa sozinha não corrobora");
+            }
+
+            await _h.RunAsync(B, accountB);
+            var control = await _h.WithCatalogAsync(c => c.MarketplaceAppQuotas.AsNoTracking().SingleAsync(q => q.Channel == QueueHarness.AppEscalation && q.WindowStart == MarketplaceAppQuota.ControlWindow));
+            control.PauseLevel.Should().Be(level);
+            (control.PausedUntil!.Value - _h.Clock.GetUtcNow()).Should().Be(TimeSpan.FromMinutes(expected[level]), "a pausa dobra a cada repetição");
+            _h.Clock.Advance(TimeSpan.FromMinutes(expected[level] + 1));
+        }
+    }
+
+    [Fact]
+    public async Task Pausa_escalonada_respeita_o_teto_e_recusas_fora_da_janela_nao_corroboram()
+    {
+        await _h.ReadyAsync();
+        var now = DateTimeOffset.UtcNow;
+        var policy = new BemAqui.Platform.Contracts.AppRefusalPolicy(2, TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(60));
+        var one = Guid.NewGuid();
+        var two = Guid.NewGuid();
+        var window = SyncPolicy.WindowOf(now);
+        var lengths = new List<TimeSpan>();
+        await _h.WithCatalogAsync(async c => { await c.MarketplaceAppQuotas.Where(q => q.Channel == QueueHarness.Capped).ExecuteDeleteAsync(); return 0; });
+        await using var scope = _h.Factory.Services.CreateAsyncScope();
+        var directory = scope.ServiceProvider.GetRequiredService<BemAqui.Platform.Contracts.IMarketplaceDirectory>();
+
+        // Fora da janela: a recusa de 16 minutos atrás não conta junto com a de agora.
+        (await directory.RecordAppRefusalAsync(QueueHarness.Capped, one, 100, window, now - TimeSpan.FromMinutes(16), policy)).Paused.Should().BeFalse();
+        (await directory.RecordAppRefusalAsync(QueueHarness.Capped, two, 100, window, now, policy)).Paused.Should().BeFalse();
+
+        // Empresas repetidas não somam como distintas.
+        (await directory.RecordAppRefusalAsync(QueueHarness.Capped, two, 100, window, now + TimeSpan.FromMinutes(2), policy)).DistinctTenants.Should().Be(1);
+
+        var at = now + TimeSpan.FromMinutes(3);
+        for (var i = 0; i < 5; i++)
+        {
+            // Na primeira volta a recusa antiga de "two" ainda vale e a de "one" já corrobora; nas outras, a corroboração vem da segunda empresa.
+            var first = await directory.RecordAppRefusalAsync(QueueHarness.Capped, one, 100, window, at, policy);
+            var outcome = first.Paused ? first : await directory.RecordAppRefusalAsync(QueueHarness.Capped, two, 100, window, at, policy);
+            outcome.Paused.Should().BeTrue("iteração {0}", i);
+            lengths.Add(outcome.PausedUntil!.Value - at);
+            at = outcome.PausedUntil.Value + TimeSpan.FromMinutes(1);
+        }
+
+        lengths.Should().Equal(TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(30), TimeSpan.FromMinutes(60), TimeSpan.FromMinutes(60), TimeSpan.FromMinutes(60));
+        await _h.WithCatalogAsync(async c => { await c.MarketplaceAppRefusals.Where(q => q.Channel == QueueHarness.Capped).ExecuteDeleteAsync(); return 0; });
+    }
+
+    [Fact]
+    public async Task Credencial_do_aplicativo_recusada_por_empresas_distintas_pausa_o_aplicativo_para_todas_e_nenhuma_conta_muda_de_situacao()
     {
         await _h.ReadyAsync();
         await _h.WithCatalogAsync(async c =>
@@ -501,13 +601,13 @@ public class ChannelQueueTests(TenancyFixture tenancy) : IClassFixture<TenancyFi
         Probe.Behavior = _ => ConnectorError.AppUnauthorized();
 
         (await _h.RunAsync(A, accountA)).Executed.Should().Be(1);
+        (await _h.RunAsync(B, accountB)).Executed.Should().Be(1, "a segunda empresa distinta corrobora e pausa o aplicativo");
         Probe.Behavior = null;
-        (await _h.RunAsync(B, accountB)).Executed.Should().Be(0, "o aplicativo está pausado para todas as empresas");
+        (await _h.RunAsync(A, accountA)).Executed.Should().Be(0, "o aplicativo está pausado para todas as empresas");
         foreach (var (tenant, id) in new[] { (A, accountA), (B, accountB) })
         {
             var request = (await _h.RequestsAsync(tenant, id)).Single();
             request.Status.Should().Be(SyncRequestStatus.Pending);
-            request.Attempts.Should().Be(0);
             (await _h.WithDbAsync(tenant, db => db.ChannelAccounts.AsNoTracking().Where(a => a.Id == id).Select(a => a.Status).SingleAsync())).Should().Be(ChannelAccountStatus.Connected);
         }
 
@@ -621,6 +721,7 @@ public class ChannelQueueTests(TenancyFixture tenancy) : IClassFixture<TenancyFi
 
         var moved = await JsonAsync(await client.PostAsync($"/api/v1/marketplaces/accounts/{account}/sync-now", null), HttpStatusCode.OK);
         moved.GetInt32().Should().Be(1);
+        (await _h.WithDbAsync(A, db => db.AuditEntries.CountAsync(a => a.Entity == nameof(ChannelAccount) && a.EntityId == account.ToString() && a.Action == "RunNow"))).Should().Be(1, "M-6: auditado como o Reenviar");
         (await _h.RequestsAsync(A, account)).Single().NotBefore.Should().BeOnOrBefore(_h.Clock.GetUtcNow());
         (await client.PostAsync($"/api/v1/marketplaces/accounts/{Guid.NewGuid()}/sync-now", null)).StatusCode.Should().Be(HttpStatusCode.NotFound);
 
@@ -686,5 +787,90 @@ public class ChannelQueueTests(TenancyFixture tenancy) : IClassFixture<TenancyFi
         }
 
         throw new TimeoutException("A condição do teste não aconteceu a tempo.");
+    }
+
+    // ---- I-1: um job por conta, reserva própria, cota devolvida
+    [Fact]
+    public async Task Reenviar_e_tentar_agora_em_laco_abrem_no_maximo_uma_execucao_por_conta_e_a_cota_do_aplicativo_nao_passa_do_gasto_mais_um_bloco()
+    {
+        await _h.ReadyAsync();
+        await _h.WithCatalogAsync(async c =>
+        {
+            await c.MarketplaceAppQuotas.Where(q => q.Channel == QueueHarness.PerApp).ExecuteDeleteAsync();
+            return 0;
+        });
+        var account = await ReadyAccountAsync(A, QueueHarness.PerApp);
+        for (var i = 0; i < 3; i++)
+        {
+            await _h.EnqueueAsync(A, account, QueueHarness.Stock, "k" + i);
+        }
+
+        while (_h.Dispatcher.Jobs.TryDequeue(out _))
+        {
+        }
+
+        for (var i = 0; i < 25; i++)
+        {
+            await using var scope = await _h.ScopeAsync(A);
+            (await scope.ServiceProvider.GetRequiredService<SyncQueueService>().RunNowAsync(account)).IsSuccess.Should().BeTrue();
+        }
+
+        var mine = _h.Dispatcher.Jobs.Where(j => j.AccountId == account).ToList();
+        mine.Should().ContainSingle("a reserva do job é uma só por conta: os demais pedidos de acordar a conta se juntam ao job que já está na fila");
+
+        await ActivatorUtilities.CreateInstance<ChannelQueueJob>(_h.Factory.Services).ExecuteAsync(A.Id, new ChannelQueueArgs(account, mine[0].ReservedUntil), CancellationToken.None);
+        // O mesmo job de novo (sobra com a reserva já gasta) não faz nada.
+        await ActivatorUtilities.CreateInstance<ChannelQueueJob>(_h.Factory.Services).ExecuteAsync(A.Id, new ChannelQueueArgs(account, mine[0].ReservedUntil), CancellationToken.None);
+
+        Probe.Calls.Should().HaveCount(3);
+        var reserved = await _h.WithCatalogAsync(c => c.MarketplaceAppQuotas.Where(q => q.Channel == QueueHarness.PerApp && q.WindowStart != MarketplaceAppQuota.ControlWindow).SumAsync(q => q.Reserved));
+        reserved.Should().BeLessThanOrEqualTo(3 + 2, "o que foi gasto mais, no máximo, um bloco (QuotaBlock = 2)");
+        reserved.Should().Be(3, "a sobra não usada volta ao catálogo");
+        (await _h.WithDbAsync(A, db => db.ChannelThrottles.AsNoTracking().Where(t => t.AccountId == account).Select(t => t.QueuedUntil).SingleAsync())).Should().BeNull("o job soltou a própria reserva ao terminar");
+    }
+
+    [Fact]
+    public async Task Soltar_ou_renovar_a_reserva_so_age_sobre_a_propria_reserva()
+    {
+        var account = await ReadyAccountAsync(A, QueueHarness.Basic);
+        await using var scope = await _h.ScopeAsync(A);
+        var budget = scope.ServiceProvider.GetRequiredService<ChannelBudget>();
+        var now = _h.Clock.GetUtcNow();
+        var window = SyncPolicy.WindowOf(now);
+        var mine = now + TimeSpan.FromMinutes(5);
+        (await budget.TryReserveJobAsync(account, window, now, mine)).Should().BeTrue();
+        (await budget.TryReserveJobAsync(account, window, now, mine.AddMinutes(1))).Should().BeFalse("já há uma reserva viva");
+
+        await budget.ReleaseJobAsync(account, mine.AddMinutes(1));
+        (await budget.ExtendJobAsync(account, mine.AddMinutes(2), mine.AddMinutes(9))).Should().BeFalse("não é a reserva deste job");
+        (await budget.TryReserveJobAsync(account, window, now, mine.AddMinutes(3))).Should().BeFalse("a reserva dos outros ficou intacta");
+
+        (await budget.ExtendJobAsync(account, mine, mine.AddMinutes(1))).Should().BeTrue();
+        await budget.ReleaseJobAsync(account, mine.AddMinutes(1));
+        (await budget.TryReserveJobAsync(account, window, now, mine)).Should().BeTrue("solta a própria, libera o lugar");
+    }
+
+    // ---- M-4: teto geral de pendentes e assunto de lista fechada
+    [Fact]
+    public async Task Teto_geral_de_pendentes_vale_para_qualquer_origem_e_o_assunto_da_varredura_so_aceita_a_lista_do_executor()
+    {
+        var account = await ReadyAccountAsync(A, QueueHarness.Basic);
+        for (var i = 0; i < 12; i++)
+        {
+            (await _h.EnqueueAsync(A, account, QueueHarness.Stock, "k" + i)).IsSuccess.Should().BeTrue();
+        }
+
+        var full = await _h.EnqueueAsync(A, account, QueueHarness.Stock, "k99", SyncRequestOrigin.Manual);
+        full.IsSuccess.Should().BeFalse();
+        full.ErrorCode.Should().Be("marketplaces.queue_full");
+
+        var other = await _h.AccountAsync(A, QueueHarness.Basic);
+        for (var i = 0; i < 4; i++)
+        {
+            await _h.EnqueueAsync(A, other, QueueHarness.Order, "w" + i, SyncRequestOrigin.Webhook);
+        }
+
+        (await _h.EnqueueAsync(A, other, QueueHarness.Order, "w9", SyncRequestOrigin.Webhook, subject: "assunto.inventado")).ErrorCode.Should().Be("validation");
+        (await _h.EnqueueAsync(A, other, QueueHarness.Order, "w9", SyncRequestOrigin.Webhook, subject: QueueHarness.Order)).Outcome.Should().Be(SyncEnqueueOutcome.SweepInstead);
     }
 }

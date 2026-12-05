@@ -108,6 +108,8 @@ internal sealed class ProbeExecutor(string kind, SyncPriority priority) : ISyncE
 
     public IReadOnlyCollection<string> PayloadKeys { get; } = ["ref"];
 
+    public IReadOnlyCollection<string> Subjects { get; } = [kind, "orders", "items"];
+
     public Task<SyncExecution> ExecuteAsync(SyncContext context, CancellationToken cancellationToken) => Probe.RunAsync(context);
 }
 
@@ -142,9 +144,9 @@ internal sealed class QueueTokens : IChannelTokens
 /// <summary>Despachante de teste: guarda os jobs na ordem em que entrariam na fila <c>channels</c> (FIFO), para medir o rodízio sem servidor de jobs.</summary>
 internal sealed class QueueDispatcher : IChannelQueueDispatcher
 {
-    public ConcurrentQueue<(Guid TenantId, Guid AccountId)> Jobs { get; } = new();
+    public ConcurrentQueue<(Guid TenantId, Guid AccountId, DateTimeOffset ReservedUntil)> Jobs { get; } = new();
 
-    public void Dispatch(Guid tenantId, Guid accountId) => Jobs.Enqueue((tenantId, accountId));
+    public void Dispatch(Guid tenantId, Guid accountId, DateTimeOffset reservedUntil) => Jobs.Enqueue((tenantId, accountId, reservedUntil));
 }
 
 internal sealed class QueueDenied : IDeniedResourceMemory
@@ -179,6 +181,8 @@ internal sealed class QueueHarness(TenancyFixture tenancy)
     public const string Fair = "qfair";
     public const string Dead = "qdead";
     public const string Errors = "qerr";
+    public const string AppEscalation = "qesc";
+    public const string Capped = "qcap";
 
     public const int BatchSize = 4;
 
@@ -208,6 +212,8 @@ internal sealed class QueueHarness(TenancyFixture tenancy)
         s.AddSingleton<IMarketplaceConnector>(new QueueConnector(Fair, 1000, null));
         s.AddSingleton<IMarketplaceConnector>(new QueueConnector(Dead, 1000, null));
         s.AddSingleton<IMarketplaceConnector>(new QueueConnector(Errors, 1000, null));
+        s.AddSingleton<IMarketplaceConnector>(new QueueConnector(AppEscalation, 1000, 1000));
+        s.AddSingleton<IMarketplaceConnector>(new QueueConnector(Capped, 1000, null));
         s.AddScoped<ISyncExecutor>(_ => new ProbeExecutor(Order, SyncPriority.ChannelOrder));
         s.AddScoped<ISyncExecutor>(_ => new ProbeExecutor(Stock, SyncPriority.Stock));
         s.AddScoped<ISyncExecutor>(_ => new ProbeExecutor(Price, SyncPriority.Price));
@@ -223,6 +229,9 @@ internal sealed class QueueHarness(TenancyFixture tenancy)
             o.NoticePendingCeiling = 3;
             o.MaxAttempts = 3;
             o.MaxRunSeconds = 20;
+            // Só há dois tenants de teste: a corroboração da recusa do aplicativo vale com os dois.
+            o.AppUnauthorizedMinTenants = 2;
+            o.PendingCeilingPerAccount = 12;
         });
     }));
 

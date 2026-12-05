@@ -107,7 +107,9 @@ public class MarketplacesRulesTests
             ("src/Modules/Marketplaces/BemAqui.Marketplaces.Application/Queue/SyncRunner.cs", "class R(ConnectorRegistry registry) {}"),
             ("src/Modules/Marketplaces/BemAqui.Marketplaces.Application/Stock/PublishStockExecutor.cs", "class P { IMarketplaceConnector c; }"),
             ("src/Modules/Marketplaces/BemAqui.Marketplaces.Infrastructure/Connectors/X.cs", "class X : IMarketplaceConnector {}"),
-        ]).Should().HaveCount(2).And.OnlyContain(v => v.Contains("Endpoints", StringComparison.Ordinal) || v.Contains("Sales", StringComparison.Ordinal));
+            ("src/Modules/Sales/BemAqui.Sales.Application/Queue/SyncRunner.cs", "class R(ConnectorRegistry registry) {}"),
+            ("src/Modules/Sales/BemAqui.Sales.Application/ShopExecutor.cs", "class S { IMarketplaceConnector c; }"),
+        ]).Should().HaveCount(4).And.OnlyContain(v => v.Contains("Endpoints", StringComparison.Ordinal) || v.Contains("Sales", StringComparison.Ordinal));
     }
 
     /// <summary>Contrato ruim para provar que a regra acusa: token em texto e chamada sem autenticador.</summary>

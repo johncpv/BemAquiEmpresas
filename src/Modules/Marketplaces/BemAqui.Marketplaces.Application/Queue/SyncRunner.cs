@@ -39,6 +39,23 @@ public sealed partial class SyncRunner(
 
     public async Task<RunSummary> RunAsync(Guid accountId, CancellationToken cancellationToken = default)
     {
+        var hold = new QuotaHold();
+        try
+        {
+            return await RunCoreAsync(accountId, hold, cancellationToken);
+        }
+        finally
+        {
+            // Devolve a sobra não usada do bloco (a cota do aplicativo é de todas as empresas): nada de reserva que ninguém gastou.
+            if (hold.Left > 0 && hold.Channel is { } channel)
+            {
+                await directory.ReleaseQuotaAsync(channel, hold.Left, hold.Window, clock.GetUtcNow(), CancellationToken.None);
+            }
+        }
+    }
+
+    private async Task<RunSummary> RunCoreAsync(Guid accountId, QuotaHold hold, CancellationToken cancellationToken)
+    {
         var settings = options.Value;
         // Confere de novo no início (o módulo pode ter sido desligado entre o enfileiramento e a execução): sem módulo, não chama o canal nem reserva cota.
         if (tenant.Resolved?.IsReleased(ConnectorResolver.BaseModule) != true)
@@ -59,7 +76,7 @@ public sealed partial class SyncRunner(
         await RecoverLostAsync(accountId, started, cancellationToken);
 
         var executed = 0;
-        var quotaLeft = 0;
+        hold.Channel = account.Channel;
         while (!cancellationToken.IsCancellationRequested)
         {
             var now = clock.GetUtcNow();
@@ -75,7 +92,7 @@ public sealed partial class SyncRunner(
                 break;
             }
 
-            if (quotaLeft <= 0 && await directory.AppPausedUntilAsync(account.Channel, now, cancellationToken) is not null)
+            if (hold.Left <= 0 && await directory.AppPausedUntilAsync(account.Channel, now, cancellationToken) is not null)
             {
                 break;
             }
@@ -86,16 +103,20 @@ public sealed partial class SyncRunner(
                 break;
             }
 
-            if (limits.CallsPerMinutePerApp is { } appLimit && quotaLeft <= 0)
+            if (limits.CallsPerMinutePerApp is { } appLimit && hold.Left <= 0)
             {
                 // Conta sem pendência não segura cota (CA 11): só reserva o bloco quando há pedido vencido que cabe agora.
-                if (!await db.SyncRequests.AnyAsync(r => r.AccountId == accountId && r.Status == SyncRequestStatus.Pending && r.NotBefore <= now && kindNames.Contains(r.Kind), cancellationToken))
+                var due = await db.SyncRequests.CountAsync(r => r.AccountId == accountId && r.Status == SyncRequestStatus.Pending && r.NotBefore <= now && kindNames.Contains(r.Kind), cancellationToken);
+                if (due == 0)
                 {
                     break;
                 }
 
-                quotaLeft = await directory.ReserveQuotaAsync(account.Channel, appLimit, settings.QuotaBlock, window, now, cancellationToken);
-                if (quotaLeft <= 0)
+                // Bloco = o menor entre o bloco configurado, o saldo da conta na janela e os pedidos vencidos: nunca se reserva mais do que a conta pode gastar agora.
+                var block = Math.Min(settings.QuotaBlock, Math.Min(limits.CallsPerMinutePerAccount - snapshot.CallsUsed, due));
+                hold.Window = window;
+                hold.Left = await directory.ReserveQuotaAsync(account.Channel, appLimit, block, window, now, cancellationToken);
+                if (hold.Left <= 0)
                 {
                     // Limite do aplicativo esgotado (ou aplicativo pausado): todas as empresas esperam a janela virar, sem fração fixa por conta.
                     if (await directory.AppPausedUntilAsync(account.Channel, now, cancellationToken) is null)
@@ -127,7 +148,7 @@ public sealed partial class SyncRunner(
                 executed++;
                 if (limits.CallsPerMinutePerApp is not null)
                 {
-                    quotaLeft = Math.Max(0, quotaLeft - step.Calls);
+                    hold.Left = Math.Max(0, hold.Left - step.Calls);
                 }
             }
 
@@ -138,11 +159,21 @@ public sealed partial class SyncRunner(
 
             if (step.ZeroQuota)
             {
-                quotaLeft = 0;
+                hold.Left = 0;
             }
         }
 
         return new RunSummary(executed, RunEnd.Idle);
+    }
+
+    /// <summary>Bloco de cota do aplicativo que a execução segura: o que sobrar no fim volta ao catálogo.</summary>
+    private sealed class QuotaHold
+    {
+        public string? Channel { get; set; }
+
+        public int Left { get; set; }
+
+        public DateTimeOffset Window { get; set; }
     }
 
     /// <summary>
@@ -235,9 +266,12 @@ public sealed partial class SyncRunner(
             var call = new ChannelCall(new ChannelAccountRef(account.Id, account.SellerId), authenticator, limits);
             var context = new SyncContext(request.Id, request.Kind, request.Key, payload, request.Origin, call, connector);
             SyncExecution result;
+            // A chamada tem tempo máximo (bem abaixo da reserva do pedido, M-3): estourou, é falha passageira como qualquer outra, nunca um pedido pendurado.
+            using var callTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            callTimeout.CancelAfter(settings.EffectiveCallTimeout);
             try
             {
-                result = await executor.ExecuteAsync(context, cancellationToken);
+                result = await executor.ExecuteAsync(context, callTimeout.Token);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -290,6 +324,7 @@ public sealed partial class SyncRunner(
                 await db.SaveChangesAsync(cancellationToken);
                 await health.ResolveAsync(account.Id, HealthKinds.CallFailed, request.Kind, cancellationToken);
                 await health.ResolveAsync(account.Id, HealthKinds.CallRejected, request.Kind, cancellationToken);
+                await health.ResolveAsync(account.Id, HealthKinds.AppRefused, request.Kind, cancellationToken);
                 return new Step(true, false, calls);
 
             case ConnectorError.RateLimitedError limited:
@@ -305,18 +340,30 @@ public sealed partial class SyncRunner(
                     return new Step(true, true, calls);
                 }
 
-                await directory.PauseAppAsync(account.Channel, until, "rate_limited", window, cancellationToken);
+                await directory.PauseAppAsync(account.Channel, until, "rate_limited", window, AppLimitOf(account.Channel), cancellationToken);
                 return new Step(true, true, calls, ZeroQuota: true);
             }
 
             case ConnectorError.AppUnauthorizedError:
             {
-                // Erro do aplicativo, não da conta: pausa o aplicativo para todas as empresas, avisa a plataforma e nenhuma conta muda de situação (S-1).
-                var until = now + TimeSpan.FromHours(settings.AppUnauthorizedPauseHours);
-                await DeferAsync(request, until, false, null, cancellationToken);
-                await directory.PauseAppAsync(account.Channel, until, "unauthorized", window, cancellationToken);
-                await alerts.RaiseAsync(new Alert("marketplace_app_unauthorized", null, "O canal recusou o acesso do aplicativo do ERP: o aplicativo foi pausado para todas as empresas."), cancellationToken);
-                return new Step(true, true, calls, ZeroQuota: true);
+                // Uma resposta de uma conta não pausa o aplicativo de todas (I-2): só a recusa corroborada por empresas distintas dentro da janela pausa, e a pausa é escalonada.
+                var tenantId = tenant.Tenant?.Id ?? Guid.Empty;
+                var outcome = await directory.RecordAppRefusalAsync(account.Channel, tenantId, AppLimitOf(account.Channel), window, now, settings.AppRefusal, cancellationToken);
+                if (outcome.Paused && outcome.PausedUntil is { } pausedUntil)
+                {
+                    await DeferAsync(request, pausedUntil, false, null, cancellationToken);
+                    await alerts.RaiseAsync(
+                        new Alert("marketplace_app_unauthorized", tenantId.ToString(), "O canal recusou o acesso do aplicativo do ERP em várias empresas: o aplicativo foi pausado para todas.",
+                            $"tenantId={tenantId}; accountId={account.Id}; empresas={outcome.DistinctTenants}; degrau={outcome.Level}; ate={pausedUntil:O}"), cancellationToken);
+                    return new Step(true, true, calls, ZeroQuota: true);
+                }
+
+                // Recusa isolada: trata como erro desta conta (espera com tentativa, aviso na saúde) e alerta; as outras empresas seguem.
+                await health.RecordAsync(account.Id, HealthKinds.AppRefused, request.Kind, HealthSeverity.Warning, "O canal recusou o acesso do aplicativo para esta conta; nova tentativa programada.", cancellationToken);
+                await alerts.RaiseAsync(
+                    new Alert("marketplace_app_refused_isolated", tenantId.ToString(), "O canal recusou a credencial do aplicativo do ERP numa única empresa (sem corroboração; o aplicativo segue ativo).",
+                        $"tenantId={tenantId}; accountId={account.Id}; empresas={outcome.DistinctTenants}"), cancellationToken);
+                return await ApplyAsync(request, account, ConnectorError.Transient(), window, calls, cancellationToken);
             }
 
             case ConnectorError.NotFoundError when request.Origin == SyncRequestOrigin.Webhook:
@@ -355,6 +402,8 @@ public sealed partial class SyncRunner(
             }
         }
     }
+
+    private int AppLimitOf(string channel) => registry.Find(channel)?.Limits.CallsPerMinutePerApp ?? 0;
 
     private async Task<Step> FailAsync(SyncRequest request, ChannelAccount account, string code, string safeMessage, int calls, CancellationToken cancellationToken)
     {

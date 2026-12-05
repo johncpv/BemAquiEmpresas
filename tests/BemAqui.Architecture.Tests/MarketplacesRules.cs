@@ -124,7 +124,14 @@ internal static partial class MarketplacesRules
     private static bool IsConnectorCaller(string file)
     {
         var name = Path.GetFileName(file);
-        return file.Contains("/Connectors/", StringComparison.Ordinal) || name is "SyncRunner.cs" or "QueueContracts.cs" or "MarketplacesInfrastructure.cs"
+        var path = file.Replace('\\', '/');
+        // Só vale dentro do módulo: arquivo de outro módulo com o mesmo nome (SyncRunner.cs, *Executor.cs, *Authorization*) não ganha a exceção.
+        if (!path.Contains("src/Modules/Marketplaces/", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        return path.Contains("/Connectors/", StringComparison.Ordinal) || name is "SyncRunner.cs" or "QueueContracts.cs" or "MarketplacesInfrastructure.cs"
             || name.EndsWith("Executor.cs", StringComparison.Ordinal) || name.Contains("Authorization", StringComparison.Ordinal);
     }
 
