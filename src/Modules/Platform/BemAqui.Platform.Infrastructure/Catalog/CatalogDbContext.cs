@@ -288,6 +288,7 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
         {
             b.ToTable("marketplace_account_failures");
             b.Property(e => e.Channel).HasMaxLength(32);
+            b.Property(e => e.SellerId).HasMaxLength(64);
             b.HasIndex(e => new { e.Channel, e.OccurredAt });
         });
 

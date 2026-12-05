@@ -96,6 +96,19 @@ public sealed partial class MarketplaceDirectory
             return new AppRefusalOutcome(false, null, distinct, 0);
         }
 
+        var (until, level) = await EscalatePauseAsync(channel, "unauthorized", now, window, appLimit, policy.FirstPause, policy.MaxPause,
+            $"DELETE FROM catalog.marketplace_app_refusals WHERE channel = {channel}", cancellationToken);
+        return new AppRefusalOutcome(true, until, distinct, level);
+    }
+
+    /// <summary>
+    /// Pausa temporária escalonada na linha de controle do canal (MKT-00d1), usada pela recusa do aplicativo e pelo disjuntor de contas (MKT-00b2): já pausado,
+    /// não escala de novo dentro da mesma pausa; repetição dentro do teto sobe um degrau (a pausa dobra até o teto); passado o teto sem repetir, volta ao início.
+    /// </summary>
+    private async Task<(DateTimeOffset Until, int Level)> EscalatePauseAsync(
+        string channel, string reason, DateTimeOffset now, DateTimeOffset window, int appLimit, TimeSpan firstPause, TimeSpan maxPause, FormattableString clear,
+        CancellationToken cancellationToken)
+    {
         var control = MarketplaceAppQuota.ControlWindow;
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await UpsertWindowAsync(channel, control, 0, cancellationToken);
@@ -105,21 +118,19 @@ public sealed partial class MarketplaceDirectory
         var row = rows[0];
         if (row.PausedUntil is { } already && already > now)
         {
-            // Já pausado (outra empresa corroborou antes): não escala de novo dentro da mesma pausa.
             await transaction.CommitAsync(cancellationToken);
-            return new AppRefusalOutcome(true, already, distinct, row.PauseLevel);
+            return (already, row.PauseLevel);
         }
 
-        // Repetição: a pausa anterior terminou há menos que o teto da pausa. Passado esse prazo sem repetir, volta ao degrau inicial.
-        var level = row.PausedUntil is { } previous && previous > now - policy.MaxPause ? row.PauseLevel + 1 : 0;
-        var length = TimeSpan.FromTicks((long)Math.Min(policy.MaxPause.Ticks, policy.FirstPause.Ticks * Math.Pow(2, Math.Min(level, 30))));
+        var level = row.PausedUntil is { } previous && previous > now - maxPause ? row.PauseLevel + 1 : 0;
+        var length = TimeSpan.FromTicks((long)Math.Min(maxPause.Ticks, firstPause.Ticks * Math.Pow(2, Math.Min(level, 30))));
         var until = now + length;
         await db.Database.ExecuteSqlAsync(
-            $"UPDATE catalog.marketplace_app_quotas SET paused_until = {until}, pause_reason = 'unauthorized', pause_level = {level} WHERE channel = {channel} AND window_start = {control}", cancellationToken);
-        await db.Database.ExecuteSqlAsync($"DELETE FROM catalog.marketplace_app_refusals WHERE channel = {channel}", cancellationToken);
+            $"UPDATE catalog.marketplace_app_quotas SET paused_until = {until}, pause_reason = {reason}, pause_level = {level} WHERE channel = {channel} AND window_start = {control}", cancellationToken);
+        await db.Database.ExecuteSqlAsync(clear, cancellationToken);
         await SaturateAsync(channel, window, appLimit, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return new AppRefusalOutcome(true, until, distinct, level);
+        return (until, level);
     }
 
     public async Task<int> PurgeQuotasAsync(DateTimeOffset olderThan, CancellationToken cancellationToken = default)

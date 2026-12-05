@@ -74,6 +74,9 @@ public enum TokenRenewal
 
     /// <summary>Não foi possível renovar agora (falha passageira): conta como tentativa.</summary>
     Failed,
+
+    /// <summary>Outra execução está renovando (MKT-00b2): a fila não espera a trava; o pedido é adiado sem contar tentativa.</summary>
+    Deferred,
 }
 
 /// <summary>

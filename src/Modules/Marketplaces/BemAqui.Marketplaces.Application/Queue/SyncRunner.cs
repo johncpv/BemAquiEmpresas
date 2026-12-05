@@ -302,6 +302,7 @@ public sealed partial class SyncRunner(
                     case TokenRenewal.Renewed:
                         continue;
                     case TokenRenewal.AccessExpired:
+                    case TokenRenewal.Deferred:
                         await DeferAsync(request, clock.GetUtcNow() + TimeSpan.FromSeconds(settings.NotReadyDelaySeconds), false, null, cancellationToken);
                         return new Step(true, true, calls);
                     default:

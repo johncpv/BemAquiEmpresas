@@ -16,7 +16,54 @@ public class ChannelTokenRulesTests
             .Should().ContainSingle().Which.Should().Contain("passa da trava");
         ChannelTokenOptions.Validate(new ChannelTokenOptions { LockSeconds = 0 }).Should().NotBeEmpty();
         ChannelTokenOptions.Validate(new ChannelTokenOptions { BackoffBaseSeconds = 100, BackoffMaxSeconds = 50 }).Should().NotBeEmpty();
-        new ChannelTokenOptionsValidator().Validate(null, new ChannelTokenOptions { RefreshTimeoutSeconds = 200 }).Failed.Should().BeTrue();
+        // Duas chamadas (segredo atual e anterior) mais a folga precisam caber na trava.
+        ChannelTokenOptions.Validate(new ChannelTokenOptions { LockSeconds = 120, RefreshTimeoutSeconds = 50, MinLockSlackSeconds = 30 }).Should().ContainSingle();
+        ChannelTokenOptions.Validate(new ChannelTokenOptions { LockSeconds = 120, RefreshTimeoutSeconds = 45, MinLockSlackSeconds = 30 }).Should().BeEmpty();
+        ChannelTokenOptions.Validate(new ChannelTokenOptions { BreakerMinTenants = 1 }).Should().NotBeEmpty("uma empresa sozinha nunca abre o disjuntor");
+        var queue = Microsoft.Extensions.Options.Options.Create(new BemAqui.Marketplaces.Application.Queue.ChannelQueueOptions());
+        new ChannelTokenOptionsValidator(queue).Validate(null, new ChannelTokenOptions { RefreshTimeoutSeconds = 200 }).Failed.Should().BeTrue();
+        new ChannelTokenOptionsValidator(queue).Validate(null, new ChannelTokenOptions()).Succeeded.Should().BeTrue();
+    }
+
+    [Fact]
+    public void A_renovacao_pela_fila_cabe_na_reserva_do_pedido()
+    {
+        var queue = new BemAqui.Marketplaces.Application.Queue.ChannelQueueOptions();
+        ChannelTokenOptions.ValidateWithQueue(new ChannelTokenOptions(), queue).Should().BeEmpty();
+        ChannelTokenOptions.ValidateWithQueue(new ChannelTokenOptions { LockSeconds = 600, RefreshTimeoutSeconds = 30, MinLockSlackSeconds = 30 }, queue)
+            .Should().ContainSingle().Which.Should().Contain("reserva");
+    }
+
+    [Fact]
+    public void Disjuntor_exige_ao_menos_duas_empresas_e_usa_a_pausa_escalonada()
+    {
+        var pauses = new BemAqui.Platform.Contracts.AppRefusalPolicy(3, TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(15), TimeSpan.FromHours(24));
+        var policy = new ChannelTokenOptions { BreakerAccounts = 5, BreakerMinTenants = 1 }.Breaker(pauses);
+        policy.MinTenants.Should().Be(2);
+        policy.MaxSellers.Should().Be(5);
+        (policy.FirstPause, policy.MaxPause).Should().Be((TimeSpan.FromMinutes(15), TimeSpan.FromHours(24)));
+    }
+
+    [Fact]
+    public void Ambiente_e_obrigatorio_fora_de_Development()
+    {
+        static MarketplacesOptionsValidator Of(string name) => new(new TestEnvironment(name));
+        Of("Production").Validate(null, new MarketplacesOptions()).Failed.Should().BeTrue();
+        Of("Production").Validate(null, new MarketplacesOptions { EnvironmentId = "  " }).Failed.Should().BeTrue();
+        Of("Production").Validate(null, new MarketplacesOptions { EnvironmentId = "saas" }).Succeeded.Should().BeTrue();
+        Of("Testing").Validate(null, new MarketplacesOptions()).Failed.Should().BeTrue();
+        Of("Development").Validate(null, new MarketplacesOptions()).Succeeded.Should().BeTrue();
+    }
+
+    private sealed class TestEnvironment(string name) : Microsoft.Extensions.Hosting.IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = name;
+
+        public string ApplicationName { get; set; } = "teste";
+
+        public string ContentRootPath { get; set; } = ".";
+
+        public Microsoft.Extensions.FileProviders.IFileProvider ContentRootFileProvider { get; set; } = new Microsoft.Extensions.FileProviders.NullFileProvider();
     }
 
     [Fact]

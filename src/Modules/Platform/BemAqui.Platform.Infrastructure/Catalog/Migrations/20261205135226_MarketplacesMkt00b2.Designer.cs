@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
 {
     [DbContext(typeof(CatalogDbContext))]
-    [Migration("20261205113638_MarketplacesMkt00b2")]
+    [Migration("20261205135226_MarketplacesMkt00b2")]
     partial class MarketplacesMkt00b2
     {
         /// <inheritdoc />
@@ -247,10 +247,6 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
-                    b.Property<Guid>("AccountId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("account_id");
-
                     b.Property<string>("Channel")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -260,6 +256,12 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                     b.Property<DateTimeOffset>("OccurredAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("occurred_at");
+
+                    b.Property<string>("SellerId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("seller_id");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")

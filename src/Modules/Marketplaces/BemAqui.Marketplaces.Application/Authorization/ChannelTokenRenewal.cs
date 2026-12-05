@@ -31,6 +31,9 @@ public enum RenewOutcome
 
     /// <summary>Falha passageira, erro do aplicativo, disjuntor ou canal pausado: a conta não muda e o acesso atual segue enquanto valer.</summary>
     Failed,
+
+    /// <summary>Outra execução tem a trava e quem pediu não espera (caminho da fila): o pedido é adiado.</summary>
+    Busy,
 }
 
 /// <summary>
@@ -65,6 +68,8 @@ public sealed partial class ChannelTokenRenewal(
 
     private static readonly TimeSpan Poll = TimeSpan.FromMilliseconds(200);
 
+    private static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
+
     private Guid TenantId => tenant.Resolved?.Tenant.Id ?? Guid.Empty;
 
     private string CurrentEnvironment => MarketplacesOptions.EnvironmentOf(marketplaces.Value, environment);
@@ -80,7 +85,8 @@ public sealed partial class ChannelTokenRenewal(
 
         if (options.Value.NeedsRenewal(state.AccessExpiresAt, clock.GetUtcNow()))
         {
-            await RenewCoreAsync(account, force: false, cancellationToken);
+            // Caminho da fila: nunca espera a trava de outra execução (a reserva do pedido não pode ser excedida).
+            await RenewCoreAsync(account, force: false, wait: false, cancellationToken);
             // Falhou? O acesso atual segue em uso enquanto valer (CA 6); vencido, a chamada espera.
             if (await tokens.StateAsync(accountId, cancellationToken) is not { } after || after.AccessExpiresAt <= clock.GetUtcNow())
             {
@@ -100,10 +106,11 @@ public sealed partial class ChannelTokenRenewal(
             return TokenRenewal.AccessExpired;
         }
 
-        return await RenewCoreAsync(account, force: true, cancellationToken) switch
+        return await RenewCoreAsync(account, force: true, wait: false, cancellationToken) switch
         {
             RenewOutcome.Renewed or RenewOutcome.NotNeeded => TokenRenewal.Renewed,
             RenewOutcome.Expired => TokenRenewal.AccessExpired,
+            RenewOutcome.Busy => TokenRenewal.Deferred,
             _ => TokenRenewal.Failed,
         };
     }
@@ -132,7 +139,7 @@ public sealed partial class ChannelTokenRenewal(
         var renewed = 0;
         foreach (var id in due)
         {
-            if (renewable.TryGetValue(id, out var account) && await RenewCoreAsync(account, force: false, cancellationToken) == RenewOutcome.Renewed)
+            if (renewable.TryGetValue(id, out var account) && await RenewCoreAsync(account, force: false, wait: true, cancellationToken) == RenewOutcome.Renewed)
             {
                 renewed++;
             }
@@ -182,9 +189,13 @@ public sealed partial class ChannelTokenRenewal(
         return true;
     }
 
-    private async Task<RenewOutcome> RenewCoreAsync(ChannelAccount account, bool force, CancellationToken cancellationToken)
+    /// <summary>
+    /// <paramref name="wait"/>: o recorrente espera a trava de outra execução, no total no máximo uma trava; a fila não espera (devolve <see cref="RenewOutcome.Busy"/>).
+    /// </summary>
+    private async Task<RenewOutcome> RenewCoreAsync(ChannelAccount account, bool force, bool wait, CancellationToken cancellationToken)
     {
         var settings = options.Value;
+        var waited = Stopwatch.StartNew();
         if (registry.Find(account.Channel) is not { } connector)
         {
             return RenewOutcome.Failed;
@@ -223,8 +234,14 @@ public sealed partial class ChannelTokenRenewal(
 
             if (state.RefreshingUntil is { } until && until > now)
             {
-                // Outra execução tem a trava: espera a geração avançar (todas saem com o acesso novo) ou a trava soltar/vencer, e tenta de novo.
-                if (await WaitOtherAsync(account.Id, state.Generation, cancellationToken))
+                var left = settings.Lock - waited.Elapsed;
+                if (!wait || left <= TimeSpan.Zero)
+                {
+                    return RenewOutcome.Busy;
+                }
+
+                // Outra execução tem a trava: espera a geração avançar (todas saem com o acesso novo) ou a trava soltar/vencer, e tenta de novo. Espera total: uma trava.
+                if (await WaitOtherAsync(account.Id, state.Generation, left, cancellationToken))
                 {
                     return RenewOutcome.Renewed;
                 }
@@ -233,22 +250,28 @@ public sealed partial class ChannelTokenRenewal(
             }
 
             var owner = Guid.NewGuid();
-            if (!await tokens.TryLockAsync(account.Id, state.Generation, owner, now + settings.Lock, now, cancellationToken))
+            var lockUntil = now + settings.Lock;
+            if (!await tokens.TryLockAsync(account.Id, state.Generation, owner, lockUntil, now, cancellationToken))
             {
+                if (!wait)
+                {
+                    return RenewOutcome.Busy;
+                }
+
                 continue;
             }
 
-            return await RefreshLockedAsync(account, connector, app, state.Generation, owner);
+            return await RefreshLockedAsync(account, connector, app, state.Generation, owner, lockUntil);
         }
 
         return RenewOutcome.Failed;
     }
 
-    /// <summary>Espera, em tempo real, até a trava de outra execução durar: verdadeiro se a geração avançou (renovado).</summary>
-    private async Task<bool> WaitOtherAsync(Guid accountId, int generation, CancellationToken cancellationToken)
+    /// <summary>Espera, em tempo real, no máximo <paramref name="limit"/>, até a trava de outra execução soltar: verdadeiro se a geração avançou (renovado).</summary>
+    private async Task<bool> WaitOtherAsync(Guid accountId, int generation, TimeSpan limit, CancellationToken cancellationToken)
     {
         var watch = Stopwatch.StartNew();
-        while (watch.Elapsed < options.Value.Lock)
+        while (watch.Elapsed < limit)
         {
             await Task.Delay(Poll, cancellationToken);
             if (await tokens.StateAsync(accountId, cancellationToken) is not { } state)
@@ -274,18 +297,34 @@ public sealed partial class ChannelTokenRenewal(
     /// Com a trava: decifra o token de renovação, chama o canal fora de transação (tempo limite menor que a trava), com o segredo atual e, diante de erro do
     /// aplicativo, uma vez com o anterior (CA 12), e trata o resultado. Depois da chamada nada cancela: o par novo precisa ser gravado.
     /// </summary>
-    private async Task<RenewOutcome> RefreshLockedAsync(ChannelAccount account, IMarketplaceConnector connector, MarketplaceAppInfo app, int generation, Guid owner)
+    private async Task<RenewOutcome> RefreshLockedAsync(ChannelAccount account, IMarketplaceConnector connector, MarketplaceAppInfo app, int generation, Guid owner, DateTimeOffset lockUntil)
     {
         var settings = options.Value;
         var ct = CancellationToken.None;
-        if (await tokens.RevealRefreshAsync(account.Id, owner, ct) is not { } refresh)
+        var slack = TimeSpan.FromSeconds(settings.MinLockSlackSeconds);
+        var deadline = lockUntil - slack;
+        // Um prazo só para as consultas ao catálogo e para o laço de candidatos: tudo acaba com a folga antes de a trava vencer (revisão de segurança, item 5).
+        using var budget = new CancellationTokenSource(Max(deadline - clock.GetUtcNow(), TimeSpan.Zero), clock);
+        Secret? refresh;
+        IReadOnlyList<ChannelApp> candidates;
+        try
         {
-            // Sem token de renovação utilizável: é da conta (não há como renovar sem reautorizar).
-            await tokens.ReleaseLockAsync(account.Id, owner, "refresh_missing", null, ct);
-            return await AccountErrorAsync(account, generation);
+            refresh = await tokens.RevealRefreshAsync(account.Id, owner, budget.Token);
+            if (refresh is null)
+            {
+                // Sem token de renovação utilizável: é da conta (não há como renovar sem reautorizar).
+                await tokens.ReleaseLockAsync(account.Id, owner, "refresh_missing", null, ct);
+                return await AccountErrorAsync(account, generation);
+            }
+
+            candidates = await tokens.AppCandidatesAsync(app, budget.Token);
+        }
+        catch (OperationCanceledException) when (budget.IsCancellationRequested)
+        {
+            await ReleaseWithBackoffAsync(account.Id, owner, "lock_budget");
+            return RenewOutcome.Failed;
         }
 
-        var candidates = await tokens.AppCandidatesAsync(app, ct);
         if (candidates.Count == 0)
         {
             await ReleaseWithBackoffAsync(account.Id, owner, "app_secret_missing");
@@ -299,7 +338,15 @@ public sealed partial class ChannelTokenRenewal(
         ConnectorResult<ChannelTokens> result = ConnectorResult<ChannelTokens>.Fail(ConnectorError.Transient());
         for (var i = 0; i < candidates.Count; i++)
         {
-            using var timeout = new CancellationTokenSource(settings.RefreshTimeout);
+            // O que sobra da trava não cabe numa chamada com a folga: solta a trava e falha como passageira, sem chamar o canal.
+            if (deadline - clock.GetUtcNow() < settings.RefreshTimeout)
+            {
+                await ReleaseWithBackoffAsync(account.Id, owner, "lock_budget");
+                return RenewOutcome.Failed;
+            }
+
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(budget.Token);
+            timeout.CancelAfter(settings.RefreshTimeout);
             try
             {
                 result = await connector.RefreshAsync(candidates[i], refresh, timeout.Token);
@@ -391,12 +438,17 @@ public sealed partial class ChannelTokenRenewal(
             return RenewOutcome.Renewed;
         }
 
-        var breaker = await directory.RecordAccountFailureAsync(account.Channel, TenantId, account.Id, clock.GetUtcNow(), options.Value.Breaker, ct);
+        var now = clock.GetUtcNow();
+        var limit = registry.Find(account.Channel)?.Limits.CallsPerMinutePerApp ?? 0;
+        var breaker = await directory.RecordAccountFailureAsync(account.Channel, TenantId, account.SellerId, limit, SyncPolicy.WindowOf(now), now,
+            options.Value.Breaker(queueOptions.Value.AppRefusal), ct);
         if (breaker.Tripped)
         {
-            await RaiseAsync(new Alert(AlertKinds.MarketplaceBreaker, "canal:" + account.Channel, "Disjuntor do canal " + account.Channel + " aberto: renovações paradas",
-                "Contas diferentes com erro na janela: " + breaker.DistinctAccounts.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                + ". Nenhuma outra conta será marcada como acesso vencido até a plataforma retomar o aplicativo. Contas (empresa:conta): " + string.Join(", ", breaker.Accounts) + "."));
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            await RaiseAsync(new Alert(AlertKinds.MarketplaceBreaker, "canal:" + account.Channel, "Disjuntor do canal " + account.Channel + " aberto: pausa temporária",
+                "Vendedores diferentes com erro da conta na janela: " + breaker.DistinctSellers.ToString(inv) + ", de " + breaker.DistinctTenants.ToString(inv)
+                + " empresas. As chamadas e renovações do canal param até " + (breaker.PausedUntil?.ToString("O", inv) ?? "?")
+                + "; nenhuma conta foi marcada como acesso vencido nesta tentativa."));
             return RenewOutcome.Failed;
         }
 
@@ -441,9 +493,13 @@ public sealed partial class ChannelTokenRenewal(
         var now = clock.GetUtcNow();
         var outcome = await directory.RecordAppRefusalAsync(connector.Channel, TenantId, connector.Limits.CallsPerMinutePerApp ?? 0, SyncPolicy.WindowOf(now), now,
             queueOptions.Value.AppRefusal, CancellationToken.None);
-        var held = outcome.Paused && await directory.HoldAppAsync(connector.Channel, AppRefusedHoldReason, CancellationToken.None);
+        // Só um degrau alto da escala (recusas corroboradas que se repetem) vira pausa até a plataforma retomar; abaixo dele vale a pausa temporária, e uma pausa
+        // temporária existente nunca vira indeterminada por uma recusa só (revisão de segurança, item 2).
+        var held = outcome.Paused && outcome.Level >= options.Value.HoldAppFromPauseLevel
+            && await directory.HoldAppAsync(connector.Channel, AppRefusedHoldReason, CancellationToken.None);
         await RaiseAsync(new Alert(AlertKinds.MarketplaceApp, "canal:" + connector.Channel,
-            held ? "O canal " + connector.Channel + " recusou o aplicativo do ERP em várias empresas: aplicativo pausado" : "O canal " + connector.Channel + " recusou o aplicativo do ERP",
+            held ? "O canal " + connector.Channel + " recusou o aplicativo do ERP em várias empresas, de novo: aplicativo pausado até a plataforma retomar"
+                : outcome.Paused ? "O canal " + connector.Channel + " recusou o aplicativo do ERP em várias empresas: pausa temporária" : "O canal " + connector.Channel + " recusou o aplicativo do ERP",
             "Motivo: " + reason + ". Empresas distintas na janela: " + outcome.DistinctTenants.ToString(System.Globalization.CultureInfo.InvariantCulture)
             + ". Empresa (id): " + TenantId.ToString("D") + ". Nenhuma conta mudou de situação."));
     }

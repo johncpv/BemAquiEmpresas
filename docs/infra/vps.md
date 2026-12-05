@@ -47,6 +47,14 @@ Antes ficava no `CLAUDE.md` do antigo projeto Konebras UI (Dolibarr), já desati
   - Cópia arquivo a arquivo com conferência de hash (anti-clobber).
   - `docker compose -f docker-compose.hostinger.yml`.
 
+## Ambiente das contas de canal de venda
+
+Cada ambiente do ERP precisa de um valor próprio em `Marketplaces__EnvironmentId` (no compose, na seção `environment` da API). Sem ele, a API não sobe fora de Development.
+
+- SaaS, Konebras, homologação e o note de desenvolvimento: um valor diferente em cada um (ex.: `saas`, `konebras`, `homolog`, `note-john`).
+- Nunca copie o valor de um ambiente para outro e nunca troque o valor de um ambiente que já tem contas conectadas: as contas desse ambiente passariam a ser vistas como copiadas e ficariam pausadas até reautorizar.
+- É esse valor que faz a cópia do banco de um ambiente em outro não chamar o canal (regra do ambiente de origem).
+
 ## Restauração de um dump do ERP
 
 Ao restaurar um dump de banco de tenant (`predeploy-dumps/` ou backup), confira também:

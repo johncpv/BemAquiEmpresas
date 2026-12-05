@@ -134,8 +134,7 @@ public sealed class MarketplaceAppAdminService(
         app.UpdatedAt = now;
         app.UpdatedByAdminId = adminId;
         Audit("MarketplaceApp", channel, "MarketplaceAppSecretRotated", adminId, ip, new { channel, previousValidUntil = app.PreviousCredentialsExpiresAt });
-        await db.SaveChangesAsync(cancellationToken);
-        return Row(app);
+        return await CommitAsync(app, null, cancellationToken);
     }
 
     /// <summary>"Concluir a troca" (CA 12): apaga o segredo anterior. 2FA no ato; auditado.</summary>
@@ -162,8 +161,7 @@ public sealed class MarketplaceAppAdminService(
         app.UpdatedAt = clock.GetUtcNow();
         app.UpdatedByAdminId = adminId;
         Audit("MarketplaceApp", channel, "MarketplaceAppSecretRotationCompleted", adminId, ip, new { channel });
-        await db.SaveChangesAsync(cancellationToken);
-        return Row(app);
+        return await CommitAsync(app, null, cancellationToken);
     }
 
     /// <summary>
@@ -189,13 +187,39 @@ public sealed class MarketplaceAppAdminService(
         app.UpdatedAt = clock.GetUtcNow();
         app.UpdatedByAdminId = adminId;
         var control = MarketplaceAppQuota.ControlWindow;
-        await db.MarketplaceAppQuotas.Where(q => q.Channel == channel && q.WindowStart == control)
-            .ExecuteUpdateAsync(u => u.SetProperty(q => q.PausedUntil, (DateTimeOffset?)null).SetProperty(q => q.PauseLevel, 0), cancellationToken);
-        await db.MarketplaceAppRefusals.Where(r => r.Channel == channel).ExecuteDeleteAsync(cancellationToken);
-        await db.MarketplaceAccountFailures.Where(r => r.Channel == channel).ExecuteDeleteAsync(cancellationToken);
         Audit("MarketplaceApp", channel, "MarketplaceAppResumed", adminId, ip, new { channel, previousReason = reason });
-        await db.SaveChangesAsync(cancellationToken);
-        return Row(app);
+        return await CommitAsync(app, async ct =>
+        {
+            await db.MarketplaceAppQuotas.Where(q => q.Channel == channel && q.WindowStart == control)
+                .ExecuteUpdateAsync(u => u.SetProperty(q => q.PausedUntil, (DateTimeOffset?)null).SetProperty(q => q.PauseLevel, 0), ct);
+            await db.MarketplaceAppRefusals.Where(r => r.Channel == channel).ExecuteDeleteAsync(ct);
+            await db.MarketplaceAccountFailures.Where(r => r.Channel == channel).ExecuteDeleteAsync(ct);
+        }, cancellationToken);
+    }
+
+    /// <summary>
+    /// Grava a troca do segredo, a conclusão ou a retomada numa transação: o aplicativo, as limpezas do catálogo e a auditoria juntos. Uma pausa ou outra edição
+    /// concorrente muda a versão do aplicativo: conflito vira 409, nada é gravado (revisão de segurança do PR #364, item 11).
+    /// </summary>
+    private async Task<Result<MarketplaceAppRow>> CommitAsync(MarketplaceApp app, Func<CancellationToken, Task>? bulk, CancellationToken cancellationToken)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            if (bulk is not null)
+            {
+                await bulk(cancellationToken);
+            }
+
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return Row(app);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            await transaction.RollbackAsync(CancellationToken.None);
+            return Error.Conflict("concurrency_conflict", "O aplicativo mudou enquanto você confirmava. Recarregue a página e tente de novo.");
+        }
     }
 
     /// <summary>A URL de retorno esperada para o canal (propositivo: o formulário já vem com ela).</summary>

@@ -5,6 +5,7 @@ using BemAqui.Integration.Tests.Tenancy;
 using BemAqui.Marketplaces.Application.Authorization;
 using BemAqui.Marketplaces.Application.Queue;
 using BemAqui.Marketplaces.Domain;
+using BemAqui.Platform.Contracts;
 using BemAqui.Platform.Domain;
 using BemAqui.Platform.Infrastructure.Catalog;
 using FluentAssertions;
@@ -138,18 +139,66 @@ public class ChannelTokenRenewalTests(TenancyFixture tenancy) : IClassFixture<Te
     }
 
     [Fact]
-    public async Task Trava_de_outra_execucao_faz_esperar_sem_chamar_o_canal()
+    public async Task Trava_de_outra_execucao_a_fila_adia_sem_esperar_e_o_recorrente_espera_no_maximo_uma_trava()
     {
         var client = await ReadyAsync(A);
         var (id, seller) = await ConnectAsync(client);
         await DueAsync(id);
-        await _h.WithDbAsync(A, db => db.ChannelAccountTokens.Where(t => t.Id == id).ExecuteUpdateAsync(u => u
-            .SetProperty(t => t.RefreshingUntil, DateTimeOffset.UtcNow.AddSeconds(1))
+        Task<int> LockAsync(int seconds) => _h.WithDbAsync(A, db => db.ChannelAccountTokens.Where(t => t.Id == id).ExecuteUpdateAsync(u => u
+            .SetProperty(t => t.RefreshingUntil, DateTimeOffset.UtcNow.AddSeconds(seconds))
             .SetProperty(t => t.RefreshOwner, Guid.NewGuid())));
 
-        // A trava venceu sem a geração avançar: esta execução toma a trava e renova uma vez.
-        (await RenewAsync(id)).Should().Be(TokenRenewal.Renewed);
+        // Caminho da fila: com a trava de outra execução, não espera (a reserva do pedido nunca é excedida) e não chama o canal.
+        await LockAsync(60);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        (await RenewAsync(id)).Should().Be(TokenRenewal.Deferred);
+        watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(5));
+        (await UsableAsync(id)).Should().BeTrue("o acesso atual ainda vale e segue em uso");
+        _h.Connector.RefreshCalls.ContainsKey(seller).Should().BeFalse();
+
+        // Recorrente: espera a trava (que vence em 1 s sem a geração avançar), toma a trava e renova uma vez.
+        await LockAsync(1);
+        await using (var scope = await _h.ScopeAsync(A))
+        {
+            await scope.ServiceProvider.GetRequiredService<ChannelTokenRenewal>().RenewDueAsync();
+        }
+
         _h.Connector.RefreshCalls[seller].Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Disjuntor_de_contas_nao_abre_com_uma_empresa_so_conta_vendedores_e_abre_pausa_temporaria()
+    {
+        await ReadyAsync(A);
+        var channel = MarketplacesHarness.TestChannel;
+        var policy = new AccountFailurePolicy(MaxSellers: 2, MinTenants: 2, TimeSpan.FromMinutes(30), TimeSpan.FromMinutes(15), TimeSpan.FromHours(24));
+        await _h.WithCatalogAsync(c => c.MarketplaceAccountFailures.Where(f => f.Channel == channel).ExecuteDeleteAsync());
+        await using var scope = _h.Factory.Services.CreateAsyncScope();
+        var directory = scope.ServiceProvider.GetRequiredService<IMarketplaceDirectory>();
+        var now = DateTimeOffset.UtcNow;
+        var window = new DateTimeOffset(now.Year, now.Month, now.Day, now.Hour, now.Minute, 0, TimeSpan.Zero);
+        var one = Guid.NewGuid();
+
+        // Uma empresa sozinha, com muitos vendedores (e o mesmo vendedor repetido): nunca abre.
+        AccountFailureOutcome last = null!;
+        foreach (var seller in new[] { "V1", "V2", "V3", "V4", "V4", "V4" })
+        {
+            last = await directory.RecordAccountFailureAsync(channel, one, seller, 0, window, now, policy);
+        }
+
+        last.Tripped.Should().BeFalse();
+        last.DistinctSellers.Should().Be(4);
+        last.DistinctTenants.Should().Be(1);
+
+        // Outra empresa corrobora: abre com a pausa temporária escalonada, nunca a pausa indeterminada da plataforma.
+        last = await directory.RecordAccountFailureAsync(channel, Guid.NewGuid(), "V9", 0, window, now, policy);
+        last.Tripped.Should().BeTrue();
+        last.PausedUntil.Should().BeCloseTo(now.AddMinutes(15), TimeSpan.FromSeconds(5));
+        (await directory.AppAsync(channel))!.Paused.Should().BeFalse("o disjuntor não põe o aplicativo em pausa até a plataforma retomar");
+        (await directory.AppPausedUntilAsync(channel, now)).Should().NotBeNull();
+
+        // Limpa a pausa temporária para os outros testes da classe.
+        await _h.WithCatalogAsync(c => c.MarketplaceAppQuotas.Where(q => q.Channel == channel).ExecuteDeleteAsync());
     }
 
     [Fact]
@@ -301,6 +350,20 @@ public class ChannelTokenRenewalTests(TenancyFixture tenancy) : IClassFixture<Te
 
         (await client.PostAsync($"/api/v1/marketplaces/accounts/{id}/reauthorize", null)).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await client.PostAsJsonAsync($"/api/v1/marketplaces/accounts/{id}/disconnect", new { name = "Loja Teste" })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Desconectar_conta_de_outro_ambiente_nao_chama_o_canal_e_apaga_so_aqui()
+    {
+        var client = await ReadyAsync(A);
+        var (id, seller) = await ConnectAsync(client);
+        await _h.WithDbAsync(A, db => db.ChannelAccounts.Where(a => a.Id == id).ExecuteUpdateAsync(u => u.SetProperty(a => a.OriginEnvironment, "outro-ambiente")));
+
+        var done = await client.PostAsJsonAsync($"/api/v1/marketplaces/accounts/{id}/disconnect", new { name = "Loja Teste" });
+        done.StatusCode.Should().Be(HttpStatusCode.NoContent, await done.Content.ReadAsStringAsync());
+        _h.Connector.Revoked.Should().NotContain(seller, "o token é do ambiente de origem: revogar daqui derrubaria a conexão de lá");
+        (await AccountAsync(id)).Status.Should().Be(ChannelAccountStatus.Disconnected);
+        (await _h.WithDbAsync(A, db => db.ChannelAccountTokens.CountAsync(t => t.Id == id))).Should().Be(0);
     }
 
     [Fact]

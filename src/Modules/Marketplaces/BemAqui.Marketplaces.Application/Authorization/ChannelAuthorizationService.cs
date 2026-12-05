@@ -42,6 +42,32 @@ public sealed class MarketplacesOptions
     }
 }
 
+/// <summary>
+/// Confere na subida (<c>ValidateOnStart</c>) que <c>Marketplaces:EnvironmentId</c> (variável <c>Marketplaces__EnvironmentId</c>) está preenchido fora de
+/// Development (revisão de segurança do PR #364). Sem ele, todo ambiente em produção teria o mesmo nome ("Production") e uma cópia do banco de um ambiente
+/// em outro não seria reconhecida pela regra do ambiente de origem (S-6).
+/// </summary>
+public sealed class MarketplacesOptionsValidator(IHostEnvironment environment) : IValidateOptions<MarketplacesOptions>
+{
+    public ValidateOptionsResult Validate(string? name, MarketplacesOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (environment.IsDevelopment())
+        {
+            return ValidateOptionsResult.Success;
+        }
+
+        if (string.IsNullOrWhiteSpace(options.EnvironmentId))
+        {
+            return ValidateOptionsResult.Fail("Marketplaces:EnvironmentId (variável Marketplaces__EnvironmentId) é obrigatório fora de Development: cada ambiente precisa de um valor próprio.");
+        }
+
+        return options.EnvironmentId.Trim().Length > BemAqui.Marketplaces.Domain.ChannelAccount.OriginEnvironmentMax
+            ? ValidateOptionsResult.Fail("Marketplaces:EnvironmentId passa de " + BemAqui.Marketplaces.Domain.ChannelAccount.OriginEnvironmentMax + " caracteres.")
+            : ValidateOptionsResult.Success;
+    }
+}
+
 /// <summary>Um canal no passo 1 de "Conectar conta": liberado para a empresa (senão, cadeado) e com o aplicativo aceitando conexões.</summary>
 public sealed record ConnectChannelOption(string Channel, string Name, bool Released, bool Available);
 
@@ -495,7 +521,11 @@ public sealed partial class ChannelAuthorizationService(
         await tokens.ReplaceAsync(account.Id, fresh, now, ct);
         events.Publish(new ChannelAccountStatusChanged(account.Id, account.Channel, account.Status.ToString()));
         await NotifyOwnersAsync(ReauthorizedTemplate, connector.DisplayName, account.DisplayName, me, now, ct);
-        await db.SaveChangesAsync(ct);
+        if (!await tokens.SaveAsync(ct))
+        {
+            return Error.Conflict(ChannelTokenStore.TryAgainCode, ChannelTokenStore.TryAgainMessage);
+        }
+
         return new ConnectCompleteResponse(account.Id, account.Channel, connector.DisplayName, account.DisplayName, Reauthorized: true);
     }
 

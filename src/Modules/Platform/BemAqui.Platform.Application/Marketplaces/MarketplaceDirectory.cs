@@ -41,30 +41,33 @@ public sealed partial class MarketplaceDirectory(IMarketplaceCatalogDb db, IOpti
     }
 
     public async Task<AccountFailureOutcome> RecordAccountFailureAsync(
-        string channel, Guid tenantId, Guid accountId, DateTimeOffset now, AccountFailurePolicy policy, CancellationToken cancellationToken = default)
+        string channel, Guid tenantId, string sellerId, int appLimit, DateTimeOffset window, DateTimeOffset now, AccountFailurePolicy policy, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(policy);
         var from = now - policy.Window;
         var id = Guid.CreateVersion7();
-        // Uma linha por conta na janela basta: o disjuntor conta contas diferentes, não repetições da mesma.
+        // Uma linha por vendedor na janela: o disjuntor conta vendedores diferentes, não repetições nem a mesma conta reconectada.
         await db.Database.ExecuteSqlAsync(
-            $@"INSERT INTO catalog.marketplace_account_failures (id, channel, tenant_id, account_id, occurred_at)
-               SELECT {id}, {channel}, {tenantId}, {accountId}, {now}
-               WHERE NOT EXISTS (SELECT 1 FROM catalog.marketplace_account_failures WHERE channel = {channel} AND account_id = {accountId} AND occurred_at >= {from})", cancellationToken);
+            $@"INSERT INTO catalog.marketplace_account_failures (id, channel, tenant_id, seller_id, occurred_at)
+               SELECT {id}, {channel}, {tenantId}, {sellerId}, {now}
+               WHERE NOT EXISTS (SELECT 1 FROM catalog.marketplace_account_failures WHERE channel = {channel} AND seller_id = {sellerId} AND occurred_at >= {from})", cancellationToken);
         var recent = await db.MarketplaceAccountFailures.AsNoTracking().Where(f => f.Channel == channel && f.OccurredAt >= from)
-            .Select(f => new { f.TenantId, f.AccountId }).Distinct().ToListAsync(cancellationToken);
-        var accounts = recent.Select(r => r.TenantId.ToString("D") + ":" + r.AccountId.ToString("D")).OrderBy(x => x, StringComparer.Ordinal).ToList();
-        if (recent.Count <= Math.Max(1, policy.MaxAccounts))
+            .Select(f => new { f.TenantId, f.SellerId }).ToListAsync(cancellationToken);
+        var sellers = recent.Select(r => r.SellerId).Distinct(StringComparer.Ordinal).Count();
+        var tenants = recent.Select(r => r.TenantId).Distinct().Count();
+        // Uma empresa sozinha nunca abre o disjuntor (revisão de segurança do PR #364): exige empresas distintas, como a corroboração da MKT-00d1.
+        if (sellers <= Math.Max(1, policy.MaxSellers) || tenants < Math.Max(2, policy.MinTenants))
         {
-            return new AccountFailureOutcome(false, recent.Count, accounts);
+            return new AccountFailureOutcome(false, null, sellers, tenants);
         }
 
-        await HoldAppAsync(channel, AccountBreakerReason, cancellationToken);
-        return new AccountFailureOutcome(true, recent.Count, accounts);
+        var (until, _) = await EscalatePauseAsync(channel, AccountBreakerReason, now, window, appLimit, policy.FirstPause, policy.MaxPause,
+            $"DELETE FROM catalog.marketplace_account_failures WHERE channel = {channel}", cancellationToken);
+        return new AccountFailureOutcome(true, until, sellers, tenants);
     }
 
     /// <summary>Motivo da pausa pelo disjuntor de contas (CA 11).</summary>
-    public const string AccountBreakerReason = "muitas contas com erro";
+    public const string AccountBreakerReason = "accounts";
 
     public async Task<SellerClaimOutcome> ClaimSellerAsync(string channel, string sellerId, Guid tenantId, Guid accountId, CancellationToken cancellationToken = default)
     {

@@ -49,7 +49,8 @@ public sealed class MarketplaceAccountFailure : Entity
 
     public required Guid TenantId { get; init; }
 
-    public required Guid AccountId { get; init; }
+    /// <summary>Vendedor no canal (o disjuntor conta vendedores distintos, não contas: a mesma conta reconectada não conta duas vezes).</summary>
+    public required string SellerId { get; init; }
 
     public required DateTimeOffset OccurredAt { get; init; }
 }

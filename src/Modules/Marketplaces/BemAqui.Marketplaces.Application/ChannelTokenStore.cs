@@ -212,9 +212,70 @@ public sealed class ChannelTokenStore(IMarketplacesDb db, ISecretProtector secre
             return;
         }
 
-        row.Replace(secrets.Protect(Scope, SecretKind.MarketplaceToken, accountId, tokens.AccessToken),
-            tokens.RefreshToken is { } r ? secrets.Protect(Scope, SecretKind.MarketplaceRefreshToken, accountId, r) : null,
+        _replaced[accountId] = (tokens, now);
+        ApplyReplace(row, tokens, now);
+    }
+
+    private void ApplyReplace(ChannelAccountToken row, ChannelTokens tokens, DateTimeOffset now) =>
+        row.Replace(secrets.Protect(Scope, SecretKind.MarketplaceToken, row.Id, tokens.AccessToken),
+            tokens.RefreshToken is { } r ? secrets.Protect(Scope, SecretKind.MarketplaceRefreshToken, row.Id, r) : null,
             now + (tokens.AccessLifetime ?? TimeSpan.Zero), tokens.RefreshLifetime is { } life ? now + life : null, tokens.Scopes, now);
+
+    private readonly Dictionary<Guid, (ChannelTokens Tokens, DateTimeOffset Now)> _replaced = [];
+
+    /// <summary>Código e texto do 409 quando a gravação conflita duas vezes.</summary>
+    public const string TryAgainCode = "try_again";
+
+    public const string TryAgainMessage = "Outra operação mudou esta conta ao mesmo tempo. Tente de novo.";
+
+    /// <summary>
+    /// Grava a unidade de trabalho de quem trocou ou apagou tokens (reautorizar, desconectar, saída, liberar vendedor). Uma renovação concorrente muda a linha de
+    /// tokens (versão) entre a leitura e a gravação: o conflito só na linha de tokens é relido e a mesma operação é refeita uma vez (apagar continua apagando;
+    /// trocar grava o par recém-obtido por cima, com a geração avançada). Conflito de novo, ou na linha da conta, devolve falso: quem chama responde 409 "Tente
+    /// de novo", nunca 500 (revisão de segurança do PR #364, item 8).
+    /// </summary>
+    public async Task<bool> SaveAsync(CancellationToken cancellationToken = default)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+                return true;
+            }
+            catch (DbUpdateConcurrencyException ex) when (attempt == 0 && ex.Entries.All(e => e.Entity is ChannelAccountToken))
+            {
+                foreach (var entry in ex.Entries)
+                {
+                    var deleting = entry.State == EntityState.Deleted;
+                    var id = ((ChannelAccountToken)entry.Entity).Id;
+                    await entry.ReloadAsync(cancellationToken);
+                    if (entry.State == EntityState.Detached)
+                    {
+                        // A linha sumiu no meio: apagar já está feito; trocar grava uma linha nova.
+                        if (!deleting && _replaced.TryGetValue(id, out var gone))
+                        {
+                            Store(id, gone.Tokens, gone.Now);
+                        }
+
+                        continue;
+                    }
+
+                    if (deleting)
+                    {
+                        entry.State = EntityState.Deleted;
+                    }
+                    else if (_replaced.TryGetValue(id, out var again))
+                    {
+                        ApplyReplace((ChannelAccountToken)entry.Entity, again.Tokens, again.Now);
+                    }
+                }
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return false;
+            }
+        }
     }
 
     /// <summary>

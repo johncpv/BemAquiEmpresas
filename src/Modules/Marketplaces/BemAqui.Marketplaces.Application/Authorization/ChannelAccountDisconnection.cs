@@ -11,7 +11,9 @@ using BemAqui.Marketplaces.Domain;
 using BemAqui.Platform.Contracts;
 using BemAqui.SharedKernel;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace BemAqui.Marketplaces.Application.Authorization;
 
@@ -36,6 +38,8 @@ public sealed partial class ChannelAccountDisconnection(
     IUserDirectory users,
     ICurrentUser currentUser,
     TenantContextHolder tenant,
+    IOptions<MarketplacesOptions> marketplaces,
+    IHostEnvironment environment,
     ILogger<ChannelAccountDisconnection> logger,
     TimeProvider clock) : IMarketplaceTenantExit
 {
@@ -82,7 +86,11 @@ public sealed partial class ChannelAccountDisconnection(
         await tokens.DeleteAsync(account.Id, ct);
         events.Publish(new ChannelAccountStatusChanged(account.Id, account.Channel, account.Status.ToString()));
         await NotifyOwnersAsync(account, me, now, ct);
-        await db.SaveChangesAsync(ct);
+        if (!await tokens.SaveAsync(ct))
+        {
+            return Error.Conflict(ChannelTokenStore.TryAgainCode, ChannelTokenStore.TryAgainMessage);
+        }
+
         try
         {
             await directory.ReleaseSellerAsync(account.Channel, account.SellerId, TenantId, account.Id, ct);
@@ -112,7 +120,12 @@ public sealed partial class ChannelAccountDisconnection(
             events.Publish(new ChannelAccountStatusChanged(account.Id, account.Channel, account.Status.ToString()));
         }
 
-        await db.SaveChangesAsync(CancellationToken.None);
+        if (!await tokens.SaveAsync(CancellationToken.None))
+        {
+            // Conflito com a linha da conta: o job repete (a saída é idempotente).
+            throw new InvalidOperationException("Conflito ao gravar a saída da conta; o job tenta de novo.");
+        }
+
         return changed;
     }
 
@@ -124,6 +137,14 @@ public sealed partial class ChannelAccountDisconnection(
     /// </summary>
     private async Task TryRevokeAsync(ChannelAccount account)
     {
+        // Conta gravada em outro ambiente (cópia do banco, S-6): o token é do ambiente de origem; revogar daqui derrubaria a conexão real lá. Só apaga localmente.
+        if (account.OriginEnvironment is { Length: > 0 } origin
+            && !string.Equals(origin, MarketplacesOptions.EnvironmentOf(marketplaces.Value, environment), StringComparison.Ordinal))
+        {
+            LogOtherEnvironment(logger, account.Channel);
+            return;
+        }
+
         try
         {
             if (registry.Find(account.Channel) is not { } connector || await tokens.StateAsync(account.Id, CancellationToken.None) is null
@@ -161,6 +182,9 @@ public sealed partial class ChannelAccountDisconnection(
             }
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Conta do canal {Channel} gravada em outro ambiente: sem revogação no canal, só a eliminação local.")]
+    private static partial void LogOtherEnvironment(ILogger logger, string channel);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Revogação do acesso da conta no canal {Channel} falhou ({Error}); a conta segue a saída.")]
     private static partial void LogRevokeFailed(ILogger logger, string channel, string error);
