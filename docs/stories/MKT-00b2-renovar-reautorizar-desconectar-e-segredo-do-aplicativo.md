@@ -6,7 +6,7 @@
 | Título | O acesso à conta é renovado de forma atômica, com trava com dono; erro do aplicativo nunca derruba conta; a conta pode ser reautorizada e desconectada; o segredo do aplicativo é trocado com o novo e o antigo valendo juntos; conta copiada para outro ambiente nasce pausada; e a empresa que sai tem o acesso revogado e o token apagado no prazo |
 | Tamanho | M |
 | Marco | M1 — Conectar e vincular |
-| Status | Ready (revisada em 03/12/2026; aguarda as decisões [PO] de duvidas.md) |
+| Status | Done (implementada em 05/12/2026; aguarda revisão) |
 | Requisitos | [Revisão](../integracoes/marketplaces/05-revisao.md) §2.2, §3 (S-1, S-5, S-6, S-12), §6 e §7 · [Plano](../integracoes/marketplaces/00-plano.md) §5 (Autorização) e §10 · [modelo de dados](../integracoes/marketplaces/02-modelo-de-dados.md) §2.1, §3, §5.1 (autorização) e §8 · [fluxos](../integracoes/marketplaces/03-fluxos.md) §3 e §15.1 · [telas](../integracoes/marketplaces/04-telas.md) §3.2 e §4 · [ADR 0060](../adr/0060-marketplaces-base-de-canais.md) §3 · ADR 0007 · ADR 0008 (recebe adendo) · ADR 0006 (jobs por tenant) |
 | Dependências | MKT-00b1 |
 | Bloqueia | MKT-01a |

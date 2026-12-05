@@ -55,6 +55,12 @@ public sealed partial class MarketplaceDirectory
 
     public async Task<DateTimeOffset?> AppPausedUntilAsync(string channel, DateTimeOffset now, CancellationToken cancellationToken = default)
     {
+        // Pausa da plataforma (MKT-00b2): vale até "Retomar"; para a fila, é uma pausa que se renova a cada consulta (horizonte de uma hora).
+        if (await db.MarketplaceApps.AsNoTracking().AnyAsync(a => a.Channel == channel && a.PausedAt != null, cancellationToken))
+        {
+            return now + TimeSpan.FromHours(1);
+        }
+
         var control = MarketplaceAppQuota.ControlWindow;
         var until = await db.MarketplaceAppQuotas.AsNoTracking().Where(q => q.Channel == channel && q.WindowStart == control).Select(q => q.PausedUntil).FirstOrDefaultAsync(cancellationToken);
         return until is { } value && value > now ? value : null;
@@ -120,6 +126,11 @@ public sealed partial class MarketplaceDirectory
     {
         var control = MarketplaceAppQuota.ControlWindow;
         var removed = await db.Database.ExecuteSqlAsync($"DELETE FROM catalog.marketplace_app_quotas WHERE window_start < {olderThan} AND window_start <> {control}", cancellationToken);
+        removed += await db.Database.ExecuteSqlAsync($"DELETE FROM catalog.marketplace_account_failures WHERE occurred_at < {olderThan}", cancellationToken);
+        // Segredo anterior com o prazo da troca vencido (MKT-00b2 CA 12): apagado sozinho.
+        var now = clock.GetUtcNow();
+        await db.MarketplaceApps.Where(a => a.PreviousCredentialsCipher != null && a.PreviousCredentialsExpiresAt <= now)
+            .ExecuteUpdateAsync(u => u.SetProperty(a => a.PreviousCredentialsCipher, (string?)null).SetProperty(a => a.PreviousCredentialsExpiresAt, (DateTimeOffset?)null), cancellationToken);
         return removed + await db.Database.ExecuteSqlAsync($"DELETE FROM catalog.marketplace_app_refusals WHERE occurred_at < {olderThan}", cancellationToken);
     }
 

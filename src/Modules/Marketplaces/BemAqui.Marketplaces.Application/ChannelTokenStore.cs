@@ -111,6 +111,133 @@ public sealed class ChannelTokenStore(IMarketplacesDb db, ISecretProtector secre
         }
     }
 
+    // ---- MKT-00b2: renovação atômica (trava com dono e geração), reautorizar e segredo do aplicativo novo e antigo juntos.
+
+    /// <summary>Estado da renovação da conta, sem nenhum segredo: geração, validades, trava e espera. Nulo se a conta não tem token.</summary>
+    public Task<TokenState?> StateAsync(Guid accountId, CancellationToken cancellationToken = default) =>
+        db.ChannelAccountTokens.AsNoTracking().Where(t => t.Id == accountId)
+            .Select(t => new TokenState(t.RefreshGeneration, t.AccessExpiresAt, t.RefreshExpiresAt, t.RefreshingUntil, t.RefreshOwner, t.RefreshNotBefore, t.LastRefreshedAt,
+                t.FailedRefreshes, t.RefreshCipher != null))
+            .Cast<TokenState?>().FirstOrDefaultAsync(cancellationToken);
+
+    /// <summary>
+    /// Toma a trava com dono (CA 3): só se a geração ainda é a lida e a trava está livre ou vencida. Uma linha afetada = esta execução é a dona até
+    /// <paramref name="until"/>; zero = outra renova ou já renovou.
+    /// </summary>
+    public async Task<bool> TryLockAsync(Guid accountId, int generation, Guid owner, DateTimeOffset until, DateTimeOffset now, CancellationToken cancellationToken = default) =>
+        await db.ChannelAccountTokens
+            .Where(t => t.Id == accountId && t.RefreshGeneration == generation && (t.RefreshingUntil == null || t.RefreshingUntil <= now))
+            .ExecuteUpdateAsync(u => u.SetProperty(t => t.RefreshingUntil, (DateTimeOffset?)until).SetProperty(t => t.RefreshOwner, (Guid?)owner), cancellationToken) == 1;
+
+    /// <summary>O token de renovação, decifrado em memória, só para o dono da trava. Nulo se não há, não decifra ou a trava não é mais deste dono.</summary>
+    public async Task<Secret?> RevealRefreshAsync(Guid accountId, Guid owner, CancellationToken cancellationToken = default)
+    {
+        var cipher = await db.ChannelAccountTokens.AsNoTracking().Where(t => t.Id == accountId && t.RefreshOwner == owner).Select(t => t.RefreshCipher).FirstOrDefaultAsync(cancellationToken);
+        if (cipher is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return secrets.Unprotect(Scope, SecretKind.MarketplaceRefreshToken, accountId, cipher);
+        }
+        catch (CryptographicException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Grava a renovação num único <c>UPDATE</c> condicionado à geração lida <b>e ao dono</b> (CA 3): os dois tokens cifrados (o de renovação só se o canal
+    /// devolveu um novo), as validades da resposta, a geração + 1, a trava e a espera nulas. Quem não é mais o dono não grava nada (devolve falso).
+    /// </summary>
+    public async Task<bool> CommitRenewalAsync(Guid accountId, int generation, Guid owner, ChannelTokens fresh, DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(fresh);
+        var access = secrets.Protect(Scope, SecretKind.MarketplaceToken, accountId, fresh.AccessToken);
+        var refresh = fresh.RefreshToken is { } r ? secrets.Protect(Scope, SecretKind.MarketplaceRefreshToken, accountId, r) : null;
+        var accessExpires = now + (fresh.AccessLifetime ?? TimeSpan.Zero);
+        DateTimeOffset? refreshExpires = fresh.RefreshLifetime is { } life ? now + life : null;
+        var mine = db.ChannelAccountTokens.Where(t => t.Id == accountId && t.RefreshGeneration == generation && t.RefreshOwner == owner);
+        var rows = refresh is null
+            ? await mine.ExecuteUpdateAsync(u => u
+                .SetProperty(t => t.AccessCipher, access).SetProperty(t => t.AccessExpiresAt, accessExpires)
+                .SetProperty(t => t.RefreshExpiresAt, t => refreshExpires ?? t.RefreshExpiresAt)
+                .SetProperty(t => t.RefreshGeneration, generation + 1).SetProperty(t => t.RefreshingUntil, (DateTimeOffset?)null).SetProperty(t => t.RefreshOwner, (Guid?)null)
+                .SetProperty(t => t.RefreshNotBefore, (DateTimeOffset?)null).SetProperty(t => t.LastRefreshedAt, (DateTimeOffset?)now)
+                .SetProperty(t => t.LastErrorCode, (string?)null).SetProperty(t => t.FailedRefreshes, 0), cancellationToken)
+            : await mine.ExecuteUpdateAsync(u => u
+                .SetProperty(t => t.AccessCipher, access).SetProperty(t => t.RefreshCipher, refresh).SetProperty(t => t.AccessExpiresAt, accessExpires)
+                .SetProperty(t => t.RefreshExpiresAt, t => refreshExpires ?? t.RefreshExpiresAt)
+                .SetProperty(t => t.RefreshGeneration, generation + 1).SetProperty(t => t.RefreshingUntil, (DateTimeOffset?)null).SetProperty(t => t.RefreshOwner, (Guid?)null)
+                .SetProperty(t => t.RefreshNotBefore, (DateTimeOffset?)null).SetProperty(t => t.LastRefreshedAt, (DateTimeOffset?)now)
+                .SetProperty(t => t.LastErrorCode, (string?)null).SetProperty(t => t.FailedRefreshes, 0), cancellationToken);
+        return rows == 1;
+    }
+
+    /// <summary>Solta a trava, só se o dono é este (CA 6): registra o código do erro, soma a falha e, com <paramref name="notBefore"/>, a espera crescente.</summary>
+    public async Task ReleaseLockAsync(Guid accountId, Guid owner, string errorCode, DateTimeOffset? notBefore, CancellationToken cancellationToken = default) =>
+        await db.ChannelAccountTokens.Where(t => t.Id == accountId && t.RefreshOwner == owner)
+            .ExecuteUpdateAsync(u => u.SetProperty(t => t.RefreshingUntil, (DateTimeOffset?)null).SetProperty(t => t.RefreshOwner, (Guid?)null)
+                .SetProperty(t => t.LastErrorCode, errorCode).SetProperty(t => t.FailedRefreshes, t => t.FailedRefreshes + 1)
+                .SetProperty(t => t.RefreshNotBefore, notBefore), cancellationToken);
+
+    /// <summary>Contas com token cujo acesso vence até <paramref name="until"/> e sem espera pendente (o recorrente renova estas).</summary>
+    public async Task<IReadOnlyList<Guid>> DueAsync(DateTimeOffset until, DateTimeOffset now, CancellationToken cancellationToken = default) =>
+        await db.ChannelAccountTokens.AsNoTracking()
+            .Where(t => t.RefreshCipher != null && t.AccessExpiresAt <= until && (t.RefreshNotBefore == null || t.RefreshNotBefore <= now))
+            .Select(t => t.Id).ToListAsync(cancellationToken);
+
+    /// <summary>Contas cuja renovação vence até <paramref name="until"/> (o aviso "O acesso à conta vence em {N} dias").</summary>
+    public async Task<IReadOnlyDictionary<Guid, DateTimeOffset>> RefreshEndingAsync(DateTimeOffset until, CancellationToken cancellationToken = default) =>
+        await db.ChannelAccountTokens.AsNoTracking().Where(t => t.RefreshExpiresAt != null && t.RefreshExpiresAt <= until)
+            .ToDictionaryAsync(t => t.Id, t => t.RefreshExpiresAt!.Value, cancellationToken);
+
+    /// <summary>Fim da validade da renovação da conta (só a data, nunca o token), para o aviso no detalhe.</summary>
+    public Task<DateTimeOffset?> RefreshExpiresAtAsync(Guid accountId, CancellationToken cancellationToken = default) =>
+        db.ChannelAccountTokens.AsNoTracking().Where(t => t.Id == accountId).Select(t => t.RefreshExpiresAt).FirstOrDefaultAsync(cancellationToken);
+
+    /// <summary>
+    /// "Reautorizar" (CA 16): troca os tokens da conta pelos recém-obtidos, na transação de quem chama. A geração avança, então uma renovação em voo com a geração
+    /// antiga não grava por cima. Conta sem linha (apagada na saída da empresa) ganha uma nova.
+    /// </summary>
+    public async Task ReplaceAsync(Guid accountId, ChannelTokens tokens, DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(tokens);
+        var row = await db.ChannelAccountTokens.FirstOrDefaultAsync(t => t.Id == accountId, cancellationToken);
+        if (row is null)
+        {
+            Store(accountId, tokens, now);
+            return;
+        }
+
+        row.Replace(secrets.Protect(Scope, SecretKind.MarketplaceToken, accountId, tokens.AccessToken),
+            tokens.RefreshToken is { } r ? secrets.Protect(Scope, SecretKind.MarketplaceRefreshToken, accountId, r) : null,
+            now + (tokens.AccessLifetime ?? TimeSpan.Zero), tokens.RefreshLifetime is { } life ? now + life : null, tokens.Scopes, now);
+    }
+
+    /// <summary>
+    /// O aplicativo com o segredo atual e, durante a troca (CA 12), também com o anterior, nesta ordem: quem chama usa o atual e, diante de erro do aplicativo,
+    /// repete uma vez com o anterior. Os segredos só existem dentro dos autenticadores.
+    /// </summary>
+    public async Task<IReadOnlyList<ChannelApp>> AppCandidatesAsync(MarketplaceAppInfo app, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        var list = new List<ChannelApp>(2);
+        if (await appCredentials.RevealSecretAsync(app.Channel, cancellationToken) is { } current)
+        {
+            list.Add(new ChannelApp(app.ClientId, app.RedirectUri, new AppCredential(app.ClientId, current)));
+        }
+
+        if (await appCredentials.RevealPreviousSecretAsync(app.Channel, cancellationToken) is { } previous)
+        {
+            list.Add(new ChannelApp(app.ClientId, app.RedirectUri, new AppCredential(app.ClientId, previous)));
+        }
+
+        return list;
+    }
+
     private sealed class BearerAuthenticator(Func<CancellationToken, ValueTask<Secret?>> token) : IChannelAuthenticator
     {
         public async ValueTask ApplyAsync(HttpRequestMessage request, CancellationToken cancellationToken = default)
@@ -155,3 +282,15 @@ public sealed class ChannelTokenStore(IMarketplacesDb db, ISecretProtector secre
             throw new InvalidOperationException("A credencial do aplicativo não está disponível para montar a URL de autorização.");
     }
 }
+
+/// <summary>Estado da renovação de uma conta (MKT-00b2), sem segredo: o que a renovação precisa para decidir e para comparar e trocar.</summary>
+public sealed record TokenState(
+    int Generation,
+    DateTimeOffset AccessExpiresAt,
+    DateTimeOffset? RefreshExpiresAt,
+    DateTimeOffset? RefreshingUntil,
+    Guid? Owner,
+    DateTimeOffset? NotBefore,
+    DateTimeOffset? LastRefreshedAt,
+    int FailedRefreshes,
+    bool HasRefresh);

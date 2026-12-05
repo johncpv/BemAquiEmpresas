@@ -47,6 +47,16 @@ Antes ficava no `CLAUDE.md` do antigo projeto Konebras UI (Dolibarr), já desati
   - Cópia arquivo a arquivo com conferência de hash (anti-clobber).
   - `docker compose -f docker-compose.hostinger.yml`.
 
+## Restauração de um dump do ERP
+
+Ao restaurar um dump de banco de tenant (`predeploy-dumps/` ou backup), confira também:
+
+- **Contas de canal de venda (MKT-00b2).** O canal dá ao sistema uma permissão de renovação de uso único: a guardada no dump pode já ter sido usada depois dele.
+  - Depois de subir, espere uma rodada da renovação (a cada 10 minutos) e procure contas em "Acesso vencido" em Canais de venda → Contas.
+  - Avise o lojista de cada conta nessa situação para clicar em **Reautorizar**. Nada se perde: pedidos e vínculos ficam guardados.
+  - Dump restaurado em **outro ambiente** (homologação, máquina de desenvolvimento): as contas nascem pausadas pela regra do ambiente de origem e não chamam o canal. Só reautorizar tira a pausa; não reautorize contas reais fora da produção.
+  - Não copie nem edite à mão as colunas cifradas de `marketplaces.channel_account_tokens`.
+
 ## Fora deste servidor
 
 - `konebras.com.br` (raiz) é o WordPress da Konebras, hospedado à parte via Cloudflare. **Não mexer.**

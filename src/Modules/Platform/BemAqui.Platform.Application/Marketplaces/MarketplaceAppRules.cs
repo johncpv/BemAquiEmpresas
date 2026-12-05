@@ -16,6 +16,12 @@ public sealed class MarketplacePlatformOptions
 
     /// <summary>Domínio da plataforma: o host do tenant sob ele é onde a conexão começa e termina (premissa da S-5).</summary>
     public string PlatformDomain { get; set; } = "bemaquiapp.com.br";
+
+    /// <summary>Por quanto tempo o segredo anterior do aplicativo vale junto do novo depois de "Trocar segredo" (MKT-00b2 CA 12), em horas.</summary>
+    public int SecretOverlapHours { get; set; } = 168;
+
+    /// <summary>Prazo da saída da empresa (MKT-00b2 CA 19, S-12, premissa de 30 dias): empresa suspensa ou com o módulo desligado por este tempo tem o acesso encerrado.</summary>
+    public int ExitGraceDays { get; set; } = 30;
 }
 
 /// <summary>Dados do catálogo de canais (modelo §3): só o módulo de plataforma mapeia estas tabelas (A-10).</summary>
@@ -28,6 +34,8 @@ public interface IMarketplaceCatalogDb
     DbSet<MarketplaceAppQuota> MarketplaceAppQuotas { get; }
 
     DbSet<MarketplaceAppRefusal> MarketplaceAppRefusals { get; }
+
+    DbSet<MarketplaceAccountFailure> MarketplaceAccountFailures { get; }
 
     /// <summary>Acesso ao catálogo para as escritas atômicas da cota (<c>ON CONFLICT</c>, <c>FOR UPDATE</c>).</summary>
     DatabaseFacade Database { get; }

@@ -54,6 +54,9 @@ export function returnProblem(error: unknown): ReturnProblem {
     }
     case 'seller_in_other_company':
       return { message, actions: ['other-account'] }
+    case 'other_seller_account':
+      // Reautorizar com outra conta do canal (MKT-00b2 CA 16): nada mudou; a pessoa volta e reautoriza com a conta certa.
+      return { message, actions: ['back'] }
     case 'channel_app_unavailable':
     case 'channel_app_refused':
     case 'use_platform_host':

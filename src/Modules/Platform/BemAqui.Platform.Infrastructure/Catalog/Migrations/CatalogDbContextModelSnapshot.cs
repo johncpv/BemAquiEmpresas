@@ -237,6 +237,40 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                     b.ToTable("conecta_registration_proofs", "catalog");
                 });
 
+            modelBuilder.Entity("BemAqui.Platform.Domain.MarketplaceAccountFailure", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("channel");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_marketplace_account_failures");
+
+                    b.HasIndex("Channel", "OccurredAt")
+                        .HasDatabaseName("ix_marketplace_account_failures_channel_occurred_at");
+
+                    b.ToTable("marketplace_account_failures", "catalog");
+                });
+
             modelBuilder.Entity("BemAqui.Platform.Domain.MarketplaceApp", b =>
                 {
                     b.Property<Guid>("Id")
@@ -277,6 +311,15 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("max_refresh_lifetime_seconds");
 
+                    b.Property<string>("PauseReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("pause_reason");
+
+                    b.Property<DateTimeOffset?>("PausedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("paused_at");
+
                     b.Property<DateTimeOffset?>("PkceExceptionAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("pkce_exception_at");
@@ -289,6 +332,15 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)")
                         .HasColumnName("pkce_exception_reason");
+
+                    b.Property<string>("PreviousCredentialsCipher")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("previous_credentials_cipher");
+
+                    b.Property<DateTimeOffset?>("PreviousCredentialsExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("previous_credentials_expires_at");
 
                     b.Property<string>("RedirectUri")
                         .IsRequired()

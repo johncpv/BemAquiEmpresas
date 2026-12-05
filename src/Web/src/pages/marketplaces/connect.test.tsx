@@ -103,6 +103,20 @@ describe('volta do canal (MKT-00b1 CA 13, 16 e 21)', () => {
     expect(document.body.textContent).not.toContain('SECRETO')
   })
 
+  it('reautorizada (MKT-00b2 CA 16): confirma "Conta reautorizada" e abre a conta', async () => {
+    window.history.replaceState(null, '', '/app/canais/contas/retorno?channel=test&code=C&state=S')
+    vi.mocked(api.completeChannelConnection).mockResolvedValue({ accountId: 'acc-1', channel: 'test', channelName: 'Canal Teste', name: 'Loja Teste', reauthorized: true })
+    await renderPage(() => <ConnectReturnPage />)
+    expect(await screen.findByText('Conta reautorizada: Canal Teste — Loja Teste')).not.toBeNull()
+    expect(screen.getByRole('link', { name: 'Abrir a conta' })).not.toBeNull()
+  })
+
+  it('reautorizar com outra conta do canal: o texto do servidor e voltar às contas', () => {
+    const shown = returnProblem(new ApiError(409, { code: 'other_seller_account', detail: 'Esta é outra conta do canal. Reautorize com a conta Loja.' }))
+    expect(shown.message).toBe('Esta é outra conta do canal. Reautorize com a conta Loja.')
+    expect(shown.actions).toEqual(['back'])
+  })
+
   it('a pessoa recusou no canal: nada é chamado e a tela oferece tentar de novo', async () => {
     window.history.replaceState(null, '', '/app/canais/contas/retorno?channel=test&error=access_denied&state=x')
     await renderPage(() => <ConnectReturnPage />)

@@ -247,6 +247,57 @@ public interface IMarketplaceConnector
     /// <summary>Um anúncio da conta (releitura por aviso de anúncio alterado). <c>NotFound</c>: o anúncio não existe mais no canal.</summary>
     Task<ConnectorResult<ListingData>> GetListingAsync(ChannelCall call, string listingId, CancellationToken cancellationToken = default) =>
         Task.FromResult(ConnectorResult<ListingData>.Fail(ConnectorError.Rejected("listings_not_supported", "Este canal ainda não importa anúncios.")));
+
+    // -- autorização, parte 2 (MKT-00b2)
+
+    /// <summary>
+    /// Renova o acesso com o token de renovação (MKT-00b2). Chamada sem conta autenticada: a credencial do aplicativo vem por <see cref="ChannelApp.Authenticator"/>
+    /// e o token de renovação chega como <see cref="Secret"/>, só em memória. Com <see cref="ConnectorCapabilities.RefreshRotates"/>, a resposta traz o token de
+    /// renovação novo e o antigo deixa de valer (o núcleo grava o par novo antes de qualquer uso). Erros neutros: <c>AppUnauthorized</c> para recusa da credencial
+    /// do aplicativo e para todo código que a tabela do canal não diz ser da conta (<see cref="CredentialErrors"/>); <c>Unauthorized</c> só para erro da conta.
+    /// </summary>
+    Task<ConnectorResult<ChannelTokens>> RefreshAsync(ChannelApp app, Secret refreshToken, CancellationToken cancellationToken = default);
+}
+
+/// <summary>De quem é uma recusa de credencial do canal (MKT-00b2, S-1): do aplicativo do ERP, da conta, ou ambígua (tratada como do aplicativo).</summary>
+public enum CredentialErrorClass
+{
+    App,
+    Account,
+    Ambiguous,
+}
+
+/// <summary>
+/// Classificação dos códigos de erro de credencial (MKT-00b2, regra da revisão da MKT-00d1): o conector decide se uma recusa 401/403 é do aplicativo ou da
+/// conta, e o erro errado derruba todas as empresas (ou esconde um problema do aplicativo atrás de uma conta). Cada canal declara a sua tabela (CA 8 da
+/// MKT-000b), com um teste por código; o que a tabela não cobre, e o que ela marca como ambíguo, é tratado como <b>do aplicativo</b> (na dúvida, o erro é do
+/// aplicativo: pausa corroborada, nenhuma conta muda de situação). <see cref="OAuthTokenEndpoint"/> é a tabela genérica do ponto de token do OAuth 2.0
+/// (RFC 6749 §5.2 e RFC 6750 §3.1), ponto de partida de cada conector.
+/// </summary>
+public static class CredentialErrors
+{
+    public static IReadOnlyDictionary<string, CredentialErrorClass> OAuthTokenEndpoint { get; } = new Dictionary<string, CredentialErrorClass>(StringComparer.Ordinal)
+    {
+        // Credencial do aplicativo: segredo ou client_id errado, aplicativo bloqueado ou sem permissão para o fluxo.
+        ["invalid_client"] = CredentialErrorClass.App,
+        ["unauthorized_client"] = CredentialErrorClass.App,
+        ["unauthorized_application"] = CredentialErrorClass.App,
+        ["unsupported_grant_type"] = CredentialErrorClass.App,
+        ["invalid_request"] = CredentialErrorClass.App,
+        ["invalid_scope"] = CredentialErrorClass.App,
+        // Mistura causas da conta (revogado, vencido, já usado) e do aplicativo (redirect_uri, token de outro cliente): só a tabela do canal desfaz.
+        ["invalid_grant"] = CredentialErrorClass.Ambiguous,
+        // Token do portador vencido ou revogado (RFC 6750): da conta.
+        ["invalid_token"] = CredentialErrorClass.Account,
+    };
+
+    /// <summary>A classe do código na tabela; código ausente ou vazio é ambíguo.</summary>
+    public static CredentialErrorClass ClassOf(string? code, IReadOnlyDictionary<string, CredentialErrorClass>? table = null) =>
+        code is { Length: > 0 } && (table ?? OAuthTokenEndpoint).TryGetValue(code, out var found) ? found : CredentialErrorClass.Ambiguous;
+
+    /// <summary>O erro neutro do código: <c>Unauthorized</c> só quando a tabela diz "da conta"; todo o resto é <c>AppUnauthorized</c>.</summary>
+    public static ConnectorError Classify(string? code, IReadOnlyDictionary<string, CredentialErrorClass>? table = null) =>
+        ClassOf(code, table) == CredentialErrorClass.Account ? ConnectorError.Unauthorized() : ConnectorError.AppUnauthorized();
 }
 
 /// <summary>
@@ -292,7 +343,14 @@ public static class ConnectorGuard
     /// Resposta da troca do código (MKT-00b1 CA 17): sem token de renovação, com validade nula, negativa ou acima do teto, com vendedor fora do formato, com
     /// escopos acima do tamanho ou com token vazio ou enorme é recusada com o erro neutro, e nada é gravado.
     /// </summary>
-    public static ConnectorResult<ChannelTokens> CheckTokens(ConnectorResult<ChannelTokens>? result, TimeSpan maxAccessLifetime, TimeSpan maxRefreshLifetime)
+    public static ConnectorResult<ChannelTokens> CheckTokens(ConnectorResult<ChannelTokens>? result, TimeSpan maxAccessLifetime, TimeSpan maxRefreshLifetime) =>
+        CheckTokens(result, maxAccessLifetime, maxRefreshLifetime, requireRefresh: true);
+
+    /// <summary>
+    /// A mesma conferência para a renovação (MKT-00b2): canal que não gira o token de renovação pode não devolver um novo (<paramref name="requireRefresh"/>
+    /// falso), e aí o antigo continua; o que vier é conferido do mesmo jeito.
+    /// </summary>
+    public static ConnectorResult<ChannelTokens> CheckTokens(ConnectorResult<ChannelTokens>? result, TimeSpan maxAccessLifetime, TimeSpan maxRefreshLifetime, bool requireRefresh)
     {
         if (result is null)
         {
@@ -312,7 +370,7 @@ public static class ConnectorGuard
         var access = tokens.AccessToken?.Reveal();
         var refresh = tokens.RefreshToken?.Reveal();
         var ok = access is { Length: > 0 and <= TokenMax }
-            && refresh is { Length: > 0 and <= TokenMax }
+            && (refresh is { Length: > 0 and <= TokenMax } || (!requireRefresh && refresh is null))
             && tokens.AccessLifetime is { } accessLife && accessLife > TimeSpan.Zero && accessLife <= maxAccessLifetime
             && (tokens.RefreshLifetime is null || (tokens.RefreshLifetime > TimeSpan.Zero && tokens.RefreshLifetime <= maxRefreshLifetime))
             && (tokens.SellerId is null || ChannelValues.IsExternalId(tokens.SellerId))

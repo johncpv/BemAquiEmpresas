@@ -6,6 +6,15 @@ public sealed record AppRefusalPolicy(int MinTenants, TimeSpan Window, TimeSpan 
 /// <summary>Resultado de registrar uma recusa do aplicativo: se a corroboração pausou o aplicativo (e até quando, em que degrau) e quantas empresas distintas recusaram na janela.</summary>
 public sealed record AppRefusalOutcome(bool Paused, DateTimeOffset? PausedUntil, int DistinctTenants, int Level);
 
+/// <summary>Disjuntor de contas do canal (MKT-00b2 CA 11): mais de <see cref="MaxAccounts"/> contas diferentes com erro da conta dentro da <see cref="Window"/> param o canal.</summary>
+public sealed record AccountFailurePolicy(int MaxAccounts, TimeSpan Window);
+
+/// <summary>
+/// Resultado de registrar um erro da conta: <see cref="Tripped"/> diz se o disjuntor abriu (o aplicativo ficou pausado e a conta NÃO deve ser marcada); a contagem
+/// e as contas afetadas na janela (só ids "empresa:conta") vão ao alerta da plataforma.
+/// </summary>
+public sealed record AccountFailureOutcome(bool Tripped, int DistinctAccounts, IReadOnlyList<string> Accounts);
+
 /// <summary>
 /// Catálogo de canais da plataforma (modelo §5.8): (1) MKT-00d1, orçamento e pausa do aplicativo do ERP num canal, que valem para todas as empresas (só o código do
 /// canal e números); (2) MKT-00b1, o aplicativo do canal e o índice de vendedores, que diz em qual empresa uma conta de vendedor está ativa (<b>sem</b> nome, apelido,
@@ -39,6 +48,18 @@ public interface IMarketplaceDirectory
 
     /// <summary>Apaga as cotas de janelas encerradas há mais de <paramref name="olderThan"/> (a linha de controle da pausa fica) e as recusas já fora da janela de corroboração.</summary>
     Task<int> PurgeQuotasAsync(DateTimeOffset olderThan, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Pausa o aplicativo do canal até a plataforma retomar (MKT-00b2 CA 10 e 11): credencial do aplicativo recusada com corroboração ou disjuntor de contas.
+    /// Devolve verdadeiro só para quem pausou (o aplicativo já pausado não muda o motivo nem repete o alerta).
+    /// </summary>
+    Task<bool> HoldAppAsync(string channel, string reason, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Registra o erro da conta (já relido) para o disjuntor do canal (MKT-00b2 CA 11). Com mais de <see cref="AccountFailurePolicy.MaxAccounts"/> contas diferentes
+    /// na janela, pausa o aplicativo com o motivo "muitas contas com erro" e devolve <c>Tripped</c>.
+    /// </summary>
+    Task<AccountFailureOutcome> RecordAccountFailureAsync(string channel, Guid tenantId, Guid accountId, DateTimeOffset now, AccountFailurePolicy policy, CancellationToken cancellationToken = default);
 
     /// <summary>O aplicativo do canal, sem o segredo; nulo se não há cadastro.</summary>
     Task<MarketplaceAppInfo?> AppAsync(string channel, CancellationToken cancellationToken = default);

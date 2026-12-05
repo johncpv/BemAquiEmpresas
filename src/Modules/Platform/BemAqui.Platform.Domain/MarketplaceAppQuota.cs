@@ -38,3 +38,18 @@ public sealed class MarketplaceAppRefusal : Entity
 
     public required DateTimeOffset OccurredAt { get; init; }
 }
+
+/// <summary>
+/// Erro da conta na renovação, visto por uma empresa (<c>catalog.marketplace_account_failures</c>, MKT-00b2 CA 11, disjuntor): só canal, empresa, conta e hora.
+/// Muitas contas <b>diferentes</b> com erro num canal dentro da janela param as renovações daquele canal (o erro provavelmente não é das contas).
+/// </summary>
+public sealed class MarketplaceAccountFailure : Entity
+{
+    public required string Channel { get; init; }
+
+    public required Guid TenantId { get; init; }
+
+    public required Guid AccountId { get; init; }
+
+    public required DateTimeOffset OccurredAt { get; init; }
+}
