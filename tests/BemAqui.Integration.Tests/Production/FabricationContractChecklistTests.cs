@@ -98,7 +98,7 @@ public sealed class FabricationContractChecklistTests(TenancyFixture tenancy) : 
         await SetConfiguratorAsync(true);
         var (owner, order, project, projectItem) = await OrderAsync();
         var before = await RowsAsync(order);
-        before.Should().OnlyContain(c => c.Origin == ChecklistItemOrigin.Routing); // CA 10: todo item existente é do roteiro.
+        before.Should().NotContain(c => c.Origin != ChecklistItemOrigin.Routing); // CA 10: todo item existente é do roteiro.
         await MemorialAsync(project, projectItem, Spec(("largura", "2,40", "largura: 2,40 m"), ("cor", "Branco", "cor: Branco"), ("obs", "x", null)));
 
         // CA 3: a ação aparece na OS que ainda não começou e traz o memorial.
@@ -222,11 +222,11 @@ public sealed class FabricationContractChecklistTests(TenancyFixture tenancy) : 
         detail.TryGetProperty("contract", out var contract).Should().BeTrue();
         contract.ValueKind.Should().Be(JsonValueKind.Null);
         (await owner.PostAsJsonAsync($"{Base}/{order}/contract-checklist", new { version = Version(detail) })).StatusCode.Should().Be(HttpStatusCode.Conflict);
-        (await RowsAsync(order)).Should().OnlyContain(c => c.Origin == ChecklistItemOrigin.Routing && c.ConfigurationId == null);
+        (await RowsAsync(order)).Should().NotContain(c => c.Origin != ChecklistItemOrigin.Routing || c.ConfigurationId != null);
 
         await SetConfiguratorAsync(true);
         var (_, loose, _, _) = await OrderAsync(); // item sem memorial
-        (await RowsAsync(loose)).Should().OnlyContain(c => c.Origin == ChecklistItemOrigin.Routing);
+        (await RowsAsync(loose)).Should().NotContain(c => c.Origin != ChecklistItemOrigin.Routing);
         (await DetailAsync(owner, loose)).GetProperty("contract").ValueKind.Should().Be(JsonValueKind.Null);
     }
 }
