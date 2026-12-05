@@ -40,6 +40,7 @@ public class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IClassFixt
         ["registro_de_conectores_nao_resolve_para_o_tenant"] = (s, factory, retail) => s.RegistryDoesNotResolveAsync(factory, retail),
         ["fila_de_chamadas_nao_enfileira_nem_executa"] = (s, factory, retail) => s.ChannelQueueDoesNothingAsync(factory, retail),
         ["conectar_nao_grava_state_nem_email"] = (s, factory, retail) => s.ConnectDoesNothingAsync(factory, retail),
+        ["anuncios_nao_importam_nem_avisam"] = (s, factory, retail) => s.ListingsDoNothingAsync(factory, retail),
     };
 
     public static IEnumerable<string> Cases => Table.Keys;
@@ -161,6 +162,49 @@ public class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IClassFixt
 
         await using var catalog = services.CreateAsyncScope();
         (await catalog.ServiceProvider.GetRequiredService<BemAqui.Platform.Infrastructure.Catalog.CatalogDbContext>().MarketplaceAppQuotas.AnyAsync(q => q.Channel == "test")).Should().BeFalse("nenhuma cota foi reservada");
+    }
+
+    /// <summary>
+    /// Anúncios (MKT-00e1 CA 1): a importação diária não enfileira nada para o tenant sem o módulo, o job por tenant que já estava na fila sai sem pedir importação, a conta
+    /// conectada (evento) não gera pedido, a releitura de anúncio pedida por aviso é recusada (403 <c>module_not_released</c>) e nenhum aviso de "anúncio novo" nasce. As
+    /// rotas de anúncios respondem 403 pela varredura de rotas.
+    /// </summary>
+    private async Task ListingsDoNothingAsync(Tenant factory, Tenant retail)
+    {
+        var services = _harness.Factory.Services;
+        var jobs = new BemAqui.Integration.Tests.Messaging.CapturingJobClient();
+        (await new BemAqui.Marketplaces.Application.Listings.ListingImportRecurringJob(
+            services.GetRequiredService<ITenantDirectory>(), jobs, services.GetRequiredService<ITenantResolver>()).ExecuteAsync(CancellationToken.None)).Should().Be(0);
+        jobs.Created.Should().BeEmpty();
+
+        foreach (var tenant in new[] { factory, retail })
+        {
+            Guid accountId;
+            await using (var scope = await _harness.ScopeAsync(tenant))
+            {
+                var db = scope.ServiceProvider.GetRequiredService<BemAqui.Host.Persistence.TenantDbContext>();
+                var account = BemAqui.Marketplaces.Domain.ChannelAccount.Connect("test", "S" + Guid.NewGuid().ToString("N")[..12], "Loja Teste", null, DateTimeOffset.UtcNow).Value;
+                db.ChannelAccounts.Add(account);
+                await db.SaveChangesAsync();
+                accountId = account.Id;
+            }
+
+            await Microsoft.Extensions.DependencyInjection.ActivatorUtilities.CreateInstance<BemAqui.Marketplaces.Application.Listings.ListingImportJob>(services)
+                .ExecuteAsync(tenant.Id, new BemAqui.Marketplaces.Application.Listings.ListingImportArgs(), CancellationToken.None);
+
+            await using var check = await _harness.ScopeAsync(tenant);
+            var consumer = Microsoft.Extensions.DependencyInjection.ActivatorUtilities.CreateInstance<BemAqui.Marketplaces.Application.Listings.ListingImportConsumer>(check.ServiceProvider);
+            await consumer.HandleAsync(new BemAqui.Marketplaces.Contracts.ChannelAccountConnected(accountId, "test"), CancellationToken.None);
+            var listings = check.ServiceProvider.GetRequiredService<BemAqui.Marketplaces.Application.Listings.ListingService>();
+            var fetch = await listings.RequestFetchAsync(accountId, "L1");
+            fetch.IsFailure.Should().BeTrue();
+            fetch.Error!.Code.Should().Be("module_not_released");
+            (await listings.ImportAsync(accountId)).Error!.Code.Should().Be("module_not_released");
+
+            var checkDb = check.ServiceProvider.GetRequiredService<BemAqui.Host.Persistence.TenantDbContext>();
+            (await checkDb.SyncRequests.AsNoTracking().AnyAsync(r => r.AccountId == accountId)).Should().BeFalse("nenhum pedido de importação nasceu");
+            (await checkDb.Listings.AsNoTracking().AnyAsync(l => l.AccountId == accountId)).Should().BeFalse();
+        }
     }
 
     /// <summary>Toda rota de <c>/api/v1/marketplaces/*</c>, de qualquer verbo, responde 403 <c>module_not_released</c> com a mensagem padrão (a lista vem do próprio mapa de rotas).</summary>

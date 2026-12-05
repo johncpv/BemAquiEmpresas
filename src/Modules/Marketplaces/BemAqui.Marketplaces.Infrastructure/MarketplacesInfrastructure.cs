@@ -1,6 +1,7 @@
 using BemAqui.BuildingBlocks.Persistence.Auditing;
 using BemAqui.Marketplaces.Application;
 using BemAqui.Marketplaces.Application.Connectors;
+using BemAqui.Marketplaces.Application.Listings;
 using BemAqui.Marketplaces.Application.Queue;
 using Microsoft.Extensions.Configuration;
 using BemAqui.Marketplaces.Domain;
@@ -53,6 +54,21 @@ public static class MarketplacesInfrastructure
         services.TryAddScoped<IChannelTokens, NoChannelTokens>();
         services.TryAddScoped<IDeniedResourceMemory, NoDeniedResourceMemory>();
         services.TryAddScoped<IChannelQueueDispatcher, HangfireChannelQueueDispatcher>();
+
+        // Anúncios (MKT-00e1): importar, mostrar e manter em dia. Os executores entram no catálogo da fila pelo tipo de pedido; a primeira importação vem do evento.
+        if (configuration is not null)
+        {
+            services.Configure<ListingImportOptions>(configuration.GetSection(ListingImportOptions.Section));
+        }
+        else
+        {
+            services.AddOptions<ListingImportOptions>();
+        }
+
+        services.TryAddScoped<ListingImporter>();
+        services.TryAddScoped<ListingService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, ImportListingsExecutor>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, FetchListingExecutor>());
         return services;
     }
 }

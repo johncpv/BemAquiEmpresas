@@ -19,6 +19,8 @@ import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
 import { AccountStatusChip } from './AccountStatusChip'
 import { accountTitle, CHANNEL_DICAS, NOT_RELEASED_REASON, PAUSE_EFFECT, RESUME_EFFECT } from './channels'
+import { ListingsView } from './ChannelListingsPage'
+import { NO_FILTERS } from './listings'
 
 const input = 'w-full rounded-md border border-input bg-card px-3 py-2 text-sm disabled:opacity-70 aria-[invalid=true]:border-crit'
 const secondary = 'inline-flex min-h-11 items-center rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold'
@@ -26,7 +28,7 @@ const primary = 'inline-flex min-h-11 items-center rounded-md bg-primary px-3 py
 
 /**
  * Canais de venda → conta (MKT-00a CA 19): cabeçalho com o nome, a situação e o vendedor; "Pausar" ou "Retomar" com a confirmação que diz o efeito;
- * abas Parâmetros e Histórico. Sem `marketplaces.edit`, ou com o canal não liberado, tudo fica em leitura.
+ * abas Parâmetros, Anúncios (MKT-00e1) e Histórico. Sem `marketplaces.edit`, ou com o canal não liberado, tudo fica em leitura.
  */
 export function ChannelAccountPage() {
   const { id } = useParams({ strict: false }) as { id: string }
@@ -49,10 +51,17 @@ export function ChannelAccountPage() {
         actions={editable ? <PauseResume account={account} /> : undefined} />
       <UrlTabs label="Seções da conta" fallback="parametros" tabs={[
         { id: 'parametros', label: 'Parâmetros', keepMounted: true, content: <Parameters key={account.version} account={account} editable={editable} /> },
+        { id: 'anuncios', label: 'Anúncios', content: <AccountListings accountId={account.id} /> },
         { id: 'historico', label: 'Histórico', content: <RecordHistory entity="ChannelAccount" id={account.id} /> },
       ]} />
     </>
   )
+}
+
+/** Aba Anúncios da conta (MKT-00e1): a mesma lista da tela de Anúncios, com os filtros guardados só na aba. */
+function AccountListings({ accountId }: { accountId: string }) {
+  const [filters, setFilters] = useState(NO_FILTERS)
+  return <ListingsView accountId={accountId} filters={filters} onFilters={setFilters} />
 }
 
 function AccountMeta({ account }: { account: ChannelAccountDetail }) {

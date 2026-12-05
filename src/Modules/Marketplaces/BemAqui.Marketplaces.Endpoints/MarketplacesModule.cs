@@ -23,6 +23,7 @@ public sealed class MarketplacesModule : IModule
         services.Configure<BemAqui.Marketplaces.Application.Authorization.MarketplacesOptions>(configuration.GetSection(BemAqui.Marketplaces.Application.Authorization.MarketplacesOptions.Section));
         services.AddMarketplacesInfrastructure(configuration);
         services.Configure<RateLimiterOptions>(o => o.AddPolicy<string, MarketplacesRetryPolicy>(MarketplacesRetryPolicy.Name));
+        services.Configure<RateLimiterOptions>(o => o.AddPolicy<string, MarketplacesImportPolicy>(MarketplacesImportPolicy.Name));
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints) => endpoints.MapMarketplacesEndpoints();

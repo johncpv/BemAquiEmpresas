@@ -127,3 +127,48 @@ internal sealed class ChannelAccountTokenConfiguration : IEntityTypeConfiguratio
         b.HasOne<ChannelAccount>().WithOne().HasForeignKey<ChannelAccountToken>(e => e.Id).OnDelete(DeleteBehavior.Restrict);
     }
 }
+
+/// <summary>
+/// <c>marketplaces.listings</c> (modelo §2.2, MKT-00e1 CA 2): único por (conta, id no canal); situação e logística são texto conferido no domínio, <b>sem</b>
+/// <c>CHECK</c> fechado (A-10); <b>sem coluna de imagem</b>. Preço e quantidade são os que o canal informou. Nunca apagado: <c>removed_at</c>.
+/// </summary>
+internal sealed class ListingConfiguration : IEntityTypeConfiguration<Listing>
+{
+    public void Configure(EntityTypeBuilder<Listing> b)
+    {
+        b.ToTable("listings", MarketplacesSchema.Name);
+        b.Property(e => e.ExternalId).HasMaxLength(ChannelValues.ExternalIdMax);
+        b.Property(e => e.Title).HasMaxLength(ListingLimits.TitleMax);
+        b.Property(e => e.SellerSku).HasMaxLength(ListingLimits.SkuMax);
+        b.Property(e => e.Barcode).HasMaxLength(ListingLimits.BarcodeMax);
+        b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.Fulfillment).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.ChannelPrice).HasPrecision(18, 2);
+        b.Property(e => e.ChannelQuantity).HasPrecision(18, 4);
+        b.Property(e => e.Permalink).HasMaxLength(ListingLimits.PermalinkMax);
+        b.Property(e => e.ConnectorData).HasColumnType("jsonb");
+        b.Property(e => e.RawHash).HasMaxLength(64);
+        b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
+        b.HasMany(e => e.Variations).WithOne().HasForeignKey(v => v.ListingId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.AccountId, e.ExternalId }).IsUnique().HasDatabaseName(Listing.AccountExternalIndex);
+        b.HasIndex(e => new { e.AccountId, e.SellerSku }).HasDatabaseName("ix_listings_account_sku");
+        b.HasIndex(e => new { e.AccountId, e.RemovedAt, e.Title }).HasDatabaseName("ix_listings_account_list");
+    }
+}
+
+/// <summary><c>marketplaces.listing_variations</c> (modelo §2.2): única por (anúncio, id da variação no canal); atributos em <c>jsonb</c>, lidos sempre como texto.</summary>
+internal sealed class ListingVariationConfiguration : IEntityTypeConfiguration<ListingVariation>
+{
+    public void Configure(EntityTypeBuilder<ListingVariation> b)
+    {
+        b.ToTable("listing_variations", MarketplacesSchema.Name);
+        b.Property(e => e.ExternalId).HasMaxLength(ChannelValues.ExternalIdMax);
+        b.Property(e => e.SellerSku).HasMaxLength(ListingLimits.SkuMax);
+        b.Property(e => e.Barcode).HasMaxLength(ListingLimits.BarcodeMax);
+        b.Property(e => e.Attributes).HasColumnType("jsonb");
+        b.Property(e => e.ChannelPrice).HasPrecision(18, 2);
+        b.Property(e => e.ChannelQuantity).HasPrecision(18, 4);
+        b.Property(e => e.ConnectorData).HasColumnType("jsonb");
+        b.HasIndex(e => new { e.ListingId, e.ExternalId }).IsUnique().HasDatabaseName(ListingVariation.ListingExternalIndex);
+    }
+}
