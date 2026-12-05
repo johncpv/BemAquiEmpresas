@@ -94,7 +94,7 @@ public class ListingImportTests(TenancyFixture tenancy) : IClassFixture<TenancyF
         await using (var scope = await _h.ScopeAsync(A))
         {
             var run = await scope.ServiceProvider.GetRequiredService<IMarketplacesDb>().SyncCursors.AsNoTracking().SingleAsync(c => c.AccountId == account && c.Kind == ListingCursorKinds.Run);
-            run.Cursor.Should().Be("p1", "retoma da segunda página");
+            run.Cursor.Should().EndWith("|p1", "retoma da segunda página (o contador de páginas vem antes do cursor do canal)");
         }
 
         _h.Clock.Advance(TimeSpan.FromHours(1));
