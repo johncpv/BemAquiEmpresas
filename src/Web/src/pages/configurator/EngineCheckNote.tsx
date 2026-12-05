@@ -10,11 +10,21 @@ import { plural } from './configurator'
 export function EngineCheckNote({ configuratorId, canEdit }: { configuratorId: string; canEdit: boolean }) {
   const query = useListConfiguratorEngineChecks(configuratorId)
   const latest = query.data?.[0]
+  if (query.isError) {
+    return (
+      <section role="alert" className="space-y-2 rounded-md border border-crit bg-crit-soft px-3 py-2 text-sm text-crit-ink">
+        <h3 className="font-semibold">Conferência da atualização</h3>
+        <p>Não foi possível carregar o relatório da conferência. Tente de novo; se continuar, avise o suporte.</p>
+        <button type="button" className={btn} onClick={() => void query.refetch()}>Tentar de novo</button>
+      </section>
+    )
+  }
+
   if (!latest || latest.failed === 0) return null
   return (
     <section aria-labelledby="conferencia-titulo" className="space-y-2 rounded-md border border-warn bg-warn-soft px-3 py-2 text-sm text-warn-ink">
       <h3 id="conferencia-titulo" className="font-semibold">Conferência da atualização</h3>
-      <p>O cálculo de {latest.failed === 1 ? '1 caso de teste mudou' : `${latest.failed} casos de teste mudaram`} com a atualização do sistema (revisão {latest.revision}). Nada foi alterado na revisão nem nos memoriais já gravados.</p>
+      <p>A conferência encontrou diferença em {latest.failed === 1 ? '1 caso de teste' : `${latest.failed} casos de teste`} (revisão {latest.revision}). Nada foi alterado na revisão nem nos memoriais já gravados.</p>
       <ul className="list-disc pl-5">
         {latest.failures.map((f) => <li key={f.scenarioId}>{f.name}{f.message ? `: ${f.message}` : ` · ${plural(f.differentRows, 'linha diferente', 'linhas diferentes')}${f.productDiffers ? ' · produto diferente' : ''}`}</li>)}
       </ul>

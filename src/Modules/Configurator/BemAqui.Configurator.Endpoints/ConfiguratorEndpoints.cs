@@ -235,8 +235,16 @@ internal static class ConfiguratorEndpoints
             .RequirePermission("configurator.approve").RequireRecentTwoFactor().RequireRateLimiting(ConfiguratorExportPolicy.Name)
             .WithName("ExportConfiguratorRevision").Produces<byte[]>(StatusCodes.Status200OK, "application/json").ProducesProblem(StatusCodes.Status429TooManyRequests);
         // E-1: liberar pede 2FA recente (antes da chave de idempotência, para a recusa não gastá-la).
-        revisions.MapPost("/release", async (Guid id, Guid revisionId, VersionInput input, ConfiguratorRevisionService service, CancellationToken ct) =>
-                (await service.ReleaseAsync(id, revisionId, input, ct)).ToHttpResult())
+        revisions.MapPost("/release", async (Guid id, Guid revisionId, VersionInput input, HttpContext http, ConfiguratorRevisionService service, CancellationToken ct) =>
+            {
+                var result = await service.ReleaseAsync(id, revisionId, input, ct);
+                if (result.IsFailure && result.Error!.Code == "calculation_busy")
+                {
+                    http.Response.Headers.RetryAfter = "5";
+                }
+
+                return result.ToHttpResult();
+            })
             .RequirePermission("configurator.approve").RequireRecentTwoFactor().WithName("ReleaseConfiguratorRevision").Produces<RevisionView>();
         revisions.MapPost("/revise", async (Guid id, Guid revisionId, VersionInput input, ConfiguratorRevisionService service, CancellationToken ct) =>
                 (await service.ReviseAsync(id, revisionId, input, ct)).ToHttpResult(saved => Results.Created($"{Base}{id}/revisions/{saved.Id}", saved)))

@@ -99,5 +99,9 @@ internal sealed class EngineCheckConfiguration : IEntityTypeConfiguration<Engine
 
 internal sealed class EngineCheckStateConfiguration : IEntityTypeConfiguration<EngineCheckState>
 {
-    public void Configure(EntityTypeBuilder<EngineCheckState> b) => b.ToTable("engine_check_state", ConfiguratorSchema.Name);
+    public void Configure(EntityTypeBuilder<EngineCheckState> b)
+    {
+        b.ToTable("engine_check_state", ConfiguratorSchema.Name);
+        b.HasIndex(s => s.OnlyRow).IsUnique().HasDatabaseName("ux_engine_check_state_single");
+    }
 }

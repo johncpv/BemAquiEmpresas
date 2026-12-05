@@ -171,7 +171,7 @@ public class ConfiguratorTestCaseTests(TenancyFixture tenancy) : IClassFixture<T
         return new Built(id, draft, finished, component, other, await JsonAsync(saved));
     }
 
-    private static object SaveBody(uint version, Item finished, Item component, Item other, object[]? scenarios, decimal profileFactor, object[]? questions = null) => new
+    private static object SaveBody(uint version, Item finished, Item component, Item other, object[]? scenarios, decimal profileFactor, object[]? questions = null, object[]? tables = null) => new
     {
         version,
         definition = new
@@ -189,7 +189,7 @@ public class ConfiguratorTestCaseTests(TenancyFixture tenancy) : IClassFixture<T
             checks = Array.Empty<object>(),
             scenarios = scenarios ?? [],
         },
-        tables = Array.Empty<object>(),
+        tables = tables ?? [],
         removedTableIds = Array.Empty<Guid>(),
     };
 
@@ -433,5 +433,70 @@ public class ConfiguratorTestCaseTests(TenancyFixture tenancy) : IClassFixture<T
         (await WithDbAsync(main, db => db.Database.SqlQueryRaw<int>("SELECT count(*)::int AS \"Value\" FROM shared.notifications WHERE type = 'configurator.engine_check'").SingleAsync())).Should().BeGreaterThan(0);
         var after = await WithDbAsync(main, db => db.ConfiguratorRevisions.AsNoTracking().Where(r => r.Id == b.Draft).Select(r => new { r.Version, r.DefinitionHash }).SingleAsync());
         after.DefinitionHash.Should().Be(before.DefinitionHash);
+    }
+
+    [Fact]
+    public async Task Editar_a_tabela_depois_de_rodar_os_casos_nao_libera_resultado_nao_testado()
+    {
+        var (main, _, _) = await TenantsAsync();
+        var owner = await ActorAsync(main, Host);
+        var b = await BuildAsync(owner, main, [Scenario("Portão de 1000", 1000)]);
+        var promoted = await PromoteAsync(owner, b, b.Saved, ScenarioId(b.Saved));
+        var staleVersion = Version(promoted);
+
+        // Gravar uma tabela depois dos casos sobe a versão da revisão: a liberação com a versão que a tela tinha é recusada.
+        var table = new
+        {
+            id = (Guid?)null, version = (uint?)null, key = "perfis", name = "Perfis", kind = "Range", notes = (string?)null,
+            columns = new object[]
+            {
+                new { id = (Guid?)null, key = "ate", label = "Até", kind = "Number", role = "Upto", unitLabel = "mm" },
+                new { id = (Guid?)null, key = "peso", label = "Peso", kind = "Number", role = "Value", unitLabel = "kg" },
+            },
+            rows = new[] { new[] { "1000", "5" }, new[] { "2000", "9" } },
+        };
+        var saved = await owner.PutAsJsonAsync(RevisionUrl(b.Id, b.Draft), SaveBody(staleVersion, b.Finished, b.Component, b.Other, [Scenario("Portão de 1000", 1000, null, ScenarioId(promoted))], 2m, null, [table]));
+        saved.StatusCode.Should().Be(HttpStatusCode.OK, await saved.Content.ReadAsStringAsync());
+        var after = await JsonAsync(saved);
+        Version(after).Should().BeGreaterThan(staleVersion);
+
+        var stale = await owner.PostAsJsonAsync($"{RevisionUrl(b.Id, b.Draft)}/release", new { version = staleVersion });
+        stale.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await WithDbAsync(main, db => db.ConfiguratorRevisions.Where(r => r.Id == b.Draft).Select(r => r.Status).SingleAsync())).ToString().Should().Be("Draft");
+    }
+
+    [Fact]
+    public async Task Conferencia_com_um_modelo_que_nao_calcula_registra_a_falha_e_confere_os_outros()
+    {
+        var (main, _, _) = await TenantsAsync();
+        var owner = await ActorAsync(main, Host);
+        var bad = await BuildAsync(owner, main, [Scenario("Portão de 1000", 1000)]);
+        var good = await BuildAsync(owner, main, [Scenario("Portão de 1000", 1000)]);
+        foreach (var b in new[] { bad, good })
+        {
+            var promoted = await PromoteAsync(owner, b, b.Saved, ScenarioId(b.Saved));
+            (await owner.PostAsJsonAsync($"{RevisionUrl(b.Id, b.Draft)}/release", new { version = Version(promoted) })).StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        await WithDbAsync(main, db => db.Database.ExecuteSqlRawAsync("UPDATE inventory.items SET is_active = false WHERE id = {0}", bad.Component.Id));
+        await using var scope = tenancy.Factory.Services.CreateAsyncScope();
+        var job = ActivatorUtilities.CreateInstance<ConfiguratorEngineCheckJob>(scope.ServiceProvider);
+        await job.ExecuteAsync(main.Id, new ConfiguratorEngineCheckArgs(EngineLimits.EngineVersion, true), CancellationToken.None);
+
+        var checks = await WithDbAsync(main, db => db.EngineChecks.AsNoTracking().Where(e => e.ConfiguratorId == bad.Id || e.ConfiguratorId == good.Id).ToListAsync());
+        checks.Should().Contain(e => e.ConfiguratorId == good.Id && e.Passed == 1 && e.Failed == 0, "um modelo com item desativado não impede conferir o outro");
+        checks.Should().Contain(e => e.ConfiguratorId == bad.Id);
+        (await WithDbAsync(main, db => db.EngineCheckStates.CountAsync())).Should().Be(1);
+        (await WithDbAsync(main, db => db.EngineCheckStates.Select(s => s.LastCheckedVersion).SingleAsync())).Should().BeGreaterThanOrEqualTo(EngineLimits.EngineVersion);
+    }
+
+    [Fact]
+    public async Task Rodar_de_novo_sem_revisao_liberada_e_404()
+    {
+        var (main, _, _) = await TenantsAsync();
+        var owner = await ActorAsync(main, Host);
+        var b = await BuildAsync(owner, main);
+        var response = await owner.PostAsJsonAsync($"{Api}/{b.Id}/engine-checks/rerun", new { });
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 }

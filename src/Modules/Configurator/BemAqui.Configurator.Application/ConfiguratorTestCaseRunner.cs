@@ -82,19 +82,35 @@ public sealed class ConfiguratorTestCaseRunner(ConfiguratorDefinitionLoader load
     public async Task<Result<IReadOnlyList<CaseVerdict>>> RunAllAsync(Domain.Registry.ConfiguratorRevision revision, IEnumerable<ScenarioDoc> cases, CancellationToken cancellationToken = default)
     {
         var verdicts = new List<CaseVerdict>();
-        foreach (var scenario in cases)
+        // Orçamento total de tempo: acima dele a rota devolve 429 calculation_busy com Retry-After, em vez de segurar a requisição.
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        budget.CancelAfter(TotalBudget);
+        try
         {
-            var run = await RunAsync(revision, scenario, cancellationToken);
-            if (run.IsFailure)
+            foreach (var scenario in cases)
             {
-                return run.Error!;
-            }
+                var run = await RunAsync(revision, scenario, budget.Token);
+                if (run.IsFailure)
+                {
+                    return run.Error!;
+                }
 
-            verdicts.Add(run.Value);
+                verdicts.Add(run.Value);
+            }
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return Error.TooManyRequests("calculation_busy", "Os casos de teste demoraram mais que o permitido. Tente de novo em instantes.") with
+            {
+                Data = new Dictionary<string, object?> { ["retryAfterSeconds"] = 5 },
+            };
         }
 
         return verdicts;
     }
+
+    /// <summary>Tempo máximo para rodar todos os casos de uma vez (liberação e conferência).</summary>
+    public static readonly TimeSpan TotalBudget = TimeSpan.FromSeconds(30);
 
     private static Result<CaseVerdict> Judge(CaseVerdict calculated)
     {

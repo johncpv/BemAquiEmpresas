@@ -2,6 +2,7 @@ using System.Text.Json;
 using BemAqui.BuildingBlocks.Identity;
 using BemAqui.BuildingBlocks.Jobs;
 using BemAqui.BuildingBlocks.Notifications;
+using BemAqui.BuildingBlocks.Persistence;
 using BemAqui.BuildingBlocks.Tenancy;
 using BemAqui.Configurator.Domain.Engine;
 using BemAqui.Configurator.Domain.Registry;
@@ -48,7 +49,16 @@ public sealed class ConfiguratorEngineCheckService(
         state ??= db.EngineCheckStates.Add(new EngineCheckState()).Entity;
         state.LastCheckedVersion = Math.Max(state.LastCheckedVersion, args.ToVersion);
         state.UpdatedAt = clock.GetUtcNow();
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex, ConfiguratorRules.EngineCheckStateIndex))
+        {
+            // Outro job do mesmo tenant já gravou a marca: a versão está conferida.
+            db.Entry(state).State = EntityState.Detached;
+        }
+
         LogDone(logger, args.ToVersion, released.Count, failedTotal);
         return released.Count;
     }
@@ -65,12 +75,12 @@ public sealed class ConfiguratorEngineCheckService(
 
         if (revision is null)
         {
-            return (EngineCheckView?)null;
+            return Error.NotFound("released_revision_not_found", "Este configurador não tem revisão liberada para conferir.");
         }
 
         var state = await db.EngineCheckStates.AsNoTracking().FirstOrDefaultAsync(cancellationToken);
         var check = await CheckRevisionAsync(revision, state?.LastCheckedVersion ?? 0, EngineLimits.EngineVersion, cancellationToken);
-        return check is null ? null : ToView(check, revision.Revision);
+        return check is null ? (EngineCheckView?)null : ToView(check, revision.Revision);
     }
 
     public async Task<Result<IReadOnlyList<EngineCheckView>>> ListAsync(Guid configuratorId, CancellationToken cancellationToken = default)
@@ -96,24 +106,30 @@ public sealed class ConfiguratorEngineCheckService(
             return null;
         }
 
-        var ran = await runner.RunAllAsync(revision, cases, cancellationToken);
-        if (ran.IsFailure)
+        List<EngineCheckFailure> failures;
+        try
         {
-            // Porta de cálculo cheia: o Hangfire tenta de novo depois; a marca de versão só avança quando termina.
-            throw new InvalidOperationException($"A conferência dos casos de teste foi adiada: {ran.Error!.Code}.");
+            var ran = await runner.RunAllAsync(revision, cases, cancellationToken);
+            if (ran.IsFailure && ran.Error!.Code == EngineErrorCodes.CalculationBusy)
+            {
+                // Só a porta de cálculo cheia (ou o orçamento de tempo) adia: o Hangfire tenta de novo; a marca de versão só avança quando termina.
+                throw new InvalidOperationException("A conferência dos casos de teste foi adiada: calculation_busy.");
+            }
+
+            // Qualquer outro erro (compilação, item desativado etc.) vira falha registrada desta revisão, com mensagem neutra, e o laço segue.
+            failures = ran.IsFailure
+                ? [new EngineCheckFailure(Guid.Empty, "Casos de teste", "A conferência não conseguiu calcular esta revisão. Abra o modelo e confira os itens e as regras.", 0, false)]
+                : ran.Value.Where(v => !v.Passed)
+                    .Select(v => new EngineCheckFailure(v.Scenario.Id ?? Guid.Empty, v.Scenario.Name, v.Message, v.Comparison?.DifferentRows ?? 0, v.Comparison is { ProductEqual: false })).ToList();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException && ex is not InvalidOperationException)
+        {
+            ConfiguratorEngineCheckLog.Failed(logger, revision.Id, ex);
+            failures = [new EngineCheckFailure(Guid.Empty, "Casos de teste", "A conferência não conseguiu calcular esta revisão. Abra o modelo e confira os itens e as regras.", 0, false)];
         }
 
-        var failures = ran.Value.Where(v => !v.Passed)
-            .Select(v => new EngineCheckFailure(v.Scenario.Id ?? Guid.Empty, v.Scenario.Name, v.Message, v.Comparison?.DifferentRows ?? 0, v.Comparison is { ProductEqual: false })).ToList();
-        var existing = await db.EngineChecks.FirstOrDefaultAsync(e => e.RevisionId == revision.Id && e.ToVersion == to, cancellationToken);
-        var check = existing ?? db.EngineChecks.Add(new EngineCheck { ConfiguratorId = revision.ConfiguratorId, RevisionId = revision.Id, ToVersion = to }).Entity;
-        check.FromVersion = from;
-        check.Passed = cases.Count - failures.Count;
-        check.Failed = failures.Count;
-        check.Summary = JsonSerializer.Serialize(failures, Json);
-        check.RanAt = clock.GetUtcNow();
-        await db.SaveChangesAsync(cancellationToken);
-        if (failures.Count > 0)
+        var check = await SaveCheckAsync(revision, from, to, cases.Count, failures, cancellationToken);
+        if (check is not null && failures.Count > 0)
         {
             await WarnAsync(revision.ConfiguratorId, to, failures.Count, cancellationToken);
         }
@@ -121,9 +137,32 @@ public sealed class ConfiguratorEngineCheckService(
         return check;
     }
 
+    private async Task<EngineCheck?> SaveCheckAsync(ConfiguratorRevision revision, int from, int to, int total, List<EngineCheckFailure> failures, CancellationToken cancellationToken)
+    {
+        var existing = await db.EngineChecks.FirstOrDefaultAsync(e => e.RevisionId == revision.Id && e.ToVersion == to, cancellationToken);
+        var check = existing ?? db.EngineChecks.Add(new EngineCheck { ConfiguratorId = revision.ConfiguratorId, RevisionId = revision.Id, ToVersion = to }).Entity;
+        check.FromVersion = from;
+        check.Failed = failures.Count;
+        check.Passed = Math.Max(0, total - failures.Count);
+        check.Summary = JsonSerializer.Serialize(failures, Json);
+        check.RanAt = clock.GetUtcNow();
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex, ConfiguratorRules.EngineCheckIndex))
+        {
+            // Outro job gravou a mesma conferência agora: já conferido, sem exceção.
+            db.Entry(check).State = EntityState.Detached;
+            return await db.EngineChecks.AsNoTracking().FirstOrDefaultAsync(e => e.RevisionId == revision.Id && e.ToVersion == to, cancellationToken);
+        }
+
+        return check;
+    }
+
     private async Task WarnAsync(Guid configuratorId, int to, int failed, CancellationToken cancellationToken)
     {
-        var title = failed == 1 ? "O cálculo de 1 caso de teste mudou com a atualização do sistema." : $"O cálculo de {failed} casos de teste mudou com a atualização do sistema.";
+        var title = failed == 1 ? "A conferência encontrou diferença em 1 caso de teste." : $"A conferência encontrou diferença em {failed} casos de teste.";
         foreach (var user in await users.UsersWithPermissionAsync("configurator.approve", cancellationToken))
         {
             await notifications.NotifyOnceAsync(user, NotificationType, title, $"/app/configurador/modelos/{configuratorId}", $"cfg-engine:{configuratorId:N}:{to}", cancellationToken);
@@ -141,6 +180,9 @@ internal static partial class ConfiguratorEngineCheckLog
 {
     [LoggerMessage(Level = LogLevel.Information, Message = "Conferência do motor v{Version}: {Revisions} revisão(ões) conferida(s), {Failed} caso(s) falhando.")]
     internal static partial void Done(ILogger logger, int version, int revisions, int failed);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Conferência do motor: a revisão {RevisionId} não pôde ser calculada.")]
+    internal static partial void Failed(ILogger logger, Guid revisionId, Exception exception);
 }
 
 /// <summary>

@@ -6258,12 +6258,20 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("last_checked_version");
 
+                    b.Property<bool>("OnlyRow")
+                        .HasColumnType("boolean")
+                        .HasColumnName("only_row");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
 
                     b.HasKey("Id")
                         .HasName("pk_engine_check_state");
+
+                    b.HasIndex("OnlyRow")
+                        .IsUnique()
+                        .HasDatabaseName("ux_engine_check_state_single");
 
                     b.ToTable("engine_check_state", "configurator");
                 });

@@ -10,6 +10,8 @@ public static class ConfiguratorRules
     public const string DraftIndex = "ux_configurator_revisions_draft";
     public const string RevisionIndex = "ux_configurator_revisions_number";
     public const string TableKeyIndex = "ux_configurator_tables_key";
+    public const string EngineCheckIndex = "ux_engine_checks_revision_version";
+    public const string EngineCheckStateIndex = "ux_engine_check_state_single";
 
     public const string DefaultNotice =
         "Resultado calculado pelas regras cadastradas pela empresa, como sugestão para validação técnica. Não substitui o projeto, a responsabilidade técnica nem a ART.";

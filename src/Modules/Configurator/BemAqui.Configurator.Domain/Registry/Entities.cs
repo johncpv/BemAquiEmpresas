@@ -229,6 +229,9 @@ public sealed class EngineCheck : Entity
 /// <summary>A última versão do motor conferida no tenant (<c>configurator.engine_check_state</c>, uma linha só): evita enfileirar a conferência sem mudança de versão.</summary>
 public sealed class EngineCheckState : Entity
 {
+    /// <summary>Sempre verdadeiro: o índice único em cima dele garante a linha única por tenant.</summary>
+    public bool OnlyRow { get; init; } = true;
+
     public int LastCheckedVersion { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; }
