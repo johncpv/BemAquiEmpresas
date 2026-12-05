@@ -1004,7 +1004,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
   - **Ajuda:** sem tela nova.
   - **Não faz:** prestador terceiro (promotor, entregador), em nenhuma forma; fornecedor; mudar documento.
 
-- **INT-07b [ ] Contrato externo com projeto de serviço, sem orçamento (M)** — ordem 7 — depende de INT-07a
+- **INT-07b [ ] Contrato externo com projeto de serviço, sem orçamento (M)** — ordem 7 — depende de INT-07a — [story](stories/INT-07b-contrato-externo.md)
   - **Como** dono, **quero** que cada contrato do meu cliente no sistema do parceiro vire um contrato com projeto no ERP, **para** ver o resultado por contrato.
   - **CA:**
     0. Dado o `externalId` do contrato, então ele é **estável pelo pagador**: um contrato por cliente pagador; quando o aplicativo reenvia com outro `agreement` (acordo comercial vigente: referência, início e fim), então o contrato é o mesmo, o acordo novo vale dali em diante e o anterior fica no histórico. Nenhum contrato nem projeto novo nasce.
@@ -1396,7 +1396,7 @@ Pedido do PO de 02/12/2026 ([plano](produto/configurador/00-plano.md), [benchmar
 ### Entrega 2
 
 - **CFG-02c [ ] Casos de teste e trava na liberação (M)** — [story](stories/CFG-02c-casos-de-teste-e-trava-na-liberacao.md)
-- **CFG-02d [ ] Editor avançado e comparar revisões (M)** — [story](stories/CFG-02d-editor-avancado-e-comparar-revisoes.md)
+- **CFG-02d [x] Editor avançado e comparar revisões (M)** — [story](stories/CFG-02d-editor-avancado-e-comparar-revisoes.md)
 - **CFG-03c [ ] Fila de validação na Minha pauta e avisos (P)** — [story](stories/CFG-03c-2fa-no-ato-e-fila-de-validacao.md)
 - **CFG-04b [ ] Revisão depois da visita técnica e aviso de aditivo (M)** — [story](stories/CFG-04b-revisao-pos-visita-e-aviso-de-aditivo.md)
 - **CFG-04c [ ] Checklist de Qualidade conforme o contrato (P)** — [story](stories/CFG-04c-checklist-de-qualidade-conforme-contrato.md)

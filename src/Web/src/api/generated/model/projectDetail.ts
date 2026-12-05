@@ -62,4 +62,6 @@ export interface ProjectDetail {
   acceptanceRequired?: boolean;
   serviceExecution?: boolean;
   currentStage?: null | ProjectCurrentStage;
+  /** @nullable */
+  externalOrigin?: string | null;
 }

@@ -356,6 +356,8 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
     public DbSet<BemAqui.Commercial.Domain.QuoteSubscription> QuoteSubscriptions => Set<BemAqui.Commercial.Domain.QuoteSubscription>();
 
     public DbSet<BemAqui.Commercial.Domain.ContractSubscription> ContractSubscriptions => Set<BemAqui.Commercial.Domain.ContractSubscription>();
+    public DbSet<BemAqui.Commercial.Domain.ContractExternalRef> ContractExternalRefs => Set<BemAqui.Commercial.Domain.ContractExternalRef>();
+    public DbSet<BemAqui.Commercial.Domain.ContractExternalAgreement> ContractExternalAgreements => Set<BemAqui.Commercial.Domain.ContractExternalAgreement>();
 
     public DbSet<BemAqui.Commercial.Domain.IndexValue> IndexValues => Set<BemAqui.Commercial.Domain.IndexValue>();
 

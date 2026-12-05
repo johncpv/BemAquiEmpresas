@@ -91,6 +91,20 @@ public sealed class ConfiguratorSimulatePolicy() : ConfiguratorRatePolicy(Name, 
 }
 
 /// <summary>
+/// Política nomeada <c>configurator-analyze</c> (CFG-02d CA 2): a análise da fórmula em edição só lê e confere, sem calcular, mas roda a cada pausa da digitação:
+/// 120 por minuto por tenant e usuário (<see cref="ConfiguratorAnalyzeOptions"/>), todas as revisões na mesma cota.
+/// </summary>
+public sealed class ConfiguratorAnalyzePolicy() : ConfiguratorRatePolicy(Name, Message, "configurator_analyze_rate_limited")
+{
+    public const string Name = "configurator-analyze";
+    public const string Message = "Muitas conferências seguidas. Aguarde um instante para continuar digitando.";
+
+    protected override int Permit(HttpContext httpContext) => httpContext.RequestServices.GetService<IOptions<ConfiguratorAnalyzeOptions>>()?.Value.PermitPerMinute ?? 120;
+
+    protected override string Scope(HttpContext httpContext) => "analyze";
+}
+
+/// <summary>
 /// Política nomeada <c>configurator-export</c> (CFG-02e, revisão M-3): exportar entrega o segredo industrial e custa leitura e auditoria, então vale 20 por
 /// hora por tenant e usuário (<see cref="ConfiguratorExportOptions"/>), todas as revisões na mesma cota.
 /// </summary>

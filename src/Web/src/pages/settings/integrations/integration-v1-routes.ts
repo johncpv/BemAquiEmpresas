@@ -93,6 +93,18 @@ export const INTEGRATION_V1_ROUTES: readonly IntegrationRoute[] = [
     "operationId": "IntegrationGetParty"
   },
   {
+    "method": "PUT",
+    "path": "/api/v1/integration/contracts/{externalId}",
+    "scope": "projects.register_external",
+    "operationId": "IntegrationPutContract"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/integration/contracts/{externalId}",
+    "scope": "projects.view",
+    "operationId": "IntegrationGetContract"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/integration/customers/{id}/projects",
     "scope": "projects.view",

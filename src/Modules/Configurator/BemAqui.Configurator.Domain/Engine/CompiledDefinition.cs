@@ -185,12 +185,16 @@ internal static class Snapshot
 /// <summary>Resultado da conferência (CA 14 e 15): a lista de erros e de avisos e, sem erro, a definição pronta para calcular.</summary>
 public sealed class DefinitionCheck
 {
-    internal DefinitionCheck(IReadOnlyList<DefinitionIssue> errors, IReadOnlyList<DefinitionIssue> warnings, CompiledDefinition? compiled)
+    internal DefinitionCheck(IReadOnlyList<DefinitionIssue> errors, IReadOnlyList<DefinitionIssue> warnings, CompiledDefinition? compiled, IReadOnlyDictionary<string, FormulaType>? calculationTypes = null)
     {
         Errors = errors;
         Warnings = warnings;
         Compiled = compiled;
+        CalculationTypes = calculationTypes ?? new Dictionary<string, FormulaType>();
     }
+
+    /// <summary>Tipo de cada cálculo, também quando a definição tem erro (cálculo com erro fica <see cref="FormulaType.Any"/>). Base do "Resulta em…" do editor (CFG-02d).</summary>
+    public IReadOnlyDictionary<string, FormulaType> CalculationTypes { get; }
 
     public IReadOnlyList<DefinitionIssue> Errors { get; }
 

@@ -30,6 +30,11 @@ public sealed partial class SubscriptionLifecycleService
             return NotFound();
         }
 
+        if (s.ExternalId is not null)
+        {
+            return ExternalReadOnly();
+        }
+
         if (s.Version != input.Version)
         {
             return Stale();

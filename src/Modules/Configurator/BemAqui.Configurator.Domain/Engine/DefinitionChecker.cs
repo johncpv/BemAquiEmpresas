@@ -201,7 +201,19 @@ public static class DefinitionChecker
             return Parse(text, loc) is { } tree ? Compile(tree, text, loc, expected) : null;
         }
 
-        private DefinitionCheck Finish(CompiledDefinition? compiled) => new(_errors, _warnings, _errors.Count == 0 ? compiled : null);
+        private DefinitionCheck Finish(CompiledDefinition? compiled)
+        {
+            var types = new Dictionary<string, FormulaType>(StringComparer.Ordinal);
+            foreach (var calc in def.Calculations ?? [])
+            {
+                if (calc?.Key is { } key && _types.TryGetValue(key, out var type))
+                {
+                    types[key] = type;
+                }
+            }
+
+            return new(_errors, _warnings, _errors.Count == 0 ? compiled : null, types);
+        }
 
         // ---- limites e nomes ----
 
