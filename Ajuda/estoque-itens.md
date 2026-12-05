@@ -11,7 +11,8 @@ Cadastrar tudo o que a empresa compra, fabrica, consome ou vende: matérias-prim
 
 ## Como usar
 - Busque pelo código ou por parte do nome. A busca ignora acentos.
-- Filtre por tipo, categoria ou situação. Os filtros ficam no endereço da página, então dá para compartilhar a lista filtrada.
+- Filtre por tipo, categoria, **Como é suprido** (Comprado ou Fabricado) ou situação. Os filtros ficam no endereço da página, então dá para compartilhar a lista filtrada.
+- Marque até 500 itens e use **Marcar como fabricado** ou **Marcar como comprado** (com Editar em Estoque). O diálogo mostra quantos itens mudam e, ao marcar Fabricado, quantas linhas da solicitação de compra automática saem e de quais solicitações; só grava depois de confirmar.
 - Clique no item para abrir os dados. Use **Novo item** para cadastrar.
 - Pela busca da barra do topo (Ctrl K), digite duas letras do código ou do nome para ir direto a um item.
 

@@ -163,7 +163,8 @@ public sealed record BomReleasePreviewLine(
     decimal? ToReserve,
     decimal? Shortage,
     decimal? Issued,
-    string? IssuedWarning);
+    string? IssuedWarning,
+    SupplyMode SupplyMode = SupplyMode.Buy);
 
 /// <summary>
 /// Prévia do diálogo de impacto da liberação (padrão 4); <c>Empty</c>: "BOM sem material" (CA 9). <c>ReservationsConnected</c> false
@@ -179,6 +180,8 @@ public sealed record BomReleasePreview(
     bool ReservationsConnected,
     int ShortageCount,
     int InactiveCount,
+    int BuyShortageCount,
+    int MakeShortageCount,
     IReadOnlyList<BomReleasePreviewLine> Lines);
 
 /// <summary>Linha da comparação lado a lado (CA 15): o item nas duas revisões (nulo onde não está).</summary>

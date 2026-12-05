@@ -46,6 +46,8 @@ public static class ProductionInfrastructure
 
         // OS de fabricação (PRD-01): serviço, contrato IProductionOrders e uso de roteiro e de centro.
         services.TryAddScoped<FabricationOrderService>();
+        services.TryAddScoped<MakeShortageService>(); // CFG-05a
+        services.TryAddScoped<MakeShortageNoticeHandler>();
         // EXP-03: ficha da OS de fabricação em PDF.
         services.TryAddScoped<ProductionOrderDocumentService>();
         services.TryAddScoped<InstallationDocumentService>();
