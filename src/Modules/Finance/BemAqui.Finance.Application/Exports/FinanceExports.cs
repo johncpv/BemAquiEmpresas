@@ -119,7 +119,7 @@ public static class FinanceExports
         _ => "Outro",
     };
 
-    public static string SourceLabel(string source) => source == nameof(StatementSource.Api) ? "API" : source == nameof(StatementSource.Ofx) ? "OFX" : source;
+    public static string SourceLabel(string source) => source == nameof(StatementSource.Api) ? "API" : source == nameof(StatementSource.Ofx) ? "Arquivo" : source;
 
     public static string LineStatusLabel(string status) => status switch
     {

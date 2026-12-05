@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using BemAqui.BuildingBlocks.Persistence;
 using BemAqui.BuildingBlocks.Time;
+using BemAqui.Finance.Contracts;
 using BemAqui.Finance.Domain;
 using BemAqui.SharedKernel;
 using Microsoft.EntityFrameworkCore;
@@ -18,9 +19,20 @@ public sealed partial class BankStatementImportService
     /// restrito e com tempo limite; a conta do arquivo é conferida com a escolhida; o mesmo arquivo (SHA-256) é recusado inteiro, o
     /// <c>FITID</c> repetido no arquivo recusa o arquivo e o já importado na conta é ignorado. O Proprietário é avisado de toda importação.
     /// </summary>
-    public async Task<Result<BankStatementImportResult>> ImportOfxAsync(Guid accountId, string fileName, byte[] content, CancellationToken cancellationToken = default)
+    public Task<Result<BankStatementImportResult>> ImportOfxAsync(Guid accountId, string fileName, byte[] content, CancellationToken cancellationToken = default) =>
+        ImportFileAsync(accountId, fileName, content, csv: false, cancellationToken);
+
+    /// <summary>
+    /// "Importar extrato" por CSV no modelo do sistema (BNK-04 CA 2): só conta de gateway (sem número de conta para conferir o arquivo);
+    /// o mesmo caminho do OFX: triagem do anexo, lote com SHA-256, linhas sem duplicar, aviso ao Proprietário e conciliação.
+    /// </summary>
+    public Task<Result<BankStatementImportResult>> ImportCsvAsync(Guid accountId, string fileName, byte[] content, CancellationToken cancellationToken = default) =>
+        ImportFileAsync(accountId, fileName, content, csv: true, cancellationToken);
+
+    private async Task<Result<BankStatementImportResult>> ImportFileAsync(Guid accountId, string fileName, byte[] content, bool csv, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(content);
+        var source = csv ? "Csv" : nameof(StatementSource.Ofx);
         var started = Stopwatch.GetTimestamp();
         var account = await AccountAsync(accountId, cancellationToken);
         if (account is null)
@@ -33,11 +45,16 @@ public sealed partial class BankStatementImportService
             return Error.Validation("bank_account_inactive", "Reative a conta bancária antes de importar o extrato.");
         }
 
+        if (csv && (account.Kind != BankAccountKind.Gateway || !string.Equals(Path.GetExtension(fileName), ".csv", StringComparison.OrdinalIgnoreCase)))
+        {
+            return Invalid("file", account.Kind != BankAccountKind.Gateway ? "O extrato por CSV vale só para conta de gateway. Nesta conta, importe o arquivo OFX." : "Escolha um arquivo .csv no modelo do sistema.");
+        }
+
         var today = BusinessTime.Today(clock);
         var api = account.Provider != BankProvider.None;
         if (api && await ContingencyAsync(account.Id, today, cancellationToken) is null)
         {
-            LogRefused(logger, account.Id, nameof(StatementSource.Ofx), OfxBlockedCode, Elapsed(started));
+            LogRefused(logger, account.Id, source, OfxBlockedCode, Elapsed(started));
             return Error.Conflict(OfxBlockedCode, OfxBlockedMessage);
         }
 
@@ -50,29 +67,36 @@ public sealed partial class BankStatementImportService
         var screened = await attachments.ScreenAsync(AttachmentOwner, fileName, content, cancellationToken);
         if (!screened.IsSuccess)
         {
-            LogRefused(logger, account.Id, nameof(StatementSource.Ofx), screened.Error!.Code, Elapsed(started));
+            LogRefused(logger, account.Id, source, screened.Error!.Code, Elapsed(started));
             return screened.Error;
         }
 
-        var parsed = OfxParser.Parse(content, Settings.OfxLimits, cancellationToken);
+        var parsed = csv ? StatementCsvParser.Parse(content, Settings.OfxLimits, today, cancellationToken: cancellationToken) : OfxParser.Parse(content, Settings.OfxLimits, cancellationToken);
         if (!parsed.IsSuccess)
         {
-            LogRefused(logger, account.Id, nameof(StatementSource.Ofx), parsed.Error!.Code, Elapsed(started));
+            LogRefused(logger, account.Id, source, parsed.Error!.Code, Elapsed(started));
             return parsed.Error;
         }
 
         var statement = parsed.Value;
-        if (AccountCheck(account, statement) is { } wrong)
+        if (!csv && account.Kind == BankAccountKind.Gateway && await BankAccountOfFileAsync(statement, cancellationToken) is { } bankAccount)
         {
-            LogRefused(logger, account.Id, nameof(StatementSource.Ofx), wrong.Code, Elapsed(started));
+            LogRefused(logger, account.Id, source, "bank_statement_wrong_account", Elapsed(started));
+            return Invalid("file", $"Este extrato é da conta bancária {bankAccount.Name}. Importe-o nela, não na conta de gateway.");
+        }
+
+        // Conta de gateway não tem banco, agência nem conta: não há o que conferir contra o arquivo.
+        if (account.Kind != BankAccountKind.Gateway && AccountCheck(account, statement) is { } wrong)
+        {
+            LogRefused(logger, account.Id, source, wrong.Code, Elapsed(started));
             return wrong;
         }
 
         var repeated = statement.Transactions.Where(t => t.FitId is { Length: > 0 }).GroupBy(t => t.FitId, StringComparer.Ordinal).Count(g => g.Count() > 1);
         if (repeated > 0)
         {
-            const string message = "O arquivo repete o id de lançamento (FITID) e foi recusado inteiro. Exporte o extrato de novo pelo internet banking.";
-            LogRefused(logger, account.Id, nameof(StatementSource.Ofx), "ofx_duplicate_fitid", Elapsed(started));
+            var message = csv ? "O arquivo repete o id de lançamento e foi recusado inteiro. Deixe o id vazio ou use ids diferentes." : "O arquivo repete o id de lançamento (FITID) e foi recusado inteiro. Exporte o extrato de novo pelo internet banking.";
+            LogRefused(logger, account.Id, source, "ofx_duplicate_fitid", Elapsed(started));
             return Error.Validation("ofx_duplicate_fitid", message, new Dictionary<string, string[]> { ["file"] = [message] });
         }
 
@@ -80,7 +104,7 @@ public sealed partial class BankStatementImportService
         var withoutFitId = statement.Transactions.Count(t => t.FitId is not { Length: > 0 });
         if (withoutFitId > 0)
         {
-            notes.Add($"{withoutFitId} {(withoutFitId == 1 ? "lançamento veio" : "lançamentos vieram")} sem FITID: o sistema usou data, valor, descrição e ordem no arquivo para não duplicar.");
+            notes.Add($"{withoutFitId} {(withoutFitId == 1 ? "lançamento veio" : "lançamentos vieram")} sem {(csv ? "id" : "FITID")}: o sistema usou data, valor, descrição e ordem no arquivo para não duplicar.");
         }
 
         var cutover = await db.OpeningSetups.AsNoTracking().Select(s => s.CutoverDate).FirstOrDefaultAsync(cancellationToken);
@@ -88,6 +112,11 @@ public sealed partial class BankStatementImportService
         if (beforeCutover > 0)
         {
             notes.Add($"{beforeCutover} {(beforeCutover == 1 ? "linha anterior" : "linhas anteriores")} à data de corte ({Day(cutover!.Value)}) ficaram de fora.");
+        }
+
+        if (csv)
+        {
+            notes.Add("Linhas de CSV não são verificadas pelo banco: a conciliação só sugere com confiança média.");
         }
 
         if (api)
@@ -101,13 +130,13 @@ public sealed partial class BankStatementImportService
         {
             BankAccountId = account.Id, Source = StatementSource.Ofx, Trigger = StatementTrigger.Upload,
             PeriodFrom = statement.Start ?? (dates.Count > 0 ? dates.Min() : null), PeriodTo = statement.End ?? (dates.Count > 0 ? dates.Max() : null),
-            FileName = screened.Value.FileName, FileSha256 = screened.Value.Sha256, BankVerified = !api, ImportedAt = now, ImportedBy = currentUser.UserId,
+            FileName = screened.Value.FileName, FileSha256 = screened.Value.Sha256, BankVerified = !api && !csv, ImportedAt = now, ImportedBy = currentUser.UserId,
         };
         var candidates = statement.Transactions.Where(t => cutover is not { } c || t.Date >= c).Select(t => new BankStatementLine
         {
             BankAccountId = account.Id, BatchId = batch.Id, Date = t.Date, Amount = t.Amount, Description = Trim(t.Memo ?? t.Name, 300) ?? "(sem descrição)",
             Kind = StatementKinds.FromOfx(t.TransactionType, t.Memo, t.Name), CounterpartyName = t.Memo is not null && t.Name is not null && t.Name != t.Memo ? Trim(t.Name, 150) : null,
-            ExternalId = OfxParser.ExternalId(t), Source = StatementSource.Ofx, BankVerified = !api, Sequence = t.Sequence, ImportedAt = now,
+            ExternalId = OfxParser.ExternalId(t), Source = StatementSource.Ofx, BankVerified = !api && !csv, Sequence = t.Sequence, ImportedAt = now,
         }).ToList();
 
         int fresh, duplicates;
@@ -119,14 +148,16 @@ public sealed partial class BankStatementImportService
                 .Where(b => b.BankAccountId == account.Id && b.FileSha256 == batch.FileSha256 && b.UndoneAt == null).FirstOrDefaultAsync(cancellationToken);
             if (previous is not null)
             {
-                LogRefused(logger, account.Id, nameof(StatementSource.Ofx), "ofx_already_imported", Elapsed(started));
+                LogRefused(logger, account.Id, source, "ofx_already_imported", Elapsed(started));
                 return await AlreadyImportedAsync(previous, cancellationToken);
             }
 
-            (fresh, duplicates) = await InsertLinesAsync(batch, candidates, matchAnySource: api, cancellationToken);
+            List<string> conflicts;
+            (fresh, duplicates, conflicts) = await InsertLinesAsync(batch, candidates, matchAnySource: api, strictIds: csv, cancellationToken);
+            notes.AddRange(conflicts);
             batch.NewCount = fresh;
             batch.DuplicateCount = duplicates;
-            batch.RejectedCount = beforeCutover;
+            batch.RejectedCount = beforeCutover + conflicts.Count;
             batch.Notes = notes.Count == 0 ? null : Trim(string.Join(' ', notes), 1000);
             var attachment = await attachments.StoreScreenedAsync(AttachmentOwner, batch.Id, screened.Value, cancellationToken);
             batch.AttachmentId = attachment.Id;
@@ -156,7 +187,7 @@ public sealed partial class BankStatementImportService
 
         var elapsed = Elapsed(started);
         var (periodFrom, periodTo, rejectedTotal) = (batch.PeriodFrom, batch.PeriodTo, batch.RejectedCount);
-        LogImported(logger, account.Id, nameof(StatementSource.Ofx), periodFrom, periodTo, fresh, duplicates, rejectedTotal, elapsed);
+        LogImported(logger, account.Id, source, periodFrom, periodTo, fresh, duplicates, rejectedTotal, elapsed);
         var pending = await db.BankStatementLines.CountAsync(l => l.BankAccountId == account.Id && l.Status == StatementLineStatus.Pending, cancellationToken);
         return new BankStatementImportResult(batch.Id, fresh, duplicates, batch.RejectedCount, notes, batch.PeriodFrom, batch.PeriodTo, pending, batch.BankVerified);
     }
@@ -233,6 +264,13 @@ public sealed partial class BankStatementImportService
         var agency = Digits(account.Agency);
         var prefixes = new[] { string.Empty, agency, agency.Length > 1 ? agency[..^1] : agency }.Distinct().ToList();
         return accounts.Any(a => prefixes.Any(p => Same(p + a, file))) ? null : wrong;
+    }
+
+    /// <summary>Conta do tipo Banco do tenant a que o OFX pertence (pelo <c>ACCTID</c>), para não aceitar extrato de banco na conta de gateway.</summary>
+    private async Task<BankAccount?> BankAccountOfFileAsync(OfxStatement statement, CancellationToken ct)
+    {
+        var banks = await db.BankAccounts.AsNoTracking().Where(a => a.Kind == BankAccountKind.Bank).ToListAsync(ct);
+        return banks.FirstOrDefault(a => AccountCheck(a, statement) is null);
     }
 
     private static bool Same(string left, string right) => left.TrimStart('0') == right.TrimStart('0') && left.TrimStart('0').Length > 0;

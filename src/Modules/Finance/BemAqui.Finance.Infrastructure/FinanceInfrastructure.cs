@@ -146,7 +146,7 @@ public static class FinanceInfrastructure
         services.AddAuditableEntity<BankReconciliation>("finance");
         services.AddAuditableEntity<BankStatementRule>("finance");
         services.AddAuditableEntity<BankReconciliationClosing>("finance");
-        services.AddAttachmentOwner(BemAqui.Finance.Application.Statements.BankStatementImportService.AttachmentOwner, new AttachmentOwnerRules("finance", [AttachmentPolicy.Ofx.ContentType], 5 * 1024 * 1024,
+        services.AddAttachmentOwner(BemAqui.Finance.Application.Statements.BankStatementImportService.AttachmentOwner, new AttachmentOwnerRules("finance", [AttachmentPolicy.Ofx.ContentType, "text/csv"], 5 * 1024 * 1024,
             OwnerExists: async (sp, id, ct) => await sp.GetRequiredService<IFinanceDb>().BankStatementBatches.AnyAsync(b => b.Id == id, ct),
             ReadAction: "view", WriteAction: "edit",
             // O arquivo entra só pela importação (que lê, confere e grava junto com o lote); a rota genérica de anexos recusa.

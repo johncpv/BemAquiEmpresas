@@ -43002,6 +43002,47 @@
         }
       }
     },
+    "/api/v1/finance/bank-accounts/{id}/statement-lines/import-csv": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "operationId": "ImportBankStatementCsv",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/StatementOfxForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankStatementImportResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/finance/bank-accounts/{id}/statement-lines/fetch": {
       "post": {
         "tags": [
@@ -64614,7 +64655,8 @@
       "BankAccountKind": {
         "enum": [
           "Bank",
-          "Cash"
+          "Cash",
+          "Gateway"
         ]
       },
       "BankBalanceDay": {
@@ -65549,7 +65591,8 @@
           "counterpartyMasked",
           "batches",
           "lastFetchAt",
-          "nextFetchAt"
+          "nextFetchAt",
+          "accountKind"
         ],
         "type": "object",
         "properties": {
@@ -65645,6 +65688,9 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "accountKind": {
+            "type": "string"
           }
         }
       },

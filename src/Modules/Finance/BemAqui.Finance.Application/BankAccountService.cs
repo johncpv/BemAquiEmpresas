@@ -93,6 +93,13 @@ public sealed partial class BankAccountService(
             return invalid;
         }
 
+        if (input.Kind == BankAccountKind.Gateway && account.Kind != BankAccountKind.Gateway
+            && (account.Provider != BankProvider.None || await db.BankIntegrations.AnyAsync(i => i.BankAccountId == id, cancellationToken)))
+        {
+            return Error.Validation("validation", "Esta conta tem integração com o banco e não pode virar conta de gateway. Cadastre uma conta nova.",
+                new Dictionary<string, string[]> { ["kind"] = ["Esta conta tem integração com o banco e não pode virar conta de gateway. Cadastre uma conta nova."] });
+        }
+
         var (bankCode, agency, number) = BankFields(input);
         var bankChanged = account.BankDataDiffers(bankCode, agency, number);
         if (bankChanged && !await permissions.HasPermissionAsync("finance", StandardActions.Approve, cancellationToken))
