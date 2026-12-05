@@ -1,4 +1,4 @@
-import { Link, useParams } from '@tanstack/react-router'
+import { Link, useParams, useRouter } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import {
@@ -21,7 +21,7 @@ import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
 import { CONFIGURATOR_DICAS } from './dicas'
 import { btn, btnPrimary, input } from './fields'
-import { adjustmentText, answersFromMemorial, groupLines, memorialChips, memorialPath, memorialsPath, pendingLabel, statusChip } from './memorial'
+import { adjustmentText, answersFromMemorial, groupLines, memorialChips, memorialPath, memorialsPath, pendingLabel, requestNextStep, statusChip } from './memorial'
 import { AnswerFields } from './NewMemorial'
 import { buildAnswers, formatQuantity, formatValue } from './simulation'
 import { ValidateDialog } from './ValidateDialog'
@@ -356,11 +356,16 @@ function Recalculate({ view, refresh }: { view: ConfigurationView; refresh: () =
 
 function RequestValidation({ view, refresh }: { view: ConfigurationView; refresh: () => Promise<void> }) {
   const [busy, setBusy] = useState(false)
+  const router = useRouter()
+  const next = requestNextStep(view)
   return (
-    <button type="button" className={btn} disabled={busy} onClick={async () => {
-      setBusy(true)
-      try { await requestConfigurationValidation(view.id!); await refresh(); notifySuccess('Validação pedida') } finally { setBusy(false) }
-    }}>{view.validationRequestedAt ? 'Pedir validação de novo' : 'Pedir validação'}</button>
+    <>
+      <button type="button" className={btn} disabled={busy} onClick={async () => {
+        setBusy(true)
+        try { await requestConfigurationValidation(view.id!); await refresh(); notifySuccess('Validação pedida') } finally { setBusy(false) }
+      }}>{view.validationRequestedAt ? 'Pedir validação de novo' : 'Pedir validação'}</button>
+      {next ? <button type="button" className={btn} onClick={() => router.history.back()}>{next.label}</button> : null}
+    </>
   )
 }
 

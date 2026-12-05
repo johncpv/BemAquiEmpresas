@@ -397,8 +397,15 @@ public sealed partial class ConfigurationService
             return loaded.Error!;
         }
 
+        var previous = loaded.Value.ValidationRequestedAt;
         loaded.Value.RequestValidation(clock.GetUtcNow(), currentUser.UserId);
-        return await SaveAndViewAsync(loaded.Value, cancellationToken);
+        var saved = await SaveAndViewAsync(loaded.Value, cancellationToken);
+        if (saved.IsSuccess)
+        {
+            await notifier.ValidationRequestedAsync(loaded.Value, previous, currentUser.UserId, cancellationToken);
+        }
+
+        return saved;
     }
 
     // ---- cancelar (CA 33) ----
@@ -566,6 +573,7 @@ public sealed partial class ConfigurationService
             return ConfigurationRules.Stale();
         }
 
+        await notifier.ValidatedAsync(configuration, configuration.ValidationRequestedBy, me, cancellationToken);
         return await GetAsync(id, cancellationToken);
     }
 

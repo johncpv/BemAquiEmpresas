@@ -3143,6 +3143,126 @@
         }
       }
     },
+    "/api/v1/platform/marketplaces/apps/{channel}/secret": {
+      "post": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "RotateMarketplaceAppSecret",
+        "parameters": [
+          {
+            "name": "channel",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RotateMarketplaceAppSecretRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketplaceAppRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/marketplaces/apps/{channel}/secret/complete": {
+      "post": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "CompleteMarketplaceAppSecretRotation",
+        "parameters": [
+          {
+            "name": "channel",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarketplaceAppStepUpRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketplaceAppRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/marketplaces/apps/{channel}/resume": {
+      "post": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "ResumeMarketplaceApp",
+        "parameters": [
+          {
+            "name": "channel",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarketplaceAppStepUpRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketplaceAppRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/platform/marketplaces/sellers": {
       "get": {
         "tags": [
@@ -42913,6 +43033,47 @@
         }
       }
     },
+    "/api/v1/finance/bank-accounts/{id}/statement-lines/import-csv": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "operationId": "ImportBankStatementCsv",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/StatementOfxForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankStatementImportResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/finance/bank-accounts/{id}/statement-lines/fetch": {
       "post": {
         "tags": [
@@ -44387,6 +44548,294 @@
         "responses": {
           "200": {
             "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/connected-apps/partners/{clientId}/account-map": {
+      "get": {
+        "tags": [
+          "Aplicativos conectados"
+        ],
+        "operationId": "GetPartnerAccountMap",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerAccountMapView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/connected-apps/partners/{clientId}/account-map/rules": {
+      "put": {
+        "tags": [
+          "Aplicativos conectados"
+        ],
+        "operationId": "SavePartnerAccountRule",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerMapRuleInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerAccountMapView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/connected-apps/partners/{clientId}/account-map/rules/{ruleId}": {
+      "delete": {
+        "tags": [
+          "Aplicativos conectados"
+        ],
+        "operationId": "DeletePartnerAccountRule",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ruleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerAccountMapView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/connected-apps/partners/{clientId}/account-map/account-keys": {
+      "put": {
+        "tags": [
+          "Aplicativos conectados"
+        ],
+        "operationId": "SavePartnerAccountKey",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerAccountKeyInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerAccountMapView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/connected-apps/partners/{clientId}/account-map/account-keys/{keyId}": {
+      "delete": {
+        "tags": [
+          "Aplicativos conectados"
+        ],
+        "operationId": "DeletePartnerAccountKey",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "keyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerAccountMapView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/connected-apps/partners/{clientId}/account-map/default-cost-center": {
+      "put": {
+        "tags": [
+          "Aplicativos conectados"
+        ],
+        "operationId": "SavePartnerDefaultCostCenter",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerDefaultCostCenterInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerAccountMapView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/connected-apps/partners/{clientId}/account-map/use-suggestion": {
+      "post": {
+        "tags": [
+          "Aplicativos conectados"
+        ],
+        "operationId": "ApplyPartnerAccountSuggestion",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerAccountMapView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/connected-apps/partners/{clientId}/account-map/confirm": {
+      "post": {
+        "tags": [
+          "Aplicativos conectados"
+        ],
+        "operationId": "ConfirmPartnerAccountMap",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerAccountMapView"
+                }
+              }
+            }
           }
         }
       }
@@ -57921,6 +58370,71 @@
         }
       }
     },
+    "/api/v1/marketplaces/accounts/{id}/reauthorize": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "ReauthorizeChannelAccount",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectStartResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/disconnect": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "DisconnectChannelAccount",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisconnectChannelAccountRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/api/v1/settings/import-runs": {
       "get": {
         "tags": [
@@ -64211,7 +64725,8 @@
       "BankAccountKind": {
         "enum": [
           "Bank",
-          "Cash"
+          "Cash",
+          "Gateway"
         ]
       },
       "BankBalanceDay": {
@@ -65146,7 +65661,8 @@
           "counterpartyMasked",
           "batches",
           "lastFetchAt",
-          "nextFetchAt"
+          "nextFetchAt",
+          "accountKind"
         ],
         "type": "object",
         "properties": {
@@ -65242,6 +65758,9 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "accountKind": {
+            "type": "string"
           }
         }
       },
@@ -70685,6 +71204,21 @@
           "version": {
             "type": "integer",
             "format": "uint32"
+          },
+          "accessEndsInDays": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "channelUnavailable": {
+            "type": "boolean",
+            "default": false
+          },
+          "pausedByEnvironment": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -74054,6 +74588,10 @@
           },
           "name": {
             "type": "string"
+          },
+          "reauthorized": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -77013,6 +77551,20 @@
           },
           "code": {
             "type": "string"
+          }
+        }
+      },
+      "DisconnectChannelAccountRequest": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -96451,8 +97003,43 @@
           "version": {
             "type": "integer",
             "format": "uint32"
+          },
+          "pauseReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pausedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "previousSecretUntil": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
+      },
+      "MarketplaceAppStepUpRequest": {
+        "required": [
+          "totpCode"
+        ],
+        "type": "object",
+        "properties": {
+          "totpCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "MarketplaceSellerLookup": {
         "required": [
@@ -104565,6 +105152,131 @@
           "Confirmed"
         ]
       },
+      "PartnerAccountKeyInput": {
+        "required": [
+          "accountKey",
+          "bankAccountId"
+        ],
+        "type": "object",
+        "properties": {
+          "accountKey": {
+            "type": "string"
+          },
+          "bankAccountId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "PartnerAccountKeyRow": {
+        "required": [
+          "id",
+          "accountKey",
+          "bankAccountId",
+          "bankAccountLabel",
+          "bankAccountInactive",
+          "pendingSince"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "accountKey": {
+            "type": "string"
+          },
+          "bankAccountId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "bankAccountLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "bankAccountInactive": {
+            "type": "boolean"
+          },
+          "pendingSince": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "PartnerAccountMapView": {
+        "required": [
+          "clientId",
+          "rows",
+          "accountKeys",
+          "defaultCostCenterId",
+          "defaultCostCenterLabel",
+          "hasProposals",
+          "needsConfirmation",
+          "confirmedAt",
+          "doubleCounts"
+        ],
+        "type": "object",
+        "properties": {
+          "clientId": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerMapRow"
+            }
+          },
+          "accountKeys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerAccountKeyRow"
+            }
+          },
+          "defaultCostCenterId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "defaultCostCenterLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "hasProposals": {
+            "type": "boolean"
+          },
+          "needsConfirmation": {
+            "type": "boolean"
+          },
+          "confirmedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "doubleCounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerDoubleCount"
+            }
+          }
+        }
+      },
       "PartnerAppDetail": {
         "required": [
           "id",
@@ -105305,6 +106017,158 @@
         "properties": {
           "revoked": {
             "type": "boolean"
+          }
+        }
+      },
+      "PartnerDefaultCostCenterInput": {
+        "required": [
+          "costCenterId"
+        ],
+        "type": "object",
+        "properties": {
+          "costCenterId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "PartnerDoubleCount": {
+        "required": [
+          "category"
+        ],
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PartnerMapPath": {
+        "enum": [
+          "Receivable",
+          "Settlement",
+          "Closing"
+        ]
+      },
+      "PartnerMapRow": {
+        "required": [
+          "id",
+          "path",
+          "lineType",
+          "category",
+          "accountId",
+          "accountLabel",
+          "accountInactive",
+          "costCenterId",
+          "costCenterLabel",
+          "costCenterInactive",
+          "status",
+          "pendingSince"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "path": {
+            "$ref": "#/components/schemas/PartnerMapPath"
+          },
+          "lineType": {
+            "type": "string"
+          },
+          "category": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "accountId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "accountLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "accountInactive": {
+            "type": "boolean"
+          },
+          "costCenterId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "costCenterLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "costCenterInactive": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string"
+          },
+          "pendingSince": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "PartnerMapRuleInput": {
+        "required": [
+          "path",
+          "lineType",
+          "category",
+          "accountId",
+          "costCenterId"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "$ref": "#/components/schemas/PartnerMapPath"
+          },
+          "lineType": {
+            "type": "string"
+          },
+          "category": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "costCenterId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "confirmDoubleCount": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -134062,6 +134926,28 @@
             "format": "uint32"
           }
         }
+      },
+      "RotateMarketplaceAppSecretRequest": {
+        "required": [
+          "secret",
+          "totpCode"
+        ],
+        "type": "object",
+        "properties": {
+          "secret": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "totpCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "RotateOutboundSecretRequest": {
         "required": [

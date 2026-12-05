@@ -39,7 +39,7 @@ public sealed partial class BankAccountService
             return Error.Conflict("bank_account_is_default", "Escolha outra conta padrão antes.");
         }
 
-        if (await HasMovementAsync(id, cancellationToken))
+        if (await HasMovementAsync(id, cancellationToken) || await IsReferencedAsync(id, cancellationToken))
         {
             return Error.Conflict("bank_account_in_use", "Conta com movimentação não pode ser excluída. Inative-a.");
         }

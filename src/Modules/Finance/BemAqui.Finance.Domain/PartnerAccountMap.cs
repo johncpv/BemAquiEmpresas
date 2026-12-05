@@ -1,0 +1,82 @@
+using BemAqui.Finance.Contracts;
+using BemAqui.SharedKernel;
+
+namespace BemAqui.Finance.Domain;
+
+/// <summary>
+/// Linha do mapa de contas do aplicativo parceiro (<c>finance.partner_account_rules</c>, INT-13): caminho + tipo + categoria → conta e centro de custo.
+/// Categoria vazia é o mapa do tipo. Única por aplicativo, caminho, tipo e categoria. <see cref="IsSuggested"/> marca o que veio do plano padrão e ainda
+/// não foi conferido (CA 8).
+/// </summary>
+public sealed class PartnerAccountRule : Entity, IAuditable
+{
+    public string ClientId { get; init; } = string.Empty;
+
+    public PartnerMapPath Path { get; init; }
+
+    public string LineType { get; init; } = string.Empty;
+
+    /// <summary>Vazia no mapa do tipo (nunca nula, para o índice único).</summary>
+    public string Category { get; init; } = string.Empty;
+
+    public Guid AccountId { get; set; }
+
+    public Guid? CostCenterId { get; set; }
+
+    public bool IsSuggested { get; set; }
+
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>Chave de conta do parceiro ligada a uma conta financeira do ERP (<c>finance.partner_account_keys</c>, CA 6b).</summary>
+public sealed class PartnerAccountKey : Entity, IAuditable
+{
+    public string ClientId { get; init; } = string.Empty;
+
+    public string AccountKey { get; init; } = string.Empty;
+
+    public Guid BankAccountId { get; set; }
+
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>Uma linha por aplicativo (<c>finance.partner_account_settings</c>): centro de custo padrão (CA 6) e a conferência do mapa sugerido (CA 8).</summary>
+public sealed class PartnerAccountSettings : Entity, IAuditable
+{
+    public string ClientId { get; init; } = string.Empty;
+
+    public Guid? DefaultCostCenterId { get; set; }
+
+    /// <summary>Quando o mapa sugerido foi trazido do plano padrão; null se nunca foi.</summary>
+    public DateTimeOffset? SuggestedAt { get; set; }
+
+    public DateTimeOffset? ConfirmedAt { get; set; }
+
+    public Guid? ConfirmedBy { get; set; }
+
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>O que o aplicativo enviou e não tinha mapa (<c>finance.partner_account_pending</c>, CA 3 e 6b): sem valor, sem dado pessoal, só as chaves.</summary>
+public sealed class PartnerAccountPending : Entity
+{
+    public const string KindLine = "line";
+    public const string KindAccountKey = "account_key";
+
+    public string ClientId { get; init; } = string.Empty;
+
+    public string Kind { get; init; } = KindLine;
+
+    /// <summary>Caminho da linha; vazio na chave de conta.</summary>
+    public string Path { get; init; } = string.Empty;
+
+    public string LineType { get; init; } = string.Empty;
+
+    public string Category { get; init; } = string.Empty;
+
+    public string AccountKey { get; init; } = string.Empty;
+
+    public DateTimeOffset FirstSeenAt { get; init; }
+
+    public DateTimeOffset LastSeenAt { get; set; }
+}

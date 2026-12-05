@@ -2,7 +2,8 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useParams } from '@tanstack/react-router'
 import { useState } from 'react'
 import {
-  getGetChannelAccountQueryKey, getListChannelAccountsQueryKey, pauseChannelAccount, resumeChannelAccount, updateChannelAccountParameters,
+  disconnectChannelAccount, getGetChannelAccountQueryKey, getListChannelAccountsQueryKey, pauseChannelAccount, reauthorizeChannelAccount, resumeChannelAccount,
+  updateChannelAccountParameters,
   useChannelAccountOptions, useGetChannelAccount,
 } from '@/api/generated/bemaqui'
 import type { ChannelAccountDetail } from '@/api/generated/model'
@@ -18,9 +19,12 @@ import { formatDateTime } from '@/lib/format'
 import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
 import { AccountStatusChip } from './AccountStatusChip'
-import { accountTitle, CHANNEL_DICAS, NOT_RELEASED_REASON, PAUSE_EFFECT, RESUME_EFFECT } from './channels'
 import { ListingsView } from './ChannelListingsPage'
 import { NO_FILTERS } from './listings'
+import {
+  accessEnding, accountTitle, CHANNEL_DICAS, channelUnavailable, DISCONNECT_EFFECT, NOT_RELEASED_REASON, OTHER_ENVIRONMENT, PAUSE_EFFECT, RESUME_EFFECT,
+} from './channels'
+import { navigation, returnProblem } from './connect'
 
 const input = 'w-full rounded-md border border-input bg-card px-3 py-2 text-sm disabled:opacity-70 aria-[invalid=true]:border-crit'
 const secondary = 'inline-flex min-h-11 items-center rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold'
@@ -34,6 +38,8 @@ export function ChannelAccountPage() {
   const { id } = useParams({ strict: false }) as { id: string }
   const query = useGetChannelAccount(id)
   const canEdit = useCan('marketplaces.edit')
+  const canReauthorize = useCan('marketplaces.create')
+  const canDisconnect = useCan('marketplaces.delete')
   if (query.isPending) return <div className="space-y-3" aria-busy="true"><Skeleton className="h-10 w-2/3" /><Skeleton className="h-64" /></div>
   if (query.isError || !query.data) {
     const notFound = query.error instanceof ApiError && query.error.status === 404
@@ -43,12 +49,31 @@ export function ChannelAccountPage() {
   }
   const account = query.data
   const editable = canEdit && account.channelReleased && account.status !== 'Disconnected'
+  const reauthorizable = canReauthorize && account.channelReleased && !account.channelUnavailable
+    && (account.status === 'AccessExpired' || account.status === 'Connected' || !!account.pausedByEnvironment)
+  const needsReauthorize = account.status === 'AccessExpired' || !!account.pausedByEnvironment
+  const ending = account.status === 'Connected' && account.accessEndsInDays != null ? account.accessEndsInDays : null
+  const actions = (
+    <span className="flex flex-wrap gap-2">
+      {reauthorizable ? <Reauthorize account={account} prominent={needsReauthorize} /> : null}
+      {editable && !account.pausedByEnvironment ? <PauseResume account={account} /> : null}
+      {canDisconnect && account.status !== 'Disconnected' ? <Disconnect account={account} /> : null}
+    </span>
+  )
   return (
     <>
       <PageHeading title={accountTitle(account)}
         description={<span className="inline-flex items-center">Conta do canal<Dica nome="Conta do canal" texto={CHANNEL_DICAS.conta} /></span>}
         meta={<AccountMeta account={account} />}
-        actions={editable ? <PauseResume account={account} /> : undefined} />
+        actions={actions} />
+      {account.channelUnavailable ? <p role="status" className="mb-4 rounded-md border border-border bg-card p-3 text-sm">{channelUnavailable(account.channelName)}</p> : null}
+      {account.pausedByEnvironment ? <p role="status" className="mb-4 rounded-md border border-warn bg-card p-3 text-sm">{OTHER_ENVIRONMENT}</p> : null}
+      {ending != null && !account.channelUnavailable ? (
+        <div role="status" className="mb-4 flex flex-wrap items-center gap-3 rounded-md border border-warn bg-card p-3 text-sm">
+          <span>{accessEnding(ending)}</span>
+          {reauthorizable ? <Reauthorize account={account} prominent /> : null}
+        </div>
+      ) : null}
       <UrlTabs label="Seções da conta" fallback="parametros" tabs={[
         { id: 'parametros', label: 'Parâmetros', keepMounted: true, content: <Parameters key={account.version} account={account} editable={editable} /> },
         { id: 'anuncios', label: 'Anúncios', content: <AccountListings accountId={account.id} /> },
@@ -73,6 +98,52 @@ function AccountMeta({ account }: { account: ChannelAccountDetail }) {
       <span className="text-muted-foreground">Conectada em <span className="tabular-nums">{formatDateTime(account.connectedAt)}</span></span>
       {!account.channelReleased ? <span className="text-muted-foreground">{NOT_RELEASED_REASON}</span> : null}
     </span>
+  )
+}
+
+/**
+ * "Reautorizar" (MKT-00b2 CA 15 a 17): leva ao canal com o 2FA no ato e volta pela mesma tela de retorno. A mesma conta volta a "Conectada"; outra conta é
+ * recusada sem mudar nada.
+ */
+function Reauthorize({ account, prominent }: { account: ChannelAccountDetail; prominent: boolean }) {
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+  const go = async () => {
+    setBusy(true)
+    setProblem(null)
+    try {
+      const started = await reauthorizeChannelAccount(account.id)
+      const url = new URL(started.authorizationUrl)
+      if (url.protocol !== 'https:') throw new Error('url')
+      navigation.assign(url.toString())
+    } catch (e) {
+      setProblem(returnProblem(e).message)
+      setBusy(false)
+    }
+  }
+  return (
+    <span className="inline-flex flex-col gap-1">
+      <button type="button" className={prominent ? primary : secondary} disabled={busy} onClick={() => void go()}>
+        {busy ? 'Indo ao canal…' : 'Reautorizar'}
+      </button>
+      {problem ? <span role="alert" className="text-xs text-crit">{problem}</span> : null}
+    </span>
+  )
+}
+
+/** "Desconectar" (CA 18): confirmação em tela cheia a 400 px, com o efeito e o nome da conta digitado. */
+function Disconnect({ account }: { account: ChannelAccountDetail }) {
+  const client = useQueryClient()
+  return (
+    <ConfirmDialog verb="Desconectar" done="Conta desconectada" title="Desconectar a conta" size="lg"
+      description={DISCONNECT_EFFECT}
+      typed={{ word: account.name, label: `Para confirmar, digite o nome da conta: ${account.name}` }}
+      trigger={<button type="button" className={secondary}>Desconectar</button>}
+      onConfirm={async () => {
+        await disconnectChannelAccount(account.id, { name: account.name })
+        await client.invalidateQueries({ queryKey: getGetChannelAccountQueryKey(account.id) })
+        await client.invalidateQueries({ queryKey: getListChannelAccountsQueryKey() })
+      }} />
   )
 }
 
