@@ -53,7 +53,15 @@ public class BankGatewayTests(BankIntegrationFixture fixture) : IClassFixture<Ba
         (await JsonAsync(ok)).GetProperty("newCount").GetInt32().Should().Be(2);
         var lines = await fixture.QueryAsync(fixture.Tenancy.TenantA, db => db.BankStatementLines.AsNoTracking().Where(l => l.BankAccountId == account).OrderBy(l => l.ExternalId).ToListAsync());
         lines.Select(l => l.Amount).Should().BeEquivalentTo([1500m, -3.5m]);
-        lines.Should().OnlyContain(l => l.Status == StatementLineStatus.Pending);
+        lines.Should().OnlyContain(l => l.Status == StatementLineStatus.Pending && !l.BankVerified && l.ExternalId.StartsWith("csv:", StringComparison.Ordinal));
+
+        // Mesmo id em outro arquivo com valor diferente é recusado com o número da linha, não contado como já importado.
+        var conflict = await owner.PostAsync(Lines(account) + "/import-csv", Csv($"data;descricao;valor;id\r\n{DateTime.UtcNow:dd/MM/yyyy};Repasse;9,99;REP-1\r\n"));
+        conflict.StatusCode.Should().Be(HttpStatusCode.OK);
+        var conflictBody = await JsonAsync(conflict);
+        conflictBody.GetProperty("newCount").GetInt32().Should().Be(0);
+        conflictBody.GetProperty("rejectedCount").GetInt32().Should().Be(1);
+        conflictBody.GetProperty("notes").EnumerateArray().Select(n => n.GetString()).Should().Contain(n => n!.Contains("Linha 2", StringComparison.Ordinal));
 
         // O mesmo arquivo de novo é recusado pelo hash.
         var again = await owner.PostAsync(Lines(account) + "/import-csv", Csv(csv));
@@ -64,6 +72,18 @@ public class BankGatewayTests(BankIntegrationFixture fixture) : IClassFixture<Ba
         view.GetProperty("accountKind").GetString().Should().Be("Gateway");
         view.GetProperty("apiConnected").GetBoolean().Should().BeFalse();
         view.GetProperty("ofxAllowed").GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task OFX_de_conta_Banco_do_tenant_nao_entra_na_conta_de_gateway()
+    {
+        var (_, owner, _) = await fixture.ActorAsync(fixture.Tenancy.TenantA, HostA, owner: true, recentTwoFactor: false);
+        await BankAccountAsync(owner, "341");
+        var gateway = await GatewayAsync(owner);
+        var ofx = OfxSamples.Sgml("0341", "1234567-8", [new("g-1", DateOnly.FromDateTime(DateTime.UtcNow), 10m, "PIX RECEBIDO", "CREDIT")]);
+        var response = await owner.PostAsync(Lines(gateway) + "/import-ofx", new MultipartFormDataContent { { new ByteArrayContent(ofx), "file", "extrato.ofx" } });
+        response.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        (await response.Content.ReadAsStringAsync()).Should().Contain("conta de gateway");
     }
 
     [Fact]

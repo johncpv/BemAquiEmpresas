@@ -211,10 +211,10 @@ public sealed partial class BankStatementImportService(
     /// Grava o lote e as linhas novas sob o lock da conta: as que já existem na conta (mesma origem e mesmo id do banco; no OFX de
     /// contingência, também as da API pelo id do banco) contam como já importadas. Devolve as contagens.
     /// </summary>
-    private async Task<(int New, int Duplicates)> InsertLinesAsync(BankStatementBatch batch, List<BankStatementLine> candidates, bool matchAnySource, CancellationToken ct)
+    private async Task<(int New, int Duplicates, List<string> Conflicts)> InsertLinesAsync(BankStatementBatch batch, List<BankStatementLine> candidates, bool matchAnySource, bool strictIds, CancellationToken ct)
     {
         var ids = candidates.Select(c => c.ExternalId).Distinct(StringComparer.Ordinal).ToList();
-        var existing = new HashSet<string>(StringComparer.Ordinal);
+        var existing = new Dictionary<string, (DateOnly Date, decimal Amount)>(StringComparer.Ordinal);
         foreach (var chunk in ids.Chunk(5000))
         {
             var query = db.BankStatementLines.AsNoTracking().Where(l => l.BankAccountId == batch.BankAccountId && l.Status != StatementLineStatus.Undone && chunk.Contains(l.ExternalId));
@@ -223,21 +223,36 @@ public sealed partial class BankStatementImportService(
                 query = query.Where(l => l.Source == batch.Source);
             }
 
-            existing.UnionWith(await query.Select(l => l.ExternalId).ToListAsync(ct));
+            foreach (var row in await query.Select(l => new { l.ExternalId, l.Date, l.Amount }).ToListAsync(ct))
+            {
+                existing.TryAdd(row.ExternalId, (row.Date, row.Amount));
+            }
         }
 
         var fresh = new List<BankStatementLine>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
+        var conflicts = new List<string>();
         foreach (var candidate in candidates)
         {
-            if (!existing.Contains(candidate.ExternalId) && seen.Add(candidate.ExternalId))
+            if (existing.TryGetValue(candidate.ExternalId, out var previous))
+            {
+                // CSV: o mesmo id de outro arquivo com outra data ou outro valor não é "já importada": é recusada, com a linha.
+                if (strictIds && (previous.Date != candidate.Date || previous.Amount != candidate.Amount))
+                {
+                    conflicts.Add($"Linha {candidate.Sequence}: o id já foi importado com outra data ou outro valor.");
+                }
+
+                continue;
+            }
+
+            if (seen.Add(candidate.ExternalId))
             {
                 fresh.Add(candidate);
             }
         }
 
         db.BankStatementLines.AddRange(fresh);
-        return (fresh.Count, candidates.Count - fresh.Count);
+        return (fresh.Count, candidates.Count - fresh.Count - conflicts.Count, conflicts);
     }
 
     private async Task NotifyOwnersAsync(string title, string link, CancellationToken ct)
