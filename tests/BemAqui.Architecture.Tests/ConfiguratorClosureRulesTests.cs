@@ -103,6 +103,29 @@ public partial class ConfiguratorClosureRulesTests
     [GeneratedRegex(@"\b[A-Z]{3}-[A-Z]{3}-\d{4}\b")]
     private static partial Regex ClientItemCodePattern();
 
+    /// <summary>
+    /// SHA-256 (hex minúsculo) dos prefixos de código de item do tenant piloto (as letras iniciais do código, em minúsculas), calculados no
+    /// catálogo dele em 05/12/2026 sem que o texto saísse do servidor (CA 8 da CFG-E1). Só valem antes de hífen, como em código de item, para
+    /// não acusar palavra comum de três letras. Prefixo novo: acrescente o hash, nunca o texto.
+    /// </summary>
+    private static readonly HashSet<string> ClientItemPrefixHashes = new(StringComparer.Ordinal)
+    {
+        "3ea6bc47a6277afef178e3a230f945fca1153690cafc7f61be2738f5abb5165f",
+        "b6b1ecf2b1b3b58ba2e7cdd8d60e52ee94eb51c603b4c6cec8f6f610849925d8",
+        "0b883aa10f7af56fcb4f60d1a21539603a66898be31552cba4e623a5e3f73505",
+        "18889a721a537ee1d9f6de4268a9ccf9f3e59bfebac6441f393996fa66ac80a0",
+        "6548d955790a22925c1e23508ec4e2bffb8e45d80261b4b2c1f9d8c9b0d152b6",
+        "0fe2f384b65669dee5d51c2756bc9754ac553f4672ceedd9b3d29c8384f3b7a1",
+        "b4e0a9016f56f0c9445c7e5b7975f423c4cc0b5cf2837f6a996f88e6ab95928a",
+        "827a50bcdb99747a0e833ef936f5c5d0de0bb4a172f84007f4b8e1e3eea754bd",
+        "8a2aec9d14383dddb8026796879b4df5e117f054bf0b8462756c4c688a873a8e",
+        "5e12afeaaf89408e6914798bc50be2047bcd9443a01a380c23c281e531770348",
+    };
+
+    /// <summary>Letras iniciais de um código de item (três letras seguidas de hífen).</summary>
+    [GeneratedRegex(@"\b([A-Za-z]{3})-[A-Za-z0-9]")]
+    private static partial Regex ItemCodePrefixPattern();
+
     private static readonly string[] Extensions = [".cs", ".ts", ".tsx", ".json", ".md", ".sql"];
 
     private static readonly string[] SkippedFolders = ["bin", "obj", "node_modules", "dist", "dev-dist", "coverage", ".vite", "generated"];
@@ -198,7 +221,16 @@ public partial class ConfiguratorClosureRulesTests
     }
 
     private static bool Violates(string line) =>
-        ClientItemCodePattern().IsMatch(line) || PartnerNameRulesTests.Words(line).Any(w => ForbiddenHashes.Contains(Hash(w)));
+        ClientItemCodePattern().IsMatch(line)
+        || PartnerNameRulesTests.Words(line).Any(w => ForbiddenHashes.Contains(Hash(w)))
+        || ItemCodePrefixPattern().Matches(line).Any(m => ClientItemPrefixHashes.Contains(Hash(m.Groups[1].Value.ToLowerInvariant())));
+
+    [Theory]
+    [InlineData("var x = \"ABC-0001\";", "abc")]
+    [InlineData("var x = \"abc-DEF\";", "abc")]
+    [InlineData("var abc = 1; // abc sem hífen", null)]
+    public void Prefixo_de_codigo_de_item_so_conta_antes_de_hifen(string line, string? expected) =>
+        ItemCodePrefixPattern().Matches(line).Select(m => m.Groups[1].Value.ToLowerInvariant()).FirstOrDefault().Should().Be(expected);
 
     private static string Hash(string word) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(word)));
 
