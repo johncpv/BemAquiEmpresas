@@ -40,9 +40,9 @@ function ItemRow({ item, adjusted }: { item: CashFlowItem; adjusted: boolean }) 
  * ajustado, cada recebível traz o vencimento original, a data ajustada e o motivo; os que saíram do dia por deslocamento
  * aparecem à parte, fora do total. O total é o da célula.
  */
-export function CashFlowDayPanel({ date, bankAccountId, scenario, canAdjust, onClose }: { date: string; bankAccountId?: string; scenario: DayScenario; canAdjust: boolean; onClose: () => void }) {
+export function CashFlowDayPanel({ date, bankAccountId, costCenters, scenario, canAdjust, onClose }: { date: string; bankAccountId?: string; costCenters?: string; scenario: DayScenario; canAdjust: boolean; onClose: () => void }) {
   const [current, setCurrent] = useState<DayScenario>(canAdjust ? scenario : 'base')
-  const query = useGetCashFlowDay({ date, bankAccountId, scenario: current })
+  const query = useGetCashFlowDay({ date, bankAccountId, scenario: current, costCenters })
   const adjusted = current === 'adjusted'
   let body
   if (query.isPending) body = <Skeleton className="h-40" />

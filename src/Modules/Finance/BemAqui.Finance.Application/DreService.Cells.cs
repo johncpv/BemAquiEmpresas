@@ -31,6 +31,15 @@ public sealed partial class DreService
             return ReceivableService.Invalid("sort", "Ordenação inválida. Use date, -date, amount, -amount ou number.");
         }
 
+        // FIN-11 CA 4: o drill-down respeita o filtro por centro de custo da tela (e a coluna da comparação).
+        var filtered = await costCenters.ReadAsync(query.CostCenters, cancellationToken);
+        if (filtered.IsFailure)
+        {
+            return filtered.Error!;
+        }
+
+        var filter = filtered.Value;
+
         if ((query.AccountId is null) == (query.Group is null))
         {
             return ReceivableService.Invalid("accountId", "Informe a conta ou o grupo da célula.");
@@ -85,16 +94,17 @@ public sealed partial class DreService
         var items = new List<(DreCellItem Item, Guid? PartyId)>();
         var list = ids.ToList();
 
-        foreach (var doc in await revenue.DocumentsAsync(list, start, end, cancellationToken))
+        foreach (var doc in (await revenue.DocumentsAsync(list, start, end, cancellationToken)).Where(d => filter is null || filter.Matches(d.CostCenterId)))
         {
             items.Add((new DreCellItem(doc.Kind, doc.DocumentId, doc.Number, null, null, doc.Date, doc.Amount * factor, doc.Link, doc.Note, null, false), doc.PartyId));
         }
 
-        await AddPayablesAsync(items, list, start, end, factor, cancellationToken);
+        await AddPayablesAsync(items, list, start, end, factor, filter, cancellationToken);
         var bank = await db.BankEntries.AsNoTracking().Where(e => e.ReversedAt == null && list.Contains(e.AccountId) && e.Date >= start && e.Date <= end)
+            .WhereCostCenter(filter, e => e.CostCenterId)
             .Select(e => new { e.Id, e.BankAccountId, e.Date, e.Amount, e.Reason }).ToListAsync(cancellationToken);
         items.AddRange(bank.Select(e => (new DreCellItem("BankEntry", e.Id, null, null, e.Reason, e.Date, e.Amount * factor, $"/app/financeiro/contas/{e.BankAccountId}/extrato", "Lançamento bancário", null, false), (Guid?)null)));
-        await AddSettlementsAsync(items, ids, start, end, factor, cancellationToken);
+        await AddSettlementsAsync(items, ids, start, end, factor, filter, cancellationToken);
 
         var names = await PartyNamesAsync(items.Select(i => i.PartyId).OfType<Guid>().Distinct().ToList(), cancellationToken);
         var all = items.Select(i => i.PartyId is { } p ? i.Item with { Counterparty = names.GetValueOrDefault(p) } : i.Item).ToList();
@@ -148,11 +158,12 @@ public sealed partial class DreService
         return ids;
     }
 
-    private async Task AddPayablesAsync(List<(DreCellItem Item, Guid? PartyId)> items, List<Guid> ids, DateOnly start, DateOnly end, int factor, CancellationToken ct)
+    private async Task AddPayablesAsync(List<(DreCellItem Item, Guid? PartyId)> items, List<Guid> ids, DateOnly start, DateOnly end, int factor, CostCenterFilter? filter, CancellationToken ct)
     {
         var payables = await db.Payables.AsNoTracking()
             .Where(p => !DreRules.ExcludedPayableStatuses.Contains(p.Status) && p.Origin != DocumentOrigin.Opening && ids.Contains(p.AccountId)
                 && ((p.Competence != null && p.Competence >= start && p.Competence <= end) || (p.Competence == null && p.IssueDate >= start && p.IssueDate <= end)))
+            .WhereCostCenter(filter, p => p.CostCenterId)
             .Select(p => new { p.Id, p.Number, p.PartyId, p.Description, Date = p.Competence ?? p.IssueDate, p.Amount, p.Origin }).ToListAsync(ct);
         var sensitive = await permissions.HasPermissionAsync("hr", "view_sensitive", ct);
         foreach (var p in payables.Where(p => sensitive || p.Origin != DocumentOrigin.Payroll))
@@ -173,14 +184,14 @@ public sealed partial class DreService
         }
     }
 
-    private async Task AddSettlementsAsync(List<(DreCellItem Item, Guid? PartyId)> items, HashSet<Guid> ids, DateOnly start, DateOnly end, int factor, CancellationToken ct)
+    private async Task AddSettlementsAsync(List<(DreCellItem Item, Guid? PartyId)> items, HashSet<Guid> ids, DateOnly start, DateOnly end, int factor, CostCenterFilter? filter, CancellationToken ct)
     {
         var accounts = await parameters.SettlementAccountsAsync(ct);
-        await AddReceivedAsync(items, ids, accounts, start, end, factor, ct);
-        await AddPaidAsync(items, ids, accounts, start, end, factor, ct);
+        await AddReceivedAsync(items, ids, accounts, start, end, factor, filter, ct);
+        await AddPaidAsync(items, ids, accounts, start, end, factor, filter, ct);
     }
 
-    private async Task AddReceivedAsync(List<(DreCellItem Item, Guid? PartyId)> items, HashSet<Guid> ids, DreSettlementAccounts accounts, DateOnly start, DateOnly end, int factor, CancellationToken ct)
+    private async Task AddReceivedAsync(List<(DreCellItem Item, Guid? PartyId)> items, HashSet<Guid> ids, DreSettlementAccounts accounts, DateOnly start, DateOnly end, int factor, CostCenterFilter? filter, CancellationToken ct)
     {
         if (!ids.Contains(accounts.InterestIncome) && !ids.Contains(accounts.DiscountGranted))
         {
@@ -189,7 +200,8 @@ public sealed partial class DreService
 
         var rows = await db.ReceivableSettlements.AsNoTracking()
             .Where(s => s.ReversedAt == null && s.Date >= start && s.Date <= end && (s.Interest != 0 || s.Fine != 0 || s.Discount != 0))
-            .Join(db.Receivables.AsNoTracking(), s => s.ReceivableId, r => r.Id, (s, r) => new { s.Date, Charges = s.Interest + s.Fine, s.Discount, ReceivableId = r.Id, r.Number, r.PartyId })
+            .Join(db.Receivables.AsNoTracking(), s => s.ReceivableId, r => r.Id, (s, r) => new { s.Date, Charges = s.Interest + s.Fine, s.Discount, ReceivableId = r.Id, r.Number, r.PartyId, r.CostCenterId })
+            .WhereCostCenter(filter, x => x.CostCenterId)
             .ToListAsync(ct);
         foreach (var s in rows)
         {
@@ -201,7 +213,7 @@ public sealed partial class DreService
         }
     }
 
-    private async Task AddPaidAsync(List<(DreCellItem Item, Guid? PartyId)> items, HashSet<Guid> ids, DreSettlementAccounts accounts, DateOnly start, DateOnly end, int factor, CancellationToken ct)
+    private async Task AddPaidAsync(List<(DreCellItem Item, Guid? PartyId)> items, HashSet<Guid> ids, DreSettlementAccounts accounts, DateOnly start, DateOnly end, int factor, CostCenterFilter? filter, CancellationToken ct)
     {
         if (!ids.Contains(accounts.InterestExpense) && !ids.Contains(accounts.DiscountReceived))
         {
@@ -211,7 +223,8 @@ public sealed partial class DreService
         var sensitive = await permissions.HasPermissionAsync("hr", "view_sensitive", ct);
         var rows = await db.PayableSettlements.AsNoTracking()
             .Where(s => s.ReversedAt == null && s.Date >= start && s.Date <= end && (s.Interest != 0 || s.Fine != 0 || s.Discount != 0))
-            .Join(db.Payables.AsNoTracking(), s => s.PayableId, p => p.Id, (s, p) => new { s.Date, Charges = s.Interest + s.Fine, s.Discount, PayableId = p.Id, p.Number, p.PartyId, p.Origin })
+            .Join(db.Payables.AsNoTracking(), s => s.PayableId, p => p.Id, (s, p) => new { s.Date, Charges = s.Interest + s.Fine, s.Discount, PayableId = p.Id, p.Number, p.PartyId, p.Origin, p.CostCenterId })
+            .WhereCostCenter(filter, x => x.CostCenterId)
             .ToListAsync(ct);
         var hidden = new List<(DateOnly Date, decimal Amount)>();
         foreach (var s in rows)

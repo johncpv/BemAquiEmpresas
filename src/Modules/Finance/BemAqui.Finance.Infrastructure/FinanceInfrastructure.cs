@@ -96,6 +96,7 @@ public static class FinanceInfrastructure
         services.TryAddScoped<IRevenueCutover, FiscalRevenueCutover>();
         services.TryAddScoped<IProjectShipments, NoProjectShipments>();
         services.TryAddScoped<RevenueRecognitionRouter>();
+        services.TryAddScoped<CostCenterFilterReader>();
         services.TryAddScoped<DreService>();
         services.TryAddScoped<IRevenueSummary, RevenueSummaryContract>();
         // Ordens de pagamento (FIN-03a): comprovante só em OP paga, lido com finance.view e gravado com finance.pay.

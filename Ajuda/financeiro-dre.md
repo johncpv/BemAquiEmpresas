@@ -17,6 +17,9 @@ Ver, mês a mês, quanto a empresa vendeu, quanto custou produzir, quanto gastou
 - **Clique numa célula** de conta ou de grupo para ver os documentos que somam o valor: títulos, lançamentos bancários, baixas e o sinal reconhecido, cada um com o link para o documento. O total do painel é igual ao da célula.
 - **Pelo teclado:** as setas movem a célula ativa; **Home** e **End** vão ao início e ao fim da linha; na coluna de nomes, a seta para a direita abre o grupo e a seta para a esquerda fecha; **Enter** abre os documentos da célula.
 - **No celular**, escolha o mês no seletor: a tabela mostra o mês, o Δ e o %. Os grupos começam fechados.
+- **Centro de custo:** quando a empresa usa centros de custo, o filtro **Centro de custo** aparece ao lado do período. Escolha um ou mais centros, ou **Sem centro de custo**: os valores passam a ser só deles. Cada centro leva os centros filhos. Sem nenhum escolhido, vale a empresa inteira. Empresa sem centro de custo não vê o filtro.
+- **Comparar centros de custo:** marque a opção para ver uma coluna por centro, com o resultado do período inteiro, e o **Total**. Sem centro escolhido, a comparação mostra os centros principais e **Sem centro de custo**. Com o centro pai e o filho escolhidos, o Total conta cada documento uma vez. Até 12 colunas. O gráfico mostra a receita líquida e o resultado de cada centro.
+- O **clique na célula** respeita o filtro: mostra só os documentos dos centros escolhidos. Na comparação, a célula de um centro mostra os documentos daquele centro.
 
 ## Regras
 - **Competência:** a receita entra no mês da venda e a despesa no mês do documento, ou na competência da conta recorrente. Não importa quando o dinheiro entrou ou saiu.
@@ -25,6 +28,7 @@ Ver, mês a mês, quanto a empresa vendeu, quanto custou produzir, quanto gastou
 - **Compra para estoque:** entra em Custos (2.1 Materiais) no mês da nota do fornecedor, mesmo antes do material ser usado. No resultado por projeto, o material entra quando é baixado para a OS, por isso os dois não fecham.
 - **Juros, multas e descontos** das baixas entram nas contas de Configurações → Parâmetros → Financeiro: contas do DRE, no mês da baixa. Baixa estornada não entra.
 - **Não entram:** títulos cancelados, títulos previstos, títulos da implantação financeira, lançamentos estornados e transferências entre contas.
+- **Centro de custo de cada valor:** o do título ou do lançamento bancário. Juros, multas e descontos de uma baixa vão para o centro do título baixado. A receita pela nota fica no centro mais usado nos títulos do projeto. Venda do PDV e mensalidade sem centro entram em **Sem centro de custo**. O sistema não reparte um valor entre centros (sem rateio).
 - **Mudanças retroativas:** o DRE é recalculado a cada abertura, sem fechamento de mês. Se, desde a sua última consulta, alguém lançou, cancelou ou estornou um documento com data já passada, aparece "Mudou desde a sua última consulta". Clique em **Ver o que mudou**. O mês afetado ganha o ícone de histórico.
 - **A classificar:** valores nas contas 1.9 e 3.9 aparecem num aviso, com o link para os títulos. Abra o título e troque a conta.
 
@@ -32,6 +36,7 @@ Ver, mês a mês, quanto a empresa vendeu, quanto custou produzir, quanto gastou
 - Clique em **Exportar**, ao lado do período, e escolha **Excel (.xlsx)** ou **PDF do DRE**. Vale o período da tela (até 24 meses).
 - A planilha mantém a hierarquia: coluna **Código**, coluna **Linha** com recuo por nível, subtotais e resultados em negrito, um mês por coluna (os provisórios com "(provisório)" no cabeçalho), **Total do período**, **% da receita líquida** e **Δ mês anterior** (valor e %). A aba **Avisos** lista as contas a classificar.
 - O PDF sai em paisagem, com resultado negativo em vermelho, a faixa **Provisório** quando houver e a nota "Gerencial, por competência; não substitui a contabilidade."
+- Com o filtro de centro de custo, a planilha e o PDF levam o filtro **Centro de custo** com o nome dos centros. Na comparação, **Exportar** gera a planilha ou o PDF com uma coluna por centro (com o nome dele) e o Total.
 - O drill-down (os documentos de cada célula) e o gráfico não vão para o arquivo.
 - A folha sai como na tela: sem a permissão de ver dado sensível do RH, nunca aparece nome nem valor por funcionário.
 - O limite é de 10.000 linhas no Excel e 2.000 no PDF. Acima disso, o sistema avisa e pede para refinar os filtros (período, situação ou busca).
@@ -45,3 +50,6 @@ Ver, mês a mês, quanto a empresa vendeu, quanto custou produzir, quanto gastou
 **Por que a folha aparece como uma linha só?** Os nomes e os valores de cada funcionário são dados protegidos. Só quem vê dados sensíveis do RH vê o detalhe.
 
 **O DRE fecha com o resultado por projeto?** Não. O projeto soma o material pelo consumo; o DRE, pela data do documento.
+**O DRE fecha com o resultado por projeto?** Não. O projeto soma o material pelo consumo; o DRE, pela data do documento.
+
+**Por que o centro de custo soma diferente do total da empresa?** Valores sem centro ficam em **Sem centro de custo**. Inclua essa opção para fechar com o total.

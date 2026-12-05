@@ -19,17 +19,17 @@ public sealed class TitleRevenueRecognition(IFinanceDb db, DreParametersService 
     {
         var advance = await parameters.DownPaymentAsAdvanceAsync(cancellationToken);
         var query = Included(advance, projectIds).Where(r => r.IssueDate >= from && r.IssueDate <= to);
-        var grouped = await query.GroupBy(r => new { r.AccountId, r.ProjectId, r.IssueDate })
-            .Select(g => new { g.Key.AccountId, g.Key.ProjectId, g.Key.IssueDate, Sum = g.Sum(r => r.Amount) }).ToListAsync(cancellationToken);
-        var amounts = grouped.Select(g => new RevenueAmount(g.AccountId, g.ProjectId, g.IssueDate, g.Sum)).ToList();
+        var grouped = await query.GroupBy(r => new { r.AccountId, r.ProjectId, r.IssueDate, r.CostCenterId })
+            .Select(g => new { g.Key.AccountId, g.Key.ProjectId, g.Key.IssueDate, g.Key.CostCenterId, Sum = g.Sum(r => r.Amount) }).ToListAsync(cancellationToken);
+        var amounts = grouped.Select(g => new RevenueAmount(g.AccountId, g.ProjectId, g.IssueDate, g.Sum, g.CostCenterId)).ToList();
         if (projectIds is null)
         {
-            amounts.AddRange((await SubscriptionTitlesAsync(null, from, to, cancellationToken)).GroupBy(t => new { t.AccountId, t.Competence })
-                .Select(g => new RevenueAmount(g.Key.AccountId, null, g.Key.Competence, g.Sum(t => t.Amount))));
+            amounts.AddRange((await SubscriptionTitlesAsync(null, from, to, cancellationToken)).GroupBy(t => new { t.AccountId, t.Competence, t.CostCenterId })
+                .Select(g => new RevenueAmount(g.Key.AccountId, null, g.Key.Competence, g.Sum(t => t.Amount), g.Key.CostCenterId)));
         }
 
         var advances = advance ? await DownPaymentsAsync(to, projectIds, cancellationToken) : [];
-        amounts.AddRange(advances.Where(a => a.RecognizedOn is { } on && on >= from && on <= to).Select(a => new RevenueAmount(a.AccountId, a.ProjectId, a.RecognizedOn!.Value, a.Amount)));
+        amounts.AddRange(advances.Where(a => a.RecognizedOn is { } on && on >= from && on <= to).Select(a => new RevenueAmount(a.AccountId, a.ProjectId, a.RecognizedOn!.Value, a.Amount, a.CostCenterId)));
         return new RevenueRecognitionResult(amounts, advances.Where(a => a.RecognizedOn is null || a.RecognizedOn >= from).ToList());
     }
 
@@ -39,15 +39,15 @@ public sealed class TitleRevenueRecognition(IFinanceDb db, DreParametersService 
         var advance = await parameters.DownPaymentAsAdvanceAsync(cancellationToken);
         var ids = accountIds.ToList();
         var titles = await Included(advance, null).Where(r => ids.Contains(r.AccountId) && r.IssueDate >= from && r.IssueDate <= to)
-            .Select(r => new { r.Id, r.Number, r.PartyId, r.AccountId, r.ProjectId, r.IssueDate, r.Amount }).ToListAsync(cancellationToken);
-        var documents = titles.Select(r => new RevenueDocument("Receivable", r.Id, r.Number, r.PartyId, r.AccountId, r.ProjectId, r.IssueDate, r.Amount, null, Link(r.Id))).ToList();
+            .Select(r => new { r.Id, r.Number, r.PartyId, r.AccountId, r.ProjectId, r.IssueDate, r.Amount, r.CostCenterId }).ToListAsync(cancellationToken);
+        var documents = titles.Select(r => new RevenueDocument("Receivable", r.Id, r.Number, r.PartyId, r.AccountId, r.ProjectId, r.IssueDate, r.Amount, null, Link(r.Id), r.CostCenterId)).ToList();
         documents.AddRange((await SubscriptionTitlesAsync(ids, from, to, cancellationToken))
-            .Select(t => new RevenueDocument("Receivable", t.Id, t.Number, t.PartyId, t.AccountId, null, t.Competence, t.Amount, "Mensalidade reconhecida na competência", Link(t.Id))));
+            .Select(t => new RevenueDocument("Receivable", t.Id, t.Number, t.PartyId, t.AccountId, null, t.Competence, t.Amount, "Mensalidade reconhecida na competência", Link(t.Id), t.CostCenterId)));
         if (advance)
         {
             documents.AddRange((await DownPaymentsAsync(to, null, cancellationToken))
                 .Where(a => ids.Contains(a.AccountId) && a.RecognizedOn is { } on && on >= from && on <= to)
-                .Select(a => new RevenueDocument("DownPayment", a.ReceivableId, a.Number, a.PartyId, a.AccountId, a.ProjectId, a.RecognizedOn!.Value, a.Amount, a.Note, Link(a.ReceivableId))));
+                .Select(a => new RevenueDocument("DownPayment", a.ReceivableId, a.Number, a.PartyId, a.AccountId, a.ProjectId, a.RecognizedOn!.Value, a.Amount, a.Note, Link(a.ReceivableId), a.CostCenterId)));
         }
 
         return documents;
@@ -81,11 +81,11 @@ public sealed class TitleRevenueRecognition(IFinanceDb db, DreParametersService 
         return await db.Receivables.AsNoTracking()
             .Where(r => r.Origin == DocumentOrigin.Subscription && !DreRules.ExcludedReceivableStatuses.Contains(r.Status) && (accounts == null || accounts.Contains(r.AccountId)))
             .Join(db.SubscriptionInvoices.AsNoTracking().Where(i => i.Competence >= from && i.Competence <= to), r => r.OriginId, i => (Guid?)i.Id,
-                (r, i) => new SubscriptionTitle(r.Id, r.Number, r.PartyId, r.AccountId, i.Competence, r.Amount))
+                (r, i) => new SubscriptionTitle(r.Id, r.Number, r.PartyId, r.AccountId, i.Competence, r.Amount, r.CostCenterId))
             .ToListAsync(ct);
     }
 
-    private sealed record SubscriptionTitle(Guid Id, string Number, Guid PartyId, Guid AccountId, DateOnly Competence, decimal Amount);
+    private sealed record SubscriptionTitle(Guid Id, string Number, Guid PartyId, Guid AccountId, DateOnly Competence, decimal Amount, Guid? CostCenterId);
 
     /// <summary>Sinais emitidos até <paramref name="to"/>, com a data em que viram receita (CA 5, <see cref="DownPaymentRule"/>).</summary>
     private async Task<List<RevenueAdvance>> DownPaymentsAsync(DateOnly to, IReadOnlyCollection<Guid>? projectIds, CancellationToken ct)
@@ -98,7 +98,7 @@ public sealed class TitleRevenueRecognition(IFinanceDb db, DreParametersService 
             query = query.Where(r => r.ProjectId != null && projects.Contains(r.ProjectId.Value));
         }
 
-        var downs = await query.Select(r => new { r.Id, r.Number, r.PartyId, r.AccountId, r.ProjectId, r.ContractId, r.IssueDate, r.Amount }).ToListAsync(ct);
+        var downs = await query.Select(r => new { r.Id, r.Number, r.PartyId, r.AccountId, r.ProjectId, r.ContractId, r.IssueDate, r.Amount, r.CostCenterId }).ToListAsync(ct);
         if (downs.Count == 0)
         {
             return [];
@@ -119,7 +119,7 @@ public sealed class TitleRevenueRecognition(IFinanceDb db, DreParametersService 
             var recognition = DownPaymentRule.Recognition(firstShipped, next?.IssueDate, next is null ? null : DownPaymentRule.MilestoneName(next.Description));
             // Nunca antes da emissão do próprio sinal.
             DateOnly? recognizedOn = recognition is { } r ? (r.On < d.IssueDate ? d.IssueDate : r.On) : null;
-            return new RevenueAdvance(d.Id, d.Number, d.PartyId, d.AccountId, d.ProjectId, d.IssueDate, recognizedOn, d.Amount, recognition?.Note, RevenueBasis.Title);
+            return new RevenueAdvance(d.Id, d.Number, d.PartyId, d.AccountId, d.ProjectId, d.IssueDate, recognizedOn, d.Amount, recognition?.Note, RevenueBasis.Title, d.CostCenterId);
         }).ToList();
     }
 }

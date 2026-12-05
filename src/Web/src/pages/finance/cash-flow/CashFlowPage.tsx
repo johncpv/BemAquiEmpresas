@@ -13,6 +13,8 @@ import { formatDate, formatMoney } from '@/lib/format'
 import { Can } from '@/pages/ModuleGate'
 import { PageHeading } from '@/shell/PageHeading'
 import { adjustedOf, CASH_FLOW_DICAS, chartPoints, chartReferences, chartSeries, chartSummary, HORIZONS, SCENARIOS, type Scenario, VIEWS } from './cash-flow'
+import { parseCenters, serializeCenters } from '../cost-center-filter'
+import { CostCenterFilter } from '../CostCenterFilter'
 import { CashFlowDayPanel } from './CashFlowDayPanel'
 import { CashFlowTable } from './CashFlowTable'
 
@@ -33,7 +35,9 @@ function Highlights({ flow, adjusted }: { flow: CashFlowResult; adjusted: CashFl
     p ? <><Money value={p.balance} highlightNegative className="text-lg font-semibold" /> <span className="text-muted-foreground">em {formatDate(p.date)}</span></> : <span className="text-muted-foreground">Só no consolidado</span>
   return (
     <section aria-label="Resumo" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      <Highlight label="Saldo atual" dica="Saldo inicial das contas mais tudo o que entrou e saiu até hoje."><Money value={flow.currentBalance} highlightNegative className="block text-lg font-semibold" /></Highlight>
+      {flow.costCenterLabel
+        ? <Highlight label="Acumulado do centro até hoje" dica="Tudo o que entrou menos tudo o que saiu nos centros escolhidos, do início do período até hoje."><Money value={flow.currentBalance} highlightNegative className="block text-lg font-semibold" /></Highlight>
+        : <Highlight label="Saldo atual" dica="Saldo inicial das contas mais tudo o que entrou e saiu até hoje."><Money value={flow.currentBalance} highlightNegative className="block text-lg font-semibold" /></Highlight>}
       {adjusted ? (
         <>
           <Highlight label="Menor saldo previsto (ajustado)" dica={`${CASH_FLOW_DICAS.menorSaldo} ${CASH_FLOW_DICAS.ajustado}`}><p>{point(adjusted.lowest)}</p></Highlight>
@@ -90,13 +94,16 @@ function AdjustedBoxes({ flow, adjusted }: { flow: CashFlowResult; adjusted: Cas
 
 /** Financeiro → Fluxo de caixa (FIN-05 e FIN-07): realizado, base e ajustado pelo histórico, com o menor saldo e o alerta de caixa negativo. */
 export function CashFlowPage() {
-  const search = useSearch({ strict: false }) as { visao?: string; horizonte?: string; conta?: string; cenario?: string }
+  const search = useSearch({ strict: false }) as { visao?: string; horizonte?: string; conta?: string; cenario?: string; centros?: string }
   const navigate = useNavigate()
   const view = VIEWS.find((v) => v.value === search.visao) ?? VIEWS[0]
   const days = HORIZONS.find((h) => String(h) === search.horizonte) ?? 90
   const scenarioOption = SCENARIOS.find((s) => s.value === search.cenario) ?? SCENARIOS[0]
   const scenario: Scenario = scenarioOption.api
-  const flow = useGetCashFlow({ view: view.api, days, bankAccountId: search.conta || undefined, scenario })
+  // FIN-11 CA 3: o filtro por centro de custo vale para o realizado e o projetado; com ele, só a base.
+  const centers = parseCenters(search.centros)
+  const costCenters = serializeCenters(centers)
+  const flow = useGetCashFlow({ view: view.api, days, bankAccountId: search.conta || undefined, scenario, costCenters })
   const accounts = useListBankAccounts({ pageSize: 100 })
   const [day, setDay] = useState<{ date: string; scenario: 'base' | 'adjusted' } | null>(null)
   const set = (patch: Record<string, string | undefined>) => void navigate({ to: '.', search: (prev: Record<string, unknown>) => ({ ...prev, ...patch }), replace: true } as never)
@@ -124,9 +131,10 @@ export function CashFlowPage() {
           </div>
         ) : null}
         <Highlights flow={f} adjusted={adjusted} />
+        {f.costCenterLabel ? <p role="note" className="rounded-md border border-border bg-info-soft px-3 py-2 text-sm text-info-ink">Centro de custo: {f.costCenterLabel}. O saldo parte de zero no início do período (o saldo das contas não é de nenhum centro) e as transferências entre contas não entram.</p> : null}
         {f.consolidated ? null : <p role="note" className="text-sm text-muted-foreground">Títulos ainda não têm conta definida; a projeção é consolidada.</p>}
         {adjusted && !adjusted.tenantHasHistory ? <p role="note" className="rounded-md border border-border bg-info-soft px-3 py-2 text-sm text-info-ink">Ainda não há histórico de pagamento: o ajustado é igual à base.</p> : null}
-        {f.consolidated ? (
+        {f.consolidated && !f.costCenterLabel ? (
           <div className="flex flex-wrap items-center gap-2">
             <span className="flex items-center text-sm font-medium">Cenário<Dica nome="Ajustado" texto={`${CASH_FLOW_DICAS.base} ${CASH_FLOW_DICAS.ajustado}`} /></span>
             <ToggleGroup label="Cenário" value={scenarioOption.value} onChange={(v) => set({ cenario: v === 'os-dois' ? undefined : v })} options={SCENARIOS.map((s) => ({ value: s.value, label: s.label }))} />
@@ -158,13 +166,14 @@ export function CashFlowPage() {
             {(accounts.data?.items ?? []).filter((a) => a.isActive).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </select>
         </label>
+        <CostCenterFilter value={centers} onChange={(v) => set({ centros: serializeCenters(v) })} />
         <Can perm="finance.view">
           <ExportMenu fileBase="fluxo-de-caixa" empty={flow.data ? flow.data.periods.length === 0 : false}
-            url={(format) => getExportCashFlowUrl({ view: view.api, days, bankAccountId: search.conta || undefined, scenario, format })} />
+            url={(format) => getExportCashFlowUrl({ view: view.api, days, bankAccountId: search.conta || undefined, scenario, costCenters, format })} />
         </Can>
       </div>
       {body}
-      {day ? <CashFlowDayPanel key={`${day.date}-${day.scenario}`} date={day.date} scenario={day.scenario} canAdjust={!search.conta && (flow.data?.adjusted ?? null) !== null} bankAccountId={search.conta || undefined} onClose={() => setDay(null)} /> : null}
+      {day ? <CashFlowDayPanel key={`${day.date}-${day.scenario}`} date={day.date} scenario={day.scenario} canAdjust={!search.conta && !costCenters && (flow.data?.adjusted ?? null) !== null} bankAccountId={search.conta || undefined} costCenters={costCenters} onClose={() => setDay(null)} /> : null}
     </>
   )
 }

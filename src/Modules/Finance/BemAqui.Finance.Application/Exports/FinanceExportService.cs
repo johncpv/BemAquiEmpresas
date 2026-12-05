@@ -128,16 +128,21 @@ public sealed class FinanceExportService(
     }
 
     /// <summary>DRE do período (CA 14 a 16): a hierarquia da tela, avisos "A classificar"; o PDF é o "DRE gerencial" em paisagem. Até 24 meses (o serviço recusa).</summary>
-    public async Task<Result<ExportData<BemAqui.Finance.Domain.DreRow>>> DreAsync(DateOnly? from, DateOnly? to, CancellationToken ct)
+    /// <remarks>Com filtro por centro de custo (FIN-11 CA 6), o filtro "Centro de custo" leva o nome dos centros, e o PDF também.</remarks>
+    public async Task<Result<ExportData<BemAqui.Finance.Domain.DreRow>>> DreAsync(DateOnly? from, DateOnly? to, string? costCenters, CancellationToken ct)
     {
-        var result = await dre.BuildAsync(new DreQuery(from, to), ct);
+        var result = await dre.BuildAsync(new DreQuery(from, to, costCenters), ct);
         if (result.IsFailure)
         {
             return result.Error!;
         }
 
         var report = result.Value;
-        ExportFilter[] filters = [new("De", FinanceExports.MonthLabel(report.From)), new("Até", FinanceExports.MonthLabel(report.To))];
+        List<ExportFilter> filters = [new("De", FinanceExports.MonthLabel(report.From)), new("Até", FinanceExports.MonthLabel(report.To))];
+        if (report.CostCenterLabel is { } centers)
+        {
+            filters.Add(new("Centro de custo", centers));
+        }
         var notes = new List<string>();
         if (report.IsProvisional)
         {
@@ -149,6 +154,29 @@ public sealed class FinanceExportService(
         {
             Decorate = t => t with { Sheets = [ExportSheet.From("Avisos", FinanceExports.DreNotices, report.ToClassify)], Notes = notes, Landscape = true },
             Document = (frame, _) => new DrePdfDocument(frame, report),
+        };
+    }
+
+    /// <summary>"Comparar centros de custo" (FIN-11 CA 2 e 6): uma coluna por centro e o total, com os centros no filtro; o PDF é o de lista, em paisagem.</summary>
+    public async Task<Result<ExportData<DreCompareRow>>> DreComparisonAsync(DateOnly? from, DateOnly? to, string? costCenters, CancellationToken ct)
+    {
+        var result = await dre.CompareAsync(new DreQuery(from, to, costCenters), ct);
+        if (result.IsFailure)
+        {
+            return result.Error!;
+        }
+
+        var comparison = result.Value;
+        ExportFilter[] filters =
+        [
+            new("De", FinanceExports.MonthLabel(comparison.From)),
+            new("Até", FinanceExports.MonthLabel(comparison.To)),
+            new("Centros de custo", string.Join(", ", comparison.Columns.Select(c => c.Label))),
+        ];
+        List<string> notes = comparison.IsProvisional ? [FinanceExports.DreProvisional, FinanceExports.DreNote] : [FinanceExports.DreNote];
+        return new ExportData<DreCompareRow>(CostCenterExports.DreComparison(comparison), filters, new ExportRows<DreCompareRow>(comparison.Rows.Count, comparison.Rows))
+        {
+            Decorate = t => t with { Notes = notes, Landscape = true },
         };
     }
 
@@ -169,7 +197,7 @@ public sealed class FinanceExportService(
         var scenario = query.Scenario ?? CashFlowService.ScenarioBoth;
         var adjusted = scenario == CashFlowService.ScenarioBase ? null : flow.Adjusted;
         var account = query.BankAccountId is { } bank ? await accounts.GetAsync(bank, ct) : null;
-        ExportFilter[] filters =
+        List<ExportFilter> filters =
         [
             new("Visão", FinanceExports.CashFlowViewLabel(flow.View)),
             new("Horizonte", $"{query.Days ?? 90} dias"),
@@ -178,6 +206,11 @@ public sealed class FinanceExportService(
             new("De", Day(flow.From)),
             new("Até", Day(flow.To)),
         ];
+        if (flow.CostCenterLabel is { } centers)
+        {
+            filters.Add(new("Centro de custo", centers));
+        }
+
         var undated = await receivables.ExportRowsAsync(new ReceivableListQuery(null, "previsto", null, null, null), null, max, ct);
         var waiting = undated.Items.Where(r => r.DueDate is null).Select(FinanceExports.ReceivableRow).ToList();
         var rows = FinanceExports.CashFlowRows(flow, adjusted);
@@ -186,7 +219,7 @@ public sealed class FinanceExportService(
             Decorate = t => t with
             {
                 Sheets = [ExportSheet.From("Destaques", FinanceExports.HighlightsSpec, FinanceExports.CashFlowHighlights(flow, adjusted)), ExportSheet.From("A receber sem data", FinanceExports.Receivables, waiting)],
-                Notes = FinanceExports.CashFlowNotes(flow, adjusted),
+                Notes = flow.CostCenterLabel is null ? FinanceExports.CashFlowNotes(flow, adjusted) : [.. FinanceExports.CashFlowNotes(flow, adjusted), CostCenterExports.CashFlowNote],
                 Landscape = true,
             },
         };
