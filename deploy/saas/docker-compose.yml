@@ -26,6 +26,8 @@ x-api-env: &api-env
   # true só na primeira subida do ambiente novo (cria o key ring); depois volta a false (segredos-e-chaves.md).
   DataProtection__AllowKeyRingCreation: ${ALLOW_KEY_RING_CREATION:-false}
   Platform__Host: ${PLATFORM_HOST:?defina PLATFORM_HOST no .env}
+  # Conta de canal (MKT-00b2, ADR 0060 S-6): valor próprio por ambiente; sem ele a API não sobe.
+  Marketplaces__EnvironmentId: ${MARKETPLACES_ENVIRONMENT_ID:-saas}
   Alerts__PlatformBaseUrl: https://${PLATFORM_HOST}
   # Empresas de teste (INT-12a, docs/operacao/ambiente-de-teste.md): ligar com SANDBOX_ENABLED=true no .env depois do vhost *.sandbox no stack-nginx.
   Platform__Sandbox__Enabled: ${SANDBOX_ENABLED:-false}
