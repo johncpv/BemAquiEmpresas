@@ -21,4 +21,6 @@ export interface DreReport {
   /** @nullable */
   lastViewedAt: string | null;
   pendingParameters: number;
+  /** @nullable */
+  costCenterLabel?: string | null;
 }
