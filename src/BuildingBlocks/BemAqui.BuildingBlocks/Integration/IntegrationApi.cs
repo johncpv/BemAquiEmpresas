@@ -68,6 +68,9 @@ public static class IntegrationErrorCodes
         "idempotency_key_required", "idempotency_key_reused", "idempotency_in_progress", "external_id_conflict", "insufficient_stock", "invalid_order_transition",
         "approval_required", "party_exists", "field_change_requires_backoffice", "order_cancel_requires_backoffice", "customer_not_billable", "app_quantity_limit",
         "too_many_open_orders", "price_changed", "concurrency_conflict", "bank_slip_method_missing",
+        // INT-13 e INT-14a (aditivos): mapa de contas e lote de liquidação do aplicativo parceiro.
+        "account_mapping_missing", "unknown_account_key", "totals_mismatch", "date_out_of_window", "period_closed", "personal_data_not_allowed", "settlement_batch_exists",
+        "contract_not_found", "receivable_not_found",
         // INT-04 CA 12 e 13 (aditivos).
         "no_verified_contact", "channel_unavailable", "identity_challenge_expired",
         // ATD-06a CA 3 (aditivo).
