@@ -17,7 +17,7 @@ Como **aplicativo parceiro**, quero **enviar meus clientes por um id meu**, para
 
 ## Critérios de aceite (do backlog)
 1. **Dado** `PUT /integration/parties/{externalId}` com CNPJ ou CPF novo, **então** cria o terceiro com papel cliente e responde `created`.
-2. **Dado** documento que já existe no tenant, **então** **liga** o `externalId` ao cadastro existente (`matched`) e só preenche contato vazio.
+2. **Dado** documento que já existe no tenant, **então** **liga** o `externalId` ao cadastro existente (`matched`) e **não grava contato nenhum**: o contato e a inscrição municipal enviados são ignorados, sem erro (decisão de 05/12/2026, revisão de segurança; só no `created` o contato é gravado).
 3. **Dado** documento inválido, **então** 422 `validation`.
 4. **Dado** o mesmo `externalId` com outro documento, **então** 409 `field_change_requires_backoffice`.
 5. **Dado** `GET` do mesmo `externalId`, **então** devolve o cliente; `externalId` de outro aplicativo responde 404.
@@ -40,7 +40,7 @@ Nenhuma muda um CA; cada uma fecha um ponto de segurança ou de formato que a hi
 - **"Liga ao cadastro existente" sem abrir a base:**
   - cada ligação **nova** por documento gasta uma consulta do mesmo limite das buscas de cliente (por minuto, teto diário do aplicativo parceiro e do tenant, 429 `rate_limited`), é auditada com o documento em hash e conta para o alerta de anomalia da INT-03;
   - só liga cadastro **ativo, não anonimizado, com papel cliente** e, sendo **pessoa física, só com o papel cliente** (PF com papel de prestador, transportador ou fornecedor nunca é ligada). Qualquer outro caso responde o mesmo 409 `party_exists`, sem id e sem dizer o motivo;
-  - contato que o cadastro já tem **fica como está, sem erro e sem aparecer na resposta**: o aplicativo não descobre nem sobrescreve o que o ERP já guarda. Só campo vazio é preenchido, e fica marcado "informado por aplicativo" (INT-04 CA 11). Dado inválido é recusado igual para qualquer cadastro (a validação não revela o que existe).
+  - no `matched` o contato enviado (e-mail, telefone, endereço, inscrição municipal) é **ignorado, sem erro** e nada do cadastro volta na resposta: o aplicativo não descobre, não sobrescreve nem planta contato num cliente que já existe no ERP. Só no `created` o contato é gravado (marcado "informado por aplicativo", INT-04 CA 11); o `PUT` repetido de um cliente que o próprio aplicativo criou só completa campo vazio. Dado inválido é recusado igual para qualquer cadastro.
 - **`externalId` de outro aplicativo** (e `externalId` de formato inválido) responde 404 no `GET`, igual ao inexistente. No `PUT`, o `externalId` é sempre o do próprio aplicativo: outro aplicativo que mande o mesmo texto cria a ligação dele.
 - **Cadastro ligado que o ERP inativou, excluiu ou anonimizou:** `GET` 404; `PUT` 409 `party_unavailable` (código novo, aditivo).
 - **Avisos:** a história não publica aviso nenhum (os avisos `receivable.*` entram na INT-10 e só levam ids, `external_id`, número, situação, valor e datas, regra da ADR 0058 §14). Um teste prova que nenhum evento nem a auditoria de leitura guarda nome, documento ou contato.
@@ -58,3 +58,10 @@ Nenhuma muda um CA; cada uma fecha um ponto de segurança ou de formato que a hi
 - Unidade: formato do `externalId` e das regras de entrada (`PartnerPartyServiceRulesTests`).
 - Integração (CI): `PartnerPartyTests` — CA 1 a 8, isolamento entre dois aplicativos (404), escopo por operação, "matched" sem sobrescrever contato nem devolver contato, PF com papel de prestador, limite de consultas, ausência de dado pessoal em avisos e auditoria.
 - Varredura `partner-finance-v1` (`PartnerAppTests`): passa a valer com as rotas; lista explícita dos escopos sem rota ainda.
+
+## Correções da revisão de segurança (05/12/2026)
+- Criação ou ligação e vínculo numa **transação só**, serializada por aplicativo + `externalId` (`pg_advisory_xact_lock`): dois `PUT` simultâneos não deixam cadastro órfão.
+- **`externalId` não pode ser dado pessoal:** CPF ou CNPJ válido (com ou sem pontuação) é recusado com 422 `validation`. O guia do parceiro e o termo dizem que o `externalId` é um código do aplicativo, nunca CPF, nome, e-mail ou telefone.
+- **Anonimização da pessoa física** apaga as ligações (`parties.party_external_refs`), que entram no plano como "Ligações com aplicativos"; o aplicativo passa a ver 404.
+- A regra de "ligável" (ativo, não excluído, não anonimizado, papel cliente, PF só cliente) vale ao ligar, no `GET` (404) e no `PUT` repetido (409 `party_unavailable`).
+- Cadastro excluído conta como existente e não ligável antes da checagem de escopo (sem oráculo).

@@ -246,7 +246,7 @@ public class PartnerPartyTests(TenancyFixture tenancy) : IClassFixture<TenancyFi
     }
 
     [Fact]
-    public async Task Documento_que_ja_existe_liga_ao_cadastro_sem_sobrescrever_nem_devolver_o_contato_do_ERP()
+    public async Task Documento_que_ja_existe_liga_ao_cadastro_sem_gravar_nem_devolver_contato()
     {
         var app = await AppAsync(NewId("liga"), AllScopes);
         var cnpj = NewCnpj();
@@ -261,8 +261,8 @@ public class PartnerPartyTests(TenancyFixture tenancy) : IClassFixture<TenancyFi
         var party = await QueryAsync(db => db.Parties.AsNoTracking().SingleAsync(p => p.Id == partyId));
         party.Email.Should().Be("financeiro@erp-original.com.br", "contato preenchido não é sobrescrito, e sem erro");
         party.LegalName.Should().Be("Cadastro do ERP Ltda");
-        party.Phone.Should().Be("11977776666", "campo vazio é preenchido");
-        party.PhoneSetByApp.Should().BeTrue("CA 6");
+        party.Phone.Should().BeNull("revisão de segurança: no matched o contato do aplicativo é ignorado, sem erro");
+        party.PhoneSetByApp.Should().BeFalse();
         party.EmailSetByApp.Should().BeFalse();
         (await QueryAsync(db => db.Parties.CountAsync(p => p.Document == cnpj))).Should().Be(1, "liga, não duplica");
     }
@@ -399,5 +399,73 @@ public class PartnerPartyTests(TenancyFixture tenancy) : IClassFixture<TenancyFi
         refEntries.Should().NotBeEmpty("a ligação é auditada");
         refEntries.Should().OnlyContain(a => a.Origin != null && a.Origin.StartsWith("Integração "), "com a origem do aplicativo");
         refEntries.Should().NotContain(a => sensitive.Any(s => a.Changes.Contains(s, StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task Dois_PUT_simultaneos_do_mesmo_externalId_deixam_um_cadastro_e_um_vinculo()
+    {
+        var app = await AppAsync(NewId("conc"), AllScopes);
+        var (id, cnpj) = (NewId("cli"), NewCnpj());
+        var responses = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => PutAsync(app, id, new { document = cnpj, legalName = "Cliente Concorrente Ltda" })));
+
+        responses.Select(r => r.StatusCode).Should().OnlyContain(s => s == HttpStatusCode.Created || s == HttpStatusCode.OK || s == HttpStatusCode.Conflict);
+        responses.Count(r => r.StatusCode == HttpStatusCode.Created).Should().Be(1);
+        (await QueryAsync(db => db.Parties.CountAsync(p => p.Document == cnpj))).Should().Be(1, "nenhum cadastro órfão");
+        (await QueryAsync(db => db.PartyExternalRefs.CountAsync(r => r.ExternalId == id))).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task ExternalId_que_e_CPF_ou_CNPJ_valido_e_recusado_com_422()
+    {
+        var app = await AppAsync(NewId("pii"), AllScopes);
+        foreach (var bad in new[] { NewCpf(), NewCnpj() })
+        {
+            var response = await PutAsync(app, bad, new { document = NewCnpj(), legalName = "Cliente Qualquer Ltda" });
+            (await BodyAsync(response, HttpStatusCode.UnprocessableEntity)).GetProperty("code").GetString().Should().Be("validation");
+        }
+    }
+
+    [Fact]
+    public async Task Anonimizar_a_pessoa_fisica_apaga_a_ligacao_e_o_aplicativo_nao_enxerga_mais_o_cadastro()
+    {
+        var app = await AppAsync(NewId("anon"), AllScopes);
+        var (id, cpf) = (NewId("cli"), NewCpf());
+        (await PutAsync(app, id, new { document = cpf, legalName = "Pessoa Anonimizada" })).StatusCode.Should().Be(HttpStatusCode.Created);
+        var partyId = await QueryAsync(db => db.Parties.Where(p => p.Document == cpf).Select(p => p.Id).SingleAsync());
+
+        await using (var scope = await ScopeAsync())
+        {
+            var provider = scope.ServiceProvider.GetServices<BemAqui.BuildingBlocks.Privacy.IPersonalDataProvider>().Single(p => p.Module == "parties");
+            var subject = new BemAqui.BuildingBlocks.Privacy.PersonalDataSubject(BemAqui.SharedKernel.PersonalDataSubjectKind.Party, partyId, "Pessoa Anonimizada", [], cpf, PartyId: partyId);
+            var context = new BemAqui.BuildingBlocks.Privacy.PersonalDataAnonymizationContext(subject, "LGPD-9", DateOnly.FromDateTime(DateTime.UtcNow),
+                BemAqui.BuildingBlocks.Privacy.PersonalDataRetention.Defaults, new Dictionary<string, DateOnly>());
+            var plan = await provider.PlanAnonymizationAsync(context);
+            plan!.Items.Should().Contain(i => i.Label.StartsWith("Ligações com aplicativos") && i.Count == 1);
+            (await provider.AnonymizeAsync(context))!.Items.Should().NotBeEmpty();
+        }
+
+        (await QueryAsync(db => db.PartyExternalRefs.CountAsync(r => r.PartyId == partyId))).Should().Be(0, "a ligação some com a anonimização");
+        (await app.GetAsync(Base + id)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Pessoa_fisica_ligada_que_ganha_papel_de_prestador_deixa_de_ser_visivel_e_atualizavel()
+    {
+        var app = await AppAsync(NewId("papel2"), AllScopes);
+        var (id, cpf) = (NewId("cli"), NewCpf());
+        (await PutAsync(app, id, new { document = cpf, legalName = "Pessoa Que Muda" })).StatusCode.Should().Be(HttpStatusCode.Created);
+        (await app.GetAsync(Base + id)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        await using (var scope = await ScopeAsync())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
+            var partyId = await db.Parties.Where(p => p.Document == cpf).Select(p => p.Id).SingleAsync();
+            db.PartyRoles.Add(new PartyRole { PartyId = partyId, Role = PartyRoleKind.Installer });
+            await db.SaveChangesAsync();
+        }
+
+        (await app.GetAsync(Base + id)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var refused = await BodyAsync(await PutAsync(app, id, new { document = cpf, legalName = "Pessoa Que Muda" }), HttpStatusCode.Conflict);
+        refused.GetProperty("code").GetString().Should().Be("party_unavailable");
     }
 }

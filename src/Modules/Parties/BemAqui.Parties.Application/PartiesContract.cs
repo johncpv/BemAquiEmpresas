@@ -57,7 +57,7 @@ public sealed class PartiesContract(IPartiesDb db, PartyAddressIbge ibge) : IPar
                 a.District ?? string.Empty, a.City ?? string.Empty, null, a.State ?? string.Empty, true)
             : null;
         var invalid = PartyValidation.Party(party.Kind, null, party.LegalName, null, [PartyRoleKind.Customer], null, fill.MunicipalRegistration, fill.Email, fill.Phone, null)
-            ?? PartyValidation.Address(address, "billingAddress.");
+            ?? PartyValidation.Address(address, "address.");
         if (invalid is not null)
         {
             return invalid;
