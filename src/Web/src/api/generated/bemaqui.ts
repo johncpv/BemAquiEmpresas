@@ -25,6 +25,7 @@ import type {
 
 import type {
   AbsenceReasonOption,
+  AcceptCaseInput,
   AcceptHighInput,
   AcceptHighResult,
   AcceptInviteRequest,
@@ -332,6 +333,7 @@ import type {
   EmployeeSensitiveDetail,
   EmployeeTerminationDone,
   EmployeeVacations,
+  EngineCheckView,
   ExportAccountsParams,
   ExportAgingByProjectParams,
   ExportAgingParams,
@@ -930,6 +932,8 @@ import type {
   PagedListOfSubscriptionInvoiceRow,
   PagedListOfTenantRow,
   PagedListOfWorkCenterDetail,
+  PartnerAccountKeyInput,
+  PartnerAccountMapView,
   PartnerAppDetail,
   PartnerAppInput,
   PartnerAppOptions,
@@ -945,6 +949,8 @@ import type {
   PartnerAppTransitionRequest,
   PartnerAppTransitionResult,
   PartnerAppWithdrawResult,
+  PartnerDefaultCostCenterInput,
+  PartnerMapRuleInput,
   PartnerParty,
   PartnerPartyBody,
   PartyAddressInfo,
@@ -1175,6 +1181,7 @@ import type {
   ProjectTimeView,
   ProjectTimelineEntry,
   ProjectUpdateInput,
+  PromoteCaseInput,
   ProvisionAccepted,
   ProvisionTenantRequest,
   PurchaseItemOption,
@@ -1338,6 +1345,7 @@ import type {
   RoutingTemplateUpdate,
   RoutingWorkCenterOption,
   RuleKindsDescription,
+  RunCasesInput,
   SalaryChangeInput,
   SaleCancelInput,
   SaleCustomerDocumentView,
@@ -1529,6 +1537,7 @@ import type {
   TermsTemplateSummary,
   TermsTemplateUpdate,
   TermsTemplateVersionInput,
+  TestCaseRunView,
   ThirteenthPreview,
   TimeAdjustmentBatchInput,
   TimeAdjustmentBatchResult,
@@ -111514,6 +111523,626 @@ export function useIntegrationDownloadChargePdf<TData = Awaited<ReturnType<typeo
 
 
 
+export const getGetPartnerAccountMapUrl = (clientId: string,) => {
+
+
+
+
+  return `/api/v1/connected-apps/partners/${clientId}/account-map`
+}
+
+export const getPartnerAccountMap = async (clientId: string, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerAccountMapView> => {
+
+  return apiFetch<PartnerAccountMapView>(getGetPartnerAccountMapUrl(clientId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPartnerAccountMapQueryKey = (clientId: string,) => {
+    return [
+    `/api/v1/connected-apps/partners/${clientId}/account-map`
+    ] as const;
+    }
+
+
+export const getGetPartnerAccountMapQueryOptions = <TData = Awaited<ReturnType<typeof getPartnerAccountMap>>, TError = unknown>(clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerAccountMap>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPartnerAccountMapQueryKey(clientId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPartnerAccountMap>>> = ({ signal }) => getPartnerAccountMap(clientId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: clientId !== null && clientId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPartnerAccountMap>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPartnerAccountMapQueryResult = NonNullable<Awaited<ReturnType<typeof getPartnerAccountMap>>>
+export type GetPartnerAccountMapQueryError = unknown
+
+
+export function useGetPartnerAccountMap<TData = Awaited<ReturnType<typeof getPartnerAccountMap>>, TError = unknown>(
+ clientId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerAccountMap>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartnerAccountMap>>,
+          TError,
+          Awaited<ReturnType<typeof getPartnerAccountMap>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPartnerAccountMap<TData = Awaited<ReturnType<typeof getPartnerAccountMap>>, TError = unknown>(
+ clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerAccountMap>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartnerAccountMap>>,
+          TError,
+          Awaited<ReturnType<typeof getPartnerAccountMap>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPartnerAccountMap<TData = Awaited<ReturnType<typeof getPartnerAccountMap>>, TError = unknown>(
+ clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerAccountMap>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetPartnerAccountMap<TData = Awaited<ReturnType<typeof getPartnerAccountMap>>, TError = unknown>(
+ clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerAccountMap>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPartnerAccountMapQueryOptions(clientId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSavePartnerAccountRuleUrl = (clientId: string,) => {
+
+
+
+
+  return `/api/v1/connected-apps/partners/${clientId}/account-map/rules`
+}
+
+export const savePartnerAccountRule = async (clientId: string,
+    partnerMapRuleInput: PartnerMapRuleInput, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerAccountMapView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PartnerAccountMapView>(getSavePartnerAccountRuleUrl(clientId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(partnerMapRuleInput)
+  }
+);}
+
+
+
+
+
+export const getSavePartnerAccountRuleMutationKey = () => ['savePartnerAccountRule'] as const;
+
+export const getSavePartnerAccountRuleMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof savePartnerAccountRule>>, TError,SavePartnerAccountRuleMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof savePartnerAccountRule>>, TError,SavePartnerAccountRuleMutationVariables, TContext> => {
+
+const mutationKey = getSavePartnerAccountRuleMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof savePartnerAccountRule>>, SavePartnerAccountRuleMutationVariables> = (props) => {
+          const {clientId,data} = props ?? {};
+
+          return  savePartnerAccountRule(clientId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SavePartnerAccountRuleMutationResult = NonNullable<Awaited<ReturnType<typeof savePartnerAccountRule>>>
+    export type SavePartnerAccountRuleMutationBody = PartnerMapRuleInput
+    export type SavePartnerAccountRuleMutationError = unknown
+    export type SavePartnerAccountRuleMutationVariables = {clientId: string;data: PartnerMapRuleInput}
+
+    export const useSavePartnerAccountRule = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof savePartnerAccountRule>>, TError,SavePartnerAccountRuleMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof savePartnerAccountRule>>,
+        TError,
+        SavePartnerAccountRuleMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSavePartnerAccountRuleMutationOptions(options), queryClient);
+    }
+
+export const getDeletePartnerAccountRuleUrl = (clientId: string,
+    ruleId: string,) => {
+
+
+
+
+  return `/api/v1/connected-apps/partners/${clientId}/account-map/rules/${ruleId}`
+}
+
+export const deletePartnerAccountRule = async (clientId: string,
+    ruleId: string, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerAccountMapView> => {
+
+  return apiFetch<PartnerAccountMapView>(getDeletePartnerAccountRuleUrl(clientId,ruleId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeletePartnerAccountRuleMutationKey = () => ['deletePartnerAccountRule'] as const;
+
+export const getDeletePartnerAccountRuleMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deletePartnerAccountRule>>, TError,DeletePartnerAccountRuleMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deletePartnerAccountRule>>, TError,DeletePartnerAccountRuleMutationVariables, TContext> => {
+
+const mutationKey = getDeletePartnerAccountRuleMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deletePartnerAccountRule>>, DeletePartnerAccountRuleMutationVariables> = (props) => {
+          const {clientId,ruleId} = props ?? {};
+
+          return  deletePartnerAccountRule(clientId,ruleId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeletePartnerAccountRuleMutationResult = NonNullable<Awaited<ReturnType<typeof deletePartnerAccountRule>>>
+
+    export type DeletePartnerAccountRuleMutationError = unknown
+    export type DeletePartnerAccountRuleMutationVariables = {clientId: string;ruleId: string}
+
+    export const useDeletePartnerAccountRule = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deletePartnerAccountRule>>, TError,DeletePartnerAccountRuleMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deletePartnerAccountRule>>,
+        TError,
+        DeletePartnerAccountRuleMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeletePartnerAccountRuleMutationOptions(options), queryClient);
+    }
+
+export const getSavePartnerAccountKeyUrl = (clientId: string,) => {
+
+
+
+
+  return `/api/v1/connected-apps/partners/${clientId}/account-map/account-keys`
+}
+
+export const savePartnerAccountKey = async (clientId: string,
+    partnerAccountKeyInput: PartnerAccountKeyInput, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerAccountMapView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PartnerAccountMapView>(getSavePartnerAccountKeyUrl(clientId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(partnerAccountKeyInput)
+  }
+);}
+
+
+
+
+
+export const getSavePartnerAccountKeyMutationKey = () => ['savePartnerAccountKey'] as const;
+
+export const getSavePartnerAccountKeyMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof savePartnerAccountKey>>, TError,SavePartnerAccountKeyMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof savePartnerAccountKey>>, TError,SavePartnerAccountKeyMutationVariables, TContext> => {
+
+const mutationKey = getSavePartnerAccountKeyMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof savePartnerAccountKey>>, SavePartnerAccountKeyMutationVariables> = (props) => {
+          const {clientId,data} = props ?? {};
+
+          return  savePartnerAccountKey(clientId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SavePartnerAccountKeyMutationResult = NonNullable<Awaited<ReturnType<typeof savePartnerAccountKey>>>
+    export type SavePartnerAccountKeyMutationBody = PartnerAccountKeyInput
+    export type SavePartnerAccountKeyMutationError = unknown
+    export type SavePartnerAccountKeyMutationVariables = {clientId: string;data: PartnerAccountKeyInput}
+
+    export const useSavePartnerAccountKey = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof savePartnerAccountKey>>, TError,SavePartnerAccountKeyMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof savePartnerAccountKey>>,
+        TError,
+        SavePartnerAccountKeyMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSavePartnerAccountKeyMutationOptions(options), queryClient);
+    }
+
+export const getDeletePartnerAccountKeyUrl = (clientId: string,
+    keyId: string,) => {
+
+
+
+
+  return `/api/v1/connected-apps/partners/${clientId}/account-map/account-keys/${keyId}`
+}
+
+export const deletePartnerAccountKey = async (clientId: string,
+    keyId: string, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerAccountMapView> => {
+
+  return apiFetch<PartnerAccountMapView>(getDeletePartnerAccountKeyUrl(clientId,keyId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeletePartnerAccountKeyMutationKey = () => ['deletePartnerAccountKey'] as const;
+
+export const getDeletePartnerAccountKeyMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deletePartnerAccountKey>>, TError,DeletePartnerAccountKeyMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deletePartnerAccountKey>>, TError,DeletePartnerAccountKeyMutationVariables, TContext> => {
+
+const mutationKey = getDeletePartnerAccountKeyMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deletePartnerAccountKey>>, DeletePartnerAccountKeyMutationVariables> = (props) => {
+          const {clientId,keyId} = props ?? {};
+
+          return  deletePartnerAccountKey(clientId,keyId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeletePartnerAccountKeyMutationResult = NonNullable<Awaited<ReturnType<typeof deletePartnerAccountKey>>>
+
+    export type DeletePartnerAccountKeyMutationError = unknown
+    export type DeletePartnerAccountKeyMutationVariables = {clientId: string;keyId: string}
+
+    export const useDeletePartnerAccountKey = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deletePartnerAccountKey>>, TError,DeletePartnerAccountKeyMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deletePartnerAccountKey>>,
+        TError,
+        DeletePartnerAccountKeyMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeletePartnerAccountKeyMutationOptions(options), queryClient);
+    }
+
+export const getSavePartnerDefaultCostCenterUrl = (clientId: string,) => {
+
+
+
+
+  return `/api/v1/connected-apps/partners/${clientId}/account-map/default-cost-center`
+}
+
+export const savePartnerDefaultCostCenter = async (clientId: string,
+    partnerDefaultCostCenterInput: PartnerDefaultCostCenterInput, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerAccountMapView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PartnerAccountMapView>(getSavePartnerDefaultCostCenterUrl(clientId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(partnerDefaultCostCenterInput)
+  }
+);}
+
+
+
+
+
+export const getSavePartnerDefaultCostCenterMutationKey = () => ['savePartnerDefaultCostCenter'] as const;
+
+export const getSavePartnerDefaultCostCenterMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof savePartnerDefaultCostCenter>>, TError,SavePartnerDefaultCostCenterMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof savePartnerDefaultCostCenter>>, TError,SavePartnerDefaultCostCenterMutationVariables, TContext> => {
+
+const mutationKey = getSavePartnerDefaultCostCenterMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof savePartnerDefaultCostCenter>>, SavePartnerDefaultCostCenterMutationVariables> = (props) => {
+          const {clientId,data} = props ?? {};
+
+          return  savePartnerDefaultCostCenter(clientId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SavePartnerDefaultCostCenterMutationResult = NonNullable<Awaited<ReturnType<typeof savePartnerDefaultCostCenter>>>
+    export type SavePartnerDefaultCostCenterMutationBody = PartnerDefaultCostCenterInput
+    export type SavePartnerDefaultCostCenterMutationError = unknown
+    export type SavePartnerDefaultCostCenterMutationVariables = {clientId: string;data: PartnerDefaultCostCenterInput}
+
+    export const useSavePartnerDefaultCostCenter = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof savePartnerDefaultCostCenter>>, TError,SavePartnerDefaultCostCenterMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof savePartnerDefaultCostCenter>>,
+        TError,
+        SavePartnerDefaultCostCenterMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSavePartnerDefaultCostCenterMutationOptions(options), queryClient);
+    }
+
+export const getApplyPartnerAccountSuggestionUrl = (clientId: string,) => {
+
+
+
+
+  return `/api/v1/connected-apps/partners/${clientId}/account-map/use-suggestion`
+}
+
+export const applyPartnerAccountSuggestion = async (clientId: string, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerAccountMapView> => {
+
+  return apiFetch<PartnerAccountMapView>(getApplyPartnerAccountSuggestionUrl(clientId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getApplyPartnerAccountSuggestionMutationKey = () => ['applyPartnerAccountSuggestion'] as const;
+
+export const getApplyPartnerAccountSuggestionMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof applyPartnerAccountSuggestion>>, TError,ApplyPartnerAccountSuggestionMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof applyPartnerAccountSuggestion>>, TError,ApplyPartnerAccountSuggestionMutationVariables, TContext> => {
+
+const mutationKey = getApplyPartnerAccountSuggestionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof applyPartnerAccountSuggestion>>, ApplyPartnerAccountSuggestionMutationVariables> = (props) => {
+          const {clientId} = props ?? {};
+
+          return  applyPartnerAccountSuggestion(clientId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ApplyPartnerAccountSuggestionMutationResult = NonNullable<Awaited<ReturnType<typeof applyPartnerAccountSuggestion>>>
+
+    export type ApplyPartnerAccountSuggestionMutationError = unknown
+    export type ApplyPartnerAccountSuggestionMutationVariables = {clientId: string}
+
+    export const useApplyPartnerAccountSuggestion = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof applyPartnerAccountSuggestion>>, TError,ApplyPartnerAccountSuggestionMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof applyPartnerAccountSuggestion>>,
+        TError,
+        ApplyPartnerAccountSuggestionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getApplyPartnerAccountSuggestionMutationOptions(options), queryClient);
+    }
+
+export const getConfirmPartnerAccountMapUrl = (clientId: string,) => {
+
+
+
+
+  return `/api/v1/connected-apps/partners/${clientId}/account-map/confirm`
+}
+
+export const confirmPartnerAccountMap = async (clientId: string, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerAccountMapView> => {
+
+  return apiFetch<PartnerAccountMapView>(getConfirmPartnerAccountMapUrl(clientId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getConfirmPartnerAccountMapMutationKey = () => ['confirmPartnerAccountMap'] as const;
+
+export const getConfirmPartnerAccountMapMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmPartnerAccountMap>>, TError,ConfirmPartnerAccountMapMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof confirmPartnerAccountMap>>, TError,ConfirmPartnerAccountMapMutationVariables, TContext> => {
+
+const mutationKey = getConfirmPartnerAccountMapMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof confirmPartnerAccountMap>>, ConfirmPartnerAccountMapMutationVariables> = (props) => {
+          const {clientId} = props ?? {};
+
+          return  confirmPartnerAccountMap(clientId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ConfirmPartnerAccountMapMutationResult = NonNullable<Awaited<ReturnType<typeof confirmPartnerAccountMap>>>
+
+    export type ConfirmPartnerAccountMapMutationError = unknown
+    export type ConfirmPartnerAccountMapMutationVariables = {clientId: string}
+
+    export const useConfirmPartnerAccountMap = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmPartnerAccountMap>>, TError,ConfirmPartnerAccountMapMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof confirmPartnerAccountMap>>,
+        TError,
+        ConfirmPartnerAccountMapMutationVariables,
+        TContext
+      > => {
+      return useMutation(getConfirmPartnerAccountMapMutationOptions(options), queryClient);
+    }
+
 export const getListSalesUrl = (params: ListSalesParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -139405,6 +140034,169 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getActivateConfiguratorMutationOptions(options), queryClient);
     }
 
+export const getListConfiguratorEngineChecksUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/configurator/configurators/${id}/engine-checks`
+}
+
+export const listConfiguratorEngineChecks = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<EngineCheckView[]> => {
+
+  return apiFetch<EngineCheckView[]>(getListConfiguratorEngineChecksUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListConfiguratorEngineChecksQueryKey = (id: string,) => {
+    return [
+    `/api/v1/configurator/configurators/${id}/engine-checks`
+    ] as const;
+    }
+
+
+export const getListConfiguratorEngineChecksQueryOptions = <TData = Awaited<ReturnType<typeof listConfiguratorEngineChecks>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listConfiguratorEngineChecks>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListConfiguratorEngineChecksQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listConfiguratorEngineChecks>>> = ({ signal }) => listConfiguratorEngineChecks(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listConfiguratorEngineChecks>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListConfiguratorEngineChecksQueryResult = NonNullable<Awaited<ReturnType<typeof listConfiguratorEngineChecks>>>
+export type ListConfiguratorEngineChecksQueryError = unknown
+
+
+export function useListConfiguratorEngineChecks<TData = Awaited<ReturnType<typeof listConfiguratorEngineChecks>>, TError = unknown>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listConfiguratorEngineChecks>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listConfiguratorEngineChecks>>,
+          TError,
+          Awaited<ReturnType<typeof listConfiguratorEngineChecks>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListConfiguratorEngineChecks<TData = Awaited<ReturnType<typeof listConfiguratorEngineChecks>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listConfiguratorEngineChecks>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listConfiguratorEngineChecks>>,
+          TError,
+          Awaited<ReturnType<typeof listConfiguratorEngineChecks>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListConfiguratorEngineChecks<TData = Awaited<ReturnType<typeof listConfiguratorEngineChecks>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listConfiguratorEngineChecks>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListConfiguratorEngineChecks<TData = Awaited<ReturnType<typeof listConfiguratorEngineChecks>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listConfiguratorEngineChecks>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListConfiguratorEngineChecksQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getRerunConfiguratorEngineCheckUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/configurator/configurators/${id}/engine-checks/rerun`
+}
+
+export const rerunConfiguratorEngineCheck = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<EngineCheckView> => {
+
+  return apiFetch<EngineCheckView>(getRerunConfiguratorEngineCheckUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRerunConfiguratorEngineCheckMutationKey = () => ['rerunConfiguratorEngineCheck'] as const;
+
+export const getRerunConfiguratorEngineCheckMutationOptions = <TError = ProblemDetails,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rerunConfiguratorEngineCheck>>, TError,RerunConfiguratorEngineCheckMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof rerunConfiguratorEngineCheck>>, TError,RerunConfiguratorEngineCheckMutationVariables, TContext> => {
+
+const mutationKey = getRerunConfiguratorEngineCheckMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof rerunConfiguratorEngineCheck>>, RerunConfiguratorEngineCheckMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  rerunConfiguratorEngineCheck(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RerunConfiguratorEngineCheckMutationResult = NonNullable<Awaited<ReturnType<typeof rerunConfiguratorEngineCheck>>>
+
+    export type RerunConfiguratorEngineCheckMutationError = ProblemDetails
+    export type RerunConfiguratorEngineCheckMutationVariables = {id: string}
+
+    export const useRerunConfiguratorEngineCheck = <TError = ProblemDetails,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rerunConfiguratorEngineCheck>>, TError,RerunConfiguratorEngineCheckMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof rerunConfiguratorEngineCheck>>,
+        TError,
+        RerunConfiguratorEngineCheckMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRerunConfiguratorEngineCheckMutationOptions(options), queryClient);
+    }
+
 export const getGetConfiguratorHistoryUrl = (id: string,
     params?: GetConfiguratorHistoryParams,) => {
   const normalizedParams = new URLSearchParams();
@@ -139976,6 +140768,352 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getSimulateConfiguratorRevisionMutationOptions(options), queryClient);
+    }
+
+export const getRunConfiguratorTestCasesUrl = (id: string,
+    revisionId: string,) => {
+
+
+
+
+  return `/api/v1/configurator/configurators/${id}/revisions/${revisionId}/test-cases/run`
+}
+
+export const runConfiguratorTestCases = async (id: string,
+    revisionId: string,
+    runCasesInput: RunCasesInput, options?: Parameters<typeof apiFetch>[1]): Promise<TestCaseRunView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<TestCaseRunView>(getRunConfiguratorTestCasesUrl(id,revisionId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(runCasesInput)
+  }
+);}
+
+
+
+
+
+export const getRunConfiguratorTestCasesMutationKey = () => ['runConfiguratorTestCases'] as const;
+
+export const getRunConfiguratorTestCasesMutationOptions = <TError = ProblemDetails,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof runConfiguratorTestCases>>, TError,RunConfiguratorTestCasesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof runConfiguratorTestCases>>, TError,RunConfiguratorTestCasesMutationVariables, TContext> => {
+
+const mutationKey = getRunConfiguratorTestCasesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof runConfiguratorTestCases>>, RunConfiguratorTestCasesMutationVariables> = (props) => {
+          const {id,revisionId,data} = props ?? {};
+
+          return  runConfiguratorTestCases(id,revisionId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RunConfiguratorTestCasesMutationResult = NonNullable<Awaited<ReturnType<typeof runConfiguratorTestCases>>>
+    export type RunConfiguratorTestCasesMutationBody = RunCasesInput
+    export type RunConfiguratorTestCasesMutationError = ProblemDetails
+    export type RunConfiguratorTestCasesMutationVariables = {id: string;revisionId: string;data: RunCasesInput}
+
+    export const useRunConfiguratorTestCases = <TError = ProblemDetails,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof runConfiguratorTestCases>>, TError,RunConfiguratorTestCasesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof runConfiguratorTestCases>>,
+        TError,
+        RunConfiguratorTestCasesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRunConfiguratorTestCasesMutationOptions(options), queryClient);
+    }
+
+export const getPromoteConfiguratorTestCaseUrl = (id: string,
+    revisionId: string,
+    scenarioId: string,) => {
+
+
+
+
+  return `/api/v1/configurator/configurators/${id}/revisions/${revisionId}/scenarios/${scenarioId}/promote`
+}
+
+export const promoteConfiguratorTestCase = async (id: string,
+    revisionId: string,
+    scenarioId: string,
+    promoteCaseInput: PromoteCaseInput, options?: Parameters<typeof apiFetch>[1]): Promise<RevisionView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<RevisionView>(getPromoteConfiguratorTestCaseUrl(id,revisionId,scenarioId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(promoteCaseInput)
+  }
+);}
+
+
+
+
+
+export const getPromoteConfiguratorTestCaseMutationKey = () => ['promoteConfiguratorTestCase'] as const;
+
+export const getPromoteConfiguratorTestCaseMutationOptions = <TError = ProblemDetails,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof promoteConfiguratorTestCase>>, TError,PromoteConfiguratorTestCaseMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof promoteConfiguratorTestCase>>, TError,PromoteConfiguratorTestCaseMutationVariables, TContext> => {
+
+const mutationKey = getPromoteConfiguratorTestCaseMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof promoteConfiguratorTestCase>>, PromoteConfiguratorTestCaseMutationVariables> = (props) => {
+          const {id,revisionId,scenarioId,data} = props ?? {};
+
+          return  promoteConfiguratorTestCase(id,revisionId,scenarioId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PromoteConfiguratorTestCaseMutationResult = NonNullable<Awaited<ReturnType<typeof promoteConfiguratorTestCase>>>
+    export type PromoteConfiguratorTestCaseMutationBody = PromoteCaseInput
+    export type PromoteConfiguratorTestCaseMutationError = ProblemDetails
+    export type PromoteConfiguratorTestCaseMutationVariables = {id: string;revisionId: string;scenarioId: string;data: PromoteCaseInput}
+
+    export const usePromoteConfiguratorTestCase = <TError = ProblemDetails,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof promoteConfiguratorTestCase>>, TError,PromoteConfiguratorTestCaseMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof promoteConfiguratorTestCase>>,
+        TError,
+        PromoteConfiguratorTestCaseMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPromoteConfiguratorTestCaseMutationOptions(options), queryClient);
+    }
+
+export const getAcceptConfiguratorTestCaseResultUrl = (id: string,
+    revisionId: string,
+    scenarioId: string,) => {
+
+
+
+
+  return `/api/v1/configurator/configurators/${id}/revisions/${revisionId}/test-cases/${scenarioId}/accept-current`
+}
+
+export const acceptConfiguratorTestCaseResult = async (id: string,
+    revisionId: string,
+    scenarioId: string,
+    acceptCaseInput: AcceptCaseInput, options?: Parameters<typeof apiFetch>[1]): Promise<RevisionView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<RevisionView>(getAcceptConfiguratorTestCaseResultUrl(id,revisionId,scenarioId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(acceptCaseInput)
+  }
+);}
+
+
+
+
+
+export const getAcceptConfiguratorTestCaseResultMutationKey = () => ['acceptConfiguratorTestCaseResult'] as const;
+
+export const getAcceptConfiguratorTestCaseResultMutationOptions = <TError = ProblemDetails,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof acceptConfiguratorTestCaseResult>>, TError,AcceptConfiguratorTestCaseResultMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof acceptConfiguratorTestCaseResult>>, TError,AcceptConfiguratorTestCaseResultMutationVariables, TContext> => {
+
+const mutationKey = getAcceptConfiguratorTestCaseResultMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof acceptConfiguratorTestCaseResult>>, AcceptConfiguratorTestCaseResultMutationVariables> = (props) => {
+          const {id,revisionId,scenarioId,data} = props ?? {};
+
+          return  acceptConfiguratorTestCaseResult(id,revisionId,scenarioId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AcceptConfiguratorTestCaseResultMutationResult = NonNullable<Awaited<ReturnType<typeof acceptConfiguratorTestCaseResult>>>
+    export type AcceptConfiguratorTestCaseResultMutationBody = AcceptCaseInput
+    export type AcceptConfiguratorTestCaseResultMutationError = ProblemDetails
+    export type AcceptConfiguratorTestCaseResultMutationVariables = {id: string;revisionId: string;scenarioId: string;data: AcceptCaseInput}
+
+    export const useAcceptConfiguratorTestCaseResult = <TError = ProblemDetails,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof acceptConfiguratorTestCaseResult>>, TError,AcceptConfiguratorTestCaseResultMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof acceptConfiguratorTestCaseResult>>,
+        TError,
+        AcceptConfiguratorTestCaseResultMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAcceptConfiguratorTestCaseResultMutationOptions(options), queryClient);
+    }
+
+export const getDemoteConfiguratorTestCaseUrl = (id: string,
+    revisionId: string,
+    scenarioId: string,) => {
+
+
+
+
+  return `/api/v1/configurator/configurators/${id}/revisions/${revisionId}/test-cases/${scenarioId}/demote`
+}
+
+export const demoteConfiguratorTestCase = async (id: string,
+    revisionId: string,
+    scenarioId: string,
+    versionInput: VersionInput, options?: Parameters<typeof apiFetch>[1]): Promise<RevisionView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<RevisionView>(getDemoteConfiguratorTestCaseUrl(id,revisionId,scenarioId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(versionInput)
+  }
+);}
+
+
+
+
+
+export const getDemoteConfiguratorTestCaseMutationKey = () => ['demoteConfiguratorTestCase'] as const;
+
+export const getDemoteConfiguratorTestCaseMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof demoteConfiguratorTestCase>>, TError,DemoteConfiguratorTestCaseMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof demoteConfiguratorTestCase>>, TError,DemoteConfiguratorTestCaseMutationVariables, TContext> => {
+
+const mutationKey = getDemoteConfiguratorTestCaseMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof demoteConfiguratorTestCase>>, DemoteConfiguratorTestCaseMutationVariables> = (props) => {
+          const {id,revisionId,scenarioId,data} = props ?? {};
+
+          return  demoteConfiguratorTestCase(id,revisionId,scenarioId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DemoteConfiguratorTestCaseMutationResult = NonNullable<Awaited<ReturnType<typeof demoteConfiguratorTestCase>>>
+    export type DemoteConfiguratorTestCaseMutationBody = VersionInput
+    export type DemoteConfiguratorTestCaseMutationError = unknown
+    export type DemoteConfiguratorTestCaseMutationVariables = {id: string;revisionId: string;scenarioId: string;data: VersionInput}
+
+    export const useDemoteConfiguratorTestCase = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof demoteConfiguratorTestCase>>, TError,DemoteConfiguratorTestCaseMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof demoteConfiguratorTestCase>>,
+        TError,
+        DemoteConfiguratorTestCaseMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDemoteConfiguratorTestCaseMutationOptions(options), queryClient);
     }
 
 export const getExportConfiguratorRevisionUrl = (id: string,

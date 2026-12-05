@@ -10,6 +10,8 @@ namespace BemAqui.Configurator.Application;
 
 public sealed partial class ConfiguratorRevisionService
 {
+    internal const string MissingCasesMessage = "Promova ao menos um cenário a caso de teste antes de liberar a revisão.";
+
     /// <summary>A confirmação de "Liberar revisão" (CA 28): o resumo, o que impede a liberação e o texto completo do aviso de responsabilidade.</summary>
     public async Task<Result<ReleasePreview>> PreviewReleaseAsync(Guid configuratorId, Guid revisionId, CancellationToken cancellationToken = default)
     {
@@ -35,11 +37,16 @@ public sealed partial class ConfiguratorRevisionService
             findings.Add(new ReleaseFinding("perguntas", null, "Inclua ao menos uma pergunta antes de liberar a revisão.", "questions_missing"));
         }
 
+        if (!revision.Definition.Scenarios.Any(c => c.IsTestCase))
+        {
+            findings.Add(new ReleaseFinding("simular", null, MissingCasesMessage, "test_cases_missing"));
+        }
+
         findings.AddRange(evaluation.Findings);
         var problems = findings.Select(f => f.Message).Distinct().Take(20).ToList();
 
         return new ReleasePreview(revision.Revision, health.Questions, health.ConstantsToValidate, health.ConstantsEmpty, health.InactiveItems, problems.Count == 0, problems,
-            configurator.ResponsibilityNotice, findings.Take(50).ToList(), evaluation.Warnings);
+            configurator.ResponsibilityNotice, findings.Take(50).ToList(), evaluation.Warnings, revision.Definition.Scenarios.Count(c => c.IsTestCase));
     }
 
     /// <summary>
@@ -72,8 +79,29 @@ public sealed partial class ConfiguratorRevisionService
             return Invalid(bag);
         }
 
+        // CFG-02c CA 9 e 10: os casos de teste rodam de novo AQUI (o resultado da tela não vale), pelas portas de cálculo; nenhum caso falhando e ao menos um caso.
+        var cases = revision.Definition.Scenarios.Where(s => s.IsTestCase).ToList();
+        if (cases.Count == 0)
+        {
+            return Error.Validation("test_cases_missing", MissingCasesMessage, new Dictionary<string, string[]> { ["testCases"] = [MissingCasesMessage] });
+        }
+
+        var ran = await testCases.RunAllAsync(revision, cases, cancellationToken);
+        if (ran.IsFailure)
+        {
+            return ran.Error!;
+        }
+
+        var failing = ran.Value.Where(v => !v.Passed).ToList();
+        if (failing.Count > 0)
+        {
+            var lines = failing.Select(v => v.Message is { } text ? $"{v.Scenario.Name}: {text}" : $"{v.Scenario.Name}: o resultado calculado é diferente do esperado.").Take(RegistryLimits.MaxErrors).ToArray();
+            var message = failing.Count == 1 ? "1 caso de teste está falhando. Corrija a regra ou confira o esperado antes de liberar." : $"{failing.Count} casos de teste estão falhando. Corrija a regra ou confira o esperado antes de liberar.";
+            return Error.Validation("test_cases_failing", message, new Dictionary<string, string[]> { ["testCases"] = lines });
+        }
+
         var hash = DefinitionHasher.Compute(revision.Definition, tables);
-        var summary = JsonSerializer.Serialize(new ChangeSummary("released", revision.DefinitionHash, hash, new Counts(0, 0, 0), new Counts(0, 0, 0), []), Json);
+        var summary = JsonSerializer.Serialize(new ChangeSummary("released", revision.DefinitionHash, hash, new Counts(0, 0, 0), new Counts(0, 0, 0), []) { TestCasesPassed = cases.Count }, Json);
         var previous = await db.ConfiguratorRevisions.FirstOrDefaultAsync(r => r.ConfiguratorId == configuratorId && r.Status == RevisionStatus.Released && r.Id != revisionId, cancellationToken);
         var now = clock.GetUtcNow();
         try
@@ -86,7 +114,7 @@ public sealed partial class ConfiguratorRevisionService
                 await db.SaveChangesAsync(cancellationToken);
             }
 
-            revision.Release(hash, EngineLimits.EngineVersion, summary, configurator.ResponsibilityNotice, now, currentUser.UserId);
+            revision.Release(hash, EngineLimits.EngineVersion, summary, configurator.ResponsibilityNotice, now, currentUser.UserId, cases.Count);
             events.Publish(new ConfiguratorRevisionReleased(configuratorId, revision.Id, revision.Revision, hash));
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);

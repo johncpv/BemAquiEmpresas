@@ -151,6 +151,14 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
 
     public DbSet<RevenueTarget> RevenueTargets => Set<RevenueTarget>();
 
+    public DbSet<PartnerAccountRule> PartnerAccountRules => Set<PartnerAccountRule>();
+
+    public DbSet<PartnerAccountKey> PartnerAccountKeys => Set<PartnerAccountKey>();
+
+    public DbSet<PartnerAccountSettings> PartnerAccountSettings => Set<PartnerAccountSettings>();
+
+    public DbSet<PartnerAccountPending> PartnerAccountPending => Set<PartnerAccountPending>();
+
     public DbSet<BankIntegration> BankIntegrations => Set<BankIntegration>();
 
     public DbSet<BankStatementBatch> BankStatementBatches => Set<BankStatementBatch>();
@@ -376,6 +384,10 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
     public DbSet<BemAqui.Configurator.Domain.Registry.ConfiguratorRevision> ConfiguratorRevisions => Set<BemAqui.Configurator.Domain.Registry.ConfiguratorRevision>();
 
     public DbSet<BemAqui.Configurator.Domain.Registry.ConfiguratorTable> ConfiguratorTables => Set<BemAqui.Configurator.Domain.Registry.ConfiguratorTable>();
+
+    public DbSet<BemAqui.Configurator.Domain.Registry.EngineCheck> EngineChecks => Set<BemAqui.Configurator.Domain.Registry.EngineCheck>();
+
+    public DbSet<BemAqui.Configurator.Domain.Registry.EngineCheckState> EngineCheckStates => Set<BemAqui.Configurator.Domain.Registry.EngineCheckState>();
 
     public DbSet<BemAqui.Configurator.Domain.Memorials.Configuration> Configurations => Set<BemAqui.Configurator.Domain.Memorials.Configuration>();
 

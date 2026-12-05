@@ -209,6 +209,12 @@ public static class FinanceInfrastructure
         services.TryAddScoped<RevenueTargetService>();
         services.TryAddScoped<IRevenueTargets>(sp => sp.GetRequiredService<RevenueTargetService>());
         services.AddAuditableEntity<RevenueTarget>("settings");
+        services.TryAddScoped<PartnerAccountPendingStore>();
+        services.TryAddScoped<PartnerAccountMapService>(); // INT-13
+        services.TryAddScoped<IPartnerAccountMap>(sp => sp.GetRequiredService<PartnerAccountMapService>());
+        services.AddAuditableEntity<PartnerAccountRule>("finance");
+        services.AddAuditableEntity<PartnerAccountKey>("finance");
+        services.AddAuditableEntity<PartnerAccountSettings>("finance");
         services.AddAuditableEntity<OpeningSetup>("finance");
         services.AddAuditableEntity<OpeningBatch>("finance");
         services.AddAuditableEntity<Payable>("finance");
