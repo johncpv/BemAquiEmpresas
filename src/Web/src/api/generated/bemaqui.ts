@@ -239,8 +239,13 @@ import type {
   ConfirmRetentionRuleInput,
   ConfirmTwoFactorRequest,
   ConfirmWithChallengeRequest,
+  ConnectChannelOption,
+  ConnectCompleteRequest,
+  ConnectCompleteResponse,
   ConnectStart,
   ConnectStartInput,
+  ConnectStartRequest,
+  ConnectStartResponse,
   ConnectedAppListItem,
   ConnectedAppPage,
   ContactInput,
@@ -765,6 +770,7 @@ import type {
   LoginResponse,
   LookupCatalogParams,
   LookupCnpjParams,
+  LookupMarketplaceSellerParams,
   LookupView,
   LossInput,
   LotCorrectionInput,
@@ -791,6 +797,9 @@ import type {
   ManualPostingInput,
   ManualPostingLineView,
   MarginOverview,
+  MarketplaceAppRow,
+  MarketplaceSellerLookup,
+  MarketplaceSellerReleaseResult,
   MaterialCost,
   MessageResponse,
   MeterReadingInput,
@@ -1268,6 +1277,7 @@ import type {
   RegisterRequest,
   RejectIncomingInvoiceRequest,
   RejectPlanChangeInput,
+  ReleaseMarketplaceSellerRequest,
   ReleasePreview,
   RemoveMaintenanceOrderCostParams,
   RemoveQuoteItemParams,
@@ -1354,6 +1364,7 @@ import type {
   SaveFiscalIntegrationRequest,
   SaveFiscalSettingsRequest,
   SaveGroupRequest,
+  SaveMarketplaceAppRequest,
   SaveModuleReleaseRequest,
   SaveRetentionRuleInput,
   SaveRevisionInput,
@@ -9803,6 +9814,368 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getRetryPartnerAppWithdrawalMutationOptions(options), queryClient);
+    }
+
+export const getListMarketplaceAppsUrl = () => {
+
+
+
+
+  return `/api/v1/platform/marketplaces/apps`
+}
+
+export const listMarketplaceApps = async ( options?: Parameters<typeof apiFetch>[1]): Promise<MarketplaceAppRow[]> => {
+
+  return apiFetch<MarketplaceAppRow[]>(getListMarketplaceAppsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListMarketplaceAppsQueryKey = () => {
+    return [
+    `/api/v1/platform/marketplaces/apps`
+    ] as const;
+    }
+
+
+export const getListMarketplaceAppsQueryOptions = <TData = Awaited<ReturnType<typeof listMarketplaceApps>>, TError = unknown>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMarketplaceApps>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListMarketplaceAppsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listMarketplaceApps>>> = ({ signal }) => listMarketplaceApps({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listMarketplaceApps>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListMarketplaceAppsQueryResult = NonNullable<Awaited<ReturnType<typeof listMarketplaceApps>>>
+export type ListMarketplaceAppsQueryError = unknown
+
+
+export function useListMarketplaceApps<TData = Awaited<ReturnType<typeof listMarketplaceApps>>, TError = unknown>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMarketplaceApps>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMarketplaceApps>>,
+          TError,
+          Awaited<ReturnType<typeof listMarketplaceApps>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListMarketplaceApps<TData = Awaited<ReturnType<typeof listMarketplaceApps>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMarketplaceApps>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMarketplaceApps>>,
+          TError,
+          Awaited<ReturnType<typeof listMarketplaceApps>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListMarketplaceApps<TData = Awaited<ReturnType<typeof listMarketplaceApps>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMarketplaceApps>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListMarketplaceApps<TData = Awaited<ReturnType<typeof listMarketplaceApps>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMarketplaceApps>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListMarketplaceAppsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSaveMarketplaceAppUrl = (channel: string,) => {
+
+
+
+
+  return `/api/v1/platform/marketplaces/apps/${channel}`
+}
+
+export const saveMarketplaceApp = async (channel: string,
+    saveMarketplaceAppRequest: SaveMarketplaceAppRequest, options?: Parameters<typeof apiFetch>[1]): Promise<MarketplaceAppRow> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<MarketplaceAppRow>(getSaveMarketplaceAppUrl(channel),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(saveMarketplaceAppRequest)
+  }
+);}
+
+
+
+
+
+export const getSaveMarketplaceAppMutationKey = () => ['saveMarketplaceApp'] as const;
+
+export const getSaveMarketplaceAppMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveMarketplaceApp>>, TError,SaveMarketplaceAppMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof saveMarketplaceApp>>, TError,SaveMarketplaceAppMutationVariables, TContext> => {
+
+const mutationKey = getSaveMarketplaceAppMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof saveMarketplaceApp>>, SaveMarketplaceAppMutationVariables> = (props) => {
+          const {channel,data} = props ?? {};
+
+          return  saveMarketplaceApp(channel,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SaveMarketplaceAppMutationResult = NonNullable<Awaited<ReturnType<typeof saveMarketplaceApp>>>
+    export type SaveMarketplaceAppMutationBody = SaveMarketplaceAppRequest
+    export type SaveMarketplaceAppMutationError = unknown
+    export type SaveMarketplaceAppMutationVariables = {channel: string;data: SaveMarketplaceAppRequest}
+
+    export const useSaveMarketplaceApp = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveMarketplaceApp>>, TError,SaveMarketplaceAppMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof saveMarketplaceApp>>,
+        TError,
+        SaveMarketplaceAppMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSaveMarketplaceAppMutationOptions(options), queryClient);
+    }
+
+export const getLookupMarketplaceSellerUrl = (params?: LookupMarketplaceSellerParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/platform/marketplaces/sellers?${stringifiedParams}` : `/api/v1/platform/marketplaces/sellers`
+}
+
+export const lookupMarketplaceSeller = async (params?: LookupMarketplaceSellerParams, options?: Parameters<typeof apiFetch>[1]): Promise<MarketplaceSellerLookup> => {
+
+  return apiFetch<MarketplaceSellerLookup>(getLookupMarketplaceSellerUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getLookupMarketplaceSellerQueryKey = (params?: LookupMarketplaceSellerParams,) => {
+    return [
+    `/api/v1/platform/marketplaces/sellers`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getLookupMarketplaceSellerQueryOptions = <TData = Awaited<ReturnType<typeof lookupMarketplaceSeller>>, TError = unknown>(params?: LookupMarketplaceSellerParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof lookupMarketplaceSeller>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getLookupMarketplaceSellerQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof lookupMarketplaceSeller>>> = ({ signal }) => lookupMarketplaceSeller(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof lookupMarketplaceSeller>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type LookupMarketplaceSellerQueryResult = NonNullable<Awaited<ReturnType<typeof lookupMarketplaceSeller>>>
+export type LookupMarketplaceSellerQueryError = unknown
+
+
+export function useLookupMarketplaceSeller<TData = Awaited<ReturnType<typeof lookupMarketplaceSeller>>, TError = unknown>(
+ params: undefined |  LookupMarketplaceSellerParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof lookupMarketplaceSeller>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof lookupMarketplaceSeller>>,
+          TError,
+          Awaited<ReturnType<typeof lookupMarketplaceSeller>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useLookupMarketplaceSeller<TData = Awaited<ReturnType<typeof lookupMarketplaceSeller>>, TError = unknown>(
+ params?: LookupMarketplaceSellerParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof lookupMarketplaceSeller>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof lookupMarketplaceSeller>>,
+          TError,
+          Awaited<ReturnType<typeof lookupMarketplaceSeller>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useLookupMarketplaceSeller<TData = Awaited<ReturnType<typeof lookupMarketplaceSeller>>, TError = unknown>(
+ params?: LookupMarketplaceSellerParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof lookupMarketplaceSeller>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useLookupMarketplaceSeller<TData = Awaited<ReturnType<typeof lookupMarketplaceSeller>>, TError = unknown>(
+ params?: LookupMarketplaceSellerParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof lookupMarketplaceSeller>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getLookupMarketplaceSellerQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getReleaseMarketplaceSellerUrl = () => {
+
+
+
+
+  return `/api/v1/platform/marketplaces/sellers/release`
+}
+
+export const releaseMarketplaceSeller = async (releaseMarketplaceSellerRequest: ReleaseMarketplaceSellerRequest, options?: Parameters<typeof apiFetch>[1]): Promise<MarketplaceSellerReleaseResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<MarketplaceSellerReleaseResult>(getReleaseMarketplaceSellerUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(releaseMarketplaceSellerRequest)
+  }
+);}
+
+
+
+
+
+export const getReleaseMarketplaceSellerMutationKey = () => ['releaseMarketplaceSeller'] as const;
+
+export const getReleaseMarketplaceSellerMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof releaseMarketplaceSeller>>, TError,ReleaseMarketplaceSellerMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof releaseMarketplaceSeller>>, TError,ReleaseMarketplaceSellerMutationVariables, TContext> => {
+
+const mutationKey = getReleaseMarketplaceSellerMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof releaseMarketplaceSeller>>, ReleaseMarketplaceSellerMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  releaseMarketplaceSeller(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReleaseMarketplaceSellerMutationResult = NonNullable<Awaited<ReturnType<typeof releaseMarketplaceSeller>>>
+    export type ReleaseMarketplaceSellerMutationBody = ReleaseMarketplaceSellerRequest
+    export type ReleaseMarketplaceSellerMutationError = unknown
+    export type ReleaseMarketplaceSellerMutationVariables = {data: ReleaseMarketplaceSellerRequest}
+
+    export const useReleaseMarketplaceSeller = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof releaseMarketplaceSeller>>, TError,ReleaseMarketplaceSellerMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof releaseMarketplaceSeller>>,
+        TError,
+        ReleaseMarketplaceSellerMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReleaseMarketplaceSellerMutationOptions(options), queryClient);
     }
 
 export const getLoginUrl = () => {
@@ -141620,6 +141993,265 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getResendSyncRequestMutationOptions(options), queryClient);
+    }
+
+export const getListConnectChannelsUrl = () => {
+
+
+
+
+  return `/api/v1/marketplaces/connect/channels`
+}
+
+export const listConnectChannels = async ( options?: Parameters<typeof apiFetch>[1]): Promise<ConnectChannelOption[]> => {
+
+  return apiFetch<ConnectChannelOption[]>(getListConnectChannelsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListConnectChannelsQueryKey = () => {
+    return [
+    `/api/v1/marketplaces/connect/channels`
+    ] as const;
+    }
+
+
+export const getListConnectChannelsQueryOptions = <TData = Awaited<ReturnType<typeof listConnectChannels>>, TError = unknown>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listConnectChannels>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListConnectChannelsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listConnectChannels>>> = ({ signal }) => listConnectChannels({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listConnectChannels>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListConnectChannelsQueryResult = NonNullable<Awaited<ReturnType<typeof listConnectChannels>>>
+export type ListConnectChannelsQueryError = unknown
+
+
+export function useListConnectChannels<TData = Awaited<ReturnType<typeof listConnectChannels>>, TError = unknown>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listConnectChannels>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listConnectChannels>>,
+          TError,
+          Awaited<ReturnType<typeof listConnectChannels>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListConnectChannels<TData = Awaited<ReturnType<typeof listConnectChannels>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listConnectChannels>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listConnectChannels>>,
+          TError,
+          Awaited<ReturnType<typeof listConnectChannels>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListConnectChannels<TData = Awaited<ReturnType<typeof listConnectChannels>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listConnectChannels>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListConnectChannels<TData = Awaited<ReturnType<typeof listConnectChannels>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listConnectChannels>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListConnectChannelsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getStartChannelConnectionUrl = () => {
+
+
+
+
+  return `/api/v1/marketplaces/oauth/start`
+}
+
+export const startChannelConnection = async (connectStartRequest: ConnectStartRequest, options?: Parameters<typeof apiFetch>[1]): Promise<ConnectStartResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<ConnectStartResponse>(getStartChannelConnectionUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(connectStartRequest)
+  }
+);}
+
+
+
+
+
+export const getStartChannelConnectionMutationKey = () => ['startChannelConnection'] as const;
+
+export const getStartChannelConnectionMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startChannelConnection>>, TError,StartChannelConnectionMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof startChannelConnection>>, TError,StartChannelConnectionMutationVariables, TContext> => {
+
+const mutationKey = getStartChannelConnectionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof startChannelConnection>>, StartChannelConnectionMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  startChannelConnection(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StartChannelConnectionMutationResult = NonNullable<Awaited<ReturnType<typeof startChannelConnection>>>
+    export type StartChannelConnectionMutationBody = ConnectStartRequest
+    export type StartChannelConnectionMutationError = unknown
+    export type StartChannelConnectionMutationVariables = {data: ConnectStartRequest}
+
+    export const useStartChannelConnection = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startChannelConnection>>, TError,StartChannelConnectionMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof startChannelConnection>>,
+        TError,
+        StartChannelConnectionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getStartChannelConnectionMutationOptions(options), queryClient);
+    }
+
+export const getCompleteChannelConnectionUrl = () => {
+
+
+
+
+  return `/api/v1/marketplaces/oauth/complete`
+}
+
+export const completeChannelConnection = async (connectCompleteRequest: ConnectCompleteRequest, options?: Parameters<typeof apiFetch>[1]): Promise<ConnectCompleteResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<ConnectCompleteResponse>(getCompleteChannelConnectionUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(connectCompleteRequest)
+  }
+);}
+
+
+
+
+
+export const getCompleteChannelConnectionMutationKey = () => ['completeChannelConnection'] as const;
+
+export const getCompleteChannelConnectionMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeChannelConnection>>, TError,CompleteChannelConnectionMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof completeChannelConnection>>, TError,CompleteChannelConnectionMutationVariables, TContext> => {
+
+const mutationKey = getCompleteChannelConnectionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof completeChannelConnection>>, CompleteChannelConnectionMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  completeChannelConnection(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CompleteChannelConnectionMutationResult = NonNullable<Awaited<ReturnType<typeof completeChannelConnection>>>
+    export type CompleteChannelConnectionMutationBody = ConnectCompleteRequest
+    export type CompleteChannelConnectionMutationError = unknown
+    export type CompleteChannelConnectionMutationVariables = {data: ConnectCompleteRequest}
+
+    export const useCompleteChannelConnection = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeChannelConnection>>, TError,CompleteChannelConnectionMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof completeChannelConnection>>,
+        TError,
+        CompleteChannelConnectionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCompleteChannelConnectionMutationOptions(options), queryClient);
     }
 
 export const getListImportRunsUrl = (params?: ListImportRunsParams,) => {

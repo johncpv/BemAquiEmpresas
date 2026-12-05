@@ -8,6 +8,7 @@ using BemAqui.Marketplaces.Application.Queue;
 using BemAqui.Marketplaces.Domain;
 using BemAqui.Platform.Domain;
 using BemAqui.Platform.Infrastructure.Catalog;
+using BemAqui.SharedKernel;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -48,6 +49,16 @@ internal sealed class QueueConnector(string channel, int perAccount, int? perApp
 
     public Task<ConnectorResult<SellerInfo>> GetSellerAsync(ChannelCall call, CancellationToken cancellationToken = default) =>
         Task.FromResult(ConnectorResult<SellerInfo>.Ok(new SellerInfo(call.Account.SellerId, "Loja", null)));
+
+    // A fila não autoriza conta: os três membros da MKT-00b1 não são usados por este conector.
+    public IReadOnlyCollection<string> AuthorizationHosts { get; } = [];
+
+    public Uri BuildAuthorizationUrl(ChannelApp app, string state, string? pkceChallenge) => throw new NotSupportedException();
+
+    public Task<ConnectorResult<ChannelTokens>> ExchangeCodeAsync(ChannelApp app, Secret code, Secret? pkceVerifier, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
+    public Task RevokeAsync(ChannelApp app, ChannelCall call, CancellationToken cancellationToken = default) => Task.CompletedTask;
 }
 
 /// <summary>Uma chamada que o executor de teste viu: conta, tipo, chave, origem e os instantes (para provar ordem e sobreposição).</summary>

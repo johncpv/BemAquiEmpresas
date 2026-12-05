@@ -3080,6 +3080,135 @@
         }
       }
     },
+    "/api/v1/platform/marketplaces/apps": {
+      "get": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "ListMarketplaceApps",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MarketplaceAppRow"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/marketplaces/apps/{channel}": {
+      "put": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "SaveMarketplaceApp",
+        "parameters": [
+          {
+            "name": "channel",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveMarketplaceAppRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketplaceAppRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/marketplaces/sellers": {
+      "get": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "LookupMarketplaceSeller",
+        "parameters": [
+          {
+            "name": "channel",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sellerId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketplaceSellerLookup"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/marketplaces/sellers/release": {
+      "post": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "ReleaseMarketplaceSeller",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseMarketplaceSellerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketplaceSellerReleaseResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "tags": [
@@ -56989,6 +57118,89 @@
         }
       }
     },
+    "/api/v1/marketplaces/connect/channels": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "ListConnectChannels",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectChannelOption"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/oauth/start": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "StartChannelConnection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectStartRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectStartResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/oauth/complete": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "CompleteChannelConnection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectCompleteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectCompleteResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/settings/import-runs": {
       "get": {
         "tags": [
@@ -72609,6 +72821,81 @@
           }
         }
       },
+      "ConnectChannelOption": {
+        "required": [
+          "channel",
+          "name",
+          "released",
+          "available"
+        ],
+        "type": "object",
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "released": {
+            "type": "boolean"
+          },
+          "available": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ConnectCompleteRequest": {
+        "required": [
+          "channel",
+          "code",
+          "state"
+        ],
+        "type": "object",
+        "properties": {
+          "channel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "state": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ConnectCompleteResponse": {
+        "required": [
+          "accountId",
+          "channel",
+          "channelName",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "channelName": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "ConnectedAppListItem": {
         "required": [
           "clientId",
@@ -72720,6 +73007,36 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "ConnectStartRequest": {
+        "required": [
+          "channel"
+        ],
+        "type": "object",
+        "properties": {
+          "channel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ConnectStartResponse": {
+        "required": [
+          "authorizationUrl",
+          "expiresAt"
+        ],
+        "type": "object",
+        "properties": {
+          "authorizationUrl": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -94379,6 +94696,132 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "MarketplaceAppRow": {
+        "required": [
+          "channel",
+          "channelName",
+          "connectorRegistered",
+          "connectorSupportsPkce",
+          "clientId",
+          "redirectUri",
+          "suggestedRedirectUri",
+          "status",
+          "secretConfigured",
+          "secretUpdatedAt",
+          "pkceExceptionReason",
+          "maxAccessLifetimeSeconds",
+          "maxRefreshLifetimeSeconds",
+          "updatedAt",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "channelName": {
+            "type": "string"
+          },
+          "connectorRegistered": {
+            "type": "boolean"
+          },
+          "connectorSupportsPkce": {
+            "type": "boolean"
+          },
+          "clientId": {
+            "type": "string"
+          },
+          "redirectUri": {
+            "type": "string"
+          },
+          "suggestedRedirectUri": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "secretConfigured": {
+            "type": "boolean"
+          },
+          "secretUpdatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "pkceExceptionReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "maxAccessLifetimeSeconds": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "maxRefreshLifetimeSeconds": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "updatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
+      },
+      "MarketplaceSellerLookup": {
+        "required": [
+          "channel",
+          "sellerId",
+          "tenantKey",
+          "tenantName",
+          "since"
+        ],
+        "type": "object",
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "sellerId": {
+            "type": "string"
+          },
+          "tenantKey": {
+            "type": "string"
+          },
+          "tenantName": {
+            "type": "string"
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "MarketplaceSellerReleaseResult": {
+        "required": [
+          "accountReleased"
+        ],
+        "type": "object",
+        "properties": {
+          "accountReleased": {
+            "type": "boolean"
           }
         }
       },
@@ -127953,6 +128396,42 @@
           }
         }
       },
+      "ReleaseMarketplaceSellerRequest": {
+        "required": [
+          "channel",
+          "sellerId",
+          "reason",
+          "totpCode"
+        ],
+        "type": "object",
+        "properties": {
+          "channel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sellerId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "totpCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "ReleasePreview": {
         "required": [
           "revision",
@@ -135026,6 +135505,77 @@
             }
           }
         }
+      },
+      "SaveMarketplaceAppRequest": {
+        "required": [
+          "clientId",
+          "secret",
+          "redirectUri",
+          "status",
+          "pkceExceptionReason",
+          "maxAccessLifetimeSeconds",
+          "maxRefreshLifetimeSeconds",
+          "totpCode",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "clientId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "secret": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "redirectUri": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pkceExceptionReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "maxAccessLifetimeSeconds": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "maxRefreshLifetimeSeconds": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "totpCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        },
+        "additionalProperties": false
       },
       "SaveModuleReleaseRequest": {
         "required": [

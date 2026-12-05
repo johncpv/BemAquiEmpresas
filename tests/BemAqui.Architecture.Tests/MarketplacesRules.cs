@@ -142,7 +142,7 @@ internal static partial class MarketplacesRules
         }
 
         return path.Contains("/Connectors/", StringComparison.Ordinal) || name is "SyncRunner.cs" or "QueueContracts.cs" or "MarketplacesInfrastructure.cs"
-            || name.EndsWith("Executor.cs", StringComparison.Ordinal) || name.Contains("Authorization", StringComparison.Ordinal);
+            || name.EndsWith("Executor.cs", StringComparison.Ordinal) || name.Contains("Authorization", StringComparison.Ordinal) || path.Contains("/Authorization/", StringComparison.Ordinal);
     }
 
     [GeneratedRegex(@"\bIMarketplaceConnector\b|\bConnectorRegistry\b")]
