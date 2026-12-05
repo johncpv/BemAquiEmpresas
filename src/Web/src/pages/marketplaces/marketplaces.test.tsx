@@ -12,7 +12,8 @@ import { ThemeProvider } from '@/theme/ThemeProvider'
 import { ChannelAccountPage } from './ChannelAccountPage'
 import { ChannelAccountsPage } from './ChannelAccountsPage'
 import { ChannelsOverviewPage } from './ChannelsOverviewPage'
-import { accountLook, accountTitle, NOT_RELEASED_REASON } from './channels'
+import { accountLook, accountTitle, channelUnavailable, DISCONNECT_EFFECT, NOT_RELEASED_REASON, OTHER_ENVIRONMENT } from './channels'
+import { navigation } from './connect'
 import { IntegrationChannelsPage } from './IntegrationChannelsPage'
 
 vi.mock('@/api/generated/bemaqui', async (original) => ({
@@ -23,6 +24,8 @@ vi.mock('@/api/generated/bemaqui', async (original) => ({
   updateChannelAccountParameters: vi.fn(),
   pauseChannelAccount: vi.fn(),
   resumeChannelAccount: vi.fn(),
+  reauthorizeChannelAccount: vi.fn(),
+  disconnectChannelAccount: vi.fn(),
   useGetAuditHistory: () => ({ isPending: false, isError: false, data: { items: [], total: 0, page: 1, pageSize: 20 } }),
   useGetTenantPublicContext: () => ({ data: { name: 'Empresa A' } }),
 }))
@@ -238,5 +241,66 @@ describe('detalhe da conta (CA 15, 16 e 19)', () => {
     vi.mocked(api.useGetChannelAccount).mockReturnValue(query(undefined, { isError: true, error: new ApiError(500, {}) }))
     await renderPage(() => <ChannelAccountPage />)
     expect(screen.getByText('Não foi possível carregar a conta.')).not.toBeNull()
+  })
+})
+
+describe('acesso à conta (MKT-00b2 CA 9, 15 a 18)', () => {
+  const all = ['view', 'create', 'edit', 'delete']
+  const ready = (over: Partial<ChannelAccountDetail> = {}) => {
+    vi.mocked(api.useGetChannelAccount).mockReturnValue(query(detail(over)))
+    vi.mocked(api.useChannelAccountOptions).mockReturnValue(query(undefined, { isPending: true }))
+  }
+
+  it('"Acesso vencido": "Reautorizar" em destaque leva à URL do canal', async () => {
+    ready({ status: 'AccessExpired' })
+    const assign = vi.spyOn(navigation, 'assign').mockImplementation(() => undefined)
+    vi.mocked(api.reauthorizeChannelAccount).mockResolvedValue({ authorizationUrl: 'https://auth.canal.example/authorize?state=x' } as never)
+    await renderPage(() => <ChannelAccountPage />, navigationOf(all))
+    fireEvent.click(screen.getByRole('button', { name: 'Reautorizar' }))
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://auth.canal.example/authorize?state=x'))
+    expect(api.reauthorizeChannelAccount).toHaveBeenCalledWith('acc-1')
+  })
+
+  it('validade perto do fim mostra o aviso em dias, sem a palavra token', async () => {
+    ready({ accessEndsInDays: 3 })
+    const { container } = await renderPage(() => <ChannelAccountPage />, navigationOf(all))
+    expect(screen.getByText('O acesso à conta vence em 3 dias.')).not.toBeNull()
+    expect(container.textContent?.toLowerCase()).not.toContain('token')
+  })
+
+  it('canal indisponível: a mensagem diz que não é problema da conta e não oferece reautorizar', async () => {
+    ready({ channelUnavailable: true })
+    await renderPage(() => <ChannelAccountPage />, navigationOf(all))
+    expect(screen.getByText(channelUnavailable('Canal Teste'))).not.toBeNull()
+    expect(screen.queryByRole('button', { name: 'Reautorizar' })).toBeNull()
+  })
+
+  it('conta de outro ambiente: aviso, "Reautorizar" e sem "Retomar"', async () => {
+    ready({ status: 'Paused', pausedByEnvironment: true })
+    await renderPage(() => <ChannelAccountPage />, navigationOf(all))
+    expect(screen.getByText(OTHER_ENVIRONMENT)).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'Reautorizar' })).not.toBeNull()
+    expect(screen.queryByRole('button', { name: 'Retomar' })).toBeNull()
+  })
+
+  it('"Desconectar" diz o efeito, só confirma com o nome digitado e manda o nome', async () => {
+    ready()
+    vi.mocked(api.disconnectChannelAccount).mockResolvedValue(undefined as never)
+    await renderPage(() => <ChannelAccountPage />, navigationOf(all))
+    fireEvent.click(screen.getByRole('button', { name: 'Desconectar' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(within(dialog).getByText(DISCONNECT_EFFECT)).not.toBeNull()
+    const confirm = within(dialog).getByRole('button', { name: 'Desconectar' }) as HTMLButtonElement
+    expect(confirm.disabled).toBe(true)
+    fireEvent.change(within(dialog).getByLabelText(/digite o nome da conta/), { target: { value: 'Loja Teste' } })
+    fireEvent.click(confirm)
+    await waitFor(() => expect(api.disconnectChannelAccount).toHaveBeenCalledWith('acc-1', { name: 'Loja Teste' }))
+  })
+
+  it('sem marketplaces.create nem marketplaces.delete: nem Reautorizar nem Desconectar', async () => {
+    ready({ status: 'AccessExpired' })
+    await renderPage(() => <ChannelAccountPage />, navigationOf(['view', 'edit']))
+    expect(screen.queryByRole('button', { name: 'Reautorizar' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Desconectar' })).toBeNull()
   })
 })

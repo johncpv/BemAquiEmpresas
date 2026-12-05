@@ -21,6 +21,8 @@
 #   BQE_WORKTREE        worktree só de deploy, criada se não existir (padrão: ../bq-deploy ao lado do repositório)
 #   BQE_REGISTRY        prefixo das imagens; TEM de ser o mesmo REGISTRY do .env da VPS do SaaS (padrão ghcr.io/johncpv, o mesmo da Konebras: a mesma imagem por SHA serve as duas stacks)
 #   BQE_LOG_DIR         onde ficam os logs do build (padrão: diretório temporário)
+#   BQE_IMAGES          ci (padrão): imagens montadas no GitHub pelo workflow images.yml (scripts/images-from-ci.sh, precisa do gh
+#                       logado e não do Docker local); local: build nesta máquina, como antes
 #   BQE_YES=1           não pergunta antes de publicar
 # Voltar o BANCO é manual, pelo dump do passo 3 (restauracao.md), só com o PO.
 set -eu
@@ -48,14 +50,20 @@ if [ "${BQE_YES:-}" != "1" ]; then
   [ "$answer" = "s" ] || { echo "Cancelado."; exit 0; }
 fi
 
-# 2. Build local e envio das imagens.
+# 2. Imagens: montadas no GitHub (BQE_IMAGES=ci, padrão desde 05/12/2026) ou build local (BQE_IMAGES=local); envio à VPS por ssh.
 cd "$W"
-for i in api web backup; do
-  docker build -q -f "deploy/$i.Dockerfile" -t "$R-$i:$SHA" . > "$L/build-$i.log" 2>&1 \
-    || { echo "FALHOU build $i (log em $L/build-$i.log)" >&2; tail -15 "$L/build-$i.log" >&2; exit 1; }
-done
-echo "build ok $SHA"
-docker save "$R-api:$SHA" "$R-web:$SHA" "$R-backup:$SHA" | gzip -1 | $SSH 'gunzip | docker load' > /dev/null
+if [ "${BQE_IMAGES:-ci}" = "ci" ]; then
+  [ "$REG" = "ghcr.io/johncpv" ] || { echo "BQE_IMAGES=ci monta com o prefixo ghcr.io/johncpv; use BQE_IMAGES=local para outro" >&2; exit 64; }
+  sh "$ROOT/scripts/images-from-ci.sh" "$SHA" "$L/images"
+  $SSH 'gunzip | docker load' < "$L/images/images.tar.gz" > /dev/null
+else
+  for i in api web backup; do
+    docker build -q -f "deploy/$i.Dockerfile" -t "$R-$i:$SHA" . > "$L/build-$i.log" 2>&1 \
+      || { echo "FALHOU build $i (log em $L/build-$i.log)" >&2; tail -15 "$L/build-$i.log" >&2; exit 1; }
+  done
+  echo "build ok $SHA"
+  docker save "$R-api:$SHA" "$R-web:$SHA" "$R-backup:$SHA" | gzip -1 | $SSH 'gunzip | docker load' > /dev/null
+fi
 echo "imagens enviadas"
 $SCP deploy/saas/docker-compose.yml "$TARGET:/tmp/bqe-saas-compose.yml"
 $SCP deploy/saas/deploy.sh "$TARGET:/tmp/bqe-saas-deploy.sh"

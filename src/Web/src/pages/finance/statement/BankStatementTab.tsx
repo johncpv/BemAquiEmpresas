@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { CheckCircle2, ChevronDown, Loader2, XCircle } from 'lucide-react'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import {
-  fetchBankStatement, getExportBankStatementLinesUrl, getGetBankStatementLinesQueryKey, grantOfxContingency, ignoreBankStatementLine, importBankStatementOfx, undoBankStatementBatch, useGetBankStatementLines,
+  fetchBankStatement, getExportBankStatementLinesUrl, getGetBankStatementLinesQueryKey, grantOfxContingency, ignoreBankStatementLine, importBankStatementCsv, importBankStatementOfx, undoBankStatementBatch, useGetBankStatementLines,
 } from '@/api/generated/bemaqui'
 import type { BankStatementBatchView, BankStatementImportResult, BankStatementLineView, BankStatementView } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
@@ -24,7 +24,7 @@ import { formatDate, formatDateTime } from '@/lib/format'
 import { useCan } from '@/pages/use-can'
 import { today } from '../receivables/receivables'
 import {
-  contingencyMax, dayMonth, FETCH_PHASE_TEXT, type FetchPhase, importSummary, isBusy, LINE_KIND, LINE_STATUS, reconcileLabel, SOURCE_LABEL, TRIGGER_LABEL,
+  contingencyMax, CSV_TEMPLATE, dayMonth, FETCH_PHASE_TEXT, type FetchPhase, importSummary, isBusy, LINE_KIND, LINE_STATUS, reconcileLabel, SOURCE_LABEL, TRIGGER_LABEL,
 } from './bank-statement'
 
 const button = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-semibold disabled:opacity-50'
@@ -84,6 +84,37 @@ function ImportOfx({ accountId, contingency, onDone, trigger }: { accountId: str
       <label className="mt-3 block space-y-1 text-sm font-medium">
         <span className="inline-flex items-center">Arquivo OFX<Dica nome="OFX" texto="Formato de extrato que todo internet banking exporta (às vezes chamado Money ou Microsoft Money). Escolha a conta e o período e baixe o arquivo .ofx." /></span>
         <input type="file" accept=".ofx" aria-label="Arquivo OFX" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className={inputClass} />
+      </label>
+    </ConfirmDialog>
+  )
+}
+
+/** Modelo de CSV para baixar (BNK-04 CA 2): gerado aqui, sem chamada ao servidor. */
+function downloadTemplate() {
+  const url = URL.createObjectURL(new Blob(['\uFEFF' + CSV_TEMPLATE], { type: 'text/csv;charset=utf-8' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'modelo-extrato-gateway.csv'
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
+function ImportCsv({ accountId, onDone, trigger }: { accountId: string; onDone: (r: BankStatementImportResult) => Promise<void>; trigger: React.ReactNode }) {
+  const [file, setFile] = useState<File | null>(null)
+  return (
+    <ConfirmDialog verb="Importar extrato" done="Extrato importado" title="Importar extrato CSV" size="lg" onOpen={() => setFile(null)}
+      description="O arquivo passa pelo antivírus e as linhas já importadas são ignoradas. Se alguma linha estiver fora do modelo, o arquivo é recusado inteiro e o motivo aparece aqui."
+      preconditions={[{ ok: !!file, text: 'Arquivo .csv escolhido (até 5 MB).' }]}
+      onConfirm={async () => {
+        if (!file) throw new DialogMessage('Escolha o arquivo CSV.')
+        await onDone(await importBankStatementCsv(accountId, { file }))
+      }}
+      trigger={trigger}>
+      <p className="mt-3 text-sm">Colunas: <span className="font-semibold">data;descricao;valor;id</span>. O valor leva sinal (entrada positiva, saída negativa) e o id é opcional.</p>
+      <button type="button" onClick={downloadTemplate} className="mt-2 min-h-11 text-sm font-semibold text-primary hover:underline">Baixar o modelo</button>
+      <label className="mt-3 block space-y-1 text-sm font-medium">
+        <span className="inline-flex items-center">Arquivo CSV<Dica nome="CSV no modelo" texto="Planilha de texto no modelo do sistema, com uma linha por lançamento do extrato do gateway. Baixe o modelo, preencha com o extrato do gateway e salve como CSV." /></span>
+        <input type="file" accept=".csv" aria-label="Arquivo CSV" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className={inputClass} />
       </label>
     </ConfirmDialog>
   )
@@ -210,11 +241,14 @@ export function BankStatementTab({ accountId, from, to }: { accountId: string; f
   if (query.isPending) return <Skeleton className="h-64" />
   if (query.isError) return <ErrorState title="Não foi possível carregar o extrato do banco." message={query.error instanceof ApiError ? query.error.message : undefined} onRetry={() => query.refetch()} />
   const v = query.data
+  const gateway = v.accountKind === 'Gateway'
   const importButton = <button type="button" className={v.apiConnected ? secondary : primary}>Importar OFX</button>
+  const csvButton = <button type="button" className={secondary}>Importar CSV</button>
   const actions = (
     <span className="flex flex-wrap gap-2">
       {canEdit && v.apiConnected ? <button type="button" onClick={() => void fetcher.run()} disabled={isBusy(fetcher.phase) || !!v.nextFetchAt} className={primary}>Buscar agora</button> : null}
       {canEdit && v.ofxAllowed ? <ImportOfx accountId={accountId} contingency={v.apiConnected} onDone={imported} trigger={importButton} /> : null}
+      {canEdit && gateway ? <ImportCsv accountId={accountId} onDone={imported} trigger={csvButton} /> : null}
       {canApprove && v.apiConnected && !v.contingency ? <GrantContingency accountId={accountId} onDone={refresh} /> : null}
       {v.pendingCount > 0 ? <Link to={'/app/financeiro/conciliacao' as never} search={{ conta: accountId, de: from, ate: to } as never} className={secondary}>Conciliar</Link> : null}
     </span>
@@ -222,6 +256,7 @@ export function BankStatementTab({ accountId, from, to }: { accountId: string; f
 
   return (
     <div className="space-y-3">
+      {gateway ? <p role="note" className="rounded-md border border-border bg-card px-3 py-2 text-sm">Conta de gateway: o extrato entra por arquivo, OFX ou CSV no modelo. O repasse para o banco é uma transferência entre contas.</p> : null}
       <EnvironmentBanner service="bank" test={v.environment === 'Sandbox'} message="Ambiente de teste do banco: o extrato vem do sandbox do Inter." />
       {v.contingency ? <p role="note" className="rounded-md border border-warn-soft bg-warn-soft px-3 py-2 text-sm font-semibold text-warn-ink">OFX liberado nesta conta até {formatDate(v.contingency.validUntil)}. As linhas não são verificadas pelo banco.</p> : null}
       {v.latest ? (
@@ -248,10 +283,10 @@ export function BankStatementTab({ accountId, from, to }: { accountId: string; f
       {next.length ? <NextSteps onDismiss={() => setNext([])} steps={next} /> : null}
       {v.counterpartyMasked ? <p className="text-xs text-muted-foreground">A contraparte aparece mascarada: o nome e o documento inteiros ficam com quem edita o financeiro.</p> : null}
       {v.total === 0
-        ? <EmptyState title={status ? 'Nenhuma linha nessa situação no período.' : 'Nenhuma linha do banco ainda. Conecte o Inter ou importe um arquivo OFX.'} action={status ? <button type="button" onClick={() => set({ situacao: undefined })} className={secondary}>Ver todas</button> : (
+        ? <EmptyState title={status ? 'Nenhuma linha nessa situação no período.' : (gateway ? 'Nenhuma linha do gateway ainda. Importe o extrato em OFX ou CSV.' : 'Nenhuma linha do banco ainda. Conecte o Inter ou importe um arquivo OFX.')} action={status ? <button type="button" onClick={() => set({ situacao: undefined })} className={secondary}>Ver todas</button> : (
             <span className="flex flex-wrap justify-center gap-2">
               {actions}
-              {!v.apiConnected && canEdit ? <Link to={'/app/configuracoes/integracoes/inter' as never} className={secondary}>Conectar o Inter</Link> : null}
+              {!v.apiConnected && !gateway && canEdit ? <Link to={'/app/configuracoes/integracoes/inter' as never} className={secondary}>Conectar o Inter</Link> : null}
             </span>
           )} />
         : <Lines view={v} canEdit={canEdit} canApprove={canApprove} onChanged={refresh} />}

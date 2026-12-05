@@ -166,7 +166,7 @@ public sealed partial class BankStatementImportService
         {
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
             await LockAccountAsync(account.Id, ct);
-            (fresh, duplicates) = await InsertLinesAsync(batch, candidates, matchAnySource: false, ct);
+            (fresh, duplicates, _) = await InsertLinesAsync(batch, candidates, matchAnySource: false, strictIds: false, ct);
             batch.NewCount = fresh;
             batch.DuplicateCount = duplicates;
             batch.RejectedCount = rejected + beforeCutover;

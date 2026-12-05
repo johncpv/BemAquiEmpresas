@@ -52,7 +52,18 @@ export function ConnectReturnPage() {
     const { account } = view
     return (
       <>
-        <PageHeading title="Conta conectada" />
+        <PageHeading title={account.reauthorized ? 'Conta reautorizada' : 'Conta conectada'} />
+        {account.reauthorized ? (
+          <section role="status" className="space-y-3 rounded-md border border-border bg-card p-4">
+            <p className="font-semibold">Conta reautorizada: {accountTitle({ channelName: account.channelName, name: account.name })}</p>
+            <p className="text-sm text-muted-foreground">
+              A conta voltou a funcionar com as mesmas chaves e parâmetros de antes. Os Proprietários da empresa receberam um e-mail avisando.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Link to="/app/canais/contas/$id" params={{ id: account.accountId }} className={primary}>Abrir a conta</Link>
+            </div>
+          </section>
+        ) : (
         <section role="status" className="space-y-3 rounded-md border border-border bg-card p-4">
           <p className="font-semibold">Conta conectada: {accountTitle({ channelName: account.channelName, name: account.name })}</p>
           <p className="text-sm text-muted-foreground">
@@ -63,6 +74,7 @@ export function ConnectReturnPage() {
             <Link to="/app/canais/inicio" className={secondary}>Ver os primeiros passos</Link>
           </div>
         </section>
+        )}
       </>
     )
   }

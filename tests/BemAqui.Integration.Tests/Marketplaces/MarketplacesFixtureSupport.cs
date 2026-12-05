@@ -78,6 +78,28 @@ internal sealed class MarketplacesHarness(TenancyFixture tenancy, string key, bo
         await db.SaveChangesAsync();
     }
 
+    /// <summary>Muda o aplicativo do canal de teste no catálogo; com <paramref name="newSecret"/>, cifra o segredo atual como a plataforma cifra (MKT-00b2).</summary>
+    public async Task WithCatalogAppAsync(Action<MarketplaceApp> change, string? newSecret = null)
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<BemAqui.Platform.Infrastructure.Catalog.CatalogDbContext>();
+        var app = await db.MarketplaceApps.SingleAsync(a => a.Channel == TestChannel);
+        change(app);
+        if (newSecret is not null)
+        {
+            app.CredentialsCipher = scope.ServiceProvider.GetRequiredService<BemAqui.BuildingBlocks.Security.ISecretProtector>()
+                .Protect(BemAqui.BuildingBlocks.Security.SecretScope.Platform, BemAqui.BuildingBlocks.Security.SecretKind.MarketplaceAppCredentials, app.Id, new BemAqui.SharedKernel.Secret(newSecret));
+        }
+
+        await db.SaveChangesAsync();
+    }
+
+    public async Task<T> WithCatalogAsync<T>(Func<BemAqui.Platform.Infrastructure.Catalog.CatalogDbContext, Task<T>> action)
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        return await action(scope.ServiceProvider.GetRequiredService<BemAqui.Platform.Infrastructure.Catalog.CatalogDbContext>());
+    }
+
     /// <summary>Tudo o que o log da aplicação gravou, renderizado (para o canário).</summary>
     public string RenderedLogs()
     {

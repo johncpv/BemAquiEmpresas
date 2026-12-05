@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { contingencyMax, dayMonth, importSummary, isBusy, LINE_STATUS, reconcileLabel } from './bank-statement'
+import { contingencyMax, CSV_TEMPLATE, dayMonth, importSummary, isBusy, LINE_STATUS, reconcileLabel } from './bank-statement'
 
 describe('extrato do banco (BNK-03a)', () => {
   it('resume a importação com novas, já importadas e recusadas', () => {
@@ -24,5 +24,14 @@ describe('extrato do banco (BNK-03a)', () => {
     expect(contingencyMax('2026-10-27')).toBe('2026-11-26')
     expect(isBusy('slow')).toBe(true)
     expect(isBusy('refused')).toBe(false)
+  })
+})
+
+describe('extrato da conta de gateway (BNK-04)', () => {
+  it('o modelo do CSV traz o cabeçalho fixo e exemplos com entrada e saída', () => {
+    const [header, ...rows] = CSV_TEMPLATE.trim().split(String.fromCharCode(13, 10))
+    expect(header).toBe('data;descricao;valor;id')
+    expect(rows).toHaveLength(2)
+    expect(rows[1]).toContain(';-3,50;')
   })
 })

@@ -15,7 +15,11 @@ public sealed record ChannelAccountSummary(
     bool ChannelReleased,
     DateTimeOffset ConnectedAt);
 
-/// <summary>Detalhe da conta: cabeçalho, as três chaves (só leitura nesta história), os parâmetros e a versão para a concorrência otimista.</summary>
+/// <summary>
+/// Detalhe da conta: cabeçalho, as três chaves (só leitura nesta história), os parâmetros e a versão para a concorrência otimista. MKT-00b2:
+/// <c>AccessEndsInDays</c> (o aviso "O acesso à conta vence em {N} dias", só dentro do prazo do aviso), <c>ChannelUnavailable</c> (o aplicativo do canal está
+/// pausado pela plataforma: não é problema da conta) e <c>PausedByEnvironment</c> (pausada por cópia de ambiente: sai por "Reautorizar").
+/// </summary>
 public sealed record ChannelAccountDetail(
     Guid Id,
     string Channel,
@@ -36,7 +40,10 @@ public sealed record ChannelAccountDetail(
     string? StoreName,
     Guid? StockLocationId,
     string? StockLocationName,
-    uint Version);
+    uint Version,
+    int? AccessEndsInDays = null,
+    bool ChannelUnavailable = false,
+    bool PausedByEnvironment = false);
 
 public sealed record NamedChoice(Guid Id, string Name);
 

@@ -20,6 +20,13 @@ Cadastrar o aplicativo do BemAqui em cada canal de venda (o `client_id`, o segre
 - **Ativo:** as empresas conectam.
 - **Pausado** e **Suspenso:** ninguém conecta; as contas já conectadas não mudam de situação por isso.
 
+## Trocar o segredo do aplicativo
+1. Gere o segredo novo no canal, clique em **Trocar segredo**, cole o segredo novo e digite o **2FA**. O anterior continua aceito por alguns dias: se o canal recusar o novo numa renovação, o sistema tenta uma vez com o anterior. Nenhuma conta precisa reautorizar.
+2. Depois de revogar o anterior no canal, clique em **Concluir a troca** com o **2FA**. Sem concluir, o anterior deixa de valer sozinho no fim do prazo mostrado no cartão.
+
+## Aplicativo pausado
+Quando o canal recusa a credencial do aplicativo em várias empresas, ou muitas contas diferentes dão erro em pouco tempo, o aplicativo fica **pausado** com o motivo no cartão ("pausado: …") e a plataforma recebe um alerta. Nesse tempo, as renovações e as chamadas daquele canal param em todas as empresas, e nenhuma conta muda de situação. As empresas veem "O canal está temporariamente indisponível no BemAqui". Corrija a causa e clique em **Retomar** com o **2FA**.
+
 ## Liberar vendedor
 Uma conta de vendedor só pode ficar em uma empresa. Quando a empresa antiga não usa mais o sistema, ou a conexão falhou no meio e deixou o vendedor reservado, procure o canal e o vendedor, confira a empresa atual e clique **Liberar vendedor** com o **motivo** e o **2FA**. A conta antiga é desconectada, a permissão guardada é apagada e os Proprietários da empresa antiga recebem um e-mail. O motivo fica só na auditoria da plataforma. Siga o procedimento em `docs/infra/marketplaces-liberar-vendedor.md` antes de liberar.
 

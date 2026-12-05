@@ -58,6 +58,14 @@ public interface IFinanceDb
 
     DbSet<RevenueTarget> RevenueTargets { get; }
 
+    DbSet<PartnerAccountRule> PartnerAccountRules { get; }
+
+    DbSet<PartnerAccountKey> PartnerAccountKeys { get; }
+
+    DbSet<PartnerAccountSettings> PartnerAccountSettings { get; }
+
+    DbSet<PartnerAccountPending> PartnerAccountPending { get; }
+
     DbSet<BankIntegration> BankIntegrations { get; }
 
     DbSet<BankStatementBatch> BankStatementBatches { get; }
@@ -109,4 +117,9 @@ public interface IFinanceDb
 public interface IBankAccountUsageProvider
 {
     Task<bool> HasMovementAsync(Guid accountId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Referência que só impede a exclusão (INT-13: chave de conta de aplicativo ligada à conta); não é movimentação e não trava o saldo inicial.
+    /// </summary>
+    Task<bool> IsReferencedAsync(Guid accountId, CancellationToken cancellationToken = default) => Task.FromResult(false);
 }

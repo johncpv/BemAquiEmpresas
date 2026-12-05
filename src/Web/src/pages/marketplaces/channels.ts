@@ -34,3 +34,16 @@ export const ACCOUNTS_ERROR = 'Não foi possível carregar as contas. Tente de n
 /** Efeito de pausar e de retomar, dito na confirmação (CA 16). */
 export const PAUSE_EFFECT = 'Enquanto a conta estiver pausada, o sistema não traz pedidos nem mexe no estoque e no preço do canal.'
 export const RESUME_EFFECT = 'O que aconteceu no canal enquanto a conta esteve pausada será importado ao retomar.'
+
+/** "Desconectar" (MKT-00b2 CA 18): o efeito dito na confirmação. */
+export const DISCONNECT_EFFECT = 'Os pedidos novos não serão importados e os anúncios deixam de receber estoque e preço. Pedidos e vínculos ficam guardados.'
+
+/** Aviso de validade perto do fim (CA 9). */
+export const accessEnding = (days: number) => `O acesso à conta vence em ${days} ${days === 1 ? 'dia' : 'dias'}.`
+
+/** O aplicativo do canal pausado pela plataforma (CA 10 e 11): não é problema da conta. */
+export const channelUnavailable = (channel: string) =>
+  `O ${channel} está temporariamente indisponível no BemAqui. Não é um problema da sua conta e você não precisa fazer nada.`
+
+/** Conta copiada de outro ambiente (S-6). */
+export const OTHER_ENVIRONMENT = 'Esta conta foi conectada em outro ambiente. Reautorize para usar aqui.'

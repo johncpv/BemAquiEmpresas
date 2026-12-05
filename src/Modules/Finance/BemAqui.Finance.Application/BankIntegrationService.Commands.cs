@@ -27,7 +27,7 @@ public sealed partial class BankIntegrationService
         var account = await InterAccountAsync(bankAccountId, tracking: true, cancellationToken);
         if (account is null)
         {
-            return NotFound();
+            return await NotInterAsync(bankAccountId, cancellationToken);
         }
 
         if (!account.IsActive)
@@ -105,7 +105,7 @@ public sealed partial class BankIntegrationService
         var account = await InterAccountAsync(bankAccountId, tracking: true, cancellationToken);
         if (account is null)
         {
-            return NotFound();
+            return await NotInterAsync(bankAccountId, cancellationToken);
         }
 
         var integration = await db.BankIntegrations.FirstOrDefaultAsync(i => i.BankAccountId == bankAccountId, cancellationToken);
@@ -192,7 +192,7 @@ public sealed partial class BankIntegrationService
         var account = await InterAccountAsync(bankAccountId, tracking: false, cancellationToken);
         if (account is null)
         {
-            return NotFound();
+            return await NotInterAsync(bankAccountId, cancellationToken);
         }
 
         var integration = await db.BankIntegrations.FirstOrDefaultAsync(i => i.BankAccountId == bankAccountId, cancellationToken);
@@ -246,7 +246,7 @@ public sealed partial class BankIntegrationService
         var account = await InterAccountAsync(bankAccountId, tracking: true, cancellationToken);
         if (account is null)
         {
-            return NotFound();
+            return await NotInterAsync(bankAccountId, cancellationToken);
         }
 
         var integration = await db.BankIntegrations.FirstOrDefaultAsync(i => i.BankAccountId == bankAccountId, cancellationToken);
