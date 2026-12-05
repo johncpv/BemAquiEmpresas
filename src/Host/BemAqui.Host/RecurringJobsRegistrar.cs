@@ -67,6 +67,11 @@ internal sealed class RecurringJobsRegistrar(IRecurringJobManager recurring, ICo
         // CFG-03d CA 16: vínculo do memorial com o projeto que ficou pendente (aprovação com o Configurador desligado), de hora em hora, um job por tenant.
         recurring.AddOrUpdate<BemAqui.Commercial.Application.LinkConfigurationsRecurringJob>(BemAqui.Commercial.Application.LinkConfigurationsRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
             BemAqui.Commercial.Application.LinkConfigurationsRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
+        // CFG-02c CA 13 (M-7): conferência dos casos de teste quando a versão do motor muda; dispara na subida (depois do deploy) e de madrugada. Só enfileira
+        // por tenant com o módulo liberado e a versão ainda não conferida; sem mudança de versão, não enfileira nada.
+        recurring.AddOrUpdate<BemAqui.Configurator.Application.ConfiguratorEngineCheckRecurringJob>(BemAqui.Configurator.Application.ConfiguratorEngineCheckRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
+            BemAqui.Configurator.Application.ConfiguratorEngineCheckRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
+        recurring.Trigger(BemAqui.Configurator.Application.ConfiguratorEngineCheckRecurringJob.Id);
         recurring.AddOrUpdate<BemAqui.Commercial.Application.ExpireQuotesRecurringJob>(BemAqui.Commercial.Application.ExpireQuotesRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
             BemAqui.Commercial.Application.ExpireQuotesRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
         // Recomposição do custo dos apontamentos fechados antes da PRD-04 (D3, CA 12): dispara já na subida (depois do deploy) e

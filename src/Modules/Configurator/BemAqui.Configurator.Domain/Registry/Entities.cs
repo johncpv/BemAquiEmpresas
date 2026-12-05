@@ -92,6 +92,9 @@ public sealed class ConfiguratorRevision : Entity, IAuditable, IConcurrencyVersi
     /// <summary>Resumo da última gravação ou do último ato (JSON), a entrada que o "Histórico de alterações" mostra.</summary>
     public string? LastChangeSummary { get; private set; }
 
+    /// <summary>Quantos casos de teste passaram na liberação (CFG-02c CA 10). <c>null</c> na revisão liberada antes da trava: "liberada sem casos de teste" (CA 12).</summary>
+    public int? TestCasesPassed { get; private set; }
+
     public uint Version { get; set; }
 
     public bool IsDraft => Status == RevisionStatus.Draft;
@@ -117,7 +120,7 @@ public sealed class ConfiguratorRevision : Entity, IAuditable, IConcurrencyVersi
     }
 
     /// <summary>Marca o rascunho como liberado (a quem e quando); o hash e a versão do motor ficam fixos.</summary>
-    public void Release(string hash, int engineVersion, string? summary, string responsibilityNotice, DateTimeOffset at, Guid? by)
+    public void Release(string hash, int engineVersion, string? summary, string responsibilityNotice, DateTimeOffset at, Guid? by, int? testCasesPassed = null)
     {
         if (!IsDraft)
         {
@@ -130,6 +133,7 @@ public sealed class ConfiguratorRevision : Entity, IAuditable, IConcurrencyVersi
         ResponsibilityNoticeAccepted = responsibilityNotice;
         ReleasedAt = at;
         ReleasedBy = by;
+        TestCasesPassed = testCasesPassed;
         LastChangeSummary = summary;
         UpdatedAt = at;
         UpdatedBy = by;
@@ -196,4 +200,36 @@ public sealed class ConfiguratorTable : Entity, IConcurrencyVersioned
     public int RowCount { get; set; }
 
     public uint Version { get; set; }
+}
+
+/// <summary>
+/// Relatório da conferência na troca de versão do motor (<c>configurator.engine_checks</c>, CFG-02c CA 14): uma linha por revisão liberada e versão do motor,
+/// com quantos casos de teste passaram e falharam e a diferença resumida em jsonb (nome do caso e a mensagem; nunca custo). O tenant é o banco.
+/// </summary>
+public sealed class EngineCheck : Entity
+{
+    public Guid ConfiguratorId { get; init; }
+
+    public Guid RevisionId { get; init; }
+
+    public int FromVersion { get; set; }
+
+    public int ToVersion { get; init; }
+
+    public int Passed { get; set; }
+
+    public int Failed { get; set; }
+
+    /// <summary>Lista (JSON) dos casos que falharam, com o nome, a mensagem e quantas linhas diferem.</summary>
+    public string Summary { get; set; } = "[]";
+
+    public DateTimeOffset RanAt { get; set; }
+}
+
+/// <summary>A última versão do motor conferida no tenant (<c>configurator.engine_check_state</c>, uma linha só): evita enfileirar a conferência sem mudança de versão.</summary>
+public sealed class EngineCheckState : Entity
+{
+    public int LastCheckedVersion { get; set; }
+
+    public DateTimeOffset UpdatedAt { get; set; }
 }

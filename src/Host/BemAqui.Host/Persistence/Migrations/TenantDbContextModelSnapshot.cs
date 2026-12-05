@@ -6084,6 +6084,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("table_count");
 
+                    b.Property<int?>("TestCasesPassed")
+                        .HasColumnType("integer")
+                        .HasColumnName("test_cases_passed");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
@@ -6188,6 +6192,80 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasDatabaseName("ux_configurator_tables_table_id");
 
                     b.ToTable("configurator_tables", "configurator");
+                });
+
+            modelBuilder.Entity("BemAqui.Configurator.Domain.Registry.EngineCheck", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ConfiguratorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("configurator_id");
+
+                    b.Property<int>("Failed")
+                        .HasColumnType("integer")
+                        .HasColumnName("failed");
+
+                    b.Property<int>("FromVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("from_version");
+
+                    b.Property<int>("Passed")
+                        .HasColumnType("integer")
+                        .HasColumnName("passed");
+
+                    b.Property<DateTimeOffset>("RanAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ran_at");
+
+                    b.Property<Guid>("RevisionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("revision_id");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("summary");
+
+                    b.Property<int>("ToVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("to_version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_engine_checks");
+
+                    b.HasIndex("ConfiguratorId", "RanAt")
+                        .HasDatabaseName("ix_engine_checks_configurator_id_ran_at");
+
+                    b.HasIndex("RevisionId", "ToVersion")
+                        .IsUnique()
+                        .HasDatabaseName("ux_engine_checks_revision_version");
+
+                    b.ToTable("engine_checks", "configurator");
+                });
+
+            modelBuilder.Entity("BemAqui.Configurator.Domain.Registry.EngineCheckState", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("LastCheckedVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("last_checked_version");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_engine_check_state");
+
+                    b.ToTable("engine_check_state", "configurator");
                 });
 
             modelBuilder.Entity("BemAqui.Configurator.Domain.Registry.ProductConfigurator", b =>
@@ -26711,6 +26789,23 @@ namespace BemAqui.Host.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_configurator_tables_configurator_revisions_revision_id");
+                });
+
+            modelBuilder.Entity("BemAqui.Configurator.Domain.Registry.EngineCheck", b =>
+                {
+                    b.HasOne("BemAqui.Configurator.Domain.Registry.ProductConfigurator", null)
+                        .WithMany()
+                        .HasForeignKey("ConfiguratorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_engine_checks_configurators_configurator_id");
+
+                    b.HasOne("BemAqui.Configurator.Domain.Registry.ConfiguratorRevision", null)
+                        .WithMany()
+                        .HasForeignKey("RevisionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_engine_checks_configurator_revisions_revision_id");
                 });
 
             modelBuilder.Entity("BemAqui.Engineering.Domain.BomLine", b =>

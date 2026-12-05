@@ -82,3 +82,22 @@ internal sealed class ConfiguratorTableConfiguration : IEntityTypeConfiguration<
         b.HasIndex(e => new { e.RevisionId, e.TableId }).IsUnique().HasDatabaseName("ux_configurator_tables_table_id");
     }
 }
+
+internal sealed class EngineCheckConfiguration : IEntityTypeConfiguration<EngineCheck>
+{
+    public void Configure(EntityTypeBuilder<EngineCheck> b)
+    {
+        b.ToTable("engine_checks", ConfiguratorSchema.Name);
+        b.Property(e => e.Summary).HasColumnType("jsonb");
+        b.HasOne<ProductConfigurator>().WithMany().HasForeignKey(e => e.ConfiguratorId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<ConfiguratorRevision>().WithMany().HasForeignKey(e => e.RevisionId).OnDelete(DeleteBehavior.Restrict);
+        // Uma linha por revisão e versão do motor: rodar de novo troca o relatório.
+        b.HasIndex(e => new { e.RevisionId, e.ToVersion }).IsUnique().HasDatabaseName("ux_engine_checks_revision_version");
+        b.HasIndex(e => new { e.ConfiguratorId, e.RanAt });
+    }
+}
+
+internal sealed class EngineCheckStateConfiguration : IEntityTypeConfiguration<EngineCheckState>
+{
+    public void Configure(EntityTypeBuilder<EngineCheckState> b) => b.ToTable("engine_check_state", ConfiguratorSchema.Name);
+}

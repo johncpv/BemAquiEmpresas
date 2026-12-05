@@ -1,7 +1,7 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { simulateConfiguratorRevision } from '@/api/generated/bemaqui'
-import type { ConfiguratorDetail, ExpectedLineDoc, QuestionDoc, RevisionView, ScenarioDoc } from '@/api/generated/model'
+import { runConfiguratorTestCases, simulateConfiguratorRevision } from '@/api/generated/bemaqui'
+import type { ConfiguratorDetail, ExpectedLineDoc, QuestionDoc, RevisionView, ScenarioDoc, TestCaseRunView } from '@/api/generated/model'
 import { QuestionKind } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
 import { DialogMessage } from '@/components/ui/dialog-message'
@@ -13,6 +13,7 @@ import { CONFIGURATOR_DICAS } from './dicas'
 import { btn, input } from './fields'
 import { ScenarioSection, type RunProgress } from './ScenarioSection'
 import { SimulationResult } from './SimulationResult'
+import { AcceptDialog, CaseRunPanel, DemoteDialog, PromoteDialog } from './TestCases'
 import { type AnswerDraft, type RunOutcome, answersFromScenario, buildAnswers, initialAnswers, outcomeOf, resultSummary, toScenarioAnswers } from './simulation'
 import { toSimError, useSimulation } from './useSimulation'
 
@@ -28,13 +29,18 @@ const sameAnswers = (a: readonly { key: string; value: string }[], b: readonly {
  * Simular (CFG-02b CA 1 a 22 e 31): perguntas e cenários à esquerda, resultado à direita, com a revisão simulada no cabeçalho e o texto fixo "Simulação: nada vira
  * memorial." Roda sempre a revisão gravada (o corpo leva só as respostas). A 400 px as colunas empilham e "Ver resultado" fica fixo no rodapé.
  */
-export function SimulatePanel({ detail, revision, canEdit, tablet, runs, onRuns, onSaveScenarios, onGoRule, onClose }: {
+export function SimulatePanel({ detail, revision, canEdit, tablet, runs, onRuns, caseRun, onCaseRun, onAdopt, onSaveScenarios, onGoRule, onClose }: {
   detail: ConfiguratorDetail
   revision: RevisionView
   canEdit: boolean
   tablet: boolean
   runs: ScenarioRuns | null
   onRuns: (runs: ScenarioRuns) => void
+  /** Último "Rodar casos de teste" desta revisão (CFG-02c), para o passo Simular do roteiro. */
+  caseRun: TestCaseRunView | null
+  onCaseRun: (run: TestCaseRunView | null) => void
+  /** Adota a revisão devolvida por promover, voltar a cenário ou gravar o resultado atual. */
+  onAdopt: (view: RevisionView) => void
   /** Grava os cenários como um salvar do rascunho; devolve a revisão gravada ou nulo se não gravou. */
   onSaveScenarios: (scenarios: ScenarioDoc[]) => Promise<RevisionView | null>
   onGoRule: (kind: string, id: string | null) => void
@@ -51,6 +57,8 @@ export function SimulatePanel({ detail, revision, canEdit, tablet, runs, onRuns,
   const [mobile, setMobile] = useState<'answers' | 'result'>('answers')
   const [progress, setProgress] = useState<RunProgress | null>(null)
   const cancel = useRef(false)
+  const [casesRunning, setCasesRunning] = useState(false)
+  const [casesError, setCasesError] = useState<string | null>(null)
   const built = useMemo(() => buildAnswers(questions, answers), [questions, answers])
   const invalid = Object.keys(built.errors).length > 0
   const { state, retry } = useSimulation({ configuratorId: detail.id, revisionId: revision.id, body: invalid ? null : built.body, scenarioId: activeId, enabled: hasRules })
@@ -116,6 +124,26 @@ export function SimulatePanel({ detail, revision, canEdit, tablet, runs, onRuns,
     if (!cancel.current) notifySuccess('Cenários rodados')
   }
 
+  const runCases = async () => {
+    setCasesRunning(true)
+    setCasesError(null)
+    try {
+      onCaseRun(await runConfiguratorTestCases(detail.id, revision.id, { scenarioId: null }))
+    } catch (error) {
+      setCasesError(error instanceof ApiError ? (error.status === 429 ? 'Muitas execuções seguidas. Aguarde um instante e rode de novo.' : error.message) : 'Não foi possível rodar os casos. Confira a conexão e tente de novo.')
+    } finally {
+      setCasesRunning(false)
+    }
+  }
+  const caseActions = canEdit && isDraft ? (scenario: ScenarioDoc) => (
+    scenario.isTestCase ? (
+      <>
+        <AcceptDialog detail={detail} revision={revision} scenario={scenario} onAdopt={onAdopt} />
+        <DemoteDialog detail={detail} revision={revision} scenario={scenario} onAdopt={onAdopt} trigger={<button type="button" className={btn}>Voltar a cenário</button>} />
+      </>
+    ) : <PromoteDialog detail={detail} revision={revision} scenario={scenario} onAdopt={onAdopt} />
+  ) : undefined
+
   const groups = useMemo(() => {
     const map = new Map<string, QuestionDoc[]>()
     for (const q of questions) map.set(q.groupName ?? '', [...(map.get(q.groupName ?? '') ?? []), q])
@@ -149,12 +177,13 @@ export function SimulatePanel({ detail, revision, canEdit, tablet, runs, onRuns,
                 ))}
               </section>
               <ScenarioSection scenarios={scenarios} canEdit={canEdit && isDraft} tablet={tablet} activeId={activeId} modified={modified} ignored={ignored} outcomes={outcomes} progress={progress}
-                canSaveCurrent={!invalid} onOpen={open} onSaveCurrent={saveCurrent}
+                canSaveCurrent={!invalid} caseActions={caseActions} onOpen={open} onSaveCurrent={saveCurrent}
                 onRename={(id, name, notes) => replace(id, (s) => ({ ...s, name, notes: notes || null }))}
                 onUpdateAnswers={(id) => replace(id, (s) => ({ ...s, answers: toScenarioAnswers(questions, answers) }))}
                 onSetExpected={(id, lines: ExpectedLineDoc[]) => replace(id, (s) => ({ ...s, expected: lines }))}
                 onDelete={async (id) => { await mutate((list) => list.filter((s) => s.id !== id)); forget(id); setActiveId(null); setIgnored(0) }}
                 onRunAll={() => void runAll()} onCancelRun={() => { cancel.current = true }} />
+              <CaseRunPanel run={caseRun} running={casesRunning} error={casesError} onRun={() => void runCases()} onSimulate={() => undefined} />
             </div>
             <div className={cn('space-y-3 md:overflow-y-auto', mobile === 'answers' && 'max-md:hidden')}>
               {!hasRules ? (
