@@ -52,6 +52,7 @@ public sealed partial class FabricationOrderService
         await ReplaceStepsAsync(order, current, steps, cancellationToken);
         await board.ChangedAsync(order.Id, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        await FlushContractNoticesAsync(order.Id, cancellationToken); // CFG-04c: o aviso sai depois do commit, como na criação da OS.
         return await GetAsync(id, cancellationToken);
     }
 
@@ -92,6 +93,7 @@ public sealed partial class FabricationOrderService
             s.RequiresApproval, s.Checklist.OrderBy(c => c.Sequence).Select(c => c.Text).ToList())).ToList(), cancellationToken);
         await board.ChangedAsync(order.Id, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        await FlushContractNoticesAsync(order.Id, cancellationToken); // CFG-04c: o aviso sai depois do commit, como na criação da OS.
         return await GetAsync(id, cancellationToken);
     }
 
@@ -147,7 +149,6 @@ public sealed partial class FabricationOrderService
             contractNotices.Add((order.Id, "contract-no-quality", ContractChecklistRules.NoQualityNotice(order.Number, memorial.Number)));
         }
 
-        await FlushContractNoticesAsync(order.Id, ct);
         db.Entry(order).Property(o => o.Priority).IsModified = true;
     }
 

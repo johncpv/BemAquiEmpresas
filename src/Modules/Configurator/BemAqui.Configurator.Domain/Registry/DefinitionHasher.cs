@@ -116,6 +116,12 @@ public static class DefinitionHasher
         Write(text, v.UnitLabel);
         Write(text, v.Decimals?.ToString(System.Globalization.CultureInfo.InvariantCulture));
         Write(text, v.InSpecification ? "1" : "0");
+        if (v.CheckOnQuality)
+        {
+            // CFG-04c CA 1: só entra quando marcado, para não mudar o hash das revisões já liberadas (sem a marca, o texto é o mesmo de antes).
+            Write(text, "q");
+        }
+
         Part(text, v);
         text.Append('\n');
     }

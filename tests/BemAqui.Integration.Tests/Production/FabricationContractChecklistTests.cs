@@ -154,6 +154,50 @@ public sealed class FabricationContractChecklistTests(TenancyFixture tenancy) : 
     }
 
     [Fact]
+    public async Task Editar_etapas_sem_etapa_de_qualidade_avisa_depois_de_gravar_e_a_gravacao_recusada_nao_avisa()
+    {
+        await SetConfiguratorAsync(true);
+        var (owner, order, project, projectItem) = await OrderAsync();
+        await MemorialAsync(project, projectItem, Spec(("largura", "2,40", "largura: 2,40 m")));
+        var detail = await DetailAsync(owner, order);
+        var brought = await OkAsync(await owner.PostAsJsonAsync($"{Base}/{order}/contract-checklist", new { version = Version(detail) }));
+        var key = $"os-contract-no-quality:{order}";
+        Task<int> NoticesAsync() => WithDbAsync(db => db.Notifications.CountAsync(n => n.DedupKey == key));
+
+        // Gravação recusada (versão velha, 409): nenhum aviso sai.
+        var withoutQuality = brought.GetProperty("steps").EnumerateArray().Select(s => (object)new
+        {
+            id = s.GetProperty("id").GetGuid(), name = s.GetProperty("name").GetString(), code = s.GetProperty("code").GetString(),
+            workCenterId = s.GetProperty("workCenterId").ValueKind == JsonValueKind.Null ? (Guid?)null : s.GetProperty("workCenterId").GetGuid(),
+            standardHours = s.GetProperty("standardHours").GetDecimal(), isQualityStep = false, requiresApproval = s.GetProperty("requiresApproval").GetBoolean(),
+            checklist = s.GetProperty("checklist").EnumerateArray().Select(c => c.GetString()).ToArray(),
+        }).ToList();
+        (await owner.PutAsJsonAsync($"{Base}/{order}/steps", StepsBody(detail, withoutQuality))).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await NoticesAsync()).Should().Be(0);
+
+        // Com a versão certa, grava e o aviso "sem etapa de qualidade" sai.
+        (await owner.PutAsJsonAsync($"{Base}/{order}/steps", StepsBody(brought, withoutQuality))).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await NoticesAsync()).Should().BeGreaterThan(0);
+    }
+
+    [Fact]
+    public async Task Difere_do_contrato_compara_com_a_revisao_vendida_e_nao_com_a_revisao_0()
+    {
+        await SetConfiguratorAsync(true);
+        var (owner, order, project, projectItem) = await OrderAsync();
+        // rev 0 do orçamento; rev 1 revisada antes do contrato (a vendida, sem a marca); rev 2 depois da visita técnica (marcada).
+        var first = await MemorialAsync(project, projectItem, Spec(("largura", "2,40", "largura: 2,40 m"), ("cor", "Branco", "cor: Branco")));
+        var sold = await MemorialAsync(project, projectItem, Spec(("largura", "2,50", "largura: 2,50 m"), ("cor", "Preto", "cor: Preto")), first);
+        await MemorialAsync(project, projectItem, Spec(("largura", "2,60", "largura: 2,60 m"), ("cor", "Preto", "cor: Preto")), sold, commercialChanged: true);
+
+        var detail = await DetailAsync(owner, order);
+        var brought = await OkAsync(await owner.PostAsJsonAsync($"{Base}/{order}/contract-checklist", new { version = Version(detail) }));
+        var checks = QualityStep(brought).GetProperty("contractChecks").EnumerateArray().ToList();
+        checks.Where(c => c.GetProperty("differsFromContract").GetBoolean()).Select(c => c.GetProperty("text").GetString())
+            .Should().Equal(["largura: 2,60 m"], "a cor mudou da rev 0 para a vendida (rev 1), não depois do contrato");
+    }
+
+    [Fact]
     public async Task Mais_de_30_itens_o_roteiro_tem_prioridade_e_texto_longo_e_cortado()
     {
         await SetConfiguratorAsync(true);
