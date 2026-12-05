@@ -1122,7 +1122,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
 
 **Feature B5 — Fechamento de competência**
 
-- **INT-09a [ ] Fechamento de competência (entrada): linhas por contrato, conferência e recusa com motivo por contrato (M)** — ordem 14 — depende de INT-07b e INT-13
+- **INT-09a [ ] Fechamento de competência (entrada): linhas por contrato, conferência e recusa com motivo por contrato (M)** — ordem 14 — depende de INT-07b e INT-13 — [story](stories/INT-09a-fechamento-de-competencia-entrada.md)
   - **Como** financeiro, **quero** receber o resultado do mês por contrato já conferido, **para** não aceitar número que não fecha.
   - **CA:**
     1. Dado `POST /integration/period-closings` válido, então o fechamento fica "Aguardando aceite" e **nada** entra no DRE.

@@ -215,6 +215,12 @@ public static class FinanceInfrastructure
         services.AddAuditableEntity<PartnerAccountRule>("finance");
         services.AddAuditableEntity<PartnerAccountKey>("finance");
         services.AddAuditableEntity<PartnerAccountSettings>("finance");
+        // INT-09a: fechamento de competência do aplicativo (entrada). Os lotes (INT-14a) registram o IPartnerSettlementTotals real antes deste padrão.
+        services.TryAddScoped<IPartnerSettlementTotals, NoPartnerSettlementTotals>();
+        services.TryAddScoped<PartnerClosingService>();
+        services.TryAddScoped<IPartnerClosings>(sp => sp.GetRequiredService<PartnerClosingService>());
+        services.AddAuditableEntity<PartnerPeriodClosing>("finance");
+        services.AddAuditableEntity<PartnerClosingRefusal>("finance");
         services.AddAuditableEntity<OpeningSetup>("finance");
         services.AddAuditableEntity<OpeningBatch>("finance");
         services.AddAuditableEntity<Payable>("finance");

@@ -62,10 +62,12 @@ public sealed record PartnerContractView(
 /// atributo e o anterior fica no histórico. Criação ou alteração, a ligação e as assinaturas saem numa transação só, serializada por aplicativo + externalId.
 /// </summary>
 public sealed class PartnerContractService(
-    ICommercialDb db, IPartnerPartyLinks partyLinks, IItems items, IReceivables receivables, INumberSequence numbers, IEventPublisher events, ConnectedAppContext app, TimeProvider clock)
+    ICommercialDb db, IPartnerPartyLinks partyLinks, IItems items, IReceivables receivables, INumberSequence numbers, IEventPublisher events, ConnectedAppContext app, TimeProvider clock,
+    IPartnerClosings closings)
 {
     public const string ContractNotActiveCode = "contract_not_active";
     public const string OpenReceivablesCode = "contract_has_open_receivables";
+    public const string PendingClosingCode = "contract_has_pending_closing";
     public const string PartyHasContractCode = "contract_exists_for_party";
     public const string ExternalIdConflictCode = "external_id_conflict";
     public const int MaxSubscriptions = 10;
@@ -402,7 +404,10 @@ public sealed class PartnerContractService(
         return new PartnerContractOutcome(PartnerContractStatus.Updated, contract.Id);
     }
 
-    /// <summary><c>status: ended</c> (CA 4): sem título em aberto, conclui o contrato, encerra o projeto e as assinaturas; senão 409 com o motivo. Fechamento pendente entra com a INT-09a.</summary>
+    /// <summary>
+    /// <c>status: ended</c> (CA 4): sem título em aberto nem fechamento "Aguardando aceite" com linha do contrato (INT-09a), conclui o contrato, encerra o projeto e as
+    /// assinaturas; senão 409 com o motivo.
+    /// </summary>
     private async Task<Error?> EndAsync(Contract contract, Project project, List<ContractSubscription> subscriptions, DateTimeOffset now, CancellationToken ct)
     {
         var titles = await receivables.ByProjectAsync(project.Id, ct);
@@ -410,6 +415,11 @@ public sealed class PartnerContractService(
         if (open > 0)
         {
             return Error.Conflict(OpenReceivablesCode, $"O contrato tem {open} título(s) em aberto. Pague ou cancele os títulos antes de encerrar o contrato.");
+        }
+
+        if (await closings.HasPendingClosingAsync(contract.Id, ct))
+        {
+            return Error.Conflict(PendingClosingCode, "O contrato tem fechamento de competência aguardando aceite. Encerre o contrato depois do aceite ou da recusa do fechamento.");
         }
 
         contract.Status = ContractStatus.Completed;

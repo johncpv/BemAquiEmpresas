@@ -76,6 +76,9 @@ public static class IntegrationErrorCodes
         "party_unavailable",
         // INT-07b (aditivo): contrato externo por externalId.
         "contract_not_active", "contract_has_open_receivables", "contract_exists_for_party",
+        // INT-09a (aditivo): fechamento de competência e a trava do encerramento do contrato com fechamento pendente.
+        "closing_rejected", "previous_period_open", "period_closed", "closing_pending", "totals_mismatch", "advances_mismatch", "contract_not_found",
+        "account_mapping_missing", "personal_data_not_allowed", "contract_has_pending_closing",
     ];
 }
 

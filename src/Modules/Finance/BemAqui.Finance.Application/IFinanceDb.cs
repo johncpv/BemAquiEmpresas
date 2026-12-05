@@ -58,6 +58,15 @@ public interface IFinanceDb
 
     DbSet<RevenueTarget> RevenueTargets { get; }
 
+    /// <summary>Fechamentos de competência dos aplicativos parceiros (INT-09a).</summary>
+    DbSet<PartnerPeriodClosing> PartnerPeriodClosings { get; }
+
+    DbSet<PartnerPeriodClosingContract> PartnerPeriodClosingContracts { get; }
+
+    DbSet<PartnerPeriodClosingLine> PartnerPeriodClosingLines { get; }
+
+    DbSet<PartnerClosingRefusal> PartnerClosingRefusals { get; }
+
     DbSet<PartnerAccountRule> PartnerAccountRules { get; }
 
     DbSet<PartnerAccountKey> PartnerAccountKeys { get; }

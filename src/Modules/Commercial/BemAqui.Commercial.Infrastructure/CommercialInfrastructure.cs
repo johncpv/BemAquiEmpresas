@@ -60,6 +60,7 @@ public static class CommercialInfrastructure
         services.TryAddScoped<QuoteApprovalService>();
         services.TryAddScoped<ContractService>();
         services.TryAddScoped<PartnerContractService>(); // INT-07b
+        services.TryAddScoped<IPartnerContractLinks, PartnerContractLinks>(); // INT-09a: o fechamento de competência resolve os contratos do aplicativo
         services.TryAddScoped<ContractResultService>();
         services.TryAddScoped<ProjectService>();
         // COM-09: edição direta do custo orçado, com motivo e trilha.

@@ -258,6 +258,8 @@ public sealed class IntegrationApiTests(BillingSlipFixture fixture) : IClassFixt
             ("PUT", "/parties/{externalId}", "parties.create|parties.edit"), ("GET", "/parties/{externalId}", "parties.view"),
             // INT-07b (contrato partner-finance-v1): contrato externo por externalId.
             ("PUT", "/contracts/{externalId}", "projects.register_external"), ("GET", "/contracts/{externalId}", "projects.view"),
+            // INT-09a (contrato partner-finance-v1): fechamento de competência.
+            ("POST", "/period-closings", "finance.create"), ("GET", "/period-closings/{externalId}", "finance.view"),
         };
         var endpoints = fixture.Factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
             .Where(e => e.RoutePattern.RawText!.StartsWith(Api + "/", StringComparison.Ordinal) && e.Metadata.GetMetadata<ConnectedAppEndpointAttribute>() is { Self: false })
