@@ -25,3 +25,5 @@ Ver num lugar só se o contrato dá dinheiro: quanto ele vale, quanto já foi fa
 **O contrato só de assinatura não tem custo?** O custo direto é lançado no projeto (títulos a pagar, horas, material e impostos das notas). Contrato sem projeto mostra custo zero e o aviso "Contrato sem projeto: não há custo direto lançado".
 
 **Por que a margem prevista está "Sem orçamento de custo"?** O projeto não tem custo orçado. A margem seria 100%, o que é falta de orçamento, não um bom negócio. Preencha o orçado do projeto.
+
+**E o contrato externo (de aplicativo parceiro)?** A aba funciona igual, mas sem custo orçado: a receita vem dos títulos que o aplicativo enviar e o custo é o lançado no projeto de serviço. Enquanto o aplicativo não enviar títulos, os números ficam em zero.

@@ -39,6 +39,12 @@ public sealed partial class ProjectService
             return QuoteService.Invalid("siteAddressId", "Escolha um endereço de obra do cliente.");
         }
 
+        // INT-07b CA 7: o título do projeto de contrato externo vem do aplicativo parceiro; no ERP é só leitura.
+        if (project.Name != name && await db.Contracts.AnyAsync(c => c.Id == project.ContractId && c.ExternalOrigin != null, cancellationToken))
+        {
+            return Error.Conflict("external_contract_read_only", "O título deste projeto vem do aplicativo parceiro e não muda no ERP.");
+        }
+
         db.Entry(project).Property(p => p.Version).OriginalValue = input.Version;
         project.Name = name;
         project.ManagerUserId = input.ManagerUserId;

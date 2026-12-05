@@ -17,10 +17,11 @@ internal sealed class ContractConfiguration : IEntityTypeConfiguration<Contract>
         b.Property(e => e.Snapshot).HasColumnType("jsonb");
         b.Property(e => e.Terms).HasColumnType("jsonb"); // COM-10a: cláusulas congeladas
         b.Property(e => e.CancelReason).HasMaxLength(500);
+        b.Property(e => e.ExternalOrigin).HasMaxLength(120);
         b.HasOne<Quote>().WithMany().HasForeignKey(e => e.QuoteId).OnDelete(DeleteBehavior.Restrict);
 
         // Uma aprovação por orçamento (COM-04a CA 9): a concorrente para no índice, se passar do xmin.
-        b.HasIndex(e => e.QuoteId).IsUnique().HasDatabaseName("ix_contracts_quote_id");
+        b.HasIndex(e => e.QuoteId).IsUnique().HasDatabaseName("ix_contracts_quote_id"); // nulo no contrato externo (INT-07b): índice único aceita vários nulos
         b.HasIndex(e => e.Number).IsUnique();
         b.HasIndex(e => e.PartyId);
     }
@@ -223,5 +224,38 @@ internal sealed class ContractAmendmentReductionConfiguration : IEntityTypeConfi
         b.Property(e => e.NewAmount).HasPrecision(18, 2);
         b.HasOne<ContractAmendment>().WithMany().HasForeignKey(e => e.AmendmentId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => new { e.AmendmentId, e.ReceivableId }).IsUnique();
+    }
+}
+
+/// <summary>Ligação <c>externalId</c> ↔ contrato externo (INT-07b): única por aplicativo e <c>externalId</c>; um contrato ligado por cliente pagador e aplicativo é regra do serviço.</summary>
+internal sealed class ContractExternalRefConfiguration : IEntityTypeConfiguration<ContractExternalRef>
+{
+    public const string AppExternalIndex = "ix_contract_external_refs_app_external";
+
+    public void Configure(EntityTypeBuilder<ContractExternalRef> b)
+    {
+        b.ToTable("contract_external_refs", CommercialSchema.Name);
+        b.Property(e => e.Id).ValueGeneratedNever();
+        b.Property(e => e.ExternalId).HasMaxLength(ContractExternalRef.MaxExternalIdLength);
+        b.Property(e => e.Category).HasMaxLength(ContractExternalRef.MaxCategoryLength);
+        b.HasOne<Contract>().WithMany().HasForeignKey(e => e.ContractId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.AppId, e.ExternalId }).IsUnique().HasDatabaseName(AppExternalIndex);
+        b.HasIndex(e => e.ContractId).IsUnique();
+        // Um contrato por cliente pagador e aplicativo (CA 0).
+        b.HasIndex(e => new { e.AppId, e.PartyId }).IsUnique().HasDatabaseName("ix_contract_external_refs_app_party");
+    }
+}
+
+/// <summary>Acordos comerciais do contrato externo (INT-07b CA 0): só inclusão, numerados por ligação; um só vigente (sem <c>superseded_at</c>).</summary>
+internal sealed class ContractExternalAgreementConfiguration : IEntityTypeConfiguration<ContractExternalAgreement>
+{
+    public void Configure(EntityTypeBuilder<ContractExternalAgreement> b)
+    {
+        b.ToTable("contract_external_agreements", CommercialSchema.Name);
+        b.Property(e => e.Id).ValueGeneratedNever();
+        b.Property(e => e.Reference).HasMaxLength(ContractExternalAgreement.MaxReferenceLength);
+        b.HasOne<ContractExternalRef>().WithMany().HasForeignKey(e => e.RefId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.RefId, e.Sequence }).IsUnique();
+        b.HasIndex(e => e.RefId).IsUnique().HasFilter("superseded_at IS NULL").HasDatabaseName("ix_contract_external_agreements_ref_id_current");
     }
 }

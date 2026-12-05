@@ -74,6 +74,8 @@ public static class IntegrationErrorCodes
         "message_not_sendable",
         // INT-07a (aditivo): cadastro ligado ao externalId que o ERP inativou, excluiu ou anonimizou.
         "party_unavailable",
+        // INT-07b (aditivo): contrato externo por externalId.
+        "contract_not_active", "contract_has_open_receivables", "contract_exists_for_party",
     ];
 }
 

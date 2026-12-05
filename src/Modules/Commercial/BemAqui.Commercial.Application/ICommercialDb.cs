@@ -24,6 +24,11 @@ public interface ICommercialDb
 
     DbSet<ContractMilestone> ContractMilestones { get; }
 
+    /// <summary>Ligação do contrato externo com o aplicativo parceiro e os acordos comerciais dele (INT-07b).</summary>
+    DbSet<ContractExternalRef> ContractExternalRefs { get; }
+
+    DbSet<ContractExternalAgreement> ContractExternalAgreements { get; }
+
     DbSet<Project> Projects { get; }
 
     DbSet<ProjectItem> ProjectItems { get; }
