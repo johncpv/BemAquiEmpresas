@@ -2,6 +2,9 @@ using BemAqui.BuildingBlocks.Jobs;
 using BemAqui.BuildingBlocks.Messaging;
 using BemAqui.BuildingBlocks.Tenancy;
 using BemAqui.Inventory.Contracts;
+using BemAqui.Purchasing.Contracts;
+using BemAqui.Purchasing.Domain;
+using Microsoft.EntityFrameworkCore;
 using Hangfire;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -69,4 +72,53 @@ public sealed class ShortageBackfillRecurringJob(ITenantDirectory directory, IBa
     protected override string Queue => JobQueues.Maintenance;
 
     protected override ShortageBackfillArgs ArgsFor(TenantInfo tenant) => new();
+}
+
+/// <summary>
+/// Consumidor de <see cref="ItemSupplyModeChanged"/> (CFG-05a CA 6): recompõe a falta de cada OS que usa os itens (as linhas automáticas de item
+/// Fabricado saem com aviso; de item que voltou a Comprado, a falta entra de novo). Roda na transação da inbox; sem o módulo liberado, não
+/// grava nada (o job diário recupera depois).
+/// </summary>
+public sealed class ItemSupplyModeChangedHandler(ShortageRecomposer recomposer, IPurchasingDb db, IStockReservations reservations) : IIntegrationEventConsumer<ItemSupplyModeChanged>
+{
+    public async Task HandleAsync(ItemSupplyModeChanged integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        if (!recomposer.ModuleReleased || integrationEvent.ItemIds.Count == 0)
+        {
+            return;
+        }
+
+        var itemIds = integrationEvent.ItemIds.ToHashSet();
+        var withLine = await db.PurchaseRequestLines.AsNoTracking()
+            .Where(l => l.Origin == PurchaseRequestOrigin.BomShortage && l.ProductionOrderId != null && itemIds.Contains(l.ItemId) && l.Status != PurchaseRequestStatus.Cancelled)
+            .Select(l => l.ProductionOrderId!.Value).Distinct().ToListAsync(cancellationToken);
+        var withShortage = (await reservations.OpenShortagesAsync(cancellationToken)).Where(s => itemIds.Contains(s.ItemId)).Select(s => s.ProductionOrderId);
+        foreach (var orderId in withLine.Union(withShortage).Distinct().Order())
+        {
+            await recomposer.RecomposeOrderAsync(orderId, cancellationToken: cancellationToken, supplyChangedBy: integrationEvent.ChangedBy);
+        }
+    }
+}
+
+/// <summary>
+/// Linhas de solicitação automática que a mudança para Fabricado atinge (CFG-05a CA 3), para a prévia do lote: as abertas e não editadas saem; as
+/// editadas à mão ou já cotadas ficam para a pessoa decidir. Lê só as tabelas de Compras (ADR 0006).
+/// </summary>
+public sealed class PurchasingSupplyImpact(IPurchasingDb db, TenantContextHolder tenant) : IItemSupplyImpactProvider
+{
+    public async Task<IReadOnlyList<SupplyModeImpactLine>> ImpactOfMakeAsync(IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(itemIds);
+        if (itemIds.Count == 0 || tenant.Resolved?.IsReleased(ShortageRecomposer.Module) != true)
+        {
+            return [];
+        }
+
+        var rows = await db.PurchaseRequestLines.AsNoTracking()
+            .Where(l => l.Origin == PurchaseRequestOrigin.BomShortage && itemIds.Contains(l.ItemId) && l.Status != PurchaseRequestStatus.Cancelled)
+            .Join(db.PurchaseRequests.AsNoTracking(), l => l.RequestId, r => r.Id, (l, r) => new { l.ItemId, l.RequestId, r.Number, l.Status, l.ManuallyEdited })
+            .ToListAsync(cancellationToken);
+        return rows.Select(r => new SupplyModeImpactLine(r.ItemId, r.RequestId, r.Number, r.Status == PurchaseRequestStatus.Open && !r.ManuallyEdited)).ToList();
+    }
 }

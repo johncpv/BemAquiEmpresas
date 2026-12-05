@@ -17055,6 +17055,14 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("search_text");
 
+                    b.Property<string>("SupplyMode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(4)
+                        .HasColumnType("character varying(4)")
+                        .HasDefaultValue("Buy")
+                        .HasColumnName("supply_mode");
+
                     b.Property<bool>("TracksLot")
                         .HasColumnType("boolean")
                         .HasColumnName("tracks_lot");
@@ -17100,7 +17108,10 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.HasIndex("Type", "IsActive")
                         .HasDatabaseName("ix_items_type_active");
 
-                    b.ToTable("items", "inventory");
+                    b.ToTable("items", "inventory", t =>
+                        {
+                            t.HasCheckConstraint("ck_items_supply_mode", "supply_mode IN ('Buy', 'Make')");
+                        });
                 });
 
             modelBuilder.Entity("BemAqui.Inventory.Domain.ItemCategory", b =>

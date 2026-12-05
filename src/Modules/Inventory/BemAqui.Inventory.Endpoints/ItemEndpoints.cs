@@ -29,14 +29,19 @@ internal static partial class ItemEndpoints
 
     private static void MapItems(RouteGroupBuilder items)
     {
-        items.MapGet(string.Empty, async (string? q, ItemType? type, Guid? categoryId, bool? includeInactive, int? page, int? pageSize, string? sort, ItemService service, CancellationToken ct) =>
-                Results.Ok(await service.ListAsync(new ItemListQuery(q, type, categoryId, includeInactive == true), new PageRequest(page ?? 1, pageSize ?? PageRequest.DefaultPageSize, sort).Normalize(), ct)))
+        items.MapGet(string.Empty, async (string? q, ItemType? type, Guid? categoryId, bool? includeInactive, SupplyMode? supplyMode, int? page, int? pageSize, string? sort, ItemService service, CancellationToken ct) =>
+                Results.Ok(await service.ListAsync(new ItemListQuery(q, type, categoryId, includeInactive == true, supplyMode), new PageRequest(page ?? 1, pageSize ?? PageRequest.DefaultPageSize, sort).Normalize(), ct)))
             .RequirePermission("inventory.view").WithName("ListItems").Produces<PagedList<ItemListItem>>();
         // EXP-05 CA 18: a lista em Excel com a busca, os filtros e a ordem da tela.
-        items.MapGet("/export", (string? format, string? q, ItemType? type, Guid? categoryId, bool? includeInactive, string? sort, HttpContext http, ItemService service,
+        items.MapGet("/export", (string? format, string? q, ItemType? type, Guid? categoryId, bool? includeInactive, SupplyMode? supplyMode, string? sort, HttpContext http, ItemService service,
                 ListExportService export, CancellationToken ct) =>
-                export.ExportAsync(http, format, (max, c) => ItemExports.LoadAsync(service, new ItemListQuery(q, type, categoryId, includeInactive == true), sort, max, c), ct))
+                export.ExportAsync(http, format, (max, c) => ItemExports.LoadAsync(service, new ItemListQuery(q, type, categoryId, includeInactive == true, supplyMode), sort, max, c), ct))
             .RequirePermission("inventory.view").WithName("ExportItems");
+        // CFG-05a CA 3 e 12: "Marcar como fabricado / comprado" em lote (até 500), com prévia; só inventory.edit, com limite de uso.
+        items.MapPost("/supply-mode/preview", async (SupplyModeBatchInput input, ItemService service, CancellationToken ct) => (await service.PreviewSupplyModeAsync(input, ct)).ToHttpResult())
+            .RequirePermission("inventory.edit").RequireRateLimiting(ItemService.SupplyModeRateLimitPolicy).WithName("PreviewItemsSupplyMode").Produces<SupplyModeBatchPreview>();
+        items.MapPost("/supply-mode", async (SupplyModeBatchInput input, ItemService service, CancellationToken ct) => (await service.ApplySupplyModeAsync(input, ct)).ToHttpResult())
+            .RequirePermission("inventory.edit").RequireRateLimiting(ItemService.SupplyModeRateLimitPolicy).WithName("ApplyItemsSupplyMode").Produces<SupplyModeBatchResult>();
         items.MapGet("/search", async (string? q, ItemService service, CancellationToken ct) => Results.Ok(await service.SearchHitsAsync(q, ct)))
             .RequirePermission("inventory.view").WithName("SearchItems").Produces<IReadOnlyList<ItemSearchHit>>();
         items.MapGet("/{id:guid}", async (Guid id, ItemService service, CancellationToken ct) => (await service.GetAsync(id, ct)).ToHttpResult())

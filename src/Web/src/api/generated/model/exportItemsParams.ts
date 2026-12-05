@@ -5,6 +5,7 @@
  * OpenAPI spec version: 1.0.0
  */
 import type { ItemType } from './itemType';
+import type { SupplyMode } from './supplyMode';
 
 export type ExportItemsParams = {
 format?: string;
@@ -12,5 +13,6 @@ q?: string;
 type?: ItemType;
 categoryId?: string;
 includeInactive?: boolean;
+supplyMode?: SupplyMode;
 sort?: string;
 };

@@ -32,6 +32,10 @@ public sealed partial class ShortageRecomposer(
     public const string DropNoticeType = "purchasing.shortage_dropped";
     public const string Link = "/app/compras/solicitacoes/";
     public const string OnboardingLabel = "Sistema · Calculado na implantação";
+    public const string MakeLabel = "Sistema · Item passou a Fabricado";
+    public const string MakeLeftNoticeType = "purchasing.supply_make_left";
+    public const string MakeStaysNoticeType = "purchasing.supply_make_stays";
+    private const string ProductionModule = "production";
 
     public bool ModuleReleased => tenant.Resolved?.IsReleased(Module) == true;
 
@@ -45,7 +49,7 @@ public sealed partial class ShortageRecomposer(
     /// <summary>
     /// Recompõe as linhas da falta de uma OS, na transação do chamador (a da inbox ou a da recomposição). Devolve quantas linhas mudaram.
     /// </summary>
-    public async Task<int> RecomposeOrderAsync(Guid productionOrderId, bool onboarding = false, CancellationToken cancellationToken = default)
+    public async Task<int> RecomposeOrderAsync(Guid productionOrderId, bool onboarding = false, Guid? supplyChangedBy = null, CancellationToken cancellationToken = default)
     {
         if (db.Database.CurrentTransaction is null)
         {
@@ -62,7 +66,8 @@ public sealed partial class ShortageRecomposer(
         var shortages = (await reservations.OpenShortagesAsync(cancellationToken)).Where(s => s.ProductionOrderId == productionOrderId)
             .GroupBy(s => s.ItemId).ToDictionary(g => g.Key, g => (Qty: g.Sum(s => s.ShortQty), BomLineId: g.Select(s => s.BomLineId).FirstOrDefault(b => b is not null), g.First().ProjectId));
         var lines = await db.PurchaseRequestLines.Where(l => l.ProductionOrderId == productionOrderId && l.Origin == PurchaseRequestOrigin.BomShortage).ToListAsync(cancellationToken);
-        if (shortages.Count == 0 && lines.All(l => l.Status != PurchaseRequestStatus.Open))
+        var make = await MakeItemsAsync(shortages.Keys.Union(lines.Select(l => l.ItemId)).ToList(), cancellationToken);
+        if (shortages.Count == 0 && lines.All(l => l.Status != PurchaseRequestStatus.Open) && !lines.Any(l => make.Contains(l.ItemId) && l.Status != PurchaseRequestStatus.Cancelled))
         {
             return 0;
         }
@@ -84,9 +89,29 @@ public sealed partial class ShortageRecomposer(
         var touched = new HashSet<Guid>();
         PurchaseRequest? openRequest = null;
         var notices = new List<(Guid ItemId, decimal Shortage, PurchaseRequestStatus Status, Guid RequestId)>();
+        var makeNotices = new List<MakeNotice>();
         foreach (var itemId in shortages.Keys.Union(lines.Select(l => l.ItemId)).Distinct().Order())
         {
             var mine = lines.Where(l => l.ItemId == itemId).ToList();
+            if (make.Contains(itemId))
+            {
+                // CFG-05a CA 5 e 6: item Fabricado nunca entra na solicitação; a linha automática aberta sai, a editada à mão ou já cotada fica e a pessoa decide.
+                foreach (var line in mine.Where(l => l.Status != PurchaseRequestStatus.Cancelled))
+                {
+                    var leaves = line.Status == PurchaseRequestStatus.Open && !line.ManuallyEdited;
+                    if (leaves)
+                    {
+                        PurchaseRequestUpdates.Cancel(line, PurchaseRequestRules.SupplyMakeReason, now);
+                        touched.Add(line.RequestId);
+                        changed++;
+                    }
+
+                    makeNotices.Add(new MakeNotice(itemId, line.RequestId, leaves));
+                }
+
+                continue;
+            }
+
             var source = shortages.GetValueOrDefault(itemId);
             var plan = PurchaseRequestRules.PlanShortage(source.Qty, mine.Select(l => new ShortageLineState(l.Id, l.Status, l.Quantity, l.ManuallyEdited)).ToList());
             if (plan.Skip)
@@ -136,6 +161,11 @@ public sealed partial class ShortageRecomposer(
             }
         }
 
+        if (makeNotices.Any(n => n.Left) && !onboarding)
+        {
+            origin.Label = MakeLabel;
+        }
+
         if (touched.Count > 0)
         {
             await db.SaveChangesAsync(cancellationToken);
@@ -144,6 +174,7 @@ public sealed partial class ShortageRecomposer(
         }
 
         await NotifyDropsAsync(notices, order?.Number, productionOrderId, cancellationToken);
+        await NotifyMakeAsync(makeNotices, supplyChangedBy, cancellationToken);
         origin.Label = previousLabel;
         return changed;
     }
@@ -168,7 +199,7 @@ public sealed partial class ShortageRecomposer(
         foreach (var orderId in withShortage.Union(withOpenLine).Distinct().Order())
         {
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-            changed += await RecomposeOrderAsync(orderId, onboarding, cancellationToken);
+            changed += await RecomposeOrderAsync(orderId, onboarding, cancellationToken: cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }
 
@@ -216,6 +247,45 @@ public sealed partial class ShortageRecomposer(
             foreach (var buyer in buyers)
             {
                 await notifications.NotifyOnceAsync(buyer, DropNoticeType, text, Link + requestId, key, ct);
+            }
+        }
+    }
+
+    /// <summary>Itens Fabricados entre os dados (CFG-05a CA 5); sem o módulo Produção liberado a regra não se aplica e a falta segue para a compra.</summary>
+    private async Task<HashSet<Guid>> MakeItemsAsync(List<Guid> itemIds, CancellationToken ct)
+    {
+        if (itemIds.Count == 0 || tenant.Resolved?.IsReleased(ProductionModule) != true)
+        {
+            return [];
+        }
+
+        return (await items.FindAsync(itemIds, ct)).Where(i => i.SupplyMode == SupplyMode.Make).Select(i => i.Id).ToHashSet();
+    }
+
+    /// <summary>
+    /// Aviso a quem tem <c>purchasing.edit</c> (CFG-05a CA 6 e revisão S-11): um por solicitação e por situação (saiu / continua), agrupando os
+    /// itens do mesmo lote, nunca em silêncio.
+    /// </summary>
+    private async Task NotifyMakeAsync(List<MakeNotice> notices, Guid? changedBy, CancellationToken ct)
+    {
+        if (notices.Count == 0)
+        {
+            return;
+        }
+
+        var names = (await items.FindAsync(notices.Select(n => n.ItemId).Distinct().ToList(), ct)).ToDictionary(i => i.Id, i => i.Code + " " + i.Name);
+        var requestIds = notices.Select(n => n.RequestId).Distinct().ToList();
+        var numbers = await db.PurchaseRequests.AsNoTracking().Where(r => requestIds.Contains(r.Id)).ToDictionaryAsync(r => r.Id, r => r.Number, ct);
+        var by = changedBy is { } who && await users.DisplayNameAsync(who, ct) is { } name ? name : null;
+        var buyers = await users.UsersWithPermissionAsync("purchasing.edit", ct);
+        foreach (var group in notices.GroupBy(n => (n.RequestId, n.Left)))
+        {
+            var itemIds = group.Select(n => n.ItemId).Distinct().Order().ToList();
+            var text = MakeNotice.Text(itemIds.Select(i => names.GetValueOrDefault(i) ?? "item").ToList(), numbers.GetValueOrDefault(group.Key.RequestId) ?? "SC", group.Key.Left, by);
+            var key = $"purchasing-supply-make:{group.Key.RequestId:N}:{(group.Key.Left ? "left" : "stays")}:{string.Join(string.Empty, itemIds.Select(i => i.ToString("N")[..8]))}";
+            foreach (var buyer in buyers)
+            {
+                await notifications.NotifyOnceAsync(buyer, group.Key.Left ? MakeLeftNoticeType : MakeStaysNoticeType, text, Link + group.Key.RequestId, key, ct);
             }
         }
     }

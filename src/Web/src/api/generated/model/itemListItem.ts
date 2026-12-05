@@ -5,6 +5,7 @@
  * OpenAPI spec version: 1.0.0
  */
 import type { ItemType } from './itemType';
+import type { SupplyMode } from './supplyMode';
 
 export interface ItemListItem {
   id: string;
@@ -20,4 +21,5 @@ export interface ItemListItem {
   tracksSerial: boolean;
   minStock: number;
   isActive: boolean;
+  supplyMode?: SupplyMode;
 }

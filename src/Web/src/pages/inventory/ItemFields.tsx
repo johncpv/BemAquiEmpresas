@@ -1,12 +1,12 @@
 import { useListItemCategories, useListUnits, useListWarrantyDefaults } from '@/api/generated/bemaqui'
-import type { CategoryDetail, ItemType } from '@/api/generated/model'
+import type { CategoryDetail, ItemType, SupplyMode } from '@/api/generated/model'
 import { Field, FormGridItem, FormSection } from '@/components/form/form'
 import { inputClass } from '@/components/form/form-utils'
 import { CestInput, NcmInput, QuantityInput } from '@/components/form/inputs'
 import { Dica } from '@/help/Dica'
 import { QuickCreate } from '@/pages/quick-create/QuickCreate'
 import { type ItemDraft, withType } from './item-draft'
-import { DICAS, ORIGINS, requiresNcm, useTypeOptions } from './item-labels'
+import { DICAS, ORIGINS, requiresNcm, SUPPLY_LABELS, useTypeOptions } from './item-labels'
 
 /** Categorias em ordem de árvore, com o caminho ("Chapas › Aço carbono"), para o seletor. */
 function categoryOptions(all: CategoryDetail[], currentId: string) {
@@ -106,6 +106,16 @@ export function ItemFields({ draft, onChange, errors, readOnly, active }: Props)
               <Dica nome="Controla número de série" texto={DICAS.serie} />
             </FormGridItem>
           </>
+        )}
+        {service ? null : (
+          <Field label="Como é suprido" size="md" dica={DICAS.comoESuprido}
+            hint={draft.touched.supply || !draft.type ? undefined : 'Sugerido pelo tipo. Confirme ao salvar.'}>
+            {(p) => (
+              <select {...p} value={draft.supplyMode} onChange={(e) => set({ supplyMode: e.target.value as SupplyMode, touched: { ...draft.touched, supply: true } })} className={inputClass}>
+                {(Object.keys(SUPPLY_LABELS) as SupplyMode[]).map((m) => <option key={m} value={m}>{SUPPLY_LABELS[m]}</option>)}
+              </select>
+            )}
+          </Field>
         )}
         <Field label="Garantia (meses)" size="sm" error={errors.warranty} dica={DICAS.garantia}>
           {(p) => <input {...p} inputMode="numeric" maxLength={3} value={draft.warranty} placeholder="Sem garantia" onChange={(e) => set({ warranty: e.target.value.replace(/\D/g, ''), touched: { ...draft.touched, warranty: true } })} className={inputClass + ' tabular-nums'} />}

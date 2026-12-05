@@ -26168,6 +26168,26 @@
         }
       }
     },
+    "/api/v1/production/make-shortages": {
+      "get": {
+        "tags": [
+          "Produ\u00E7\u00E3o"
+        ],
+        "operationId": "ListMakeShortages",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MakeShortageView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/production/quality/queue": {
       "get": {
         "tags": [
@@ -28888,6 +28908,13 @@
             }
           },
           {
+            "name": "supplyMode",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/SupplyMode"
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "schema": {
@@ -28997,6 +29024,13 @@
             }
           },
           {
+            "name": "supplyMode",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/SupplyMode"
+            }
+          },
+          {
             "name": "sort",
             "in": "query",
             "schema": {
@@ -29007,6 +29041,66 @@
         "responses": {
           "200": {
             "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/inventory/items/supply-mode/preview": {
+      "post": {
+        "tags": [
+          "Estoque"
+        ],
+        "operationId": "PreviewItemsSupplyMode",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplyModeBatchInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplyModeBatchPreview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/inventory/items/supply-mode": {
+      "post": {
+        "tags": [
+          "Estoque"
+        ],
+        "operationId": "ApplyItemsSupplyMode",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplyModeBatchInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplyModeBatchResult"
+                }
+              }
+            }
           }
         }
       }
@@ -67380,6 +67474,8 @@
           "reservationsConnected",
           "shortageCount",
           "inactiveCount",
+          "buyShortageCount",
+          "makeShortageCount",
           "lines"
         ],
         "type": "object",
@@ -67416,6 +67512,14 @@
             "format": "int32"
           },
           "inactiveCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "buyShortageCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "makeShortageCount": {
             "type": "integer",
             "format": "int32"
           },
@@ -67515,6 +67619,9 @@
               "null",
               "string"
             ]
+          },
+          "supplyMode": {
+            "$ref": "#/components/schemas/SupplyMode"
           }
         }
       },
@@ -89861,6 +89968,9 @@
           "isRecurring": {
             "type": "boolean",
             "default": false
+          },
+          "supplyMode": {
+            "$ref": "#/components/schemas/SupplyMode"
           }
         }
       },
@@ -89933,6 +90043,16 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "supplyMode": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SupplyMode"
+              }
+            ]
           }
         },
         "additionalProperties": false
@@ -90017,6 +90137,9 @@
           },
           "isActive": {
             "type": "boolean"
+          },
+          "supplyMode": {
+            "$ref": "#/components/schemas/SupplyMode"
           }
         }
       },
@@ -94508,6 +94631,125 @@
               "integer"
             ],
             "format": "uint32"
+          }
+        }
+      },
+      "MakeShortageOpenOrder": {
+        "required": [
+          "orderId",
+          "orderNumber"
+        ],
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderNumber": {
+            "type": "string"
+          }
+        }
+      },
+      "MakeShortageOrder": {
+        "required": [
+          "orderId",
+          "orderNumber",
+          "shortQty",
+          "neededBy"
+        ],
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "shortQty": {
+            "type": "number",
+            "format": "double"
+          },
+          "neededBy": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          }
+        }
+      },
+      "MakeShortageRow": {
+        "required": [
+          "itemId",
+          "itemCode",
+          "itemName",
+          "unitCode",
+          "shortQty",
+          "nearestDate",
+          "hasOpenFabricationOrder",
+          "openFabricationOrders",
+          "orders"
+        ],
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemCode": {
+            "type": "string"
+          },
+          "itemName": {
+            "type": "string"
+          },
+          "unitCode": {
+            "type": "string"
+          },
+          "shortQty": {
+            "type": "number",
+            "format": "double"
+          },
+          "nearestDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "hasOpenFabricationOrder": {
+            "type": "boolean"
+          },
+          "openFabricationOrders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MakeShortageOpenOrder"
+            }
+          },
+          "orders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MakeShortageOrder"
+            }
+          }
+        }
+      },
+      "MakeShortageView": {
+        "required": [
+          "rows",
+          "withoutOpenOrder"
+        ],
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MakeShortageRow"
+            }
+          },
+          "withoutOpenOrder": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -145564,6 +145806,133 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "SupplyMode": {
+        "enum": [
+          "Buy",
+          "Make"
+        ],
+        "default": "Buy"
+      },
+      "SupplyModeBatchInput": {
+        "required": [
+          "itemIds",
+          "supplyMode"
+        ],
+        "type": "object",
+        "properties": {
+          "itemIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "supplyMode": {
+            "$ref": "#/components/schemas/SupplyMode"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SupplyModeBatchPreview": {
+        "required": [
+          "supplyMode",
+          "total",
+          "willChange",
+          "alreadyThere",
+          "linesLeaving",
+          "linesStaying",
+          "requestNumbers",
+          "lines"
+        ],
+        "type": "object",
+        "properties": {
+          "supplyMode": {
+            "$ref": "#/components/schemas/SupplyMode"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "willChange": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "alreadyThere": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "linesLeaving": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "linesStaying": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "requestNumbers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupplyModeImpactDetail"
+            }
+          }
+        }
+      },
+      "SupplyModeBatchResult": {
+        "required": [
+          "supplyMode",
+          "changed",
+          "unchanged"
+        ],
+        "type": "object",
+        "properties": {
+          "supplyMode": {
+            "$ref": "#/components/schemas/SupplyMode"
+          },
+          "changed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unchanged": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SupplyModeImpactDetail": {
+        "required": [
+          "itemId",
+          "itemCode",
+          "requestId",
+          "requestNumber",
+          "willLeave"
+        ],
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemCode": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "requestNumber": {
+            "type": "string"
+          },
+          "willLeave": {
+            "type": "boolean"
           }
         }
       },

@@ -1,6 +1,7 @@
 using BemAqui.BuildingBlocks.Persistence;
 using BemAqui.Engineering.Contracts;
 using BemAqui.Engineering.Domain;
+using BemAqui.Inventory.Contracts;
 using BemAqui.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 
@@ -45,10 +46,13 @@ public sealed partial class BomService
             return new BomReleasePreviewLine(d.ItemId, item?.Code ?? "—", item?.Name ?? "Item não encontrado", item?.UnitCode ?? string.Empty, item is { IsActive: true, IsDeleted: false },
                 d.Change, d.Before, d.After, d.MoreToReserve, d.ToRelease,
                 available, stock.ReservationsConnected && available is { } free ? Math.Min(wanted, Math.Max(0, free)) : null, available is { } a ? BomRules.Shortage(wanted, a) : null,
-                done, done is { } baixado ? BomRules.IssuedAboveWarning(baixado, d.After, item?.Name ?? "item", item?.UnitCode ?? string.Empty) : null);
+                done, done is { } baixado ? BomRules.IssuedAboveWarning(baixado, d.After, item?.Name ?? "item", item?.UnitCode ?? string.Empty) : null,
+                item?.SupplyMode ?? SupplyMode.Buy);
         }).ToList();
+        // CFG-05a CA 8: a falta se separa em "Para comprar" e "Para fabricar", com os mesmos números do total.
         return new BomReleasePreview(bom.Id, bom.Revision, previous is not null, previous?.Revision, lines.Count == 0, stock.Connected, stock.ReservationsConnected,
-            preview.Count(p => p.Shortage > 0), preview.Count(p => !p.ItemActive && p.Change != BomChange.Removed), preview);
+            preview.Count(p => p.Shortage > 0), preview.Count(p => !p.ItemActive && p.Change != BomChange.Removed),
+            preview.Count(p => p.Shortage > 0 && p.SupplyMode == SupplyMode.Buy), preview.Count(p => p.Shortage > 0 && p.SupplyMode == SupplyMode.Make), preview);
     }
 
     /// <summary>

@@ -795,6 +795,7 @@ import type {
   MaintenancePlanView,
   MaintenanceScheduleInput,
   MaintenanceStartInput,
+  MakeShortageView,
   ManualCancelInput,
   ManualDecisionInput,
   ManualPostingDetail,
@@ -1495,6 +1496,9 @@ import type {
   SupplierCodeDetail,
   SupplierCodeInput,
   SupplierOption,
+  SupplyModeBatchInput,
+  SupplyModeBatchPreview,
+  SupplyModeBatchResult,
   SuspendSubscriptionInput,
   SuspendTenantRequest,
   SyncDivergenceList,
@@ -67711,6 +67715,101 @@ export function useExportNonConformities<TData = Awaited<ReturnType<typeof expor
 
 
 
+export const getListMakeShortagesUrl = () => {
+
+
+
+
+  return `/api/v1/production/make-shortages`
+}
+
+export const listMakeShortages = async ( options?: Parameters<typeof apiFetch>[1]): Promise<MakeShortageView> => {
+
+  return apiFetch<MakeShortageView>(getListMakeShortagesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListMakeShortagesQueryKey = () => {
+    return [
+    `/api/v1/production/make-shortages`
+    ] as const;
+    }
+
+
+export const getListMakeShortagesQueryOptions = <TData = Awaited<ReturnType<typeof listMakeShortages>>, TError = unknown>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMakeShortages>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListMakeShortagesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listMakeShortages>>> = ({ signal }) => listMakeShortages({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listMakeShortages>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListMakeShortagesQueryResult = NonNullable<Awaited<ReturnType<typeof listMakeShortages>>>
+export type ListMakeShortagesQueryError = unknown
+
+
+export function useListMakeShortages<TData = Awaited<ReturnType<typeof listMakeShortages>>, TError = unknown>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMakeShortages>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMakeShortages>>,
+          TError,
+          Awaited<ReturnType<typeof listMakeShortages>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListMakeShortages<TData = Awaited<ReturnType<typeof listMakeShortages>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMakeShortages>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMakeShortages>>,
+          TError,
+          Awaited<ReturnType<typeof listMakeShortages>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListMakeShortages<TData = Awaited<ReturnType<typeof listMakeShortages>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMakeShortages>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListMakeShortages<TData = Awaited<ReturnType<typeof listMakeShortages>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listMakeShortages>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListMakeShortagesQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export const getGetQualityQueueUrl = (params?: GetQualityQueueParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -74697,6 +74796,170 @@ export function useExportItems<TData = Awaited<ReturnType<typeof exportItems>>, 
 
 
 
+
+export const getPreviewItemsSupplyModeUrl = () => {
+
+
+
+
+  return `/api/v1/inventory/items/supply-mode/preview`
+}
+
+export const previewItemsSupplyMode = async (supplyModeBatchInput: SupplyModeBatchInput, options?: Parameters<typeof apiFetch>[1]): Promise<SupplyModeBatchPreview> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<SupplyModeBatchPreview>(getPreviewItemsSupplyModeUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(supplyModeBatchInput)
+  }
+);}
+
+
+
+
+
+export const getPreviewItemsSupplyModeMutationKey = () => ['previewItemsSupplyMode'] as const;
+
+export const getPreviewItemsSupplyModeMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewItemsSupplyMode>>, TError,PreviewItemsSupplyModeMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof previewItemsSupplyMode>>, TError,PreviewItemsSupplyModeMutationVariables, TContext> => {
+
+const mutationKey = getPreviewItemsSupplyModeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof previewItemsSupplyMode>>, PreviewItemsSupplyModeMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  previewItemsSupplyMode(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PreviewItemsSupplyModeMutationResult = NonNullable<Awaited<ReturnType<typeof previewItemsSupplyMode>>>
+    export type PreviewItemsSupplyModeMutationBody = SupplyModeBatchInput
+    export type PreviewItemsSupplyModeMutationError = unknown
+    export type PreviewItemsSupplyModeMutationVariables = {data: SupplyModeBatchInput}
+
+    export const usePreviewItemsSupplyMode = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewItemsSupplyMode>>, TError,PreviewItemsSupplyModeMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof previewItemsSupplyMode>>,
+        TError,
+        PreviewItemsSupplyModeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPreviewItemsSupplyModeMutationOptions(options), queryClient);
+    }
+
+export const getApplyItemsSupplyModeUrl = () => {
+
+
+
+
+  return `/api/v1/inventory/items/supply-mode`
+}
+
+export const applyItemsSupplyMode = async (supplyModeBatchInput: SupplyModeBatchInput, options?: Parameters<typeof apiFetch>[1]): Promise<SupplyModeBatchResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<SupplyModeBatchResult>(getApplyItemsSupplyModeUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(supplyModeBatchInput)
+  }
+);}
+
+
+
+
+
+export const getApplyItemsSupplyModeMutationKey = () => ['applyItemsSupplyMode'] as const;
+
+export const getApplyItemsSupplyModeMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof applyItemsSupplyMode>>, TError,ApplyItemsSupplyModeMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof applyItemsSupplyMode>>, TError,ApplyItemsSupplyModeMutationVariables, TContext> => {
+
+const mutationKey = getApplyItemsSupplyModeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof applyItemsSupplyMode>>, ApplyItemsSupplyModeMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  applyItemsSupplyMode(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ApplyItemsSupplyModeMutationResult = NonNullable<Awaited<ReturnType<typeof applyItemsSupplyMode>>>
+    export type ApplyItemsSupplyModeMutationBody = SupplyModeBatchInput
+    export type ApplyItemsSupplyModeMutationError = unknown
+    export type ApplyItemsSupplyModeMutationVariables = {data: SupplyModeBatchInput}
+
+    export const useApplyItemsSupplyMode = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof applyItemsSupplyMode>>, TError,ApplyItemsSupplyModeMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof applyItemsSupplyMode>>,
+        TError,
+        ApplyItemsSupplyModeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getApplyItemsSupplyModeMutationOptions(options), queryClient);
+    }
 
 export const getSearchItemsUrl = (params?: SearchItemsParams,) => {
   const normalizedParams = new URLSearchParams();
