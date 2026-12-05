@@ -57,6 +57,7 @@ export function returnProblem(error: unknown): ReturnProblem {
     case 'channel_app_unavailable':
     case 'channel_app_refused':
     case 'use_platform_host':
+    case 'platform_host_missing':
       return { message, actions: ['back'] }
     case 'not_account_owner':
     case 'authorization_failed':

@@ -43,4 +43,10 @@ public enum SecretKind
 
     /// <summary>Segredo do aplicativo do ERP num canal de venda (MKT-00b1): escopo da plataforma, item = o aplicativo (tabela de aplicativos de canal do catálogo).</summary>
     MarketplaceAppCredentials,
+
+    /// <summary>
+    /// Token de renovação da conta de um canal de venda (MKT-00b1, achado M-3): propósito próprio, distinto do <see cref="MarketplaceToken"/> (acesso), para que um
+    /// cifrado não possa ser trocado pelo outro na mesma conta. Escopo do tenant, item = a conta.
+    /// </summary>
+    MarketplaceRefreshToken,
 }

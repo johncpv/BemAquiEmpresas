@@ -17,6 +17,12 @@ public enum ConnectorCapabilities
     ChannelFulfillment = 64,
     RefreshRotates = 128,
     Pkce = 256,
+
+    /// <summary>
+    /// Revogar <b>um token</b> revoga só aquele token (MKT-00b1, achado I-2). Sem esta capability o ERP nunca revoga o token recém-obtido que descarta: em canal
+    /// cujo consentimento é por usuário e aplicativo (Mercado Livre), revogar derruba também a conexão legítima já existente de outra empresa.
+    /// </summary>
+    RevokesByToken = 512,
 }
 
 /// <summary>
@@ -197,7 +203,10 @@ public interface IMarketplaceConnector
     /// </summary>
     Task<ConnectorResult<ChannelTokens>> ExchangeCodeAsync(ChannelApp app, Secret code, Secret? pkceVerifier, CancellationToken cancellationToken = default);
 
-    /// <summary>Revoga o acesso recém-obtido (melhor esforço: o resultado não muda o fluxo). A chamada leva o autenticador com o token a revogar.</summary>
+    /// <summary>
+    /// Revoga o acesso recém-obtido (melhor esforço: o resultado não muda o fluxo). A chamada leva o autenticador com o token a revogar. O núcleo só chama
+    /// quando o conector declara <see cref="ConnectorCapabilities.RevokesByToken"/>.
+    /// </summary>
     Task RevokeAsync(ChannelApp app, ChannelCall call, CancellationToken cancellationToken = default);
 }
 

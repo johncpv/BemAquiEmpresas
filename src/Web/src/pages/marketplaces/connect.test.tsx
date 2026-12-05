@@ -118,6 +118,7 @@ describe('volta do canal (MKT-00b1 CA 13, 16 e 21)', () => {
       [problem(409, 'seller_in_other_company', 'Esta conta do Canal Teste já está conectada a outra empresa no BemAqui.'), ['Usar outra conta']],
       [problem(409, 'account_already_connected', 'Esta conta já está conectada.', { accountId: 'acc-9' }), ['Abrir a conta']],
       [problem(409, 'channel_app_refused', 'O Canal Teste não está aceitando o BemAqui agora.'), ['Voltar às contas']],
+      [problem(409, 'platform_host_missing', 'A conexão de contas é feita pelo endereço da sua empresa no domínio do BemAqui.'), ['Voltar às contas']],
       [problem(409, 'not_account_owner', 'Entre no Canal Teste com o usuário principal da conta de vendedor e tente de novo.'), ['Tentar de novo']],
       [problem(503, 'channel_unavailable', 'O Canal Teste não respondeu. Tente em alguns minutos.'), ['Tentar de novo']],
     ]

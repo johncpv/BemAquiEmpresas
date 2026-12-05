@@ -248,7 +248,7 @@ public class ChannelAuthorizationTests(TenancyFixture tenancy) : IClassFixture<T
     }
 
     [Fact]
-    public async Task Vendedor_ativo_em_outra_empresa_e_recusado_sem_dizer_qual_e_o_token_novo_e_revogado()
+    public async Task Vendedor_ativo_em_outra_empresa_e_recusado_sem_dizer_qual_e_o_token_novo_e_descartado_sem_revogar()
     {
         await ReadyAsync();
         var (_, a) = await _h.OwnerAsync(tenancy.TenantA, recentTwoFactor: true);
@@ -265,9 +265,132 @@ public class ChannelAuthorizationTests(TenancyFixture tenancy) : IClassFixture<T
         problem.GetProperty("detail").GetString().Should().Be(
             "Esta conta do Canal de teste já está conectada a outra empresa no BemAqui. Uma conta só pode ficar em uma empresa. Se a conta é sua, fale com o suporte.");
         problem.GetRawText().Should().NotContain("Empresa A").And.NotContain(tenancy.TenantA.Id.ToString());
-        _h.Connector.Revoked.Should().Contain(seller);
+        _h.Connector.Revoked.Should().NotContain(seller, "I-2: o conector não revoga por token; revogar derrubaria a conexão legítima da outra empresa");
         (await AccountsAsync(tenancy.TenantB, seller)).Should().Be(0);
         (await IndexAsync(seller))!.TenantId.Should().Be(tenancy.TenantA.Id);
+    }
+
+    [Fact]
+    public async Task Conector_que_revoga_por_token_revoga_o_descartado_e_falha_de_rede_vira_canal_indisponivel()
+    {
+        await ReadyAsync();
+        var (_, a) = await _h.OwnerAsync(tenancy.TenantA, recentTwoFactor: true);
+        var (_, b) = await _h.OwnerAsync(tenancy.TenantB, recentTwoFactor: true);
+        _h.Connector.RevokesByToken = true;
+        try
+        {
+            // Outra empresa: com a capability, o token novo é revogado.
+            var seller = NewSeller();
+            var first = await StartAsync(a);
+            (await CompleteAsync(a, "ok:" + seller, first.State, first.Cookie)).StatusCode.Should().Be(HttpStatusCode.OK);
+            var started = await StartAsync(b);
+            Code(await JsonAsync(await CompleteAsync(b, "ok:" + seller, started.State, started.Cookie))).Should().Be("seller_in_other_company");
+            _h.Connector.Revoked.Should().Contain(seller);
+
+            // M-2: rede que cai na leitura do vendedor é 503 channel_unavailable e o token descartado é revogado (a capability está ligada).
+            var net = await StartAsync(a);
+            var sellerNet = await CompleteAsync(a, "sellernet", net.State, net.Cookie);
+            sellerNet.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+            Code(await JsonAsync(sellerNet)).Should().Be("channel_unavailable");
+            _h.Connector.Revoked.Should().Contain("sellernet");
+        }
+        finally
+        {
+            _h.Connector.RevokesByToken = false;
+        }
+
+        // Sem a capability, a mesma falha de leitura só descarta o token.
+        var again = await StartAsync(b);
+        var plain = await CompleteAsync(b, "sellernet", again.State, again.Cookie);
+        Code(await JsonAsync(plain)).Should().Be("channel_unavailable");
+        _h.Connector.Revoked.Count(s => s == "sellernet").Should().Be(1, "sem a capability, o segundo descarte não revoga");
+
+        // M-2: rede que cai na troca do código.
+        var swap = await StartAsync(b);
+        var swapResponse = await CompleteAsync(b, "netfail:" + NewSeller(), swap.State, swap.Cookie);
+        swapResponse.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+        Code(await JsonAsync(swapResponse)).Should().Be("channel_unavailable");
+    }
+
+    [Fact]
+    public async Task Duas_conclusoes_do_mesmo_vendedor_na_mesma_empresa_terminam_com_uma_conta_e_o_indice_apontando_para_ela()
+    {
+        await ReadyAsync();
+        var (_, client) = await _h.OwnerAsync(tenancy.TenantA, recentTwoFactor: true);
+        await _h.WithDbAsync(tenancy.TenantA, async db =>
+        {
+            await db.Database.ExecuteSqlRawAsync("""
+                CREATE OR REPLACE FUNCTION marketplaces.test_slow() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN IF NEW.seller_id LIKE 'SLOW%' THEN PERFORM pg_sleep(1.5); END IF; RETURN NEW; END $$;
+                DROP TRIGGER IF EXISTS test_slow ON marketplaces.channel_accounts;
+                CREATE TRIGGER test_slow BEFORE INSERT ON marketplaces.channel_accounts FOR EACH ROW EXECUTE FUNCTION marketplaces.test_slow();
+                """);
+            return 0;
+        });
+        try
+        {
+            var seller = "SLOW" + NewSeller();
+            var one = await StartAsync(client);
+            var two = await StartAsync(client);
+
+            // I-1: os dois passam da leitura da conta e da reserva; um grava primeiro e o outro cai no índice de vendedor do tenant.
+            var results = await Task.WhenAll(CompleteAsync(client, "ok:" + seller, one.State, one.Cookie), CompleteAsync(client, "ok:" + seller, two.State, two.Cookie));
+            var texts = await Task.WhenAll(results.Select(r => r.Content.ReadAsStringAsync()));
+            results.Count(r => r.StatusCode == HttpStatusCode.OK).Should().Be(1, string.Join(" | ", texts));
+            var winner = JsonDocument.Parse(texts[Array.FindIndex(results, r => r.StatusCode == HttpStatusCode.OK)]).RootElement.GetProperty("accountId").GetGuid();
+            var loser = JsonDocument.Parse(texts[Array.FindIndex(results, r => r.StatusCode != HttpStatusCode.OK)]).RootElement;
+            loser.GetProperty("code").GetString().Should().Be("account_already_connected");
+            loser.GetProperty("accountId").GetGuid().Should().Be(winner);
+
+            (await AccountsAsync(tenancy.TenantA, seller)).Should().Be(1);
+            (await IndexAsync(seller))!.AccountId.Should().Be(winner, "a reserva não pode ser solta nem apontar para a conta que perdeu");
+        }
+        finally
+        {
+            await _h.WithDbAsync(tenancy.TenantA, db => db.Database.ExecuteSqlRawAsync("DROP TRIGGER IF EXISTS test_slow ON marketplaces.channel_accounts;"));
+        }
+    }
+
+    [Fact]
+    public async Task Aplicativo_recusado_levanta_um_alerta_por_canal_sem_segredo_e_so_entao_diz_que_fomos_avisados()
+    {
+        await ReadyAsync();
+        var (_, client) = await _h.OwnerAsync(tenancy.TenantA, recentTwoFactor: true);
+        var started = await StartAsync(client);
+        var response = await CompleteAsync(client, "app", started.State, started.Cookie);
+        response.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        var problem = await JsonAsync(response);
+        Code(problem).Should().Be("channel_app_refused");
+        problem.GetProperty("detail").GetString().Should().EndWith("Já fomos avisados.");
+
+        await using var scope = _h.Factory.Services.CreateAsyncScope();
+        var alert = await scope.ServiceProvider.GetRequiredService<CatalogDbContext>().PlatformAlerts.AsNoTracking()
+            .SingleAsync(a => a.Key == BemAqui.BuildingBlocks.Observability.AlertKinds.MarketplaceApp + ":canal:" + MarketplacesHarness.TestChannel);
+        alert.LastSummary.Should().Contain(MarketplacesHarness.TestChannel).And.NotContain(MarketplacesHarness.AppSecretCanary);
+        _h.RenderedLogs().Should().NotContain(MarketplacesHarness.AppSecretCanary);
+    }
+
+    [Fact]
+    public async Task Empresa_sem_host_no_dominio_da_plataforma_ou_no_host_errado_nao_inicia_a_conexao()
+    {
+        await ReadyAsync();
+
+        // Empresa nova, sem host sob o domínio da plataforma (M-4): recusa com código próprio e a explicação.
+        var bare = await tenancy.ProvisionAsync("mkt-sem-host-" + Guid.NewGuid().ToString("N")[..6], "Empresa Sem Host", Guid.NewGuid().ToString("N")[..8] + ".localhost");
+        await _h.ReleaseModulesAsync(bare);
+        var (_, bareClient) = await _h.OwnerAsync(bare, recentTwoFactor: true, platformHost: false);
+        var refused = await bareClient.PostAsJsonAsync(StartUrl, new { channel = MarketplacesHarness.TestChannel });
+        refused.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        var problem = await JsonAsync(refused);
+        Code(problem).Should().Be(ChannelAuthorizationService.PlatformHostMissingCode);
+        problem.GetProperty("detail").GetString().Should().Contain("endereço da sua empresa no domínio do BemAqui");
+        (await _h.WithDbAsync(bare, db => db.OAuthStates.CountAsync())).Should().Be(0);
+
+        // Host que não é o da plataforma (o original da empresa): pede o endereço certo.
+        var (_, wrongHost) = await _h.OwnerAsync(tenancy.TenantA, recentTwoFactor: true, host: tenancy.TenantA.Domains.First().Host);
+        var wrong = await wrongHost.PostAsJsonAsync(StartUrl, new { channel = MarketplacesHarness.TestChannel });
+        wrong.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        Code(await JsonAsync(wrong)).Should().Be("use_platform_host");
     }
 
     [Fact]

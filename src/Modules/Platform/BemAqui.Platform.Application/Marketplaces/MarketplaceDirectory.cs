@@ -32,41 +32,60 @@ public sealed partial class MarketplaceDirectory(IMarketplaceCatalogDb db, IOpti
 
     public async Task<SellerClaimOutcome> ClaimSellerAsync(string channel, string sellerId, Guid tenantId, Guid accountId, CancellationToken cancellationToken = default)
     {
-        var now = clock.GetUtcNow();
-        var active = await db.MarketplaceSellerIndex.FirstOrDefaultAsync(s => s.Channel == channel && s.SellerId == sellerId && s.Status == MarketplaceSellerStatus.Active, cancellationToken);
-        if (active is not null)
+        for (var attempt = 0; attempt < 3; attempt++)
         {
-            if (active.TenantId != tenantId)
-            {
-                return SellerClaimOutcome.OtherTenant;
-            }
-
-            // Mesma empresa: a entrada sem conta (compensação que falhou) passa à conta nova. A conta ativa de verdade já foi recusada antes, no tenant.
-            active.AccountId = accountId;
-            active.UpdatedAt = now;
-            await db.SaveChangesAsync(cancellationToken);
-            return SellerClaimOutcome.Claimed;
-        }
-
-        db.MarketplaceSellerIndex.Add(new MarketplaceSellerIndexEntry { Channel = channel, SellerId = sellerId, TenantId = tenantId, AccountId = accountId, CreatedAt = now, UpdatedAt = now });
-        try
-        {
-            await db.SaveChangesAsync(cancellationToken);
-            return SellerClaimOutcome.Claimed;
-        }
-        catch (DbUpdateException ex) when (BemAqui.BuildingBlocks.Persistence.DbErrors.IsUniqueViolation(ex, MarketplaceSellerIndexEntry.ActiveIndex))
-        {
-            // Outra reserva venceu a corrida: quem ficou com o vendedor decide.
-            foreach (var entry in ex.Entries)
-            {
-                entry.State = EntityState.Detached;
-            }
-
-            var winner = await db.MarketplaceSellerIndex.AsNoTracking()
+            var now = clock.GetUtcNow();
+            var active = await db.MarketplaceSellerIndex.AsNoTracking()
                 .FirstOrDefaultAsync(s => s.Channel == channel && s.SellerId == sellerId && s.Status == MarketplaceSellerStatus.Active, cancellationToken);
-            return winner is not null && winner.TenantId == tenantId && winner.AccountId == accountId ? SellerClaimOutcome.Claimed : SellerClaimOutcome.OtherTenant;
+            if (active is not null)
+            {
+                if (active.TenantId != tenantId)
+                {
+                    return SellerClaimOutcome.OtherTenant;
+                }
+
+                if (active.AccountId == accountId)
+                {
+                    return SellerClaimOutcome.Claimed;
+                }
+
+                // Mesma empresa: a entrada sem conta (compensação que falhou) passa à conta nova. A conta ativa de verdade já foi recusada antes, no tenant.
+                // Comparar e trocar: só troca se a entrada ainda aponta para a conta lida; senão alguém mexeu e a leitura recomeça.
+                var observed = active.AccountId;
+                var swapped = await db.MarketplaceSellerIndex
+                    .Where(s => s.Id == active.Id && s.TenantId == tenantId && s.AccountId == observed && s.Status == MarketplaceSellerStatus.Active)
+                    .ExecuteUpdateAsync(u => u.SetProperty(s => s.AccountId, accountId).SetProperty(s => s.UpdatedAt, now), cancellationToken);
+                if (swapped == 1)
+                {
+                    return SellerClaimOutcome.Claimed;
+                }
+
+                continue;
+            }
+
+            db.MarketplaceSellerIndex.Add(new MarketplaceSellerIndexEntry { Channel = channel, SellerId = sellerId, TenantId = tenantId, AccountId = accountId, CreatedAt = now, UpdatedAt = now });
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+                return SellerClaimOutcome.Claimed;
+            }
+            catch (DbUpdateException ex) when (BemAqui.BuildingBlocks.Persistence.DbErrors.IsUniqueViolation(ex, MarketplaceSellerIndexEntry.ActiveIndex))
+            {
+                // Outra reserva venceu a corrida: a próxima leitura decide (mesma empresa troca por comparação; outra empresa recusa).
+                foreach (var entry in ex.Entries)
+                {
+                    entry.State = EntityState.Detached;
+                }
+            }
         }
+
+        return SellerClaimOutcome.Contended;
     }
+
+    public async Task RepointSellerAsync(string channel, string sellerId, Guid tenantId, Guid accountId, CancellationToken cancellationToken = default) =>
+        await db.MarketplaceSellerIndex
+            .Where(s => s.Channel == channel && s.SellerId == sellerId && s.TenantId == tenantId && s.Status == MarketplaceSellerStatus.Active)
+            .ExecuteUpdateAsync(u => u.SetProperty(s => s.AccountId, accountId).SetProperty(s => s.UpdatedAt, clock.GetUtcNow()), cancellationToken);
 
     public async Task ReleaseSellerAsync(string channel, string sellerId, Guid tenantId, Guid accountId, CancellationToken cancellationToken = default) =>
         await db.MarketplaceSellerIndex

@@ -2,6 +2,8 @@ using System.Globalization;
 using BemAqui.BuildingBlocks.Email;
 using BemAqui.BuildingBlocks.Identity;
 using BemAqui.BuildingBlocks.Messaging;
+using BemAqui.BuildingBlocks.Observability;
+using BemAqui.BuildingBlocks.Persistence;
 using BemAqui.BuildingBlocks.Security;
 using BemAqui.BuildingBlocks.Tenancy;
 using BemAqui.BuildingBlocks.Time;
@@ -67,6 +69,7 @@ public sealed partial class ChannelAuthorizationService(
     ChannelTokenStore tokens,
     OAuthStateCodec codec,
     IEventPublisher events,
+    IAlertSink alerts,
     IEmailSender email,
     IUserDirectory users,
     ICurrentUser currentUser,
@@ -89,6 +92,7 @@ public sealed partial class ChannelAuthorizationService(
 
     public const string InvalidStateCode = "invalid_state";
     public const string NotAccountOwnerCode = "not_account_owner";
+    public const string PlatformHostMissingCode = "platform_host_missing";
     public const int CodeMaxLength = 2048;
 
     public static Error InvalidState { get; } = Error.Validation(InvalidStateCode, "O link expirou. Por segurança ele vale por poucos minutos. Comece de novo.");
@@ -138,8 +142,13 @@ public sealed partial class ChannelAuthorizationService(
         }
 
         // Premissa da S-5: a conexão começa e termina no host do tenant sob o domínio da plataforma (o cookie de início e a sessão são do host).
-        if (await directory.PlatformHostAsync(TenantId, cancellationToken) is { } platformHost
-            && !string.Equals(platformHost, NormalizeHost(requestHost), StringComparison.OrdinalIgnoreCase))
+        // Empresa sem host sob o domínio da plataforma: recusa o início (achado M-4), em vez de aceitar um host que a conclusão não confere.
+        if (await directory.PlatformHostAsync(TenantId, cancellationToken) is not { } platformHost)
+        {
+            return Error.Conflict(PlatformHostMissingCode, "A conexão de contas é feita pelo endereço da sua empresa no domínio do BemAqui, e esta empresa ainda não tem um. Fale com o suporte do BemAqui.");
+        }
+
+        if (!string.Equals(platformHost, NormalizeHost(requestHost), StringComparison.OrdinalIgnoreCase))
         {
             return Error.Conflict("use_platform_host", "Para conectar uma conta, entre pelo endereço " + platformHost + " e comece de novo.")
                 with { Data = new Dictionary<string, object?> { ["host"] = platformHost } };
@@ -241,26 +250,50 @@ public sealed partial class ChannelAuthorizationService(
         if (await tokens.AppAsync(app, cancellationToken) is not { } channelApp)
         {
             LogAppSecretMissing(logger, channel);
-            return AppRefused(connector);
+            return await AppRefusedAsync(connector, "segredo do aplicativo ausente ou que não decifra");
         }
 
         var limits = connector.Limits;
         var maxAccess = app.MaxAccessLifetimeSeconds is { } a ? TimeSpan.FromSeconds(a) : limits.MaxAccessLifetime;
         var maxRefresh = app.MaxRefreshLifetimeSeconds is { } r ? TimeSpan.FromSeconds(r) : limits.MaxRefreshLifetime;
-        var exchanged = ConnectorGuard.CheckTokens(await connector.ExchangeCodeAsync(channelApp, new Secret(code), pkce ? verifier : null, cancellationToken), maxAccess, maxRefresh);
+        ConnectorResult<ChannelTokens> rawTokens;
+        try
+        {
+            rawTokens = await connector.ExchangeCodeAsync(channelApp, new Secret(code), pkce ? verifier : null, cancellationToken);
+        }
+        catch (Exception ex) when (IsTransportFailure(ex, cancellationToken))
+        {
+            LogChannelCallFailed(logger, channel, ex.GetType().Name);
+            return ChannelUnavailable(connector);
+        }
+
+        var exchanged = ConnectorGuard.CheckTokens(rawTokens, maxAccess, maxRefresh);
         if (!exchanged.IsSuccess)
         {
-            return ExchangeError(connector, exchanged.Error!);
+            return await ExchangeErrorAsync(connector, exchanged.Error!);
         }
 
         var fresh = exchanged.Value;
         var accountId = Guid.CreateVersion7();
         var call = new ChannelCall(new ChannelAccountRef(accountId, fresh.SellerId ?? string.Empty), ChannelTokenStore.ForFreshTokens(fresh), limits);
-        var sellerResult = ConnectorGuard.Check(await connector.GetSellerAsync(call, cancellationToken));
+        ConnectorResult<SellerInfo> rawSeller;
+        try
+        {
+            rawSeller = await connector.GetSellerAsync(call, cancellationToken);
+        }
+        catch (Exception ex) when (IsTransportFailure(ex, cancellationToken))
+        {
+            // O token obtido é descartado (só estava em memória); revoga só se o conector revoga por token.
+            LogChannelCallFailed(logger, channel, ex.GetType().Name);
+            await DiscardTokenAsync(connector, channelApp, call);
+            return ChannelUnavailable(connector);
+        }
+
+        var sellerResult = ConnectorGuard.Check(rawSeller);
         if (!sellerResult.IsSuccess || (fresh.SellerId is not null && fresh.SellerId != sellerResult.Value.SellerId))
         {
-            await RevokeAsync(connector, channelApp, call);
-            return sellerResult.IsSuccess ? Failed(connector) : ExchangeError(connector, sellerResult.Error!);
+            await DiscardTokenAsync(connector, channelApp, call);
+            return sellerResult.IsSuccess ? Failed(connector) : await ExchangeErrorAsync(connector, sellerResult.Error!);
         }
 
         var seller = sellerResult.Value;
@@ -276,13 +309,23 @@ public sealed partial class ChannelAuthorizationService(
             return Error.Conflict("account_already_connected", "Esta conta já está conectada.") with { Data = new Dictionary<string, object?> { ["accountId"] = existingId } };
         }
 
-        if (await directory.ClaimSellerAsync(channel, seller.SellerId, TenantId, accountId, cancellationToken) == SellerClaimOutcome.OtherTenant)
+        var claim = await directory.ClaimSellerAsync(channel, seller.SellerId, TenantId, accountId, cancellationToken);
+        if (claim == SellerClaimOutcome.Contended)
         {
-            await RevokeAsync(connector, channelApp, call);
+            // Outra conclusão do mesmo vendedor mexeu na entrada ao mesmo tempo: nada foi reservado nem gravado, e a conexão da empresa segue como está.
+            return Error.Unavailable("connection_failed", "Não foi possível concluir a conexão. Nada foi conectado. Tente de novo.");
+        }
+
+        if (claim == SellerClaimOutcome.OtherTenant)
+        {
+            // O token não é revogado (achado I-2): onde o consentimento é por usuário e aplicativo, revogar derrubaria a conexão legítima da outra empresa.
+            await DiscardTokenAsync(connector, channelApp, call);
             return Error.Conflict("seller_in_other_company", "Esta conta do " + connector.DisplayName
                 + " já está conectada a outra empresa no BemAqui. Uma conta só pode ficar em uma empresa. Se a conta é sua, fale com o suporte.");
         }
 
+        // Depois da reserva, nada cancela até a gravação e a compensação (achado M-1): cancelar entre as duas deixaria a reserva sem conta.
+        var ct = CancellationToken.None;
         try
         {
             var created = ChannelAccount.Connect(channel, seller.SellerId, seller.Nickname, me, now, EnvironmentId, accountId);
@@ -295,12 +338,19 @@ public sealed partial class ChannelAuthorizationService(
             db.ChannelAccounts.Add(account);
             tokens.Store(account.Id, fresh, now);
             events.Publish(new ChannelAccountConnected(account.Id, channel));
-            await NotifyOwnersAsync(connector.DisplayName, account.DisplayName, me, now, cancellationToken);
-            await db.SaveChangesAsync(cancellationToken);
+            await NotifyOwnersAsync(connector.DisplayName, account.DisplayName, me, now, ct);
+            await db.SaveChangesAsync(ct);
             return new ConnectCompleteResponse(account.Id, channel, connector.DisplayName, account.DisplayName);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex)
         {
+            // Duas conclusões do mesmo vendedor nesta empresa: a outra gravou primeiro. A reserva NÃO é solta (soltá-la tiraria a conta conectada do índice): o
+            // índice passa a apontar para a conta que ficou e a resposta é a de conta já conectada (achado I-1).
+            if (ex is DbUpdateException update && DbErrors.IsUniqueViolation(update, ChannelAccount.SellerIndex))
+            {
+                return await AlreadyConnectedAfterRaceAsync(channel, seller.SellerId);
+            }
+
             // Compensação (CA 16): a reserva do índice sem conta correspondente é solta. Se até isso falhar, o "Liberar vendedor" da plataforma resolve.
             LogConnectFailed(logger, channel, ex.GetType().Name);
             try
@@ -314,6 +364,31 @@ public sealed partial class ChannelAuthorizationService(
 
             return Error.Unavailable("connection_failed", "Não foi possível concluir a conexão. Nada foi conectado. Tente de novo.");
         }
+    }
+
+    /// <summary>
+    /// A gravação perdeu a corrida pelo índice de vendedor do tenant: busca a conta que ficou, aponta o índice do catálogo para ela e responde "já conectada".
+    /// Nada é solto. Se a busca falhar, a reserva também fica (o "Liberar vendedor" da plataforma resolve).
+    /// </summary>
+    private async Task<Error> AlreadyConnectedAfterRaceAsync(string channel, string sellerId)
+    {
+        try
+        {
+            var winner = await db.ChannelAccounts.AsNoTracking()
+                .Where(x => x.Channel == channel && x.SellerId == sellerId && x.Status != ChannelAccountStatus.Disconnected).Select(x => (Guid?)x.Id)
+                .FirstOrDefaultAsync(CancellationToken.None);
+            if (winner is { } id)
+            {
+                await directory.RepointSellerAsync(channel, sellerId, TenantId, id, CancellationToken.None);
+                return Error.Conflict("account_already_connected", "Esta conta já está conectada.") with { Data = new Dictionary<string, object?> { ["accountId"] = id } };
+            }
+        }
+        catch (Exception ex)
+        {
+            LogCompensationFailed(logger, channel, ex.GetType().Name);
+        }
+
+        return Error.Unavailable("connection_failed", "Não foi possível concluir a conexão. Nada foi conectado. Tente de novo.");
     }
 
     /// <summary>O aplicativo aceita conexão: situação <c>Testing</c> ou <c>Active</c> e PKCE no conector, ou a exceção registrada (CA 10).</summary>
@@ -340,25 +415,53 @@ public sealed partial class ChannelAuthorizationService(
     private static Error AppUnavailable(IMarketplaceConnector connector) => Error.Conflict("channel_app_unavailable",
         "O " + connector.DisplayName + " ainda não liberou o BemAqui para esta conta. Isso depende da aprovação do aplicativo e não é um erro seu.");
 
-    private static Error AppRefused(IMarketplaceConnector connector) => Error.Conflict("channel_app_refused",
-        "O " + connector.DisplayName + " não está aceitando o BemAqui agora. Isso é do nosso lado e não é um erro seu. Já fomos avisados.");
+    private static Error AppRefused(IMarketplaceConnector connector, bool notified) => Error.Conflict("channel_app_refused",
+        "O " + connector.DisplayName + " não está aceitando o BemAqui agora. Isso é do nosso lado e não é um erro seu." + (notified ? " Já fomos avisados." : string.Empty));
+
+    private static Error ChannelUnavailable(IMarketplaceConnector connector) =>
+        Error.Unavailable("channel_unavailable", "O " + connector.DisplayName + " não respondeu. Tente em alguns minutos.");
+
+    /// <summary>Falha de transporte do conector (rede ou tempo esgotado), e não cancelamento de quem chamou.</summary>
+    private static bool IsTransportFailure(Exception ex, CancellationToken cancellationToken) =>
+        ex is HttpRequestException or TimeoutException || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested);
+
+    /// <summary>
+    /// A credencial do aplicativo do ERP foi recusada (ou o segredo não decifra): alerta aos super admins, um por canal (deduplicado pelo sink), só com ids.
+    /// "Já fomos avisados." só aparece se o alerta foi mesmo levantado (achado I-3).
+    /// </summary>
+    private async Task<Error> AppRefusedAsync(IMarketplaceConnector connector, string reason)
+    {
+        var notified = true;
+        try
+        {
+            await alerts.RaiseAsync(new Alert(AlertKinds.MarketplaceApp, "canal:" + connector.Channel, "O canal " + connector.Channel + " recusou o aplicativo do ERP",
+                "Motivo: " + reason + ". Canal: " + connector.Channel + ". Empresa (id): " + TenantId.ToString("D") + "."), CancellationToken.None);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            notified = false;
+            LogAlertFailed(logger, connector.Channel, ex.GetType().Name);
+        }
+
+        return AppRefused(connector, notified);
+    }
 
     private static Error Failed(IMarketplaceConnector connector) =>
         Error.Conflict("authorization_failed", "A autorização no " + connector.DisplayName + " não foi concluída. Nada foi conectado.");
 
     /// <summary>Erro do canal na troca ou na leitura do vendedor, traduzido sem resposta bruta (S-1: erro do aplicativo não é erro da conta).</summary>
-    private Error ExchangeError(IMarketplaceConnector connector, ConnectorError error)
+    private async Task<Error> ExchangeErrorAsync(IMarketplaceConnector connector, ConnectorError error)
     {
         switch (error)
         {
             case ConnectorError.AppUnauthorizedError:
                 LogAppRefused(logger, connector.Channel);
-                return AppRefused(connector);
+                return await AppRefusedAsync(connector, "credencial do aplicativo recusada pelo canal");
             case ConnectorError.RateLimitedError { Scope: ConnectorScope.App }:
                 LogAppRefused(logger, connector.Channel);
-                return AppRefused(connector);
+                return await AppRefusedAsync(connector, "limite do aplicativo esgotado no canal");
             case ConnectorError.TransientError or ConnectorError.RateLimitedError:
-                return Error.Unavailable("channel_unavailable", "O " + connector.DisplayName + " não respondeu. Tente em alguns minutos.");
+                return ChannelUnavailable(connector);
             case ConnectorError.RejectedError { Code: NotAccountOwnerCode }:
                 return Error.Conflict(NotAccountOwnerCode, "Entre no " + connector.DisplayName + " com o usuário principal da conta de vendedor e tente de novo.");
             default:
@@ -366,8 +469,17 @@ public sealed partial class ChannelAuthorizationService(
         }
     }
 
-    private async Task RevokeAsync(IMarketplaceConnector connector, ChannelApp app, ChannelCall call)
+    /// <summary>
+    /// Descarta o token recém-obtido (só estava em memória). Só revoga no canal se o conector declara <see cref="ConnectorCapabilities.RevokesByToken"/>: onde o
+    /// consentimento é por usuário e aplicativo, revogar derruba a conexão legítima já existente (achado I-2).
+    /// </summary>
+    private async Task DiscardTokenAsync(IMarketplaceConnector connector, ChannelApp app, ChannelCall call)
     {
+        if (!connector.Capabilities.HasFlag(ConnectorCapabilities.RevokesByToken))
+        {
+            return;
+        }
+
         try
         {
             await connector.RevokeAsync(app, call, CancellationToken.None);
@@ -410,6 +522,12 @@ public sealed partial class ChannelAuthorizationService(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "O canal {Channel} recusou a credencial do aplicativo do ERP (erro do aplicativo, não da conta).")]
     private static partial void LogAppRefused(ILogger logger, string channel);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Chamada ao canal {Channel} falhou no transporte ({Error}).")]
+    private static partial void LogChannelCallFailed(ILogger logger, string channel, string error);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Não foi possível levantar o alerta do aplicativo do canal {Channel} ({Error}).")]
+    private static partial void LogAlertFailed(ILogger logger, string channel, string error);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Revogação do acesso recém-obtido no canal {Channel} falhou ({Error}).")]
     private static partial void LogRevokeFailed(ILogger logger, string channel, string error);

@@ -45,9 +45,16 @@ public interface IMarketplaceDirectory
 
     /// <summary>
     /// Reserva o vendedor para a conta da empresa. Ativo na mesma empresa (entrada sem conta, por exemplo de uma compensação que falhou) passa a apontar para a
-    /// conta nova; ativo em outra empresa recusa. A unicidade é garantida pelo índice único parcial do catálogo: duas reservas simultâneas, uma vence.
+    /// conta nova, <b>comparando e trocando</b>: só troca se a entrada ainda aponta para a conta que acabou de ler (senão <see cref="SellerClaimOutcome.Contended"/>);
+    /// ativo em outra empresa recusa. A unicidade é garantida pelo índice único parcial do catálogo: duas reservas simultâneas, uma vence.
     /// </summary>
     Task<SellerClaimOutcome> ClaimSellerAsync(string channel, string sellerId, Guid tenantId, Guid accountId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Aponta a entrada ativa do vendedor desta empresa para a conta que ficou conectada (quando duas conclusões do mesmo vendedor correram e a outra venceu no
+    /// banco da empresa). Só mexe na entrada ativa da própria empresa.
+    /// </summary>
+    Task RepointSellerAsync(string channel, string sellerId, Guid tenantId, Guid accountId, CancellationToken cancellationToken = default);
 
     /// <summary>Solta a reserva da conta (compensação de uma conexão que não gravou). Só a entrada ativa desta empresa e desta conta; as demais não mudam.</summary>
     Task ReleaseSellerAsync(string channel, string sellerId, Guid tenantId, Guid accountId, CancellationToken cancellationToken = default);

@@ -71,7 +71,7 @@ internal static class SecretColumns
         new(SecretDatabase.Tenant, "shared", "outbound_webhook_subscriptions", "previous_secret_cipher", SecretKind.OutboundWebhookSecret, SecretPurpose.Tenant),
         // MKT-00b1: tokens da conta de canal (item = a conta, que é o id da linha) e o verificador do PKCE (item = o oauth_state).
         new(SecretDatabase.Tenant, "marketplaces", "channel_account_tokens", "access_cipher", SecretKind.MarketplaceToken, SecretPurpose.TenantItem),
-        new(SecretDatabase.Tenant, "marketplaces", "channel_account_tokens", "refresh_cipher", SecretKind.MarketplaceToken, SecretPurpose.TenantItem),
+        new(SecretDatabase.Tenant, "marketplaces", "channel_account_tokens", "refresh_cipher", SecretKind.MarketplaceRefreshToken, SecretPurpose.TenantItem),
         new(SecretDatabase.Tenant, "marketplaces", "oauth_states", "pkce_verifier_cipher", SecretKind.MarketplaceToken, SecretPurpose.TenantItem),
     ];
 

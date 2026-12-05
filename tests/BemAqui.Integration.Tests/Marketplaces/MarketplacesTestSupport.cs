@@ -38,7 +38,11 @@ internal sealed class TestConnector(string channel, string requiredModule, strin
 
     public string RequiredModule { get; } = requiredModule;
 
-    public ConnectorCapabilities Capabilities => pkce ? ConnectorCapabilities.Variations | ConnectorCapabilities.Pkce : ConnectorCapabilities.Variations;
+    /// <summary>Declara <see cref="ConnectorCapabilities.RevokesByToken"/> (achado I-2): por padrão não, como o Mercado Livre; o teste liga para ver os dois caminhos.</summary>
+    public bool RevokesByToken { get; set; }
+
+    public ConnectorCapabilities Capabilities =>
+        (pkce ? ConnectorCapabilities.Variations | ConnectorCapabilities.Pkce : ConnectorCapabilities.Variations) | (RevokesByToken ? ConnectorCapabilities.RevokesByToken : ConnectorCapabilities.None);
 
     public ConnectorLimits Limits { get; } = new(
         CallsPerMinutePerAccount: 60,
@@ -80,6 +84,7 @@ internal sealed class TestConnector(string channel, string requiredModule, strin
             "huge" => ConnectorResult<SellerInfo>.Ok(new SellerInfo("huge", new string('x', 5000), "normal")),
             "slash" => ConnectorResult<SellerInfo>.Ok(new SellerInfo("../admin/1", "Loja Teste", "normal")),
             "msg" => ConnectorResult<SellerInfo>.Fail(ConnectorError.Rejected("bad code!", "<html>\n<body>erro</body></html>")),
+            "sellernet" => throw new HttpRequestException("rede caiu na leitura do vendedor"),
             "limited" => ConnectorResult<SellerInfo>.Fail(ConnectorError.RateLimited(ConnectorScope.App, TimeSpan.FromSeconds(30))),
             _ => ConnectorResult<SellerInfo>.Ok(new SellerInfo(call.Account.SellerId, "Loja Teste", "normal")),
         };
@@ -106,6 +111,11 @@ internal sealed class TestConnector(string channel, string requiredModule, strin
         await app.Authenticator.ApplyAsync(request, AppCredentialPlacement.FormBody, cancellationToken);
         var text = code.Reveal();
         Exchanges[text] = new ExchangeSeen(text, pkceVerifier?.Reveal(), await request.Content!.ReadAsStringAsync(cancellationToken), null);
+        if (text.StartsWith("netfail", StringComparison.Ordinal))
+        {
+            throw new HttpRequestException("rede caiu na troca do código");
+        }
+
         var seller = SellerOf(text);
         ChannelTokens Tokens(Secret? refresh = null, TimeSpan? life = null, string? scopes = "read write", string? sellerId = null) =>
             new(new Secret(AccessCanary + seller), refresh, life, TimeSpan.FromDays(180), scopes, sellerId ?? seller);

@@ -72,7 +72,7 @@ public sealed class ChannelTokenStore(IMarketplacesDb db, ISecretProtector secre
     {
         ArgumentNullException.ThrowIfNull(tokens);
         var access = secrets.Protect(Scope, SecretKind.MarketplaceToken, accountId, tokens.AccessToken);
-        var refresh = tokens.RefreshToken is { } r ? secrets.Protect(Scope, SecretKind.MarketplaceToken, accountId, r) : null;
+        var refresh = tokens.RefreshToken is { } r ? secrets.Protect(Scope, SecretKind.MarketplaceRefreshToken, accountId, r) : null;
         var row = ChannelAccountToken.Create(accountId, access, refresh, now + (tokens.AccessLifetime ?? TimeSpan.Zero),
             tokens.RefreshLifetime is { } life ? now + life : null, tokens.Scopes, now);
         db.ChannelAccountTokens.Add(row);

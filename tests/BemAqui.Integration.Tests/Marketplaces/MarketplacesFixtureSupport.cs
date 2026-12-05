@@ -119,6 +119,34 @@ internal sealed class MarketplacesHarness(TenancyFixture tenancy, string key, bo
         }
     }
 
+    /// <summary>O host da empresa sob o domínio da plataforma (onde a conexão começa e termina, S-5).</summary>
+    public static string PlatformHostOf(Tenant tenant) => tenant.Key + ".bemaquiapp.com.br";
+
+    /// <summary>Dá à empresa de teste um host sob o domínio da plataforma (a conexão recusa empresa sem ele, achado M-4). Idempotente.</summary>
+    public async Task EnsurePlatformHostAsync(Tenant tenant)
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<BemAqui.Platform.Infrastructure.Catalog.CatalogDbContext>();
+        var host = PlatformHostOf(tenant);
+        if (await db.TenantDomains.AnyAsync(d => d.Host == host))
+        {
+            return;
+        }
+
+        db.TenantDomains.Add(new TenantDomain { TenantId = tenant.Id, Host = host, IsPrimary = false });
+        await db.SaveChangesAsync();
+        Factory.Services.GetRequiredService<ITenantResolver>().Invalidate();
+    }
+
+    /// <summary>Libera os módulos de canais de venda na empresa (exceção manual).</summary>
+    public async Task ReleaseModulesAsync(Tenant tenant)
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        (await scope.ServiceProvider.GetRequiredService<TenantModuleService>()
+            .SaveAsync(tenant.Id, [new ModuleReleaseChange("marketplaces", true), new ModuleReleaseChange("partner_apps", true)], null, null)).IsSuccess.Should().BeTrue();
+        Factory.Services.GetRequiredService<ITenantResolver>().Invalidate();
+    }
+
     public async Task<AsyncServiceScope> ScopeAsync(Tenant tenant)
     {
         var info = (await Factory.Services.GetRequiredService<ITenantDirectory>().FindAsync(tenant.Id))!;
@@ -132,9 +160,14 @@ internal sealed class MarketplacesHarness(TenancyFixture tenancy, string key, bo
     }
 
     /// <summary>Usuário do tenant no grupo Proprietário (todas as ações dos módulos liberados), com o cliente HTTP do host derivado.</summary>
-    public async Task<(Guid UserId, HttpClient Client)> OwnerAsync(Tenant tenant, bool recentTwoFactor = false, bool owner = true)
+    public async Task<(Guid UserId, HttpClient Client)> OwnerAsync(Tenant tenant, bool recentTwoFactor = false, bool owner = true, string? host = null, bool platformHost = true)
     {
-        var host = tenant.Domains.First().Host;
+        if (platformHost)
+        {
+            await EnsurePlatformHostAsync(tenant);
+        }
+
+        host ??= platformHost ? PlatformHostOf(tenant) : tenant.Domains.First().Host;
         var (id, stamp) = await tenancy.SeedUserAsync(tenant, "m" + Guid.NewGuid().ToString("N")[..10] + "@teste.com");
         await using (var scope = await ScopeAsync(tenant))
         {

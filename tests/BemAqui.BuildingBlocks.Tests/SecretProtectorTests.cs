@@ -70,6 +70,7 @@ public class SecretProtectorTests
     [InlineData(SecretKind.ConectaConfirmToken, "conecta-confirm-token")]
     [InlineData(SecretKind.MarketplaceToken, "marketplace-token")]
     [InlineData(SecretKind.MarketplaceAppCredentials, "marketplace-app-credentials")]
+    [InlineData(SecretKind.MarketplaceRefreshToken, "marketplace-refresh-token")]
     public void Proposito_de_cada_tipo_e_fixo(SecretKind kind, string expected)
     {
         var tenant = Guid.Parse("0199f1a2-0000-7000-8000-000000000001");
@@ -124,6 +125,12 @@ public class SecretProtectorTests
         _protector.Unprotect(SecretScope.Platform, SecretKind.MarketplaceAppCredentials, app, appCipher).Reveal().Should().Be("app-canario");
         ((Action)(() => _protector.Unprotect(SecretScope.Platform, SecretKind.MarketplaceAppCredentials, Guid.CreateVersion7(), appCipher))).Should().Throw<CryptographicException>();
         ((Action)(() => _protector.Unprotect(SecretScope.Platform, SecretKind.MarketplaceToken, app, appCipher))).Should().Throw<CryptographicException>();
+
+        // M-3: acesso e renovação da mesma conta têm propósitos distintos; um não abre no lugar do outro.
+        var refresh = _protector.Protect(TenantA, SecretKind.MarketplaceRefreshToken, account, new Secret("refresh-canario"));
+        _protector.Unprotect(TenantA, SecretKind.MarketplaceRefreshToken, account, refresh).Reveal().Should().Be("refresh-canario");
+        ((Action)(() => _protector.Unprotect(TenantA, SecretKind.MarketplaceToken, account, refresh))).Should().Throw<CryptographicException>();
+        ((Action)(() => _protector.Unprotect(TenantA, SecretKind.MarketplaceRefreshToken, account, cipher))).Should().Throw<CryptographicException>();
     }
 
     [Fact]

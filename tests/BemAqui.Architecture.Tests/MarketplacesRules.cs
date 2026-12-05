@@ -36,7 +36,7 @@ internal static partial class MarketplacesRules
     /// <summary>A única peça do módulo que lê segredo (MKT-00b1 CA 7, A-3): o serviço de tokens.</summary>
     public const string TokenStoreFile = "BemAqui.Marketplaces.Application/ChannelTokenStore.cs";
 
-    private static readonly string[] SecretReaders = ["ISecretProtector", "IMarketplaceAppCredentials", "SecretKind.MarketplaceToken", "SecretKind.MarketplaceAppCredentials"];
+    private static readonly string[] SecretReaders = ["ISecretProtector", "IMarketplaceAppCredentials", "SecretKind.MarketplaceToken", "SecretKind.MarketplaceRefreshToken", "SecretKind.MarketplaceAppCredentials"];
 
     /// <summary>Segredo lido fora do serviço de tokens: <c>ISecretProtector</c>, o segredo do aplicativo ou o tipo de segredo do token em outro arquivo do módulo.</summary>
     public static IReadOnlyList<string> SecretReaderViolations(IEnumerable<(string File, string Source)> files) =>

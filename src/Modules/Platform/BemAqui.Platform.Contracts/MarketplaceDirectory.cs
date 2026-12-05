@@ -29,6 +29,9 @@ public enum SellerClaimOutcome
 
     /// <summary>Ativo em outra empresa: a mensagem nunca diz qual.</summary>
     OtherTenant,
+
+    /// <summary>A entrada da mesma empresa mudou durante a troca (outra conclusão do mesmo vendedor ao mesmo tempo): nada foi reservado; tente de novo.</summary>
+    Contended,
 }
 
 /// <summary>
