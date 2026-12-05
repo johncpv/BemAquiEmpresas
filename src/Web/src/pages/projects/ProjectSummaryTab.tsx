@@ -4,6 +4,7 @@ import type { ProjectDetail, ProjectForecastView } from '@/api/generated/model'
 import { Money } from '@/components/ui/money'
 import { StatusChip } from '@/components/ui/status-chip'
 import { Dica } from '@/help/Dica'
+import { externalOriginText } from '../contracts/contracts'
 import { formatDate } from '@/lib/format'
 import { useCan } from '@/pages/use-can'
 import { today } from '../finance/receivables/receivables'
@@ -42,7 +43,7 @@ export function ProjectSummaryTab({ project, onSaved, onCosts }: { project: Proj
           <dt className="flex items-center text-xs text-muted-foreground">Entrega prevista<Dica nome="Entrega prevista" texto={PROJECT_DICAS.entregaPrevista} /></dt>
           <ForecastValue projectId={project.id} forecast={forecast} />
         </div>
-        <div><dt className="text-xs text-muted-foreground">Origem</dt><dd>{c ? <><Link to={'/app/contratos/$id' as never} params={{ id: c.id } as never} className="font-semibold text-primary hover:underline">{c.number}</Link> · <Link to={'/app/orcamentos/$id' as never} params={{ id: c.quoteId } as never} className="text-primary hover:underline">{c.quoteNumber}</Link></> : '—'}</dd></div>
+        <div><dt className="text-xs text-muted-foreground">Origem</dt><dd>{c ? <><Link to={'/app/contratos/$id' as never} params={{ id: c.id } as never} className="font-semibold text-primary hover:underline">{c.number}</Link> · {c.quoteId ? <> · <Link to={'/app/orcamentos/$id' as never} params={{ id: c.quoteId } as never} className="text-primary hover:underline">{c.quoteNumber}</Link></> : <span className="text-muted-foreground"> · {c.externalOrigin}<Dica nome="Origem do contrato" texto={externalOriginText(c.externalOrigin)} /></span>}</> : '—'}</dd></div>
         {canFinance && financial.data ? (
           <>
             <div><dt className="text-xs text-muted-foreground">Recebido</dt><dd><Money value={financial.data.received} /></dd></div>

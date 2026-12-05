@@ -48,3 +48,5 @@ Acompanhar o que a fábrica vai entregar do contrato. O projeto nasce na aprova�
 **Posso mudar o nome, o responsável ou a data?** O nome, o responsável e o endereço da obra, sim: quem pode editar muda e clica em **Salvar projeto**. A data prometida só muda por aditivo.
 
 **De onde vem o orçado?** Da composição de custo dos itens do orçamento aprovado. A soma das naturezas fecha no custo total do orçamento.
+
+**O projeto veio de um contrato externo. O que muda?** O nome do projeto é o título do contrato no aplicativo parceiro, então fica só para leitura (passe o mouse na dica). O responsável você ainda escolhe. Não há orçamento de origem nem custo orçado.

@@ -37,7 +37,7 @@ public sealed record PartnerPartyPermissions(bool CanCreate, bool CanEdit);
 /// inexistente). "Liga ao cadastro existente" (<see cref="PartnerPartyStatus.Matched"/>) só vale para cliente ativo, não anonimizado e que seja só cliente (pessoa
 /// física com outro papel, como prestador, nunca é ligada), só completa campo vazio e nunca devolve nem sobrescreve o contato que o cadastro já tem.
 /// </summary>
-public sealed partial class PartnerPartyService(IPartiesDb db, PartyService parties, PartiesContract contract, ConnectedAppContext app, TimeProvider clock)
+public sealed partial class PartnerPartyService(IPartiesDb db, PartyService parties, PartiesContract contract, ConnectedAppContext app, TimeProvider clock) : IPartnerPartyLinks
 {
     public const string UnavailableCode = "party_unavailable";
     public const string InsufficientScopeCode = "insufficient_scope";
@@ -77,6 +77,16 @@ public sealed partial class PartnerPartyService(IPartiesDb db, PartyService part
             .FirstOrDefaultAsync(cancellationToken);
         return found;
     }
+
+    /// <inheritdoc />
+    public async Task<Guid?> FindPartyIdAsync(string externalId, CancellationToken cancellationToken = default) =>
+        ValidateExternalId(externalId) is null && await FindAsync(externalId, cancellationToken) is { } party ? party.Id : null;
+
+    /// <inheritdoc />
+    public async Task<string?> ExternalIdOfAsync(Guid partyId, CancellationToken cancellationToken = default) =>
+        AppId is { } appId
+            ? await db.PartyExternalRefs.AsNoTracking().Where(r => r.AppId == appId && r.PartyId == partyId).Select(r => r.ExternalId).FirstOrDefaultAsync(cancellationToken)
+            : null;
 
     public async Task<Result<PartnerPartyOutcome>> UpsertAsync(string externalId, PartnerPartyInput input, PartnerPartyPermissions permissions, CancellationToken cancellationToken = default)
     {

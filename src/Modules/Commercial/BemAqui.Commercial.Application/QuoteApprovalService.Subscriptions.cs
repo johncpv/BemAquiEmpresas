@@ -60,7 +60,7 @@ public sealed partial class QuoteApprovalService
     {
         var today = BusinessTime.Today(clock);
         var created = new List<ContractSubscription>();
-        foreach (var (subscription, name, _, itemId) in await PlansAsync(contract.QuoteId, ct))
+        foreach (var (subscription, name, _, itemId) in await PlansAsync(contract.QuoteId!.Value, ct))
         {
             var row = ContractSubscription.From(contract.Id, contract.PartyId, itemId, subscription.QuoteItemId, name, subscription.Terms, now);
             var startsOn = row.StartMode switch
