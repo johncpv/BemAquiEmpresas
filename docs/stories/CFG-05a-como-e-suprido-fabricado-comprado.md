@@ -5,7 +5,7 @@
 | ID | CFG-05a |
 | Título | Campo "Como é suprido" (Comprado / Fabricado) no item do Estoque; a falta de item marcado Fabricado sai da solicitação de compra automática e vira a lista "Fabricados em falta" do PCP |
 | Tamanho | M |
-| Status | Ready (revisada em 02/12/2026; decisões do PO confirmadas em 02/12/2026) |
+| Status | Done (implementada em 05/12/2026; aguarda revisão) |
 | Requisitos | [Plano](../produto/configurador/00-plano.md) §1.3 item 6, §6 e §9.2 · [Modelo de dados](../produto/configurador/02-modelo-de-dados.md) §3 (`inventory.items.supply_mode`) · [Revisão](../produto/configurador/05-revisao.md) S-11 · requisito RF-04 da área técnica do piloto (separar o que vai para PCP do que vai para Compras) |
 | Dependências | Nenhuma. **Não depende do módulo `configurator`**: é do Estoque, de Compras e da Produção, vale com o configurador desligado ou nunca liberado, e não usa tabela, rota, contrato nem permissão dele |
 | Bloqueia | CFG-05b, CFG-E2 |

@@ -26,6 +26,9 @@ public static class PurchaseRequestRules
     /// <summary>Motivo gravado quando a falta zera na fonte (CA 6).</summary>
     public const string ShortageResolvedReason = "Falta resolvida pelo estoque";
 
+    /// <summary>Motivo gravado quando o item passa a Fabricado e a linha automática sai da solicitação (CFG-05a CA 6).</summary>
+    public const string SupplyMakeReason = "Item passou a Fabricado";
+
     /// <summary>Motivo gravado quando o item volta ao mínimo (CA 9).</summary>
     public const string MinStockResolvedReason = "Estoque voltou ao mínimo";
 

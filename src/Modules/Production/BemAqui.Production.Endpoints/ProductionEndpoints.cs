@@ -31,6 +31,9 @@ internal static partial class ProductionEndpoints
         api.MapShopfloorEndpoints();
         api.MapKioskPanelEndpoints();
         MapParameters(production.MapGroup("/parameters"));
+        // CFG-05a CA 7: "Fabricados em falta" do PCP; só leitura, sem custo, com production.view.
+        production.MapGet("/make-shortages", async (MakeShortageService service, CancellationToken ct) => Results.Ok(await service.ListAsync(ct)))
+            .RequirePermission("production.view").WithName("ListMakeShortages").Produces<MakeShortageView>();
         return api;
     }
 

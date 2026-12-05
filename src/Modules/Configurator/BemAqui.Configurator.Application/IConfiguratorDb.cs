@@ -21,6 +21,11 @@ public interface IConfiguratorDb
 
     DbSet<Domain.Memorials.ConfigurationCheck> ConfigurationChecks { get; }
 
+    /// <summary>Relatórios da conferência na troca de versão do motor (CFG-02c).</summary>
+    DbSet<EngineCheck> EngineChecks { get; }
+
+    DbSet<EngineCheckState> EngineCheckStates { get; }
+
     /// <summary>Para liberar em dois passos numa transação (a anterior sai de <c>Released</c> antes da nova entrar).</summary>
     DatabaseFacade Database { get; }
 

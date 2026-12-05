@@ -209,14 +209,15 @@ public partial class ConfigurationTests(TenancyFixture tenancy) : IClassFixture<
                     Line(FixedItem(items[3].Id), Free("SE(largura_mm > 4500; CONSULTAR(\"Medir no local\"); total_h)")),
                 },
                 checks = new[] { Check("largura_mm <= 5500", "Block", "A largura {largura_mm} passa de 5500."), Check("largura_mm <= 3000", "Warn", "Acima de 3000 pede reforço.") },
-                scenarios = Array.Empty<object>(),
+                scenarios = new[] { CaseSupport.Scenario(("largura_mm", "1000")) },
             },
             tables = Array.Empty<object>(),
             removedTableIds = Array.Empty<Guid>(),
         };
         var saved = await owner.PutAsJsonAsync(RevisionUrl(id, draft), body);
         saved.StatusCode.Should().Be(HttpStatusCode.OK, await saved.Content.ReadAsStringAsync());
-        var released = await owner.PostAsJsonAsync($"{RevisionUrl(id, draft)}/release", new { version = Version(await JsonAsync(saved)) });
+        var promotedVersion = await CaseSupport.PromoteFirstAsync(owner, RevisionUrl(id, draft), await JsonAsync(saved));
+        var released = await owner.PostAsJsonAsync($"{RevisionUrl(id, draft)}/release", new { version = promotedVersion });
         released.StatusCode.Should().Be(HttpStatusCode.OK, await released.Content.ReadAsStringAsync());
         return new Built(id, draft, items[0], items[1], items[2], items[3], items[4], items[5], items[6], items[7]);
     }

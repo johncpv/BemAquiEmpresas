@@ -1,5 +1,8 @@
 namespace BemAqui.Configurator.Domain.Registry;
 
+/// <summary>Resumo de um ato de caso de teste (CFG-02c CA 3): o cenário, quantas linhas mudaram e o hash do esperado antes e depois.</summary>
+public sealed record TestCaseAudit(string Case, int LinesChanged, string? PreviousHash, string? NewHash);
+
 /// <summary>Quantos elementos de um tipo entraram, mudaram ou saíram numa gravação.</summary>
 public sealed record Counts(int Added, int Changed, int Removed)
 {
@@ -26,6 +29,12 @@ public sealed record ChangeSummary(
 {
     /// <summary>De onde veio o conteúdo, quando o ato é uma importação (CFG-02e): <c>file</c> ou <c>sample:{chave}</c>. A tela mostra o chip "Exemplo" até a primeira gravação feita pela pessoa.</summary>
     public string? Source { get; init; }
+
+    /// <summary>O que um ato de caso de teste (CFG-02c) fez: promover, voltar a cenário ou gravar o resultado atual como esperado. Só o resumo: nunca o esperado inteiro.</summary>
+    public TestCaseAudit? TestCase { get; init; }
+
+    /// <summary>Quantos casos de teste passaram na liberação (CFG-02c CA 10).</summary>
+    public int? TestCasesPassed { get; init; }
 
     /// <summary>Compara o antes e o depois, elemento a elemento pelo id estável (as tabelas, pela chave estável da tabela).</summary>
     public static ChangeSummary Between(DefinitionDoc before, IReadOnlyList<TableDoc> tablesBefore, DefinitionDoc after, IReadOnlyList<TableDoc> tablesAfter, string? previousHash, string newHash)
@@ -208,7 +217,7 @@ public sealed record ScenarioChanges(Counts Counts, IReadOnlyList<RuleChangeItem
     }
 
     private static string Canonical(ScenarioDoc s) =>
-        string.Join('|', s.Name, s.Notes ?? string.Empty,
+        string.Join('|', s.Name, s.Notes ?? string.Empty, s.IsTestCase ? "caso" : "cenario",
             string.Join(',', (s.Answers ?? []).OrderBy(a => a.Key, StringComparer.Ordinal).Select(a => a.Key + "=" + a.Value)),
             string.Join(',', (s.Expected ?? []).OrderBy(e => e.ItemId).Select(e => e.ItemId + "=" + Engine.Numbers.Format(e.Quantity))));
 

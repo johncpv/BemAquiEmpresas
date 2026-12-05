@@ -62,6 +62,12 @@ public sealed class Item : Entity, IAuditable, ISoftDeletable
     public bool IsActive { get; set; } = true;
 
     /// <summary>
+    /// Como o item é suprido (CFG-05a): <c>Buy</c> (padrão: a falta vira solicitação de compra) ou <c>Make</c> (fabricado aqui: a falta vai
+    /// para "Fabricados em falta" da Produção). Serviço é sempre <c>Buy</c>; só a pessoa muda (a migration deixa todos em <c>Buy</c>).
+    /// </summary>
+    public SupplyMode SupplyMode { get; set; } = SupplyMode.Buy;
+
+    /// <summary>
     /// Cobrança recorrente (REC-01a CA 1): o item de Serviço é um plano de assinatura; no orçamento, a linha vira "Assinatura". Desmarcar não muda as
     /// assinaturas já criadas (o contrato guarda o snapshot).
     /// </summary>

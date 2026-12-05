@@ -109,6 +109,10 @@ public static class HostEvents
             .AddHandler<BemAqui.Production.Contracts.ProductionOrderCompleted, BemAqui.Inventory.Application.ReservationConsumers>()
             // CMP-01 CA 5 a 8: StockShortageChanged é só aviso; o Purchasing recompõe a SC a partir das faltas abertas (ADR 0023 §6).
             .AddHandler<BemAqui.Inventory.Contracts.StockShortageChanged, BemAqui.Purchasing.Application.StockShortageChangedHandler>()
+            // CFG-05a CA 6: item que muda de "Como é suprido" faz a Compras recompor a falta das OS que o usam e avisar quem compra.
+            .AddHandler<BemAqui.Inventory.Contracts.ItemSupplyModeChanged, BemAqui.Purchasing.Application.ItemSupplyModeChangedHandler>()
+            // CFG-05a CA 9: o PCP é avisado da falta de Fabricado sem OS aberta, uma vez por OS de origem.
+            .AddHandler<BemAqui.Inventory.Contracts.StockShortageChanged, BemAqui.Production.Application.MakeShortageNoticeHandler>()
             // PRD-06a2 CA 10: o estorno da conclusão reconcilia a reserva da OS a partir da BOM liberada vigente.
             .AddHandler<BemAqui.Production.Contracts.ProductionOrderCompletionReversed, BemAqui.Inventory.Application.ReservationConsumers>()
             // PRD-05: decisões de qualidade no outbox para a DSH-03 e o PNL-01.

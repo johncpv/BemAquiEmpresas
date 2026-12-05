@@ -21,7 +21,7 @@ namespace BemAqui.Configurator.Application;
 /// </summary>
 public sealed partial class ConfiguratorRevisionService(
     IConfiguratorDb db, IItems items, ConfiguratorInventoryPorts ports, ICurrentUser currentUser, IUserDirectory users, IEventPublisher events, TimeProvider clock,
-    IAuditWriter audit, ITenantContext tenant, ConfiguratorImportGate importGate)
+    IAuditWriter audit, ITenantContext tenant, ConfiguratorImportGate importGate, ConfiguratorTestCaseRunner testCases)
 {
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
 

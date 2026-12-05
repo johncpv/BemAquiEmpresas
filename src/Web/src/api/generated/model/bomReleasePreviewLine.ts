@@ -5,6 +5,7 @@
  * OpenAPI spec version: 1.0.0
  */
 import type { BomChange } from './bomChange';
+import type { SupplyMode } from './supplyMode';
 
 export interface BomReleasePreviewLine {
   itemId: string;
@@ -27,4 +28,5 @@ export interface BomReleasePreviewLine {
   issued: number | null;
   /** @nullable */
   issuedWarning: string | null;
+  supplyMode?: SupplyMode;
 }

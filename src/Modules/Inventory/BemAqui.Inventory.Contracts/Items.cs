@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using BemAqui.SharedKernel;
 
 namespace BemAqui.Inventory.Contracts;
 
@@ -22,6 +23,17 @@ public enum ItemType
     Merchandise,
 }
 
+/// <summary>
+/// Como o item é suprido (CFG-05a): <c>Buy</c> (comprado, a falta vira solicitação de compra) ou <c>Make</c> (fabricado aqui, a falta vai
+/// para a lista "Fabricados em falta" do PCP). Gravado como texto; todo item existente nasce <c>Buy</c> (nada muda até alguém marcar).
+/// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter<SupplyMode>))]
+public enum SupplyMode
+{
+    Buy,
+    Make,
+}
+
 /// <summary>Resumo do item para os outros módulos (CA 21).</summary>
 public sealed record ItemSummary(
     Guid Id,
@@ -38,7 +50,8 @@ public sealed record ItemSummary(
     bool IsDeleted,
     string? Cest = null,
     int Origin = 0,
-    bool IsRecurring = false);
+    bool IsRecurring = false,
+    SupplyMode SupplyMode = SupplyMode.Buy);
 
 /// <summary>
 /// Itens para Commercial, Engineering, Purchasing, Production e Fiscal (CA 21): busca só com ativos; resolução por id inclusive
@@ -98,4 +111,22 @@ public interface IItemCategories
     /// sem categoria vem com nulo e item que não existe fica fora do dicionário.
     /// </summary>
     Task<IReadOnlyDictionary<Guid, Guid?>> CategoryOfAsync(IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// Itens que mudaram de "Como é suprido" (CFG-05a CA 6), unitária ou em lote, no outbox: a Compras recompõe a falta das OS que usam os
+/// itens (a linha automática de item Fabricado sai, a de item Comprado volta) e avisa quem compra. Só ids (ADR 0037 §2).
+/// </summary>
+public sealed record ItemSupplyModeChanged(IReadOnlyList<Guid> ItemIds, SupplyMode SupplyMode, Guid? ChangedBy, Guid? ChangeId = null) : IIntegrationEvent;
+
+/// <summary>Linha de solicitação de compra automática que sairia (ou ficaria) ao marcar o item como Fabricado (CFG-05a CA 3).</summary>
+public sealed record SupplyModeImpactLine(Guid ItemId, Guid RequestId, string RequestNumber, bool WillLeave);
+
+/// <summary>
+/// Quem sofre o efeito de marcar item como Fabricado, para a prévia do lote (CFG-05a CA 3): a Compras informa as linhas de solicitação
+/// automática dos itens que ainda não foram canceladas. Sem provedores, a resposta é vazia.
+/// </summary>
+public interface IItemSupplyImpactProvider
+{
+    Task<IReadOnlyList<SupplyModeImpactLine>> ImpactOfMakeAsync(IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken = default);
 }
