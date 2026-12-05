@@ -134,4 +134,8 @@ Como **dono da empresa**, quero **que o acesso à minha conta do canal se renove
 
 ## Pendências da revisão de segurança (PR #364, 05/12/2026)
 - Os itens 1 a 6, 8 e 11 da revisão foram corrigidos no próprio PR (disjuntor por empresas e vendedores com pausa temporária, pausa indeterminada só em degrau alto, desconexão sem chamar o canal em conta de outro ambiente, `Marketplaces__EnvironmentId` obrigatório, prazo único da renovação, fila sem esperar a trava, conflito de versão como 409 e transação na troca do segredo e na retomada).
-- **Itens 7, 9, 10 e 12 da revisão:** ficam como pendência, a tratar em história própria antes do primeiro conector real.
+- **Itens 7, 9, 10 e 12 da revisão** ficam como pendência, a tratar em história própria antes do primeiro conector real:
+  - **7.** Quando o canal gira o token e devolve validade acima do teto ou escopo grande demais, o `CheckTokens` descarta o par novo, mas o token de renovação antigo já foi gasto, e a conta vai a "Acesso vencido". Avaliar limitar a validade ao teto em vez de descartar, ou ao menos registrar no log "par descartado".
+  - **9.** Se alguém desconecta enquanto uma renovação está em voo, a revogação acontece antes e o par novo não é gravado, porque a linha sumiu. Esse token fica válido no canal, só em memória. Risco residual aceito.
+  - **10.** A liberação do vendedor no índice, na desconexão, é feita depois do commit e por melhor esforço. Se falhar, o vendedor fica preso até a plataforma usar "Liberar vendedor". Criar um job de repetição ou um alerta.
+  - **12.** Se o banco do tenant não existe mais (empresa encerrada), o `MarketplaceSellerExitJob` falha todo dia e a entrada do índice nunca é liberada. Liberar a entrada no catálogo mesmo assim.

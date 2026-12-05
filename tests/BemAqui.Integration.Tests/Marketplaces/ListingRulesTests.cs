@@ -208,6 +208,9 @@ public class ListingRulesTests
     
         public Task RevokeAsync(ChannelApp app, ChannelCall call, CancellationToken cancellationToken = default) => Task.CompletedTask;
 
+        public Task<ConnectorResult<ChannelTokens>> RefreshAsync(ChannelApp app, Secret refreshToken, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
         public Uri? CreateListingUrl { get; } = create;
 
         public Task<ConnectorResult<SellerInfo>> GetSellerAsync(ChannelCall call, CancellationToken cancellationToken = default) =>

@@ -19036,6 +19036,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("refresh_generation");
 
+                    b.Property<DateTimeOffset?>("RefreshNotBefore")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("refresh_not_before");
+
                     b.Property<Guid?>("RefreshOwner")
                         .HasColumnType("uuid")
                         .HasColumnName("refresh_owner");
