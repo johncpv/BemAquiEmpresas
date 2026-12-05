@@ -215,7 +215,8 @@ public sealed record ValidationPreview(
     int BomMaxLines,
     string? ResponsibleRegister,
     string ResponsibilityNotice,
-    string Declaration);
+    string Declaration,
+    bool AmendmentWarning = false);
 
 /// <summary>Filtro da lista: <c>to_validate</c> (padrão), <c>validated</c> ou <c>all</c>.</summary>
 public sealed record ConfigurationFilter(string? Tab, bool Requested, string? Q);

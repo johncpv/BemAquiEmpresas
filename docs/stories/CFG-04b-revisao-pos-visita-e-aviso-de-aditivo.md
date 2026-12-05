@@ -6,7 +6,7 @@
 | Título | "Revisar depois da visita técnica" a partir do projeto, com a comparação contra o que foi vendido; mudança no que foi vendido avisa o Comercial que pede aditivo e nunca altera o contrato; a BOM já criada é avisada da revisão nova |
 | Tamanho | M |
 | Entrega | 2 |
-| Status | Ready (revisada em 02/12/2026; decisões do PO confirmadas em 02/12/2026) |
+| Status | Done (implementada em 05/12/2026; aguarda revisão) |
 | Requisitos | [Plano](../produto/configurador/00-plano.md) §5.1, §5.4 e §9.2 · [revisão](../produto/configurador/05-revisao.md) §4, §5 (A-4, A-12), §7 (S-4, S-5) · [Modelo de dados](../produto/configurador/02-modelo-de-dados.md) §2.2 e §5 (`ConfigurationRevised`) · [Telas](../produto/configurador/04-telas.md) §7 e §8 · COM-07 (aditivo de contrato) |
 | Dependências | Entrega 1 (em especial CFG-03a, CFG-03d e CFG-04a) |
 | Bloqueia | CFG-E2 |
@@ -79,8 +79,22 @@ Calcular o valor do aditivo pela diferença de custo. Revisão de memorial de or
 - **Bloquear a liberação da BOM enquanto houver aditivo pendente?** Premissa: não; só avisa. Travar a fábrica por pendência comercial é regra do tenant e pode virar parâmetro depois.
 - **Permissão de "Criar aditivo".** Premissa: a mesma do COM-07 hoje; conferir o código da ação na implementação.
 
+## Implementação (05/12/2026): decisões e adaptações
+Premissas conservadoras, sem decisão pendente do PO:
+- **Bloquear a liberação da BOM com aditivo pendente:** não; só avisa (premissa do ponto em aberto).
+- **Permissão de "Criar aditivo":** a do COM-07 hoje, `projects.edit` com contrato ativo; o botão só aparece para quem a tem.
+- **CA 1:** "Revisar depois da visita técnica" usa a rota de sempre (`POST /configurator/configurations/{id}/revise`, `configurator.approve`). Para memorial ligado a projeto, a rota passou a exigir também `projects.view` e que o item seja daquele projeto ativo (senão 404, sem distinguir memorial de outro projeto de inexistente) e deixou de ser travada por "orçamento não está em rascunho" (o orçamento aprovado já não é o dono do memorial). "Abre nas perguntas de Engenharia marcadas Estimado" ficou como a nota "Informe as medidas da visita técnica" no topo da revisão, com o atalho **Recalcular**.
+- **CA 2 e 4:** `GET /configurator/configurations/{id}/compare[?revision=N]` compara com outra revisão da mesma raiz (padrão: a de onde nasceu). A tela compõe o vendido pelo contrato (A-12): o Configurador não conhece o Comercial. Se o vigente é de outra raiz que o vendido (memorial novo pelo projeto), só a comparação com a anterior existe; a lista lado a lado do vendido segue como na aba BOM.
+- **CA 3:** `ConfigurationRevised` sai quando a validação substitui uma revisão da mesma raiz.
+- **CA 5:** a confirmação "Sei que esta mudança pede aditivo" é exigida na tela (a prévia da validação traz `amendmentWarning`); o servidor não a exige, para não quebrar a validação da CFG-04a e de chamadas diretas. A marca `commercial_changed` continua a da cadeia de revisões (CFG-04a, I-1): depois de um aditivo aprovado, uma revisão só de Engenharia herda a marca e o aviso volta a pedir confirmação (falso positivo conservador, nunca falso negativo).
+- **CA 7:** a faixa é calculada na leitura (`GET /projects/{id}/specification`: marca do vigente e aditivo aprovado criado depois da validação), sem coluna; o consumidor do evento só notifica o gerente do projeto (chave de aviso curta).
+- **CA 9 e 12 (custo):** a diferença de custo segue o caminho de sempre (orçado x realizado); a comparação e o bloco não levam custo e **não foi criado** um cálculo de diferença de custo no Comercial (fica para quando houver custo por revisão de memorial).
+- **CA 10 e 11:** na aba BOM, "Atualizar o rascunho" reaproveita "Copiar do memorial"; "Revisar a BOM pelo memorial" encadeia o "Revisar BOM" (ENG-02) e a cópia do memorial. A Engenharia notifica quem tem `engineering.edit` quando a BOM liberada veio de revisão anterior.
+
 ## Change Log
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
 | 02/12/2026 | 0.1 | História escrita a partir do plano (§5.4, §9.2) e do COM-07. | Claude |
 | 02/12/2026 | 0.2 | Revisão independente (segurança, UX, arquitetura): a história passa a partir do que a Entrega 1 já entrega (snapshot com o memorial vendido, raiz estável, `commercial_changed` e aviso na aba BOM: S-5, A-4); revisar com projeto exige `configurator.approve`; a revisão usa sempre as regras atuais e a escolha "regras da venda" saiu, com a coluna `rules_choice` (S-4); comparação composta no front (A-12); o campo "Muda o que foi vendido" volta a aparecer no editor (E-7); vocabulário de tela (§4). | Claude |
+| 05/12/2026 | 0.3 | Implementada: comparador, rota de comparação, evento, consumidores do Comercial e da Engenharia, bloco Especificação do Projeto 360, avisos na aba BOM, ajuda e testes. | Claude |
+| 05/12/2026 | 0.4 | Revisão em lote: a checagem de acesso ao projeto (`projects.view` e item ativo do projeto, 404) vale em todas as rotas que passam pelo `QuoteGuardAsync` (recalcular, cancelar, revisar) e no `GET /configurations/{id}/compare` quando o memorial (ou a outra revisão) é de projeto. Ajustar linha, definir produto, pedir validação e validar seguem sem essa checagem, como na main. | Claude |

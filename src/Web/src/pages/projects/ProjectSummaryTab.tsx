@@ -8,6 +8,7 @@ import { formatDate } from '@/lib/format'
 import { useCan } from '@/pages/use-can'
 import { today } from '../finance/receivables/receivables'
 import { ProjectEditForm } from './ProjectEditForm'
+import { ProjectSpecificationBlock } from './ProjectSpecificationBlock'
 import { delayDays, forecastFix, forecastReasonText, pct, PROJECT_DICAS, riskChip, slackText } from './projects'
 
 /** Resumo (COM-05 CA 3, 4): contratado, datas e origem; recebido com finance.view; margens com projects.view_cost; edição com projects.edit. */
@@ -55,6 +56,7 @@ export function ProjectSummaryTab({ project, onSaved, onCosts }: { project: Proj
           </>
         ) : null}
       </dl>
+      <ProjectSpecificationBlock projectId={project.id} />
       {canEdit ? <ProjectEditForm key={project.version} project={project} onSaved={onSaved} /> : null}
     </div>
   )
