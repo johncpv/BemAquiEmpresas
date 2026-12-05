@@ -30,8 +30,8 @@ internal static partial class MarketplacesRules
 
     private static readonly string[] SecretParameterHints = ["token", "secret", "credential", "password", "bearer", "apikey"];
 
-    /// <summary>Chamadas sem conta (ainda não há token da conta): a troca do código (MKT-00b1) leva o <c>ChannelApp</c>, cujo autenticador aplica a credencial do aplicativo.</summary>
-    public static readonly IReadOnlySet<string> UnauthenticatedCalls = new HashSet<string>(StringComparer.Ordinal) { "ExchangeCodeAsync" };
+    /// <summary>Chamadas sem conta autenticada: a troca do código (MKT-00b1) e a renovação (MKT-00b2) levam o <c>ChannelApp</c>, cujo autenticador aplica a credencial do aplicativo.</summary>
+    public static readonly IReadOnlySet<string> UnauthenticatedCalls = new HashSet<string>(StringComparer.Ordinal) { "ExchangeCodeAsync", "RefreshAsync" };
 
     /// <summary>A única peça do módulo que lê segredo (MKT-00b1 CA 7, A-3): o serviço de tokens.</summary>
     public const string TokenStoreFile = "BemAqui.Marketplaces.Application/ChannelTokenStore.cs";

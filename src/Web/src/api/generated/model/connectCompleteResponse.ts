@@ -10,4 +10,5 @@ export interface ConnectCompleteResponse {
   channel: string;
   channelName: string;
   name: string;
+  reauthorized?: boolean;
 }

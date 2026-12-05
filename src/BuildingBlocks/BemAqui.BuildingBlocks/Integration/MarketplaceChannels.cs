@@ -28,3 +28,13 @@ public interface IMarketplaceTenantOps
     /// </summary>
     Task<bool> ReleaseAccountAsync(Guid accountId, string channel, string sellerId, DateTimeOffset at, CancellationToken cancellationToken = default);
 }
+
+/// <summary>Saída da empresa (MKT-00b2 CA 19, S-12): o que acontece no banco do tenant quando o prazo da saída vence.</summary>
+public interface IMarketplaceTenantExit
+{
+    /// <summary>
+    /// Tenta revogar o acesso no canal (melhor esforço), apaga o token e leva a conta conectada ou pausada a "Acesso vencido", numa transação. Roda com o módulo
+    /// desligado e com a empresa suspensa (é eliminação de credencial, a exceção da revisão §7). Idempotente. Devolve se a conta mudou.
+    /// </summary>
+    Task<bool> ExitAccountAsync(Guid accountId, string channel, string sellerId, CancellationToken cancellationToken = default);
+}

@@ -219,6 +219,9 @@ public sealed class Configuration : Entity, IAuditable, IConcurrencyVersioned
         ResultHash = calculation.ResultHash;
         CalculatedAt = at;
         CalculatedBy = by;
+        // CFG-03c CA 4: o pedido era de um cálculo que mudou; quem valida não espera mais por ele.
+        ValidationRequestedAt = null;
+        ValidationRequestedBy = null;
         Touch(at, by);
     }
 
@@ -299,6 +302,9 @@ public sealed class Configuration : Entity, IAuditable, IConcurrencyVersioned
         CancelReason = reason;
         CancelledAt = at;
         CancelledBy = by;
+        // CFG-03c CA 4: memorial cancelado não espera validação.
+        ValidationRequestedAt = null;
+        ValidationRequestedBy = null;
         Touch(at, by);
     }
 

@@ -27,8 +27,47 @@ public sealed partial class MarketplaceDirectory(IMarketplaceCatalogDb db, IOpti
         }
 
         return new MarketplaceAppInfo(app.Id, app.Channel, app.ClientId, redirect, app.Status.ToString(), app.PkceExceptionReason is not null,
-            app.MaxAccessLifetimeSeconds, app.MaxRefreshLifetimeSeconds);
+            app.MaxAccessLifetimeSeconds, app.MaxRefreshLifetimeSeconds, app.PausedAt is null ? null : app.PauseReason ?? "pausado pela plataforma");
     }
+
+    public async Task<bool> HoldAppAsync(string channel, string reason, CancellationToken cancellationToken = default)
+    {
+        var text = string.IsNullOrWhiteSpace(reason) ? "pausado pela plataforma" : reason.Trim();
+        text = text.Length > 200 ? text[..200] : text;
+        var now = clock.GetUtcNow();
+        // Só quem pausou recebe verdadeiro: o motivo da primeira pausa fica, e o alerta não se repete por empresa.
+        return await db.MarketplaceApps.Where(a => a.Channel == channel && a.PausedAt == null)
+            .ExecuteUpdateAsync(u => u.SetProperty(a => a.PausedAt, now).SetProperty(a => a.PauseReason, text), cancellationToken) == 1;
+    }
+
+    public async Task<AccountFailureOutcome> RecordAccountFailureAsync(
+        string channel, Guid tenantId, string sellerId, int appLimit, DateTimeOffset window, DateTimeOffset now, AccountFailurePolicy policy, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(policy);
+        var from = now - policy.Window;
+        var id = Guid.CreateVersion7();
+        // Uma linha por vendedor na janela: o disjuntor conta vendedores diferentes, não repetições nem a mesma conta reconectada.
+        await db.Database.ExecuteSqlAsync(
+            $@"INSERT INTO catalog.marketplace_account_failures (id, channel, tenant_id, seller_id, occurred_at)
+               SELECT {id}, {channel}, {tenantId}, {sellerId}, {now}
+               WHERE NOT EXISTS (SELECT 1 FROM catalog.marketplace_account_failures WHERE channel = {channel} AND seller_id = {sellerId} AND occurred_at >= {from})", cancellationToken);
+        var recent = await db.MarketplaceAccountFailures.AsNoTracking().Where(f => f.Channel == channel && f.OccurredAt >= from)
+            .Select(f => new { f.TenantId, f.SellerId }).ToListAsync(cancellationToken);
+        var sellers = recent.Select(r => r.SellerId).Distinct(StringComparer.Ordinal).Count();
+        var tenants = recent.Select(r => r.TenantId).Distinct().Count();
+        // Uma empresa sozinha nunca abre o disjuntor (revisão de segurança do PR #364): exige empresas distintas, como a corroboração da MKT-00d1.
+        if (sellers <= Math.Max(1, policy.MaxSellers) || tenants < Math.Max(2, policy.MinTenants))
+        {
+            return new AccountFailureOutcome(false, null, sellers, tenants);
+        }
+
+        var (until, _) = await EscalatePauseAsync(channel, AccountBreakerReason, now, window, appLimit, policy.FirstPause, policy.MaxPause,
+            $"DELETE FROM catalog.marketplace_account_failures WHERE channel = {channel}", cancellationToken);
+        return new AccountFailureOutcome(true, until, sellers, tenants);
+    }
+
+    /// <summary>Motivo da pausa pelo disjuntor de contas (CA 11).</summary>
+    public const string AccountBreakerReason = "accounts";
 
     public async Task<SellerClaimOutcome> ClaimSellerAsync(string channel, string sellerId, Guid tenantId, Guid accountId, CancellationToken cancellationToken = default)
     {
@@ -112,12 +151,33 @@ public sealed partial class MarketplaceDirectory(IMarketplaceCatalogDb db, IOpti
 /// O segredo do aplicativo do canal, decifrado (S-12): só o serviço de tokens do módulo Canais de venda usa (teste de arquitetura). Segredo que não decifra (key
 /// ring trocado sem recifrar) conta como não configurado.
 /// </summary>
-public sealed class MarketplaceAppCredentialReader(IMarketplaceCatalogDb db, ISecretProtector secrets) : IMarketplaceAppCredentials
+public sealed class MarketplaceAppCredentialReader(IMarketplaceCatalogDb db, ISecretProtector secrets, TimeProvider clock) : IMarketplaceAppCredentials
 {
     public async Task<Secret?> RevealSecretAsync(string channel, CancellationToken cancellationToken = default)
     {
         var app = await db.MarketplaceApps.AsNoTracking().Where(a => a.Channel == channel).Select(a => new { a.Id, a.CredentialsCipher }).FirstOrDefaultAsync(cancellationToken);
         if (app?.CredentialsCipher is not { Length: > 0 } cipher)
+        {
+            return null;
+        }
+
+        try
+        {
+            return secrets.Unprotect(SecretScope.Platform, SecretKind.MarketplaceAppCredentials, app.Id, cipher);
+        }
+        catch (System.Security.Cryptography.CryptographicException)
+        {
+            return null;
+        }
+    }
+
+    public async Task<Secret?> RevealPreviousSecretAsync(string channel, CancellationToken cancellationToken = default)
+    {
+        var now = clock.GetUtcNow();
+        var app = await db.MarketplaceApps.AsNoTracking().Where(a => a.Channel == channel)
+            .Select(a => new { a.Id, a.PreviousCredentialsCipher, a.PreviousCredentialsExpiresAt }).FirstOrDefaultAsync(cancellationToken);
+        // Prazo vencido: o anterior não vale mais (o expurgo diário apaga a coluna).
+        if (app?.PreviousCredentialsCipher is not { Length: > 0 } cipher || app.PreviousCredentialsExpiresAt is not { } until || until <= now)
         {
             return null;
         }

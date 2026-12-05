@@ -162,6 +162,11 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
             return Refuse("Só uma conta pausada pode ser retomada.");
         }
 
+        if (IsPausedByEnvironment)
+        {
+            return Error.Conflict("reauthorize_required", "Esta conta foi copiada de outro ambiente. Use \"Reautorizar\" para usá-la aqui.");
+        }
+
         Status = ChannelAccountStatus.Connected;
         StatusReason = null;
         PausedAt = null;
@@ -188,17 +193,76 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
         return Result.Success();
     }
 
-    /// <summary>"Reautorizar" com o mesmo vendedor: de <c>AccessExpired</c> a <c>Connected</c>.</summary>
-    public Result Reauthorize()
+    /// <summary>Motivo da pausa automática de conta copiada de outro ambiente (MKT-00b2 CA 14, S-6): só "Reautorizar" a traz de volta.</summary>
+    public const string EnvironmentPauseReason = "Conta copiada de outro ambiente. Reautorize para usar aqui.";
+
+    /// <summary>Motivo do acesso encerrado pela rotina de saída da empresa (MKT-00b2 CA 19, S-12).</summary>
+    public const string ExitReason = "O acesso foi encerrado porque a empresa ficou suspensa ou o módulo desligado. Reautorize para voltar a usar.";
+
+    /// <summary>Pausada pela proteção de cópia de ambiente (sistema, sem pessoa), e não por pessoa.</summary>
+    public bool IsPausedByEnvironment => Status == ChannelAccountStatus.Paused && PausedBy is null && StatusReason == EnvironmentPauseReason;
+
+    /// <summary>Pode ser reautorizada (CA 16): acesso vencido, conectada ou pausada pela cópia de ambiente.</summary>
+    public bool CanReauthorize => Status is ChannelAccountStatus.AccessExpired or ChannelAccountStatus.Connected || IsPausedByEnvironment;
+
+    /// <summary>
+    /// Conta nascida em outro ambiente (cópia do banco, S-6): pausa automática, registrada como do sistema, antes de qualquer chamada ao canal. Conta desconectada
+    /// ou já pausada por este motivo não muda. Conta sem ambiente de origem (anterior à MKT-00b1) não tem token e não é pausada.
+    /// </summary>
+    public bool PauseIfFromOtherEnvironment(string currentEnvironment, DateTimeOffset at)
     {
-        if (Status != ChannelAccountStatus.AccessExpired)
+        if (OriginEnvironment is null || string.Equals(OriginEnvironment, currentEnvironment, StringComparison.Ordinal) || Status == ChannelAccountStatus.Disconnected
+            || IsPausedByEnvironment)
         {
-            return Refuse("Só uma conta com o acesso vencido pode ser reautorizada.");
+            return false;
+        }
+
+        Status = ChannelAccountStatus.Paused;
+        StatusReason = EnvironmentPauseReason;
+        PausedAt = at;
+        PausedBy = null;
+        return true;
+    }
+
+    /// <summary>
+    /// "Reautorizar" com o mesmo vendedor (CA 16): de <c>AccessExpired</c>, <c>Connected</c> ou pausada pela cópia de ambiente a <c>Connected</c>; o ambiente de
+    /// origem passa a ser o atual. Conta pausada por pessoa é retomada por "Retomar", não por aqui.
+    /// </summary>
+    public Result Reauthorize(string? originEnvironment = null)
+    {
+        if (!CanReauthorize)
+        {
+            return Refuse("Só uma conta conectada, com o acesso vencido ou copiada de outro ambiente pode ser reautorizada.");
         }
 
         Status = ChannelAccountStatus.Connected;
         StatusReason = null;
+        PausedAt = null;
+        PausedBy = null;
+        if (originEnvironment is { Length: > 0 and <= OriginEnvironmentMax })
+        {
+            OriginEnvironment = originEnvironment;
+        }
+
         return Result.Success();
+    }
+
+    /// <summary>
+    /// Saída da empresa (CA 19): o token foi apagado e o vendedor liberado; a conta, conectada ou pausada, passa a "Acesso vencido" (religado o módulo, aparece
+    /// assim). Conta desconectada ou já vencida não muda.
+    /// </summary>
+    public bool EndAccessOnExit()
+    {
+        if (Status is not (ChannelAccountStatus.Connected or ChannelAccountStatus.Paused))
+        {
+            return false;
+        }
+
+        Status = ChannelAccountStatus.AccessExpired;
+        StatusReason = ExitReason;
+        PausedAt = null;
+        PausedBy = null;
+        return true;
     }
 
     /// <summary>"Desconectar": de qualquer situação; final. Conectar de novo cria conta nova.</summary>

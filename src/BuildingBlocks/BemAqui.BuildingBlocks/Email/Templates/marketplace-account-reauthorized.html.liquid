@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="pt-BR">
+<body style="margin:0;padding:24px;background:#e9edf1;font-family:Arial,sans-serif;color:#14202b">
+  <table role="presentation" width="100%" style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:10px">
+    <tr><td style="padding:24px">
+      {% if logo_cid %}<img src="cid:{{ logo_cid }}" alt="{{ tenant_name }}" style="max-height:48px"><br><br>{% endif %}
+      <h1 style="font-size:20px;margin:0 0 16px">Uma conta do {{ channel_name }} foi reautorizada na sua empresa</h1>
+      {% if tenant_name %}<p>Empresa: <strong>{{ tenant_name }}</strong></p>{% endif %}
+      <p>Conta: <strong>{{ account_name }}</strong><br>
+      Quem reautorizou: <strong>{{ connected_by }}</strong><br>
+      Quando: <strong>{{ connected_at }}</strong> (horário de Brasília)</p>
+      <p><strong>Não reconhece?</strong> Abra Canais de venda → Contas e desconecte.</p>
+      <p style="font-size:13px;color:#5a6774">Por segurança, este e-mail não traz link de ação nem dado de acesso da conta.</p>
+    </td></tr>
+  </table>
+</body>
+</html>

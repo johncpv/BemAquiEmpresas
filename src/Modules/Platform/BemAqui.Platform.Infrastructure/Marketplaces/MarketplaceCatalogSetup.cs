@@ -17,5 +17,9 @@ internal static class MarketplaceCatalogSetup
         services.TryAddScoped<BemAqui.Platform.Contracts.IMarketplaceAppCredentials, MarketplaceAppCredentialReader>();
         services.TryAddScoped<MarketplaceAppAdminService>();
         services.TryAddTransient<MarketplaceSellerReleasedJob>();
+        // MKT-00b2: saída da empresa (varredura diária da plataforma e o job por conta, com o tenantId).
+        services.TryAddScoped<MarketplaceExitService>();
+        services.TryAddTransient<MarketplaceExitSweepJob>();
+        services.TryAddTransient<MarketplaceSellerExitJob>();
     }
 }

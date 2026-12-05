@@ -12,9 +12,12 @@ export const LINE_KIND: Record<string, string> = {
   Tax: 'Imposto', Card: 'Cartão', Check: 'Cheque', Deposit: 'Depósito', Reversal: 'Estorno', Other: 'Outro',
 }
 
-export const SOURCE_LABEL: Record<string, string> = { Api: 'API', Ofx: 'OFX' }
+export const SOURCE_LABEL: Record<string, string> = { Api: 'API', Ofx: 'Arquivo' }
 
-export const TRIGGER_LABEL: Record<string, string> = { Scheduled: 'Busca diária', Manual: 'Buscar agora', Upload: 'Arquivo OFX' }
+export const TRIGGER_LABEL: Record<string, string> = { Scheduled: 'Busca diária', Manual: 'Buscar agora', Upload: 'Arquivo' }
+
+/** Modelo do CSV da conta de gateway (BNK-04): cabeçalho fixo, valor com sinal, id opcional. */
+export const CSV_TEMPLATE = 'data;descricao;valor;id\r\n05/12/2026;Repasse do dia;1500,00;REP-0001\r\n05/12/2026;Tarifa de transferência;-3,50;TAR-0001\r\n'
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 

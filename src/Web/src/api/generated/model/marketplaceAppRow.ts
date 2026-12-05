@@ -26,4 +26,10 @@ export interface MarketplaceAppRow {
   /** @nullable */
   updatedAt: string | null;
   version: number;
+  /** @nullable */
+  pauseReason?: string | null;
+  /** @nullable */
+  pausedAt?: string | null;
+  /** @nullable */
+  previousSecretUntil?: string | null;
 }

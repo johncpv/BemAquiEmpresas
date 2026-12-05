@@ -6,7 +6,7 @@
 | Título | O acesso à conta é renovado de forma atômica, com trava com dono; erro do aplicativo nunca derruba conta; a conta pode ser reautorizada e desconectada; o segredo do aplicativo é trocado com o novo e o antigo valendo juntos; conta copiada para outro ambiente nasce pausada; e a empresa que sai tem o acesso revogado e o token apagado no prazo |
 | Tamanho | M |
 | Marco | M1 — Conectar e vincular |
-| Status | Ready (revisada em 03/12/2026; aguarda as decisões [PO] de duvidas.md) |
+| Status | Done (implementada em 05/12/2026; aguarda revisão) |
 | Requisitos | [Revisão](../integracoes/marketplaces/05-revisao.md) §2.2, §3 (S-1, S-5, S-6, S-12), §6 e §7 · [Plano](../integracoes/marketplaces/00-plano.md) §5 (Autorização) e §10 · [modelo de dados](../integracoes/marketplaces/02-modelo-de-dados.md) §2.1, §3, §5.1 (autorização) e §8 · [fluxos](../integracoes/marketplaces/03-fluxos.md) §3 e §15.1 · [telas](../integracoes/marketplaces/04-telas.md) §3.2 e §4 · [ADR 0060](../adr/0060-marketplaces-base-de-canais.md) §3 · ADR 0007 · ADR 0008 (recebe adendo) · ADR 0006 (jobs por tenant) |
 | Dependências | MKT-00b1 |
 | Bloqueia | MKT-01a |
@@ -131,3 +131,11 @@ Como **dono da empresa**, quero **que o acesso à minha conta do canal se renove
 | 03/12/2026 | 0.1 | História escrita a partir do plano de marketplaces (marco M1), como MKT-00b, com o contexto conferido no código. | Claude |
 | 03/12/2026 | 0.2 | Revisão independente (segurança, UX, arquitetura): a MKT-00b foi dividida, e esta parte fica com renovar, reautorizar e desconectar; erro do aplicativo × da conta, disjuntor e troca do segredo com novo e antigo juntos (S-1); trava com dono, tempo menor que a trava, releitura, ambiente de origem e roteiro de restauração (S-6); saída da empresa e leitor único do segredo (S-12); e-mail aos Proprietários na reautorização e na desconexão (S-5); "Acesso vencido" e "token" fora da tela (§6); casos na varredura única (A-13). 21 critérios. | Claude |
 | 04/12/2026 | 0.3 | Achado I-2 da revisão de segurança da MKT-00d1: exigência de classificar 401/403 como do aplicativo × da conta, com teste por código, citando a tabela do CA 8 da MKT-000b e o documento 07 (a fila só pausa o aplicativo com corroboração). | Claude |
+
+## Pendências da revisão de segurança (PR #364, 05/12/2026)
+- Os itens 1 a 6, 8 e 11 da revisão foram corrigidos no próprio PR (disjuntor por empresas e vendedores com pausa temporária, pausa indeterminada só em degrau alto, desconexão sem chamar o canal em conta de outro ambiente, `Marketplaces__EnvironmentId` obrigatório, prazo único da renovação, fila sem esperar a trava, conflito de versão como 409 e transação na troca do segredo e na retomada).
+- **Itens 7, 9, 10 e 12 da revisão** ficam como pendência, a tratar em história própria antes do primeiro conector real:
+  - **7.** Quando o canal gira o token e devolve validade acima do teto ou escopo grande demais, o `CheckTokens` descarta o par novo, mas o token de renovação antigo já foi gasto, e a conta vai a "Acesso vencido". Avaliar limitar a validade ao teto em vez de descartar, ou ao menos registrar no log "par descartado".
+  - **9.** Se alguém desconecta enquanto uma renovação está em voo, a revogação acontece antes e o par novo não é gravado, porque a linha sumiu. Esse token fica válido no canal, só em memória. Risco residual aceito.
+  - **10.** A liberação do vendedor no índice, na desconexão, é feita depois do commit e por melhor esforço. Se falhar, o vendedor fica preso até a plataforma usar "Liberar vendedor". Criar um job de repetição ou um alerta.
+  - **12.** Se o banco do tenant não existe mais (empresa encerrada), o `MarketplaceSellerExitJob` falha todo dia e a entrada do índice nunca é liberada. Liberar a entrada no catálogo mesmo assim.

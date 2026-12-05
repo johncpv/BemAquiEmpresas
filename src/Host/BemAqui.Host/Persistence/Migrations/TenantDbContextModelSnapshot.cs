@@ -8732,6 +8732,204 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.ToTable("opening_setup", "finance");
                 });
 
+            modelBuilder.Entity("BemAqui.Finance.Domain.PartnerAccountKey", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AccountKey")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("account_key");
+
+                    b.Property<Guid>("BankAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("bank_account_id");
+
+                    b.Property<string>("ClientId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("client_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_partner_account_keys");
+
+                    b.HasIndex("ClientId", "AccountKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_partner_account_keys_key");
+
+                    b.ToTable("partner_account_keys", "finance");
+                });
+
+            modelBuilder.Entity("BemAqui.Finance.Domain.PartnerAccountPending", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AccountKey")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("account_key");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("category");
+
+                    b.Property<string>("ClientId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("client_id");
+
+                    b.Property<DateTimeOffset>("FirstSeenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("first_seen_at");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTimeOffset>("LastSeenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_seen_at");
+
+                    b.Property<string>("LineType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("line_type");
+
+                    b.Property<string>("Path")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("path");
+
+                    b.HasKey("Id")
+                        .HasName("pk_partner_account_pending");
+
+                    b.HasIndex("ClientId", "Kind", "Path", "LineType", "Category", "AccountKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_partner_account_pending_key");
+
+                    b.ToTable("partner_account_pending", "finance");
+                });
+
+            modelBuilder.Entity("BemAqui.Finance.Domain.PartnerAccountRule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("category");
+
+                    b.Property<string>("ClientId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("client_id");
+
+                    b.Property<Guid?>("CostCenterId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cost_center_id");
+
+                    b.Property<bool>("IsSuggested")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_suggested");
+
+                    b.Property<string>("LineType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("line_type");
+
+                    b.Property<string>("Path")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("path");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_partner_account_rules");
+
+                    b.HasIndex("ClientId", "Path", "LineType", "Category")
+                        .IsUnique()
+                        .HasDatabaseName("ix_partner_account_rules_key");
+
+                    b.ToTable("partner_account_rules", "finance");
+                });
+
+            modelBuilder.Entity("BemAqui.Finance.Domain.PartnerAccountSettings", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ClientId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("client_id");
+
+                    b.Property<DateTimeOffset?>("ConfirmedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("confirmed_at");
+
+                    b.Property<Guid?>("ConfirmedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("confirmed_by");
+
+                    b.Property<Guid?>("DefaultCostCenterId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("default_cost_center_id");
+
+                    b.Property<DateTimeOffset?>("SuggestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("suggested_at");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_partner_account_settings");
+
+                    b.HasIndex("ClientId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_partner_account_settings_client");
+
+                    b.ToTable("partner_account_settings", "finance");
+                });
+
             modelBuilder.Entity("BemAqui.Finance.Domain.Payable", b =>
                 {
                     b.Property<Guid>("Id")
@@ -19132,6 +19330,10 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.Property<int>("RefreshGeneration")
                         .HasColumnType("integer")
                         .HasColumnName("refresh_generation");
+
+                    b.Property<DateTimeOffset?>("RefreshNotBefore")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("refresh_not_before");
 
                     b.Property<Guid?>("RefreshOwner")
                         .HasColumnType("uuid")

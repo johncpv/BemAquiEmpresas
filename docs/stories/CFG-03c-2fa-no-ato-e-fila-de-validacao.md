@@ -6,7 +6,7 @@
 | Título | Quem valida é avisado do memorial de cálculo que está esperando (sino e Minha pauta), e quem pediu é avisado quando ele é validado |
 | Tamanho | P |
 | Entrega | 2 |
-| Status | Ready (revisada em 02/12/2026; decisões do PO confirmadas em 02/12/2026) |
+| Status | Done (implementada em 05/12/2026; aguarda revisão) |
 | Requisitos | [Plano](../produto/configurador/00-plano.md) §9.2 · [revisão](../produto/configurador/05-revisao.md) §2 (E-1, E-5) e §4 · [ADR 0059](../adr/0059-configurador-de-produto-motor-declarativo.md) §8 · [Telas](../produto/configurador/04-telas.md) §5, §6 e §7 · DSH-04 (Minha pauta) |
 | Dependências | Entrega 1 (CFG-03a: marcação "Pedir validação" e validação com 2FA no ato; CFG-03b: botão no item do orçamento) |
 | Bloqueia | CFG-E2 |
@@ -68,3 +68,11 @@ Sino, Minha pauta e os próximos passos dos avisos ([Telas](../produto/configura
 |---|---|---|---|
 | 02/12/2026 | 0.1 | História escrita a partir do plano (§7, §9.2), da ADR 0059 §6.2 e do adendo da ADR 0008. | Claude |
 | 02/12/2026 | 0.2 | Revisão independente (segurança, UX, arquitetura): título passa a "Fila de validação na Minha pauta e avisos"; o 2FA recente saiu para a Entrega 1 (E-1: CFG-01b e CFG-03a) e a marcação "Pedir validação" com filtro também (E-5: CFG-03a e CFG-03b); ficaram a notificação, o aviso de volta e a Minha pauta; a pauta conta só memoriais com validação pedida (§8.4); fechada a D-06; vocabulário de tela (§4). | Claude |
+
+## Decisões da implementação (05/12/2026, premissa mais conservadora)
+- **Quem pediu não é avisado do próprio pedido**, e quem valida não recebe o aviso de volta de si mesmo (fábrica pequena, mesma pessoa).
+- **Antirrepetição de 1 hora** pela data do pedido anterior (`validation_requested_at`) mais a chave curta `cfg-req:{id}:{hora}` no `NotifyOnceAsync` (a chave nunca passa de 200 caracteres; não precisou de hash).
+- **Link do aviso de volta:** o Comercial passou a expor `IQuoteItemOrigins.QuoteIdAsync` (aditivo); com o orçamento, o link é `/app/orcamentos/{id}`, sem ele (memorial avulso ou de projeto) é o memorial. O aviso de pedido sempre leva ao memorial.
+- **Pedido limpo** em `ApplyCalculation` (recalcular, revisar) e em `Cancel`, no domínio; a validação mantém quem pediu (histórico) e a pauta só conta memorial em sugestão.
+- **"Voltar ao orçamento"** depois de pedir a validação usa o histórico do navegador (não há rota item para orçamento); os próximos passos "Atualizar o item" e "Enviar o orçamento" do aviso de volta estão descritos na ajuda e levam ao orçamento pelo link.
+- Sem coluna nova, sem endpoint novo, sem mudança de OpenAPI.

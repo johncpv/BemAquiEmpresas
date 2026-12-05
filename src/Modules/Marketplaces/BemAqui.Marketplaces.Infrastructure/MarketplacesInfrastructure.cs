@@ -51,7 +51,23 @@ public static class MarketplacesInfrastructure
         services.TryAddScoped<SyncRunner>();
         services.TryAddScoped<ChannelQueueScheduler>();
         services.TryAddScoped<ChannelQueuePurge>();
-        services.TryAddScoped<IChannelTokens, NoChannelTokens>();
+        // MKT-00b2: a porta de tokens de verdade (renovação atômica com trava com dono), desconectar e a saída da empresa. A configuração da renovação é
+        // conferida na subida: tempo limite da chamada maior que a trava derruba a aplicação (CA 4).
+        var tokenOptions = services.AddOptions<BemAqui.Marketplaces.Application.Authorization.ChannelTokenOptions>();
+        if (configuration is not null)
+        {
+            tokenOptions.Bind(configuration.GetSection(BemAqui.Marketplaces.Application.Authorization.ChannelTokenOptions.Section));
+        }
+
+        tokenOptions.ValidateOnStart();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<Microsoft.Extensions.Options.IValidateOptions<BemAqui.Marketplaces.Application.Authorization.ChannelTokenOptions>,
+            BemAqui.Marketplaces.Application.Authorization.ChannelTokenOptionsValidator>());
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Authorization.ChannelTokenRenewal>();
+        services.TryAddScoped<IChannelTokens>(sp => sp.GetRequiredService<BemAqui.Marketplaces.Application.Authorization.ChannelTokenRenewal>());
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Authorization.ChannelAccountDisconnection>();
+        services.TryAddScoped<BemAqui.BuildingBlocks.Integration.IMarketplaceTenantExit>(sp => sp.GetRequiredService<BemAqui.Marketplaces.Application.Authorization.ChannelAccountDisconnection>());
+        services.TryAddTransient<BemAqui.Marketplaces.Application.Authorization.ChannelTokenRenewalJob>();
+        services.TryAddTransient<BemAqui.Marketplaces.Application.Authorization.ChannelTokenRenewalRecurringJob>();
         services.TryAddScoped<IDeniedResourceMemory, NoDeniedResourceMemory>();
         services.TryAddScoped<IChannelQueueDispatcher, HangfireChannelQueueDispatcher>();
 

@@ -42,7 +42,95 @@ internal sealed class TestConnector(string channel, string requiredModule, strin
     public bool RevokesByToken { get; set; }
 
     public ConnectorCapabilities Capabilities =>
-        (pkce ? ConnectorCapabilities.Variations | ConnectorCapabilities.Pkce : ConnectorCapabilities.Variations) | (RevokesByToken ? ConnectorCapabilities.RevokesByToken : ConnectorCapabilities.None);
+        (pkce ? ConnectorCapabilities.Variations | ConnectorCapabilities.Pkce : ConnectorCapabilities.Variations) | (RevokesByToken ? ConnectorCapabilities.RevokesByToken : ConnectorCapabilities.None)
+        | ConnectorCapabilities.RefreshRotates;
+
+    // ---- MKT-00b2: renovação de uso único (como a do levantamento da MKT-000): cada renovação devolve um token de renovação novo e o usado deixa de valer.
+
+    /// <summary>Token de renovação que vale agora, por vendedor. Reusar outro (já girado) dá erro da conta.</summary>
+    public ConcurrentDictionary<string, string> CurrentRefresh { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Comportamento da renovação por vendedor: <c>transient</c>, <c>account</c>, <c>app</c>, <c>crash</c> (gira o token e "perde" a resposta) ou <c>slow:{ms}</c>.</summary>
+    public ConcurrentDictionary<string, string> RefreshMode { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Segredos do aplicativo que o canal aceita na renovação (vazio: qualquer um).</summary>
+    public ConcurrentBag<string> AcceptedSecrets { get; } = [];
+
+    /// <summary>Renovações que chegaram ao canal, por vendedor, e os corpos vistos (para o canário).</summary>
+    public ConcurrentDictionary<string, int> RefreshCalls { get; } = new(StringComparer.Ordinal);
+
+    public ConcurrentBag<string> RefreshBodies { get; } = [];
+
+    /// <summary>Faz a revogação falhar (desconectar segue mesmo assim).</summary>
+    public bool RevokeFails { get; set; }
+
+    private int _rotation;
+
+    /// <summary>Token de renovação inicial de um vendedor (o que a troca do código devolve).</summary>
+    public string InitialRefresh(string seller)
+    {
+        var token = RefreshCanary + seller;
+        CurrentRefresh[seller] = token;
+        return token;
+    }
+
+    public async Task<ConnectorResult<ChannelTokens>> RefreshAsync(ChannelApp app, Secret refreshToken, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        ArgumentNullException.ThrowIfNull(refreshToken);
+        var presented = refreshToken.Reveal();
+        var seller = presented.StartsWith(RefreshCanary, StringComparison.Ordinal) ? presented[RefreshCanary.Length..].Split('~')[0] : "?";
+        using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.canal-teste.example/oauth/token")
+        {
+            Content = new FormUrlEncodedContent([new("grant_type", "refresh_token"), new("refresh_token", presented)]),
+        };
+        await app.Authenticator.ApplyAsync(request, AppCredentialPlacement.FormBody, cancellationToken);
+        var body = await request.Content!.ReadAsStringAsync(cancellationToken);
+        RefreshBodies.Add(body);
+        RefreshCalls.AddOrUpdate(seller, 1, (_, n) => n + 1);
+        var mode = RefreshMode.TryGetValue(seller, out var m) ? m : "ok";
+        if (mode.StartsWith("slow:", StringComparison.Ordinal))
+        {
+            await Task.Delay(int.Parse(mode[5..], System.Globalization.CultureInfo.InvariantCulture), cancellationToken);
+        }
+
+        var secrets = AcceptedSecrets.ToArray();
+        if (secrets.Length > 0 && !secrets.Any(x => body.Contains("client_secret=" + Uri.EscapeDataString(x), StringComparison.Ordinal)))
+        {
+            return ConnectorResult<ChannelTokens>.Fail(ConnectorError.AppUnauthorized());
+        }
+
+        switch (mode)
+        {
+            case "transient":
+                return ConnectorResult<ChannelTokens>.Fail(ConnectorError.Transient());
+            case "account":
+                return ConnectorResult<ChannelTokens>.Fail(ConnectorError.Unauthorized());
+            case "app":
+                return ConnectorResult<ChannelTokens>.Fail(ConnectorError.AppUnauthorized());
+        }
+
+        // Uso único: só o último vale; o já usado é erro da conta (o canal responde invalid_grant).
+        if (!CurrentRefresh.TryGetValue(seller, out var current) || current != presented)
+        {
+            return ConnectorResult<ChannelTokens>.Fail(ConnectorError.Unauthorized());
+        }
+
+        var n = Interlocked.Increment(ref _rotation);
+        var next = RefreshCanary + seller + "~" + n;
+        if (!CurrentRefresh.TryUpdate(seller, next, presented))
+        {
+            return ConnectorResult<ChannelTokens>.Fail(ConnectorError.Unauthorized());
+        }
+
+        if (mode == "crash")
+        {
+            // O canal girou o token, mas a resposta se perdeu (processo morto entre o canal e a gravação).
+            throw new HttpRequestException("resposta perdida depois de girar");
+        }
+
+        return ConnectorResult<ChannelTokens>.Ok(new ChannelTokens(new Secret(AccessCanary + seller + "~" + n), new Secret(next), TimeSpan.FromHours(6), TimeSpan.FromDays(180), "read write", seller));
+    }
 
     public ConnectorLimits Limits { get; } = new(
         CallsPerMinutePerAccount: 60,
@@ -119,7 +207,7 @@ internal sealed class TestConnector(string channel, string requiredModule, strin
         var seller = SellerOf(text);
         ChannelTokens Tokens(Secret? refresh = null, TimeSpan? life = null, string? scopes = "read write", string? sellerId = null) =>
             new(new Secret(AccessCanary + seller), refresh, life, TimeSpan.FromDays(180), scopes, sellerId ?? seller);
-        var good = new Secret(RefreshCanary + seller);
+        var good = new Secret(InitialRefresh(seller));
         return text switch
         {
             "transient" => ConnectorResult<ChannelTokens>.Fail(ConnectorError.Transient()),
@@ -140,6 +228,11 @@ internal sealed class TestConnector(string channel, string requiredModule, strin
         ArgumentNullException.ThrowIfNull(call);
         using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.canal-teste.example/oauth/revoke");
         await call.Authenticator.ApplyAsync(request, cancellationToken);
+        if (RevokeFails)
+        {
+            throw new HttpRequestException("revogação falhou");
+        }
+
         Revoked.Add(call.Account.SellerId);
     }
 

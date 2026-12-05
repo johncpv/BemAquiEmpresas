@@ -40,7 +40,9 @@ public static class ConfiguratorInfrastructure
         services.TryAddScoped<ConfiguratorEngineCheckService>();
         services.TryAddScoped<ConfiguratorDefinitionLoader>();
         services.AddOptions<ConfiguratorCalculateOptions>().Bind(configuration.GetSection(ConfiguratorCalculateOptions.Section));
+        services.TryAddScoped<ConfigurationNotifier>();
         services.TryAddScoped<ConfigurationService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Agenda.IAgendaSource, ConfiguratorAgendaSource>());
         services.TryAddScoped<ProductConfigurationsContract>();
         services.TryAddScoped<IProductConfigurations>(sp => sp.GetRequiredService<ProductConfigurationsContract>());
         // M6: a exportação do titular leva a cópia do registro profissional dos memoriais que ele validou.
