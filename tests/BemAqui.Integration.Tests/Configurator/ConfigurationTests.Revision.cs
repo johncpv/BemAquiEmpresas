@@ -131,6 +131,16 @@ public partial class ConfigurationTests
         compared.GetProperty("commercialChanges").GetArrayLength().Should().Be(0);
         var preview = await OkAsync(await allowed.GetAsync($"{Memorials}/{Id(next)}/validation-preview"));
         preview.GetProperty("amendmentWarning").GetBoolean().Should().BeFalse();
+
+        // CA 12 em todas as rotas que mudam ou comparam o memorial de projeto: sem projects.view, recalcular, cancelar e comparar também são 404 e nada muda.
+        var outsider = await ActorAsync(main, Host, await GroupWithAsync(main, "view", "approve", "configure"));
+        (await outsider.PostAsJsonAsync($"{Memorials}/{Id(next)}/recalculate",
+            new { version = Version(next), answers = new Dictionary<string, object> { ["largura_mm"] = 1000m, ["altura_mm"] = 2300m }, discardAdjustments = false })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await outsider.PostAsJsonAsync($"{Memorials}/{Id(next)}/cancel", new { version = Version(next), reason = "Teste de acesso." })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await outsider.GetAsync($"{Memorials}/{Id(next)}/compare")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await outsider.GetAsync($"{Memorials}/{validated}/compare?revision={next.GetProperty("revision").GetInt32()}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var unchanged = await OkAsync(await allowed.GetAsync($"{Memorials}/{Id(next)}"));
+        Version(unchanged).Should().Be(Version(next));
         (await owner.GetAsync($"/api/v1/projects/{project}/specification")).StatusCode.Should().Be(HttpStatusCode.OK);
     }
 }

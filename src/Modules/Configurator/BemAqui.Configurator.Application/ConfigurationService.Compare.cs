@@ -15,7 +15,8 @@ public sealed partial class ConfigurationService
     {
         var canSee = await CanSeeAllAsync(cancellationToken);
         var configuration = await VisibleAsync(id, canSee, tracked: false, cancellationToken);
-        if (configuration is null)
+        // CFG-04b CA 12: memorial de projeto só se compara com o acesso ao projeto (projects.view e item ativo do projeto); sem ele, 404 como no revisar.
+        if (configuration is null || await ProjectAccessGuardAsync(configuration, cancellationToken) is not null)
         {
             return ConfigurationRules.NotFound();
         }
@@ -32,7 +33,8 @@ public sealed partial class ConfigurationService
                 : null;
         }
 
-        if (other is null || other.Id == configuration.Id)
+        // A outra revisão da mesma raiz também pode ser de projeto (a vendida já vinculada): mesma checagem, sem distinguir de inexistente.
+        if (other is null || other.Id == configuration.Id || await ProjectAccessGuardAsync(other, cancellationToken) is not null)
         {
             return Error.NotFound("configuration_not_found", "Não há outra revisão deste memorial para comparar.");
         }

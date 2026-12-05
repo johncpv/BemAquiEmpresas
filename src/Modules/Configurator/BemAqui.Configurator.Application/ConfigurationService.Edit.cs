@@ -93,16 +93,23 @@ public sealed partial class ConfigurationService
     /// <summary>
     /// CFG-03b CA 22: memorial de orçamento só muda pelo orçamento em rascunho. As rotas do módulo (recalcular, cancelar, revisar) recusam com 409
     /// <c>quote_not_draft</c> quando o item de origem é de orçamento enviado, aprovado, perdido ou superado; o Comercial muda pelo contrato.
+    /// CFG-04b: o memorial já vinculado a um projeto (orçamento aprovado e contrato criado) deixa de ser do orçamento e passa a exigir o acesso ao projeto
+    /// (<see cref="ProjectAccessGuardAsync"/>, 404) em toda rota que passa por aqui: recalcular, cancelar e revisar.
     /// </summary>
-    private async Task<Error?> QuoteGuardAsync(Configuration configuration, CancellationToken cancellationToken) =>
-        // CFG-04b: o memorial já vinculado a um projeto (orçamento aprovado e contrato criado) muda pela revisão depois da visita técnica, com as travas de
-        // <see cref="CommercialGuardAsync"/>; o orçamento aprovado deixou de ser o dono do memorial.
-        configuration.ProjectId is null && configuration.QuoteItemId is { } item && !await origins.AcceptsChangesAsync(item, cancellationToken)
+    private async Task<Error?> QuoteGuardAsync(Configuration configuration, CancellationToken cancellationToken)
+    {
+        if (configuration.ProjectId is not null)
+        {
+            return await ProjectAccessGuardAsync(configuration, cancellationToken);
+        }
+
+        return configuration.QuoteItemId is { } item && !await origins.AcceptsChangesAsync(item, cancellationToken)
             ? Error.Conflict("quote_not_draft", "Este memorial é de um orçamento que não está em rascunho. Para mudar, crie uma revisão do orçamento.")
             : null;
+    }
 
     /// <summary>
-    /// CFG-04b CA 12: revisar memorial ligado a projeto exige acesso ao projeto (<c>projects.view</c>) e que o item seja daquele projeto, ativo; senão 404 (não
+    /// CFG-04b CA 12: mudar (recalcular, cancelar, revisar) ou comparar memorial ligado a projeto exige acesso ao projeto (<c>projects.view</c>) e que o item seja daquele projeto, ativo; senão 404 (não
     /// distingue memorial de outro projeto de memorial inexistente). Memorial sem projeto não passa por aqui.
     /// </summary>
     private async Task<Error?> ProjectAccessGuardAsync(Configuration configuration, CancellationToken cancellationToken)
@@ -605,11 +612,7 @@ public sealed partial class ConfigurationService
             return ConfigurationRules.Stale();
         }
 
-        if (await ProjectAccessGuardAsync(configuration, cancellationToken) is { } noAccess)
-        {
-            return noAccess;
-        }
-
+        // Memorial de projeto: o acesso ao projeto é conferido dentro do QuoteGuardAsync (404 sem projects.view ou item de outro projeto).
         if (await QuoteGuardAsync(configuration, cancellationToken) is { } notDraft)
         {
             return notDraft;
