@@ -931,6 +931,8 @@ import type {
   PartnerAppTransitionRequest,
   PartnerAppTransitionResult,
   PartnerAppWithdrawResult,
+  PartnerParty,
+  PartnerPartyBody,
   PartyAddressInfo,
   PartyCollectionView,
   PartyContactInfo,
@@ -22693,6 +22695,184 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getIntegrationVerifyIdentityChallengeMutationOptions(options), queryClient);
     }
+
+export const getIntegrationPutPartyUrl = (externalId: string,) => {
+
+
+
+
+  return `/api/v1/integration/parties/${externalId}`
+}
+
+export const integrationPutParty = async (externalId: string,
+    partnerPartyBody: PartnerPartyBody, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerParty> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PartnerParty>(getIntegrationPutPartyUrl(externalId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(partnerPartyBody)
+  }
+);}
+
+
+
+
+
+export const getIntegrationPutPartyMutationKey = () => ['integrationPutParty'] as const;
+
+export const getIntegrationPutPartyMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof integrationPutParty>>, TError,IntegrationPutPartyMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof integrationPutParty>>, TError,IntegrationPutPartyMutationVariables, TContext> => {
+
+const mutationKey = getIntegrationPutPartyMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof integrationPutParty>>, IntegrationPutPartyMutationVariables> = (props) => {
+          const {externalId,data} = props ?? {};
+
+          return  integrationPutParty(externalId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type IntegrationPutPartyMutationResult = NonNullable<Awaited<ReturnType<typeof integrationPutParty>>>
+    export type IntegrationPutPartyMutationBody = PartnerPartyBody
+    export type IntegrationPutPartyMutationError = unknown
+    export type IntegrationPutPartyMutationVariables = {externalId: string;data: PartnerPartyBody}
+
+    export const useIntegrationPutParty = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof integrationPutParty>>, TError,IntegrationPutPartyMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof integrationPutParty>>,
+        TError,
+        IntegrationPutPartyMutationVariables,
+        TContext
+      > => {
+      return useMutation(getIntegrationPutPartyMutationOptions(options), queryClient);
+    }
+
+export const getIntegrationGetPartyUrl = (externalId: string,) => {
+
+
+
+
+  return `/api/v1/integration/parties/${externalId}`
+}
+
+export const integrationGetParty = async (externalId: string, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerParty> => {
+
+  return apiFetch<PartnerParty>(getIntegrationGetPartyUrl(externalId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getIntegrationGetPartyQueryKey = (externalId: string,) => {
+    return [
+    `/api/v1/integration/parties/${externalId}`
+    ] as const;
+    }
+
+
+export const getIntegrationGetPartyQueryOptions = <TData = Awaited<ReturnType<typeof integrationGetParty>>, TError = unknown>(externalId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetParty>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getIntegrationGetPartyQueryKey(externalId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof integrationGetParty>>> = ({ signal }) => integrationGetParty(externalId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: externalId !== null && externalId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof integrationGetParty>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type IntegrationGetPartyQueryResult = NonNullable<Awaited<ReturnType<typeof integrationGetParty>>>
+export type IntegrationGetPartyQueryError = unknown
+
+
+export function useIntegrationGetParty<TData = Awaited<ReturnType<typeof integrationGetParty>>, TError = unknown>(
+ externalId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetParty>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof integrationGetParty>>,
+          TError,
+          Awaited<ReturnType<typeof integrationGetParty>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useIntegrationGetParty<TData = Awaited<ReturnType<typeof integrationGetParty>>, TError = unknown>(
+ externalId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetParty>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof integrationGetParty>>,
+          TError,
+          Awaited<ReturnType<typeof integrationGetParty>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useIntegrationGetParty<TData = Awaited<ReturnType<typeof integrationGetParty>>, TError = unknown>(
+ externalId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetParty>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useIntegrationGetParty<TData = Awaited<ReturnType<typeof integrationGetParty>>, TError = unknown>(
+ externalId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetParty>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getIntegrationGetPartyQueryOptions(externalId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getListSchedulesUrl = () => {
 
