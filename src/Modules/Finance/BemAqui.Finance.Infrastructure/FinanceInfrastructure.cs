@@ -215,6 +215,12 @@ public static class FinanceInfrastructure
         services.AddAuditableEntity<PartnerAccountRule>("finance");
         services.AddAuditableEntity<PartnerAccountKey>("finance");
         services.AddAuditableEntity<PartnerAccountSettings>("finance");
+        // INT-14a: lote de liquidação do aplicativo. Até a INT-07b registrar o diretório de contratos do Commercial (AddScoped, que prevalece), nenhum contrato existe pela API.
+        services.TryAddScoped(_ => BemAqui.Commercial.Contracts.IPartnerContractDirectory.None);
+        services.TryAddScoped<BemAqui.Finance.Application.PartnerSettlement.SettlementBatchService>();
+        services.TryAddScoped<BemAqui.Finance.Application.PartnerSettlement.SettlementBatchQueries>();
+        services.AddAuditableEntity<SettlementBatch>("finance");
+        services.AddAuditableEntity<SettlementBatchLine>("finance");
         services.AddAuditableEntity<OpeningSetup>("finance");
         services.AddAuditableEntity<OpeningBatch>("finance");
         services.AddAuditableEntity<Payable>("finance");
