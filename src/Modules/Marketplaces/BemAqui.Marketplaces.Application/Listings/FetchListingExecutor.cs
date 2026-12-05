@@ -1,0 +1,52 @@
+using BemAqui.Marketplaces.Application.Connectors;
+using BemAqui.Marketplaces.Application.Queue;
+using BemAqui.Marketplaces.Domain;
+
+namespace BemAqui.Marketplaces.Application.Listings;
+
+/// <summary>
+/// Executor do pedido <c>listings.fetch</c> (MKT-00e1 CA 10): relê <b>um</b> anúncio (a chave do pedido é o id dele no canal) quando um aviso diz que mudou. Mesmo
+/// hash do que está guardado, nada é gravado; "não existe" marca como removido; vendedor diferente do da conta descarta. A resposta do canal vale como entrada
+/// não confiável.
+/// </summary>
+public sealed class FetchListingExecutor(ListingImporter importer) : ISyncExecutor
+{
+    public string Kind => ListingSyncKinds.Fetch;
+
+    public SyncPriority Priority => SyncPriority.Import;
+
+    public IReadOnlyCollection<string> PayloadKeys => [];
+
+    public IReadOnlyCollection<string> Subjects => [ListingSyncKinds.Fetch, ListingSyncKinds.Subject];
+
+    public async Task<SyncExecution> ExecuteAsync(SyncContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (!ChannelValues.IsExternalId(context.Key))
+        {
+            return SyncExecution.Ok;
+        }
+
+        var result = await context.Connector.GetListingAsync(context.Call, context.Key, cancellationToken);
+        if (result is null)
+        {
+            return SyncExecution.Fail(ConnectorError.Rejected(ConnectorGuard.InvalidValueCode, ConnectorGuard.InvalidValueMessage));
+        }
+
+        var accountId = context.Call.Account.AccountId;
+        if (!result.IsSuccess)
+        {
+            if (result.Error is ConnectorError.NotFoundError)
+            {
+                await importer.MarkRemovedAsync(accountId, context.Key, cancellationToken);
+                return SyncExecution.Ok;
+            }
+
+            return SyncExecution.Fail(result.Error!);
+        }
+
+        var target = new ListingImportTarget(accountId, context.Call.Account.SellerId, context.Connector.ChannelHosts ?? [], context.Connector.Limits.BatchSize);
+        await importer.ApplyOneAsync(target, context.Key, result.Value, cancellationToken);
+        return SyncExecution.Ok;
+    }
+}

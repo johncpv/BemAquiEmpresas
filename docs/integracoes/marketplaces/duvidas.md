@@ -47,5 +47,3 @@ Cada dúvida tem a **premissa adotada** (a opção mais segura) para o plano seg
 | 26/11/2026 | Ordem dos canais, módulos fora dos perfis ligados por empresa, hub só para a cauda (ADR 0052) |
 | 03/12/2026 | Plano de trabalho da frente C aprovado ("pode fazer"): plano, benchmark, modelo de dados, telas, ADR, histórias P e M e revisão independente |
 | 03/12/2026 | D-05: publicar e editar anúncio pelo ERP (MKT-06) entra na frente C como entrega obrigatória M6, ao final; a frente C não fecha sem ela. As histórias do MKT-06 são detalhadas (com revisão) antes de a M6 começar |
-| 04/12/2026 | D-20: a frente C começa agora, depois do M1 da frente A e da Entrega 1 do configurador ("pode seguir… e na sequência iniciar o C") |
-| 05/12/2026 | Todas as premissas registradas nas dúvidas ainda abertas (D-02 a D-24, exceto D-01, que é ação do PO) passam a valer como decisão ("OK para as dúvidas que adotou uma premissa") |

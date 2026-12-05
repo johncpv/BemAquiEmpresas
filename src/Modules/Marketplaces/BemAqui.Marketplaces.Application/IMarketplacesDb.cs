@@ -22,6 +22,11 @@ public interface IMarketplacesDb
     /// <summary>Eventos de saúde da integração (MKT-00d1; a tela é da MKT-00d2).</summary>
     DbSet<HealthEvent> HealthEvents { get; }
 
+    /// <summary>Anúncios importados da conta (MKT-00e1): cópia do que o canal informa; nunca apagados.</summary>
+    DbSet<Listing> Listings { get; }
+
+    DbSet<ListingVariation> ListingVariations { get; }
+
     /// <summary>Acesso ao banco do tenant para as escritas atômicas da fila (<c>ON CONFLICT</c>, <c>FOR UPDATE SKIP LOCKED</c>).</summary>
     DatabaseFacade Database { get; }
 

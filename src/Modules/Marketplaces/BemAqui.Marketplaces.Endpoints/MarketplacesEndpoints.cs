@@ -1,6 +1,8 @@
 using System.Text.Json.Serialization;
 using BemAqui.BuildingBlocks.Web;
+using BemAqui.BuildingBlocks.Paging;
 using BemAqui.Marketplaces.Application;
+using BemAqui.Marketplaces.Application.Listings;
 using BemAqui.Marketplaces.Application.Queue;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -47,6 +49,18 @@ internal static class MarketplacesEndpoints
         accounts.MapPost("/{id:guid}/resume", async (Guid id, ChannelAccountVersionRequest request, ChannelAccountService service, CancellationToken ct) =>
                 (await service.ResumeAsync(id, request.ToInput(), ct)).ToHttpResult())
             .RequirePermission("marketplaces.edit").WithName("ResumeChannelAccount").Produces<ChannelAccountDetail>();
+
+        // Anúncios (MKT-00e1): lista e detalhe com marketplaces.view; "Importar anúncios" com marketplaces.edit e limite de taxa por usuário (CA 9).
+        // A conta e o anúncio vêm do id da URL, no banco do tenant: de outra empresa, de outra conta ou inexistente, 404 (IDOR).
+        accounts.MapGet("/{id:guid}/listings", async (
+                Guid id, string? q, string? status, bool? @new, bool? removed, int? page, int? pageSize, ListingService service, CancellationToken ct) =>
+                (await service.ListAsync(id, new ListingFilter(q, status, @new == true, removed == true), new PageRequest(page ?? 1, pageSize ?? PageRequest.DefaultPageSize), ct)).ToHttpResult())
+            .RequirePermission("marketplaces.view").WithName("ListChannelListings").Produces<ListingsPageDto>();
+        accounts.MapGet("/{id:guid}/listings/{listingId:guid}", async (Guid id, Guid listingId, ListingService service, CancellationToken ct) =>
+                (await service.GetAsync(id, listingId, ct)).ToHttpResult())
+            .RequirePermission("marketplaces.view").WithName("GetChannelListing").Produces<ListingDto>();
+        accounts.MapPost("/{id:guid}/listings/import", async (Guid id, ListingService service, CancellationToken ct) => (await service.ImportAsync(id, ct)).ToHttpResult())
+            .RequirePermission("marketplaces.edit").RequireRateLimiting(MarketplacesImportPolicy.Name).WithName("ImportChannelListings").Produces<ImportRequestedDto>();
 
         // Fila de chamadas (MKT-00d1): o detalhe e "Reenviar" do pedido e "Tentar agora" da conta; a tela é a Saúde da integração (MKT-00d2).
         var requests = api.MapGroup("/marketplaces/sync-requests").WithTags("Canais de venda").RequireModule("marketplaces");

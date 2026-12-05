@@ -57024,6 +57024,152 @@
         }
       }
     },
+    "/api/v1/marketplaces/accounts/{id}/listings": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "ListChannelListings",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "new",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "removed",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingsPageDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/listings/{listingId}": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "GetChannelListing",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "listingId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/listings/import": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "ImportChannelListings",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportRequestedDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/marketplaces/accounts/{id}/sync-now": {
       "post": {
         "tags": [
@@ -83769,6 +83915,17 @@
           }
         }
       },
+      "ImportRequestedDto": {
+        "required": [
+          "outcome"
+        ],
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string"
+          }
+        }
+      },
       "ImportResult": {
         "required": [
           "configuratorId",
@@ -92123,6 +92280,276 @@
                 "$ref": "#/components/schemas/LinkableUser"
               }
             ]
+          }
+        }
+      },
+      "ListingAttributeDto": {
+        "required": [
+          "name",
+          "value"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "ListingDto": {
+        "required": [
+          "id",
+          "externalId",
+          "title",
+          "sellerSku",
+          "barcode",
+          "status",
+          "fulfillment",
+          "isCatalog",
+          "hasVariations",
+          "channelPrice",
+          "channelQuantity",
+          "url",
+          "isNew",
+          "removed",
+          "removedAt",
+          "variations"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "externalId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "sellerSku": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "barcode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "fulfillment": {
+            "type": "string"
+          },
+          "isCatalog": {
+            "type": "boolean"
+          },
+          "hasVariations": {
+            "type": "boolean"
+          },
+          "channelPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "channelQuantity": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isNew": {
+            "type": "boolean"
+          },
+          "removed": {
+            "type": "boolean"
+          },
+          "removedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "variations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListingVariationDto"
+            }
+          }
+        }
+      },
+      "ListingsHeader": {
+        "required": [
+          "accountId",
+          "channelName",
+          "accountName",
+          "accountStatus",
+          "channelReleased",
+          "lastImportAt",
+          "importing",
+          "importedSoFar",
+          "newCount",
+          "activeTotal",
+          "createListingUrl",
+          "importBlockedReason"
+        ],
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "channelName": {
+            "type": "string"
+          },
+          "accountName": {
+            "type": "string"
+          },
+          "accountStatus": {
+            "type": "string"
+          },
+          "channelReleased": {
+            "type": "boolean"
+          },
+          "lastImportAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "importing": {
+            "type": "boolean"
+          },
+          "importedSoFar": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "newCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "activeTotal": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "createListingUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "importBlockedReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ListingsPageDto": {
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total",
+          "header"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListingDto"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "header": {
+            "$ref": "#/components/schemas/ListingsHeader"
+          }
+        }
+      },
+      "ListingVariationDto": {
+        "required": [
+          "id",
+          "externalId",
+          "sellerSku",
+          "barcode",
+          "attributes",
+          "channelPrice",
+          "channelQuantity",
+          "removed"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "externalId": {
+            "type": "string"
+          },
+          "sellerSku": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "barcode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "attributes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListingAttributeDto"
+            }
+          },
+          "channelPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "channelQuantity": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "removed": {
+            "type": "boolean"
           }
         }
       },

@@ -20,10 +20,16 @@ public static partial class ChannelValues
     [GeneratedRegex("^[a-z][a-z0-9]{1,31}$")]
     private static partial Regex ChannelPattern();
 
+    [GeneratedRegex(@"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$")]
+    private static partial Regex HostPattern();
+
     [GeneratedRegex("^[A-Za-z0-9_-]+$")]
     private static partial Regex ExternalIdPattern();
 
     public static bool IsChannelCode(string? value) => value is not null && ChannelPattern().IsMatch(value);
+
+    /// <summary>Domínio do canal para links (S-11): minúsculas, ao menos um ponto, sem esquema, caminho nem porta (até 100 caracteres).</summary>
+    public static bool IsChannelHost(string? value) => value is { Length: > 0 and <= 100 } && HostPattern().IsMatch(value);
 
     /// <summary>Id externo (vendedor, anúncio, código de erro): só letras, dígitos, hífen e sublinhado, de 1 a 40 caracteres.</summary>
     public static bool IsExternalId(string? value) => value is { Length: > 0 and <= ExternalIdMax } && ExternalIdPattern().IsMatch(value);

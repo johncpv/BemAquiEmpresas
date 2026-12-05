@@ -71,6 +71,20 @@ public sealed class ConnectorRegistry
             {
                 problems.Add($"O conector \"{connector.Channel}\" não declara os limites.");
             }
+
+            foreach (var host in connector.ChannelHosts ?? [])
+            {
+                if (!ChannelValues.IsChannelHost(host))
+                {
+                    problems.Add($"O endereço \"{host}\" do canal \"{connector.Channel}\" precisa ser um domínio em minúsculas, sem esquema nem porta.");
+                }
+            }
+
+            if (connector.CreateListingUrl is { } createUrl
+                && ListingText.SafeLink(createUrl.AbsoluteUri, connector.ChannelHosts ?? []) is null)
+            {
+                problems.Add($"O endereço de criar anúncio do canal \"{connector.Channel}\" precisa ser https e de um endereço do canal.");
+            }
         }
 
         return problems;
@@ -101,4 +115,10 @@ public sealed class ConnectorResolver(ConnectorRegistry registry, TenantContextH
 
     /// <summary>Nome do canal para a tela; sem conector registrado, o próprio código.</summary>
     public string NameOf(string channel) => registry.Find(channel)?.DisplayName ?? channel;
+
+    /// <summary>Endereços do canal para links (S-11); vazio se o canal não tem conector.</summary>
+    public IReadOnlyCollection<string> ChannelHostsOf(string channel) => registry.Find(channel)?.ChannelHosts ?? [];
+
+    /// <summary>Endereço para criar anúncio no canal (U-15), já conferido no registro; nulo se não houver.</summary>
+    public string? CreateListingUrlOf(string channel) => registry.Find(channel)?.CreateListingUrl?.AbsoluteUri;
 }

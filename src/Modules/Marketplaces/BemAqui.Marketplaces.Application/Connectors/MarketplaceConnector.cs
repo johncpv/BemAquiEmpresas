@@ -162,6 +162,25 @@ public sealed class ConnectorResult<T>
     public static ConnectorResult<T> Fail(ConnectorError error) => new(default, error ?? throw new ArgumentNullException(nameof(error)));
 }
 
+
+/// <summary>Atributo de uma variação como o conector devolve (cor, tamanho). Texto não confiável: o núcleo limpa e corta.</summary>
+public sealed record ListingAttributeData(string Name, string Value);
+
+/// <summary>Variação de um anúncio em tipo neutro (MKT-00e1). Preço e quantidade são os que o canal informou.</summary>
+public sealed record ListingVariationData(
+    string ExternalId, string? SellerSku, string? Barcode, IReadOnlyList<ListingAttributeData> Attributes, decimal? Price, decimal? Quantity, string? ConnectorData = null);
+
+/// <summary>
+/// Anúncio em tipo neutro (MKT-00e1): o conector traduz situação, logística e variações do canal; nenhum nome de canal passa daqui. <c>SellerId</c> é o vendedor dono do
+/// anúncio, conferido em toda leitura (anúncio de outro vendedor nunca entra). Sem foto: a política de conteúdo do site bloqueia imagem de fora.
+/// </summary>
+public sealed record ListingData(
+    string ExternalId, string SellerId, string Title, string? SellerSku, string? Barcode, ListingStatus Status, ListingFulfillment Fulfillment, bool IsCatalog, decimal? Price,
+    decimal? Quantity, string? Permalink, IReadOnlyList<ListingVariationData> Variations, string? ConnectorData = null);
+
+/// <summary>Uma página da lista de anúncios; <c>NextCursor</c> nulo ou vazio é a última.</summary>
+public sealed record ListingPage(IReadOnlyList<ListingData> Items, string? NextCursor);
+
 /// <summary>
 /// Contrato do conector de um canal (ADR 0060 §2), <b>só o núcleo</b> (MKT-00a CA 9): cada grupo de métodos (autorização, avisos, anúncios, pedidos,
 /// repasse) entra na história que o usa, com o conector de teste implementando junto. O conector traduz o canal para tipos neutros; não lê credencial,
@@ -208,6 +227,26 @@ public interface IMarketplaceConnector
     /// quando o conector declara <see cref="ConnectorCapabilities.RevokesByToken"/>.
     /// </summary>
     Task RevokeAsync(ChannelApp app, ChannelCall call, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Domínios do canal para links (MKT-00e1, S-11): "Ver no canal" só é guardado se for <c>https</c> e de um host daqui (o próprio domínio ou um subdomínio dele).
+    /// Em minúsculas, sem esquema nem porta. Vazio: nenhum anúncio do canal ganha link.
+    /// </summary>
+    IReadOnlyCollection<string> ChannelHosts => [];
+
+    /// <summary>Endereço onde o lojista cria um anúncio no canal (o ERP não publica anúncio, U-15). Só <c>https</c> e num host de <see cref="ChannelHosts"/>; nulo: a tela não mostra o link.</summary>
+    Uri? CreateListingUrl => null;
+
+    /// <summary>
+    /// Uma página da lista de anúncios da conta, com as variações e sem foto (MKT-00e1). <paramref name="cursor"/> nulo é a primeira página; o cursor devolvido em
+    /// <c>NextCursor</c> volta aqui para a próxima. Só lê: nenhuma chamada altera anúncio, estoque ou preço.
+    /// </summary>
+    Task<ConnectorResult<ListingPage>> ListListingsAsync(ChannelCall call, string? cursor, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectorResult<ListingPage>.Fail(ConnectorError.Rejected("listings_not_supported", "Este canal ainda não importa anúncios.")));
+
+    /// <summary>Um anúncio da conta (releitura por aviso de anúncio alterado). <c>NotFound</c>: o anúncio não existe mais no canal.</summary>
+    Task<ConnectorResult<ListingData>> GetListingAsync(ChannelCall call, string listingId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectorResult<ListingData>.Fail(ConnectorError.Rejected("listings_not_supported", "Este canal ainda não importa anúncios.")));
 }
 
 /// <summary>
