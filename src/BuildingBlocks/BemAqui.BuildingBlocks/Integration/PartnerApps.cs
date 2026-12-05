@@ -129,7 +129,7 @@ public static partial class PartnerAppRules
 
     /// <summary>
     /// Escopos do contrato <c>partner-finance-v1</c> (ADR 0058 §6) que já existem no catálogo. <c>projects.register_external</c> entra com a INT-07b.
-    /// O teste de varredura exige que cada um seja pedido por alguma rota do contrato quando ele tiver rotas (INT-07a).
+    /// O teste de varredura exige que cada um seja pedido por alguma rota do contrato; os de módulos sem rota ainda ficam numa lista explícita do teste (INT-07a em diante).
     /// </summary>
     public static readonly IReadOnlyList<string> PartnerFinanceV1Scopes =
     [

@@ -21,12 +21,15 @@ public static class IntegrationApi
     public const string DocumentName = "integration-v1";
     public const string NotFoundMessage = "Não encontrado.";
 
-    /// <summary>Grupo <c>/integration</c> de um módulo: aplicativo, <c>app-api</c> e <c>Cache-Control: no-store</c>.</summary>
-    public static RouteGroupBuilder MapIntegrationGroup(this IEndpointRouteBuilder api)
+    /// <summary>
+    /// Grupo <c>/integration</c> de um módulo: aplicativo, <c>app-api</c> e <c>Cache-Control: no-store</c>. <paramref name="contract"/> é o contrato das rotas do
+    /// grupo (ADR 0058 §22): <c>integration-v1</c> (Conecta) por padrão; as rotas do contrato financeiro dos parceiros pedem <see cref="AppContracts.PartnerFinanceV1"/>.
+    /// </summary>
+    public static RouteGroupBuilder MapIntegrationGroup(this IEndpointRouteBuilder api, string contract = AppContracts.IntegrationV1)
     {
         ArgumentNullException.ThrowIfNull(api);
         var group = api.MapGroup("/integration").WithTags(Tag).RequireRateLimiting(ConnectedAppEndpoints.RateLimitPolicy);
-        group.RequireConnectedApp(AppContracts.IntegrationV1);
+        group.RequireConnectedApp(contract);
         group.AddEndpointFilter(async (context, next) =>
         {
             context.HttpContext.Response.Headers.CacheControl = "no-store";
@@ -69,6 +72,8 @@ public static class IntegrationErrorCodes
         "no_verified_contact", "channel_unavailable", "identity_challenge_expired",
         // ATD-06a CA 3 (aditivo).
         "message_not_sendable",
+        // INT-07a (aditivo): cadastro ligado ao externalId que o ERP inativou, excluiu ou anonimizou.
+        "party_unavailable",
     ];
 }
 

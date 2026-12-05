@@ -988,7 +988,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
 
 **Feature B2 — Cliente e contrato**
 
-- **INT-07a [ ] Cliente pagador (PJ ou PF) pela API, por `externalId` (P)** — ordem 6 — depende de INT-06a
+- **INT-07a [ ] Cliente pagador (PJ ou PF) pela API, por `externalId` (P)** — ordem 6 — depende de INT-06a — [story](stories/INT-07a-cliente-pagador-pela-api.md)
   - **Como** aplicativo parceiro, **quero** enviar meus clientes por um id meu, **para** referenciá-los em contratos e títulos sem guardar ids do ERP.
   - **CA:**
     1. Dado `PUT /integration/parties/{externalId}` com CNPJ ou CPF novo, então cria o terceiro com papel cliente e responde `created`.

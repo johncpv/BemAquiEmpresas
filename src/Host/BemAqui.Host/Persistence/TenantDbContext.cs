@@ -99,6 +99,8 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
 
     public DbSet<IdentityChallenge> IdentityChallenges => Set<IdentityChallenge>();
 
+    public DbSet<PartyExternalRef> PartyExternalRefs => Set<PartyExternalRef>();
+
     public DbSet<BankAccount> BankAccounts => Set<BankAccount>();
 
     public DbSet<PaymentTerm> PaymentTerms => Set<PaymentTerm>();

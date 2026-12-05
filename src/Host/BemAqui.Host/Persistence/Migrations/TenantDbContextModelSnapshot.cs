@@ -19800,6 +19800,53 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.ToTable("party_contacts", "parties");
                 });
 
+            modelBuilder.Entity("BemAqui.Parties.Domain.PartyExternalRef", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AppId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("app_id");
+
+                    b.Property<Guid>("ConnectionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("connection_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("ExternalId")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("external_id");
+
+                    b.Property<string>("Origin")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("origin");
+
+                    b.Property<Guid>("PartyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("party_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_party_external_refs");
+
+                    b.HasIndex("PartyId")
+                        .HasDatabaseName("ix_party_external_refs_party_id");
+
+                    b.HasIndex("AppId", "ExternalId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_party_external_refs_app_external");
+
+                    b.ToTable("party_external_refs", "parties");
+                });
+
             modelBuilder.Entity("BemAqui.Parties.Domain.PartyRole", b =>
                 {
                     b.Property<Guid>("Id")
@@ -27842,6 +27889,16 @@ namespace BemAqui.Host.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_party_contacts_parties_party_id");
+                });
+
+            modelBuilder.Entity("BemAqui.Parties.Domain.PartyExternalRef", b =>
+                {
+                    b.HasOne("BemAqui.Parties.Domain.Party", null)
+                        .WithMany()
+                        .HasForeignKey("PartyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_party_external_refs_parties_party_id");
                 });
 
             modelBuilder.Entity("BemAqui.Parties.Domain.PartyRole", b =>
