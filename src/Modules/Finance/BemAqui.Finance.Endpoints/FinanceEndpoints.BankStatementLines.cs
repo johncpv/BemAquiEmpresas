@@ -50,6 +50,24 @@ internal static partial class FinanceEndpoints
             })
             .RequirePermission("finance.edit").DisableAntiforgery().Accepts<StatementOfxForm>("multipart/form-data")
             .WithName("ImportBankStatementOfx").Produces<BankStatementImportResult>();
+        lines.MapPost("/import-csv", async (Guid id, [FromForm] StatementOfxForm form, BankStatementImportService service, CancellationToken ct) =>
+            {
+                if (form.File is not { Length: > 0 } file)
+                {
+                    return BemAqui.SharedKernel.Error.Validation("file", "Escolha o arquivo CSV do extrato.", new Dictionary<string, string[]> { ["file"] = ["Escolha o arquivo CSV do extrato."] }).ToProblem();
+                }
+
+                if (file.Length > 5 * 1024 * 1024)
+                {
+                    return BemAqui.SharedKernel.Error.Validation("csv_size", "O arquivo precisa ter até 5 MB.", new Dictionary<string, string[]> { ["file"] = ["O arquivo precisa ter até 5 MB."] }).ToProblem();
+                }
+
+                using var memory = new MemoryStream();
+                await file.CopyToAsync(memory, ct);
+                return (await service.ImportCsvAsync(id, file.FileName, memory.ToArray(), ct)).ToHttpResult();
+            })
+            .RequirePermission("finance.edit").DisableAntiforgery().Accepts<StatementOfxForm>("multipart/form-data")
+            .WithName("ImportBankStatementCsv").Produces<BankStatementImportResult>();
         lines.MapPost("/fetch", async (Guid id, BankStatementImportService service, CancellationToken ct) => (await service.FetchAsync(id, ct)).ToHttpResult())
             .RequirePermission("finance.edit").WithName("FetchBankStatement").Produces<BankStatementImportResult>();
         lines.MapPost("/ofx-contingency", async (Guid id, OfxContingencyInput input, BankStatementImportService service, CancellationToken ct) => (await service.GrantContingencyAsync(id, input, ct)).ToHttpResult())

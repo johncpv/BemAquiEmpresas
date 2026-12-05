@@ -16,12 +16,20 @@ public static partial class FinanceValidation
     private static Error Invalid(string field, string message) =>
         Error.Validation("validation", message, new Dictionary<string, string[]> { [field] = [message] });
 
+    /// <summary>BNK-04 CA 4: conta de gateway não tem banco, agência, conta, Banco Inter, boleto nem pagamento.</summary>
+    public const string GatewayNoBankMessage = "Conta de gateway não tem banco, agência nem conta, e não aceita integração com o Banco Inter, boleto ou pagamento. Deixe esses campos em branco.";
+
     public static Error? BankAccount(BankAccountInput input)
     {
         ArgumentNullException.ThrowIfNull(input);
         if (string.IsNullOrWhiteSpace(input.Name) || input.Name.Trim().Length > 100)
         {
             return Invalid("name", "Informe o nome da conta, com até 100 caracteres.");
+        }
+
+        if (input.Kind == BankAccountKind.Gateway && (!string.IsNullOrWhiteSpace(input.BankCode) || !string.IsNullOrWhiteSpace(input.Agency) || !string.IsNullOrWhiteSpace(input.Account)))
+        {
+            return Invalid("kind", GatewayNoBankMessage);
         }
 
         if (input.Kind == BankAccountKind.Bank)

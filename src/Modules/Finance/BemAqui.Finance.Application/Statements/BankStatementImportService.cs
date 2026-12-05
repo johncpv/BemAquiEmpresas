@@ -104,7 +104,7 @@ public sealed partial class BankStatementImportService(
             .OrderByDescending(b => b.ImportedAt).Select(b => (DateTimeOffset?)b.ImportedAt).FirstOrDefaultAsync(cancellationToken);
         var nextFetch = lastFetch is { } last && last + Settings.FetchCooldown > clock.GetUtcNow() ? last + Settings.FetchCooldown : (DateTimeOffset?)null;
         return new BankStatementView(account.Id, account.Name, account.Provider.ToString(), api, api ? integration!.Environment.ToString() : null, !api || contingency is not null,
-            contingency, start, end, latest, balanceDays, rows.Select(l => View(l, full)).ToList(), total, pending, !full, batches, lastFetch, nextFetch);
+            contingency, start, end, latest, balanceDays, rows.Select(l => View(l, full)).ToList(), total, pending, !full, batches, lastFetch, nextFetch, account.Kind.ToString());
     }
 
     /// <summary>Histórico das importações da conta (CA 12): lotes com quem, quando, origem, hash, contagens e motivo.</summary>
@@ -194,9 +194,9 @@ public sealed partial class BankStatementImportService(
             : new OfxContingencyView(contingency.ValidUntil, contingency.GrantedBy is { } by ? await users.DisplayNameAsync(by, ct) : null, contingency.GrantedAt, contingency.Reason);
     }
 
-    /// <summary>Conta do tipo Banco, não excluída (o filtro de exclusão lógica vale); caixa não tem extrato do banco.</summary>
+    /// <summary>Conta do tipo Banco ou Gateway, não excluída (o filtro de exclusão lógica vale); caixa não tem extrato do banco.</summary>
     private Task<BankAccount?> AccountAsync(Guid accountId, CancellationToken ct) =>
-        db.BankAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == accountId && a.Kind == BankAccountKind.Bank, ct);
+        db.BankAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == accountId && (a.Kind == BankAccountKind.Bank || a.Kind == BankAccountKind.Gateway), ct);
 
     private static Error NotFound() => Error.NotFound("bank_account_not_found", NotFoundMessage);
 
