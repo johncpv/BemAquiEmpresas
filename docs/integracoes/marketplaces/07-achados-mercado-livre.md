@@ -206,3 +206,13 @@ O que isso fixa para a MKT-00a: o contrato neutro não pode assumir (1) credenci
 | CA 9 (parte) | Máscara e retenção de dado do comprador, prazo da NF-e, edição de estoque no Brasil, outros sinais de conta que não é do titular, liberação do dinheiro |
 | CA 10, 11 e 12 | Gravar respostas reais das chamadas da M1 (troca do código, renovação, vendedor, lista e detalhe de anúncio, um aviso por tópico marcado, lista de perdidos, erro de limite e erros de credencial), com saneamento e varredura de dado real; o roteiro de saneamento é escrito na 000b |
 | CA 14 (parte) | Conferir a coluna da Shopee da seção 7 com o aplicativo de teste da Shopee ou leitura da documentação com navegador |
+
+## 10. Trocar o segredo do aplicativo (procedimento)
+
+Trocar o Client Secret no Mercado Livre **invalida os tokens já emitidos** e faz o canal responder `invalid_grant` (ambíguo: ver MKT-01a, revisão de segurança M1). Para não tratar isso como erro de conta nem pausar contas à toa:
+
+1. **Pausar o aplicativo antes de trocar.** Pela tela da plataforma, no cadastro do aplicativo do canal, salvar a situação **Pausado**: as renovações e a fila do canal param, e nenhuma conta muda de situação. (`HoldAppAsync` é a pausa que o próprio sistema aplica quando a recusa se repete; a pausa manual é a situação do cadastro. Se o canal já estiver em pausa indeterminada, a retomada é o botão "Retomar" da plataforma, com o 2FA.)
+2. Trocar o segredo no painel do canal e gravá-lo no cadastro pela rotação de segredo da plataforma (o segredo anterior vale por mais alguns dias para a troca sem corte).
+3. **Retomar o aplicativo** e conferir uma renovação de teste.
+4. **Reautorizar as contas**: os tokens emitidos antes da troca deixam de valer; as contas pedem "Reautorizar" (a pessoa entra no canal de novo). Avisar as empresas antes, para a janela cair fora do horário de pico.
+5. `invalid_grant` nas renovações logo depois da troca é esperado e **não** deve ser tratado como defeito de conta nem como falha do aplicativo; só a repetição em várias empresas, depois de reautorizar, indica problema real.

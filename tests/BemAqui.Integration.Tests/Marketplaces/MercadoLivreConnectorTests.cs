@@ -199,13 +199,15 @@ public class MercadoLivreConnectorTests
 
     // ---- CA 6: erros do aplicativo × erros da conta, pela tabela da MKT-000
 
+    // "app" = comprovado do aplicativo; "ambiguous" = pode ser do aplicativo ou da conta (a base o trata como recusa corroborável, nunca como conta vencida);
+    // "failed" = troca do código que não concluiu (não conta como recusa do aplicativo).
     public static TheoryData<string, int, string> CredentialCases => new()
     {
         { "erro-invalid-client.json", 400, "app" },
         { "erro-unauthorized-application.json", 401, "app" },
-        { "erro-unauthorized-client.json", 401, "app" },
-        { "erro-forbidden.json", 403, "app" },
-        { "erro-invalid-grant.json", 400, "account" },
+        { "erro-unauthorized-client.json", 401, "ambiguous" },
+        { "erro-forbidden.json", 403, "ambiguous" },
+        { "erro-invalid-grant.json", 400, "grant" },
         { "erro-invalid-operator.json", 400, "owner" },
         { "erro-local-rate-limited.json", 429, "rate" },
     };
@@ -215,16 +217,30 @@ public class MercadoLivreConnectorTests
     public async Task Erro_de_credencial_vira_o_erro_neutro_da_tabela(string sample, int status, string expected)
     {
         var connector = Answering((HttpStatusCode)status, MercadoLivreSamples.Read(sample), out _);
+        var exchange = true;
         foreach (var result in new[] { await connector.ExchangeCodeAsync(App, new Secret("c"), new Secret("v")), await connector.RefreshAsync(App, new Secret("r")) })
         {
             var error = ConnectorGuard.CheckTokens(result, MercadoLivreLimits.MaxAccessLifetime, MercadoLivreLimits.MaxRefreshLifetime).Error;
             switch (expected)
             {
                 case "app":
-                    error.Should().BeOfType<ConnectorError.AppUnauthorizedError>("erro do aplicativo: pausa o aplicativo, nenhuma conta muda");
+                    error.Should().BeOfType<ConnectorError.AppUnauthorizedError>("erro do aplicativo: pausa corroborada, nenhuma conta muda");
                     break;
-                case "account":
-                    error.Should().BeOfType<ConnectorError.UnauthorizedError>("erro da conta: leva a \"Acesso vencido\" depois da releitura");
+                case "ambiguous":
+                    error.Should().BeOfType<ConnectorError.AppUnauthorizedError>("ambíguo: recusa corroborada por empresas distintas; nunca leva a conta a \"Acesso vencido\"");
+                    error.Should().NotBeOfType<ConnectorError.UnauthorizedError>();
+                    break;
+                case "grant":
+                    // invalid_grant: ambíguo (M1). Na troca do código é a autorização que não concluiu; na renovação, ambíguo como acima.
+                    if (exchange)
+                    {
+                        error.Should().BeOfType<ConnectorError.RejectedError>().Which.Code.Should().Be("authorization_failed");
+                    }
+                    else
+                    {
+                        error.Should().BeOfType<ConnectorError.AppUnauthorizedError>().And.NotBeOfType<ConnectorError.UnauthorizedError>();
+                    }
+
                     break;
                 case "owner":
                     error.Should().BeOfType<ConnectorError.RejectedError>().Which.Code.Should().Be(ChannelAuthorizationService.NotAccountOwnerCode);
@@ -233,6 +249,61 @@ public class MercadoLivreConnectorTests
                     error.Should().Be(ConnectorError.RateLimited(ConnectorScope.App));
                     break;
             }
+
+            exchange = false;
+        }
+    }
+
+    [Fact]
+    public void Tabela_do_ponto_de_token_so_marca_como_do_aplicativo_o_que_esta_comprovado()
+    {
+        MercadoLivreErrors.Table.Where(p => p.Value == CredentialErrorClass.App).Select(p => p.Key).Should().BeEquivalentTo("invalid_client", "unauthorized_application");
+        MercadoLivreErrors.Table["invalid_grant"].Should().Be(CredentialErrorClass.Ambiguous);
+        MercadoLivreErrors.Table["unauthorized_client"].Should().Be(CredentialErrorClass.Ambiguous);
+        MercadoLivreErrors.Table["forbidden"].Should().Be(CredentialErrorClass.Ambiguous);
+    }
+
+    [Theory]
+    [InlineData(401, """{"error":"invalid_client"}""")]
+    [InlineData(401, """{"error":"unauthorized_application"}""")]
+    [InlineData(401, """{"error":"invalid_token"}""")]
+    [InlineData(401, "")]
+    public async Task API_de_recurso_401_e_da_conta_mesmo_com_codigo_do_aplicativo(int status, string body)
+    {
+        var connector = Answering((HttpStatusCode)status, body, out _);
+        (await connector.GetSellerAsync(Call(new BearerCanary("x")))).Error.Should().BeOfType<ConnectorError.UnauthorizedError>("a renovação resolve; nunca pausa o aplicativo");
+    }
+
+    [Theory]
+    [InlineData("""{"error":"forbidden"}""")]
+    [InlineData("""{"error":"invalid_client"}""")]
+    [InlineData("")]
+    public async Task API_de_recurso_403_e_recusa_do_recurso_nunca_do_aplicativo(string body)
+    {
+        var connector = Answering(HttpStatusCode.Forbidden, body, out _);
+        var error = (await connector.GetSellerAsync(Call(new BearerCanary("x")))).Error;
+        error.Should().BeOfType<ConnectorError.RejectedError>().And.NotBeOfType<ConnectorError.AppUnauthorizedError>();
+    }
+
+    [Fact]
+    public async Task Conexao_que_cai_no_meio_do_corpo_e_erro_passageiro()
+    {
+        var handler = new ScriptedHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new BrokenBodyContent() });
+        (await Connector(handler).RefreshAsync(App, new Secret("r"))).Error.Should().BeOfType<ConnectorError.TransientError>();
+        (await Connector(handler).GetSellerAsync(Call(new BearerCanary("x")))).Error.Should().BeOfType<ConnectorError.TransientError>();
+    }
+
+    /// <summary>Corpo que a conexão derruba na leitura (HttpIOException no cliente real).</summary>
+    private sealed class BrokenBodyContent : HttpContent
+    {
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) => throw new IOException("conexão caiu");
+
+        protected override Task<Stream> CreateContentReadStreamAsync() => throw new IOException("conexão caiu");
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
         }
     }
 
@@ -241,7 +312,7 @@ public class MercadoLivreConnectorTests
     [InlineData(403, """{"error":"codigo_inventado","status":403}""")]
     [InlineData(401, "<html>sem JSON</html>")]
     [InlineData(401, "")]
-    public async Task Codigo_desconhecido_ou_ambiguo_e_do_aplicativo(int status, string body)
+    public async Task Codigo_desconhecido_ou_ambiguo_no_ponto_de_token_segue_o_caminho_ambiguo_sem_vencer_a_conta(int status, string body)
     {
         var connector = Answering((HttpStatusCode)status, body, out _);
         (await connector.RefreshAsync(App, new Secret("r"))).Error.Should().BeOfType<ConnectorError.AppUnauthorizedError>();

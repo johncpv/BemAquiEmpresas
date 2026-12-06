@@ -107,6 +107,7 @@ public sealed partial class ChannelAuthorizationService(
     IEmailSender email,
     IUserDirectory users,
     ICurrentUser currentUser,
+    IPermissionService permissions,
     TenantContextHolder tenant,
     IOptions<MarketplacesOptions> options,
     IHostEnvironment environment,
@@ -197,6 +198,14 @@ public sealed partial class ChannelAuthorizationService(
         }
 
         var connector = resolved.Value;
+
+        // Segunda camada do módulo do canal (revisão de segurança B3): conectar ou reautorizar também exige a ação `edit` do módulo do canal (`marketplace_{canal}.edit`),
+        // além de `marketplaces.create` na rota. Quem não tem o canal no grupo não inicia a conexão.
+        if (!(await permissions.GetAsync(me, cancellationToken)).Has(connector.RequiredModule + ".edit"))
+        {
+            return Error.Forbidden(Error.Codes.Forbidden, "Você não tem permissão para conectar contas do " + connector.DisplayName + ".");
+        }
+
         var app = await directory.AppAsync(connector.Channel, cancellationToken);
         if (app is null || !Usable(app, connector))
         {

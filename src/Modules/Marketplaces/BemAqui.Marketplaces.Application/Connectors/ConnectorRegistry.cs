@@ -128,9 +128,12 @@ public sealed class ConnectorResolver(ConnectorRegistry registry, TenantContextH
         return Result<IMarketplaceConnector>.Success(connector);
     }
 
-    /// <summary>O módulo do canal está liberado para o tenant? Canal sem conector registrado conta como não liberado.</summary>
+    /// <summary>
+    /// O módulo do canal está liberado para o tenant? Canal sem conector registrado conta como não liberado. Empresa de teste nunca: a saída para o canal é
+    /// barrada no ambiente de teste (<c>SandboxEffects</c>, "canais-de-venda"), e renovação, fila e desconexão passam por aqui (MKT-01a, revisão de segurança B2).
+    /// </summary>
     public bool IsChannelReleased(string channel) =>
-        tenant.Resolved is { } resolved && registry.Find(channel) is { } connector && resolved.IsReleased(connector.RequiredModule);
+        tenant.Resolved is { IsSandbox: false } resolved && registry.Find(channel) is { } connector && resolved.IsReleased(connector.RequiredModule);
 
     /// <summary>Nome do canal para a tela; sem conector registrado, o próprio código.</summary>
     public string NameOf(string channel) => registry.Find(channel)?.DisplayName ?? channel;

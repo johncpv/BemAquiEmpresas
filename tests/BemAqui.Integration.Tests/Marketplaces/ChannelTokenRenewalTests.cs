@@ -271,6 +271,29 @@ public class ChannelTokenRenewalTests(TenancyFixture tenancy) : IClassFixture<Te
     }
 
     [Fact]
+    public async Task Conta_que_recusa_varias_vezes_seguidas_deixa_de_contar_para_a_pausa_do_aplicativo()
+    {
+        var client = await ReadyAsync(A);
+        var (id, seller) = await ConnectAsync(client);
+        _h.Connector.RefreshMode[seller] = "app";
+        var limit = new ChannelTokenOptions().AppRefusalsPerAccount;
+        await _h.WithCatalogAsync(c => c.MarketplaceAppRefusals.ExecuteDeleteAsync());
+        for (var i = 0; i < limit; i++)
+        {
+            await DueAsync(id);
+            (await RenewAsync(id)).Should().Be(TokenRenewal.Failed);
+            (await _h.WithCatalogAsync(c => c.MarketplaceAppRefusals.CountAsync(r => r.TenantId == A.Id))).Should().Be(1, "as primeiras recusas da conta contam");
+            await _h.WithCatalogAsync(c => c.MarketplaceAppRefusals.ExecuteDeleteAsync());
+        }
+
+        await DueAsync(id);
+        (await RenewAsync(id)).Should().Be(TokenRenewal.Failed);
+        (await _h.WithCatalogAsync(c => c.MarketplaceAppRefusals.CountAsync(r => r.TenantId == A.Id))).Should().Be(0, "a conta repetida não alimenta a escalada");
+        (await AccountAsync(id)).Status.Should().Be(ChannelAccountStatus.Connected);
+        _h.Connector.RefreshMode.TryRemove(seller, out _);
+    }
+
+    [Fact]
     public async Task Na_troca_do_segredo_o_canal_que_so_aceita_o_anterior_renova_com_ele()
     {
         var client = await ReadyAsync(A);

@@ -21,6 +21,7 @@ A conta nasce com **Importar pedidos**, **Enviar estoque** e **Enviar preço** d
 O cartão **Mercado Livre** aparece em **Conectar conta** quando o canal está liberado para a sua empresa: "Você será levado ao Mercado Livre para autorizar. Nada é alterado nos seus anúncios." O botão é **Ir para o Mercado Livre**.
 
 - **Use o usuário principal da conta de vendedor.** O Mercado Livre não deixa operador nem colaborador autorizar. Se você entrou com um deles, a tela diz "Entre no Mercado Livre com o usuário principal da conta de vendedor e tente de novo."
+- **Quem pode conectar.** Além de poder conectar contas, o seu grupo precisa ter o **Mercado Livre** marcado (ação de editar). Sem isso, a tela diz que você não tem permissão para conectar contas do Mercado Livre; peça a quem administra os grupos.
 - **Só contas do Mercado Livre Brasil.** Conta de vendedor de outro país não é conectada: "Por enquanto o BemAqui conecta só contas do Mercado Livre Brasil."
 - **O que o sistema pede ao Mercado Livre.** O Mercado Livre libera o acesso em três partes, e o sistema pede as três: acesso contínuo (para continuar funcionando sem você entrar de novo a cada poucas horas), leitura e escrita. **Lê** os dados da conta (apelido), os anúncios e, depois, os pedidos. **Escreve** só estoque e preço, e só depois que você ligar cada chave na conta. O sistema não cria, não apaga e não altera o texto dos seus anúncios.
 - **Reautorizar com outra conta.** Se em **Reautorizar** você entrar no Mercado Livre com outra conta, nada muda e a tela diz com qual conta reautorizar.

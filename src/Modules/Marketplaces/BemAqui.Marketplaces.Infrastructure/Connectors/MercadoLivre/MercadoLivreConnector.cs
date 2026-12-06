@@ -89,7 +89,7 @@ public sealed class MercadoLivreConnector(IHttpClientFactory httpClients) : IMar
             new("code_verifier", pkceVerifier.Reveal()),
         ]);
         await app.Authenticator.ApplyAsync(request, AppCredentialPlacement.FormBody, cancellationToken);
-        return await SendAsync(request, ReadTokens, cancellationToken);
+        return await SendAsync(request, ReadTokens, (s, b, r) => MercadoLivreErrors.FromTokenResponse(s, b, r, codeExchange: true), cancellationToken);
     }
 
     /// <summary>Renova o acesso (F1): o canal devolve um par novo e o token de renovação usado deixa de valer.</summary>
@@ -99,7 +99,7 @@ public sealed class MercadoLivreConnector(IHttpClientFactory httpClients) : IMar
         ArgumentNullException.ThrowIfNull(refreshToken);
         using var request = TokenRequest([new("grant_type", "refresh_token"), new("refresh_token", refreshToken.Reveal())]);
         await app.Authenticator.ApplyAsync(request, AppCredentialPlacement.FormBody, cancellationToken);
-        return await SendAsync(request, ReadTokens, cancellationToken);
+        return await SendAsync(request, ReadTokens, (s, b, r) => MercadoLivreErrors.FromTokenResponse(s, b, r), cancellationToken);
     }
 
     /// <summary>O vendedor dono do acesso (<c>GET /users/me</c>): id numérico, apelido e o tipo da conta; conta de outro site é recusada (CA 11).</summary>
@@ -108,7 +108,7 @@ public sealed class MercadoLivreConnector(IHttpClientFactory httpClients) : IMar
         ArgumentNullException.ThrowIfNull(call);
         using var request = new HttpRequestMessage(HttpMethod.Get, "https://" + ApiHost + "/users/me");
         await call.Authenticator.ApplyAsync(request, cancellationToken);
-        return await SendAsync(request, ReadSeller, cancellationToken);
+        return await SendAsync(request, ReadSeller, MercadoLivreErrors.FromApiResponse, cancellationToken);
     }
 
     /// <summary>
@@ -127,7 +127,7 @@ public sealed class MercadoLivreConnector(IHttpClientFactory httpClients) : IMar
         using var request = new HttpRequestMessage(HttpMethod.Delete,
             "https://" + ApiHost + "/users/" + call.Account.SellerId + "/applications/" + Uri.EscapeDataString(app.ClientId));
         await call.Authenticator.ApplyAsync(request, cancellationToken);
-        _ = await SendAsync(request, static _ => ConnectorResult<bool>.Ok(true), cancellationToken);
+        _ = await SendAsync(request, static _ => ConnectorResult<bool>.Ok(true), MercadoLivreErrors.FromApiResponse, cancellationToken);
     }
 
     // ---- HTTP
@@ -143,7 +143,7 @@ public sealed class MercadoLivreConnector(IHttpClientFactory httpClients) : IMar
     /// Envia e traduz. Host fora da lista: recusa sem sair. Redirecionamento: nunca seguido (o handler não segue) e tratado como passageiro. Tempo limite:
     /// <see cref="MercadoLivreLimits.CallTimeout"/>, separado do cancelamento de quem chamou. Falha de rede ou tempo esgotado: <c>Transient</c>.
     /// </summary>
-    private async Task<ConnectorResult<T>> SendAsync<T>(HttpRequestMessage request, Func<byte[], ConnectorResult<T>> read, CancellationToken cancellationToken)
+    private async Task<ConnectorResult<T>> SendAsync<T>(HttpRequestMessage request, Func<byte[], ConnectorResult<T>> read, ErrorMap errors, CancellationToken cancellationToken)
     {
         if (!IsAllowedApiUri(request.RequestUri))
         {
@@ -164,17 +164,21 @@ public sealed class MercadoLivreConnector(IHttpClientFactory httpClients) : IMar
 
             return response.IsSuccessStatusCode
                 ? read(body)
-                : ConnectorResult<T>.Fail(MercadoLivreErrors.FromResponse(response.StatusCode, body, RetryAfter(response)));
+                : ConnectorResult<T>.Fail(errors(response.StatusCode, body, RetryAfter(response)));
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             return ConnectorResult<T>.Fail(ConnectorError.Transient());
         }
-        catch (HttpRequestException)
+        catch (Exception ex) when (ex is HttpRequestException or IOException)
         {
+            // Inclui HttpIOException: a conexão caiu no meio do corpo (revisão de segurança B1). Passageira; a trava da renovação é solta pela base (RefreshLockedAsync).
             return ConnectorResult<T>.Fail(ConnectorError.Transient());
         }
     }
+
+    /// <summary>Tradutor do erro do canal: um para o ponto de token e outro para as APIs de recurso (revisão de segurança M2).</summary>
+    private delegate ConnectorError ErrorMap(HttpStatusCode status, ReadOnlySpan<byte> body, TimeSpan? retryAfter);
 
     /// <summary>Lê o corpo até o teto; acima dele, nulo (a resposta é recusada sem ler o resto).</summary>
     private static async Task<byte[]?> ReadBodyAsync(HttpResponseMessage response, CancellationToken cancellationToken)

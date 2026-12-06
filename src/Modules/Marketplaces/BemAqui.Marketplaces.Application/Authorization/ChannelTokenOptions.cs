@@ -44,6 +44,10 @@ public sealed class ChannelTokenOptions
     /// </summary>
     public int HoldAppFromPauseLevel { get; set; } = 3;
 
+    /// <summary> Recusas seguidas da renovação de uma mesma conta que ainda contam para a pausa do aplicativo (revisão de segurança M2): a partir daí a conta repetida deixa
+    /// de alimentar a corroboração, e uma conta "envenenada" por empresa não escala a pausa até o aplicativo ficar parado por tempo indeterminado.</summary>
+    public int AppRefusalsPerAccount { get; set; } = 3;
+
     /// <summary>Espera crescente depois de falha passageira na renovação (CA 6).</summary>
     public int BackoffBaseSeconds { get; set; } = 60;
 
@@ -95,7 +99,7 @@ public sealed class ChannelTokenOptions
         }
 
         if (options.RenewalMarginMinutes <= 0 || options.ExpiryWarningDays <= 0 || options.BreakerAccounts <= 0 || options.BreakerWindowMinutes <= 0 || options.BreakerMinTenants < 2
-            || options.HoldAppFromPauseLevel < 1
+            || options.HoldAppFromPauseLevel < 1 || options.AppRefusalsPerAccount < 1
             || options.BackoffBaseSeconds <= 0 || options.BackoffMaxSeconds < options.BackoffBaseSeconds || options.RecentRenewalSeconds < 0 || options.SweepLookaheadMinutes <= 0)
         {
             problems.Add("Marketplaces:Tokens: margem, aviso, disjuntor e espera precisam ser positivos, com o teto da espera maior ou igual à base.");
