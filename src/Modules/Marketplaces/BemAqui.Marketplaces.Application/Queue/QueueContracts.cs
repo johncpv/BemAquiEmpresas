@@ -107,15 +107,22 @@ public interface IChannelHealth
     Task ResolveAsync(Guid accountId, string kind, string reference, CancellationToken cancellationToken = default);
 }
 
-/// <summary>Memória curta de recurso negado (MKT-00c2): recurso que o canal diz não existir numa reconsulta de aviso. Sem a MKT-00c2, não faz nada.</summary>
+/// <summary>
+/// Memória curta de recurso negado (MKT-00c2 CA 16): recurso que o canal diz não existir (ou ser de outro vendedor) numa reconsulta de aviso. Enquanto vale,
+/// aviso do mesmo recurso não pede nova reconsulta. A implementação de verdade é <c>DeniedResourceMemory</c>; esta, sem memória, fica para os testes da fila.
+/// </summary>
 public interface IDeniedResourceMemory
 {
     Task RememberAsync(Guid accountId, string kind, string key, CancellationToken cancellationToken = default);
+
+    Task<bool> IsDeniedAsync(Guid accountId, string kind, string key, CancellationToken cancellationToken = default);
 }
 
 public sealed class NoDeniedResourceMemory : IDeniedResourceMemory
 {
     public Task RememberAsync(Guid accountId, string kind, string key, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+    public Task<bool> IsDeniedAsync(Guid accountId, string kind, string key, CancellationToken cancellationToken = default) => Task.FromResult(false);
 }
 
 /// <summary>

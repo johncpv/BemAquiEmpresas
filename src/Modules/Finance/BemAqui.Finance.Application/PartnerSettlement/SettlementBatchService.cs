@@ -25,7 +25,7 @@ namespace BemAqui.Finance.Application.PartnerSettlement;
 /// </summary>
 public sealed class SettlementBatchService(
     IFinanceDb db, ConnectedAppContext app, IPartnerAccountMap map, IPartnerContractDirectory contracts, ReconciliationPeriodGuard period, ICurrentUser currentUser,
-    TimeProvider clock)
+    TimeProvider clock, IPartnerPeriodLocks periodLocks)
 {
     public const string PeriodClosedCode = "period_closed";
     public const string BatchExistsCode = "settlement_batch_exists";
@@ -118,6 +118,15 @@ public sealed class SettlementBatchService(
             {
                 Data = new Dictionary<string, object?> { ["keys"] = new[] { new MissingMapKey("settlement", SettlementBatchRules.CustomerAdvance, null) } },
             };
+        }
+
+        // INT-09b CA 4: competência do aplicativo travada pelo fechamento aceito. A trava compartilhada do aplicativo deixa vários lotes em paralelo, mas espera o aceite
+        // (que a pega exclusiva): o lote nunca entra numa competência que acabou de travar. Vale também para o reenvio igual.
+        await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
+        await PartnerClosingDecisionService.LockAppSharedAsync(db, grant.AppId, cancellationToken);
+        if (await periodLocks.IsClosedAsync(grant.AppId, date, cancellationToken))
+        {
+            return Error.Conflict(PeriodClosedCode, $"A competência de {date:MM/yyyy} já está fechada para o aplicativo (fechamento aceito). O lote não pode ser gravado nem substituído.");
         }
 
         var hash = BodyHash(body);
@@ -254,6 +263,11 @@ public sealed class SettlementBatchService(
         catch (DbUpdateConcurrencyException)
         {
             return Error.Conflict("concurrency_conflict", "Este lote mudou durante o envio. Tente de novo.");
+        }
+
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
         }
 
         return (outcome, await ViewAsync(batch, cancellationToken));

@@ -257,7 +257,28 @@ public interface IMarketplaceConnector
     /// do aplicativo e para todo código que a tabela do canal não diz ser da conta (<see cref="CredentialErrors"/>); <c>Unauthorized</c> só para erro da conta.
     /// </summary>
     Task<ConnectorResult<ChannelTokens>> RefreshAsync(ChannelApp app, Secret refreshToken, CancellationToken cancellationToken = default);
+
+    // -- avisos (MKT-00c2)
+
+    /// <summary>
+    /// Lê o aviso do canal (corpo cru, já limitado a 64 KiB) e devolve <b>só</b> vendedor, aplicativo, tópico neutro (<see cref="ChannelNoticeTopics"/>) e id do
+    /// recurso; todo o resto do corpo é descartado aqui. Função pura: não chama o canal, não grava, não loga. Nulo (ou exceção) quando o corpo não é um aviso
+    /// legível; o núcleo confere tudo de novo (<see cref="ChannelNoticeReader"/>). Canal que não avisa por HTTP não implementa (nulo).
+    /// </summary>
+    ChannelNotice? ParseNotification(ReadOnlyMemory<byte> body) => null;
+
+    /// <summary>
+    /// Formato do id do recurso por tópico neutro (CA 8): expressão ancorada (<c>^…$</c>), por exemplo só dígitos para pedido, prefixo e dígitos para anúncio.
+    /// Tópico sem formato declarado torna o aviso ilegível. Conferido na subida pelo registro.
+    /// </summary>
+    IReadOnlyDictionary<string, string> NoticeResourceFormats => new Dictionary<string, string>(StringComparer.Ordinal);
 }
+
+/// <summary>
+/// O aviso como o conector o lê (MKT-00c2): só os campos que importam. <see cref="AppId"/> é o aplicativo que o canal diz ter avisado (nulo se o canal não o
+/// informa no corpo); com ele presente e diferente do <c>client_id</c> do nosso aplicativo, o aviso é descartado. Entrada não confiável.
+/// </summary>
+public sealed record ChannelNotice(string SellerId, string? AppId, string Topic, string ResourceId);
 
 /// <summary>De quem é uma recusa de credencial do canal (MKT-00b2, S-1): do aplicativo do ERP, da conta, ou ambígua (tratada como do aplicativo).</summary>
 public enum CredentialErrorClass

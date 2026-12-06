@@ -10,6 +10,8 @@ modulo: marketplaces
 Canais de venda conecta a sua conta de marketplace, traz os pedidos para o sistema e mantém estoque e preço. A Visão geral mostra, num olhar, as contas que a empresa tem em cada canal e a situação de cada uma.
 
 ## Como usar
+- No topo, **Saúde da integração** mostra, para cada conta, um chip (**Tudo certo**, **Atenção**, **Parado** ou **Canal não liberado**) e a frase do motivo. **Ver a saúde da integração** abre os detalhes: fila, falhas e acesso à conta.
+- **Pendências** e **Ocorrências** ganham aqui o lugar delas e se preenchem quando a importação de pedidos estiver ligada.
 - Cada cartão mostra a conta (o canal e o apelido) e a situação: **Conectada**, **Acesso vencido**, **Pausada**, **Desconectada** ou **Canal não liberado**.
 - Clique no nome da conta para abrir o detalhe, onde ficam os parâmetros e o histórico.
 - **Ver todas as contas** abre a lista completa.

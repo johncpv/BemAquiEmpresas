@@ -23,4 +23,5 @@ export interface PartnerClosingSummary {
   adjustments: number;
   result: number;
   warningCount: number;
+  autoAccepted?: boolean;
 }

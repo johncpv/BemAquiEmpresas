@@ -9,6 +9,7 @@ using BemAqui.Platform.Application.Modules;
 using BemAqui.Platform.Domain;
 using System.Net.Http.Json;
 using FluentAssertions;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
@@ -27,7 +28,10 @@ public class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IClassFixt
     private const string RetailKey = "mkt-varejo";
     private const string RetailHost = "mkt-varejo.localhost";
 
-    private readonly MarketplacesHarness _harness = new(tenancy, nameof(MarketplacesDisabledSweepTests), releaseModules: false);
+    // MKT-00c1: o host da varredura tem o roteador da volta ligado (o caso "roteador_..." confere a volta de empresa sem o módulo); o host base da fixture
+    // fica com a configuração padrão (roteador desligado).
+    private readonly MarketplacesHarness _harness = new(tenancy, nameof(MarketplacesDisabledSweepTests), releaseModules: false,
+        b => b.UseSetting("Marketplaces:CallbackRouterEnabled", "true"));
 
     private delegate Task SweepCase(MarketplacesDisabledSweepTests sweep, Tenant factory, Tenant retail);
 
@@ -41,6 +45,11 @@ public class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IClassFixt
         ["fila_de_chamadas_nao_enfileira_nem_executa"] = (s, factory, retail) => s.ChannelQueueDoesNothingAsync(factory, retail),
         ["conectar_nao_grava_state_nem_email"] = (s, factory, retail) => s.ConnectDoesNothingAsync(factory, retail),
         ["anuncios_nao_importam_nem_avisam"] = (s, factory, retail) => s.ListingsDoNothingAsync(factory, retail),
+        ["saude_nao_avisa_no_sino_nem_enfileira_email"] = (s, factory, retail) => s.HealthDoesNotNotifyAsync(factory, retail),
+        ["roteador_desligado_por_padrao_nao_existe_em_host_algum"] = (s, factory, retail) => s.RouterOffByDefaultAsync(factory, retail),
+        ["roteador_redireciona_e_a_conclusao_recusa_sem_o_modulo"] = (s, factory, retail) => s.RouterRedirectsAndCompleteRefusesAsync(factory, retail),
+        ["avisos_desligados_por_padrao_nao_existem_em_host_algum"] = (s, factory, retail) => s.NoticesOffByDefaultAsync(factory, retail),
+        ["aviso_entregue_fica_ignorado_sem_o_modulo"] = (s, factory, retail) => s.NoticeIgnoredWithoutModuleAsync(factory, retail),
     };
 
     public static IEnumerable<string> Cases => Table.Keys;
@@ -60,7 +69,103 @@ public class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IClassFixt
     [Fact]
     public void A_tabela_tem_os_casos_desta_historia()
     {
-        Cases.Should().Contain(["rotas_de_api_respondem_403_module_not_released", "menu_e_permissoes_so_mudam_em_hidden", "ajuda_nao_cita_o_modulo", "registro_de_conectores_nao_resolve_para_o_tenant", "fila_de_chamadas_nao_enfileira_nem_executa", "conectar_nao_grava_state_nem_email"]);
+        Cases.Should().Contain(["rotas_de_api_respondem_403_module_not_released", "menu_e_permissoes_so_mudam_em_hidden", "ajuda_nao_cita_o_modulo", "registro_de_conectores_nao_resolve_para_o_tenant", "fila_de_chamadas_nao_enfileira_nem_executa", "conectar_nao_grava_state_nem_email", "saude_nao_avisa_no_sino_nem_enfileira_email",
+            "roteador_desligado_por_padrao_nao_existe_em_host_algum", "roteador_redireciona_e_a_conclusao_recusa_sem_o_modulo",
+            "avisos_desligados_por_padrao_nao_existem_em_host_algum", "aviso_entregue_fica_ignorado_sem_o_modulo"]);
+    }
+
+    /// <summary>MKT-00c2 CA 2: com a configuração padrão (recepção desligada), <c>POST /webhooks/{canal}</c> não existe em host algum.</summary>
+    private async Task NoticesOffByDefaultAsync(Tenant factory, Tenant retail)
+    {
+        foreach (var host in new[] { "integracoes.bemaquiapp.com.br", "plataforma.bemaquiapp.com.br", factory.Domains.First().Host, retail.Domains.First().Host })
+        {
+            var client = tenancy.Factory.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
+            client.DefaultRequestHeaders.Host = host;
+            var response = await client.PostAsync("/webhooks/" + MarketplacesHarness.TestChannel, new StringContent("{}", Encoding.UTF8, "application/json"));
+            response.StatusCode.Should().Be(HttpStatusCode.NotFound, host);
+        }
+    }
+
+    /// <summary>
+    /// MKT-00c2 CA 1: aviso entregue a empresa sem <c>marketplaces</c> nem o módulo do canal fica <c>Ignored</c> com o motivo; nada vai à reconsulta (a
+    /// porta nem é chamada) e nenhum token é decifrado (o evento nem chega ao handler).
+    /// </summary>
+    private async Task NoticeIgnoredWithoutModuleAsync(Tenant factory, Tenant retail)
+    {
+        foreach (var tenant in new[] { factory, retail })
+        {
+            var seller = "S" + Guid.NewGuid().ToString("N")[..12];
+            var accountId = await _harness.WithDbAsync(tenant, async db =>
+            {
+                var account = BemAqui.Marketplaces.Domain.ChannelAccount.Connect(MarketplacesHarness.TestChannel, seller, "Loja Teste", null, DateTimeOffset.UtcNow).Value;
+                db.ChannelAccounts.Add(account);
+                await db.SaveChangesAsync();
+                return account.Id;
+            });
+            Guid eventId;
+            await using (var scope = await _harness.ScopeAsync(tenant))
+            {
+                scope.ServiceProvider.GetRequiredService<BemAqui.BuildingBlocks.Webhooks.WebhookProviderRegistry>().TryGet(MarketplacesHarness.TestChannel, out var provider).Should().BeTrue();
+                var entry = new MarketplaceNoticeInboxEntry { Channel = MarketplacesHarness.TestChannel, SellerId = seller, Topic = "order", ResourceId = "123" };
+                var outcome = await scope.ServiceProvider.GetRequiredService<BemAqui.BuildingBlocks.Webhooks.WebhookReceiver>().ReceiveRoutedAsync(provider!,
+                    BemAqui.Platform.Application.Marketplaces.MarketplaceNoticeDelivery.ExternalIdPrefix + entry.Id.ToString("N"), "order", accountId,
+                    BemAqui.Platform.Application.Marketplaces.MarketplaceNoticeDelivery.Payload(entry), DateTimeOffset.UtcNow);
+                eventId = outcome.EventId!.Value;
+            }
+
+            var job = ActivatorUtilities.CreateInstance<BemAqui.BuildingBlocks.Webhooks.ProcessWebhookEventJob>(_harness.Factory.Services);
+            await job.ExecuteAsync(tenant.Id, new BemAqui.BuildingBlocks.Webhooks.WebhookEventJobArgs(eventId), CancellationToken.None);
+            var evt = await _harness.WithDbAsync(tenant, db => Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.SingleAsync(db.WebhookEvents, e => e.Id == eventId));
+            evt.Status.Should().Be(BemAqui.BuildingBlocks.Webhooks.WebhookEventStatus.Ignored);
+            evt.LastError.Should().Be(BemAqui.BuildingBlocks.Webhooks.ProcessWebhookEventJob.ModuleNotReleased);
+        }
+    }
+
+    /// <summary>
+    /// MKT-00c1 CA 1: com a configuração padrão (sem ligar o roteador), a volta não existe em host algum, nem no de integrações; o host base da fixture não
+    /// tem a chave. A rota de webhooks de hoje fica como está (a suíte <c>WebhookTests</c> passa sem alteração).
+    /// </summary>
+    private async Task RouterOffByDefaultAsync(Tenant factory, Tenant retail)
+    {
+        var state = _harness.Factory.Services.GetRequiredService<BemAqui.Marketplaces.Application.Authorization.OAuthStateCodec>()
+            .Create(factory.Id, Guid.CreateVersion7(), MarketplacesHarness.TestChannel, DateTimeOffset.UtcNow.AddMinutes(10));
+        foreach (var host in new[] { "integracoes.bemaquiapp.com.br", "plataforma.bemaquiapp.com.br", factory.Domains.First().Host, retail.Domains.First().Host })
+        {
+            var client = tenancy.Factory.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
+            client.DefaultRequestHeaders.Host = host;
+            var response = await client.GetAsync("/oauth/test/callback?code=ok%3AS1&state=" + Uri.EscapeDataString(state));
+            response.StatusCode.Should().Be(HttpStatusCode.NotFound, host);
+            response.Headers.Location.Should().BeNull();
+        }
+    }
+
+    /// <summary>
+    /// MKT-00c1 CA 2: empresa sem <c>marketplaces</c>. O roteador não consulta módulo nem banco de empresa: redireciona para a tela de retorno (que mostra
+    /// <c>ModuleNotReleased</c>), e é a conclusão que recusa com 403 <c>module_not_released</c>, sem gravar <c>oauth_state</c> nem conta.
+    /// </summary>
+    private async Task RouterRedirectsAndCompleteRefusesAsync(Tenant factory, Tenant retail)
+    {
+        var codec = _harness.Factory.Services.GetRequiredService<BemAqui.Marketplaces.Application.Authorization.OAuthStateCodec>();
+        foreach (var tenant in new[] { factory, retail })
+        {
+            await _harness.EnsurePlatformHostAsync(tenant);
+            var state = codec.Create(tenant.Id, Guid.CreateVersion7(), MarketplacesHarness.TestChannel, DateTimeOffset.UtcNow.AddMinutes(10));
+            var router = _harness.Factory.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
+            router.DefaultRequestHeaders.Host = "integracoes.bemaquiapp.com.br";
+            var response = await router.GetAsync("/oauth/test/callback?code=ok%3AS1&state=" + Uri.EscapeDataString(state));
+            response.StatusCode.Should().Be(HttpStatusCode.Found);
+            response.Headers.Location!.Host.Should().Be(MarketplacesHarness.PlatformHostOf(tenant));
+            response.Headers.Location.AbsolutePath.Should().Be("/app/canais/contas/retorno");
+
+            var (_, client) = await _harness.OwnerAsync(tenant);
+            var states = await _harness.WithDbAsync(tenant, db => Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.CountAsync(db.OAuthStates));
+            var accounts = await _harness.WithDbAsync(tenant, db => Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.CountAsync(db.ChannelAccounts));
+            var complete = await client.PostAsJsonAsync("/api/v1/marketplaces/oauth/complete", new { channel = MarketplacesHarness.TestChannel, code = "ok:S1", state });
+            complete.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+            (await complete.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be("module_not_released");
+            (await _harness.WithDbAsync(tenant, db => Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.CountAsync(db.OAuthStates))).Should().Be(states);
+            (await _harness.WithDbAsync(tenant, db => Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.CountAsync(db.ChannelAccounts))).Should().Be(accounts);
+        }
     }
 
     private async Task<Tenant> RetailTenantAsync()
@@ -210,6 +315,44 @@ public class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IClassFixt
             (await checkDb.Listings.AsNoTracking().AnyAsync(l => l.AccountId == accountId)).Should().BeFalse();
         }
     }
+
+    /// <summary>
+    /// A saúde (MKT-00d2 CA 1): com eventos urgentes antigos gravados, o recorrente não enfileira nada, o job confere o módulo e sai, e nem sino nem e-mail são criados
+    /// (as rotas <c>/api/v1/marketplaces/health*</c> entram na varredura de rotas acima).
+    /// </summary>
+    private async Task HealthDoesNotNotifyAsync(Tenant factory, Tenant retail)
+    {
+        var services = _harness.Factory.Services;
+        var jobs = new BemAqui.Integration.Tests.Messaging.CapturingJobClient();
+        (await new BemAqui.Marketplaces.Application.Health.UrgentEventRecurringJob(services.GetRequiredService<ITenantDirectory>(), jobs, services.GetRequiredService<ITenantResolver>())
+            .ExecuteAsync(CancellationToken.None)).Should().Be(0);
+        jobs.Created.Should().BeEmpty();
+
+        foreach (var tenant in new[] { factory, retail })
+        {
+            Guid accountId;
+            await using (var scope = await _harness.ScopeAsync(tenant))
+            {
+                var db = scope.ServiceProvider.GetRequiredService<BemAqui.Host.Persistence.TenantDbContext>();
+                var account = BemAqui.Marketplaces.Domain.ChannelAccount.Connect("test", "S" + Guid.NewGuid().ToString("N")[..12], "Loja Teste", null, DateTimeOffset.UtcNow).Value;
+                db.ChannelAccounts.Add(account);
+                db.HealthEvents.Add(BemAqui.Marketplaces.Domain.HealthEvent.Open(account.Id, BemAqui.Marketplaces.Domain.HealthKinds.SoldWithoutStock, "2000012", BemAqui.Marketplaces.Domain.HealthSeverity.Warning, "Pedido precisa de atenção.", DateTimeOffset.UtcNow.AddHours(-2)));
+                await db.SaveChangesAsync();
+                accountId = account.Id;
+            }
+
+            await Microsoft.Extensions.DependencyInjection.ActivatorUtilities.CreateInstance<BemAqui.Marketplaces.Application.Health.UrgentEventJob>(services)
+                .ExecuteAsync(tenant.Id, new BemAqui.Marketplaces.Application.Health.UrgentNoticeArgs(), CancellationToken.None);
+
+            await using var check = await _harness.ScopeAsync(tenant);
+            var checkDb = check.ServiceProvider.GetRequiredService<BemAqui.Host.Persistence.TenantDbContext>();
+            (await checkDb.EmailLogs.AnyAsync(e => e.Template == BemAqui.Marketplaces.Application.Health.UrgentEventNotifier.Template)).Should().BeFalse("nenhum e-mail enfileirado");
+            (await checkDb.Notifications.AnyAsync(n => n.Type == BemAqui.Marketplaces.Application.Health.UrgentEventNotifier.NotificationType)).Should().BeFalse("nenhum aviso no sino");
+            (await checkDb.HealthEvents.AsNoTracking().Where(h => h.AccountId == accountId).SingleAsync()).EmailedAt.Should().BeNull("o evento fica como está");
+            (await check.ServiceProvider.GetRequiredService<BemAqui.Marketplaces.Application.Health.UrgentEventNotifier>().RunAsync()).Should().Be(0);
+        }
+    }
+
 
     /// <summary>Toda rota de <c>/api/v1/marketplaces/*</c>, de qualquer verbo, responde 403 <c>module_not_released</c> com a mensagem padrão (a lista vem do próprio mapa de rotas).</summary>
     private async Task AllMarketplacesRoutesAreClosedAsync(Tenant tenant)

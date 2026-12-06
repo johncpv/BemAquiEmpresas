@@ -2,7 +2,9 @@ using System.Text.Json.Serialization;
 using BemAqui.BuildingBlocks.Web;
 using BemAqui.BuildingBlocks.Paging;
 using BemAqui.Marketplaces.Application;
+using BemAqui.Marketplaces.Application.Health;
 using BemAqui.Marketplaces.Application.Listings;
+using BemAqui.Marketplaces.Application.Notices;
 using BemAqui.Marketplaces.Application.Queue;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -24,6 +26,13 @@ public sealed record ChannelAccountVersionRequest(uint Version)
     internal ChannelAccountVersionInput ToInput() => new(Version);
 }
 
+/// <summary>Avisos por e-mail da conta (MKT-00d2 CA 11). <c>Version</c> é a da conta lida pela tela.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record ChannelAccountEmailNoticesRequest(bool SoldWithoutStock, bool ShippingDeadline, uint Version)
+{
+    internal ChannelAccountEmailNoticesInput ToInput() => new(SoldWithoutStock, ShippingDeadline, Version);
+}
+
 /// <summary>
 /// Rotas de Canais de venda, todas com as três camadas (módulo liberado, módulo no grupo e ação marcada). Ver com <c>marketplaces.view</c>; parâmetros,
 /// pausar e retomar com <c>marketplaces.edit</c>. A conta é conferida pelo id da URL no banco do tenant: de outro tenant ou inexistente, 404 (IDOR).
@@ -43,6 +52,9 @@ internal static class MarketplacesEndpoints
         accounts.MapPut("/{id:guid}/parameters", async (Guid id, ChannelAccountParametersRequest request, ChannelAccountService service, CancellationToken ct) =>
                 (await service.UpdateParametersAsync(id, request.ToInput(), ct)).ToHttpResult())
             .RequirePermission("marketplaces.edit").WithName("UpdateChannelAccountParameters").Produces<ChannelAccountDetail>();
+        accounts.MapPut("/{id:guid}/email-notices", async (Guid id, ChannelAccountEmailNoticesRequest request, ChannelAccountService service, CancellationToken ct) =>
+                (await service.UpdateEmailNoticesAsync(id, request.ToInput(), ct)).ToHttpResult())
+            .RequirePermission("marketplaces.edit").WithName("UpdateChannelAccountEmailNotices").Produces<ChannelAccountDetail>();
         accounts.MapPost("/{id:guid}/pause", async (Guid id, ChannelAccountVersionRequest request, ChannelAccountService service, CancellationToken ct) =>
                 (await service.PauseAsync(id, request.ToInput(), ct)).ToHttpResult())
             .RequirePermission("marketplaces.edit").WithName("PauseChannelAccount").Produces<ChannelAccountDetail>();
@@ -62,6 +74,15 @@ internal static class MarketplacesEndpoints
         accounts.MapPost("/{id:guid}/listings/import", async (Guid id, ListingService service, CancellationToken ct) => (await service.ImportAsync(id, ct)).ToHttpResult())
             .RequirePermission("marketplaces.edit").RequireRateLimiting(MarketplacesImportPolicy.Name).WithName("ImportChannelListings").Produces<ImportRequestedDto>();
 
+        // Avisos da conta (MKT-00c2 CA 20): leitura própria do módulo, sem corpo (não há corpo guardado); "Processar de novo" do aviso parado com
+        // marketplaces.edit. A conta vem do id da URL no banco do tenant: de outra empresa ou inexistente, 404 (IDOR). As rotas de Configurações não mudam.
+        accounts.MapGet("/{id:guid}/notices", async (Guid id, int? page, int? pageSize, ChannelNoticeService service, CancellationToken ct) =>
+                (await service.ListAsync(id, new PageRequest(page ?? 1, pageSize ?? PageRequest.DefaultPageSize), ct)).ToHttpResult())
+            .RequirePermission("marketplaces.view").WithName("ListChannelAccountNotices").Produces<ChannelNoticesPageDto>();
+        accounts.MapPost("/{id:guid}/notices/{noticeId:guid}/reprocess", async (Guid id, Guid noticeId, ChannelNoticeService service, CancellationToken ct) =>
+                (await service.ReprocessAsync(id, noticeId, ct)).ToHttpResult())
+            .RequirePermission("marketplaces.edit").RequireRateLimiting(MarketplacesRetryPolicy.Name).WithName("ReprocessChannelAccountNotice");
+
         // Fila de chamadas (MKT-00d1): o detalhe e "Reenviar" do pedido e "Tentar agora" da conta; a tela é a Saúde da integração (MKT-00d2).
         var requests = api.MapGroup("/marketplaces/sync-requests").WithTags("Canais de venda").RequireModule("marketplaces");
         requests.MapGet("/{id:guid}", async (Guid id, SyncQueueService service, CancellationToken ct) => (await service.GetAsync(id, ct)).ToHttpResult())
@@ -70,6 +91,16 @@ internal static class MarketplacesEndpoints
             .RequirePermission("marketplaces.edit").RequireRateLimiting(MarketplacesRetryPolicy.Name).WithName("ResendSyncRequest").Produces<SyncRequestDetail>();
         accounts.MapPost("/{id:guid}/sync-now", async (Guid id, SyncQueueService service, CancellationToken ct) => (await service.RunNowAsync(id, ct)).ToHttpResult())
             .RequirePermission("marketplaces.edit").RequireRateLimiting(MarketplacesRetryPolicy.Name).WithName("SyncChannelAccountNow").Produces<int>();
+        // Saúde da integração (MKT-00d2): só lê, um bloco por rota (erro num não derruba os outros); só tipos, contagens, horários e códigos.
+        var health = api.MapGroup("/marketplaces/health").WithTags("Canais de venda").RequireModule("marketplaces");
+        health.MapGet(string.Empty, async (ChannelHealthReader reader, CancellationToken ct) => Results.Ok(await reader.SummaryAsync(ct)))
+            .RequirePermission("marketplaces.view").WithName("GetChannelHealthSummary").Produces<IReadOnlyList<HealthSummaryItem>>();
+        health.MapGet("/queue", async (ChannelHealthReader reader, CancellationToken ct) => Results.Ok(await reader.QueueAsync(ct)))
+            .RequirePermission("marketplaces.view").WithName("GetChannelHealthQueue").Produces<IReadOnlyList<HealthQueueItem>>();
+        health.MapGet("/failures", async (ChannelHealthReader reader, CancellationToken ct) => Results.Ok(await reader.FailuresAsync(ct)))
+            .RequirePermission("marketplaces.view").WithName("GetChannelHealthFailures").Produces<IReadOnlyList<HealthFailureItem>>();
+        health.MapGet("/access", async (ChannelHealthReader reader, CancellationToken ct) => Results.Ok(await reader.AccessAsync(ct)))
+            .RequirePermission("marketplaces.view").WithName("GetChannelHealthAccess").Produces<IReadOnlyList<HealthAccessItem>>();
         api.MapMarketplacesAuthorizationEndpoints();
         return api;
     }

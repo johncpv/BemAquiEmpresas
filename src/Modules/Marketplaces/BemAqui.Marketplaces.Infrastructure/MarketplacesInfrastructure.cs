@@ -1,6 +1,7 @@
 using BemAqui.BuildingBlocks.Persistence.Auditing;
 using BemAqui.Marketplaces.Application;
 using BemAqui.Marketplaces.Application.Connectors;
+using BemAqui.Marketplaces.Application.Health;
 using BemAqui.Marketplaces.Application.Listings;
 using BemAqui.Marketplaces.Application.Queue;
 using Microsoft.Extensions.Configuration;
@@ -68,7 +69,19 @@ public static class MarketplacesInfrastructure
         services.TryAddScoped<BemAqui.BuildingBlocks.Integration.IMarketplaceTenantExit>(sp => sp.GetRequiredService<BemAqui.Marketplaces.Application.Authorization.ChannelAccountDisconnection>());
         services.TryAddTransient<BemAqui.Marketplaces.Application.Authorization.ChannelTokenRenewalJob>();
         services.TryAddTransient<BemAqui.Marketplaces.Application.Authorization.ChannelTokenRenewalRecurringJob>();
-        services.TryAddScoped<IDeniedResourceMemory, NoDeniedResourceMemory>();
+        // Saúde da integração (MKT-00d2): a leitura, a validade do acesso (lida do cofre de tokens da MKT-00b2, só a data) e o aviso dos eventos urgentes.
+        services.TryAddScoped<IChannelAccessInfo, ChannelTokenAccessInfo>();
+        services.TryAddScoped<ChannelHealthReader>();
+        services.TryAddScoped<UrgentEventNotifier>();
+        // Avisos do canal (MKT-00c2): a leitura do aviso pela rota do host de integrações, um provedor de aviso por canal (dono = módulo do canal), o handler,
+        // o destino do aviso (sem reconsulta até a MKT-01b), a memória curta de recurso negado e a leitura própria da aba Avisos.
+        services.TryAddSingleton<ChannelNoticeReader>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<BemAqui.BuildingBlocks.Webhooks.IWebhookProviderSource, ChannelNoticeProviders>());
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Notices.ChannelNoticeHandler>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Notices.IChannelNoticeSink, BemAqui.Marketplaces.Application.Notices.NoReconsultNoticeSink>();
+        services.TryAddSingleton<BemAqui.Marketplaces.Application.Notices.DeniedResourceStore>();
+        services.TryAddScoped<IDeniedResourceMemory, BemAqui.Marketplaces.Application.Notices.DeniedResourceMemory>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Notices.ChannelNoticeService>();
         services.TryAddScoped<IChannelQueueDispatcher, HangfireChannelQueueDispatcher>();
 
         // Anúncios (MKT-00e1): importar, mostrar e manter em dia. Os executores entram no catálogo da fila pelo tipo de pedido; a primeira importação vem do evento.

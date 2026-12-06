@@ -6,7 +6,7 @@
 | Título | O painel "Saúde da integração" diz em uma linha, por conta, se a ligação com o canal está funcionando e o que fazer quando não está; o resumo aparece na Visão geral e no sino, e o que não pode esperar ("Vendido sem saldo", prazo de despacho vencendo) também chega por e-mail |
 | Tamanho | P |
 | Marco | M1 — Conectar e vincular |
-| Status | Ready (revisada em 03/12/2026; aguarda as decisões [PO] de duvidas.md) |
+| Status | Done (implementada em 06/12/2026; aguarda revisão) |
 | Requisitos | [Revisão](../integracoes/marketplaces/05-revisao.md) §2.2, §5 (U-13, U-14) e §6 · [Plano](../integracoes/marketplaces/00-plano.md) §5 (Saúde) · [modelo de dados](../integracoes/marketplaces/02-modelo-de-dados.md) §2.6 · [telas](../integracoes/marketplaces/04-telas.md) §12 e §13 · [ADR 0060](../adr/0060-marketplaces-base-de-canais.md) §6 |
 | Dependências | MKT-00d1 |
 | Bloqueia | MKT-01b |
@@ -102,8 +102,17 @@ Como **dono da empresa**, quero **saber em uma linha se a ligação com o canal 
 - **Fechado — "Aviso do canal sem conta correspondente" na Saúde.** Sai da tela da empresa: aviso de vendedor desconhecido não tem empresa e fica só no alerta de plataforma (MKT-00c2).
 - **Fechado (§6) — bloco "Token".** Passa a se chamar "Acesso à conta".
 
+## Decisões de implementação
+- **Decisão (pendente de confirmação do PO) — quem recebe o sino e o e-mail dos eventos urgentes:** quem tem `marketplaces.edit` na empresa (a premissa da história). A conta desliga o e-mail por tipo; o sino não depende da preferência.
+- **Decisão (pendente de confirmação do PO) — janela do e-mail:** 15 minutos, em `Marketplaces:Queue:UrgentMailWindowMinutes`. O agrupador roda a cada 5 minutos: os eventos que nasceram desde a última rodada saem juntos; os que chegam dentro da janela de um e-mail já enviado esperam e saem juntos no próximo. No máximo um e-mail por conta e tipo na janela.
+- **Decisão (pendente de confirmação do PO) — limites do chip:** o pedido vencido mais antigo da fila atrasado 15 min pede "Atenção" e 120 min vira "Parado"; o acesso avisa quando faltam menos de 7 dias (configuráveis em `Marketplaces:Queue`). Precedência, da mais grave para a mais leve: canal não liberado, acesso vencido, conta pausada, fila parada, aplicativo pausado, canal pediu para ir devagar, chamadas que falharam, acesso a vencer, fila atrasada.
+- **Decisão (pendente de confirmação do PO) — aviso agrupado no sino (CA 8):** um aviso por conta e por hora cheia, com o número de chamadas que pararam naquela hora; enquanto não lido, o mesmo aviso é atualizado ("2 chamadas falharam" vira "3 chamadas falharam") em vez de nascer outro (`INotificationService.NotifyGroupedAsync`). Os eventos urgentes têm um aviso no sino por pedido, porque cada pedido pede uma ação própria.
+- **Validade do acesso:** a Saúde lê só a data de fim da renovação no cofre de tokens da MKT-00b2 (`refresh_expires_at`), nunca o token.
+- **API da saúde sem rota por conta:** as quatro rotas devolvem listas do banco do próprio tenant, então a conta de outra empresa não aparece. A rota por conta desta história (`PUT /marketplaces/accounts/{id}/email-notices`) responde 404 para id de outra empresa.
+
 ## Change Log
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
 | 03/12/2026 | 0.1 | História escrita a partir do plano de marketplaces (marco M1), como MKT-00d, com o contexto conferido no código. | Claude |
 | 03/12/2026 | 0.2 | Revisão independente (segurança, UX, arquitetura): a MKT-00d foi dividida, e esta parte fica com a tela de saúde; e-mail para "Vendido sem saldo" e prazo de despacho, e selo da contadora só em parâmetros e repasse (U-13); lugar fixo na Visão geral (U-14); "Acesso à conta" e "Acesso vencido" no lugar de "Token" (§6); aplicativo pausado explicado ao lojista (S-1); casos na varredura única (A-13). 13 critérios. | Claude |
+| 06/12/2026 | 1.0 | Implementada: painel, cartão na Visão geral, aviso agrupado no sino, e-mail agrupado dos eventos urgentes e "Avisos por e-mail" na conta; decisões registradas acima. | Claude |

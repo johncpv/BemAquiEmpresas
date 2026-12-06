@@ -29,8 +29,20 @@ Ver, mês a mês, quanto a empresa vendeu, quanto custou produzir, quanto gastou
 - **Juros, multas e descontos** das baixas entram nas contas de Configurações → Parâmetros → Financeiro: contas do DRE, no mês da baixa. Baixa estornada não entra.
 - **Não entram:** títulos cancelados, títulos previstos, títulos da implantação financeira, lançamentos estornados e transferências entre contas.
 - **Centro de custo de cada valor:** o do título ou do lançamento bancário. Juros, multas e descontos de uma baixa vão para o centro do título baixado. A receita pela nota fica no centro mais usado nos títulos do projeto. Venda do PDV e mensalidade sem centro entram em **Sem centro de custo**. O sistema não reparte um valor entre centros (sem rateio).
-- **Mudanças retroativas:** o DRE é recalculado a cada abertura, sem fechamento de mês. Se, desde a sua última consulta, alguém lançou, cancelou ou estornou um documento com data já passada, aparece "Mudou desde a sua última consulta". Clique em **Ver o que mudou**. O mês afetado ganha o ícone de histórico. Com filtro de centro de custo, o aviso continua sendo da empresa inteira (não só dos centros escolhidos).
+- **Mudanças retroativas:** o DRE é recalculado a cada abertura, sem fechamento de mês. Se, desde a sua última consulta, alguém lançou, cancelou ou estornou um documento com data já passada, ou aceitou um fechamento de aplicativo de um mês já passado, aparece "Mudou desde a sua última consulta". Clique em **Ver o que mudou**. O mês afetado ganha o ícone de histórico. Com filtro de centro de custo, o aviso continua sendo da empresa inteira (não só dos centros escolhidos).
 - **A classificar:** valores nas contas 1.9 e 3.9 aparecem num aviso, com o link para os títulos. Abra o título e troque a conta.
+- **Fechamento do aplicativo parceiro:** quando o Financeiro aceita o fechamento mensal de um aplicativo, o resultado de cada contrato entra **na competência do fechamento**, nas contas do mapa de contas do aplicativo e com o centro de custo de cada linha. No clique na célula, aparece como **Fechamento do aplicativo** ("Fechamento 11/2026 · CTR-0001 · Receita"), com o link para o fechamento. Ajuste de mês anterior entra no mês do fechamento, com "ajuste de 10/2026" na descrição. O lote de liquidação diário do aplicativo não entra no resultado (vai para contas fora do DRE): o resultado vem só do fechamento aceito, sem contar duas vezes.
+- **Adiantamentos do aplicativo:** a linha **Adiantamentos de clientes** soma também o crédito pré-pago dos aplicativos: saldo de abertura informado + recargas dos lotes − consumo dos fechamentos aceitos. O consumo baixa o saldo; a receita dele já está nas linhas do fechamento. Com filtro por centro de custo, o saldo de abertura acompanha o centro do consumo do contrato (ou, antes do primeiro consumo, o da recarga mais recente); contrato sem recarga nem consumo fica em **Sem centro de custo**.
+
+  Exemplo (contrato CTR-0001, 11/2026): recarga de R$ 150,00 em 10/2026 e fechamento de 11/2026 aceito com receita R$ 1.000,00, taxa R$ 50,00 e consumo R$ 30,00.
+
+  ```
+  Lote 10/2026 (adiantamento_cliente 150,00) ── Adiantamentos de clientes 10/2026: 150,00
+  Fechamento 11/2026 aceito
+     ├─ Receita (conta do mapa) .......... + 1.000,00
+     ├─ Taxa (conta do mapa) ............. −    50,00   → Resultado 11/2026: + 950,00
+     └─ Consumo do adiantamento .......... −    30,00   → Adiantamentos 11/2026: 120,00
+  ```
 
 ## Imprimir e exportar
 - Clique em **Exportar**, ao lado do período, e escolha **Excel (.xlsx)** ou **PDF do DRE**. Vale o período da tela (até 24 meses).

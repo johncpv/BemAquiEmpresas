@@ -192,7 +192,7 @@ public sealed class ChannelTokenStore(IMarketplacesDb db, ISecretProtector secre
     /// <summary>Contas cuja renovação vence até <paramref name="until"/> (o aviso "O acesso à conta vence em {N} dias").</summary>
     public async Task<IReadOnlyDictionary<Guid, DateTimeOffset>> RefreshEndingAsync(DateTimeOffset until, CancellationToken cancellationToken = default) =>
         await db.ChannelAccountTokens.AsNoTracking().Where(t => t.RefreshExpiresAt != null && t.RefreshExpiresAt <= until)
-            .ToDictionaryAsync(t => t.Id, t => t.RefreshExpiresAt!.Value, cancellationToken);
+            .Select(t => new { t.Id, t.RefreshExpiresAt }).ToDictionaryAsync(t => t.Id, t => t.RefreshExpiresAt!.Value, cancellationToken);
 
     /// <summary>Fim da validade da renovação da conta (só a data, nunca o token), para o aviso no detalhe.</summary>
     public Task<DateTimeOffset?> RefreshExpiresAtAsync(Guid accountId, CancellationToken cancellationToken = default) =>

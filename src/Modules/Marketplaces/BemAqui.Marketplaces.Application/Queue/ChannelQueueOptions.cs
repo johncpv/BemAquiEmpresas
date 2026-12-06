@@ -1,3 +1,4 @@
+using BemAqui.Marketplaces.Domain;
 using BemAqui.Platform.Contracts;
 
 namespace BemAqui.Marketplaces.Application.Queue;
@@ -24,6 +25,12 @@ public sealed class ChannelQueueOptions
 
     /// <summary>Teto de pedidos pendentes nascidos de aviso por conta; acima, vira um pedido de varredura (CA 15).</summary>
     public int NoticePendingCeiling { get; set; } = 200;
+
+    /// <summary>
+    /// Prazo da memória curta de recurso negado (MKT-00c2 CA 16), em minutos: enquanto vale, aviso do mesmo recurso que o canal negou à conta numa reconsulta
+    /// fica "Ignorado" sem pedir nova reconsulta. Zero desliga a memória.
+    /// </summary>
+    public int DeniedResourceMinutes { get; set; } = 10;
 
     /// <summary>Tentativas antes do registro morto (CA 16).</summary>
     public int MaxAttempts { get; set; } = 5;
@@ -79,6 +86,21 @@ public sealed class ChannelQueueOptions
     public int DeadLetteredRetentionDays { get; set; } = 90;
 
     public int HealthResolvedRetentionDays { get; set; } = 180;
+
+    /// <summary>Saúde da integração (MKT-00d2): a partir de quantos minutos de atraso do pedido vencido mais antigo o chip pede "Atenção".</summary>
+    public int HealthQueueAttentionMinutes { get; set; } = 15;
+
+    /// <summary>A partir de quantos minutos de atraso o chip vira "Parado".</summary>
+    public int HealthQueueStoppedMinutes { get; set; } = 120;
+
+    /// <summary>Quantos dias antes do vencimento do acesso o chip avisa ("O acesso à conta vence em N dias").</summary>
+    public int HealthAccessWarningDays { get; set; } = 7;
+
+    /// <summary>Janela, em minutos, do agrupamento dos e-mails de evento urgente: no máximo um e-mail por conta e tipo dentro dela (U-13).</summary>
+    public int UrgentMailWindowMinutes { get; set; } = 15;
+
+    public HealthThresholds Health => new(
+        Math.Max(1, HealthQueueAttentionMinutes), Math.Max(Math.Max(1, HealthQueueAttentionMinutes), HealthQueueStoppedMinutes), Math.Max(1, HealthAccessWarningDays));
 }
 
 /// <summary>Números da corroboração da recusa do aplicativo, já normalizados.</summary>

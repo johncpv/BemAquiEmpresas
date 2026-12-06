@@ -197,10 +197,12 @@ import type {
   CategoryInput,
   ChallengeRequest,
   ChannelAccountDetail,
+  ChannelAccountEmailNoticesRequest,
   ChannelAccountOptions,
   ChannelAccountParametersRequest,
   ChannelAccountSummary,
   ChannelAccountVersionRequest,
+  ChannelNoticesPageDto,
   CheckIncomingInvoiceRequest,
   CheckPartyDocumentParams,
   CheckReadingRequest,
@@ -529,6 +531,10 @@ import type {
   GroupDetail,
   GroupSaved,
   GroupSummary,
+  HealthAccessItem,
+  HealthFailureItem,
+  HealthQueueItem,
+  HealthSummaryItem,
   HelpAnswer,
   HelpDocument,
   HolidaySuggestion,
@@ -677,6 +683,7 @@ import type {
   ListCalendarExceptionsParams,
   ListCardReceivablesToSettleParams,
   ListCashSessionsParams,
+  ListChannelAccountNoticesParams,
   ListChannelListingsParams,
   ListConfigurationFormsParams,
   ListConfigurationsParams,
@@ -713,6 +720,7 @@ import type {
   ListOutboundDeliveriesParams,
   ListOutgoingInvoicesParams,
   ListPartiesParams,
+  ListPartnerAdvanceOpeningsParams,
   ListPartnerAppsParams,
   ListPartnerClosingsParams,
   ListPartnerOutboundDeliveriesParams,
@@ -956,6 +964,8 @@ import type {
   PagedListOfWorkCenterDetail,
   PartnerAccountKeyInput,
   PartnerAccountMapView,
+  PartnerAdvanceOpeningInput,
+  PartnerAdvanceOpeningView,
   PartnerAppDetail,
   PartnerAppInput,
   PartnerAppOptions,
@@ -971,8 +981,12 @@ import type {
   PartnerAppTransitionRequest,
   PartnerAppTransitionResult,
   PartnerAppWithdrawResult,
+  PartnerClosingAcceptInput,
+  PartnerClosingAutoAcceptInput,
   PartnerClosingBody,
+  PartnerClosingDecision,
   PartnerClosingDetail,
+  PartnerClosingRejectInput,
   PartnerClosingView,
   PartnerClosingsPage,
   PartnerContractBody,
@@ -114440,6 +114454,438 @@ export function useGetPartnerClosing<TData = Awaited<ReturnType<typeof getPartne
 
 
 
+export const getAcceptPartnerClosingUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/finance/partner-closings/${id}/accept`
+}
+
+export const acceptPartnerClosing = async (id: string,
+    partnerClosingAcceptInput: PartnerClosingAcceptInput, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerClosingDecision> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PartnerClosingDecision>(getAcceptPartnerClosingUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(partnerClosingAcceptInput)
+  }
+);}
+
+
+
+
+
+export const getAcceptPartnerClosingMutationKey = () => ['acceptPartnerClosing'] as const;
+
+export const getAcceptPartnerClosingMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof acceptPartnerClosing>>, TError,AcceptPartnerClosingMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof acceptPartnerClosing>>, TError,AcceptPartnerClosingMutationVariables, TContext> => {
+
+const mutationKey = getAcceptPartnerClosingMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof acceptPartnerClosing>>, AcceptPartnerClosingMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  acceptPartnerClosing(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AcceptPartnerClosingMutationResult = NonNullable<Awaited<ReturnType<typeof acceptPartnerClosing>>>
+    export type AcceptPartnerClosingMutationBody = PartnerClosingAcceptInput
+    export type AcceptPartnerClosingMutationError = unknown
+    export type AcceptPartnerClosingMutationVariables = {id: string;data: PartnerClosingAcceptInput}
+
+    export const useAcceptPartnerClosing = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof acceptPartnerClosing>>, TError,AcceptPartnerClosingMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof acceptPartnerClosing>>,
+        TError,
+        AcceptPartnerClosingMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAcceptPartnerClosingMutationOptions(options), queryClient);
+    }
+
+export const getRejectPartnerClosingUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/finance/partner-closings/${id}/reject`
+}
+
+export const rejectPartnerClosing = async (id: string,
+    partnerClosingRejectInput: PartnerClosingRejectInput, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerClosingDecision> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PartnerClosingDecision>(getRejectPartnerClosingUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(partnerClosingRejectInput)
+  }
+);}
+
+
+
+
+
+export const getRejectPartnerClosingMutationKey = () => ['rejectPartnerClosing'] as const;
+
+export const getRejectPartnerClosingMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rejectPartnerClosing>>, TError,RejectPartnerClosingMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof rejectPartnerClosing>>, TError,RejectPartnerClosingMutationVariables, TContext> => {
+
+const mutationKey = getRejectPartnerClosingMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof rejectPartnerClosing>>, RejectPartnerClosingMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  rejectPartnerClosing(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RejectPartnerClosingMutationResult = NonNullable<Awaited<ReturnType<typeof rejectPartnerClosing>>>
+    export type RejectPartnerClosingMutationBody = PartnerClosingRejectInput
+    export type RejectPartnerClosingMutationError = unknown
+    export type RejectPartnerClosingMutationVariables = {id: string;data: PartnerClosingRejectInput}
+
+    export const useRejectPartnerClosing = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rejectPartnerClosing>>, TError,RejectPartnerClosingMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof rejectPartnerClosing>>,
+        TError,
+        RejectPartnerClosingMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRejectPartnerClosingMutationOptions(options), queryClient);
+    }
+
+export const getSetPartnerClosingAutoAcceptUrl = () => {
+
+
+
+
+  return `/api/v1/finance/partner-closings/auto-accept`
+}
+
+export const setPartnerClosingAutoAccept = async (partnerClosingAutoAcceptInput: PartnerClosingAutoAcceptInput, options?: Parameters<typeof apiFetch>[1]): Promise<boolean> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<boolean>(getSetPartnerClosingAutoAcceptUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(partnerClosingAutoAcceptInput)
+  }
+);}
+
+
+
+
+
+export const getSetPartnerClosingAutoAcceptMutationKey = () => ['setPartnerClosingAutoAccept'] as const;
+
+export const getSetPartnerClosingAutoAcceptMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setPartnerClosingAutoAccept>>, TError,SetPartnerClosingAutoAcceptMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setPartnerClosingAutoAccept>>, TError,SetPartnerClosingAutoAcceptMutationVariables, TContext> => {
+
+const mutationKey = getSetPartnerClosingAutoAcceptMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setPartnerClosingAutoAccept>>, SetPartnerClosingAutoAcceptMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  setPartnerClosingAutoAccept(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetPartnerClosingAutoAcceptMutationResult = NonNullable<Awaited<ReturnType<typeof setPartnerClosingAutoAccept>>>
+    export type SetPartnerClosingAutoAcceptMutationBody = PartnerClosingAutoAcceptInput
+    export type SetPartnerClosingAutoAcceptMutationError = unknown
+    export type SetPartnerClosingAutoAcceptMutationVariables = {data: PartnerClosingAutoAcceptInput}
+
+    export const useSetPartnerClosingAutoAccept = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setPartnerClosingAutoAccept>>, TError,SetPartnerClosingAutoAcceptMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setPartnerClosingAutoAccept>>,
+        TError,
+        SetPartnerClosingAutoAcceptMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetPartnerClosingAutoAcceptMutationOptions(options), queryClient);
+    }
+
+export const getListPartnerAdvanceOpeningsUrl = (params?: ListPartnerAdvanceOpeningsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/finance/partner-closings/advance-openings?${stringifiedParams}` : `/api/v1/finance/partner-closings/advance-openings`
+}
+
+export const listPartnerAdvanceOpenings = async (params?: ListPartnerAdvanceOpeningsParams, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerAdvanceOpeningView[]> => {
+
+  return apiFetch<PartnerAdvanceOpeningView[]>(getListPartnerAdvanceOpeningsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListPartnerAdvanceOpeningsQueryKey = (params?: ListPartnerAdvanceOpeningsParams,) => {
+    return [
+    `/api/v1/finance/partner-closings/advance-openings`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListPartnerAdvanceOpeningsQueryOptions = <TData = Awaited<ReturnType<typeof listPartnerAdvanceOpenings>>, TError = unknown>(params?: ListPartnerAdvanceOpeningsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerAdvanceOpenings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListPartnerAdvanceOpeningsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPartnerAdvanceOpenings>>> = ({ signal }) => listPartnerAdvanceOpenings(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPartnerAdvanceOpenings>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListPartnerAdvanceOpeningsQueryResult = NonNullable<Awaited<ReturnType<typeof listPartnerAdvanceOpenings>>>
+export type ListPartnerAdvanceOpeningsQueryError = unknown
+
+
+export function useListPartnerAdvanceOpenings<TData = Awaited<ReturnType<typeof listPartnerAdvanceOpenings>>, TError = unknown>(
+ params: undefined |  ListPartnerAdvanceOpeningsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerAdvanceOpenings>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPartnerAdvanceOpenings>>,
+          TError,
+          Awaited<ReturnType<typeof listPartnerAdvanceOpenings>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListPartnerAdvanceOpenings<TData = Awaited<ReturnType<typeof listPartnerAdvanceOpenings>>, TError = unknown>(
+ params?: ListPartnerAdvanceOpeningsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerAdvanceOpenings>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPartnerAdvanceOpenings>>,
+          TError,
+          Awaited<ReturnType<typeof listPartnerAdvanceOpenings>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListPartnerAdvanceOpenings<TData = Awaited<ReturnType<typeof listPartnerAdvanceOpenings>>, TError = unknown>(
+ params?: ListPartnerAdvanceOpeningsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerAdvanceOpenings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListPartnerAdvanceOpenings<TData = Awaited<ReturnType<typeof listPartnerAdvanceOpenings>>, TError = unknown>(
+ params?: ListPartnerAdvanceOpeningsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerAdvanceOpenings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListPartnerAdvanceOpeningsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSavePartnerAdvanceOpeningUrl = () => {
+
+
+
+
+  return `/api/v1/finance/partner-closings/advance-openings`
+}
+
+export const savePartnerAdvanceOpening = async (partnerAdvanceOpeningInput: PartnerAdvanceOpeningInput, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerAdvanceOpeningView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PartnerAdvanceOpeningView>(getSavePartnerAdvanceOpeningUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(partnerAdvanceOpeningInput)
+  }
+);}
+
+
+
+
+
+export const getSavePartnerAdvanceOpeningMutationKey = () => ['savePartnerAdvanceOpening'] as const;
+
+export const getSavePartnerAdvanceOpeningMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof savePartnerAdvanceOpening>>, TError,SavePartnerAdvanceOpeningMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof savePartnerAdvanceOpening>>, TError,SavePartnerAdvanceOpeningMutationVariables, TContext> => {
+
+const mutationKey = getSavePartnerAdvanceOpeningMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof savePartnerAdvanceOpening>>, SavePartnerAdvanceOpeningMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  savePartnerAdvanceOpening(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SavePartnerAdvanceOpeningMutationResult = NonNullable<Awaited<ReturnType<typeof savePartnerAdvanceOpening>>>
+    export type SavePartnerAdvanceOpeningMutationBody = PartnerAdvanceOpeningInput
+    export type SavePartnerAdvanceOpeningMutationError = unknown
+    export type SavePartnerAdvanceOpeningMutationVariables = {data: PartnerAdvanceOpeningInput}
+
+    export const useSavePartnerAdvanceOpening = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof savePartnerAdvanceOpening>>, TError,SavePartnerAdvanceOpeningMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof savePartnerAdvanceOpening>>,
+        TError,
+        SavePartnerAdvanceOpeningMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSavePartnerAdvanceOpeningMutationOptions(options), queryClient);
+    }
+
 export const getListSalesUrl = (params: ListSalesParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -146038,6 +146484,89 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getUpdateChannelAccountParametersMutationOptions(options), queryClient);
     }
 
+export const getUpdateChannelAccountEmailNoticesUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/marketplaces/accounts/${id}/email-notices`
+}
+
+export const updateChannelAccountEmailNotices = async (id: string,
+    channelAccountEmailNoticesRequest: ChannelAccountEmailNoticesRequest, options?: Parameters<typeof apiFetch>[1]): Promise<ChannelAccountDetail> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<ChannelAccountDetail>(getUpdateChannelAccountEmailNoticesUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(channelAccountEmailNoticesRequest)
+  }
+);}
+
+
+
+
+
+export const getUpdateChannelAccountEmailNoticesMutationKey = () => ['updateChannelAccountEmailNotices'] as const;
+
+export const getUpdateChannelAccountEmailNoticesMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateChannelAccountEmailNotices>>, TError,UpdateChannelAccountEmailNoticesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateChannelAccountEmailNotices>>, TError,UpdateChannelAccountEmailNoticesMutationVariables, TContext> => {
+
+const mutationKey = getUpdateChannelAccountEmailNoticesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateChannelAccountEmailNotices>>, UpdateChannelAccountEmailNoticesMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateChannelAccountEmailNotices(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateChannelAccountEmailNoticesMutationResult = NonNullable<Awaited<ReturnType<typeof updateChannelAccountEmailNotices>>>
+    export type UpdateChannelAccountEmailNoticesMutationBody = ChannelAccountEmailNoticesRequest
+    export type UpdateChannelAccountEmailNoticesMutationError = unknown
+    export type UpdateChannelAccountEmailNoticesMutationVariables = {id: string;data: ChannelAccountEmailNoticesRequest}
+
+    export const useUpdateChannelAccountEmailNotices = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateChannelAccountEmailNotices>>, TError,UpdateChannelAccountEmailNoticesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateChannelAccountEmailNotices>>,
+        TError,
+        UpdateChannelAccountEmailNoticesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateChannelAccountEmailNoticesMutationOptions(options), queryClient);
+    }
+
 export const getPauseChannelAccountUrl = (id: string,) => {
 
 
@@ -146485,6 +147014,186 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getImportChannelListingsMutationOptions(options), queryClient);
     }
 
+export const getListChannelAccountNoticesUrl = (id: string,
+    params?: ListChannelAccountNoticesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/marketplaces/accounts/${id}/notices?${stringifiedParams}` : `/api/v1/marketplaces/accounts/${id}/notices`
+}
+
+export const listChannelAccountNotices = async (id: string,
+    params?: ListChannelAccountNoticesParams, options?: Parameters<typeof apiFetch>[1]): Promise<ChannelNoticesPageDto> => {
+
+  return apiFetch<ChannelNoticesPageDto>(getListChannelAccountNoticesUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListChannelAccountNoticesQueryKey = (id: string,
+    params?: ListChannelAccountNoticesParams,) => {
+    return [
+    `/api/v1/marketplaces/accounts/${id}/notices`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListChannelAccountNoticesQueryOptions = <TData = Awaited<ReturnType<typeof listChannelAccountNotices>>, TError = unknown>(id: string,
+    params?: ListChannelAccountNoticesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChannelAccountNotices>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListChannelAccountNoticesQueryKey(id,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listChannelAccountNotices>>> = ({ signal }) => listChannelAccountNotices(id,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listChannelAccountNotices>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListChannelAccountNoticesQueryResult = NonNullable<Awaited<ReturnType<typeof listChannelAccountNotices>>>
+export type ListChannelAccountNoticesQueryError = unknown
+
+
+export function useListChannelAccountNotices<TData = Awaited<ReturnType<typeof listChannelAccountNotices>>, TError = unknown>(
+ id: string,
+    params: undefined |  ListChannelAccountNoticesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChannelAccountNotices>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listChannelAccountNotices>>,
+          TError,
+          Awaited<ReturnType<typeof listChannelAccountNotices>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListChannelAccountNotices<TData = Awaited<ReturnType<typeof listChannelAccountNotices>>, TError = unknown>(
+ id: string,
+    params?: ListChannelAccountNoticesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChannelAccountNotices>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listChannelAccountNotices>>,
+          TError,
+          Awaited<ReturnType<typeof listChannelAccountNotices>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListChannelAccountNotices<TData = Awaited<ReturnType<typeof listChannelAccountNotices>>, TError = unknown>(
+ id: string,
+    params?: ListChannelAccountNoticesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChannelAccountNotices>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListChannelAccountNotices<TData = Awaited<ReturnType<typeof listChannelAccountNotices>>, TError = unknown>(
+ id: string,
+    params?: ListChannelAccountNoticesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChannelAccountNotices>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListChannelAccountNoticesQueryOptions(id,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getReprocessChannelAccountNoticeUrl = (id: string,
+    noticeId: string,) => {
+
+
+
+
+  return `/api/v1/marketplaces/accounts/${id}/notices/${noticeId}/reprocess`
+}
+
+export const reprocessChannelAccountNotice = async (id: string,
+    noticeId: string, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getReprocessChannelAccountNoticeUrl(id,noticeId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getReprocessChannelAccountNoticeMutationKey = () => ['reprocessChannelAccountNotice'] as const;
+
+export const getReprocessChannelAccountNoticeMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reprocessChannelAccountNotice>>, TError,ReprocessChannelAccountNoticeMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reprocessChannelAccountNotice>>, TError,ReprocessChannelAccountNoticeMutationVariables, TContext> => {
+
+const mutationKey = getReprocessChannelAccountNoticeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reprocessChannelAccountNotice>>, ReprocessChannelAccountNoticeMutationVariables> = (props) => {
+          const {id,noticeId} = props ?? {};
+
+          return  reprocessChannelAccountNotice(id,noticeId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReprocessChannelAccountNoticeMutationResult = NonNullable<Awaited<ReturnType<typeof reprocessChannelAccountNotice>>>
+
+    export type ReprocessChannelAccountNoticeMutationError = unknown
+    export type ReprocessChannelAccountNoticeMutationVariables = {id: string;noticeId: string}
+
+    export const useReprocessChannelAccountNotice = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reprocessChannelAccountNotice>>, TError,ReprocessChannelAccountNoticeMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof reprocessChannelAccountNotice>>,
+        TError,
+        ReprocessChannelAccountNoticeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReprocessChannelAccountNoticeMutationOptions(options), queryClient);
+    }
+
 export const getSyncChannelAccountNowUrl = (id: string,) => {
 
 
@@ -146715,6 +147424,386 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getResendSyncRequestMutationOptions(options), queryClient);
     }
+
+export const getGetChannelHealthSummaryUrl = () => {
+
+
+
+
+  return `/api/v1/marketplaces/health`
+}
+
+export const getChannelHealthSummary = async ( options?: Parameters<typeof apiFetch>[1]): Promise<HealthSummaryItem[]> => {
+
+  return apiFetch<HealthSummaryItem[]>(getGetChannelHealthSummaryUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetChannelHealthSummaryQueryKey = () => {
+    return [
+    `/api/v1/marketplaces/health`
+    ] as const;
+    }
+
+
+export const getGetChannelHealthSummaryQueryOptions = <TData = Awaited<ReturnType<typeof getChannelHealthSummary>>, TError = unknown>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthSummary>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetChannelHealthSummaryQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getChannelHealthSummary>>> = ({ signal }) => getChannelHealthSummary({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthSummary>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetChannelHealthSummaryQueryResult = NonNullable<Awaited<ReturnType<typeof getChannelHealthSummary>>>
+export type GetChannelHealthSummaryQueryError = unknown
+
+
+export function useGetChannelHealthSummary<TData = Awaited<ReturnType<typeof getChannelHealthSummary>>, TError = unknown>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthSummary>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChannelHealthSummary>>,
+          TError,
+          Awaited<ReturnType<typeof getChannelHealthSummary>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChannelHealthSummary<TData = Awaited<ReturnType<typeof getChannelHealthSummary>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthSummary>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChannelHealthSummary>>,
+          TError,
+          Awaited<ReturnType<typeof getChannelHealthSummary>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChannelHealthSummary<TData = Awaited<ReturnType<typeof getChannelHealthSummary>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthSummary>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetChannelHealthSummary<TData = Awaited<ReturnType<typeof getChannelHealthSummary>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthSummary>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetChannelHealthSummaryQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetChannelHealthQueueUrl = () => {
+
+
+
+
+  return `/api/v1/marketplaces/health/queue`
+}
+
+export const getChannelHealthQueue = async ( options?: Parameters<typeof apiFetch>[1]): Promise<HealthQueueItem[]> => {
+
+  return apiFetch<HealthQueueItem[]>(getGetChannelHealthQueueUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetChannelHealthQueueQueryKey = () => {
+    return [
+    `/api/v1/marketplaces/health/queue`
+    ] as const;
+    }
+
+
+export const getGetChannelHealthQueueQueryOptions = <TData = Awaited<ReturnType<typeof getChannelHealthQueue>>, TError = unknown>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthQueue>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetChannelHealthQueueQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getChannelHealthQueue>>> = ({ signal }) => getChannelHealthQueue({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthQueue>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetChannelHealthQueueQueryResult = NonNullable<Awaited<ReturnType<typeof getChannelHealthQueue>>>
+export type GetChannelHealthQueueQueryError = unknown
+
+
+export function useGetChannelHealthQueue<TData = Awaited<ReturnType<typeof getChannelHealthQueue>>, TError = unknown>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthQueue>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChannelHealthQueue>>,
+          TError,
+          Awaited<ReturnType<typeof getChannelHealthQueue>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChannelHealthQueue<TData = Awaited<ReturnType<typeof getChannelHealthQueue>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthQueue>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChannelHealthQueue>>,
+          TError,
+          Awaited<ReturnType<typeof getChannelHealthQueue>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChannelHealthQueue<TData = Awaited<ReturnType<typeof getChannelHealthQueue>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthQueue>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetChannelHealthQueue<TData = Awaited<ReturnType<typeof getChannelHealthQueue>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthQueue>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetChannelHealthQueueQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetChannelHealthFailuresUrl = () => {
+
+
+
+
+  return `/api/v1/marketplaces/health/failures`
+}
+
+export const getChannelHealthFailures = async ( options?: Parameters<typeof apiFetch>[1]): Promise<HealthFailureItem[]> => {
+
+  return apiFetch<HealthFailureItem[]>(getGetChannelHealthFailuresUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetChannelHealthFailuresQueryKey = () => {
+    return [
+    `/api/v1/marketplaces/health/failures`
+    ] as const;
+    }
+
+
+export const getGetChannelHealthFailuresQueryOptions = <TData = Awaited<ReturnType<typeof getChannelHealthFailures>>, TError = unknown>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthFailures>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetChannelHealthFailuresQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getChannelHealthFailures>>> = ({ signal }) => getChannelHealthFailures({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthFailures>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetChannelHealthFailuresQueryResult = NonNullable<Awaited<ReturnType<typeof getChannelHealthFailures>>>
+export type GetChannelHealthFailuresQueryError = unknown
+
+
+export function useGetChannelHealthFailures<TData = Awaited<ReturnType<typeof getChannelHealthFailures>>, TError = unknown>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthFailures>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChannelHealthFailures>>,
+          TError,
+          Awaited<ReturnType<typeof getChannelHealthFailures>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChannelHealthFailures<TData = Awaited<ReturnType<typeof getChannelHealthFailures>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthFailures>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChannelHealthFailures>>,
+          TError,
+          Awaited<ReturnType<typeof getChannelHealthFailures>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChannelHealthFailures<TData = Awaited<ReturnType<typeof getChannelHealthFailures>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthFailures>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetChannelHealthFailures<TData = Awaited<ReturnType<typeof getChannelHealthFailures>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthFailures>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetChannelHealthFailuresQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetChannelHealthAccessUrl = () => {
+
+
+
+
+  return `/api/v1/marketplaces/health/access`
+}
+
+export const getChannelHealthAccess = async ( options?: Parameters<typeof apiFetch>[1]): Promise<HealthAccessItem[]> => {
+
+  return apiFetch<HealthAccessItem[]>(getGetChannelHealthAccessUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetChannelHealthAccessQueryKey = () => {
+    return [
+    `/api/v1/marketplaces/health/access`
+    ] as const;
+    }
+
+
+export const getGetChannelHealthAccessQueryOptions = <TData = Awaited<ReturnType<typeof getChannelHealthAccess>>, TError = unknown>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthAccess>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetChannelHealthAccessQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getChannelHealthAccess>>> = ({ signal }) => getChannelHealthAccess({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthAccess>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetChannelHealthAccessQueryResult = NonNullable<Awaited<ReturnType<typeof getChannelHealthAccess>>>
+export type GetChannelHealthAccessQueryError = unknown
+
+
+export function useGetChannelHealthAccess<TData = Awaited<ReturnType<typeof getChannelHealthAccess>>, TError = unknown>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthAccess>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChannelHealthAccess>>,
+          TError,
+          Awaited<ReturnType<typeof getChannelHealthAccess>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChannelHealthAccess<TData = Awaited<ReturnType<typeof getChannelHealthAccess>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthAccess>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChannelHealthAccess>>,
+          TError,
+          Awaited<ReturnType<typeof getChannelHealthAccess>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChannelHealthAccess<TData = Awaited<ReturnType<typeof getChannelHealthAccess>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthAccess>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetChannelHealthAccess<TData = Awaited<ReturnType<typeof getChannelHealthAccess>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthAccess>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetChannelHealthAccessQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getListConnectChannelsUrl = () => {
 

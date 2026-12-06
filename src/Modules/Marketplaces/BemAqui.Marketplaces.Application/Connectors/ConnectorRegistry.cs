@@ -85,6 +85,19 @@ public sealed class ConnectorRegistry
             {
                 problems.Add($"O endereço de criar anúncio do canal \"{connector.Channel}\" precisa ser https e de um endereço do canal.");
             }
+
+            // MKT-00c2 CA 8: o formato do id do recurso por tópico é do conector, mas o núcleo exige tópico neutro e expressão ancorada que compila.
+            foreach (var (topic, format) in connector.NoticeResourceFormats ?? new Dictionary<string, string>())
+            {
+                if (!ChannelNoticeTopics.IsTopic(topic))
+                {
+                    problems.Add($"O tópico de aviso \"{topic}\" do canal \"{connector.Channel}\" não é um tópico neutro conhecido.");
+                }
+                else if (!ChannelNoticeReader.IsValidFormat(format))
+                {
+                    problems.Add($"O formato do recurso do tópico \"{topic}\" do canal \"{connector.Channel}\" precisa ser uma expressão ancorada (^…$) válida.");
+                }
+            }
         }
 
         return problems;

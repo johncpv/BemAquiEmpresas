@@ -1139,7 +1139,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
   - **Ajuda:** `Ajuda/financeiro-fechamentos.md`.
   - **Não faz:** aceitar, travar, lançar no DRE (INT-09b).
 
-- **INT-09b [ ] Fechamento de competência: aceite, trava, lançamentos no DRE e no resultado do contrato, ajustes e avisos (M)** — ordem 15 — depende de INT-09a
+- **INT-09b [ ] Fechamento de competência: aceite, trava, lançamentos no DRE e no resultado do contrato, ajustes e avisos (M)** — ordem 15 — depende de INT-09a — `Done (implementada em 06/12/2026; aguarda revisão)` — [story](stories/INT-09b-fechamento-aceite-trava-dre.md)
   - **Como** dono, **quero** aceitar o fechamento do mês e ver o resultado por contrato, **para** saber o lucro de cada cliente com o mês travado.
   - **CA:**
     1. Dado fechamento "Aguardando aceite", quando alguém com `finance.approve` clica **Aceitar fechamento** e confirma os totais, então as linhas viram lançamentos de resultado na competência, a competência trava para o aplicativo e sai `period_closing.accepted`.

@@ -21,5 +21,10 @@ internal static class MarketplaceCatalogSetup
         services.TryAddScoped<MarketplaceExitService>();
         services.TryAddTransient<MarketplaceExitSweepJob>();
         services.TryAddTransient<MarketplaceSellerExitJob>();
+        // MKT-00c2: avisos dos canais — monitor de descartes, entrega da caixa de entrada às empresas e expurgo diário.
+        services.TryAddSingleton<MarketplaceNoticeMonitor>();
+        services.TryAddScoped<MarketplaceNoticeDelivery>();
+        services.TryAddTransient<MarketplaceNoticeDeliveryJob>();
+        services.TryAddTransient<MarketplaceNoticePurgeJob>();
     }
 }

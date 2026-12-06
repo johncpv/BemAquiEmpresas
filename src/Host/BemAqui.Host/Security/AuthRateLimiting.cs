@@ -200,6 +200,24 @@ public static class AuthRateLimiting
             o.AddPolicy(BemAqui.Platform.Application.Conecta.ConectaRegistrationService.ProofRateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
                 "conecta-proof|" + (http.Connection.RemoteIpAddress?.ToString() ?? "-"),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = BemAqui.Platform.Application.Conecta.ConectaRegistrationService.ProofPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+            // Roteador da volta da autorização dos canais (MKT-00c1 CA 11, ADR 0060 §4.7): rota anônima, política própria por IP real, separada da dos
+            // provedores com tenantKey; o 429 sai antes de qualquer leitura do state e do catálogo.
+            o.AddPolicy(BemAqui.Host.Marketplaces.ChannelCallbackRouter.RateLimitPolicy, http =>
+            {
+                var limit = http.RequestServices.GetRequiredService<Microsoft.Extensions.Options.IOptions<BemAqui.Platform.Application.Marketplaces.MarketplacePlatformOptions>>()
+                    .Value.CallbackRouterPerMinute;
+                return RateLimitPartition.GetFixedWindowLimiter("mkt-router|" + (http.Connection.RemoteIpAddress?.ToString() ?? "-"),
+                    _ => new FixedWindowRateLimiterOptions { PermitLimit = Math.Max(1, limit), Window = TimeSpan.FromMinutes(1), QueueLimit = 0 });
+            });
+            // Avisos dos canais (MKT-00c2 CA 5 e 9, ADR 0060 §4.7): política própria por endereço de origem real, separada da dos provedores com tenantKey; o 429
+            // sai antes de ler o corpo e de tocar no catálogo. O limite por vendedor é outro, em memória, dentro da rota.
+            o.AddPolicy(BemAqui.Host.Marketplaces.ChannelNoticeRoute.RateLimitPolicy, http =>
+            {
+                var limit = http.RequestServices.GetRequiredService<Microsoft.Extensions.Options.IOptions<BemAqui.Platform.Application.Marketplaces.MarketplacePlatformOptions>>()
+                    .Value.Notices.PerSourcePerMinute;
+                return RateLimitPartition.GetFixedWindowLimiter("mkt-notices|" + BemAqui.Host.Marketplaces.ChannelNoticeRoute.SourceKey(http.Connection.RemoteIpAddress),
+                    _ => new FixedWindowRateLimiterOptions { PermitLimit = Math.Max(1, limit), Window = TimeSpan.FromMinutes(1), QueueLimit = 0 });
+            });
             // Webhooks (FND-16 CA 8, §4.3): política nomeada, por IP real (KnownProxies, D19) e provedor, antes de ler o corpo e de abrir o
             // banco do tenant. Provedor fora do registro conta como "-" (o código da URL não cria partição nova).
             var webhooks = configuration.GetSection(BemAqui.BuildingBlocks.Webhooks.WebhookOptions.Section).Get<BemAqui.BuildingBlocks.Webhooks.WebhookOptions>()

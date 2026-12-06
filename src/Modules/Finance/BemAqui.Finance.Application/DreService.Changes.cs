@@ -116,6 +116,13 @@ public sealed partial class DreService
                 hidden ? null : s.ReversedAt is null ? s.Effect : -s.Effect, s.ReversedAt ?? s.CreatedAt, hidden ? null : "/app/financeiro/pagar/" + s.Id));
         }
 
+        // INT-09b: fechamento de aplicativo aceito depois da última consulta, numa competência já passada (o resultado do mês mudou).
+        var closings = await db.PartnerPeriodClosings.AsNoTracking()
+            .Where(c => c.Status == PartnerClosingStatus.Accepted && c.DecidedAt > since && c.Competence >= from && c.Competence <= limit)
+            .Select(c => new { c.Id, c.Competence, c.Result, DecidedAt = c.DecidedAt!.Value }).ToListAsync(ct);
+        changes.AddRange(closings.Select(c => new DreChange("PartnerClosing", c.Id, $"Fechamento {Month(c.Competence)}", c.Competence, c.Competence, "Lançado", c.Result, c.DecidedAt,
+            "/app/financeiro/fechamentos/" + c.Id)));
+
         var months = changes.Select(c => c.Month).Distinct().Order().ToList();
         return new ChangeList(changes.Count, months, changes.OrderByDescending(c => c.At).Take(MaxChanges).ToList());
     }

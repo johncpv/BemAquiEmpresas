@@ -176,6 +176,13 @@ public sealed partial class ReconciliationService
         var remaining = transaction.Amount - already - sum;
         if (remaining != 0 && Math.Sign(remaining) != Math.Sign(transaction.Amount))
         {
+            // Corrida: outra confirmação ligou linhas ao lançamento depois que ele foi lido (o xmin mudou). É conflito (409), não erro do usuário.
+            var current = await db.FinancialTransactions.AsNoTracking().Where(t => t.Id == transaction.Id).Select(t => t.Version).FirstOrDefaultAsync(cancellationToken);
+            if (current != input.TransactionVersion)
+            {
+                return Error.Conflict("concurrency_conflict", "O lançamento mudou enquanto você confirmava. Recarregue.");
+            }
+
             var message = $"As linhas somam {ReceivableService.Money(sum)}, mais que o que falta no lançamento resumido ({ReceivableService.Money(transaction.Amount - already)}). Tire do grupo as linhas que não são da operação.";
             return Error.Validation(GroupExceedsCode, message, new Dictionary<string, string[]> { ["lines"] = [message] });
         }

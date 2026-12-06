@@ -66,4 +66,21 @@ public class WebhookRulesTests
         Sources().Count(s => s.Content.Contains(".MapWebhookReceiver()", StringComparison.Ordinal)).Should().Be(1);
         File.ReadAllText(Path.Combine(Solution.RootDirectory, "src", "Web", "openapi.json")).Should().NotContain("\"/webhooks/");
     }
+
+    /// <summary>
+    /// MKT-00c2 (ADR 0060 §5): a rota de avisos dos canais só escreve na caixa de entrada do catálogo. Ela não abre banco de empresa, não resolve tenant por
+    /// chave da URL, não decifra segredo e não consulta liberação de módulo: quem acha a empresa dona é o job de entrega, pelo índice de vendedores.
+    /// </summary>
+    [Fact]
+    public void Rota_de_avisos_de_canal_so_escreve_no_catalogo()
+    {
+        var route = Sources().Single(s => s.File == "src/Host/BemAqui.Host/Marketplaces/ChannelNoticeRoute.cs").Content;
+        foreach (var forbidden in new[] { "ITenantScopeFactory", "TenantDbContext", "ISecretProtector", "IWebhookTenantKeys", "IsReleased", "WebhookReceiver" })
+        {
+            route.Should().NotContain(forbidden, "a rota de avisos só grava os quatro campos no catálogo");
+        }
+
+        Sources().Count(s => s.Content.Contains("MapChannelNoticeRoute(", StringComparison.Ordinal) && !s.File.EndsWith("ChannelNoticeRoute.cs", StringComparison.Ordinal))
+            .Should().Be(1, "a rota é mapeada uma vez, no Host");
+    }
 }

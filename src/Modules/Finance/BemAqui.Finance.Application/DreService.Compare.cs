@@ -61,6 +61,7 @@ public sealed partial class DreService
         var (from, to, months) = (period.From, period.To, period.Months);
         var (accounts, _) = await AccountsAsync(cancellationToken);
         var (all, routed) = await LedgerAsync(from, to, cancellationToken);
+        var partnerAdvances = await PartnerAdvancesAsync(to, cancellationToken);
 
         // Sem escolha: os primeiros centros da raiz (ordem do plano) cabem em MaxChoices com "Sem centro de custo"; o resto vira aviso.
         IReadOnlyList<CostCenterChoice> choices;
@@ -84,7 +85,7 @@ public sealed partial class DreService
         DreStatement Statement(Func<Guid?, bool>? matches)
         {
             var entries = matches is null ? all : all.Where(e => matches(e.CostCenterId));
-            var advances = months.Select(m => routed.AdvanceBalance(m, matches)).ToList();
+            var advances = months.Select(m => routed.AdvanceBalance(m, matches) + partnerAdvances.Balance(m, matches)).ToList();
             return DreBuilder.Build(months, accounts, entries.Select(e => new DreAmount(e.AccountId, DreBuilder.MonthOf(e.Date), e.Value)), advances);
         }
 

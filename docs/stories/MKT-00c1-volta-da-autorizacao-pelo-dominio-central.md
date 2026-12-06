@@ -6,7 +6,7 @@
 | Título | Um host próprio (`integracoes.bemaquiapp.com.br`) recebe, para todas as empresas, a volta da autorização de cada canal: confere o `state` e redireciona a pessoa para a tela de retorno da empresa dela, sempre num endereço sob o domínio da plataforma, sem trocar código nem abrir banco de empresa |
 | Tamanho | P |
 | Marco | M1 — Conectar e vincular |
-| Status | Ready (revisada em 03/12/2026; aguarda as decisões [PO] de duvidas.md) |
+| Status | Done (implementada em 06/12/2026; aguarda revisão) |
 | Requisitos | [Revisão](../integracoes/marketplaces/05-revisao.md) §2.2, §3 (S-5), §4 (A-12) e §7 (volta da autorização) · [Plano](../integracoes/marketplaces/00-plano.md) §1.3 (lacuna 12), §5 (Roteador central) e §10 · [modelo de dados](../integracoes/marketplaces/02-modelo-de-dados.md) §3 e §5.8 · [fluxos](../integracoes/marketplaces/03-fluxos.md) §2 (passos 4 e 5) e §15.3 · [telas](../integracoes/marketplaces/04-telas.md) §4 · [ADR 0060](../adr/0060-marketplaces-base-de-canais.md) §4 · ADR 0009 (rotas anônimas; recebe adendo) · ADR 0052 §5 |
 | Dependências | MKT-00b1 |
 | Bloqueia | MKT-00c2, MKT-01a |
@@ -95,9 +95,14 @@ Como **dono da empresa**, quero **que, depois de autorizar no canal, eu volte di
 - **Infraestrutura.** O host novo pede DNS, bloco do nginx e certificado na VPS; não é código e precisa de dono e data antes da homologação.
 - **Fechado (revisão §7) — destino do redirecionamento.** É a rota de tela `/app/canais/contas/retorno`, e não uma rota da API.
 - **Fechado — tamanho.** A MKT-00c foi dividida em 00c1 (volta) e 00c2 (avisos) (revisão §2.2, arquitetura 2).
+- **Decisão (pendente de confirmação do PO) — como ligar o roteador.** O `Marketplaces:IntegrationsHost` já existia com valor padrão (é a URL de retorno do cadastro do aplicativo, MKT-00b1) e não podia virar "vazio = desligado" sem mudar aquele cadastro. O roteador é ligado por uma chave própria, `Marketplaces:CallbackRouterEnabled` (padrão `false`); com ela falsa ou com o host vazio, a rota responde 404 em todo host. A rota fica sempre mapeada (para a varredura de rotas anônimas enxergá-la) e o `TenantResolutionMiddleware` decide onde ela existe.
+- **Decisão (pendente de confirmação do PO) — parâmetro de destino.** Parâmetro com cara de destino na consulta (`redirect_uri`, `next`, `return_to`, `host` e similares, lista fixa) leva à página de erro; `code`, `state` ou `error` repetidos também. Outros parâmetros do canal são ignorados e não seguem para a tela de retorno.
+- **Decisão (pendente de confirmação do PO) — volta com erro do canal.** Segue só com o canal e o código neutro (`access_denied` quando a pessoa recusou, `channel_error` para qualquer outro), sem o `state`; o `state` precisa ser válido para haver redirecionamento.
+- **Decisão (pendente de confirmação do PO) — `/health` no host de integrações.** Responde 404 como o resto (o healthcheck do Docker usa o nome interno do contêiner).
 
 ## Change Log
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
 | 03/12/2026 | 0.1 | História escrita a partir do plano de marketplaces (marco M1), como MKT-00c, com o contexto conferido no código. | Claude |
 | 03/12/2026 | 0.2 | Revisão independente (segurança, UX, arquitetura): a MKT-00c foi dividida, e esta parte fica só com a volta da autorização; destino só sob o domínio da plataforma e conferência do mesmo navegador (S-5); volta concluída por rota de tela (§7); adendo à ADR 0009 (A-12); casos na varredura única no lugar do retrato (A-13). 12 critérios. | Claude |
+| 06/12/2026 | 1.0 | Implementada: roteador no Host (terceiro tipo de host), regra única do host sob o domínio da plataforma, página de erro estática, política de limite própria, adendo à ADR 0009, docs/infra/host-integracoes.md e bloco do nginx. Decisões pendentes de confirmação do PO registradas em Pontos em aberto. | Claude |
