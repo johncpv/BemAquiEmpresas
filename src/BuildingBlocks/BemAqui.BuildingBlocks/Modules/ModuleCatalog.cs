@@ -94,6 +94,9 @@ public static partial class ModuleCatalog
                 // EXE-04a: o consultor lança as próprias horas sem poder editar o projeto. O seed patch projects-log-time a concede à Engenharia do seed
                 // (ADR 0016); grupo do tenant com projects.edit já lança para qualquer funcionário.
                 new("log_time", "Lançar horas", "Lançar horas: lançar e corrigir as próprias horas nas etapas dos projetos de serviço, no prazo retroativo."),
+                // INT-07b (ADR 0058 §6, ADR 0003): registrar contrato e projeto de serviço vindos de aplicativo parceiro, sem orçamento. Separada de criar projeto
+                // e de aprovar orçamento. Sem seed patch: nasce só com o Proprietário, que delega (ADR 0008); só aplicativo parceiro a usa pela API.
+                new("register_external", "Registrar contrato de aplicativo", "Registrar contrato de aplicativo: um aplicativo parceiro cria e atualiza contrato e projeto de serviço, sem orçamento, pela API."),
             ], "aditivos de contrato"),
         // PRC-01 (ADR 0055): política de preço e, nas próximas stories, ficha de custo e custo de referência. Ver = ver custo e margem (D7). Em todos
         // os perfis, aguardando configuração (fora do menu) até alguém com pricing.edit gravar a política.

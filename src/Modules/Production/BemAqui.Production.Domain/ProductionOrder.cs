@@ -268,6 +268,24 @@ public sealed class ProductionOrderChecklistItem : Entity, IAuditable
 
     /// <summary>Tentativa do item (PRD-05 CA 7): o checklist atual da etapa é o da tentativa da etapa (<see cref="ProductionOrderStep.Attempt"/>).</summary>
     public int Attempt { get; set; } = 1;
+
+    /// <summary>De onde o item veio (CFG-04c): roteiro, digitado ou "Conforme contrato" (da especificação do memorial validado). Item existente é do roteiro.</summary>
+    public ChecklistItemOrigin Origin { get; set; } = ChecklistItemOrigin.Routing;
+
+    /// <summary>Memorial de origem do item <see cref="ChecklistItemOrigin.Contract"/> (só id; o número vem pelo contrato do Configurador).</summary>
+    public Guid? ConfigurationId { get; set; }
+
+    /// <summary>Item <see cref="ChecklistItemOrigin.Contract"/> cujo valor difere do que foi vendido: "difere do contrato: aditivo pendente" (S-5).</summary>
+    public bool DiffersFromContract { get; set; }
+}
+
+/// <summary>Origem do item do checklist da OS (CFG-04c).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<ChecklistItemOrigin>))]
+public enum ChecklistItemOrigin
+{
+    Routing,
+    Manual,
+    Contract,
 }
 
 /// <summary>Item do projeto coberto pela OS de instalação (<c>production.production_order_project_items</c>).</summary>

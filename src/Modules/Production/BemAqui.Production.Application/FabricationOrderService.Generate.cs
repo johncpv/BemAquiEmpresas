@@ -177,9 +177,11 @@ public sealed partial class FabricationOrderService
         if (await SuggestAsync(item.RoutingTemplateId, item.ItemId, ct) is { } routing)
         {
             order.RoutingTemplateId = routing.Id;
+            // CFG-04c: a conferência do memorial validado do item entra na etapa de qualidade (módulo desligado ou item sem memorial: o checklist é o do roteiro).
+            var memorial = await contract.ForProjectItemAsync(item.Id, ct);
             // CFG-06: o memorial validado do item pode tirar etapas e mudar horas (sem memorial com regras de roteiro, as etapas são as do roteiro).
             AddSteps(order, await AdjustByMemorialAsync(order, item.Id, routing.Id, routing.Name, routing.Steps.Select(s => new FabricationStepDraft(null, s.Sequence, s.Name, s.Code,
-                s.WorkCenterId, s.StandardHours, s.IsQualityStep, s.RequiresApproval, s.Checklist.OrderBy(c => c.Sequence).Select(c => c.Text).ToList())).ToList(), ct));
+                s.WorkCenterId, s.StandardHours, s.IsQualityStep, s.RequiresApproval, s.Checklist.OrderBy(c => c.Sequence).Select(c => c.Text).ToList())).ToList(), ct), memorial);
         }
 
         return order;
@@ -208,8 +210,14 @@ public sealed partial class FabricationOrderService
     }
 
     /// <summary>Copia as etapas para a OS (nada aponta para o template): a primeira pronta, as demais aguardando; checklist linha a linha.</summary>
-    private void AddSteps(ProductionOrder order, List<FabricationStepDraft> steps)
+    private void AddSteps(ProductionOrder order, List<FabricationStepDraft> steps, ContractMemorialInfo? memorial = null)
     {
+        var qualityIndex = memorial is null ? -1 : ContractChecklistRules.QualityIndex(steps.Select(s => s.IsQualityStep).ToList());
+        if (memorial is not null && qualityIndex < 0)
+        {
+            contractNotices.Add((order.Id, "contract-no-quality", ContractChecklistRules.NoQualityNotice(order.Number, memorial.Number)));
+        }
+
         for (var i = 0; i < steps.Count; i++)
         {
             var s = steps[i];
@@ -223,12 +231,38 @@ public sealed partial class FabricationOrderService
             {
                 db.ProductionOrderChecklist.Add(new ProductionOrderChecklistItem { OrderId = order.Id, StepId = step.Id, Sequence = n + 1, Text = s.Checklist[n] });
             }
+
+            if (i == qualityIndex && memorial is not null)
+            {
+                AddContractItems(order, step.Id, s.Checklist.Count, memorial);
+            }
+        }
+    }
+
+    /// <summary>Avisos da conferência do contrato (não coube, sem etapa de qualidade) de OS criadas nesta chamada; saem depois do commit, com <see cref="NotifyNoRoutingAsync"/>.</summary>
+    private readonly List<(Guid OrderId, string Key, string Message)> contractNotices = [];
+
+    /// <summary>
+    /// Grava os itens "Conforme contrato" depois dos do roteiro (CA 2 e 7): os que passam do teto de 30 ficam de fora com aviso, o texto longo é cortado.
+    /// </summary>
+    private void AddContractItems(ProductionOrder order, Guid stepId, int routingCount, ContractMemorialInfo memorial)
+    {
+        var fit = ContractChecklistRules.Fit(memorial.Checks, routingCount);
+        for (var n = 0; n < fit.Items.Count; n++)
+        {
+            db.ProductionOrderChecklist.Add(ContractChecklistRules.Row(order.Id, stepId, routingCount + n + 1, fit.Items[n], memorial.ConfigurationId));
+        }
+
+        if (fit.Dropped > 0)
+        {
+            contractNotices.Add((order.Id, "contract-dropped", ContractChecklistRules.DroppedNotice(fit.Dropped, order.Number)));
         }
     }
 
     /// <summary>OS sem roteiro (CA 4, R-PRP-5): quem edita a produção recebe o aviso com o link, uma vez por OS.</summary>
     private async Task NotifyNoRoutingAsync(ProductionOrder order, ProjectSummary project, CancellationToken ct)
     {
+        await FlushContractNoticesAsync(order.Id, ct);
         if (order.RoutingTemplateId is not null)
         {
             return;
@@ -237,6 +271,25 @@ public sealed partial class FabricationOrderService
         foreach (var user in await users.UsersWithPermissionAsync("production.edit", ct))
         {
             await notifications.NotifyOnceAsync(user, "production.order_no_routing", $"OS {order.Number} de {project.Number} sem roteiro.", Link + order.Id, $"os-no-routing:{order.Id}", ct);
+        }
+    }
+
+    /// <summary>Avisa quem edita a produção, uma vez por OS e tipo, dos itens do contrato que não couberam ou que ficaram sem etapa de qualidade (CA 7 e 8).</summary>
+    private async Task FlushContractNoticesAsync(Guid orderId, CancellationToken ct)
+    {
+        var mine = contractNotices.Where(n => n.OrderId == orderId).ToList();
+        contractNotices.RemoveAll(n => n.OrderId == orderId);
+        if (mine.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var user in await users.UsersWithPermissionAsync("production.edit", ct))
+        {
+            foreach (var (_, key, message) in mine)
+            {
+                await notifications.NotifyOnceAsync(user, "production.contract_checklist", message, Link + orderId, $"os-{key}:{orderId}", ct);
+            }
         }
     }
 

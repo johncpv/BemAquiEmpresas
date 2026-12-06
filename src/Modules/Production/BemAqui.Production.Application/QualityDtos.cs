@@ -16,7 +16,8 @@ public sealed record QualityQueueItem(
 public sealed record QualityQueueView(IReadOnlyList<QualityQueueItem> Items, int MineCount, int TotalCount);
 
 /// <summary>Item do checklist da qualidade (CA 3 e 6): "Conforme" (<c>Done</c>), "Não conforme" ou "Não se aplica", com quem e quando.</summary>
-public sealed record QualityChecklistItem(Guid Id, string Text, ChecklistResult? Result, DateTimeOffset? MarkedAt, string? MarkedByName);
+public sealed record QualityChecklistItem(
+    Guid Id, string Text, ChecklistResult? Result, DateTimeOffset? MarkedAt, string? MarkedByName, bool FromContract = false, bool DiffersFromContract = false, string? ContractMemorial = null);
 
 /// <summary>Etapa de retorno (CA 6), com a tag "Sugerido" e quantas etapas voltam a esperar.</summary>
 public sealed record QualityReturnOption(Guid StepId, string Code, string Name, bool Suggested, int Waiting, string Impact);

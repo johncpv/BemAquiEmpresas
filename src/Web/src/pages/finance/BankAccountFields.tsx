@@ -15,7 +15,7 @@ const searchBanks = async (term: string) => {
 
 interface Props { draft: Draft; onChange: (patch: Partial<Draft>) => void; readOnly: boolean; isDefault: boolean; focusBalance?: boolean; error: { message: string; fields: Record<string, string[]> } | null }
 
-/** Campos da conta (CA 1 a 3 e 6): Caixa não pede banco; a data do saldo vem com hoje quando o saldo é digitado. */
+/** Campos da conta (CA 1 a 3 e 6): Caixa e Conta de pagamento (gateway) não pedem banco; a data do saldo vem com hoje quando o saldo é digitado. */
 export function BankAccountFields({ draft, onChange, readOnly, isDefault, focusBalance, error }: Props) {
   const fieldError = (name: string) => error?.fields[name]?.[0]
   const negative = draft.balance !== null && Number(draft.balance) < 0
@@ -26,7 +26,8 @@ export function BankAccountFields({ draft, onChange, readOnly, isDefault, focusB
       <Field label="Nome" required error={fieldError('name')} hint="Como a conta aparece nos lançamentos (ex.: Inter PJ, Caixa da fábrica).">
         {(p) => <input {...p} value={draft.name} onChange={(e) => onChange({ name: e.target.value })} maxLength={100} className={inputClass} />}
       </Field>
-      <ToggleGroup label="Tipo" value={draft.kind} onChange={(kind) => onChange({ kind })} disabled={readOnly} options={[{ value: 'Bank', label: 'Banco' }, { value: 'Cash', label: 'Caixa' }]} />
+      <ToggleGroup label="Tipo" value={draft.kind} onChange={(kind) => onChange({ kind })} disabled={readOnly} options={[{ value: 'Bank', label: 'Banco' }, { value: 'Cash', label: 'Caixa' }, { value: 'Gateway', label: 'Conta de pagamento (gateway)' }]} />
+      {draft.kind === 'Gateway' ? <p className="text-sm text-muted-foreground">Conta que guarda o saldo no gateway de pagamento. Entra no saldo, no fluxo de caixa e na conciliação, com o extrato por arquivo (OFX ou CSV). Não tem banco, agência, boleto nem pagamento pelo sistema.</p> : null}
       {draft.kind === 'Bank' ? (
         <>
           <Field label="Banco" required error={fieldError('bankCode')}>

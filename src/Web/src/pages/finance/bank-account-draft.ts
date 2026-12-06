@@ -1,6 +1,6 @@
 import type { BankAccountDetail } from '@/api/generated/model'
 
-export interface Draft { name: string; kind: 'Bank' | 'Cash'; bankCode: string | null; bankName: string | null; agency: string; account: string; balance: string | null; date: string; isDefault: boolean }
+export interface Draft { name: string; kind: 'Bank' | 'Cash' | 'Gateway'; bankCode: string | null; bankName: string | null; agency: string; account: string; balance: string | null; date: string; isDefault: boolean }
 
 /** Hoje em São Paulo, no formato da data de negócio. */
 export const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' })

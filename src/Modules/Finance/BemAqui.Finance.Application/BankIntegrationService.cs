@@ -62,7 +62,7 @@ public sealed partial class BankIntegrationService(
         var account = await InterAccountAsync(bankAccountId, tracking: false, cancellationToken);
         if (account is null)
         {
-            return NotFound();
+            return await NotInterAsync(bankAccountId, cancellationToken);
         }
 
         var integration = await db.BankIntegrations.AsNoTracking().FirstOrDefaultAsync(i => i.BankAccountId == bankAccountId, cancellationToken);
@@ -85,7 +85,7 @@ public sealed partial class BankIntegrationService(
         var integration = await db.BankIntegrations.AsNoTracking().FirstOrDefaultAsync(i => i.BankAccountId == bankAccountId, cancellationToken);
         if (integration is null)
         {
-            return NotFound();
+            return await NotInterAsync(bankAccountId, cancellationToken);
         }
 
         return BankEffectGuard.Check(integration, ProductionAllowed, clock.GetUtcNow()) is { } refused ? refused : integration;
@@ -120,6 +120,18 @@ public sealed partial class BankIntegrationService(
         }
 
         return integration.Environment == BankEnvironment.Production ? BankIntegrationSituations.Production : BankIntegrationSituations.Sandbox;
+    }
+
+    /// <summary>
+    /// Erro de "conta do Inter não encontrada"; para conta de gateway (BNK-04 CA 4), a recusa explica que ela não tem integração com o
+    /// Banco Inter, de cobrança nem de pagamento.
+    /// </summary>
+    private async Task<Error> NotInterAsync(Guid bankAccountId, CancellationToken cancellationToken)
+    {
+        var gateway = await db.BankAccounts.AsNoTracking().AnyAsync(a => a.Id == bankAccountId && a.Kind == BankAccountKind.Gateway, cancellationToken);
+        return gateway
+            ? Error.Validation("gateway_account_no_integration", FinanceValidation.GatewayNoBankMessage, new Dictionary<string, string[]> { ["bankAccountId"] = [FinanceValidation.GatewayNoBankMessage] })
+            : NotFound();
     }
 
     private Task<BankAccount?> InterAccountAsync(Guid bankAccountId, bool tracking, CancellationToken cancellationToken)

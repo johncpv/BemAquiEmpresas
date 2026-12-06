@@ -24,7 +24,8 @@ namespace BemAqui.Production.Application;
 public sealed partial class FabricationOrderService(
     IProductionDb db, IProjects projects, IParties parties, IItems items, IWorkCenters workCenters, IRoutingTemplates routings, INumberSequence numbers,
     IPermissionChecker permissions, ICurrentUser currentUser, IUserDirectory users, INotificationService notifications, IEventPublisher events, TimeProvider clock,
-    ProductionBoardNotifier board, LaborWorkflow labor, IBomGate bom, FinishedGoods goods, BemAqui.Configurator.Contracts.IConfigurationRouting memorialRouting)
+    ProductionBoardNotifier board, LaborWorkflow labor, IBomGate bom, FinishedGoods goods, ContractChecklistSource contract,
+    BemAqui.Configurator.Contracts.IConfigurationRouting memorialRouting)
 {
     public const string Link = "/app/producao/os/";
 
@@ -127,8 +128,10 @@ public sealed partial class FabricationOrderService(
         var views = steps.Select(s => new FabricationStepView(
             s.Id, s.Sequence, s.Code ?? string.Empty, s.Name, s.WorkCenterId, s.WorkCenterId is { } c ? centers.GetValueOrDefault(c)?.Name : null,
             s.WorkCenterId is { } l ? centers.GetValueOrDefault(l)?.Line : null, s.StandardHours.GetValueOrDefault(), s.Status ?? ProductionStepStatus.Waiting, s.IsQualityStep,
-            s.RequiresApproval, checklist[s.Id].Select(x => x.Text).ToList(), LaborRules.Hours(applied.GetValueOrDefault(s.Id)), s.AwaitingApprovalSince is not null,
-            s.SelfApproved, s.SelfInspection, PausedReason(s.Id))).ToList();
+            s.RequiresApproval, checklist[s.Id].Where(x => x.Origin != ChecklistItemOrigin.Contract).Select(x => x.Text).ToList(), LaborRules.Hours(applied.GetValueOrDefault(s.Id)),
+            s.AwaitingApprovalSince is not null, s.SelfApproved, s.SelfInspection, PausedReason(s.Id),
+            checklist[s.Id].Where(x => x.Origin == ChecklistItemOrigin.Contract).Select(x => new FabricationContractCheck(x.Id, x.Text, x.DiffersFromContract)).ToList())).ToList();
+        var contractInfo = await ContractInfoAsync(order, steps, checklist.SelectMany(g => g).Where(c => c.Origin == ChecklistItemOrigin.Contract).ToList(), cancellationToken);
         return new FabricationOrderDetail(
             order.Id, order.Number, order.Status, order.ProjectId, project?.Number ?? string.Empty, project?.Name ?? string.Empty, project?.PartyId ?? Guid.Empty,
             project is null ? string.Empty : context.Parties.GetValueOrDefault(project.PartyId, string.Empty), project?.PromisedDate, order.ProjectItemId.GetValueOrDefault(),
@@ -137,7 +140,38 @@ public sealed partial class FabricationOrderService(
             DelayDays(order.Status, project?.PromisedDate), order.CancelReason, order.CancelledAt, order.CreatedAt, order.Version, order.QualityAttempt, order.SelfInspection,
             QualityRules.ReadyToComplete(steps.Select(s => s.Status)) && order.Status is not (ProductionOrderStatus.Completed or ProductionOrderStatus.Cancelled), openNc,
             order.Status == ProductionOrderStatus.Completed ? order.ActualEnd : null, completedBy, blocker, order.CompletionReversedAt, reversedBy, order.CompletionReversalReason,
-            order.EntryMovementId, order.Status == ProductionOrderStatus.Completed && order.CompletedWithoutStock);
+            order.EntryMovementId, order.Status == ProductionOrderStatus.Completed && order.CompletedWithoutStock, contractInfo);
+    }
+
+    /// <summary>
+    /// CFG-04c CA 3 e pontos em aberto: o memorial de origem dos itens, a ação "Trazer a conferência do contrato" (só OS não iniciada, com etapa de qualidade e memorial
+    /// com itens) e os avisos (OS iniciada sem a conferência; memorial com revisão mais nova que o checklist). Sem memorial nem itens, nada aparece.
+    /// </summary>
+    private async Task<FabricationContractInfo?> ContractInfoAsync(ProductionOrder order, List<ProductionOrderStep> steps, List<ProductionOrderChecklistItem> rows, CancellationToken ct)
+    {
+        var closed = order.Status is ProductionOrderStatus.Completed or ProductionOrderStatus.Cancelled;
+        var memorial = closed || order.ProjectItemId is null ? null : await contract.ForProjectItemAsync(order.ProjectItemId, ct);
+        if (rows.Count == 0 && memorial is null)
+        {
+            return null;
+        }
+
+        var labels = await contract.LabelsAsync(rows.Select(r => r.ConfigurationId), ct);
+        var label = rows.Select(r => r.ConfigurationId).FirstOrDefault(i => i is not null) is { } first ? labels.GetValueOrDefault(first) : null;
+        var started = FabricationRules.HasStarted(order.Status, steps.Select(s => s.Status));
+        var hasQuality = steps.Any(s => s.IsQualityStep);
+        var canBring = memorial is not null && !started && hasQuality && (rows.Count == 0 || rows.Any(r => r.ConfigurationId != memorial.ConfigurationId));
+        string? notice = null;
+        if (memorial is not null && started && rows.Count == 0)
+        {
+            notice = "A OS já começou: a conferência do contrato não entra mais no checklist.";
+        }
+        else if (memorial is not null && started && rows.Any(r => r.ConfigurationId != memorial.ConfigurationId))
+        {
+            notice = "O memorial tem revisão mais nova que o checklist.";
+        }
+
+        return new FabricationContractInfo(label ?? (memorial is null ? null : $"{memorial.Number} (revisão {memorial.Revision})"), canBring, notice);
     }
 
     /// <summary>Projetos, clientes, itens do projeto e produtos das OS, de uma vez por contrato.</summary>

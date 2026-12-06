@@ -23,7 +23,8 @@ public sealed record SimItem(Guid Id, string Code, string Name, string UnitCode,
 public sealed record SimProduct(SimItem? Item, PendingKind Pending, string? Reason, string? WhyId);
 
 /// <summary>Linha da especificação: pergunta ou cálculo marcado para aparecer, com o valor em texto invariável (número com ponto) ou o texto da opção.</summary>
-public sealed record SimSpecLine(string Key, string Label, string Value, string? Unit, bool IsCalculation, PendingKind Pending, string? WhyId);
+/// <remarks>CheckText (CFG-04c): o texto "{rótulo}: {valor} {unidade}" quando o item é "Conferir na Qualidade" e tem valor (nunca pendência).</remarks>
+public sealed record SimSpecLine(string Key, string Label, string Value, string? Unit, bool IsCalculation, PendingKind Pending, string? WhyId, string? CheckText = null);
 
 /// <summary>Verificação: o texto da regra, e a mensagem (com os <c>{chave}</c> trocados, como texto) quando falhou ou ficou pendente.</summary>
 public sealed record SimCheck(Guid Id, CheckSeverity Severity, CheckState State, string Label, string? Message, string? WhyId);

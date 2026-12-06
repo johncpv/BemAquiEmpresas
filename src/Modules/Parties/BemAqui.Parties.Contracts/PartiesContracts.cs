@@ -140,3 +140,16 @@ public interface IPartyUsageProvider
     /// <summary>Descrição curta do uso ("código de fornecedor", "orçamentos") ou null se não usa.</summary>
     Task<string?> UsageAsync(Guid partyId, CancellationToken cancellationToken = default);
 }
+
+/// <summary>
+/// Ligações <c>externalId</c> ↔ cliente do aplicativo parceiro que está na chamada (INT-07a/07b, ADR 0058 §8). O aplicativo vem do token: quem chama nunca informa o
+/// aplicativo, e o cliente de outro aplicativo (ou inativo, excluído, anonimizado ou que não seja só cliente) responde <c>null</c>, igual ao inexistente.
+/// </summary>
+public interface IPartnerPartyLinks
+{
+    /// <summary>Id do cliente que o aplicativo ligou a este <c>externalId</c>; null se não há ligação ou o cadastro não pode mais ser usado pela API.</summary>
+    Task<Guid?> FindPartyIdAsync(string externalId, CancellationToken cancellationToken = default);
+
+    /// <summary>O <c>externalId</c> que o aplicativo da chamada deu a este cliente; null sem ligação.</summary>
+    Task<string?> ExternalIdOfAsync(Guid partyId, CancellationToken cancellationToken = default);
+}

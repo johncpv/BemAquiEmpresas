@@ -24,7 +24,7 @@ namespace BemAqui.Production.Application;
 public sealed partial class QualityService(
     IProductionDb db, LaborWorkflow workflow, IUserDirectory users, IUserEmployeeLink links, IPermissionChecker permissions, ICurrentUser currentUser,
     INotificationService notifications, IEventPublisher events, INumberSequence numbers, IProjects projects, IParties parties, IItems items,
-    ProductionBoardNotifier board, TimeProvider clock)
+    ProductionBoardNotifier board, TimeProvider clock, ContractChecklistSource contract)
 {
     public const string Permission = "production.approve_quality";
     public const string SelfInspectionType = "production.quality_self_inspection";

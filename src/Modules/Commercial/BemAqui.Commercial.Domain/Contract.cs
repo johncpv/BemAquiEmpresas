@@ -20,7 +20,8 @@ public sealed class Contract : Entity, IAuditable, IConcurrencyVersioned
 {
     public string Number { get; set; } = string.Empty;
 
-    public Guid QuoteId { get; init; }
+    /// <summary>Orçamento de origem; nulo no contrato externo (INT-07b), que nasce de aplicativo parceiro, sem orçamento.</summary>
+    public Guid? QuoteId { get; init; }
 
     public Guid PartyId { get; init; }
 
@@ -31,7 +32,11 @@ public sealed class Contract : Entity, IAuditable, IConcurrencyVersioned
 
     public decimal TotalValue { get; init; }
 
-    public Guid RevenueAccountId { get; init; }
+    /// <summary>Conta de receita das parcelas; nula no contrato externo (INT-07b): o título vem do aplicativo e usa o mapa de contas dele (INT-13).</summary>
+    public Guid? RevenueAccountId { get; init; }
+
+    /// <summary>"Aplicativo {nome}" quando o contrato veio de um aplicativo parceiro (INT-07b); nulo no contrato do orçamento. Contrato externo não muda por aditivo nem no ERP.</summary>
+    public string? ExternalOrigin { get; init; }
 
     public ContractStatus Status { get; set; } = ContractStatus.Active;
 

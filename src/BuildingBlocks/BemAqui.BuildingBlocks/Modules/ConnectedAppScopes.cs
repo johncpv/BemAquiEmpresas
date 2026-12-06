@@ -39,6 +39,7 @@ public static class ConnectedAppScopes
         ["finance.edit"] = "Cancelar títulos lançados pelo aplicativo",
         ["subscriptions.view"] = "Ver assinaturas",
         ["subscriptions.edit"] = "Informar a quantidade do mês das assinaturas",
+        ["projects.register_external"] = "Registrar os contratos dos seus clientes (sem orçamento)",
     };
 
     /// <summary>Ação que um aplicativo nunca recebe: <c>*.approve</c>, as reservadas do ADR 0008 e as que pedem 2FA de novo.</summary>

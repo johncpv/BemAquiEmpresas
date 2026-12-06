@@ -2,13 +2,14 @@ import * as Menu from '@radix-ui/react-dropdown-menu'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import { ChevronDown } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import {
+  analyzeConfiguratorFormula, previewConfiguratorRename, useGetFormulaReference,
   activateConfigurator, deleteConfigurator, discardConfiguratorRevision, getGetConfiguratorQueryKey, getGetConfiguratorRevisionQueryKey, getListConfiguratorsQueryKey,
   inactivateConfigurator, releaseConfiguratorRevision, reviseConfiguratorRevision, saveConfiguratorRevision, searchConfiguratorItems, useGetConfigurator, useGetConfiguratorRevision, useListRuleKinds, deleteConfiguratorVariable,
   validateConfiguratorConstants,
 } from '@/api/generated/bemaqui'
-import type { ConfiguratorDetail, RevisionView, ScenarioDoc, TestCaseRunView, UsageRef, VariableDoc } from '@/api/generated/model'
+import type { ConfiguratorDetail, RenamePreview, RevisionView, ScenarioDoc, TestCaseRunView, UsageRef, VariableDoc } from '@/api/generated/model'
 import { ApiError, apiDownload } from '@/api/http'
 import { useIdempotencyKey } from '@/api/idempotency'
 import type { ComboOption } from '@/components/form/combobox'
@@ -44,6 +45,11 @@ import { releaseNote, scenariosSummary } from './simulation'
 import { scopeOptions, type ScopeOption } from './rules'
 import { TechnicalDataTab } from './TechnicalDataTab'
 import type { ItemInfo } from './TableGrid'
+import { type CompareRequest, RevisionsTab } from './RevisionsTab'
+import { previousRevision } from './revisions'
+import { RenameConfirm } from './RenameConfirm'
+import { renamesOf } from './rename'
+import { UsageProvider } from './UsedIn'
 
 const TABLET = '(min-width: 768px)'
 const NO_IDS: ReadonlySet<string> = new Set()
@@ -114,6 +120,15 @@ function Editor({ detail, revision, reload }: { detail: Detail; revision: Revisi
   const [caseRun, setCaseRun] = useState<{ version: number; run: TestCaseRunView } | null>(null)
   const [deletingVar, setDeletingVar] = useState<{ variable: VariableDoc; usedBy: readonly UsageRef[] } | null>(null)
   const ruleKinds = useListRuleKinds().data
+  const functionsQuery = useGetFormulaReference({ query: { staleTime: Infinity } })
+  const [compare, setCompare] = useState<CompareRequest | null>(null)
+  const [renameAsk, setRenameAsk] = useState<{ preview: RenamePreview; resolve: (ok: boolean) => void } | null>(null)
+  const functionList = functionsQuery.data?.functions
+  // O editor da fórmula livre: as funções do motor (uma fonte só) e a análise do texto sobre a revisão gravada.
+  const formulas = useMemo(() => (functionList ? {
+    functions: functionList,
+    analyze: (formula: string, expected: string | undefined, variableId: string | undefined) => analyzeConfiguratorFormula(detail.id, revision.id, { formula, expected: expected ?? null, variableId: variableId ?? null }),
+  } : undefined), [functionList, detail.id, revision.id])
 
   const isDraft = revision.status === 'Draft'
   const readOnly = !isDraft || !canEdit || !tablet
@@ -133,10 +148,32 @@ function Editor({ detail, revision, reload }: { detail: Detail; revision: Revisi
 
   const save = async (): Promise<boolean> => (await persist(draft)) !== null
 
+  /** CFG-02d CA 9: chave trocada no rascunho com fórmula livre que a usa: mostra o antes e o depois e só então grava ("Renomear"). `null` é desistir. */
+  const confirmRenames = async (toSave: Draft): Promise<boolean | null> => {
+    const renames = isDraft ? renamesOf(base, toSave) : []
+    if (renames.length === 0) return false
+    try {
+      const preview = await previewConfiguratorRename(detail.id, revision.id, { renames })
+      // Troca cruzada ou em cadeia (a → b com b → a): a gravação recusa; o aviso vem da prévia e nada é gravado.
+      if (preview.conflict) {
+        notifyError(preview.conflict)
+        return null
+      }
+      if (preview.formulas.length === 0) return false
+      return (await new Promise<boolean>((resolve) => setRenameAsk({ preview, resolve }))) ? true : null
+    } catch {
+      notifyError('Não foi possível conferir as fórmulas que usam a chave. Tente salvar de novo.')
+      return null
+    }
+  }
+
   const persist = async (toSave: Draft, quiet = false): Promise<RevisionView | null> => {
     if (saving) return null
+    const rewrite = await confirmRenames(toSave)
+    if (rewrite === null) return null
     setSaving(true)
-    const { input, sentIndexes } = buildSaveInput(view, base, toSave)
+    const built = buildSaveInput(view, base, toSave)
+    const { input, sentIndexes } = rewrite ? { ...built, input: { ...built.input, rewriteFormulas: true } } : built
     try {
       const saved = await saveConfiguratorRevision(detail.id, revision.id, input)
       adopt(saved, toSave)
@@ -193,7 +230,7 @@ function Editor({ detail, revision, reload }: { detail: Detail; revision: Revisi
     pending.resolve(options.find((o) => o.kind === created.kind && o.key === created.value.key) ?? null)
   }
   const ruleContext = {
-    scope, tables: draft.tables, searchItems, readOnly,
+    scope, tables: draft.tables, searchItems, readOnly, formulas,
     itemLabel: (itemId: string) => { const i = items.get(itemId); return i ? `${i.code} · ${i.name}` : found.current.get(itemId)?.label },
     create: createInPlace,
   }
@@ -213,6 +250,10 @@ function Editor({ detail, revision, reload }: { detail: Detail; revision: Revisi
     }
   }
   const saveScenarios = (scenarios: ScenarioDoc[]) => persist({ ...draft, scenarios }, true)
+  const goRef = (ref: UsageRef) => goTab(ref.kind === 'question' ? 'perguntas' : ref.kind === 'constant' || ref.kind === 'table' ? 'dados-tecnicos' : ref.kind === 'variable' ? 'calculos' : ref.kind === 'check' ? 'verificacoes' : ref.kind === 'routing' ? 'roteiro' : 'regras-de-material')
+  const goElement = (element: string, _id: string | null) => (element === 'scenario' ? openSimulate() : goRef({ kind: element, id: _id ?? '', label: '' }))
+  const openCompare = (request: CompareRequest) => { setCompare(request); setTab('revisoes') }
+  const previous = previousRevision(detail.revisions, revision.id)
   const goRule = (kind: string, _id: string | null) => goTab(kind === 'variable' ? 'calculos' : kind === 'check' ? 'verificacoes' : kind === 'routing' ? 'roteiro' : 'regras-de-material')
   const openSimulate = () => (dirty && isDraft && canEdit ? setAskSaveToSimulate(true) : setSimulating(true))
   const runsNow = runs?.hash === view.definitionHash ? runs.outcomes : null
@@ -253,6 +294,7 @@ function Editor({ detail, revision, reload }: { detail: Detail; revision: Revisi
               <Menu.Portal>
                 <Menu.Content align="end" className="z-40 min-w-52 rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-lg">
                   <MenuItem onSelect={() => setHistory(true)}>Histórico de alterações</MenuItem>
+                  {previous ? <MenuItem onSelect={() => openCompare({ from: previous.id, to: revision.id })}>Comparar com a anterior</MenuItem> : null}
                   {canApprove ? <MenuItem onSelect={() => setExporting(true)}>Exportar arquivo</MenuItem> : null}
                   {canEdit && !detail.draftRevisionId && detail.releasedRevisionId ? <MenuItem onSelect={() => setImporting(true)}>Importar arquivo como nova revisão</MenuItem> : null}
                   {canEdit ? <MenuItem onSelect={() => setEditing(true)}>Editar dados do configurador</MenuItem> : null}
@@ -312,6 +354,7 @@ function Editor({ detail, revision, reload }: { detail: Detail; revision: Revisi
           simulateOk={testCases > 0 ? !!caseRunNow && caseRunNow.failed === 0 : draft.scenarios.length > 0 && !!runsNow && [...runsNow.values()].every((o) => o.kind === 'done' && o.status === 'Equal')} />
 
         <RuleProvider value={ruleContext}>
+        <UsageProvider value={{ insights, go: goRef }}>
         <UrlTabs label="Seções do configurador" fallback="perguntas"
           tabs={[
             {
@@ -354,7 +397,12 @@ function Editor({ detail, revision, reload }: { detail: Detail; revision: Revisi
                   }} />
               </>,
             },
+            {
+              id: 'revisoes', label: 'Revisões',
+              content: <RevisionsTab detail={detail} draftId={isDraft ? revision.id : null} request={compare} onRequest={setCompare} onGo={goElement} onSimulate={openSimulate} onRelease={isDraft && canApprove ? () => setReleasing(true) : null} />,
+            },
           ]} />
+        </UsageProvider>
         </RuleProvider>
       </div>
       {simulating ? (
@@ -381,7 +429,8 @@ function Editor({ detail, revision, reload }: { detail: Detail; revision: Revisi
       {importing ? <ImportConfigurator open onOpenChange={setImporting} configuratorId={detail.id} /> : null}
       <UnsavedGuard when={dirty && isDraft && !readOnly} onSave={save} />
       {releasing ? (
-        <ReleaseDialog detail={detail} revision={view} dirty={dirty} open onOpenChange={setReleasing} onGoFinding={goFinding} scenarioNote={releaseNote(draft.scenarios.length, runsNow)}
+        <ReleaseDialog detail={detail} revision={view} dirty={dirty} open onOpenChange={setReleasing} onGoFinding={goFinding}
+          onSeeChanges={(from) => { setReleasing(false); openCompare({ from, to: revision.id }) }} scenarioNote={releaseNote(draft.scenarios.length, runsNow)}
           onRelease={async () => {
             try {
               await releaseConfiguratorRevision(detail.id, revision.id, { version: view.version })
@@ -394,6 +443,7 @@ function Editor({ detail, revision, reload }: { detail: Detail; revision: Revisi
             await reload()
           }} />
       ) : null}
+      {renameAsk ? <RenameConfirm preview={renameAsk.preview} onDone={(ok) => { renameAsk.resolve(ok); setRenameAsk(null) }} /> : null}
       <ConfirmDialog destructive open={discarding} onOpenChange={setDiscarding} verb="Descartar rascunho" done="Rascunho descartado" title={`Descartar a revisão ${revision.revision} em rascunho?`}
         description={`O rascunho é apagado e a revisão ${released?.revision ?? ''} liberada continua valendo. A auditoria guarda quem descartou.`} onReload={reload}
         onConfirm={async () => { await discardConfiguratorRevision(detail.id, revision.id, { version: view.version }); setBase(draft); await reload() }} />

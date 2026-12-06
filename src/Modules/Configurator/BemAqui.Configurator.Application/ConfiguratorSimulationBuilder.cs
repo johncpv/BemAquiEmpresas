@@ -133,14 +133,17 @@ internal sealed partial class SimulationBuilder
                     _ => OptionLabel(q, input.Text ?? string.Empty),
                 }
                 : "—";
-            list.Add(new SimSpecLine(q.Key, q.Label, text, q.UnitLabel, false, PendingKind.None, null));
+            list.Add(new SimSpecLine(q.Key, q.Label, text, q.UnitLabel, false, PendingKind.None, null, q.CheckOnQuality && inputs.ContainsKey(q.Key) ? QualityCheckText.Build(q.Label, text, q.UnitLabel) : null));
         }
 
         foreach (var v in _doc.Variables.Where(v => v.InSpecification))
         {
             if (values.TryGetValue(v.Key, out var value))
             {
-                list.Add(new SimSpecLine(v.Key, v.Label, Text(value, v.Decimals), v.UnitLabel, true, KindOf(value), why.ContainsKey("calc:" + v.Key) ? "calc:" + v.Key : null));
+                var valueText = Text(value, v.Decimals);
+                var kind = KindOf(value);
+                list.Add(new SimSpecLine(v.Key, v.Label, valueText, v.UnitLabel, true, kind, why.ContainsKey("calc:" + v.Key) ? "calc:" + v.Key : null,
+                    v.CheckOnQuality && kind == PendingKind.None ? QualityCheckText.Build(v.Label, valueText, v.UnitLabel) : null));
             }
         }
 

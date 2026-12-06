@@ -138,7 +138,7 @@ public sealed class FabricationMemorialRoutingTests(TenancyFixture tenancy) : Fa
     public async Task OS_existente_recebe_o_roteiro_do_memorial_com_previa_e_a_OS_gerada_depois_ja_nasce_ajustada()
     {
         await SetConfiguratorAsync(true);
-        var (ownerId, owner) = await ActorAsync(Group.OwnerSeedKey);
+        var (ownerId, owner) = await ActorAsync(Group.OwnerSeedKey, recentTwoFactor: true);
         var product = await ProductAsync("Grade sob medida");
         var material = await MaterialAsync("Barra chata roteiro");
         var (configurator, revision) = await ConfiguratorAsync(owner, product, material);
@@ -216,7 +216,7 @@ public sealed class FabricationMemorialRoutingTests(TenancyFixture tenancy) : Fa
     private async Task<(Guid OwnerId, HttpClient Owner, Guid Order, ProductionOrder Os, Guid Product, Guid Configurator, Guid Revision)> SetupAsync(bool withRules = true)
     {
         await SetConfiguratorAsync(true);
-        var (ownerId, owner) = await ActorAsync(Group.OwnerSeedKey);
+        var (ownerId, owner) = await ActorAsync(Group.OwnerSeedKey, recentTwoFactor: true);
         var product = await ProductAsync(Unique("Grade roteiro"));
         var material = await MaterialAsync(Unique("Barra roteiro"));
         var (configurator, revision) = await ConfiguratorAsync(owner, product, material, withRules);

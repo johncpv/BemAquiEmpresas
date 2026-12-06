@@ -10,6 +10,14 @@ namespace BemAqui.Configurator.Contracts;
 public sealed record ConfigurationValidated(
     Guid ConfigurationId, Guid RootId, string Number, int Revision, string ValidatedHash, Guid? QuoteItemId, Guid? ProjectId, Guid? ProjectItemId) : IIntegrationEvent;
 
+/// <summary>
+/// Revisão do memorial validada (CFG-04b CA 3), no outbox na mesma transação, quando a validação substitui uma revisão anterior da mesma raiz. <c>CommercialChanged</c> é
+/// a marca "muda o que foi vendido" da revisão. O Comercial avisa o gerente do projeto e a Engenharia avisa quem tem BOM liberada da revisão anterior; nenhum consumidor
+/// muda contrato, aditivo ou BOM.
+/// </summary>
+public sealed record ConfigurationRevised(
+    Guid RootId, Guid ConfigurationId, Guid PreviousId, bool CommercialChanged, Guid? ProjectId, Guid? ProjectItemId, string Number = "", int Revision = 0) : IIntegrationEvent;
+
 /// <summary>De onde o memorial nasce, para quem grava pelo contrato.</summary>
 public enum ConfigurationSource
 {
@@ -132,7 +140,14 @@ public sealed record ValidatedMemorial(
     string? ValidatedByName,
     Guid? ProductItemId,
     bool CommercialChanged,
-    IReadOnlyList<ValidatedMemorialLine> Lines);
+    IReadOnlyList<ValidatedMemorialLine> Lines,
+    IReadOnlyList<ValidatedMemorialCheck>? QualityChecks = null);
+
+/// <summary>
+/// Item de conferência da Qualidade tirado da especificação do memorial validado (CFG-04c): o texto "{rótulo}: {valor} {unidade}" (só isso, nunca custo ou preço) e
+/// se difere do que foi vendido (memorial revisado depois do contrato: "aditivo pendente").
+/// </summary>
+public sealed record ValidatedMemorialCheck(string Text, bool DiffersFromContract);
 
 /// <summary>Origem de uma BOM criada do memorial (CFG-04a CA 19): número, revisão, quem validou e quando.</summary>
 public sealed record MemorialOrigin(Guid ConfigurationId, string Number, int Revision, string? ValidatedByName, DateTimeOffset? ValidatedAt);
@@ -151,6 +166,9 @@ public interface IQuoteItemOrigins
 {
     /// <summary>Verdadeiro quando o item é de um orçamento em rascunho (ou não existe mais); falso quando o orçamento foi enviado, aprovado, perdido ou superado.</summary>
     Task<bool> AcceptsChangesAsync(Guid quoteItemId, CancellationToken cancellationToken = default);
+
+    /// <summary>O orçamento do item, para o link de volta do aviso de memorial validado (CFG-03c); nulo quando o item não existe mais.</summary>
+    Task<Guid?> QuoteIdAsync(Guid quoteItemId, CancellationToken cancellationToken = default);
 }
 
 /// <summary>

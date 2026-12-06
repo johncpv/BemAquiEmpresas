@@ -6,6 +6,9 @@ padrao: true
 modulo: production
 ---
 
+## Conforme contrato
+Os itens do checklist tirados da especificação do contrato aparecem agrupados sob **Conforme contrato**, com o número do memorial, depois dos itens do roteiro. Confira cada um contra a peça. **difere do contrato: aditivo pendente** marca o item que mudou depois da venda. Reprovar um desses itens abre a não conformidade como qualquer outro.
+
 ## Para que serve
 Inspecionar a OS no tablet: marcar o checklist e aprovar, ou reprovar com a não conformidade, as fotos e a etapa de retorno.
 

@@ -1004,7 +1004,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
   - **Ajuda:** sem tela nova.
   - **Não faz:** prestador terceiro (promotor, entregador), em nenhuma forma; fornecedor; mudar documento.
 
-- **INT-07b [ ] Contrato externo com projeto de serviço, sem orçamento (M)** — ordem 7 — depende de INT-07a
+- **INT-07b [ ] Contrato externo com projeto de serviço, sem orçamento (M)** — ordem 7 — depende de INT-07a — [story](stories/INT-07b-contrato-externo.md)
   - **Como** dono, **quero** que cada contrato do meu cliente no sistema do parceiro vire um contrato com projeto no ERP, **para** ver o resultado por contrato.
   - **CA:**
     0. Dado o `externalId` do contrato, então ele é **estável pelo pagador**: um contrato por cliente pagador; quando o aplicativo reenvia com outro `agreement` (acordo comercial vigente: referência, início e fim), então o contrato é o mesmo, o acordo novo vale dali em diante e o anterior fica no histórico. Nenhum contrato nem projeto novo nasce.
@@ -1366,7 +1366,7 @@ Pedido do PO de 02/12/2026 ([plano](produto/configurador/00-plano.md), [benchmar
 |---|---|---|
 | 1 — Configurar com regras prontas (6 a 8 semanas) | CFG-01a → CFG-01c → CFG-01b → CFG-02a → CFG-02b → CFG-02e → CFG-03a → CFG-03b → CFG-03d → CFG-04a → CFG-E1 | A Engenharia monta o configurador com regras prontas e simula; o vendedor configura no orçamento; a Engenharia valida com 2FA; a BOM da OS nasce em rascunho do memorial |
 | 2 — Plano completo (3 a 4 semanas) | CFG-02c, CFG-02d, CFG-03c, CFG-04b, CFG-04c, CFG-05a, CFG-06, CFG-E2 (independentes entre si) | Casos de teste que travam a liberação, editor avançado, fila na Minha pauta, revisão depois da visita técnica, checklist de Qualidade pelo contrato, fabricado × comprado, roteiro pela configuração |
-| Bloqueada | CFG-05b | Espera ADR própria (OS de fabricação sem item de projeto e planejamento finito) |
+| Liberada | CFG-05b | [ADR 0061](adr/0061-os-do-conjunto-fabricado.md) aceita em 06/12/2026 (OS do conjunto ligada à OS de origem) |
 
 ### Entrega 1
 
@@ -1396,12 +1396,12 @@ Pedido do PO de 02/12/2026 ([plano](produto/configurador/00-plano.md), [benchmar
 ### Entrega 2
 
 - **CFG-02c [ ] Casos de teste e trava na liberação (M)** — [story](stories/CFG-02c-casos-de-teste-e-trava-na-liberacao.md)
-- **CFG-02d [ ] Editor avançado e comparar revisões (M)** — [story](stories/CFG-02d-editor-avancado-e-comparar-revisoes.md)
+- **CFG-02d [x] Editor avançado e comparar revisões (M)** — [story](stories/CFG-02d-editor-avancado-e-comparar-revisoes.md)
 - **CFG-03c [ ] Fila de validação na Minha pauta e avisos (P)** — [story](stories/CFG-03c-2fa-no-ato-e-fila-de-validacao.md)
 - **CFG-04b [ ] Revisão depois da visita técnica e aviso de aditivo (M)** — [story](stories/CFG-04b-revisao-pos-visita-e-aviso-de-aditivo.md)
 - **CFG-04c [ ] Checklist de Qualidade conforme o contrato (P)** — [story](stories/CFG-04c-checklist-de-qualidade-conforme-contrato.md)
 - **CFG-05a [ ] "Como é suprido" no item: fabricado × comprado (M)** — não depende do módulo `configurator` — [story](stories/CFG-05a-como-e-suprido-fabricado-comprado.md)
-- **CFG-05b [ ] Estrutura de componente e OS dos conjuntos (G, bloqueada por ADR)** — depende de CFG-05a — [story](stories/CFG-05b-estrutura-de-componente-e-os-dos-conjuntos.md)
+- **CFG-05b [ ] Estrutura de componente e OS dos conjuntos (G)** — depende de CFG-05a — [story](stories/CFG-05b-estrutura-de-componente-e-os-dos-conjuntos.md) · [ADR 0061 (aceita)](adr/0061-os-do-conjunto-fabricado.md)
 - **CFG-06 [ ] Roteiro pela configuração (M)** — [story](stories/CFG-06-roteiro-pela-configuracao.md)
 - **CFG-E2 [ ] Fechamento da Entrega 2 (P)** — [story](stories/CFG-E2-fechamento-da-entrega-2.md)
 

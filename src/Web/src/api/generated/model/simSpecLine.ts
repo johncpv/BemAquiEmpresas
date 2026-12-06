@@ -16,4 +16,6 @@ export interface SimSpecLine {
   pending: PendingKind;
   /** @nullable */
   whyId: string | null;
+  /** @nullable */
+  checkText?: string | null;
 }

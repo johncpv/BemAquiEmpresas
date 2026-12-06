@@ -42,6 +42,10 @@ internal sealed class ContractSubscriptionConfiguration : IEntityTypeConfigurati
             t.HasCheckConstraint("ck_contract_subscriptions_billing_start", "billing_start_competence IS NULL OR EXTRACT(DAY FROM billing_start_competence) = 1");
         });
         b.Property(e => e.PlanName).HasMaxLength(300);
+        // INT-07b: código da assinatura no aplicativo parceiro, preço unitário e quantidade; único por contrato + código + item.
+        b.Property(e => e.ExternalId).HasMaxLength(ContractExternalRef.MaxExternalIdLength);
+        b.Property(e => e.ExternalUnitPrice).HasPrecision(18, 2);
+        b.HasIndex(e => new { e.ContractId, e.ExternalId, e.ItemId }).IsUnique().HasFilter("external_id IS NOT NULL").HasDatabaseName("ix_contract_subscriptions_contract_external_item");
         b.Property(e => e.MonthlyAmount).HasPrecision(18, 2);
         b.Property(e => e.StartMode).HasConversion<string>().HasMaxLength(10);
         b.Property(e => e.TriggerEvent).HasConversion<string>().HasMaxLength(24);

@@ -1,7 +1,9 @@
 /** Textos das `<Dica>` do configurador (CFG-01b CA 42). */
 export const CONFIGURATOR_DICAS = {
   configurador: 'O modelo de uma família de produto. Reúne as perguntas da obra, os dados técnicos e, nas próximas etapas, as regras que viram lista de materiais.',
+  conferirQualidade: 'Vira um item do checklist da etapa de qualidade das obras, com o valor combinado no contrato. Só entra se "Aparece na especificação" também estiver marcado.',
   pergunta: 'Um dado que alguém informa em cada obra, como a largura do vão. Tem tipo e "Quem responde".',
+  mudaVendido: 'Marque quando a resposta faz parte do que o cliente comprou (medida, acabamento, opção). Se ela mudar depois do contrato, o memorial avisa o Comercial para pedir aditivo; o contrato não muda sozinho.',
   constante: 'Valor numérico da empresa usado nas regras, como rendimento, folga ou perda. Pode ficar vazio até alguém cadastrar.',
   tabelaExata: 'Acha a linha pela combinação exata das colunas "Procurar por".',
   tabelaFaixa: 'Acha a primeira linha cujo valor da coluna "Até" é maior ou igual ao valor consultado.',
@@ -14,6 +16,11 @@ export const CONFIGURATOR_DICAS = {
   verificacao: 'Uma conferência que roda antes de calcular: bloqueia a obra ou só avisa.',
   bloqueiaAlerta: 'Bloqueia impede de seguir até corrigir; Alerta só mostra a mensagem. Use {nome} na mensagem para mostrar o valor.',
   formulaLivre: 'Para o que nenhuma regra pronta cobre. Escreva a expressão com as chaves das perguntas, constantes e cálculos.',
+  editorFormula: 'A lista sugere perguntas, constantes técnicas, cálculos, funções, tabelas e colunas. Setas escolhem, Enter aceita e Esc fecha. O erro aparece sublinhado e escrito abaixo; sem erro, o campo diz o tipo do resultado.',
+  usadoEm: 'Tudo o que depende deste valor, direto e indireto: cálculo que usa cálculo, regra de material, verificação. Mexer nele muda tudo o que aparece aqui.',
+  ordemDeCalculo: 'A ordem em que o motor calcula. Nível 0 não usa outro cálculo; nível 1 usa só os de nível 0; e assim por diante.',
+  renomear: 'Trocar a chave de um valor no rascunho da primeira revisão reescreve as fórmulas livres que usavam a chave antiga. As regras prontas apontam pelo valor e não precisam de nada.',
+  compararRevisoes: 'O que entrou, saiu e mudou entre duas revisões. Os elementos são casados pela identidade deles, então renomear não aparece como "saiu e entrou".',
   liberar: 'Torna a revisão a versão em uso. Pede o código da verificação em duas etapas e a leitura do aviso de responsabilidade.',
   simulacao: 'Um cálculo de teste com as respostas de uma obra, usando a revisão gravada. Não vira memorial de cálculo e não grava nada.',
   cenario: 'Um conjunto de respostas com nome, guardado no rascunho, para repetir a conferência a cada regra corrigida sem digitar tudo de novo.',
