@@ -12,4 +12,5 @@ days?: number;
 bankAccountId?: string;
 from?: string;
 scenario?: string;
+costCenters?: string;
 };

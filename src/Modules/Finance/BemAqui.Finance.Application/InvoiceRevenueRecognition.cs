@@ -22,8 +22,8 @@ public sealed class InvoiceRevenueRecognition(IFinanceDb db, DreParametersServic
     {
         var notes = await invoices.RevenueAsync(from, to, projectIds, cancellationToken);
         var accounts = await AccountsAsync(notes, cancellationToken);
-        var amounts = notes.Where(n => accounts.ContainsKey(n.InvoiceId)).GroupBy(n => (Account: accounts[n.InvoiceId], n.ProjectId, n.IssuedOn))
-            .Select(g => new RevenueAmount(g.Key.Account, g.Key.ProjectId, g.Key.IssuedOn, g.Sum(n => n.Amount))).ToList();
+        var amounts = notes.Where(n => accounts.ContainsKey(n.InvoiceId)).GroupBy(n => (accounts[n.InvoiceId].Account, n.ProjectId, n.IssuedOn, accounts[n.InvoiceId].CostCenter))
+            .Select(g => new RevenueAmount(g.Key.Account, g.Key.ProjectId, g.Key.IssuedOn, g.Sum(n => n.Amount), g.Key.CostCenter)).ToList();
         var advances = await parameters.DownPaymentAsAdvanceAsync(cancellationToken) ? await DownPaymentsAsync(to, projectIds, cancellationToken) : [];
         return new RevenueRecognitionResult(amounts, advances.Where(a => a.RecognizedOn is null || a.RecognizedOn >= from).ToList());
     }
@@ -33,32 +33,37 @@ public sealed class InvoiceRevenueRecognition(IFinanceDb db, DreParametersServic
         ArgumentNullException.ThrowIfNull(accountIds);
         var notes = await invoices.RevenueAsync(from, to, null, cancellationToken);
         var accounts = await AccountsAsync(notes, cancellationToken);
-        return notes.Where(n => accounts.TryGetValue(n.InvoiceId, out var a) && accountIds.Contains(a))
-            .Select(n => new RevenueDocument("Invoice", n.InvoiceId, Number(n), n.PartyId ?? Guid.Empty, accounts[n.InvoiceId], n.ProjectId, n.IssuedOn, n.Amount, null,
-                "/app/fiscal/saida/" + n.InvoiceId.ToString("D"))).ToList();
+        return notes.Where(n => accounts.TryGetValue(n.InvoiceId, out var a) && accountIds.Contains(a.Account))
+            .Select(n => new RevenueDocument("Invoice", n.InvoiceId, Number(n), n.PartyId ?? Guid.Empty, accounts[n.InvoiceId].Account, n.ProjectId, n.IssuedOn, n.Amount, null,
+                "/app/fiscal/saida/" + n.InvoiceId.ToString("D"), accounts[n.InvoiceId].CostCenter)).ToList();
     }
 
     private static string Number(InvoicedRevenue n) => (n.Type == InvoiceType.NFe ? "NF-e " : "NFS-e ") + n.Series + "/" + n.Number;
 
-    /// <summary>Conta de cada nota: a mais usada nos títulos não cancelados do projeto; sem título, a 1.1.</summary>
-    private async Task<Dictionary<Guid, Guid>> AccountsAsync(IReadOnlyList<InvoicedRevenue> notes, CancellationToken ct)
+    /// <summary>
+    /// Conta de cada nota: a mais usada nos títulos não cancelados do projeto; sem título, a 1.1. O centro de custo (FIN-11) é, do mesmo
+    /// jeito, o mais usado nos títulos do projeto; sem título, sem centro.
+    /// </summary>
+    private async Task<Dictionary<Guid, (Guid Account, Guid? CostCenter)>> AccountsAsync(IReadOnlyList<InvoicedRevenue> notes, CancellationToken ct)
     {
         var projects = notes.Where(n => n.ProjectId != null).Select(n => n.ProjectId!.Value).Distinct().ToList();
-        var byProject = projects.Count == 0 ? new Dictionary<Guid, Guid>() : (await db.Receivables.AsNoTracking()
-                .Where(r => r.ProjectId != null && projects.Contains(r.ProjectId.Value) && r.Status != BemAqui.Finance.Contracts.ReceivableStatus.Cancelled)
-                .GroupBy(r => new { ProjectId = r.ProjectId!.Value, r.AccountId }).Select(g => new { g.Key.ProjectId, g.Key.AccountId, Count = g.Count() }).ToListAsync(ct))
-            .GroupBy(x => x.ProjectId).ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.Count).First().AccountId);
+        var counts = await db.Receivables.AsNoTracking()
+                .Where(r => projects.Count > 0 && r.ProjectId != null && projects.Contains(r.ProjectId.Value) && r.Status != BemAqui.Finance.Contracts.ReceivableStatus.Cancelled)
+                .GroupBy(r => new { ProjectId = r.ProjectId!.Value, r.AccountId, r.CostCenterId }).Select(g => new { g.Key.ProjectId, g.Key.AccountId, g.Key.CostCenterId, Count = g.Count() }).ToListAsync(ct);
+        var byProject = counts.GroupBy(x => x.ProjectId).ToDictionary(g => g.Key, g => (
+            Account: g.GroupBy(x => x.AccountId).OrderByDescending(a => a.Sum(x => x.Count)).First().Key,
+            CostCenter: g.GroupBy(x => x.CostCenterId).OrderByDescending(c => c.Sum(x => x.Count)).First().Key));
         var fallback = await db.Accounts.AsNoTracking().Where(a => a.Code == FallbackAccountCode).Select(a => (Guid?)a.Id).FirstOrDefaultAsync(ct);
-        var result = new Dictionary<Guid, Guid>();
+        var result = new Dictionary<Guid, (Guid Account, Guid? CostCenter)>();
         foreach (var note in notes)
         {
-            if (note.ProjectId is { } p && byProject.TryGetValue(p, out var account))
+            if (note.ProjectId is { } p && byProject.TryGetValue(p, out var found))
             {
-                result[note.InvoiceId] = account;
+                result[note.InvoiceId] = found;
             }
             else if (fallback is { } f)
             {
-                result[note.InvoiceId] = f;
+                result[note.InvoiceId] = (f, null);
             }
         }
 
@@ -76,7 +81,7 @@ public sealed class InvoiceRevenueRecognition(IFinanceDb db, DreParametersServic
             query = query.Where(r => ids.Contains(r.ProjectId!.Value));
         }
 
-        var downs = await query.Select(r => new { r.Id, r.Number, r.PartyId, r.AccountId, r.ProjectId, r.IssueDate, r.Amount }).ToListAsync(ct);
+        var downs = await query.Select(r => new { r.Id, r.Number, r.PartyId, r.AccountId, r.ProjectId, r.IssueDate, r.Amount, r.CostCenterId }).ToListAsync(ct);
         if (downs.Count == 0)
         {
             return [];
@@ -87,7 +92,7 @@ public sealed class InvoiceRevenueRecognition(IFinanceDb db, DreParametersServic
         return downs.Select(d =>
         {
             DateOnly? on = first.TryGetValue(d.ProjectId!.Value, out var date) ? (date < d.IssueDate ? d.IssueDate : date) : null;
-            return new RevenueAdvance(d.Id, d.Number, d.PartyId, d.AccountId, d.ProjectId, d.IssueDate, on, d.Amount, on is null ? null : "Até a primeira nota do projeto", RevenueBasis.Invoice);
+            return new RevenueAdvance(d.Id, d.Number, d.PartyId, d.AccountId, d.ProjectId, d.IssueDate, on, d.Amount, on is null ? null : "Até a primeira nota do projeto", RevenueBasis.Invoice, d.CostCenterId);
         }).ToList();
     }
 }
