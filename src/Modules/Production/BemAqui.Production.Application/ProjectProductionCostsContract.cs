@@ -66,8 +66,8 @@ public sealed class ProjectProductionCostsContract(IProductionDb db, IEmployees 
     public async Task<IReadOnlyList<LaborCostFact>> LaborCostsForOrderAsync(Guid productionOrderId, CancellationToken cancellationToken = default)
     {
         var entries = await db.LaborEntries.AsNoTracking().Where(e => e.OrderId == productionOrderId && e.EndedAt != null && e.CostVersion > 0)
-            .Select(e => new { e.Id, e.OrderId, e.OrderStepId, e.EmployeeId, e.CostVersion, e.Cost, e.EndedAt }).ToListAsync(cancellationToken);
-        return entries.Select(e => new LaborCostFact(e.Id, e.OrderId, e.OrderStepId, e.EmployeeId, e.CostVersion, e.Cost,
+            .Select(e => new { e.Id, e.OrderId, e.OrderStepId, e.CostVersion, e.Cost, e.EndedAt }).ToListAsync(cancellationToken);
+        return entries.Select(e => new LaborCostFact(e.Id, e.OrderId, e.OrderStepId, e.CostVersion, e.Cost,
             DateOnly.FromDateTime(BusinessTime.ToBusiness(e.EndedAt!.Value).DateTime))).ToList();
     }
 

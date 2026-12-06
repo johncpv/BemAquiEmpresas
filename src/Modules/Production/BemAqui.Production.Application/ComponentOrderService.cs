@@ -70,8 +70,9 @@ public sealed class ComponentOrderService(
     {
         ArgumentNullException.ThrowIfNull(input);
         // Trava a OS de origem (SELECT … FOR UPDATE) antes de conferir a situação: um cancelamento simultâneo espera esta geração ou é visto aqui.
+        // xmin é coluna de sistema (token de concorrência): o SELECT * não a traz, por isso vai explícita.
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        var parent = await db.ProductionOrders.FromSql($"SELECT * FROM production.production_orders WHERE id = {orderId} FOR UPDATE")
+        var parent = await db.ProductionOrders.FromSql($"SELECT *, xmin FROM production.production_orders WHERE id = {orderId} FOR UPDATE")
             .FirstOrDefaultAsync(cancellationToken);
         if (parent is null || parent.Type != ProductionOrderType.Fabrication)
         {

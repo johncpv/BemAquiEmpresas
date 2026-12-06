@@ -325,7 +325,7 @@ public interface IProjectProductionCosts
 }
 
 /// <summary>Apontamento fechado com o custo da versão atual (CFG-05b): id, OS, versão, valor e a data de negócio do fim.</summary>
-public sealed record LaborCostFact(Guid LaborEntryId, Guid ProductionOrderId, Guid StepId, Guid EmployeeId, int Version, decimal Amount, DateOnly OccurredOn);
+public sealed record LaborCostFact(Guid LaborEntryId, Guid ProductionOrderId, Guid StepId, int Version, decimal Amount, DateOnly OccurredOn);
 
 /// <summary>Custo das OS de conjunto ainda fora do projeto (CFG-05b): quantas OS e o valor, só informativo.</summary>
 public sealed record ProjectComponentCost(int Orders, decimal Amount);

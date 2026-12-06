@@ -38,10 +38,11 @@ public sealed class ComponentOrderCancelledConsumer(
         }
 
         // As horas pelo mesmo caminho do consumidor ao vivo: a OS já está cancelada, então o lançamento entra.
+        // O valor vem pronto do lançamento (custo do cargo, snapshot): o Commercial não recebe quem apontou (CAD-04a CA 8), daí Guid.Empty.
         var labor = new LaborCostConsumer(db, clock, orders);
         foreach (var fact in await productionCosts.LaborCostsForOrderAsync(integrationEvent.ProductionOrderId, cancellationToken))
         {
-            await labor.HandleAsync(new LaborEntryClosed(fact.LaborEntryId, fact.ProductionOrderId, integrationEvent.ProjectId, fact.StepId, fact.EmployeeId, 0, fact.Version, 0m,
+            await labor.HandleAsync(new LaborEntryClosed(fact.LaborEntryId, fact.ProductionOrderId, integrationEvent.ProjectId, fact.StepId, Guid.Empty, 0, fact.Version, 0m,
                 fact.Amount, fact.OccurredOn), cancellationToken);
         }
 
