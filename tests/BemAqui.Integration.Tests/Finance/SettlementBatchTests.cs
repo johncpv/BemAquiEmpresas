@@ -502,4 +502,48 @@ public class SettlementBatchTests(TenancyFixture tenancy) : IClassFixture<Tenanc
         var problem = await BodyAsync(await PostAsync(app, Batch("liq:x", Today, [Line("recebimento", 1m)])), HttpStatusCode.Forbidden);
         Code(problem).Should().Be("insufficient_scope");
     }
+    [Fact]
+    public async Task Lote_em_competencia_com_fechamento_aceito_responde_period_closed_inclusive_o_reenvio_igual()
+    {
+        // INT-09b CA 4: a competência aceita trava os lotes do aplicativo (gravar, reenviar igual ou substituir); a de outro aplicativo não interfere.
+        var clientId = NewApp();
+        var app = await AppAsync(clientId);
+        await MapAsync(clientId);
+        var date = Today.AddDays(-1);
+        var body = Batch("liq:trava:" + Guid.NewGuid().ToString("N")[..6], date, [Line("recebimento", 100m)]);
+        (await PostAsync(app, body)).StatusCode.Should().Be(HttpStatusCode.Created);
+
+        Guid appId;
+        await using (var scope = await ScopeAsync())
+        {
+            appId = await scope.ServiceProvider.GetRequiredService<IIdentityDb>().ConnectedApps.Where(a => a.ClientId == clientId).Select(a => a.Id).SingleAsync();
+        }
+
+        var month = new DateOnly(date.Year, date.Month, 1);
+        await DbAsync(async db =>
+        {
+            db.PartnerPeriodClosings.Add(new PartnerPeriodClosing
+            {
+                AppId = Guid.NewGuid(), ClientId = "outro", AppName = "Outro", ExternalId = "f-outro-" + Guid.NewGuid().ToString("N")[..6], Competence = month,
+                Status = PartnerClosingStatus.Accepted, BodyHash = "x", ReceivedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow,
+            });
+            return await db.SaveChangesAsync();
+        });
+        (await PostAsync(app, Batch("liq:livre:" + Guid.NewGuid().ToString("N")[..6], date.AddDays(-1), [Line("recebimento", 10m)]))).StatusCode
+            .Should().Be(HttpStatusCode.Created, "o fechamento de outro aplicativo não trava este");
+
+        await DbAsync(async db =>
+        {
+            db.PartnerPeriodClosings.Add(new PartnerPeriodClosing
+            {
+                AppId = appId, ClientId = clientId, AppName = "Parceiro", ExternalId = "f-" + Guid.NewGuid().ToString("N")[..6], Competence = month,
+                Status = PartnerClosingStatus.Accepted, BodyHash = "x", ReceivedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow,
+            });
+            return await db.SaveChangesAsync();
+        });
+
+        Code(await BodyAsync(await PostAsync(app, body), HttpStatusCode.Conflict)).Should().Be("period_closed", "nem o reenvio igual entra na competência aceita");
+        Code(await BodyAsync(await PostAsync(app, Batch("liq:novo:" + Guid.NewGuid().ToString("N")[..6], date.AddDays(-2), [Line("recebimento", 5m)])), HttpStatusCode.Conflict))
+            .Should().Be("period_closed");
+    }
 }

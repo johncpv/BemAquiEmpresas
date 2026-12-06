@@ -26,6 +26,7 @@ export const KIND_LABELS: Record<string, string> = {
   PayableSettlement: 'Pagamento',
   Payroll: 'Folha',
   Invoice: 'Nota fiscal',
+  PartnerClosing: 'Fechamento do aplicativo',
 }
 
 export interface DreNode extends TreeNode {

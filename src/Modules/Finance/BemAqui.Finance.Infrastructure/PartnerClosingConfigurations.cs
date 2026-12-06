@@ -15,6 +15,7 @@ internal sealed class PartnerPeriodClosingConfiguration : IEntityTypeConfigurati
         b.Property(e => e.ExternalId).HasMaxLength(PartnerPeriodClosing.MaxExternalIdLength);
         b.Property(e => e.Status).HasConversion<string>().HasMaxLength(20);
         b.Property(e => e.BodyHash).HasMaxLength(64);
+        b.Property(e => e.RejectionReason).HasMaxLength(500);
         foreach (var money in new[]
                  {
                      nameof(PartnerPeriodClosing.Revenue), nameof(PartnerPeriodClosing.TaxDeductions), nameof(PartnerPeriodClosing.PassThroughCosts), nameof(PartnerPeriodClosing.Fees),
@@ -87,5 +88,37 @@ internal sealed class PartnerClosingRefusalConfiguration : IEntityTypeConfigurat
         b.Property(e => e.Reasons).HasColumnType("jsonb");
         b.HasIndex(e => new { e.AppId, e.ReceivedAt });
         b.HasIndex(e => new { e.ClientId, e.ReceivedAt });
+    }
+}
+
+/// <summary>Lançamentos do fechamento aceito (INT-09b): fonte do DRE e do resultado do contrato; nunca apagados.</summary>
+internal sealed class PartnerClosingEntryConfiguration : IEntityTypeConfiguration<PartnerClosingEntry>
+{
+    public void Configure(EntityTypeBuilder<PartnerClosingEntry> b)
+    {
+        b.ToTable("partner_closing_entries", FinanceSchema.Name);
+        b.HasOne<PartnerPeriodClosing>().WithMany().HasForeignKey(e => e.ClosingId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<Account>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
+        b.Property(e => e.Kind).HasConversion<string>().HasMaxLength(30);
+        b.Property(e => e.ContractExternalId).HasMaxLength(80);
+        b.Property(e => e.ContractNumber).HasMaxLength(40);
+        b.Property(e => e.LineType).HasMaxLength(40);
+        b.Property(e => e.Amount).HasPrecision(18, 2);
+        b.HasIndex(e => e.ClosingId);
+        b.HasIndex(e => new { e.Competence, e.AccountId });
+        b.HasIndex(e => e.ContractId);
+    }
+}
+
+/// <summary>Saldo de adiantamentos anterior à integração (INT-09b, decisão do PO): um por aplicativo e contrato.</summary>
+internal sealed class PartnerAdvanceOpeningConfiguration : IEntityTypeConfiguration<PartnerAdvanceOpening>
+{
+    public void Configure(EntityTypeBuilder<PartnerAdvanceOpening> b)
+    {
+        b.ToTable("partner_advance_openings", FinanceSchema.Name);
+        b.Property(e => e.ClientId).HasMaxLength(40);
+        b.Property(e => e.ContractExternalId).HasMaxLength(80);
+        b.Property(e => e.Amount).HasPrecision(18, 2);
+        b.HasIndex(e => new { e.AppId, e.ContractExternalId }).IsUnique().HasDatabaseName("ix_partner_advance_openings_app_contract");
     }
 }

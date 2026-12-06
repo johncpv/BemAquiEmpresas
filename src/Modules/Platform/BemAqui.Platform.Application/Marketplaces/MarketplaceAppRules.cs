@@ -17,6 +17,19 @@ public sealed class MarketplacePlatformOptions
     /// <summary>Domínio da plataforma: o host do tenant sob ele é onde a conexão começa e termina (premissa da S-5).</summary>
     public string PlatformDomain { get; set; } = "bemaquiapp.com.br";
 
+    /// <summary>
+    /// Liga o roteador central da volta da autorização (MKT-00c1) no <see cref="IntegrationsHost"/> (variável <c>Marketplaces__CallbackRouterEnabled</c>).
+    /// Desligado (padrão) ou com o host vazio, a rota do roteador responde 404 em todo host e nada muda.
+    /// </summary>
+    public bool CallbackRouterEnabled { get; set; }
+
+    /// <summary>Voltas por minuto aceitas pelo roteador, por IP (política própria, separada da dos provedores com <c>tenantKey</c>).</summary>
+    public int CallbackRouterPerMinute { get; set; } = 30;
+
+    /// <summary>O host do roteador normalizado, ou nulo com o roteador desligado (chave falsa ou host vazio).</summary>
+    public string? RouterHost =>
+        CallbackRouterEnabled && !string.IsNullOrWhiteSpace(IntegrationsHost) ? IntegrationsHost.Trim().TrimEnd('.').ToLowerInvariant() : null;
+
     /// <summary>Por quanto tempo o segredo anterior do aplicativo vale junto do novo depois de "Trocar segredo" (MKT-00b2 CA 12), em horas.</summary>
     public int SecretOverlapHours { get; set; } = 168;
 
@@ -66,6 +79,9 @@ public static partial class MarketplaceAppRules
 
     [GeneratedRegex("^[A-Za-z0-9._-]+$")]
     private static partial Regex ClientIdPattern();
+
+    [GeneratedRegex(@"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$")]
+    private static partial Regex HostPattern();
 
     [GeneratedRegex("^[A-Za-z0-9_-]+$")]
     private static partial Regex SellerPattern();
@@ -130,6 +146,22 @@ public static partial class MarketplaceAppRules
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Host sob o domínio da plataforma (MKT-00c1 CA 6, S-5): só nome de host em minúsculas (sem esquema, porta, usuário, caminho nem caractere fora de
+    /// <c>[a-z0-9.-]</c>), terminado em <c>.{domínio}</c> e com ao menos um rótulo antes dele. Domínio próprio do cliente, o próprio domínio e as formas
+    /// parecidas (<c>x.bemaquiapp.com.br.outro.com</c>, <c>xbemaquiapp.com.br</c>) são recusados.
+    /// </summary>
+    public static bool IsUnderPlatformDomain(string? host, string? platformDomain)
+    {
+        var domain = platformDomain?.Trim().Trim('.').ToLowerInvariant();
+        if (string.IsNullOrEmpty(domain) || host is not { Length: > 0 and <= 253 } || !HostPattern().IsMatch(host))
+        {
+            return false;
+        }
+
+        return host.Length > domain.Length + 1 && host.EndsWith("." + domain, StringComparison.Ordinal);
     }
 
     public static bool IsLifetime(int? seconds) => seconds is null or (>= MinLifetimeSeconds and <= MaxLifetimeSeconds);
