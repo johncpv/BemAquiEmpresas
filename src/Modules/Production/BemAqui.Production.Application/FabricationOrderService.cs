@@ -24,7 +24,8 @@ namespace BemAqui.Production.Application;
 public sealed partial class FabricationOrderService(
     IProductionDb db, IProjects projects, IParties parties, IItems items, IWorkCenters workCenters, IRoutingTemplates routings, INumberSequence numbers,
     IPermissionChecker permissions, ICurrentUser currentUser, IUserDirectory users, INotificationService notifications, IEventPublisher events, TimeProvider clock,
-    ProductionBoardNotifier board, LaborWorkflow labor, IBomGate bom, FinishedGoods goods, ContractChecklistSource contract)
+    ProductionBoardNotifier board, LaborWorkflow labor, IBomGate bom, FinishedGoods goods, ContractChecklistSource contract,
+    BemAqui.Configurator.Contracts.IConfigurationRouting memorialRouting)
 {
     public const string Link = "/app/producao/os/";
 

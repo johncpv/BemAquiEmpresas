@@ -120,6 +120,12 @@ public enum CheckSeverity
 /// <summary>Verificação: fórmula lógica; falsa, mostra a mensagem (aceita <c>{chave}</c> de valor do configurador, só troca de texto).</summary>
 public sealed record CheckDef(Guid Id, string Formula, CheckSeverity Severity, string Message);
 
+/// <summary>
+/// Regra de roteiro (CFG-06): pela letra da etapa, "Quando entra" (lógico; ausente = sempre) e "Horas" (número; ausente = as horas do roteiro). O motor
+/// só calcula; quem aplica as proteções (etapa de qualidade, limites) é a aplicação, com as etapas que a Produção passa.
+/// </summary>
+public sealed record RoutingRuleDef(Guid Id, string Code, string? Condition = null, string? Hours = null);
+
 /// <summary>A definição que o motor recebe para conferir e calcular. Nesta história é montada em memória (CFG-01b grava e carrega).</summary>
 public sealed record ConfiguratorDefinition
 {
@@ -136,6 +142,9 @@ public sealed record ConfiguratorDefinition
     public IReadOnlyList<MaterialRuleDef> Rules { get; init; } = [];
 
     public IReadOnlyList<CheckDef> Checks { get; init; } = [];
+
+    /// <summary>Regras de roteiro (CFG-06), fora do hash do resultado.</summary>
+    public IReadOnlyList<RoutingRuleDef> Routing { get; init; } = [];
 }
 
 /// <summary>Item do Estoque como o motor o vê: id, código, se está ativo e a unidade de estoque.</summary>
@@ -165,6 +174,7 @@ public enum LocationKind
     ProductRule,
     MaterialRule,
     Check,
+    RoutingRule,
 }
 
 /// <summary>Onde está um erro: qual cálculo, linha ou verificação, e em qual campo da regra.</summary>
@@ -181,6 +191,7 @@ public sealed record FormulaLocation(LocationKind Kind, string? Key = null, Guid
             LocationKind.ProductRule => "regra do produto",
             LocationKind.MaterialRule => $"regra de material {Id}",
             LocationKind.Check => $"verificação {Id}",
+            LocationKind.RoutingRule => $"regra de roteiro da etapa {Key}",
             _ => "definição",
         };
         return Field is null ? what : $"{what} ({Field})";

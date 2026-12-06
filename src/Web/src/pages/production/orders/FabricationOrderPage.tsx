@@ -33,6 +33,7 @@ import { OrderQualityTab } from '../quality/OrderQualityTab'
 import { QUALITY_DICAS } from '../quality/quality'
 import { canChangeSteps, delayLabel, FABRICATION_DICAS, FABRICATION_STATUS, FINISHED_GOODS, hours, needsProduct, printReady, quantity } from './fabrication'
 import { SerialsTab } from './SerialsTab'
+import { MemorialRoutingBanner } from './MemorialRoutingBanner'
 import { orderEndText, PLANNING_DICAS } from '../planning/planning'
 import { useOrderForecasts } from '../planning/use-forecasts'
 
@@ -206,7 +207,7 @@ export function FabricationOrderPage() {
         { label: 'Roteiro', value: o.routingTemplateName ?? (noRouting ? 'Sem roteiro' : 'Roteiro excluído') },
       ]} />
       <UrlTabs label="Seções da OS" fallback="etapas" tabs={[
-        { id: 'etapas', label: 'Etapas', content: <FabricationSteps key={o.version} order={o} onSaved={refresh} forecast={forecast} /> },
+        { id: 'etapas', label: 'Etapas', content: <div className="space-y-3"><MemorialRoutingBanner key={o.version} orderId={o.id} version={o.version} onApplied={refresh} /><FabricationSteps key={o.version} order={o} onSaved={refresh} forecast={forecast} /></div> }, // CFG-06: faixa do memorial
         // ENG-02 (padrão 10): a aba BOM vem depois de Etapas, só com engineering.view.
         ...(canSeeBom ? [{ id: 'bom', label: 'BOM', content: <BomTab orderId={id} /> }] : []),
         // EST-02 CA 14: necessidade, reservado, baixado e falta por linha da BOM.

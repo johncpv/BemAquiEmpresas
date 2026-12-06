@@ -5,7 +5,7 @@
 | ID | CFG-06 |
 | Título | Regras de roteiro no configurador: etapa com "quando entra" e horas padrão por regra; aplicadas pela Produção às etapas da OS que nasce de item com memorial de cálculo validado |
 | Tamanho | M |
-| Status | Ready (revisada em 02/12/2026; decisões do PO confirmadas em 02/12/2026) |
+| Status | Done (implementada em 05/12/2026; aguarda revisão) |
 | Requisitos | [Plano](../produto/configurador/00-plano.md) §3 e §9.2 · [Benchmark](../produto/configurador/01-benchmark.md) §2 e §3 item 1 (roteiro condicional é piso em SAP, Dynamics 365 e Datasul) · [Linguagem](../produto/configurador/03-linguagem-de-formulas.md) · [Revisão](../produto/configurador/05-revisao.md) A-1, A-2, A-12, M-4, §3.1 e §4 · ENG-01 (roteiros), PRD-01 (OS de fabricação) · [duvidas](../produto/configurador/duvidas.md) D-20 |
 | Dependências | Entrega 1 (em especial CFG-04a: o memorial chega ao item do projeto e à OS) |
 | Bloqueia | CFG-E2 |
@@ -79,6 +79,14 @@ Escolher entre roteiros diferentes por regra. Trocar o centro de trabalho por re
 - **Roteiro de referência.** Como a regra é por letra e a Produção passa as etapas do roteiro que ela escolheu, o configurador não fica preso a um roteiro: as regras valem para as letras em comum. Fechado pela revisão A-12; o roteiro de referência é só apoio de tela.
 - **Roteiro sem revisão.** Como o roteiro da Engenharia muda no lugar, a regra pode ficar órfã (CA 10). Premissa: avisar, sem travar.
 - **Horas na validação.** O engenheiro valida o memorial sem ver o roteiro resultante, porque ele depende do roteiro que a Produção escolher. Premissa: o Simular e a faixa na OS bastam; se o PO quiser as horas no memorial, o memorial precisa conhecer o roteiro, o que reabre a A-12.
+
+## Notas da implementação (revisão de 05/12/2026)
+- **Leitura com só `production.view`.** O GET da faixa mostra número e revisão do memorial a quem só tem `production.view`. Decisão consciente: o número identifica o memorial, sem expor perguntas, valores ou regras.
+- **CA 13 (capacidade)** não tem teste próprio: o cálculo de capacidade lê as etapas e as horas gravadas na OS, que já são as do memorial; a cobertura é a do planejamento existente.
+- **Faixa em erro.** Se a leitura da faixa falhar, ela some em vez de mostrar erro (aceito: a faixa é apoio, não bloqueia a OS).
+- **Falha do Configurador.** A captura de falha na criação da OS (a OS nasce com o roteiro como ele é) não cobre erro SQL dentro da transação do Configurador; esse erro derruba a transação, como qualquer outro.
+- **Repetir "Aplicar".** Aplicar de novo com o mesmo memorial (mesma raiz e revisão) responde 409 `memorial_routing_unchanged`.
+- **Versão do documento.** `schemaVersion` 2 só quando há regras de roteiro; a referência sozinha não muda o formato nem o `definition_hash`.
 
 ## Change Log
 | Data | Versão | Descrição | Autor |
