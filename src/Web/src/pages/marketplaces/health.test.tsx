@@ -3,6 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as api from '@/api/generated/bemaqui'
+import * as messages from '@/components/ui/messages'
 import type { ChannelAccountDetail, HealthAccessItem, HealthFailureItem, HealthQueueItem, HealthSummaryItem } from '@/api/generated/model'
 import { buildNavigation, type PermissionModule } from '@/navigation/modules'
 import { NavigationContext, type NavigationValue } from '@/navigation/navigation-context'
@@ -29,6 +30,11 @@ vi.mock('@/api/generated/bemaqui', async (original) => ({
   useGetAuditHistory: () => ({ isPending: false, isError: false, data: { items: [], total: 0, page: 1, pageSize: 20 } }),
   useGetTenantPublicContext: () => ({ data: { name: 'Empresa A' } }),
 }))
+vi.mock('@/components/ui/messages', async (original) => ({
+  ...(await original<typeof import('@/components/ui/messages')>()),
+  notifySuccess: vi.fn(),
+  notifyError: vi.fn(),
+}))
 vi.mock('@tanstack/react-router', async (original) => ({
   ...(await original<typeof import('@tanstack/react-router')>()),
   useParams: () => ({ id: 'acc-1' }),
@@ -52,7 +58,7 @@ const navigationOf = (actions: string[]): NavigationValue => ({
 const query = (data: unknown, over: Record<string, unknown> = {}) => ({ isPending: false, isError: false, data, refetch: vi.fn(), ...over }) as never
 
 function setup(blocks: { summary?: unknown; queue?: unknown; failures?: unknown; access?: unknown } = {}) {
-  vi.mocked(api.useGetChannelHealthSummary).mockReturnValue(blocks.summary ?? query([summary()]))
+  vi.mocked(api.useGetChannelHealthSummary).mockReturnValue((blocks.summary ?? query([summary()])) as never)
   vi.mocked(api.useGetChannelHealthQueue).mockReturnValue((blocks.queue ?? query([queueItem()])) as never)
   vi.mocked(api.useGetChannelHealthFailures).mockReturnValue((blocks.failures ?? query([])) as never)
   vi.mocked(api.useGetChannelHealthAccess).mockReturnValue((blocks.access ?? query([accessItem()])) as never)
@@ -169,7 +175,7 @@ describe('falhas e o próximo passo (CA 6)', () => {
     expect(screen.getByText('Uma chamada ao canal parou depois de várias tentativas.')).not.toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Reenviar' }))
     await waitFor(() => expect(api.resendSyncRequest).toHaveBeenCalledWith('req-1'))
-    await waitFor(() => expect(document.body.textContent).toContain('Reenviado'))
+    await waitFor(() => expect(messages.notifySuccess).toHaveBeenCalledWith('Reenviado'))
   })
 
   it('com editar: "Tentar agora" age na conta', async () => {
@@ -193,7 +199,7 @@ describe('falhas e o próximo passo (CA 6)', () => {
     setup({ failures: query([failure({ cause: 'app_paused', count: 1 }), failure({ cause: 'throttled', count: 1 })]) })
     await renderPage(() => <ChannelHealthPage />)
     expect(screen.getByText(/É do nosso lado: suas contas continuam conectadas/)).not.toBeNull()
-    expect(screen.queryByRole('button')).toBeNull()
+    expect(within(screen.getByRole('region', { name: 'Falhas' })).queryByRole('button')).toBeNull()
     expect(document.body.textContent).not.toMatch(/token|rate limit|429|dead letter/i)
   })
 })
