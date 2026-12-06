@@ -77,6 +77,7 @@ public sealed partial class QualityService
         }).ToList();
         var checklist = await db.ProductionOrderChecklist.AsNoTracking().Where(c => c.StepId == stepId && c.Attempt == step.Attempt).OrderBy(c => c.Sequence).ToListAsync(ct);
         var names = await NamesAsync(checklist.Select(c => c.MarkedBy), ct);
+        var memorials = await contract.LabelsAsync(checklist.Where(c => c.Origin == ChecklistItemOrigin.Contract).Select(c => c.ConfigurationId), ct);
         var responsibles = new List<QualityUserOption>();
         foreach (var id in await users.UsersWithPermissionAsync("production.view", ct))
         {
@@ -90,7 +91,8 @@ public sealed partial class QualityService
         var product = order.ProductId is { } productId && await items.FindAsync([productId], ct) is [var found, ..] ? found : null;
         return new QualityStepDetail(
             card, product?.Code, order.Quantity.GetValueOrDefault(),
-            checklist.Select(c => new QualityChecklistItem(c.Id, c.Text, c.Result, c.MarkedAt, Name(names, c.MarkedBy))).ToList(), returns,
+            checklist.Select(c => new QualityChecklistItem(c.Id, c.Text, c.Result, c.MarkedAt, Name(names, c.MarkedBy),
+                c.Origin == ChecklistItemOrigin.Contract, c.DiffersFromContract, c.ConfigurationId is { } cid ? memorials.GetValueOrDefault(cid) : null)).ToList(), returns,
             responsibles.OrderBy(r => r.Name, StringComparer.CurrentCulture).ToList(), me is { } m && responsibles.Any(r => r.Id == m) ? m : null, next, QualityRules.ApprovalImpact(next),
             card.CanDecide ? null : QualityRules.SegregationMessage, started, !started && myEmployee is not null, order.Version, clock.GetUtcNow());
     }

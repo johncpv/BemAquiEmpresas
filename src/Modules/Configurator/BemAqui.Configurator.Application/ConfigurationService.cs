@@ -38,6 +38,7 @@ public sealed partial class ConfigurationService(
     TimeProvider clock,
     ILogger<ConfigurationService> logger,
     BemAqui.Configurator.Contracts.IQuoteItemOrigins origins,
+    BemAqui.Configurator.Contracts.IProjectItemOrigins projectOrigins,
     ConfigurationNotifier notifier)
 {
     private static JsonSerializerOptions Json => ConfiguratorRevisionService.Json;
@@ -401,7 +402,7 @@ public sealed partial class ConfigurationService(
             var whyId = sim.Why.ContainsKey("calc:" + v.Key) ? "calc:" + v.Key : null;
             return new ConfigurationValue(v.Key, v.Label, SimulationBuilder.Text(value, v.Decimals), v.UnitLabel, SimulationBuilder.KindOf(value), whyId);
         }).ToList();
-        var spec = sim.Specification.Select(s => new ConfigurationSpecLine(s.Key, s.Label, s.Value, s.Unit, s.IsCalculation, s.Pending, !s.IsCalculation && estimated.Contains(s.Key), s.WhyId)).ToList();
+        var spec = sim.Specification.Select(s => new ConfigurationSpecLine(s.Key, s.Label, s.Value, s.Unit, s.IsCalculation, s.Pending, !s.IsCalculation && estimated.Contains(s.Key), s.WhyId, s.CheckText)).ToList();
         var notes = sim.Pendings.Where(p => p.Source is "calculation" or "check" or "rule_error")
             .Select(p => new ConfigurationNote(p.Source, p.Pending, p.Title, p.Reason, p.WhyId)).ToList();
         var calculation = new MemorialCalculation(

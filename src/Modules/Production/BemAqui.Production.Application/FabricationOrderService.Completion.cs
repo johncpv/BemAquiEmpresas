@@ -237,7 +237,7 @@ public sealed partial class FabricationOrderService
         order.QualityAttempt++;
         foreach (var item in current)
         {
-            db.ProductionOrderChecklist.Add(new ProductionOrderChecklistItem { OrderId = item.OrderId, StepId = item.StepId, Sequence = item.Sequence, Text = item.Text, Attempt = order.QualityAttempt });
+            db.ProductionOrderChecklist.Add(new ProductionOrderChecklistItem { OrderId = item.OrderId, StepId = item.StepId, Sequence = item.Sequence, Text = item.Text, Attempt = order.QualityAttempt, Origin = item.Origin, ConfigurationId = item.ConfigurationId, DiffersFromContract = item.DiffersFromContract });
         }
 
         step.Attempt = order.QualityAttempt;

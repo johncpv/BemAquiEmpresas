@@ -1,9 +1,11 @@
 import { useState } from 'react'
-import { useGetConfiguration, useListConfigurations } from '@/api/generated/bemaqui'
-import type { BomConfigurationOffer, SnapshotConfiguration } from '@/api/generated/model'
+import { useCompareConfiguration, useGetConfiguration, useListConfigurations } from '@/api/generated/bemaqui'
+import type { BomConfigurationOffer, BomMemorialOrigin, SnapshotConfiguration } from '@/api/generated/model'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Skeleton } from '@/components/ui/states'
 import { StatusChip } from '@/components/ui/status-chip'
 import { Dica } from '@/help/Dica'
+import { changeText, lineKindText, lineQuantityText } from '../../configurator/memorial-revision'
 import { MEMORIAL_BOM_DICAS, specSideBySide } from './memorial-bom'
 
 const warnNote = 'rounded-md border border-l-4 border-warn-soft border-l-warn bg-warn-soft px-3 py-2 text-sm text-warn-ink'
@@ -82,5 +84,61 @@ function SideBySide({ caption, rows }: { caption: string; rows: ReturnType<typeo
         ))}
       </tbody>
     </table>
+  )
+}
+
+const noteClass = 'rounded-md border border-l-4 border-warn-soft border-l-warn bg-warn-soft px-3 py-2 text-sm text-warn-ink'
+
+/**
+ * Revisão mais nova do memorial (CFG-04b CA 10 e 11): a BOM foi criada de uma revisão anterior. Com a BOM em rascunho, "Atualizar o rascunho" troca as linhas pelas
+ * do memorial vigente; com a BOM liberada, nada muda e "Revisar a BOM pelo memorial" cria o rascunho da próxima revisão (ENG-02) já com as linhas do memorial.
+ * "Comparar" mostra o que mudou entre a revisão de origem e a vigente.
+ */
+export function NewerMemorialNotice({ offer, origin, mode, canAct, dirty, onUpdate }: {
+  offer: BomConfigurationOffer; origin: BomMemorialOrigin; mode: 'draft' | 'released'; canAct: boolean; dirty: boolean; onUpdate: () => Promise<void>
+}) {
+  const [comparing, setComparing] = useState(false)
+  const draft = mode === 'draft'
+  return (
+    <div role="note" className={`${noteClass} space-y-2`}>
+      <p className="flex flex-wrap items-center justify-between gap-2">
+        <span>
+          <b>Há uma revisão mais nova do memorial.</b> {draft ? `Este rascunho veio da rev. ${origin.revision}; o memorial vigente é a rev. ${offer.revision}.` : `A BOM liberada veio da rev. ${origin.revision} e segue valendo; o memorial vigente é a rev. ${offer.revision}.`}
+          <Dica nome="Revisão mais nova do memorial" texto={MEMORIAL_BOM_DICAS.maisNova} />
+        </span>
+        <span className="flex flex-wrap gap-2">
+          <button type="button" className="text-sm font-semibold underline" aria-expanded={comparing} onClick={() => setComparing((c) => !c)}>{comparing ? 'Fechar comparação' : 'Comparar'}</button>
+          {canAct && !offer.overLimit ? (
+            <ConfirmDialog verb={draft ? 'Atualizar o rascunho' : 'Revisar a BOM pelo memorial'} done={draft ? 'Rascunho atualizado' : 'Revisão criada'}
+              title={draft ? `Trocar as linhas do rascunho pelas do memorial rev. ${offer.revision}?` : `Revisar a BOM pelo memorial rev. ${offer.revision}?`}
+              description={draft
+                ? `Substitui as linhas do rascunho pelas ${offer.lineCount} do memorial, com a necessidade desta OS. Nada vai para o estoque até liberar.`
+                : `Nasce a próxima revisão da BOM em rascunho, com as ${offer.lineCount} linhas do memorial rev. ${offer.revision}. A BOM liberada continua valendo até a nova ser liberada.`}
+              preconditions={draft ? [{ ok: !dirty, text: 'Salve ou desfaça as mudanças antes de atualizar.' }] : undefined}
+              trigger={<button type="button" className="rounded-md bg-primary px-3 py-1.5 text-sm font-semibold text-primary-foreground">{draft ? 'Atualizar o rascunho' : `Revisar a BOM pelo memorial rev. ${offer.revision}`}</button>}
+              onConfirm={onUpdate} />
+          ) : null}
+        </span>
+      </p>
+      {comparing ? <OriginComparison offer={offer} origin={origin} /> : null}
+    </div>
+  )
+}
+
+function OriginComparison({ offer, origin }: { offer: BomConfigurationOffer; origin: BomMemorialOrigin }) {
+  const query = useCompareConfiguration(offer.configurationId, { revision: origin.revision })
+  if (query.isPending) return <Skeleton className="h-16" />
+  if (query.isError) return <p className="text-foreground">Não foi possível carregar a comparação. Feche e abra de novo.</p>
+  const { answers, specification, lines } = query.data
+  return (
+    <div className="space-y-1 text-foreground">
+      <p className="font-semibold">Da rev. {origin.revision} para a rev. {offer.revision}</p>
+      {answers.length + specification.length + lines.length === 0 ? <p>Nada mudou nas respostas, na especificação nem na lista de materiais.</p> : (
+        <ul className="list-disc pl-5 tabular-nums">
+          {answers.map((c) => <li key={`a-${c.key}`}>{changeText(c)}</li>)}
+          {lines.map((l) => <li key={`l-${l.kind}-${l.itemId}`}>{lineKindText(l.kind)}: <b>{l.itemCode}</b> · {l.itemName} ({lineQuantityText(l)})</li>)}
+        </ul>
+      )}
+    </div>
   )
 }

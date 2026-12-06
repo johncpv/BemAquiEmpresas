@@ -22,7 +22,7 @@ export function ItemDataForm({ item, canEdit, onSaved }: { item: ItemDetail; can
     if (Object.keys(local).length) return false
     try {
       const saved = await updateItem(item.id, toInput(draft))
-      notifySuccess('Item salvo')
+      notifySuccess(saved.notice ? `Item salvo. ${saved.notice}` : 'Item salvo')
       setInitial(fromItem(saved))
       setDraft(fromItem(saved))
       onSaved(saved)

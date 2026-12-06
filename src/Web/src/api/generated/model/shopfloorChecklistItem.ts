@@ -13,4 +13,8 @@ export interface ShopfloorChecklistItem {
   markedAt: string | null;
   /** @nullable */
   markedByName: string | null;
+  fromContract?: boolean;
+  differsFromContract?: boolean;
+  /** @nullable */
+  contractMemorial?: string | null;
 }

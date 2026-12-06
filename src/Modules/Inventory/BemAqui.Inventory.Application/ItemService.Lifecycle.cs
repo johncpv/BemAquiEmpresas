@@ -127,6 +127,19 @@ public sealed partial class ItemService
         return false;
     }
 
+    private async Task<string?> LeavingMakeNoticeAsync(Guid itemId, CancellationToken cancellationToken)
+    {
+        foreach (var usage in usages)
+        {
+            if (await usage.LeavingMakeNoticeAsync(itemId, cancellationToken) is { } notice)
+            {
+                return notice;
+            }
+        }
+
+        return null;
+    }
+
     private static void Apply(Item item, ItemInput input)
     {
         item.Type = input.Type;

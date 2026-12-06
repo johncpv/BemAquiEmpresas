@@ -93,11 +93,37 @@ public sealed partial class ConfigurationService
     /// <summary>
     /// CFG-03b CA 22: memorial de orçamento só muda pelo orçamento em rascunho. As rotas do módulo (recalcular, cancelar, revisar) recusam com 409
     /// <c>quote_not_draft</c> quando o item de origem é de orçamento enviado, aprovado, perdido ou superado; o Comercial muda pelo contrato.
+    /// CFG-04b: o memorial já vinculado a um projeto (orçamento aprovado e contrato criado) deixa de ser do orçamento e passa a exigir o acesso ao projeto
+    /// (<see cref="ProjectAccessGuardAsync"/>, 404) em toda rota que passa por aqui: recalcular, cancelar e revisar.
     /// </summary>
-    private async Task<Error?> QuoteGuardAsync(Configuration configuration, CancellationToken cancellationToken) =>
-        configuration.QuoteItemId is { } item && !await origins.AcceptsChangesAsync(item, cancellationToken)
+    private async Task<Error?> QuoteGuardAsync(Configuration configuration, CancellationToken cancellationToken)
+    {
+        if (configuration.ProjectId is not null)
+        {
+            return await ProjectAccessGuardAsync(configuration, cancellationToken);
+        }
+
+        return configuration.QuoteItemId is { } item && !await origins.AcceptsChangesAsync(item, cancellationToken)
             ? Error.Conflict("quote_not_draft", "Este memorial é de um orçamento que não está em rascunho. Para mudar, crie uma revisão do orçamento.")
             : null;
+    }
+
+    /// <summary>
+    /// CFG-04b CA 12: mudar (recalcular, cancelar, revisar) ou comparar memorial ligado a projeto exige acesso ao projeto (<c>projects.view</c>) e que o item seja daquele projeto, ativo; senão 404 (não
+    /// distingue memorial de outro projeto de memorial inexistente). Memorial sem projeto não passa por aqui.
+    /// </summary>
+    private async Task<Error?> ProjectAccessGuardAsync(Configuration configuration, CancellationToken cancellationToken)
+    {
+        if (configuration.ProjectId is not { } project)
+        {
+            return null;
+        }
+
+        return configuration.ProjectItemId is { } item && await permissions.HasPermissionAsync("projects", "view", cancellationToken)
+            && await projectOrigins.ExistsAsync(project, item, cancellationToken)
+            ? null
+            : ConfigurationRules.NotFound();
+    }
 
     /// <summary>O recálculo do memorial em sugestão, sem a leitura da tela (usado pela rota e pelo contrato do orçamento).</summary>
     internal async Task<Result<Configuration>> RecalculateCoreAsync(
@@ -469,7 +495,7 @@ public sealed partial class ConfigurationService
         var alerts = checks.Where(c => c.Severity == CheckSeverity.Warn && c.State == CheckState.Failed).Select(c => c.Message ?? c.Label).ToList();
         var register = currentUser.UserId is { } me ? await users.ProfessionalRegisterAsync(me, cancellationToken) : null;
         return new ValidationPreview(configuration.Version, issues.Count == 0, issues.Select(i => new ConfigurationIssue(i.Kind, i.Title, i.LineId)).ToList(), adjustments, estimated,
-            alerts, configuration.LineCount, MemorialRules.BomMaxLines, register, revision.ResponsibilityNoticeAccepted ?? configurator.ResponsibilityNotice, ConfigurationRules.Declaration);
+            alerts, configuration.LineCount, MemorialRules.BomMaxLines, register, revision.ResponsibilityNoticeAccepted ?? configurator.ResponsibilityNotice, ConfigurationRules.Declaration, configuration.CommercialChanged && configuration.ProjectId is not null);
     }
 
     private async Task<bool> IsRulesOutdatedAsync(Configuration configuration, CancellationToken cancellationToken) =>
@@ -531,6 +557,13 @@ public sealed partial class ConfigurationService
             configuration.Validate(hash, notes, register, now, me);
             events.Publish(new ConfigurationValidated(configuration.Id, configuration.RootId, configuration.Number, configuration.Revision, hash, configuration.QuoteItemId,
                 configuration.ProjectId, configuration.ProjectItemId));
+            if (previous is not null)
+            {
+                // CFG-04b CA 3: a revisão que substitui outra da mesma raiz avisa o Comercial e a Engenharia (o contrato e a BOM não mudam sozinhos).
+                events.Publish(new ConfigurationRevised(configuration.RootId, configuration.Id, previous.Id, configuration.CommercialChanged, configuration.ProjectId,
+                    configuration.ProjectItemId, configuration.Number, configuration.Revision));
+            }
+
             // A validação grava o hash e as linhas finais numa entrada só (A-5: a linha não é auditada por entidade).
             await audit.RecordEventAsync(nameof(Configuration), id.ToString(), "Validated", new Dictionary<string, object?>
             {
@@ -579,6 +612,7 @@ public sealed partial class ConfigurationService
             return ConfigurationRules.Stale();
         }
 
+        // Memorial de projeto: o acesso ao projeto é conferido dentro do QuoteGuardAsync (404 sem projects.view ou item de outro projeto).
         if (await QuoteGuardAsync(configuration, cancellationToken) is { } notDraft)
         {
             return notDraft;
