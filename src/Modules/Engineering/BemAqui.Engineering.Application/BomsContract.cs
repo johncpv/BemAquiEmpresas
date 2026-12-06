@@ -60,4 +60,8 @@ public sealed class BomItemUsage(IEngineeringDb db) : IItemUsageProvider
             ? "Estruturas padrão"
             : null;
     }
+
+    /// <summary>CFG-05b A-4: o item com estrutura padrão liberada que deixa de ser Fabricado é avisado; a estrutura fica.</summary>
+    public async Task<string?> LeavingMakeNoticeAsync(Guid itemId, CancellationToken cancellationToken = default) =>
+        await db.StandardBoms.AnyAsync(b => b.ItemId == itemId && b.Status == BomStatus.Released, cancellationToken) ? StandardBomRules.LeavingMakeNotice : null;
 }

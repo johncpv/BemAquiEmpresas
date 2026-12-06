@@ -37,7 +37,7 @@ public sealed class StandardBomService(
         {
             var term = q.Trim();
             term = term.Length > 100 ? term[..100] : term;
-            var matches = (await items.SearchAsync(ItemType.Finished, term, StandardBomRules.SearchLimit, cancellationToken)).Select(i => i.Id).ToList();
+            var matches = (await EligibleAsync(term, StandardBomRules.SearchLimit, cancellationToken)).Select(i => i.Id).ToList();
             query = query.Where(b => matches.Contains(b.ItemId));
         }
 
@@ -62,11 +62,13 @@ public sealed class StandardBomService(
         return new PagedList<StandardBomSummary>(rows, page.Page, page.PageSize, total);
     }
 
-    /// <summary>Produtos acabados ativos para "Nova estrutura padrão" (CA 2), marcando os que já têm estrutura.</summary>
+    /// <summary>
+    /// Produtos acabados e itens fabricados ativos para "Nova estrutura padrão" (CA 2; CFG-05b A-1), marcando os que já têm estrutura.
+    /// </summary>
     public async Task<IReadOnlyList<StandardBomProductOption>> ProductOptionsAsync(string? q, CancellationToken cancellationToken = default)
     {
         var term = q is { Length: > 100 } ? q[..100] : q;
-        var found = (await items.SearchAsync(ItemType.Finished, term, 40, cancellationToken)).Where(i => i.IsActive && !i.IsDeleted).Take(20).ToList();
+        var found = (await EligibleAsync(term, 40, cancellationToken)).Where(i => i.IsActive && !i.IsDeleted).Take(20).ToList();
         var ids = found.Select(i => i.Id).ToList();
         var with = (await db.StandardBoms.AsNoTracking().Where(b => ids.Contains(b.ItemId)).Select(b => b.ItemId).Distinct().ToListAsync(cancellationToken)).ToHashSet();
         return found.Select(i => new StandardBomProductOption(i.Id, i.Code, i.Name, i.UnitCode, with.Contains(i.Id))).ToList();
@@ -75,7 +77,7 @@ public sealed class StandardBomService(
     /// <summary>Tela da estrutura do produto (CA 2 a 4): a liberada vigente, o rascunho, as revisões e, sem estrutura, a BOM de OS sugerida.</summary>
     public async Task<Result<StandardBomItemView>> GetItemAsync(Guid itemId, CancellationToken cancellationToken = default)
     {
-        var item = await ProductAsync(itemId, cancellationToken);
+        var item = await ProductAsync(itemId, cancellationToken, allowExisting: true);
         if (item.IsFailure)
         {
             return item.Error!;
@@ -104,7 +106,7 @@ public sealed class StandardBomService(
     /// <summary>Itens para a linha (CA 3): ativos, sem Serviço e sem o próprio produto, com as unidades usáveis (sem saldo: a estrutura não reserva).</summary>
     public async Task<Result<IReadOnlyList<BomItemOption>>> ItemOptionsAsync(Guid itemId, string? q, CancellationToken cancellationToken = default)
     {
-        var product = await ProductAsync(itemId, cancellationToken);
+        var product = await ProductAsync(itemId, cancellationToken, allowExisting: true);
         if (product.IsFailure)
         {
             return product.Error!;
@@ -133,7 +135,7 @@ public sealed class StandardBomService(
 
         if (!product.Value.IsActive)
         {
-            return BomRules.Invalid("itemId", "Escolha um produto acabado ativo.");
+            return BomRules.Invalid("itemId", "Escolha um produto acabado ou item fabricado ativo.");
         }
 
         if (await db.StandardBoms.AsNoTracking().AnyAsync(b => b.ItemId == input.ItemId, cancellationToken))
@@ -366,8 +368,12 @@ public sealed class StandardBomService(
         return Result.Success();
     }
 
-    /// <summary>Produto acabado do tenant (404 inexistente ou excluído, IDOR; 422 de outro tipo).</summary>
-    private async Task<Result<ItemSummary>> ProductAsync(Guid itemId, CancellationToken ct)
+    /// <summary>
+    /// Item do tenant que pode ter estrutura (404 inexistente ou excluído, IDOR; 422 se não é produto acabado nem fabricado). Com
+    /// <paramref name="allowExisting"/>, o item que já tem estrutura continua abrindo mesmo depois de deixar de ser fabricado (CFG-05b A-4): a
+    /// estrutura é mantida e só deixa de ser oferecida para item novo.
+    /// </summary>
+    private async Task<Result<ItemSummary>> ProductAsync(Guid itemId, CancellationToken ct, bool allowExisting = false)
     {
         var found = await items.FindAsync([itemId], ct);
         if (found.Count == 0 || found[0].IsDeleted)
@@ -375,7 +381,23 @@ public sealed class StandardBomService(
             return Error.NotFound("item_not_found", "Item não encontrado.");
         }
 
-        return found[0].Type != ItemType.Finished ? BomRules.Invalid("itemId", "Só produto acabado tem estrutura padrão.") : found[0];
+        if (StandardBomRules.CanHaveStructure(found[0]) || (allowExisting && await db.StandardBoms.AsNoTracking().AnyAsync(b => b.ItemId == itemId, ct)))
+        {
+            return found[0];
+        }
+
+        return BomRules.Invalid("itemId", StandardBomRules.NotMadeMessage);
+    }
+
+    /// <summary>
+    /// Itens ativos que podem ter estrutura, pela busca do <c>IItems</c>: os produtos acabados (como antes) e os itens marcados Fabricado de outro
+    /// tipo (CFG-05b A-1). Tenant sem item Fabricado recebe exatamente a busca de antes (A-5).
+    /// </summary>
+    private async Task<IReadOnlyList<ItemSummary>> EligibleAsync(string? term, int limit, CancellationToken ct)
+    {
+        var finished = await items.SearchAsync(ItemType.Finished, term, limit, ct);
+        var made = (await items.SearchAsync(null, term, limit, ct)).Where(i => i.Type != ItemType.Finished && StandardBomRules.CanHaveStructure(i)).ToList();
+        return made.Count == 0 ? finished : finished.Concat(made).DistinctBy(i => i.Id).Take(limit).ToList();
     }
 
     private async Task<Result<StandardBom>> LoadDraftAsync(Guid id, uint version, CancellationToken ct)
@@ -618,6 +640,22 @@ public sealed class StandardBomService(
 public static class StandardBomRules
 {
     public const string SelfMessage = "O produto não entra na própria estrutura.";
+
+    /// <summary>Item que não pode ter estrutura (CFG-05b A-1): não é produto acabado nem está marcado Fabricado.</summary>
+    public const string NotMadeMessage = "Só item fabricado tem estrutura padrão.";
+
+    /// <summary>Aviso ao item com estrutura liberada que deixa de ser Fabricado (CFG-05b A-4).</summary>
+    public const string LeavingMakeNotice = "Este item tem estrutura padrão. Ela foi mantida e continua valendo para quem já a usa.";
+
+    /// <summary>
+    /// Pode ter estrutura padrão (CFG-05b A-1 e A-2): produto acabado pelo tipo, qualquer que seja o modo de suprimento (as estruturas antigas
+    /// ficaram <c>Buy</c> pela migration da CFG-05a), ou item marcado Fabricado de qualquer tipo menos Serviço.
+    /// </summary>
+    public static bool CanHaveStructure(ItemSummary item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        return item.Type == ItemType.Finished || (item.SupplyMode == SupplyMode.Make && item.Type != ItemType.Service);
+    }
 
     public const string OtherProductMessage = "Escolha uma BOM liberada de uma OS deste produto para partir.";
 
