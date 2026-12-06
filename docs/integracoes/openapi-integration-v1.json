@@ -948,6 +948,151 @@
         "x-scope": "finance.view"
       }
     },
+    "/api/v1/integration/receivables/{externalId}": {
+      "put": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationPutReceivable",
+        "parameters": [
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerReceivableBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerReceivableView"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerReceivableView"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "finance.create"
+      },
+      "get": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationGetReceivable",
+        "parameters": [
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerReceivableView"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "finance.view"
+      }
+    },
+    "/api/v1/integration/receivables/{externalId}/cancel": {
+      "post": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationCancelReceivable",
+        "parameters": [
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerReceivableCancelBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerReceivableView"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "finance.edit"
+      }
+    },
+    "/api/v1/integration/receivables/{externalId}/pdf": {
+      "get": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationDownloadReceivablePdf",
+        "parameters": [
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-scope": "finance.view"
+      }
+    },
     "/api/v1/integration/orders": {
       "post": {
         "tags": [
@@ -3655,6 +3800,345 @@
         },
         "additionalProperties": false
       },
+      "PartnerReceivableBody": {
+        "required": [
+          "partyExternalId",
+          "contractExternalId",
+          "category",
+          "description",
+          "competence",
+          "issueDate",
+          "dueDate",
+          "amount",
+          "composition",
+          "collection"
+        ],
+        "type": "object",
+        "properties": {
+          "partyExternalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "contractExternalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "category": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "competence": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "issueDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "dueDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "composition": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PartnerReceivablePartBody"
+            }
+          },
+          "collection": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerReceivableCancelBody": {
+        "required": [
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerReceivableInvoiceView": {
+        "required": [
+          "number",
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "PartnerReceivablePartBody": {
+        "required": [
+          "nature",
+          "amount"
+        ],
+        "type": "object",
+        "properties": {
+          "nature": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerReceivablePartView": {
+        "required": [
+          "nature",
+          "amount"
+        ],
+        "type": "object",
+        "properties": {
+          "nature": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "PartnerReceivableSlipView": {
+        "required": [
+          "status",
+          "amount",
+          "dueDate",
+          "digitableLine",
+          "pixCopyPaste",
+          "pdfUrl"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "digitableLine": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pixCopyPaste": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pdfUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PartnerReceivableView": {
+        "required": [
+          "externalId",
+          "number",
+          "partyExternalId",
+          "contractExternalId",
+          "category",
+          "description",
+          "competence",
+          "issueDate",
+          "dueDate",
+          "amount",
+          "composition",
+          "collection",
+          "status",
+          "overdue",
+          "paidAmount",
+          "paidOn",
+          "collectionStatus",
+          "collectionMessage",
+          "slip",
+          "invoice",
+          "revision",
+          "createdAt",
+          "updatedAt",
+          "cancelledAt"
+        ],
+        "type": "object",
+        "properties": {
+          "externalId": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "partyExternalId": {
+            "type": "string"
+          },
+          "contractExternalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "category": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "competence": {
+            "type": "string"
+          },
+          "issueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "composition": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerReceivablePartView"
+            }
+          },
+          "collection": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "paidAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "paidOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "collectionStatus": {
+            "type": "string"
+          },
+          "collectionMessage": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "slip": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerReceivableSlipView"
+              }
+            ]
+          },
+          "invoice": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerReceivableInvoiceView"
+              }
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "cancelledAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "result": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "PartnerSettlementBatchBody": {
         "required": [
           "externalId",
@@ -4171,6 +4655,8 @@
     "closing_pending",
     "advances_mismatch",
     "contract_has_pending_closing",
-    "advances_opening_missing"
+    "advances_opening_missing",
+    "receivable_not_editable",
+    "receivable_not_cancellable"
   ]
 }

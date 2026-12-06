@@ -159,6 +159,30 @@ export const INTEGRATION_V1_ROUTES: readonly IntegrationRoute[] = [
     "operationId": "IntegrationGetPeriodClosing"
   },
   {
+    "method": "PUT",
+    "path": "/api/v1/integration/receivables/{externalId}",
+    "scope": "finance.create",
+    "operationId": "IntegrationPutReceivable"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/integration/receivables/{externalId}",
+    "scope": "finance.view",
+    "operationId": "IntegrationGetReceivable"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/integration/receivables/{externalId}/cancel",
+    "scope": "finance.edit",
+    "operationId": "IntegrationCancelReceivable"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/integration/receivables/{externalId}/pdf",
+    "scope": "finance.view",
+    "operationId": "IntegrationDownloadReceivablePdf"
+  },
+  {
     "method": "POST",
     "path": "/api/v1/integration/orders",
     "scope": "sales.create",
