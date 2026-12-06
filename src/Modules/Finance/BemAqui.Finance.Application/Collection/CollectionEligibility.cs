@@ -23,6 +23,7 @@ public sealed class CollectionEligibility(IFinanceDb db, TimeProvider clock)
     public const string PausedReason = "Cobrança pausada";
     public const string NoSlipReason = "Sem boleto";
     public const string ManualCollectionReason = "Mensalidade migrada: cobrança manual";
+    public const string AppCollectsReason = "Cobrança feita pelo aplicativo";
 
     /// <summary>O que barra o lembrete de vários títulos (uma consulta por regra).</summary>
     public async Task<IReadOnlyDictionary<Guid, string>> BlockedAsync(IReadOnlyCollection<Receivable> receivables, CancellationToken cancellationToken = default)
@@ -51,6 +52,11 @@ public sealed class CollectionEligibility(IFinanceDb db, TimeProvider clock)
         var pausedParties = pauses.Where(p => p.PartyId != null).Select(p => p.PartyId!.Value).ToHashSet();
         var subscriptionIds = receivables.Where(r => r.Origin == DocumentOrigin.Subscription).Select(r => r.Id).ToList();
         var withoutSlip = await WithoutSlipAsync(subscriptionIds, cancellationToken);
+        // INT-08a: título do aplicativo só entra na régua com a cobrança do ERP (collection: erp) e o boleto emitido; com collection: none, quem cobra é o aplicativo.
+        var partnerIds = receivables.Where(r => r.Origin == DocumentOrigin.PartnerApp).Select(r => r.Id).ToList();
+        var appCollects = partnerIds.Count == 0 ? [] : (await db.PartnerReceivables.AsNoTracking()
+            .Where(p => partnerIds.Contains(p.ReceivableId) && p.Collection != PartnerReceivable.CollectionErp).Select(p => p.ReceivableId).ToListAsync(cancellationToken)).ToHashSet();
+        withoutSlip.UnionWith(await WithoutIssuedSlipAsync(partnerIds.Where(id => !appCollects.Contains(id)).ToList(), cancellationToken));
         // REC-01c CA 5: competência migrada com "Manter e não enviar nada": a régua não lembra o cliente deste título.
         var manual = (await db.SubscriptionInvoices.AsNoTracking()
             .Where(i => i.ReceivableId != null && ids.Contains(i.ReceivableId.Value) && i.Status == SubscriptionInvoiceStatus.Migrated && i.CollectManually)
@@ -62,6 +68,7 @@ public sealed class CollectionEligibility(IFinanceDb db, TimeProvider clock)
                 ?? (slipPaid[r.Id].Any(s => s.Status == BillingSlipStatus.PaidPendingReview) ? SlipPaidReason : slipPaid[r.Id].Any() ? PaidReason : null)
                 ?? (settledToday.Contains(r.Id) ? SettledTodayReason : null)
                 ?? (pausedReceivables.Contains(r.Id) || pausedParties.Contains(r.PartyId) ? PausedReason : null)
+                ?? (appCollects.Contains(r.Id) ? AppCollectsReason : null)
                 ?? (withoutSlip.Contains(r.Id) ? NoSlipReason : null)
                 ?? (manual.Contains(r.Id) ? ManualCollectionReason : null);
             if (reason is not null)
@@ -91,6 +98,20 @@ public sealed class CollectionEligibility(IFinanceDb db, TimeProvider clock)
         var result = ids.ToHashSet();
         result.ExceptWith(issued);
         result.ExceptWith(released);
+        return result;
+    }
+
+    /// <summary>Títulos sem boleto <c>Issued</c> (INT-08a): a régua nunca cobra o que o cliente ainda não recebeu.</summary>
+    private async Task<HashSet<Guid>> WithoutIssuedSlipAsync(List<Guid> ids, CancellationToken ct)
+    {
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        var issued = await db.BillingSlips.AsNoTracking().Where(s => ids.Contains(s.ReceivableId) && s.Status == BillingSlipStatus.Issued).Select(s => s.ReceivableId).Distinct().ToListAsync(ct);
+        var result = ids.ToHashSet();
+        result.ExceptWith(issued);
         return result;
     }
 

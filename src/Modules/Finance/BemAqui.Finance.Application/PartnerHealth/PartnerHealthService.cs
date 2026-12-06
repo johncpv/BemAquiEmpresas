@@ -329,6 +329,7 @@ public sealed class PartnerHealthService(
             {
                 PartnerHealthCheckState.Ok => 0m,
                 PartnerHealthCheckState.Difference when check.Code == "cash" => cash.Sum(w => Math.Abs(w.Amount!.Value)),
+                PartnerHealthCheckState.Difference when check.Code == "receivables" => last.TitlesRevenue, // INT-08a: fechamento × títulos
                 _ => (decimal?)null,
             };
             var message = state == PartnerHealthCheckState.Difference && !canValues

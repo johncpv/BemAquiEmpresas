@@ -56,4 +56,10 @@ public enum DocumentOrigin
 
     /// <summary>Mensalidade da assinatura (REC-01b): um título por competência; <c>origin_id</c> = <c>subscription_invoices.id</c> (único).</summary>
     Subscription,
+
+    /// <summary>
+    /// Título a receber enviado por um aplicativo parceiro (INT-08a): <c>origin_id</c> = <c>finance.partner_receivables.id</c> (único). Valor e vencimento mudam só pelo
+    /// aplicativo; a receita entra no DRE pela composição do título (só a <c>receita_propria</c>, na conta do mapa).
+    /// </summary>
+    PartnerApp,
 }

@@ -86,6 +86,25 @@ public sealed partial class ReceivableService
             return Error.Conflict("receivable_cancelled", "Título cancelado não muda.");
         }
 
+        // INT-08a CA 5: o título do aplicativo muda valor, conta, centro e projeto só pelo aplicativo (e o DRE lê as partes do mapa); aqui, só a descrição.
+        if (receivable.Origin == DocumentOrigin.PartnerApp)
+        {
+            if (input.Amount != receivable.Amount || input.AccountId != receivable.AccountId || input.CostCenterId != receivable.CostCenterId || input.ProjectId != receivable.ProjectId)
+            {
+                return PartnerAppProtected();
+            }
+
+            if (string.IsNullOrWhiteSpace(input.Description) || input.Description.Trim().Length > 200)
+            {
+                return Invalid("description", "Informe a descrição, com até 200 caracteres.");
+            }
+
+            Expect(receivable, input.Version);
+            receivable.Description = input.Description.Trim();
+            await db.SaveChangesAsync(cancellationToken);
+            return (await DetailsAsync([receivable], cancellationToken))[0];
+        }
+
         if (await ValidateAsync(receivable.PartyId, input.Description, input.AccountId, input.CostCenterId, input.ProjectId, input.Amount, cancellationToken) is { } invalid)
         {
             return invalid;
@@ -138,6 +157,11 @@ public sealed partial class ReceivableService
         if (receivable.Status != ReceivableStatus.Open)
         {
             return Error.Conflict("receivable_not_open", "Só o vencimento de título em aberto, sem baixa, muda.");
+        }
+
+        if (receivable.Origin == DocumentOrigin.PartnerApp)
+        {
+            return PartnerAppProtected();
         }
 
         if (ReasonError(input.Reason) is { } missing)
@@ -310,6 +334,12 @@ public sealed partial class ReceivableService
             ? Invalid("projectId", "Escolha um projeto aberto da lista.")
             : null;
     }
+
+    /// <summary>INT-08a CA 5: valor e vencimento do título do aplicativo mudam só pelo aplicativo (o ERP cancela e emite o boleto de novo).</summary>
+    public const string PartnerAppCode = "receivable_from_partner_app";
+
+    private static Error PartnerAppProtected() =>
+        Error.Conflict(PartnerAppCode, "Título enviado por aplicativo: valor, vencimento, conta, centro de custo e projeto mudam só pelo aplicativo.");
 
     private static Error ContractProtected(Receivable receivable) =>
         Error.Conflict("receivable_contract", $"Título do contrato {receivable.Number}: ajuste pelo contrato ou pelo aditivo.");

@@ -28,6 +28,10 @@ public sealed class TitleRevenueRecognition(IFinanceDb db, DreParametersService 
                 .Select(g => new RevenueAmount(g.Key.AccountId, null, g.Key.Competence, g.Sum(t => t.Amount), g.Key.CostCenterId)));
         }
 
+        // INT-08a CA 8: o título do aplicativo entra pelas partes (conta e centro do mapa), no mês da competência; o repasse a terceiros fica na conta Fora da DRE.
+        amounts.AddRange((await PartnerTitlesAsync(null, projectIds, from, to, cancellationToken)).GroupBy(t => new { t.AccountId, t.ProjectId, t.Competence, t.CostCenterId })
+            .Select(g => new RevenueAmount(g.Key.AccountId, g.Key.ProjectId, g.Key.Competence, g.Sum(t => t.Amount), g.Key.CostCenterId)));
+
         var advances = advance ? await DownPaymentsAsync(to, projectIds, cancellationToken) : [];
         amounts.AddRange(advances.Where(a => a.RecognizedOn is { } on && on >= from && on <= to).Select(a => new RevenueAmount(a.AccountId, a.ProjectId, a.RecognizedOn!.Value, a.Amount, a.CostCenterId)));
         return new RevenueRecognitionResult(amounts, advances.Where(a => a.RecognizedOn is null || a.RecognizedOn >= from).ToList());
@@ -43,6 +47,8 @@ public sealed class TitleRevenueRecognition(IFinanceDb db, DreParametersService 
         var documents = titles.Select(r => new RevenueDocument("Receivable", r.Id, r.Number, r.PartyId, r.AccountId, r.ProjectId, r.IssueDate, r.Amount, null, Link(r.Id), r.CostCenterId)).ToList();
         documents.AddRange((await SubscriptionTitlesAsync(ids, from, to, cancellationToken))
             .Select(t => new RevenueDocument("Receivable", t.Id, t.Number, t.PartyId, t.AccountId, null, t.Competence, t.Amount, "Mensalidade reconhecida na competência", Link(t.Id), t.CostCenterId)));
+        documents.AddRange((await PartnerTitlesAsync(ids, null, from, to, cancellationToken))
+            .Select(t => new RevenueDocument("Receivable", t.Id, t.Number, t.PartyId, t.AccountId, t.ProjectId, t.Competence, t.Amount, PartnerNote(t.Nature), Link(t.Id), t.CostCenterId)));
         if (advance)
         {
             documents.AddRange((await DownPaymentsAsync(to, null, cancellationToken))
@@ -61,7 +67,8 @@ public sealed class TitleRevenueRecognition(IFinanceDb db, DreParametersService 
         // VND-01: o recebível de venda vale o líquido da adquirente; a receita das vendas entra pelo ISalesRevenue (SalesRevenueSource), sem contar duas vezes.
         var query = db.Receivables.AsNoTracking().Where(r => !DreRules.ExcludedReceivableStatuses.Contains(r.Status) && r.Origin != DocumentOrigin.Opening
             && r.Origin != DocumentOrigin.Sale && r.Origin != DocumentOrigin.CardSettlement && r.Origin != DocumentOrigin.SalesOrder // VND-02a CA 23: o pedido entra pela venda
-            && r.Origin != DocumentOrigin.Subscription); // REC-01b CA 12: a mensalidade entra no mês da competência (SubscriptionTitlesAsync)
+            && r.Origin != DocumentOrigin.Subscription // REC-01b CA 12: a mensalidade entra no mês da competência (SubscriptionTitlesAsync)
+            && r.Origin != DocumentOrigin.PartnerApp); // INT-08a CA 8: o título do aplicativo entra pelas partes do mapa (PartnerTitlesAsync)
         if (projectIds is not null)
         {
             var projects = projectIds.ToList();
@@ -84,6 +91,26 @@ public sealed class TitleRevenueRecognition(IFinanceDb db, DreParametersService 
                 (r, i) => new SubscriptionTitle(r.Id, r.Number, r.PartyId, r.AccountId, i.Competence, r.Amount, r.CostCenterId))
             .ToListAsync(ct);
     }
+
+    /// <summary>
+    /// Títulos dos aplicativos parceiros (INT-08a CA 1b e 8): cada parte vigente (a da versão atual do título) na conta e no centro do mapa, no mês da competência (dia 1).
+    /// A <c>receita_propria</c> vai para receita; o <c>repasse_terceiros</c>, para a conta Fora da DRE (o DRE não o conta como resultado).
+    /// </summary>
+    private async Task<List<PartnerTitle>> PartnerTitlesAsync(IReadOnlyCollection<Guid>? accountIds, IReadOnlyCollection<Guid>? projectIds, DateOnly from, DateOnly to, CancellationToken ct)
+    {
+        var accounts = accountIds?.ToList();
+        var projects = projectIds?.ToList();
+        return await (from part in db.PartnerReceivableParts.AsNoTracking()
+                      join p in db.PartnerReceivables.AsNoTracking() on new { Id = part.PartnerReceivableId, part.Revision } equals new { p.Id, p.Revision }
+                      join r in db.Receivables.AsNoTracking() on p.ReceivableId equals r.Id
+                      where p.Competence >= @from && p.Competence <= to && !DreRules.ExcludedReceivableStatuses.Contains(r.Status)
+                          && (accounts == null || accounts.Contains(part.AccountId)) && (projects == null || (r.ProjectId != null && projects.Contains(r.ProjectId.Value)))
+                      select new PartnerTitle(r.Id, r.Number, r.PartyId, part.AccountId, r.ProjectId, p.Competence, part.Amount, part.CostCenterId, part.Nature)).ToListAsync(ct);
+    }
+
+    private static string PartnerNote(string nature) => nature == PartnerReceivablePart.PassThrough ? "Título do aplicativo: repasse a terceiros" : "Título do aplicativo: receita própria na competência";
+
+    private sealed record PartnerTitle(Guid Id, string Number, Guid PartyId, Guid AccountId, Guid? ProjectId, DateOnly Competence, decimal Amount, Guid? CostCenterId, string Nature);
 
     private sealed record SubscriptionTitle(Guid Id, string Number, Guid PartyId, Guid AccountId, DateOnly Competence, decimal Amount, Guid? CostCenterId);
 

@@ -85,6 +85,8 @@ public static class IntegrationErrorCodes
         "closing_rejected", "previous_period_open", "closing_pending", "advances_mismatch", "contract_has_pending_closing",
         // INT-09b (aditivo): saldo inicial de adiantamentos anterior à integração sem o saldo de abertura informado no ERP (motivo do closing_rejected).
         "advances_opening_missing",
+        // INT-08a (aditivo): título a receber pela API.
+        "receivable_not_editable", "receivable_not_cancellable",
     ];
 }
 

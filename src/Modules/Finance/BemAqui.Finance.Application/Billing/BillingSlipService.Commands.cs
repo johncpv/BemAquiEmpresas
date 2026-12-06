@@ -151,7 +151,8 @@ public sealed partial class BillingSlipService
 
     private async Task<Result<BillingSlip>> CreateAsync(Receivable receivable, BankIntegration integration, BillingSlipTerms terms, DateOnly fineFrom, bool approved, bool sendEmail, Guid? clientRequestId, CancellationToken ct)
     {
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        // INT-08a: a reemissão do título do aplicativo roda dentro da transação do consumidor (outbox + inbox); aí o boleto entra nela.
+        await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(ct) : null;
         var next = await NextReferenceAsync(integration.BankAccountId, ct);
         var slip = new BillingSlip
         {
@@ -179,7 +180,11 @@ public sealed partial class BillingSlipService
         }
 
         await jobs.EnqueueIssueAsync(slip.Id, ct);
-        await transaction.CommitAsync(ct);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(ct);
+        }
+
         return slip;
     }
 

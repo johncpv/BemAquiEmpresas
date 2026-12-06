@@ -22,7 +22,7 @@ internal sealed class PartnerPeriodClosingConfiguration : IEntityTypeConfigurati
                      nameof(PartnerPeriodClosing.Adjustments), nameof(PartnerPeriodClosing.Result), nameof(PartnerPeriodClosing.AdvancesOpening), nameof(PartnerPeriodClosing.AdvancesTopups),
                      nameof(PartnerPeriodClosing.AdvancesConsumed), nameof(PartnerPeriodClosing.AdvancesClosing), nameof(PartnerPeriodClosing.CashReceived),
                      nameof(PartnerPeriodClosing.CashPassedThrough), nameof(PartnerPeriodClosing.CashFees), nameof(PartnerPeriodClosing.BatchReceived),
-                     nameof(PartnerPeriodClosing.BatchPassedThrough), nameof(PartnerPeriodClosing.BatchFees),
+                     nameof(PartnerPeriodClosing.BatchPassedThrough), nameof(PartnerPeriodClosing.BatchFees), nameof(PartnerPeriodClosing.TitlesRevenue),
                  })
         {
             b.Property(money).HasPrecision(18, 2);
