@@ -11,6 +11,7 @@ Ver o que os clientes devem à empresa, por vencimento, e abrir cada título par
 
 ## Como usar
 - As parcelas dos contratos entram sozinhas, uma por marco. A parcela **Prevista** espera o marco acontecer ("Aguarda: fabricação concluída") para ganhar vencimento.
+- Os títulos enviados por um aplicativo parceiro conectado entram sozinhos, com a origem **Aplicativo**, o cliente e o contrato que o aplicativo já cadastrou e a conta do mapa de contas do aplicativo.
 - Se um evento do contrato falhar, aparece um aviso com **Reprocessar** para quem pode editar o financeiro.
 - Filtre pela situação (em aberto, vencidos, pagos, cancelados) e pelo período de vencimento.
 - O rodapé mostra quanto está em aberto e quanto está vencido no filtro inteiro, não só na página.

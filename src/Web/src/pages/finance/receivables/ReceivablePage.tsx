@@ -25,7 +25,7 @@ import { IssueBillingSlipDialog } from './IssueBillingSlipDialog'
 import { CancelDialog, DueDateDialog, WriteOffDialog } from './ReceivableDialogs'
 import { ReceivableDataForm } from './ReceivableDataForm'
 import { ReceivableSettlements } from './ReceivableSettlements'
-import { situation } from './receivables'
+import { isFromPartnerApp, originTag, situation } from './receivables'
 import { SettleDialog } from './SettleDialog'
 
 type Dialog = 'settle' | 'writeoff' | 'due' | 'cancel' | 'billing' | null
@@ -82,7 +82,7 @@ export function ReceivablePage() {
           <>
             <StatusChip tone={s.tone}>{s.label}</StatusChip>
             {slip ? <StatusChip tone={slip.tone}>{slip.label}</StatusChip> : null}
-            {r.origin === 'Opening' ? <Tag>Implantação</Tag> : r.origin === 'Contract' ? <Tag>Contrato</Tag> : null}
+            {originTag(r.origin) ? <Tag>{originTag(r.origin)}</Tag> : null}
             <span className="text-sm text-muted-foreground">{r.description}</span>
             {canFiscal && r.projectId ? <Link to={'/app/fiscal/saida' as never} search={{ aba: 'emitidas', projeto: r.projectId } as never} className="ml-2 text-sm font-semibold text-primary">Notas fiscais do projeto</Link> : null}
             {r.cashSessionId ? <Link to={'/app/loja/caixas' as never} search={{ sessionId: r.cashSessionId } as never} className="ml-2 text-sm font-semibold text-primary">Ver a sessão de caixa e as vendas</Link> : null}
@@ -99,7 +99,7 @@ export function ReceivablePage() {
                   {canIssue ? <button type="button" onClick={issue} className={button}>Emitir boleto</button> : null}
                   {open ? <button type="button" onClick={() => setDialog('settle')} className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground">Dar baixa</button> : null}
                   {open ? <button type="button" onClick={() => setDialog('writeoff')} className={button}>Quitar o saldo com desconto</button> : null}
-                  {r.status === 'Open' ? <button type="button" onClick={() => setDialog('due')} className={button}>Alterar vencimento</button> : null}
+                  {r.status === 'Open' && !isFromPartnerApp(r) ? <button type="button" onClick={() => setDialog('due')} className={button}>Alterar vencimento</button> : null}
                   {r.status !== 'Cancelled' ? <button type="button" onClick={() => setDialog('cancel')} className={button + ' text-crit-ink'}>Cancelar título</button> : null}
                 </>
               ) : null}

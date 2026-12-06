@@ -259,6 +259,12 @@ public sealed partial class ReconciliationService
         // INT-14b: o lançamento resumido com grupo parcial só é completado pelo grupo (a soma conta as linhas já ligadas).
         if ((await LinkedAsync(transactions, ct)).Count > 0)
         {
+            // Corrida: outra conciliação gravou depois que as transações foram lidas; as linhas ligadas já aparecem, mas a marca "conciliada" lida está velha.
+            if (await db.FinancialTransactions.AsNoTracking().AnyAsync(t => transactionIds.Contains(t.Id) && t.Reconciled, ct))
+            {
+                return Error.Conflict("transaction_reconciled", "A transação já está conciliada. Recarregue.");
+            }
+
             return Error.Conflict(PartiallyReconciledCode, "Este lançamento resumido já tem parte das linhas do extrato ligada. Complete pelo grupo do lançamento na conciliação.");
         }
 

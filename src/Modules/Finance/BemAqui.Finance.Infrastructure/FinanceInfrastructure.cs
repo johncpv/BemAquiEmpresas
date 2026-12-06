@@ -223,6 +223,11 @@ public static class FinanceInfrastructure
         services.TryAddScoped<BemAqui.Finance.Application.PartnerSettlement.SettlementBatchCheckService>();
         services.AddAuditableEntity<SettlementBatch>("finance");
         services.AddAuditableEntity<SettlementBatchLine>("finance");
+        // INT-08a: título a receber pela API do aplicativo (boleto com Pix e régua do ERP) e a reemissão do boleto quando o título muda.
+        services.TryAddScoped<BemAqui.Finance.Application.PartnerReceivables.PartnerReceivableService>();
+        services.TryAddScoped<BemAqui.Finance.Application.PartnerReceivables.PartnerReceivableSlipConsumer>();
+        services.AddAuditableEntity<PartnerReceivable>("finance");
+        services.AddAuditableEntity<PartnerReceivablePart>("finance");
         // INT-09a: fechamento de competência do aplicativo (entrada), conferido com os lotes de liquidação da INT-14a.
         services.Replace(ServiceDescriptor.Scoped<IPartnerSettlementTotals, BemAqui.Finance.Application.PartnerSettlement.SettlementLedgerTotals>());
         services.TryAddScoped<PartnerClosingService>();

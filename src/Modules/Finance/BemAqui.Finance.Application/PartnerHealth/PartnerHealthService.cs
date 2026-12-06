@@ -76,10 +76,16 @@ public sealed class PartnerHealthService(
         var refusedReceivables = await refusals.CountAsync(app.ClientId, PartnerHealthRules.ReceivablesRoutePrefix, now.AddDays(-PartnerHealthRules.RefusedReceivablesDays), null, cancellationToken);
         var refusedBatchTotals = await refusals.CountAsync(app.ClientId, PartnerHealthRules.SettlementRoutePrefix, since30, "totals_mismatch", cancellationToken);
 
+        // Revisão de segurança da INT-08a (M2): cancelamentos e reduções de valor de títulos feitos pelo aplicativo hoje, contra o limite do dia.
+        var appTitles = db.PartnerReceivables.AsNoTracking().Where(p => p.ClientId == app.ClientId);
+        var changesToday = await PartnerReceivables.PartnerReceivableService.CountChangesAsync(db, appTitles, BusinessTime.StartOfDayUtc(today), cancellationToken);
+        var openTitles = changesToday == 0 ? 0 : await appTitles.Join(db.Receivables.AsNoTracking(), p => p.ReceivableId, r => r.Id, (p, r) => r)
+            .CountAsync(r => r.Status == BemAqui.Finance.Contracts.ReceivableStatus.Open || r.Status == BemAqui.Finance.Contracts.ReceivableStatus.PartiallyPaid, cancellationToken);
+
         var hasActivity = anyBatch || closings.Count > 0 || lastRefusal is not null || recent.Count > 0 || summary.LastSuccessAt is not null || pendingKeys > 0;
         var items = Items(app.ClientId, accounts, open, late, closings.FirstOrDefault(c => c.Status == PartnerClosingStatus.AwaitingAcceptance)?.Id,
             refusedClosings, lastRefusal is not null && (last is null || lastRefusal.ReceivedAt > last.ReceivedAt) ? RefusalCodes(lastRefusal.Reasons) : null, pendingKeys, summary,
-            refusedReceivables, canValues);
+            refusedReceivables, canValues, PartnerHealthRules.TooManyChanges(changesToday, openTitles) ? changesToday : 0);
         var checks = Checks(accounts, anyBatch, refusedBatchTotals, last, canValues);
         var closing = new PartnerHealthClosing(
             open is { } o ? PartnerClosingRules.FormatCompetence(o) : null, late, last?.Id, last is null ? null : PartnerClosingRules.FormatCompetence(last.Competence),
@@ -224,7 +230,7 @@ public sealed class PartnerHealthService(
 
     private static List<PartnerHealthItem> Items(
         string clientId, List<AccountScan> accounts, DateOnly? open, bool late, Guid? awaitingId, int refusedClosings, IReadOnlyList<string>? lastRefusedCodes, int pendingKeys,
-        OutboundWebhookSummary summary, int refusedReceivables, bool canFinance)
+        OutboundWebhookSummary summary, int refusedReceivables, bool canFinance, int changesToday)
     {
         var appPath = PartnerAppRules.SettingsPathOf(clientId);
         string? Finance(string link) => canFinance ? link : null;
@@ -282,6 +288,13 @@ public sealed class PartnerHealthService(
                 refusedReceivables == 1 ? "1 título recusado nos últimos 7 dias." : $"{refusedReceivables} títulos recusados nos últimos 7 dias.", "#ultimas-recusas", "Ver recusas"));
         }
 
+        if (changesToday > 0)
+        {
+            items.Add(new("receivables_changed", PartnerHealthSeverity.Warning,
+                $"O aplicativo cancelou ou reduziu o valor de {changesToday.ToString(CultureInfo.InvariantCulture)} títulos hoje: acima do limite do dia ({PartnerHealthRules.MaxDailyChanges} ou {PartnerHealthRules.MaxDailyChangesPct}% dos títulos abertos). Confira.",
+                Finance("/app/financeiro/receber"), "Ver títulos"));
+        }
+
         return items;
     }
 
@@ -329,6 +342,7 @@ public sealed class PartnerHealthService(
             {
                 PartnerHealthCheckState.Ok => 0m,
                 PartnerHealthCheckState.Difference when check.Code == "cash" => cash.Sum(w => Math.Abs(w.Amount!.Value)),
+                PartnerHealthCheckState.Difference when check.Code == "receivables" => last.TitlesRevenue, // INT-08a: fechamento × títulos
                 _ => (decimal?)null,
             };
             var message = state == PartnerHealthCheckState.Difference && !canValues

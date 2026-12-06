@@ -12,6 +12,12 @@ public sealed record BillingSlipIssued(Guid BillingSlipId, Guid ReceivableId, Gu
 public sealed record BillingSlipCancelled(Guid BillingSlipId, Guid ReceivableId, string Reason, bool Expired) : IIntegrationEvent;
 
 /// <summary>
+/// O cancelamento pedido do boleto não foi feito (BNK-01b CA 16): o boleto continua como estava. Só ids. Consumido pelo título do aplicativo (INT-08a), que sai da
+/// reemissão pendente.
+/// </summary>
+public sealed record BillingSlipCancelRefused(Guid BillingSlipId, Guid ReceivableId) : IIntegrationEvent;
+
+/// <summary>
 /// Boleto pago e baixado (INT-02, ADR 0053 adendo à BNK-02): publicado na mesma transação da baixa automática ou da conferência; o efeito interno
 /// síncrono não muda. Só ids, valor e data (para o aviso <c>billing_slip.paid</c>).
 /// </summary>

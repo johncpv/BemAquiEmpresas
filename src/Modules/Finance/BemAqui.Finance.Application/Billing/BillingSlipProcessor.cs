@@ -342,6 +342,7 @@ public sealed partial class BillingSlipProcessor(
     {
         var by = slip.CancelRequestedBy;
         slip.CancelRefused(reason);
+        events.Publish(new BillingSlipCancelRefused(slip.Id, receivable.Id));
         var recipients = by is { } user ? [user] : await users.UsersWithPermissionAsync("finance.edit", ct);
         foreach (var recipient in recipients)
         {

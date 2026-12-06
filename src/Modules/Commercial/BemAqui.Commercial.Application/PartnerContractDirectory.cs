@@ -24,7 +24,7 @@ public sealed class PartnerContractDirectory(ICommercialDb db) : IPartnerContrac
         var rows = await (from r in db.ContractExternalRefs.AsNoTracking()
                           join c in db.Contracts.AsNoTracking() on r.ContractId equals c.Id
                           where r.AppId == appId && ids.Contains(r.ExternalId)
-                          select new { r.ExternalId, r.ContractId, r.Category, c.Number, c.Status, r.StartsOn, r.EndsOn, c.CompletedAt }).ToListAsync(cancellationToken);
+                          select new { r.ExternalId, r.ContractId, r.Category, c.Number, c.Status, r.StartsOn, r.EndsOn, c.CompletedAt, c.PartyId }).ToListAsync(cancellationToken);
         var contractIds = rows.Select(r => r.ContractId).ToList();
         var projectOf = (await db.Projects.AsNoTracking().Where(p => contractIds.Contains(p.ContractId)).Select(p => new { p.ContractId, p.Id }).ToListAsync(cancellationToken))
             .GroupBy(p => p.ContractId).ToDictionary(g => g.Key, g => g.First().Id);
@@ -33,7 +33,7 @@ public sealed class PartnerContractDirectory(ICommercialDb db) : IPartnerContrac
         foreach (var row in rows.Where(r => ids.Contains(r.ExternalId, StringComparer.Ordinal)))
         {
             result[row.ExternalId] = new PartnerContractRef(row.ContractId, row.Category, row.Number, projectOf.TryGetValue(row.ContractId, out var projectId) ? projectId : null,
-                Map(row.Status), row.StartsOn, row.EndsOn, row.CompletedAt);
+                Map(row.Status), row.StartsOn, row.EndsOn, row.CompletedAt, row.PartyId);
         }
 
         return result;

@@ -1023,7 +1023,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
 
 **Feature B3 — Título a receber e avisos**
 
-- **INT-08a [ ] Título a receber pela API: aberto, com boleto com Pix e régua do ERP, alteração e cancelamento (M)** — ordem 8 — depende de INT-07b e INT-13
+- **INT-08a [x] Título a receber pela API: aberto, com boleto com Pix e régua do ERP, alteração e cancelamento (M)** — ordem 8 — depende de INT-07b e INT-13 — `Done (implementada em 06/12/2026; aguarda revisão)` — [story](stories/INT-08a-titulo-a-receber-pela-api.md)
   - **Como** financeiro, **quero** que a fatura fechada no sistema do parceiro vire um título cobrado pelo ERP, **para** ter cobrança, baixa e inadimplência num lugar só.
   - **CA:**
     1. Dado `PUT /integration/receivables/{externalId}` com `collection: erp`, então nasce o título com cliente, contrato, projeto, conta e centro de custo do mapa, origem e aplicativo; o boleto com Pix é emitido e o título entra na régua (FIN-09).

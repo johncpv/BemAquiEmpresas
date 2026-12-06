@@ -83,3 +83,18 @@ const CHANNELS: Record<string, string> = { Pos: 'Balcão', Online: 'Loja virtual
 export const channelLabel = (channel: string | null | undefined) => (channel ? CHANNELS[channel] ?? channel : '—')
 
 export const SALES_DICA = 'Recebível que nasce das vendas: um por dia, canal, forma de pagamento e maquininha, com o valor que cai na conta (bruto menos a taxa). Muda sozinho quando uma venda é cancelada e não entra na régua de cobrança.'
+
+/** Etiqueta da origem no cabeçalho do título: implantação, contrato ou aplicativo parceiro (INT-08a); as demais não têm etiqueta. */
+export function originTag(origin: string | null | undefined): string | null {
+  switch (origin) {
+    case 'Opening': return 'Implantação'
+    case 'Contract': return 'Contrato'
+    case 'PartnerApp': return 'Aplicativo'
+    default: return null
+  }
+}
+
+/** INT-08a CA 5: o título do aplicativo muda valor, vencimento, conta, centro e projeto só pelo aplicativo; baixar, estornar e cancelar seguem as regras de sempre. */
+export const isFromPartnerApp = (r: { origin?: string | null }) => r.origin === 'PartnerApp'
+
+export const PARTNER_APP_LOCKED = 'Título enviado por aplicativo: valor, vencimento, conta, centro de custo e projeto mudam só pelo aplicativo.'
