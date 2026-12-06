@@ -48,6 +48,8 @@ public class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IClassFixt
         ["saude_nao_avisa_no_sino_nem_enfileira_email"] = (s, factory, retail) => s.HealthDoesNotNotifyAsync(factory, retail),
         ["roteador_desligado_por_padrao_nao_existe_em_host_algum"] = (s, factory, retail) => s.RouterOffByDefaultAsync(factory, retail),
         ["roteador_redireciona_e_a_conclusao_recusa_sem_o_modulo"] = (s, factory, retail) => s.RouterRedirectsAndCompleteRefusesAsync(factory, retail),
+        ["avisos_desligados_por_padrao_nao_existem_em_host_algum"] = (s, factory, retail) => s.NoticesOffByDefaultAsync(factory, retail),
+        ["aviso_entregue_fica_ignorado_sem_o_modulo"] = (s, factory, retail) => s.NoticeIgnoredWithoutModuleAsync(factory, retail),
     };
 
     public static IEnumerable<string> Cases => Table.Keys;
@@ -68,7 +70,55 @@ public class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IClassFixt
     public void A_tabela_tem_os_casos_desta_historia()
     {
         Cases.Should().Contain(["rotas_de_api_respondem_403_module_not_released", "menu_e_permissoes_so_mudam_em_hidden", "ajuda_nao_cita_o_modulo", "registro_de_conectores_nao_resolve_para_o_tenant", "fila_de_chamadas_nao_enfileira_nem_executa", "conectar_nao_grava_state_nem_email", "saude_nao_avisa_no_sino_nem_enfileira_email",
-            "roteador_desligado_por_padrao_nao_existe_em_host_algum", "roteador_redireciona_e_a_conclusao_recusa_sem_o_modulo"]);
+            "roteador_desligado_por_padrao_nao_existe_em_host_algum", "roteador_redireciona_e_a_conclusao_recusa_sem_o_modulo",
+            "avisos_desligados_por_padrao_nao_existem_em_host_algum", "aviso_entregue_fica_ignorado_sem_o_modulo"]);
+    }
+
+    /// <summary>MKT-00c2 CA 2: com a configuração padrão (recepção desligada), <c>POST /webhooks/{canal}</c> não existe em host algum.</summary>
+    private async Task NoticesOffByDefaultAsync(Tenant factory, Tenant retail)
+    {
+        foreach (var host in new[] { "integracoes.bemaquiapp.com.br", "plataforma.bemaquiapp.com.br", factory.Domains.First().Host, retail.Domains.First().Host })
+        {
+            var client = tenancy.Factory.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
+            client.DefaultRequestHeaders.Host = host;
+            var response = await client.PostAsync("/webhooks/" + MarketplacesHarness.TestChannel, new StringContent("{}", Encoding.UTF8, "application/json"));
+            response.StatusCode.Should().Be(HttpStatusCode.NotFound, host);
+        }
+    }
+
+    /// <summary>
+    /// MKT-00c2 CA 1: aviso entregue a empresa sem <c>marketplaces</c> nem o módulo do canal fica <c>Ignored</c> com o motivo; nada vai à reconsulta (a
+    /// porta nem é chamada) e nenhum token é decifrado (o evento nem chega ao handler).
+    /// </summary>
+    private async Task NoticeIgnoredWithoutModuleAsync(Tenant factory, Tenant retail)
+    {
+        foreach (var tenant in new[] { factory, retail })
+        {
+            var seller = "S" + Guid.NewGuid().ToString("N")[..12];
+            var accountId = await _harness.WithDbAsync(tenant, async db =>
+            {
+                var account = BemAqui.Marketplaces.Domain.ChannelAccount.Connect(MarketplacesHarness.TestChannel, seller, "Loja Teste", null, DateTimeOffset.UtcNow).Value;
+                db.ChannelAccounts.Add(account);
+                await db.SaveChangesAsync();
+                return account.Id;
+            });
+            Guid eventId;
+            await using (var scope = await _harness.ScopeAsync(tenant))
+            {
+                scope.ServiceProvider.GetRequiredService<BemAqui.BuildingBlocks.Webhooks.WebhookProviderRegistry>().TryGet(MarketplacesHarness.TestChannel, out var provider).Should().BeTrue();
+                var entry = new MarketplaceNoticeInboxEntry { Channel = MarketplacesHarness.TestChannel, SellerId = seller, Topic = "order", ResourceId = "123" };
+                var outcome = await scope.ServiceProvider.GetRequiredService<BemAqui.BuildingBlocks.Webhooks.WebhookReceiver>().ReceiveRoutedAsync(provider!,
+                    BemAqui.Platform.Application.Marketplaces.MarketplaceNoticeDelivery.ExternalIdPrefix + entry.Id.ToString("N"), "order", accountId,
+                    BemAqui.Platform.Application.Marketplaces.MarketplaceNoticeDelivery.Payload(entry), DateTimeOffset.UtcNow);
+                eventId = outcome.EventId!.Value;
+            }
+
+            var job = ActivatorUtilities.CreateInstance<BemAqui.BuildingBlocks.Webhooks.ProcessWebhookEventJob>(_harness.Factory.Services);
+            await job.ExecuteAsync(tenant.Id, new BemAqui.BuildingBlocks.Webhooks.WebhookEventJobArgs(eventId), CancellationToken.None);
+            var evt = await _harness.WithDbAsync(tenant, db => Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.SingleAsync(db.WebhookEvents, e => e.Id == eventId));
+            evt.Status.Should().Be(BemAqui.BuildingBlocks.Webhooks.WebhookEventStatus.Ignored);
+            evt.LastError.Should().Be(BemAqui.BuildingBlocks.Webhooks.ProcessWebhookEventJob.ModuleNotReleased);
+        }
     }
 
     /// <summary>

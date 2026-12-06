@@ -66,6 +66,9 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
     /// <summary>Erros da conta na renovação, por conta e empresa, para o disjuntor do canal (MKT-00b2 CA 11).</summary>
     public DbSet<MarketplaceAccountFailure> MarketplaceAccountFailures => Set<MarketplaceAccountFailure>();
 
+    /// <summary>Caixa de entrada dos avisos dos canais (MKT-00c2): só canal, vendedor, tópico e recurso; nunca o corpo.</summary>
+    public DbSet<MarketplaceNoticeInboxEntry> MarketplaceNoticeInbox => Set<MarketplaceNoticeInboxEntry>();
+
     /// <summary>Aplicativo do ERP em cada canal de venda (MKT-00b1, modelo §3): o segredo só cifrado.</summary>
     public DbSet<MarketplaceApp> MarketplaceApps => Set<MarketplaceApp>();
 
@@ -290,6 +293,22 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             b.Property(e => e.Channel).HasMaxLength(32);
             b.Property(e => e.SellerId).HasMaxLength(64);
             b.HasIndex(e => new { e.Channel, e.OccurredAt });
+        });
+
+        // MKT-00c2: caixa de entrada dos avisos dos canais. Sem coluna para o corpo (S-2); o índice parcial junta o mesmo aviso reentregue antes da entrega.
+        modelBuilder.Entity<MarketplaceNoticeInboxEntry>(b =>
+        {
+            b.ToTable("marketplace_notice_inbox");
+            b.Property(e => e.Channel).HasMaxLength(MarketplaceNoticeInboxEntry.ChannelMax);
+            b.Property(e => e.SellerId).HasMaxLength(MarketplaceNoticeInboxEntry.SellerIdMax);
+            b.Property(e => e.Topic).HasMaxLength(MarketplaceNoticeInboxEntry.TopicMax);
+            b.Property(e => e.ResourceId).HasMaxLength(MarketplaceNoticeInboxEntry.ResourceIdMax);
+            b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
+            b.Property(e => e.Reason).HasMaxLength(MarketplaceNoticeInboxEntry.ReasonMax);
+            b.HasIndex(e => new { e.Channel, e.SellerId, e.Topic, e.ResourceId }).IsUnique().HasFilter("status = 'Pending'")
+                .HasDatabaseName(MarketplaceNoticeInboxEntry.PendingIndex);
+            b.HasIndex(e => new { e.Status, e.NextAttemptAt });
+            b.HasIndex(e => new { e.Status, e.ProcessedAt });
         });
 
         modelBuilder.Entity<SandboxInviteAddress>(b =>

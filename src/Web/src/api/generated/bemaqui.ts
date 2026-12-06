@@ -202,6 +202,7 @@ import type {
   ChannelAccountParametersRequest,
   ChannelAccountSummary,
   ChannelAccountVersionRequest,
+  ChannelNoticesPageDto,
   CheckIncomingInvoiceRequest,
   CheckPartyDocumentParams,
   CheckReadingRequest,
@@ -682,6 +683,7 @@ import type {
   ListCalendarExceptionsParams,
   ListCardReceivablesToSettleParams,
   ListCashSessionsParams,
+  ListChannelAccountNoticesParams,
   ListChannelListingsParams,
   ListConfigurationFormsParams,
   ListConfigurationsParams,
@@ -147345,6 +147347,186 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getImportChannelListingsMutationOptions(options), queryClient);
+    }
+
+export const getListChannelAccountNoticesUrl = (id: string,
+    params?: ListChannelAccountNoticesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/marketplaces/accounts/${id}/notices?${stringifiedParams}` : `/api/v1/marketplaces/accounts/${id}/notices`
+}
+
+export const listChannelAccountNotices = async (id: string,
+    params?: ListChannelAccountNoticesParams, options?: Parameters<typeof apiFetch>[1]): Promise<ChannelNoticesPageDto> => {
+
+  return apiFetch<ChannelNoticesPageDto>(getListChannelAccountNoticesUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListChannelAccountNoticesQueryKey = (id: string,
+    params?: ListChannelAccountNoticesParams,) => {
+    return [
+    `/api/v1/marketplaces/accounts/${id}/notices`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListChannelAccountNoticesQueryOptions = <TData = Awaited<ReturnType<typeof listChannelAccountNotices>>, TError = unknown>(id: string,
+    params?: ListChannelAccountNoticesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChannelAccountNotices>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListChannelAccountNoticesQueryKey(id,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listChannelAccountNotices>>> = ({ signal }) => listChannelAccountNotices(id,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listChannelAccountNotices>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListChannelAccountNoticesQueryResult = NonNullable<Awaited<ReturnType<typeof listChannelAccountNotices>>>
+export type ListChannelAccountNoticesQueryError = unknown
+
+
+export function useListChannelAccountNotices<TData = Awaited<ReturnType<typeof listChannelAccountNotices>>, TError = unknown>(
+ id: string,
+    params: undefined |  ListChannelAccountNoticesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChannelAccountNotices>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listChannelAccountNotices>>,
+          TError,
+          Awaited<ReturnType<typeof listChannelAccountNotices>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListChannelAccountNotices<TData = Awaited<ReturnType<typeof listChannelAccountNotices>>, TError = unknown>(
+ id: string,
+    params?: ListChannelAccountNoticesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChannelAccountNotices>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listChannelAccountNotices>>,
+          TError,
+          Awaited<ReturnType<typeof listChannelAccountNotices>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListChannelAccountNotices<TData = Awaited<ReturnType<typeof listChannelAccountNotices>>, TError = unknown>(
+ id: string,
+    params?: ListChannelAccountNoticesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChannelAccountNotices>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListChannelAccountNotices<TData = Awaited<ReturnType<typeof listChannelAccountNotices>>, TError = unknown>(
+ id: string,
+    params?: ListChannelAccountNoticesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChannelAccountNotices>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListChannelAccountNoticesQueryOptions(id,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getReprocessChannelAccountNoticeUrl = (id: string,
+    noticeId: string,) => {
+
+
+
+
+  return `/api/v1/marketplaces/accounts/${id}/notices/${noticeId}/reprocess`
+}
+
+export const reprocessChannelAccountNotice = async (id: string,
+    noticeId: string, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getReprocessChannelAccountNoticeUrl(id,noticeId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getReprocessChannelAccountNoticeMutationKey = () => ['reprocessChannelAccountNotice'] as const;
+
+export const getReprocessChannelAccountNoticeMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reprocessChannelAccountNotice>>, TError,ReprocessChannelAccountNoticeMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reprocessChannelAccountNotice>>, TError,ReprocessChannelAccountNoticeMutationVariables, TContext> => {
+
+const mutationKey = getReprocessChannelAccountNoticeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reprocessChannelAccountNotice>>, ReprocessChannelAccountNoticeMutationVariables> = (props) => {
+          const {id,noticeId} = props ?? {};
+
+          return  reprocessChannelAccountNotice(id,noticeId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReprocessChannelAccountNoticeMutationResult = NonNullable<Awaited<ReturnType<typeof reprocessChannelAccountNotice>>>
+
+    export type ReprocessChannelAccountNoticeMutationError = unknown
+    export type ReprocessChannelAccountNoticeMutationVariables = {id: string;noticeId: string}
+
+    export const useReprocessChannelAccountNotice = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reprocessChannelAccountNotice>>, TError,ReprocessChannelAccountNoticeMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof reprocessChannelAccountNotice>>,
+        TError,
+        ReprocessChannelAccountNoticeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReprocessChannelAccountNoticeMutationOptions(options), queryClient);
     }
 
 export const getSyncChannelAccountNowUrl = (id: string,) => {

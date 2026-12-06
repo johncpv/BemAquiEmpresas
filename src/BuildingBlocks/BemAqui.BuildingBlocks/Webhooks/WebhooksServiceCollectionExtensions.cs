@@ -15,10 +15,12 @@ public static class WebhooksServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(configuration);
         services.Configure<WebhookOptions>(configuration.GetSection(WebhookOptions.Section));
         services.TryAddSingleton(TimeProvider.System);
-        services.TryAddSingleton(sp => new WebhookProviderRegistry(sp.GetServices<WebhookProvider>()));
+        // MKT-00c2: os provedores de canal de venda vêm de uma fonte (um por conector) e são conferidos junto com os fixos.
+        services.TryAddSingleton(sp => WebhookProviderRegistry.From(sp.GetServices<WebhookProvider>(), sp.GetServices<IWebhookProviderSource>()));
         services.TryAddSingleton<WebhookRejectionMonitor>();
         services.TryAddScoped<WebhookReceiver>();
         services.TryAddScoped<WebhookEventsAdmin>();
+        services.TryAddScoped<ScopedWebhookEvents>();
         services.TryAddScoped<WebhookCredentialService>();
         services.TryAddScoped<IStepUpTwoFactor, DenyStepUpTwoFactor>();
         services.AddAuditableEntity<WebhookCredential>("settings");

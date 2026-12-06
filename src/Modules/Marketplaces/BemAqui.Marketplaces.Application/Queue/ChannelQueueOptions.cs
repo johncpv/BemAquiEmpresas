@@ -26,6 +26,12 @@ public sealed class ChannelQueueOptions
     /// <summary>Teto de pedidos pendentes nascidos de aviso por conta; acima, vira um pedido de varredura (CA 15).</summary>
     public int NoticePendingCeiling { get; set; } = 200;
 
+    /// <summary>
+    /// Prazo da memória curta de recurso negado (MKT-00c2 CA 16), em minutos: enquanto vale, aviso do mesmo recurso que o canal negou à conta numa reconsulta
+    /// fica "Ignorado" sem pedir nova reconsulta. Zero desliga a memória.
+    /// </summary>
+    public int DeniedResourceMinutes { get; set; } = 10;
+
     /// <summary>Tentativas antes do registro morto (CA 16).</summary>
     public int MaxAttempts { get; set; } = 5;
 

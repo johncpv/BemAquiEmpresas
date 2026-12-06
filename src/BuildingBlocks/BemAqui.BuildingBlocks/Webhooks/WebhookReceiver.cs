@@ -98,6 +98,59 @@ public sealed partial class WebhookReceiver(
         return new WebhookReceiveOutcome(WebhookReceiveResult.Accepted, evt.Id, eventType);
     }
 
+    /// <summary>
+    /// Entrega de um aviso que já passou pelo caminho da caixa de entrada do catálogo (MKT-00c2 CA 12, adendo à ADR 0031): a origem foi conferida lá (vendedor
+    /// conhecido no índice, quatro campos, formato do id) e o tenant veio só do índice. Grava o evento e a mensagem do outbox no mesmo <c>SaveChanges</c>; a
+    /// mesma entrega repetida (mesmo <paramref name="externalId"/>) não duplica. O provedor precisa usar o <see cref="ChannelInboxValidator"/>: nenhum outro
+    /// provedor entra por aqui sem validar a origem.
+    /// </summary>
+    public async Task<WebhookReceiveOutcome> ReceiveRoutedAsync(
+        WebhookProvider provider, string externalId, string eventType, Guid scopeId, byte[] payload, DateTimeOffset receivedAt, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        ArgumentNullException.ThrowIfNull(payload);
+        if (provider.Validator is not ChannelInboxValidator)
+        {
+            throw new InvalidOperationException("Só o provedor de aviso de canal entra pela caixa de entrada.");
+        }
+
+        var id = Clean(externalId, ExternalIdMaxLength) ?? throw new ArgumentException("Id da entrega inválido.", nameof(externalId));
+        var type = Clean(eventType, EventTypeMaxLength) ?? UnknownEventType;
+        var bodyHash = SHA256.HashData(payload);
+        var existing = await db.WebhookEvents.AsNoTracking()
+            .Where(e => e.Provider == provider.Code && (e.ExternalId == id || e.BodySha256 == bodyHash))
+            .Select(e => (Guid?)e.Id).FirstOrDefaultAsync(cancellationToken);
+        if (existing is not null)
+        {
+            return new WebhookReceiveOutcome(WebhookReceiveResult.Duplicate, existing, type);
+        }
+
+        var evt = new WebhookEvent
+        {
+            Provider = provider.Code,
+            ExternalId = id,
+            BodySha256 = bodyHash,
+            EventType = type,
+            ScopeId = scopeId,
+            ReceivedAt = receivedAt,
+            LastQueuedAt = clock.GetUtcNow(),
+            Payload = payload,
+        };
+        db.WebhookEvents.Add(evt);
+        publisher.Publish(new WebhookReceived(evt.Id, provider.Code));
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex, UniqueExternalId) || DbErrors.IsUniqueViolation(ex, UniqueBodyHash))
+        {
+            db.ChangeTracker.Clear();
+            return new WebhookReceiveOutcome(WebhookReceiveResult.Duplicate, null, type);
+        }
+
+        return new WebhookReceiveOutcome(WebhookReceiveResult.Accepted, evt.Id, type);
+    }
+
     private sealed record Origin(WebhookOriginMatch Match, Guid ScopeId);
 
     /// <summary>Tenta cada credencial do provedor (uma por escopo); a primeira que valida diz o escopo do evento.</summary>
