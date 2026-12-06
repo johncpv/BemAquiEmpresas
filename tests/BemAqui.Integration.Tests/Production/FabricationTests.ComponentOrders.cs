@@ -138,12 +138,14 @@ public sealed class FabricationComponentOrderTests(TenancyFixture tenancy) : Fab
         }
 
         (await WithDbAsync(db => db.ProjectCosts.AsNoTracking().CountAsync(c => c.SourceId == entry.Id))).Should().Be(0);
+        (await InProgressAsync(project)).Should().Be(new ProjectComponentCost(1, 80m), "\"Em conjuntos\" mostra a hora da OS aberta");
 
         // B-6: a origem cancelada não leva o conjunto junto.
         var origin = await GetOrderAsync(owner, order);
         (await owner.PostAsJsonAsync($"{Base}/{order}/cancel", new { reason = "Cliente desistiu", version = Version(origin) })).StatusCode.Should().Be(HttpStatusCode.OK);
         await DrainOutboxAsync();
         (await WithDbAsync(db => db.ProductionOrders.AsNoTracking().SingleAsync(o => o.Id == componentId))).Status.ToString().Should().NotBe("Cancelled");
+        (await InProgressAsync(project)).Should().Be(new ProjectComponentCost(0, 0m), "origem cancelada: o conjunto não infla \"Em conjuntos\"");
 
         // Decisão 6 do PO: a OS do conjunto cancelada leva ao projeto, uma vez, o que já tinha gasto.
         var component = await GetOrderAsync(owner, componentId);
@@ -160,5 +162,157 @@ public sealed class FabricationComponentOrderTests(TenancyFixture tenancy) : Fab
         var (_, order, _, _, _) = await OriginAsync();
         var act = () => WithDbAsync(db => db.ProductionOrders.Where(o => o.Id == order).ExecuteUpdateAsync(s => s.SetProperty(o => o.ProjectItemId, (Guid?)null)));
         (await act.Should().ThrowAsync<Exception>()).Which.ToString().Should().Contain("ck_production_orders_fabrication");
+    }
+    // ---- Revisão de segurança da CFG-05b (A1, M1, M2, B1, B2) ----
+
+    private async Task<ProjectComponentCost> InProgressAsync(Guid project)
+    {
+        await using var scope = await ScopeAsync();
+        return await scope.ServiceProvider.GetRequiredService<IProjectProductionCosts>().ComponentsInProgressAsync(project);
+    }
+
+    /// <summary>A OS do conjunto pronta para concluir: uma etapa feita direto no banco (o roteiro do conjunto tem os próprios testes).</summary>
+    private async Task ReadyAsync(Guid component) => await WithDbAsync(async db =>
+    {
+        if (!await db.ProductionOrderSteps.AnyAsync(s => s.OrderId == component))
+        {
+            db.ProductionOrderSteps.Add(new BemAqui.Production.Domain.ProductionOrderStep { OrderId = component, Sequence = 1, Name = "Montagem", Code = "M" });
+            await db.SaveChangesAsync();
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        await db.ProductionOrderSteps.Where(s => s.OrderId == component).ExecuteUpdateAsync(s => s
+            .SetProperty(x => x.Status, (BemAqui.Production.Domain.ProductionStepStatus?)BemAqui.Production.Domain.ProductionStepStatus.Done)
+            .SetProperty(x => x.ActualEnd, now).SetProperty(x => x.CompletedAt, now));
+        return await db.ProductionOrders.Where(o => o.Id == component)
+            .ExecuteUpdateAsync(s => s.SetProperty(o => o.Status, BemAqui.Production.Domain.ProductionOrderStatus.ReadyToComplete));
+    });
+
+    /// <summary>Local novo e ativo (o conjunto concluído entra nele).</summary>
+    private async Task<Guid> LocationAsync() => await WithDbAsync(async db =>
+    {
+        var location = new BemAqui.Inventory.Domain.Location { Code = Unique("L"), Name = "Local " + Guid.NewGuid().ToString("N")[..4], CreatedAt = DateTimeOffset.UtcNow };
+        db.Locations.Add(location);
+        await db.SaveChangesAsync();
+        return location.Id;
+    });
+
+    private async Task<HttpResponseMessage> CompleteComponentAsync(HttpClient owner, Guid component, Guid location)
+    {
+        await ReadyAsync(component);
+        return await CompleteWithAsync(owner, component, 0, new { version = await OrderVersionAsync(component), locationId = location, confirmZeroCost = true });
+    }
+
+    private static async Task<Guid> GenerateOneAsync(HttpClient owner, Guid order, Guid bomLine, decimal quantity, bool complement = false)
+    {
+        var response = await owner.SendAsync(Generate(order, new { lines = new[] { new { bomLineId = bomLine, quantity } }, complement }));
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        return (await JsonAsync(response)).GetProperty("orders")[0].GetProperty("id").GetGuid();
+    }
+
+    private async Task<decimal> ReservedAsync(Guid order, Guid item) =>
+        (await ReservationsOfAsync(order)).Where(r => r.ItemId == item).Sum(r => r.Quantity);
+
+    [Fact]
+    public async Task Conjunto_concluido_reserva_primeiro_para_a_OS_de_origem_mesmo_com_BOM_mais_antiga_de_outro_projeto()
+    {
+        // A1: outra OS (outro projeto) espera a mesma cabine, com a BOM liberada antes da OS de origem.
+        var cabin = await MadeAsync(Unique("Cabine A1"));
+        var (_, engineer) = await ActorAsync("engineering");
+        var (_, other, _, _) = await BomOrderAsync(quantity: 2m);
+        await ReleasedBomAsync(engineer, other, BomLine(cabin, 1m));
+        var (owner, order, _, _) = await BomOrderAsync(quantity: 2m);
+        var bom = await ReleasedBomAsync(engineer, order, BomLine(cabin, 1m));
+        await DrainOutboxAsync();
+        var line = bom.GetProperty("lines")[0].GetProperty("id").GetGuid();
+        var required = (await OkAsync(await owner.GetAsync($"{Base}/{order}/component-orders/preview"))).GetProperty("lines")[0].GetProperty("required").GetDecimal();
+        (await OrderAsync(other)).ProjectId.Should().NotBe((await OrderAsync(order)).ProjectId);
+
+        var component = await GenerateOneAsync(owner, order, line, required);
+        await OkAsync(await CompleteComponentAsync(owner, component, await LocationAsync()));
+        await DrainOutboxAsync();
+
+        (await ReservedAsync(order, cabin)).Should().Be(required, "a entrada do conjunto vai primeiro para a OS de origem (ADR 0061 §6)");
+        (await ReservedAsync(other, cabin)).Should().Be(0m, "a BOM mais antiga de outro projeto não leva o conjunto");
+    }
+
+    [Fact]
+    public async Task Limite_de_20_porcento_conta_as_OS_do_conjunto_concluidas()
+    {
+        // M1: gerar 12 de necessidade 10, concluir e tentar gerar mais → recusado.
+        var (owner, order, _, cabinLine, _) = await OriginAsync();
+        var required = (await OkAsync(await owner.GetAsync($"{Base}/{order}/component-orders/preview"))).GetProperty("lines")[0].GetProperty("required").GetDecimal();
+        var component = await GenerateOneAsync(owner, order, cabinLine, required * 1.2m);
+        await OkAsync(await CompleteComponentAsync(owner, component, await LocationAsync()));
+
+        var preview = await OkAsync(await owner.GetAsync($"{Base}/{order}/component-orders/preview"));
+        preview.GetProperty("lines")[0].GetProperty("maxQuantity").GetDecimal().Should().Be(0m);
+        foreach (var complement in new[] { false, true })
+        {
+            var more = await owner.SendAsync(Generate(order, new { lines = new[] { new { bomLineId = cabinLine, quantity = 1m } }, complement }));
+            more.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity, await more.Content.ReadAsStringAsync());
+            (await more.Content.ReadAsStringAsync()).Should().Contain("já cobrem a necessidade");
+        }
+
+        (await WithDbAsync(db => db.ProductionOrders.CountAsync(o => o.ParentOrderId == order))).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Estorno_do_conjunto_libera_a_reserva_da_origem_e_recusa_se_ja_foi_baixado_na_origem()
+    {
+        var cabin = await MadeAsync(Unique("Cabine M2"));
+        var (_, engineer) = await ActorAsync("engineering");
+        var (owner, order, _, _) = await BomOrderAsync(quantity: 2m);
+        var bom = await ReleasedBomAsync(engineer, order, BomLine(cabin, 1m));
+        await DrainOutboxAsync();
+        var line = bom.GetProperty("lines")[0].GetProperty("id").GetGuid();
+        var required = (await OkAsync(await owner.GetAsync($"{Base}/{order}/component-orders/preview"))).GetProperty("lines")[0].GetProperty("required").GetDecimal();
+        var component = await GenerateOneAsync(owner, order, line, required);
+        var location = await LocationAsync();
+        await OkAsync(await CompleteComponentAsync(owner, component, location));
+        (await ReservedAsync(order, cabin)).Should().Be(required);
+
+        // M2: a entrada é sem projeto; a reserva dirigida ainda intacta sai e o estorno passa (sem o falso "O produto já foi expedido.").
+        var preview = await OkAsync(await owner.GetAsync($"{Base}/{component}/completion"));
+        preview.GetProperty("reverseBlocker").ValueKind.Should().Be(JsonValueKind.Null, preview.GetRawText());
+        await OkAsync(await ReverseOrderAsync(owner, component, await OrderVersionAsync(component)));
+        (await ReservedAsync(order, cabin)).Should().Be(0m, "a falta volta para a OS de origem");
+        (await ProductionMovementsAsync(component)).Sum(m => m.Quantity).Should().Be(0m);
+
+        // Concluído de novo e baixado na origem: o estorno é recusado com a mensagem própria.
+        await OkAsync(await CompleteComponentAsync(owner, component, location));
+        (await ReservedAsync(order, cabin)).Should().Be(required);
+        var draft = await OkAsync(await owner.GetAsync($"{Inventory}/production-orders/{order}/requisitions/draft"));
+        var draftLine = draft.GetProperty("lines").EnumerateArray().Single(l => l.GetProperty("itemId").GetGuid() == cabin);
+        await CreatedAsync(await IssueAsync(owner, order, null, ReqLine(draftLine, required)));
+        var number = (await OrderAsync(order)).Number;
+        var refused = await ReverseOrderAsync(owner, component, await OrderVersionAsync(component));
+        refused.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        var problem = await JsonAsync(refused);
+        Code(problem).Should().Be("component_issued");
+        problem.GetProperty("detail").GetString().Should().Be($"O conjunto já foi baixado na {number}.");
+        (await OrderAsync(component)).Status.Should().Be(BemAqui.Production.Domain.ProductionOrderStatus.Completed);
+    }
+
+    [Fact]
+    public async Task OS_do_conjunto_concluida_nao_aceita_correcao_de_apontamento_nem_devolucao_de_material()
+    {
+        // B2: o custo já entrou no estoque com o conjunto; mexer depois perderia a diferença.
+        var (owner, order, _, cabinLine, _) = await OriginAsync();
+        var component = await GenerateOneAsync(owner, order, cabinLine, 1m);
+        await ReadyAsync(component);
+        await LaborCostAsync(component, 80m);
+        var location = await LocationAsync();
+        await OkAsync(await CompleteWithAsync(owner, component, 0, new { version = await OrderVersionAsync(component), locationId = location, confirmZeroCost = true }));
+
+        var entry = await WithDbAsync(db => db.LaborEntries.AsNoTracking().SingleAsync(l => l.OrderId == component));
+        var fix = new { startedAt = entry.EndedAt!.Value.AddHours(-3), endedAt = entry.EndedAt!.Value, pauses = Array.Empty<object>(), reason = "Faltou meia hora.", version = entry.Version };
+        var corrected = await owner.PostAsJsonAsync($"{Base}/{component}/labor-entries/{entry.Id}/correct", fix);
+        corrected.StatusCode.Should().Be(HttpStatusCode.Conflict, await corrected.Content.ReadAsStringAsync());
+        Code(await JsonAsync(corrected)).Should().Be("component_order_completed");
+
+        var returned = await owner.SendAsync(Post($"{Inventory}/production-orders/{component}/returns", new { locationId = location, lines = new[] { new { issueLineId = Guid.NewGuid(), quantity = 1m } } }));
+        returned.StatusCode.Should().Be(HttpStatusCode.Conflict, await returned.Content.ReadAsStringAsync());
+        Code(await JsonAsync(returned)).Should().Be("component_order_completed");
     }
 }

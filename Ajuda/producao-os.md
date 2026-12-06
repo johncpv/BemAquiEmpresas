@@ -56,7 +56,7 @@ PROJETO PRJ-2026-0042
 
 - O bloco **OS dos conjuntos**, acima da faixa de fatos, mostra cada OS do conjunto com o número, o item, a quantidade, a situação, a etapa atual e o fim previsto. Se o conjunto termina depois do início da montagem desta OS, a previsão aparece em âmbar.
 - **Gerar OS dos conjuntos** (quem cria na produção) aparece com a BOM liberada e algum item fabricado nela. A prévia mostra, para cada conjunto, a necessidade da OS, o disponível no estoque, o que falta, as OS do conjunto que já existem e a **quantidade sugerida** (o que falta). Ajuste a quantidade ou deixe em branco o que não quer gerar e clique em **Gerar N OS**.
-- O limite é a necessidade da OS **mais 20%**. Acima disso, o diálogo avisa e não deixa gerar: revise a BOM da OS de origem.
+- O limite é a necessidade da OS **mais 20%**. Esse limite conta todas as OS do conjunto da linha, abertas e concluídas (só as canceladas ficam de fora): gerou 12 para uma necessidade de 10 e concluiu, não dá para gerar mais. Acima disso, o diálogo avisa e não deixa gerar: revise a BOM da OS de origem. Se o mesmo item fabricado aparece em mais de uma linha, a prévia soma a necessidade e gera uma OS só.
 - Sem nenhum item fabricado na BOM, a prévia mostra "Esta BOM não tem itens fabricados.". Para marcar um item, abra Estoque, Itens, **Como é suprido: Fabricado**.
 - Cada OS do conjunto nasce no mesmo projeto, com o roteiro sugerido para o item (sem roteiro, ela aparece com **Sem roteiro** e o aviso de sempre). A BOM dela começa pela **estrutura padrão** do conjunto, se houver: abra a aba BOM e clique em **Criar pela estrutura padrão**. Nada é liberado sozinho.
 - Depois de gerar, o próximo passo é **Abrir a BOM da OS** gerada.
@@ -77,6 +77,8 @@ OS DE ORIGEM (0101)                              [Pré-montagem][Teste][Qualid.]
 ```
 
 - **Estoque:** ao concluir a OS do conjunto, ele entra no estoque pelo custo apurado e já fica reservado para a OS de origem. A baixa na OS de origem é pela requisição de material, como qualquer item.
+- **Estornar a conclusão da OS do conjunto:** enquanto o conjunto não foi baixado na OS de origem, o estorno tira a entrada do estoque e a OS de origem volta a esperar o conjunto. Se ele já foi baixado, o sistema recusa com "O conjunto já foi baixado na OS-…": devolva o conjunto ao estoque pela OS de origem antes.
+- **Custo congelado:** depois de concluída, a OS do conjunto não aceita correção de apontamento nem devolução ou estorno de material, porque o custo dela já entrou no estoque com o conjunto. Estorne a conclusão antes de corrigir.
 - **Custo:** as horas e o material da OS do conjunto não entram no projeto direto. O conjunto entra no projeto **uma vez**, quando é baixado na OS de origem, pelo custo que levou ao estoque. Até lá, o Projeto 360 mostra a linha **Em conjuntos (em produção)**. Se a OS do conjunto é cancelada, o que ela já gastou volta para o projeto na hora.
 
 ## Imprimir e exportar

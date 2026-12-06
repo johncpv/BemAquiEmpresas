@@ -56,6 +56,8 @@ public static class StockSources
 /// repetem o número da primeira. <c>At</c> é a data de negócio (nulo = agora). <c>SourceNumber</c> é o número legível do
 /// documento de origem (ex.: <c>REQ-2026-0001</c>), para o link e a mensagem "Estorne pelo documento de origem". <c>ReservationSourceType</c>/<c>Id</c>
 /// (VND-02a): a saída consome a reserva desse documento no item e local (o reservado desce junto com o físico, no mesmo movimento).
+/// <c>ReservationOriginOrderId</c> (CFG-05b, ADR 0061 §6): na entrada, a OS cuja falta é completada primeiro, no lugar de <c>ProductionOrderId</c>
+/// (o conjunto concluído vai primeiro para a OS de origem, não para a OS do conjunto que o produziu).
 /// </summary>
 public sealed record StockPosting(
     StockMovementType Type,
@@ -75,7 +77,8 @@ public sealed record StockPosting(
     Guid? SerialId = null,
     string? SourceNumber = null,
     string? ReservationSourceType = null,
-    Guid? ReservationSourceId = null);
+    Guid? ReservationSourceId = null,
+    Guid? ReservationOriginOrderId = null);
 
 /// <summary>
 /// Estorno de um movimento pelo documento de origem (ADR 0023 §4): só o dono da origem estorna (<c>SourceType</c> e

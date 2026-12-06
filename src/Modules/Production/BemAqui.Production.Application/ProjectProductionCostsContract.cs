@@ -17,11 +17,13 @@ public sealed class ProjectProductionCostsContract(IProductionDb db, IEmployees 
     /// <summary>
     /// "Em conjuntos (em produção)" (CFG-05b, ADR 0061 §4): o custo apurado (horas + material, o mesmo da conclusão) das OS de conjunto do projeto. A aberta
     /// conta inteira; a concluída, na proporção do conjunto que a OS de origem ainda não baixou (o que já baixou está no realizado, pelo custo médio).
+    /// OS de conjunto com a OS de origem cancelada fica de fora: o custo já voltou ao projeto ou está no estoque.
     /// </summary>
     public async Task<ProjectComponentCost> ComponentsInProgressAsync(Guid projectId, CancellationToken cancellationToken = default)
     {
         var components = await db.ProductionOrders.AsNoTracking()
-            .Where(o => o.ProjectId == projectId && o.Type == ProductionOrderType.Fabrication && o.ParentOrderId != null && o.Status != ProductionOrderStatus.Cancelled)
+            .Where(o => o.ProjectId == projectId && o.Type == ProductionOrderType.Fabrication && o.ParentOrderId != null && o.Status != ProductionOrderStatus.Cancelled
+                && db.ProductionOrders.Any(p => p.Id == o.ParentOrderId && p.Status != ProductionOrderStatus.Cancelled))
             .ToListAsync(cancellationToken);
         if (components.Count == 0)
         {

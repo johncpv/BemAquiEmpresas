@@ -344,7 +344,7 @@ public sealed class StockLedger(
             posting.At ?? now, now, currentUser.UserId, posting.SourceNumber);
         db.StockMovements.Add(movement);
         PublishProjectEvent(movement, seq: 1, previous: 0m, next: Math.Abs(movement.TotalCost), now);
-        return await SaveAndCompleteAsync(item, movement, posting.ProductionOrderId, ct);
+        return await SaveAndCompleteAsync(item, movement, posting.ReservationOriginOrderId ?? posting.ProductionOrderId, ct);
     }
 
     /// <summary>

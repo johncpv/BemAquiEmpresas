@@ -49,14 +49,14 @@ public sealed class ComponentOrderService(
         var structures = await standardBoms.ReleasedForItemsAsync(itemIds, cancellationToken);
         var lines = made.Select(m =>
         {
-            var mine = existing.Where(c => c.ProductId == m.Item.Id).OrderBy(c => c.Number, StringComparer.Ordinal).ToList();
+            var mine = existing.Where(c => c.ProductId == m.Item.Id && c.Status != ProductionOrderStatus.Cancelled).OrderBy(c => c.Number, StringComparer.Ordinal).ToList();
             var open = mine.Where(c => !Closed.Contains(c.Status)).Sum(c => c.Quantity.GetValueOrDefault());
             var covered = reserved.GetValueOrDefault(m.Item.Id);
             var available = free.GetValueOrDefault(m.Item.Id);
-            var shortage = ComponentOrderRules.Shortage(m.Line.RequiredQty, covered, available);
-            return new ComponentOrderCandidate(m.Line.BomLineId, m.Item.Id, m.Item.Code, m.Item.Name, m.Item.UnitCode, m.Line.RequiredQty, covered, available, shortage, open,
-                mine.Where(c => c.Status != ProductionOrderStatus.Cancelled).Select(Ref).ToList(), ComponentOrderRules.Suggested(shortage, open),
-                ComponentOrderRules.MaxQuantity(m.Line.RequiredQty, open), structures.ContainsKey(m.Item.Id));
+            var shortage = ComponentOrderRules.Shortage(m.Required, covered, available);
+            return new ComponentOrderCandidate(m.BomLineId, m.Item.Id, m.Item.Code, m.Item.Name, m.Item.UnitCode, m.Required, covered, available, shortage, open,
+                mine.Select(Ref).ToList(), ComponentOrderRules.Suggested(shortage, open),
+                ComponentOrderRules.MaxQuantity(m.Required, mine.Sum(c => c.Quantity.GetValueOrDefault())), structures.ContainsKey(m.Item.Id));
         }).ToList();
         return new ComponentOrderPreview(order.Id, order.Number, true, bom.Revision, lines);
     }
@@ -69,8 +69,11 @@ public sealed class ComponentOrderService(
     public async Task<Result<ComponentOrderGenerated>> GenerateAsync(Guid orderId, ComponentOrderGenerateInput input, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
-        var parent = await db.ProductionOrders.FirstOrDefaultAsync(o => o.Id == orderId && o.Type == ProductionOrderType.Fabrication, cancellationToken);
-        if (parent is null)
+        // Trava a OS de origem (SELECT … FOR UPDATE) antes de conferir a situação: um cancelamento simultâneo espera esta geração ou é visto aqui.
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var parent = await db.ProductionOrders.FromSql($"SELECT * FROM production.production_orders WHERE id = {orderId} FOR UPDATE")
+            .FirstOrDefaultAsync(cancellationToken);
+        if (parent is null || parent.Type != ProductionOrderType.Fabrication)
         {
             return InstallationOrderService.NotFound();
         }
@@ -97,14 +100,15 @@ public sealed class ComponentOrderService(
             return Error.Conflict("bom_not_released", "Libere a BOM desta OS antes de gerar as OS dos conjuntos.");
         }
 
-        var made = (await MadeAsync(bom, cancellationToken)).ToDictionary(m => m.Line.BomLineId);
+        // Duas linhas da BOM com o mesmo item fabricado são um conjunto só (a necessidade somada); qualquer das linhas escolhe o grupo.
+        var made = (await MadeAsync(bom, cancellationToken)).SelectMany(m => m.LineIds.Select(id => (id, m))).ToDictionary(x => x.id, x => x.m);
         var existing = await ChildrenAsync(orderId, cancellationToken);
-        var plan = new List<(BomRequirement Line, ItemSummary Item, decimal Quantity, short Seq)>();
+        var plan = new List<(MadeLine Line, decimal Quantity, short Seq)>();
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
         for (var i = 0; i < requested.Count; i++)
         {
             var line = requested[i];
-            if (!made.TryGetValue(line.BomLineId, out var source) || plan.Any(p => p.Line.BomLineId == line.BomLineId))
+            if (!made.TryGetValue(line.BomLineId, out var source) || plan.Any(p => p.Line.Item.Id == source.Item.Id))
             {
                 errors.TryAdd($"lines[{i}].bomLineId", ["Escolha uma linha de item fabricado da BOM liberada desta OS."]);
                 continue;
@@ -121,14 +125,15 @@ public sealed class ComponentOrderService(
                 };
             }
 
-            var max = ComponentOrderRules.MaxQuantity(source.Line.RequiredQty, open.Sum(c => c.Quantity.GetValueOrDefault()));
+            // O teto é da linha inteira: desconta as OS do conjunto abertas e concluídas (não canceladas), para o limite não ser furado em sequência.
+            var max = ComponentOrderRules.MaxQuantity(source.Required, mine.Sum(c => c.Quantity.GetValueOrDefault()));
             if (line.Quantity <= 0m || line.Quantity > max || decimal.Round(line.Quantity, 4) != line.Quantity)
             {
                 errors.TryAdd($"lines[{i}].quantity", [line.Quantity <= 0m ? "Informe uma quantidade maior que zero." : ComponentOrderRules.TooMuch(max, source.Item.UnitCode)]);
                 continue;
             }
 
-            plan.Add((source.Line, source.Item, line.Quantity, ComponentOrderRules.NextSeq(existing.Where(c => c.ProductId == source.Item.Id).Select(c => c.ComponentSeq ?? (short)1))));
+            plan.Add((source, line.Quantity, ComponentOrderRules.NextSeq(existing.Where(c => c.ProductId == source.Item.Id).Select(c => c.ComponentSeq ?? (short)1))));
         }
 
         if (errors.Count > 0)
@@ -137,10 +142,9 @@ public sealed class ComponentOrderService(
         }
 
         var created = new List<ProductionOrder>();
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        foreach (var (line, item, quantity, seq) in plan)
+        foreach (var (line, quantity, seq) in plan)
         {
-            created.Add(await fabrication.CreateComponentAsync(parent, item.Id, quantity, line.BomLineId, seq, cancellationToken));
+            created.Add(await fabrication.CreateComponentAsync(parent, line.Item.Id, quantity, line.BomLineId, seq, cancellationToken));
         }
 
         try
@@ -206,12 +210,19 @@ public sealed class ComponentOrderService(
     private async Task<List<ProductionOrder>> ChildrenAsync(Guid parentId, CancellationToken ct) =>
         await db.ProductionOrders.AsNoTracking().Where(o => o.ParentOrderId == parentId).ToListAsync(ct);
 
-    /// <summary>Linhas da BOM liberada cujo item está marcado Fabricado (fora Serviço e excluído), pelo <c>IItems</c>.</summary>
-    private async Task<List<(BomRequirement Line, ItemSummary Item)>> MadeAsync(ReleasedBomInfo bom, CancellationToken ct)
+    /// <summary>Item fabricado da BOM liberada: a primeira linha (a que fica gravada na OS do conjunto), todas as linhas do item e a necessidade somada.</summary>
+    private sealed record MadeLine(Guid BomLineId, IReadOnlyList<Guid> LineIds, ItemSummary Item, decimal Required);
+
+    /// <summary>
+    /// Linhas da BOM liberada cujo item está marcado Fabricado (fora Serviço e excluído), pelo <c>IItems</c>, agrupadas por item: duas linhas com o
+    /// mesmo conjunto somam a necessidade e geram uma OS só (o mesmo <c>component_seq</c> e número por item).
+    /// </summary>
+    private async Task<List<MadeLine>> MadeAsync(ReleasedBomInfo bom, CancellationToken ct)
     {
         var found = (await items.FindAsync(bom.Lines.Select(l => l.ItemId).Distinct().ToList(), ct)).ToDictionary(i => i.Id);
         return bom.Lines.Where(l => l.RequiredQty > 0m && found.GetValueOrDefault(l.ItemId) is { SupplyMode: SupplyMode.Make, IsDeleted: false } i && i.Type != ItemType.Service)
-            .Select(l => (l, found[l.ItemId])).ToList();
+            .GroupBy(l => l.ItemId)
+            .Select(g => new MadeLine(g.First().BomLineId, g.Select(l => l.BomLineId).ToList(), found[g.Key], g.Sum(l => l.RequiredQty))).ToList();
     }
 
     /// <summary>Nível da OS na cadeia de conjuntos: 0 na OS de item, 1 no conjunto, 2 no conjunto do conjunto…</summary>

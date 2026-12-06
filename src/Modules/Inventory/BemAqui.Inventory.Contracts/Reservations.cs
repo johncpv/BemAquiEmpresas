@@ -53,10 +53,12 @@ public interface IStockReservations
     Task ReleaseForOrderAsync(Guid productionOrderId, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Reserva dirigida (CFG-05b, ADR 0061 §6): logo depois da entrada do conjunto no local, completa primeiro a falta da OS de origem no item com o
-    /// disponível do local e só então as das outras OS (a mesma regra do material novo, com a OS de origem na frente). Na transação do chamador.
+    /// Estorno da conclusão da OS do conjunto (CFG-05b, ADR 0061 §6): para a entrada do conjunto sair do local, libera da reserva da OS de origem
+    /// no item e local só o que falta no disponível livre, até <paramref name="quantity"/>. Devolve o que não deu para liberar (0: a entrada pode
+    /// sair). A falta volta para a OS de origem. Na transação do chamador.
     /// </summary>
-    Task CompleteFromEntryAsync(Guid itemId, Guid locationId, Guid originOrderId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    Task<decimal> ReleaseForEntryReversalAsync(Guid originOrderId, Guid itemId, Guid locationId, decimal quantity, CancellationToken cancellationToken = default) =>
+        Task.FromResult(0m);
 }
 
 /// <summary>Linha de material da OS como a aba Material mostra (EXP-03 CA 12): item, necessidade, reservado, baixado, falta e locais. Sem custo.</summary>
