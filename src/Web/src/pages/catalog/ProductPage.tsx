@@ -27,6 +27,7 @@ import { ItemCostSheet } from '@/pages/pricing/ItemCostSheet'
 import { usePricingState } from '@/pages/pricing/pricing'
 import { PriceSuggestionPanel } from './PriceSuggestionPanel'
 import { KitSection } from './KitSection'
+import { ProductChannelHint } from '@/pages/marketplaces/ProductChannelHint'
 import { BarcodesSection, PriceSection, VariantsSection } from './ProductSections'
 
 /**
@@ -43,6 +44,7 @@ export function ProductPage() {
   const [priceOpen, setPriceOpen] = useState(false)
   const [suggested, setSuggested] = useState<number | null>(null)
   const canPrice = useCan('catalog.edit_price')
+  const canChannels = useCan('marketplaces.view')
   const pricing = usePricingState()
 
   if (query.isPending) return <div className="space-y-3"><Skeleton className="h-10 w-2/3" /><Skeleton className="h-64" /></div>
@@ -83,6 +85,8 @@ export function ProductPage() {
           {product.variantOfProductId || product.hasVariants ? null : (
             <KitSection productId={product.id} onSaved={reload} onCheckPrice={() => { setSuggested(null); setPriceOpen(true) }} />
           )}
+          {/* MKT-00e2 CA 19: "Copiar o código para o SKU do anúncio", só com o módulo de canais liberado. */}
+          {canChannels && !product.hasVariants && product.isActive ? <ProductChannelHint productId={product.id} code={product.itemCode} /> : null}
           {/* PRC-02: a ficha de custo é do item (decisão do PO); o produto mostra a do item ligado. */}
           {pricing.configured && pricing.canView ? (
             <section id="custo-e-preco" aria-labelledby="custo-e-preco-titulo" className="space-y-2">

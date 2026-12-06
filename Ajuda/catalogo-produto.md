@@ -29,6 +29,7 @@ Ver e ajustar um produto: dados, variações (grade), códigos de barras, preço
   - O item do kit e os itens usados como componentes não trocam o tipo, o lote ou a série nem são inativados no Estoque enquanto estiverem no kit.
   - Mudar os componentes vale para as próximas vendas; a venda feita guarda os componentes que usou.
 - Para tirar de venda, **Desative**. Produto já vendido não é excluído.
+- Quando a empresa vende por marketplace e o produto ainda não tem anúncio vinculado, aparece **Copiar o código para o SKU do anúncio**: copie, cole no campo SKU do anúncio, no canal, e na próxima importação o sistema sugere o vínculo sozinho. Nada é alterado no canal por aqui.
 
 ## Perguntas frequentes
 **Por que não consigo mudar o preço na edição?** Mudar preço é uma permissão separada ("Alterar preço"). Quem só edita o produto não altera o preço.
