@@ -149,4 +149,40 @@ public class OutboundWebhookRulesTests
         OutboundWebhookCatalog.ResourceFor(OutboundWebhookCatalog.Find("sales_order.paid")!, id).Should().Be("/api/v1/integration/orders/" + id);
         OutboundWebhookCatalog.ResourceFor(OutboundWebhookCatalog.Find(OutboundWebhookCatalog.Ping)!, id).Should().Be("/api/v1/integration/connection");
     }
+
+    /// <summary>INT-15 B2: duas trocas seguidas sem entrega não derrubam o segredo em uso; o pendente nunca vira o anterior.</summary>
+    [Fact]
+    public void Segunda_troca_sem_entrega_mantem_o_ultimo_segredo_entregue_como_anterior()
+    {
+        var now = new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero);
+        var today = DateOnly.FromDateTime(now.UtcDateTime);
+        var subscription = OutboundSubscription.Create(Guid.NewGuid(), "app", "https://parceiro.test/avisos", ["ping"], "S0", now);
+        subscription.PreviousSecretCipher.Should().BeNull();
+        subscription.ConfirmSecret(1).Should().BeTrue(); // S0 entregue
+
+        subscription.Rotate("S1", immediate: false, today, now);
+        subscription.PreviousSecretCipher.Should().Be("S0");
+        subscription.PendingSecretDelivery.Should().BeTrue();
+
+        subscription.Rotate("S2", immediate: false, today, now.AddHours(1)); // S1 nunca chegou ao aplicativo
+        subscription.SecretCipher.Should().Be("S2");
+        subscription.PreviousSecretCipher.Should().Be("S0", "o pendente (S1) não é o segredo em uso");
+        subscription.PreviousValidUntil.Should().Be(now.AddHours(1) + OutboundSubscription.Overlap);
+
+        subscription.ConfirmSecret(3).Should().BeTrue();
+        subscription.Rotate("S3", immediate: false, today, now.AddHours(2));
+        subscription.PreviousSecretCipher.Should().Be("S2", "entregue o atual, a troca normal vale de novo");
+
+        subscription.Rotate("S4", immediate: true, today, now.AddHours(3));
+        subscription.PreviousSecretCipher.Should().BeNull();
+    }
+
+    [Fact]
+    public void Primeira_troca_antes_da_primeira_entrega_guarda_o_inicial_como_anterior()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var subscription = OutboundSubscription.Create(Guid.NewGuid(), "app", "https://parceiro.test/avisos", ["ping"], "S0", now);
+        subscription.Rotate("S1", immediate: false, DateOnly.FromDateTime(now.UtcDateTime), now);
+        subscription.PreviousSecretCipher.Should().Be("S0", "sem outro segredo para manter, o inicial (mostrado na criação) segue valendo 24 h, como antes da INT-15");
+    }
 }

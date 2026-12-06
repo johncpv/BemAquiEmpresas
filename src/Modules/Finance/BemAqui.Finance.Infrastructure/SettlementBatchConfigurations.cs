@@ -23,6 +23,7 @@ internal sealed class SettlementBatchConfiguration : IEntityTypeConfiguration<Se
         b.HasIndex(e => new { e.AppId, e.ExternalId }).IsUnique().HasDatabaseName("ix_settlement_batches_app_external");
         b.HasIndex(e => new { e.AppId, e.BankAccountId, e.Date }).IsUnique().HasDatabaseName("ix_settlement_batches_app_account_date");
         b.HasIndex(e => new { e.BankAccountId, e.Date });
+        b.HasIndex(e => new { e.ClientId, e.Date }); // INT-15: saúde e pauta por aplicativo
     }
 }
 

@@ -1001,6 +1001,8 @@ import type {
   PartnerContractBody,
   PartnerContractView,
   PartnerDefaultCostCenterInput,
+  PartnerHealthSettingsInput,
+  PartnerHealthView,
   PartnerMapRuleInput,
   PartnerParty,
   PartnerPartyBody,
@@ -4439,6 +4441,161 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getResendPartnerOutboundDeliveryMutationOptions(options), queryClient);
+    }
+
+export const getTestPartnerOutboundSubscriptionUrl = (clientId: string,
+    id: string,) => {
+
+
+
+
+  return `/api/v1/connected-apps/partners/${clientId}/webhooks/subscriptions/${id}/test`
+}
+
+export const testPartnerOutboundSubscription = async (clientId: string,
+    id: string, options?: Parameters<typeof apiFetch>[1]): Promise<OutboundTestResult> => {
+
+  return apiFetch<OutboundTestResult>(getTestPartnerOutboundSubscriptionUrl(clientId,id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getTestPartnerOutboundSubscriptionMutationKey = () => ['testPartnerOutboundSubscription'] as const;
+
+export const getTestPartnerOutboundSubscriptionMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof testPartnerOutboundSubscription>>, TError,TestPartnerOutboundSubscriptionMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof testPartnerOutboundSubscription>>, TError,TestPartnerOutboundSubscriptionMutationVariables, TContext> => {
+
+const mutationKey = getTestPartnerOutboundSubscriptionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof testPartnerOutboundSubscription>>, TestPartnerOutboundSubscriptionMutationVariables> = (props) => {
+          const {clientId,id} = props ?? {};
+
+          return  testPartnerOutboundSubscription(clientId,id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type TestPartnerOutboundSubscriptionMutationResult = NonNullable<Awaited<ReturnType<typeof testPartnerOutboundSubscription>>>
+
+    export type TestPartnerOutboundSubscriptionMutationError = unknown
+    export type TestPartnerOutboundSubscriptionMutationVariables = {clientId: string;id: string}
+
+    export const useTestPartnerOutboundSubscription = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof testPartnerOutboundSubscription>>, TError,TestPartnerOutboundSubscriptionMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof testPartnerOutboundSubscription>>,
+        TError,
+        TestPartnerOutboundSubscriptionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getTestPartnerOutboundSubscriptionMutationOptions(options), queryClient);
+    }
+
+export const getRotatePartnerOutboundSecretUrl = (clientId: string,
+    id: string,) => {
+
+
+
+
+  return `/api/v1/connected-apps/partners/${clientId}/webhooks/subscriptions/${id}/secret/rotate`
+}
+
+export const rotatePartnerOutboundSecret = async (clientId: string,
+    id: string,
+    rotateOutboundSecretRequest: RotateOutboundSecretRequest, options?: Parameters<typeof apiFetch>[1]): Promise<OutboundSecretRotation> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<OutboundSecretRotation>(getRotatePartnerOutboundSecretUrl(clientId,id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(rotateOutboundSecretRequest)
+  }
+);}
+
+
+
+
+
+export const getRotatePartnerOutboundSecretMutationKey = () => ['rotatePartnerOutboundSecret'] as const;
+
+export const getRotatePartnerOutboundSecretMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rotatePartnerOutboundSecret>>, TError,RotatePartnerOutboundSecretMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof rotatePartnerOutboundSecret>>, TError,RotatePartnerOutboundSecretMutationVariables, TContext> => {
+
+const mutationKey = getRotatePartnerOutboundSecretMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof rotatePartnerOutboundSecret>>, RotatePartnerOutboundSecretMutationVariables> = (props) => {
+          const {clientId,id,data} = props ?? {};
+
+          return  rotatePartnerOutboundSecret(clientId,id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RotatePartnerOutboundSecretMutationResult = NonNullable<Awaited<ReturnType<typeof rotatePartnerOutboundSecret>>>
+    export type RotatePartnerOutboundSecretMutationBody = RotateOutboundSecretRequest
+    export type RotatePartnerOutboundSecretMutationError = unknown
+    export type RotatePartnerOutboundSecretMutationVariables = {clientId: string;id: string;data: RotateOutboundSecretRequest}
+
+    export const useRotatePartnerOutboundSecret = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rotatePartnerOutboundSecret>>, TError,RotatePartnerOutboundSecretMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof rotatePartnerOutboundSecret>>,
+        TError,
+        RotatePartnerOutboundSecretMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRotatePartnerOutboundSecretMutationOptions(options), queryClient);
     }
 
 export const getGetIntegrationWebhookSubscriptionUrl = () => {
@@ -114899,6 +115056,184 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getSavePartnerAdvanceOpeningMutationOptions(options), queryClient);
+    }
+
+export const getGetPartnerHealthUrl = (clientId: string,) => {
+
+
+
+
+  return `/api/v1/connected-apps/partners/${clientId}/health`
+}
+
+export const getPartnerHealth = async (clientId: string, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerHealthView> => {
+
+  return apiFetch<PartnerHealthView>(getGetPartnerHealthUrl(clientId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPartnerHealthQueryKey = (clientId: string,) => {
+    return [
+    `/api/v1/connected-apps/partners/${clientId}/health`
+    ] as const;
+    }
+
+
+export const getGetPartnerHealthQueryOptions = <TData = Awaited<ReturnType<typeof getPartnerHealth>>, TError = unknown>(clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerHealth>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPartnerHealthQueryKey(clientId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPartnerHealth>>> = ({ signal }) => getPartnerHealth(clientId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: clientId !== null && clientId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPartnerHealth>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPartnerHealthQueryResult = NonNullable<Awaited<ReturnType<typeof getPartnerHealth>>>
+export type GetPartnerHealthQueryError = unknown
+
+
+export function useGetPartnerHealth<TData = Awaited<ReturnType<typeof getPartnerHealth>>, TError = unknown>(
+ clientId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerHealth>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartnerHealth>>,
+          TError,
+          Awaited<ReturnType<typeof getPartnerHealth>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPartnerHealth<TData = Awaited<ReturnType<typeof getPartnerHealth>>, TError = unknown>(
+ clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerHealth>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartnerHealth>>,
+          TError,
+          Awaited<ReturnType<typeof getPartnerHealth>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPartnerHealth<TData = Awaited<ReturnType<typeof getPartnerHealth>>, TError = unknown>(
+ clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerHealth>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetPartnerHealth<TData = Awaited<ReturnType<typeof getPartnerHealth>>, TError = unknown>(
+ clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerHealth>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPartnerHealthQueryOptions(clientId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSavePartnerHealthSettingsUrl = (clientId: string,) => {
+
+
+
+
+  return `/api/v1/connected-apps/partners/${clientId}/health/settings`
+}
+
+export const savePartnerHealthSettings = async (clientId: string,
+    partnerHealthSettingsInput: PartnerHealthSettingsInput, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerHealthView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PartnerHealthView>(getSavePartnerHealthSettingsUrl(clientId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(partnerHealthSettingsInput)
+  }
+);}
+
+
+
+
+
+export const getSavePartnerHealthSettingsMutationKey = () => ['savePartnerHealthSettings'] as const;
+
+export const getSavePartnerHealthSettingsMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof savePartnerHealthSettings>>, TError,SavePartnerHealthSettingsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof savePartnerHealthSettings>>, TError,SavePartnerHealthSettingsMutationVariables, TContext> => {
+
+const mutationKey = getSavePartnerHealthSettingsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof savePartnerHealthSettings>>, SavePartnerHealthSettingsMutationVariables> = (props) => {
+          const {clientId,data} = props ?? {};
+
+          return  savePartnerHealthSettings(clientId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SavePartnerHealthSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof savePartnerHealthSettings>>>
+    export type SavePartnerHealthSettingsMutationBody = PartnerHealthSettingsInput
+    export type SavePartnerHealthSettingsMutationError = unknown
+    export type SavePartnerHealthSettingsMutationVariables = {clientId: string;data: PartnerHealthSettingsInput}
+
+    export const useSavePartnerHealthSettings = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof savePartnerHealthSettings>>, TError,SavePartnerHealthSettingsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof savePartnerHealthSettings>>,
+        TError,
+        SavePartnerHealthSettingsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSavePartnerHealthSettingsMutationOptions(options), queryClient);
     }
 
 export const getListSalesUrl = (params: ListSalesParams,) => {
