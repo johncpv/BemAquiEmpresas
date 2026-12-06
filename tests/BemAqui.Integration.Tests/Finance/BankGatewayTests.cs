@@ -16,6 +16,9 @@ namespace BemAqui.Integration.Tests.Finance;
 /// </summary>
 public class BankGatewayTests(BankIntegrationFixture fixture) : IClassFixture<BankIntegrationFixture>
 {
+    /// <summary>Data de negócio em Brasília (UTC-3, sem horário de verão): entre 21h e 0h a data UTC já é o dia seguinte e a API recusa "data futura".</summary>
+    private static DateTime Hoje => DateTime.UtcNow.AddHours(-3);
+
     private const string Accounts = "/api/v1/finance/bank-accounts";
 
     private static string Lines(Guid account) => $"{Accounts}/{account}/statement-lines";
@@ -30,7 +33,7 @@ public class BankGatewayTests(BankIntegrationFixture fixture) : IClassFixture<Ba
         var created = await owner.PostAsJsonAsync(Accounts, extra ?? new
         {
             name = "Gateway " + Guid.NewGuid().ToString("N")[..6], kind = "Gateway", bankCode = (string?)null, agency = (string?)null, account = (string?)null,
-            openingBalance = 1000m, openingDate = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-10).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), isDefault = false,
+            openingBalance = 1000m, openingDate = DateOnly.FromDateTime(Hoje).AddDays(-10).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), isDefault = false,
         });
         created.StatusCode.Should().Be(HttpStatusCode.Created, await created.Content.ReadAsStringAsync());
         return (await JsonAsync(created)).GetProperty("id").GetGuid();
@@ -41,7 +44,7 @@ public class BankGatewayTests(BankIntegrationFixture fixture) : IClassFixture<Ba
     {
         var (_, owner, _) = await fixture.ActorAsync(fixture.Tenancy.TenantA, HostA, owner: true, recentTwoFactor: false);
         var account = await GatewayAsync(owner);
-        var csv = $"data;descricao;valor;id\r\n{DateTime.UtcNow:dd/MM/yyyy};Repasse do dia;1.500,00;REP-1\r\n{DateTime.UtcNow:dd/MM/yyyy};Tarifa;-3,50;TAR-1\r\n";
+        var csv = $"data;descricao;valor;id\r\n{Hoje:dd/MM/yyyy};Repasse do dia;1.500,00;REP-1\r\n{Hoje:dd/MM/yyyy};Tarifa;-3,50;TAR-1\r\n";
 
         // Linha fora do modelo recusa o arquivo inteiro e nada entra.
         var bad = await owner.PostAsync(Lines(account) + "/import-csv", Csv("data;descricao;valor\r\n31/02/2026;X;1,00\r\n"));
@@ -56,7 +59,7 @@ public class BankGatewayTests(BankIntegrationFixture fixture) : IClassFixture<Ba
         lines.Should().OnlyContain(l => l.Status == StatementLineStatus.Pending && !l.BankVerified && l.ExternalId.StartsWith("csv:", StringComparison.Ordinal));
 
         // Mesmo id em outro arquivo com valor diferente é recusado com o número da linha, não contado como já importado.
-        var conflict = await owner.PostAsync(Lines(account) + "/import-csv", Csv($"data;descricao;valor;id\r\n{DateTime.UtcNow:dd/MM/yyyy};Repasse;9,99;REP-1\r\n"));
+        var conflict = await owner.PostAsync(Lines(account) + "/import-csv", Csv($"data;descricao;valor;id\r\n{Hoje:dd/MM/yyyy};Repasse;9,99;REP-1\r\n"));
         conflict.StatusCode.Should().Be(HttpStatusCode.OK);
         var conflictBody = await JsonAsync(conflict);
         conflictBody.GetProperty("newCount").GetInt32().Should().Be(0);
@@ -80,7 +83,7 @@ public class BankGatewayTests(BankIntegrationFixture fixture) : IClassFixture<Ba
         var (_, owner, _) = await fixture.ActorAsync(fixture.Tenancy.TenantA, HostA, owner: true, recentTwoFactor: false);
         await BankAccountAsync(owner, "341");
         var gateway = await GatewayAsync(owner);
-        var ofx = OfxSamples.Sgml("0341", "1234567-8", [new("g-1", DateOnly.FromDateTime(DateTime.UtcNow), 10m, "PIX RECEBIDO", "CREDIT")]);
+        var ofx = OfxSamples.Sgml("0341", "1234567-8", [new("g-1", DateOnly.FromDateTime(Hoje), 10m, "PIX RECEBIDO", "CREDIT")]);
         var response = await owner.PostAsync(Lines(gateway) + "/import-ofx", new MultipartFormDataContent { { new ByteArrayContent(ofx), "file", "extrato.ofx" } });
         response.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
         (await response.Content.ReadAsStringAsync()).Should().Contain("conta de gateway");
@@ -123,7 +126,7 @@ public class BankGatewayTests(BankIntegrationFixture fixture) : IClassFixture<Ba
         var bank = await BankAccountAsync(owner, "341");
         var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/finance/transfers")
         {
-            Content = JsonContent.Create(new { fromAccountId = gateway, toAccountId = bank, amount = 250m, date = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), description = (string?)null, backdateReason = (string?)null }),
+            Content = JsonContent.Create(new { fromAccountId = gateway, toAccountId = bank, amount = 250m, date = DateOnly.FromDateTime(Hoje).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), description = (string?)null, backdateReason = (string?)null }),
         };
         request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
         var created = await owner.SendAsync(request);
