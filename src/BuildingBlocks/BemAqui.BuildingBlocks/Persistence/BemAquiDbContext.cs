@@ -40,6 +40,9 @@ public abstract class BemAquiDbContext(DbContextOptions options) : DbContext(opt
 
     public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
 
+    /// <summary>Recusas da API dos aplicativos parceiros (INT-15 CA 4).</summary>
+    public DbSet<Integration.PartnerApiRefusal> PartnerApiRefusals => Set<Integration.PartnerApiRefusal>();
+
     public DbSet<WebhookEvent> WebhookEvents => Set<WebhookEvent>();
 
     public DbSet<WebhookCredential> WebhookCredentials => Set<WebhookCredential>();
@@ -150,6 +153,20 @@ public abstract class BemAquiDbContext(DbContextOptions options) : DbContext(opt
             b.Property(e => e.Scope).HasMaxLength(256);
             b.Property(e => e.BodyHash).HasMaxLength(64);
             b.HasIndex(e => e.CreatedAt);
+        });
+
+        // INT-15 CA 4: recusas da API dos aplicativos parceiros, sem corpo e sem dado pessoal; lidas por aplicativo, da mais nova para a mais antiga.
+        modelBuilder.Entity<Integration.PartnerApiRefusal>(b =>
+        {
+            b.ToTable("partner_api_refusals", SharedSchema);
+            b.HasKey(e => e.Id);
+            b.Property(e => e.ClientId).HasMaxLength(40);
+            b.Property(e => e.Method).HasMaxLength(10);
+            b.Property(e => e.Route).HasMaxLength(Integration.PartnerApiRefusalStore.MaxRouteLength);
+            b.Property(e => e.Code).HasMaxLength(60);
+            b.Property(e => e.Message).HasMaxLength(Integration.PartnerApiRefusalStore.MaxMessageLength);
+            b.HasIndex(e => new { e.ClientId, e.OccurredAt }).HasDatabaseName("ix_partner_api_refusals_client_at");
+            b.HasIndex(e => e.OccurredAt);
         });
 
         modelBuilder.Entity<EmailLog>(b =>

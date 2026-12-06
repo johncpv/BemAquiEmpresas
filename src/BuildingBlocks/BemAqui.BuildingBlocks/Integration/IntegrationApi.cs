@@ -35,7 +35,9 @@ public static class IntegrationApi
             context.HttpContext.Response.Headers.CacheControl = "no-store";
             return await next(context);
         });
-        return group;
+
+        // INT-15 CA 4: a recusa de aplicativo parceiro fica em "Últimas recusas" da aba Saúde.
+        return contract == AppContracts.PartnerFinanceV1 ? group.RecordPartnerRefusals() : group;
     }
 
     /// <summary>404 igual para inexistente, de outro tenant ou de outro cliente (CA 20): nunca diz se o recurso existe.</summary>

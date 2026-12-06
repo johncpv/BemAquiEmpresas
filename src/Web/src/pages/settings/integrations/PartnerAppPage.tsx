@@ -17,6 +17,7 @@ import { AppLogo } from './AppLogo'
 import { browser, normalizePairing } from './conecta'
 import { IntegrationsNav } from './IntegrationsNav'
 import { PartnerAccountMapTab } from './PartnerAccountMapTab'
+import { PartnerHealthTab } from './PartnerHealthTab'
 import { useMapAccess } from './partner-account-map'
 import { SentEventsTab } from './OutboundWebhooks'
 import {
@@ -38,7 +39,7 @@ const secondary = 'min-h-11 rounded-md border border-border bg-card px-3 py-2 te
 
 /**
  * Configurações → Integrações → Aplicativos → {aplicativo} (INT-06b CA 7 a 18): um aplicativo parceiro. Visão geral (situação, o que ele pode pedir, conectar e
- * desconectar) e Eventos enviados (os avisos do ERP a ele). Nada é calculado aqui: o servidor já separa o que seria concedido do que ficaria de fora.
+ * desconectar), Eventos enviados (os avisos do ERP a ele), Saúde (INT-15) e Mapa de contas (INT-13). Nada é calculado aqui: o servidor já separa o que seria concedido do que ficaria de fora.
  */
 export function PartnerAppPage() {
   const { clientId } = useParams({ strict: false }) as { clientId: string }
@@ -272,6 +273,8 @@ function PartnerAppBody({ page, returned, gaveUp }: { page: PartnerAppView; retu
           icon: null,
           content: <SentEventsTab app={{ clientId: page.clientId, name: page.name, receivesEvents: page.receivesEvents, connectAction: active ? undefined : (showConnect ? connectButton : undefined) }} />,
         },
+        // INT-15: saúde da integração (partner_apps.view; os valores só com finance.view, decididos no servidor).
+        { id: 'saude', label: 'Saúde', icon: null, content: <PartnerHealthTab page={page} /> },
         // INT-13: o mapa de contas precisa das duas visões, aplicativos parceiros e Financeiro.
         ...(mapAccess.canView ? [{ id: 'mapa-de-contas', label: 'Mapa de contas', icon: null, content: <PartnerAccountMapTab clientId={page.clientId} name={page.name} /> }] : []),
       ]}

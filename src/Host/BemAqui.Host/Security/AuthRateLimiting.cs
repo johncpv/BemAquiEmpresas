@@ -284,6 +284,10 @@ public static class AuthRateLimiting
             o.AddPolicy(BemAqui.BuildingBlocks.Web.ConnectedAppEndpoints.PartnerPagesRateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
                 "partner-pages|" + TenantKey(http) + "|" + (http.RequestServices.GetService<ICurrentUser>()?.UserId?.ToString() ?? http.Connection.RemoteIpAddress?.ToString() ?? "-"),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = Math.Max(1, appLimits.PartnerPagesPerMinute), Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+            // "Enviar teste" da inscrição de aplicativo parceiro (INT-15 B1): 5 por minuto por inscrição (e tenant), qualquer que seja o usuário.
+            o.AddPolicy(BemAqui.BuildingBlocks.Web.ConnectedAppEndpoints.PartnerWebhookTestRateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
+                "partner-webhook-test|" + TenantKey(http) + "|" + (http.Request.RouteValues["id"]?.ToString() ?? "-"),
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
             o.AddPolicy(BemAqui.BuildingBlocks.Web.ConnectedAppEndpoints.RateLimitPolicy, http =>
             {
                 var write = !HttpMethods.IsGet(http.Request.Method) && !HttpMethods.IsHead(http.Request.Method);
@@ -309,7 +313,8 @@ public static class AuthRateLimiting
                 var simulate = policy == PlanningQueueService.SimulatePolicy;
                 await Results.Problem(
                     statusCode: StatusCodes.Status429TooManyRequests,
-                    title: simulate ? PlanningQueueService.SimulateLimitMessage : Message,
+                    title: simulate ? PlanningQueueService.SimulateLimitMessage
+                        : policy == BemAqui.BuildingBlocks.Web.ConnectedAppEndpoints.PartnerWebhookTestRateLimitPolicy ? BemAqui.BuildingBlocks.Web.ConnectedAppEndpoints.PartnerWebhookTestLimitMessage : Message,
                     extensions: new Dictionary<string, object?> { ["code"] = "rate_limited" })
                     .ExecuteAsync(context.HttpContext);
             };

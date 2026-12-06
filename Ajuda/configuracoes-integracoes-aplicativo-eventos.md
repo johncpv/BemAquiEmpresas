@@ -14,6 +14,8 @@ Mostrar os avisos que o ERP manda ao aplicativo quando algo muda (um pedido, um 
 - Clique no tipo para abrir o painel do aviso: o conteúdo enviado e cada tentativa.
 - **Reenviar** (só quem pode editar aplicativos): o aviso entregue ou parado sai de novo, com o mesmo id e o mesmo conteúdo.
 - Com algum aviso parado, a faixa de saúde oferece **Reenviar os parados**.
+- **Enviar teste** (só quem pode editar aplicativos): sai um aviso de teste pela mesma fila; o resultado aparece na lista em alguns segundos.
+- **Trocar segredo** (só o Proprietário, com o código da verificação em duas etapas): o ERP gera um segredo novo para assinar os avisos. Ninguém vê o segredo, nem nesta tela: o aplicativo recebe sozinho na próxima renovação do acesso. O anterior vale por mais 24 horas, a não ser que você marque **Invalidar o anterior agora** (suspeita de vazamento).
 - Aplicativo que não recebe avisos do ERP mostra "Este aplicativo não recebe avisos do ERP."; sem conexão, a aba pede para conectar o aplicativo primeiro.
 
 ## Situações
@@ -26,5 +28,7 @@ Mostrar os avisos que o ERP manda ao aplicativo quando algo muda (um pedido, um 
 
 ## Perguntas frequentes
 **Por que a aba está vazia?** Os avisos aparecem quando o ERP avisa o aplicativo. Sem conexão, ou com o aplicativo sem endereço de avisos, não há o que mostrar.
+
+**Trocar o segredo interrompe os avisos?** Não. Os avisos seguem saindo; o aplicativo confere a assinatura com o segredo novo ou, por 24 horas, com o anterior.
 
 **Reenviar duplica o aviso?** Não. O aviso sai com o mesmo id, e o aplicativo deve ignorar um id que já recebeu.
