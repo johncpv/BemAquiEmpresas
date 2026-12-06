@@ -12,4 +12,5 @@ export const SettlementBatchStatus = {
   Received: 'Received',
   PartiallyReconciled: 'PartiallyReconciled',
   Reconciled: 'Reconciled',
+  CheckedWithoutStatement: 'CheckedWithoutStatement',
 } as const;

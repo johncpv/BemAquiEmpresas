@@ -205,6 +205,7 @@ import type {
   CheckPartyDocumentParams,
   CheckReadingRequest,
   CheckReadingResult,
+  CheckWithoutStatementInput,
   CloseInventoryCountInput,
   CloseReconciliationInput,
   ClosingPreview,
@@ -1293,6 +1294,8 @@ import type {
   ReconHistory,
   ReconLine,
   ReconTransaction,
+  ReconcileGroupInput,
+  ReconcileGroupResult,
   ReconcileInput,
   ReconcileResult,
   ReconciliationClosingView,
@@ -1432,6 +1435,7 @@ import type {
   SetProfessionalRegisterRequest,
   SetUserGroupsRequest,
   SettlementBatchDetail,
+  SettlementBatchRow,
   SettlementInput,
   SettlementView,
   Shift,
@@ -1594,6 +1598,7 @@ import type {
   TransferInput,
   TwoFactorActivatedResponse,
   TwoFactorStatus,
+  UncheckWithoutStatementInput,
   UndoCancelInput,
   UndoReconciliationInput,
   UndoStatementBatchInput,
@@ -109915,6 +109920,89 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getUndoReconciliationMutationOptions(options), queryClient);
     }
 
+export const getReconcileSettlementGroupUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/finance/bank-accounts/${id}/reconciliations/settlement-group`
+}
+
+export const reconcileSettlementGroup = async (id: string,
+    reconcileGroupInput: ReconcileGroupInput, options?: Parameters<typeof apiFetch>[1]): Promise<ReconcileGroupResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<ReconcileGroupResult>(getReconcileSettlementGroupUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(reconcileGroupInput)
+  }
+);}
+
+
+
+
+
+export const getReconcileSettlementGroupMutationKey = () => ['reconcileSettlementGroup'] as const;
+
+export const getReconcileSettlementGroupMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reconcileSettlementGroup>>, TError,ReconcileSettlementGroupMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reconcileSettlementGroup>>, TError,ReconcileSettlementGroupMutationVariables, TContext> => {
+
+const mutationKey = getReconcileSettlementGroupMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reconcileSettlementGroup>>, ReconcileSettlementGroupMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  reconcileSettlementGroup(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReconcileSettlementGroupMutationResult = NonNullable<Awaited<ReturnType<typeof reconcileSettlementGroup>>>
+    export type ReconcileSettlementGroupMutationBody = ReconcileGroupInput
+    export type ReconcileSettlementGroupMutationError = unknown
+    export type ReconcileSettlementGroupMutationVariables = {id: string;data: ReconcileGroupInput}
+
+    export const useReconcileSettlementGroup = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reconcileSettlementGroup>>, TError,ReconcileSettlementGroupMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof reconcileSettlementGroup>>,
+        TError,
+        ReconcileSettlementGroupMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReconcileSettlementGroupMutationOptions(options), queryClient);
+    }
+
 export const getCreateBankEntryFromLineUrl = (id: string,
     lineId: string,) => {
 
@@ -113349,6 +113437,172 @@ export function useGetSettlementBatch<TData = Awaited<ReturnType<typeof getSettl
 
 
 
+
+export const getCheckSettlementBatchWithoutStatementUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/finance/settlement-batches/${id}/checked-without-statement`
+}
+
+export const checkSettlementBatchWithoutStatement = async (id: string,
+    checkWithoutStatementInput: CheckWithoutStatementInput, options?: Parameters<typeof apiFetch>[1]): Promise<SettlementBatchRow> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<SettlementBatchRow>(getCheckSettlementBatchWithoutStatementUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(checkWithoutStatementInput)
+  }
+);}
+
+
+
+
+
+export const getCheckSettlementBatchWithoutStatementMutationKey = () => ['checkSettlementBatchWithoutStatement'] as const;
+
+export const getCheckSettlementBatchWithoutStatementMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof checkSettlementBatchWithoutStatement>>, TError,CheckSettlementBatchWithoutStatementMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof checkSettlementBatchWithoutStatement>>, TError,CheckSettlementBatchWithoutStatementMutationVariables, TContext> => {
+
+const mutationKey = getCheckSettlementBatchWithoutStatementMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof checkSettlementBatchWithoutStatement>>, CheckSettlementBatchWithoutStatementMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  checkSettlementBatchWithoutStatement(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CheckSettlementBatchWithoutStatementMutationResult = NonNullable<Awaited<ReturnType<typeof checkSettlementBatchWithoutStatement>>>
+    export type CheckSettlementBatchWithoutStatementMutationBody = CheckWithoutStatementInput
+    export type CheckSettlementBatchWithoutStatementMutationError = unknown
+    export type CheckSettlementBatchWithoutStatementMutationVariables = {id: string;data: CheckWithoutStatementInput}
+
+    export const useCheckSettlementBatchWithoutStatement = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof checkSettlementBatchWithoutStatement>>, TError,CheckSettlementBatchWithoutStatementMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof checkSettlementBatchWithoutStatement>>,
+        TError,
+        CheckSettlementBatchWithoutStatementMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCheckSettlementBatchWithoutStatementMutationOptions(options), queryClient);
+    }
+
+export const getUncheckSettlementBatchWithoutStatementUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/finance/settlement-batches/${id}/checked-without-statement/undo`
+}
+
+export const uncheckSettlementBatchWithoutStatement = async (id: string,
+    uncheckWithoutStatementInput: UncheckWithoutStatementInput, options?: Parameters<typeof apiFetch>[1]): Promise<SettlementBatchRow> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<SettlementBatchRow>(getUncheckSettlementBatchWithoutStatementUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(uncheckWithoutStatementInput)
+  }
+);}
+
+
+
+
+
+export const getUncheckSettlementBatchWithoutStatementMutationKey = () => ['uncheckSettlementBatchWithoutStatement'] as const;
+
+export const getUncheckSettlementBatchWithoutStatementMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof uncheckSettlementBatchWithoutStatement>>, TError,UncheckSettlementBatchWithoutStatementMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof uncheckSettlementBatchWithoutStatement>>, TError,UncheckSettlementBatchWithoutStatementMutationVariables, TContext> => {
+
+const mutationKey = getUncheckSettlementBatchWithoutStatementMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof uncheckSettlementBatchWithoutStatement>>, UncheckSettlementBatchWithoutStatementMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  uncheckSettlementBatchWithoutStatement(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UncheckSettlementBatchWithoutStatementMutationResult = NonNullable<Awaited<ReturnType<typeof uncheckSettlementBatchWithoutStatement>>>
+    export type UncheckSettlementBatchWithoutStatementMutationBody = UncheckWithoutStatementInput
+    export type UncheckSettlementBatchWithoutStatementMutationError = unknown
+    export type UncheckSettlementBatchWithoutStatementMutationVariables = {id: string;data: UncheckWithoutStatementInput}
+
+    export const useUncheckSettlementBatchWithoutStatement = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof uncheckSettlementBatchWithoutStatement>>, TError,UncheckSettlementBatchWithoutStatementMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof uncheckSettlementBatchWithoutStatement>>,
+        TError,
+        UncheckSettlementBatchWithoutStatementMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUncheckSettlementBatchWithoutStatementMutationOptions(options), queryClient);
+    }
 
 export const getListSalesUrl = (params: ListSalesParams,) => {
   const normalizedParams = new URLSearchParams();

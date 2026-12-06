@@ -22,4 +22,10 @@ export interface SettlementBatchRow {
   receivedAt: string;
   /** @nullable */
   replacedAt: string | null;
+  /** @nullable */
+  checkedWithoutStatementAt: string | null;
+  /** @nullable */
+  checkedWithoutStatementReason: string | null;
+  gatewayWithoutStatement: boolean;
+  version: number;
 }
