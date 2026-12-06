@@ -97,4 +97,7 @@ public interface IMarketplaceDirectory
     /// Não consulta o índice de vendedores nem abre banco de empresa. Verdadeiro para linha nova; falso quando o mesmo aviso já esperava a entrega (uma linha só).
     /// </summary>
     Task<bool> EnqueueNoticeAsync(string channel, string sellerId, string topic, string resourceId, DateTimeOffset receivedAt, CancellationToken cancellationToken = default);
+
+    /// <summary>A caixa de entrada dos avisos já tem <paramref name="cap"/> linhas pendentes ou mais (teto global da MKT-00c2; contagem limitada, barata).</summary>
+    Task<bool> NoticeInboxFullAsync(int cap, CancellationToken cancellationToken = default);
 }

@@ -175,14 +175,71 @@ public class ChannelNoticeRulesTests
         var clock = new ManualClock(new DateTimeOffset(2026, 12, 6, 12, 0, 0, TimeSpan.Zero));
         var limiter = new NoticeSellerLimiter(Options(o => o.PerSellerPerMinute = 2), clock);
 
-        limiter.TryAcquire("test", "S1").Should().BeTrue();
-        limiter.TryAcquire("test", "S1").Should().BeTrue();
-        limiter.TryAcquire("test", "S1").Should().BeFalse();
-        limiter.TryAcquire("test", "S2").Should().BeTrue("outro vendedor tem a própria janela");
-        limiter.TryAcquire("other", "S1").Should().BeTrue("outro canal tem a própria janela");
+        limiter.TryAcquire("test", "203.0.113.7", "S1").Should().BeTrue();
+        limiter.TryAcquire("test", "203.0.113.7", "S1").Should().BeTrue();
+        limiter.TryAcquire("test", "203.0.113.7", "S1").Should().BeFalse();
+        limiter.TryAcquire("test", "203.0.113.7", "S2").Should().BeTrue("outro vendedor tem a própria janela");
+        limiter.TryAcquire("other", "203.0.113.7", "S1").Should().BeTrue("outro canal tem a própria janela");
 
         clock.Advance(TimeSpan.FromMinutes(1));
-        limiter.TryAcquire("test", "S1").Should().BeTrue();
+        limiter.TryAcquire("test", "203.0.113.7", "S1").Should().BeTrue();
+    }
+
+    [Fact]
+    public void Limite_e_por_origem_e_vendedor_e_quem_forja_de_outro_endereco_nao_esgota_o_do_vendedor_legitimo()
+    {
+        var clock = new ManualClock(new DateTimeOffset(2026, 12, 6, 12, 0, 0, TimeSpan.Zero));
+        var limiter = new NoticeSellerLimiter(Options(o => o.PerSellerPerMinute = 2), clock);
+
+        for (var i = 0; i < 500; i++)
+        {
+            limiter.TryAcquire("test", "198.51.100.66", "S1");
+        }
+
+        limiter.TryAcquire("test", "198.51.100.66", "S1").Should().BeFalse("o atacante esgotou a própria janela");
+        limiter.TryAcquire("test", "203.0.113.7", "S1").Should().BeTrue("o canal legítimo, de outra origem, segue com a janela intacta");
+    }
+
+    [Fact]
+    public void Origem_ipv6_conta_pelo_prefixo_64_e_ipv4_mapeado_e_o_mesmo_ipv4()
+    {
+        ChannelNoticeRoute.SourceKey(IPAddress.Parse("2001:db8:1:2:aaaa:bbbb:cccc:dddd")).Should().Be(ChannelNoticeRoute.SourceKey(IPAddress.Parse("2001:db8:1:2::1")));
+        ChannelNoticeRoute.SourceKey(IPAddress.Parse("2001:db8:1:3::1")).Should().NotBe(ChannelNoticeRoute.SourceKey(IPAddress.Parse("2001:db8:1:2::1")));
+        ChannelNoticeRoute.SourceKey(IPAddress.Parse("203.0.113.9").MapToIPv6()).Should().Be("203.0.113.9");
+        ChannelNoticeRoute.SourceKey(null).Should().Be("-");
+    }
+
+    private sealed class FakeEnvironment(string name) : Microsoft.Extensions.Hosting.IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = name;
+
+        public string ApplicationName { get; set; } = "teste";
+
+        public string ContentRootPath { get; set; } = ".";
+
+        public Microsoft.Extensions.FileProviders.IFileProvider ContentRootFileProvider { get; set; } = new Microsoft.Extensions.FileProviders.NullFileProvider();
+    }
+
+    [Theory]
+    [InlineData("Production", false, false)]
+    [InlineData("Production", true, true)]
+    [InlineData("Development", false, true)]
+    [InlineData("Testing", false, true)]
+    public void Em_producao_a_recepcao_so_liga_com_origem_permitida_em_todo_canal_com_conector(string environment, bool withSources, bool valid)
+    {
+        var platform = Microsoft.Extensions.Options.Options.Create(new BemAqui.Host.Tenancy.PlatformHostOptions { Host = "plataforma.example.com.br" });
+        var validator = new NoticeOptionsValidator(platform, new FakeEnvironment(environment), new ConnectorRegistry([new TestConnector("test", Module)]));
+        var options = new MarketplacePlatformOptions { IntegrationsHost = "integracoes.example.com.br" };
+        options.Notices.Enabled = true;
+        if (withSources)
+        {
+            options.Notices.AllowedSources["test"] = ["203.0.113.0/24"];
+        }
+
+        validator.Validate(null, options).Succeeded.Should().Be(valid);
+
+        options.Notices.Enabled = false;
+        validator.Validate(null, options).Succeeded.Should().BeTrue("desligada, nada é exigido");
     }
 
     // ---- CA 10: lista de origem por canal.

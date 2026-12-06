@@ -131,9 +131,30 @@ Como **dono da empresa**, quero **que os avisos do canal cheguem à minha empres
 - **Decisão (pendente de confirmação do PO) — canal que assina o aviso.** Nenhum canal desta fase assina; o validador de assinatura por canal fica para a história do canal que assinar. Até lá, todo canal usa o validador da caixa de entrada.
 - **Decisão (pendente de confirmação do PO) — reconsulta.** A porta `IChannelNoticeSink` padrão não pede reconsulta e marca o aviso como processado até a MKT-01b ligar o que cada tópico dispara.
 
+## Revisão de segurança
+A revisão aprovou o merge e pediu as correções abaixo, aplicadas no mesmo PR (recepção segue desligada por padrão; a rota responde 200 sem corpo depois do tempo mínimo).
+
+| Achado | O que foi feito |
+|---|---|
+| **M1** Atacante silencia os avisos de um vendedor (id público, `AllowedSources` vazio) | O limite por vendedor já vinha depois do filtro de origem e passou a ser por **(canal, origem, vendedor)**. Em produção, com a recepção ligada, `AllowedSources` é **obrigatório** para todo canal com conector (o validador derruba a subida); Development e Testing podem deixá-lo vazio. Documentado em `docs/infra/host-integracoes.md`. |
+| **M2a** IPv6 multiplica partições do limite por IP | Partição por prefixo /64 (`ChannelNoticeRoute.SourceKey`), também no limite por vendedor. |
+| **M2b** Caixa de entrada sem teto | `MaxPendingInbox` (padrão 50.000): contagem limitada (`LIMIT`) em cache de 5 s; acima, o aviso não é gravado, conta como descarte `caixa_cheia` (métrica e alerta) e a resposta é a mesma. |
+| **M2c** Lixo de vendedor desconhecido por 7 dias | Linhas descartadas por `vendedor_desconhecido` saem em 1 hora; o expurgo passou a rodar de hora em hora. |
+| **M2d** nginx | `limit_req_zone bqe_notices` (30 req/s por IP, rajada 60, 429) declarada no próprio arquivo de `conf.d` (contexto http) e aplicada ao bloco `/webhooks/`. |
+| **M3a** Empresa fora prende os trabalhadores | Disjuntor por empresa na rodada: a primeira falha adia as outras linhas dela (30 s, sem tentar e sem gastar tentativa). |
+| **M3b** Rodadas concorrentes | Trava consultiva do PostgreSQL (`pg_try_advisory_lock`) por rodada: quem chega com a trava ocupada sai na hora. O `NoticeDeliveryKicker` já limitava a um pedido a cada 2 s por processo; os extras saem sem trabalho. |
+| **M3c** Lote e reserva | Lote padrão de 200 para 50; a rodada para em 60 s e solta a reserva do que não alcançou (a reserva de 2 min nunca vence no meio do lote). |
+| **M3d** Timeout | Cada entrega a uma empresa tem 20 s (`CancelAfter`); estouro vira retentativa. Não há ponto simples para encurtar o timeout de conexão do banco da empresa, então o limite é pela entrega inteira. |
+| **B1** Retentativa infinita | `MaxDeliveryAttempts` (padrão 24); depois, descarte com o motivo `max_attempts` e o alerta existente. |
+| **B2** Falha no alerta vira 500 | `try/catch` com log (só o tipo do erro) em volta do registro do descarte. |
+| **B3** Requisição abortada vira log de erro | `OperationCanceledException` do `Task.Delay` com a requisição abortada sai sem erro. |
+
+Só documentado: `AllowedSources` no compose (a variável por canal entra no bloco `environment` ao ligar).
+
 ## Change Log
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
 | 03/12/2026 | 0.1 | História escrita a partir do plano de marketplaces (marco M1), como MKT-00c, com o contexto conferido no código. | Claude |
 | 03/12/2026 | 0.2 | Revisão independente (segurança, UX, arquitetura): a MKT-00c foi dividida, e esta parte fica com os avisos; caixa de entrada no catálogo com quatro campos, caminho de recepção novo, resposta igual e no mesmo tempo, rota sem banco de empresa (S-3); limite por vendedor, endereços de origem, formato do id por tópico e memória de recurso negado (S-2); ida a produção só com a fila própria (S-9); leitura própria do módulo no lugar do acesso por `marketplaces.view` às rotas de `settings`; dono do provedor no módulo do canal (A-11); casos na varredura única (A-13). 22 critérios. | Claude |
 | 06/12/2026 | 1.0 | Implementada: rota `POST /webhooks/{canal}` no host de integrações (desligada por padrão), caixa de entrada `catalog.marketplace_notice_inbox`, job de entrega e expurgo, monitor de descartes, provedor por canal com o validador da caixa de entrada, `ChannelNoticeHandler`, memória de recurso negado, aba Avisos, adendos às ADRs 0031 e 0009, bloco do nginx e `docs/infra/host-integracoes.md`. Decisões pendentes do PO em Pontos em aberto. | Claude |
+| 06/12/2026 | 1.1 | Revisão de segurança: M1, M2, M3, B1, B2 e B3 corrigidos (seção "Revisão de segurança"). | Claude |

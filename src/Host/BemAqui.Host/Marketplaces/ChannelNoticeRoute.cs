@@ -128,7 +128,15 @@ public static partial class ChannelNoticeRoute
 
         if (NoticeDiscardReasons.All.Contains(result))
         {
-            await services.GetRequiredService<MarketplaceNoticeMonitor>().RecordAsync(known, result, http.RequestAborted);
+            try
+            {
+                await services.GetRequiredService<MarketplaceNoticeMonitor>().RecordAsync(known, result, http.RequestAborted);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                // B2: falha no alerta (ou requisição abortada) nunca vira 500; o contador já subiu e o alerta sai no próximo descarte. Só o tipo do erro vai ao log.
+                LogMonitorFailed(logger, known ?? "-", ex.GetType().Name);
+            }
         }
 
         // Mesmo tempo para todos (CA 7): só responde depois do tempo mínimo, contado da chegada.
@@ -136,7 +144,15 @@ public static partial class ChannelNoticeRoute
         var remaining = minimum - clock.GetElapsedTime(started);
         if (remaining > TimeSpan.Zero)
         {
-            await Task.Delay(remaining, clock, http.RequestAborted);
+            try
+            {
+                await Task.Delay(remaining, clock, http.RequestAborted);
+            }
+            catch (OperationCanceledException) when (http.RequestAborted.IsCancellationRequested)
+            {
+                // B3: o canal desistiu da conexão; não há a quem responder e isso não é erro.
+                return;
+            }
         }
 
         // Só o canal (se tem conector) e o resultado de uma lista fixa: nunca vendedor, recurso ou corpo (CA 6).
@@ -176,10 +192,24 @@ public static partial class ChannelNoticeRoute
             return NoticeDiscardReasons.OtherApp;
         }
 
-        // CA 9: limite por vendedor, em memória, além do limite por origem.
-        if (!services.GetRequiredService<NoticeSellerLimiter>().TryAcquire(channel, notice.SellerId))
+        // CA 9: limite por vendedor, em memória, além do limite por origem. Só depois do filtro de origem e por (origem, vendedor): o id do vendedor é público,
+        // então quem forja avisos de outro endereço esgota o próprio limite, nunca o do vendedor legítimo (revisão de segurança M1).
+        if (!services.GetRequiredService<NoticeSellerLimiter>().TryAcquire(channel, SourceKey(http.Connection.RemoteIpAddress), notice.SellerId))
         {
             return NoticeDiscardReasons.SellerLimit;
+        }
+
+        // Teto global da caixa de entrada (M2): cheia, o aviso não é gravado (mesma resposta), conta como descarte e o alerta avisa. A contagem é limitada e fica 5 s em cache.
+        var cap = Math.Max(1, services.GetRequiredService<IOptions<MarketplacePlatformOptions>>().Value.Notices.MaxPendingInbox);
+        var cache = services.GetRequiredService<IMemoryCache>();
+        var full = await cache.GetOrCreateAsync("mkt-notice-inbox-full", async entry =>
+        {
+            entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(5);
+            return await directory.NoticeInboxFullAsync(cap, http.RequestAborted);
+        });
+        if (full)
+        {
+            return NoticeDiscardReasons.InboxFull;
         }
 
         var created = await directory.EnqueueNoticeAsync(channel, notice.SellerId, notice.Topic, notice.ResourceId, clock.GetUtcNow(), http.RequestAborted);
@@ -201,6 +231,32 @@ public static partial class ChannelNoticeRoute
     /// <summary>Compara o aplicativo do corpo com o nosso em tempo constante. Sem aplicativo cadastrado, nenhum aviso que diga o aplicativo é aceito.</summary>
     public static bool SameApp(string fromBody, string? ours) =>
         ours is not null && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(fromBody), Encoding.UTF8.GetBytes(ours));
+
+    /// <summary>
+    /// A origem como partição de limite: o IP (IPv4 inteiro) ou, no IPv6, só o prefixo /64 (quem tem um bloco /64 não ganha 2^64 partições). Sem endereço, "-".
+    /// </summary>
+    public static string SourceKey(IPAddress? address)
+    {
+        if (address is null)
+        {
+            return "-";
+        }
+
+        if (address.IsIPv4MappedToIPv6)
+        {
+            address = address.MapToIPv4();
+        }
+
+        if (address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetworkV6)
+        {
+            return address.ToString();
+        }
+
+        Span<byte> bytes = stackalloc byte[16];
+        address.TryWriteBytes(bytes, out _);
+        bytes[8..].Clear();
+        return new IPAddress(bytes).ToString() + "/64";
+    }
 
     /// <summary>Resposta sem corpo e sem cache; a página de status padrão não acrescenta nada.</summary>
     private static void PrepareResponse(HttpContext http)
@@ -247,6 +303,9 @@ public static partial class ChannelNoticeRoute
     [LoggerMessage(Level = LogLevel.Information, Message = "Aviso de canal {Channel}: {Result} em {Elapsed:0.0} ms")]
     private static partial void LogReceived(ILogger logger, string channel, string result, double elapsed);
 
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Aviso de canal {Channel}: o registro do descarte falhou ({Error}); a resposta segue normal")]
+    private static partial void LogMonitorFailed(ILogger logger, string channel, string error);
+
     [LoggerMessage(Level = LogLevel.Error, Message = "Aviso de canal {Channel}: catálogo indisponível ({Error}), 503 em {Elapsed:0.0} ms")]
     private static partial void LogUnavailable(ILogger logger, string channel, string error, double elapsed);
 }
@@ -260,7 +319,7 @@ internal static class WebhookEndpointsMediaType
 }
 
 /// <summary>
-/// Limite por vendedor dos avisos (MKT-00c2 CA 9): janela fixa de um minuto por (canal, vendedor), em memória, sem consultar o catálogo. Com o teto de chaves
+/// Limite por vendedor dos avisos (MKT-00c2 CA 9): janela fixa de um minuto por (canal, origem, vendedor), em memória, sem consultar o catálogo. Com o teto de chaves
 /// atingido (rajada de vendedores inventados), as janelas vencidas saem e, se ainda faltar lugar, todos os vendedores novos dividem uma janela só.
 /// </summary>
 public sealed class NoticeSellerLimiter(IOptions<MarketplacePlatformOptions> options, TimeProvider clock)
@@ -276,11 +335,11 @@ public sealed class NoticeSellerLimiter(IOptions<MarketplacePlatformOptions> opt
         public int Count;
     }
 
-    public bool TryAcquire(string channel, string sellerId)
+    public bool TryAcquire(string channel, string source, string sellerId)
     {
         var limit = Math.Max(1, options.Value.Notices.PerSellerPerMinute);
         var now = clock.GetUtcNow();
-        var key = channel + "|" + sellerId;
+        var key = channel + "|" + source + "|" + sellerId;
         if (!_windows.ContainsKey(key) && _windows.Count >= MaxKeys)
         {
             foreach (var (k, w) in _windows)
@@ -420,7 +479,8 @@ public sealed class NoticeDeliveryKicker(IServiceProvider services, TimeProvider
 /// Confere na subida (<c>ValidateOnStart</c>) a recepção dos avisos quando ligada (MKT-00c2): host de integrações com forma de host e diferente do da
 /// plataforma, limites positivos, tempo mínimo entre 0 e 10 s, lote e retenção válidos e lista de endereços legível. Desligada (padrão), nada é exigido.
 /// </summary>
-public sealed class NoticeOptionsValidator(IOptions<Tenancy.PlatformHostOptions> platform) : IValidateOptions<MarketplacePlatformOptions>
+public sealed class NoticeOptionsValidator(IOptions<Tenancy.PlatformHostOptions> platform, IHostEnvironment environment, ConnectorRegistry connectors)
+    : IValidateOptions<MarketplacePlatformOptions>
 {
     public ValidateOptionsResult Validate(string? name, MarketplacePlatformOptions options)
     {
@@ -456,6 +516,23 @@ public sealed class NoticeOptionsValidator(IOptions<Tenancy.PlatformHostOptions>
         if (notices.DeliveryBatchSize is < 1 or > 1000 || notices.RetentionDays < 1)
         {
             problems.Add("Marketplaces:Notices:DeliveryBatchSize precisa estar entre 1 e 1000 e RetentionDays ser maior que zero.");
+        }
+
+        if (notices.MaxPendingInbox < 1 || notices.MaxDeliveryAttempts < 1)
+        {
+            problems.Add("Marketplaces:Notices:MaxPendingInbox e MaxDeliveryAttempts precisam ser maiores que zero.");
+        }
+
+        // M1: em produção o id do vendedor é público e a origem é a única barreira contra aviso forjado; sem a lista, a recepção não liga.
+        if (environment.IsProduction())
+        {
+            foreach (var connector in connectors.Connectors)
+            {
+                if (!notices.AllowedSources.TryGetValue(connector.Channel, out var allowed) || !(allowed ?? []).Any(e => !string.IsNullOrWhiteSpace(e)))
+                {
+                    problems.Add($"Marketplaces:Notices:AllowedSources:{connector.Channel} é obrigatório em produção (IP ou faixa de origem do canal) para ligar a recepção dos avisos.");
+                }
+            }
         }
 
         foreach (var (channel, entries) in notices.AllowedSources)

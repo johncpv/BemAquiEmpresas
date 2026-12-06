@@ -66,6 +66,13 @@ public class ChannelNoticeInboxTests(TenancyFixture tenancy) : IClassFixture<Ten
     /// <summary>Limites baixos (CA 9): 4 avisos por origem e 1 por vendedor por minuto.</summary>
     private readonly MarketplacesHarness _limited = new(tenancy, nameof(ChannelNoticeInboxTests) + "-limite", releaseModules: true, b => Notices(b, tenancy, perSource: 4, perSeller: 1));
 
+    /// <summary>Teto global baixo da caixa de entrada (M2b): 2 linhas pendentes.</summary>
+    private readonly MarketplacesHarness _capped = new(tenancy, nameof(ChannelNoticeInboxTests) + "-teto", releaseModules: true, b =>
+    {
+        Notices(b, tenancy, perSource: 10_000, perSeller: 10_000);
+        b.UseSetting("Marketplaces:Notices:MaxPendingInbox", "2");
+    });
+
     /// <summary>Recepção desligada (padrão): a rota não existe em host nenhum.</summary>
     private readonly MarketplacesHarness _off = new(tenancy, nameof(ChannelNoticeInboxTests) + "-desligada", releaseModules: true);
 
@@ -389,6 +396,88 @@ public class ChannelNoticeInboxTests(TenancyFixture tenancy) : IClassFixture<Ten
         var discarded = (await InboxAsync(suspended)).Single();
         discarded.Status.Should().Be(MarketplaceNoticeStatus.Discarded);
         discarded.Reason.Should().Be(NoticeDiscardReasons.TenantInactive);
+    }
+
+    // ---- Revisão de segurança: B1, M2b e M3a.
+
+    [Fact]
+    public async Task Entrega_que_falha_sempre_e_descartada_na_ultima_tentativa_com_o_motivo_max_attempts()
+    {
+        await ReadyAsync();
+        var seller = Seller();
+        await AccountAsync(tenancy.TenantA, seller);
+        await PostAsync(ClientFor(_h.Factory), Body(seller, Resource()));
+        await _h.WithCatalogAsync(db => db.MarketplaceNoticeInbox.Where(e => e.SellerId == seller)
+            .ExecuteUpdateAsync(u => u.SetProperty(e => e.Attempts, 23)));
+
+        tenancy.State<NoticeFaults>().FailingTenant = tenancy.TenantA.Id;
+        try
+        {
+            await DeliverAsync();
+        }
+        finally
+        {
+            tenancy.State<NoticeFaults>().FailingTenant = null;
+        }
+
+        var row = (await InboxAsync(seller)).Single();
+        row.Status.Should().Be(MarketplaceNoticeStatus.Discarded);
+        row.Reason.Should().Be(NoticeDiscardReasons.MaxAttempts);
+    }
+
+    [Fact]
+    public async Task Disjuntor_da_empresa_adia_as_outras_linhas_dela_na_rodada_sem_gastar_tentativa()
+    {
+        await ReadyAsync();
+        var first = Seller();
+        var second = Seller();
+        await AccountAsync(tenancy.TenantA, first);
+        await AccountAsync(tenancy.TenantA, second);
+        var client = ClientFor(_h.Factory);
+        await PostAsync(client, Body(first, Resource()));
+        await Task.Delay(20);
+        await PostAsync(client, Body(second, Resource()));
+        // A caixa é compartilhada com os outros testes da classe: a rodada precisa começar pelas duas linhas.
+        await _h.WithCatalogAsync(db => db.MarketplaceNoticeInbox.Where(e => e.Status == MarketplaceNoticeStatus.Pending && e.SellerId != first && e.SellerId != second)
+            .ExecuteUpdateAsync(u => u.SetProperty(e => e.NextAttemptAt, DateTimeOffset.UtcNow.AddDays(1))));
+
+        tenancy.State<NoticeFaults>().FailingTenant = tenancy.TenantA.Id;
+        try
+        {
+            await DeliverAsync();
+        }
+        finally
+        {
+            tenancy.State<NoticeFaults>().FailingTenant = null;
+        }
+
+        var one = (await InboxAsync(first)).Single();
+        var two = (await InboxAsync(second)).Single();
+        one.Status.Should().Be(MarketplaceNoticeStatus.Pending);
+        two.Status.Should().Be(MarketplaceNoticeStatus.Pending);
+        one.Attempts.Should().Be(1, "a primeira entrega falhou de verdade");
+        two.Attempts.Should().Be(0, "a segunda nem foi tentada: o disjuntor da empresa estava aberto");
+        two.NextAttemptAt.Should().BeAfter(DateTimeOffset.UtcNow.AddSeconds(10));
+    }
+
+    [Fact]
+    public async Task Caixa_de_entrada_cheia_nao_grava_e_a_resposta_e_a_mesma()
+    {
+        await ReadyAsync(_capped);
+        var filler = Seller();
+        await _capped.WithCatalogAsync(async db =>
+        {
+            var now = DateTimeOffset.UtcNow;
+            db.MarketplaceNoticeInbox.AddRange(
+                new MarketplaceNoticeInboxEntry { Channel = "test", SellerId = filler, Topic = "order", ResourceId = "1", ReceivedAt = now, NextAttemptAt = now.AddDays(1) },
+                new MarketplaceNoticeInboxEntry { Channel = "test", SellerId = filler, Topic = "order", ResourceId = "2", ReceivedAt = now, NextAttemptAt = now.AddDays(1) });
+            return await db.SaveChangesAsync();
+        });
+
+        var seller = Seller();
+        (await PostAsync(ClientFor(_capped.Factory), Body(seller, Resource()))).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        (await InboxAsync(seller, _capped)).Should().BeEmpty("com a caixa no teto, o aviso não é gravado");
     }
 
     private async Task SetStatusAsync(Tenant tenant, TenantLifecycle status)

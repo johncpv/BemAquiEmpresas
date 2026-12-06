@@ -9,6 +9,14 @@ namespace BemAqui.Platform.Application.Marketplaces;
 /// </summary>
 public sealed partial class MarketplaceDirectory
 {
+    public async Task<bool> NoticeInboxFullAsync(int cap, CancellationToken cancellationToken = default)
+    {
+        var limit = Math.Max(1, cap);
+        var counted = await db.Database.SqlQuery<int>(
+            $"SELECT count(*)::int AS \"Value\" FROM (SELECT 1 FROM catalog.marketplace_notice_inbox WHERE status = 'Pending' LIMIT {limit}) AS pending").FirstAsync(cancellationToken);
+        return counted >= limit;
+    }
+
     public async Task<bool> EnqueueNoticeAsync(string channel, string sellerId, string topic, string resourceId, DateTimeOffset receivedAt, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(channel);

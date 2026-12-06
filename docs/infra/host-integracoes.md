@@ -63,15 +63,17 @@ job de entrega (14h00–14h01) ───────────┘── índic
 |---|---|---|
 | `Marketplaces__Notices__Enabled` (`MARKETPLACES_NOTICES_ENABLED` no compose) | `false` | Liga a recepção. Desligada, `POST /webhooks/{canal}` responde 404 em todo host. |
 | `Marketplaces__Notices__MinResponseMilliseconds` | `300` | Tempo mínimo de toda resposta (nunca acima da metade do menor prazo dos conectores). |
-| `Marketplaces__Notices__PerSourcePerMinute` | `600` | Avisos por minuto por IP (acima: 429). |
-| `Marketplaces__Notices__PerSellerPerMinute` | `120` | Avisos por minuto por vendedor (acima: descartados, mesma resposta). |
-| `Marketplaces__Notices__AllowedSources__{canal}__0` | vazio | IP ou faixa de origem aceita do canal, quando o canal publica a lista. Vazia: sem filtro. |
+| `Marketplaces__Notices__PerSourcePerMinute` | `600` | Avisos por minuto por IP (acima: 429). IPv6 conta por prefixo /64. |
+| `Marketplaces__Notices__PerSellerPerMinute` | `120` | Avisos por minuto por (origem, vendedor), contados só depois do filtro de origem (acima: descartados, mesma resposta). |
+| `Marketplaces__Notices__AllowedSources__{canal}__0` | vazio | IP ou faixa de origem aceita do canal. **Obrigatório para ligar em produção** (`ASPNETCORE_ENVIRONMENT=Production`) para todo canal com conector registrado: sem a lista a API não sobe. Em Development e Testing pode ficar vazia (sem filtro). O compose não repassa a variável: inclua a linha `Marketplaces__Notices__AllowedSources__{canal}__0` no bloco `environment` ao ligar. |
 | `Marketplaces__Notices__DiscardAlertThreshold` / `DiscardAlertWindowMinutes` | `50` / `5` | Alerta de plataforma por canal e motivo. |
-| `Marketplaces__Notices__DeliveryBatchSize` | `200` | Linhas por lote do job de entrega. |
-| `Marketplaces__Notices__RetentionDays` | `7` | Retenção da caixa de entrada. |
+| `Marketplaces__Notices__DeliveryBatchSize` | `50` | Linhas por lote do job de entrega (reserva de 2 min; a rodada para em 60 s e solta o resto). |
+| `Marketplaces__Notices__MaxPendingInbox` | `50000` | Teto global de linhas pendentes na caixa de entrada. Acima, o aviso não é gravado (200 igual, descarte `caixa_cheia`, conta no alerta). |
+| `Marketplaces__Notices__MaxDeliveryAttempts` | `24` | Tentativas de entrega antes de descartar a linha (`max_attempts`) e disparar o alerta. |
+| `Marketplaces__Notices__RetentionDays` | `7` | Retenção da caixa de entrada (linhas descartadas por vendedor desconhecido saem em 1 hora; expurgo de hora em hora). |
 | `Marketplaces__Queue__DeniedResourceMinutes` | `10` | Memória curta de recurso negado pelo canal (por empresa, no processo). |
 
-Com a recepção ligada, a API confere na subida o host (diferente do da plataforma), limites positivos, tempo mínimo entre 0 e 10 s e a lista de endereços. Configuração errada: a API não sobe.
+Com a recepção ligada, a API confere na subida o host (diferente do da plataforma), limites positivos, tempo mínimo entre 0 e 10 s e a lista de endereços. Configuração errada: a API não sobe. O `bemaqui-integracoes.conf` também limita `/webhooks/` no nginx (`limit_req_zone bqe_notices`, 30 req/s por IP, rajada de 60, 429), com a zona declarada no próprio arquivo (conf.d entra no contexto `http`).
 
 **Ordem para ligar (S-9):** a fila de chamadas (MKT-00d1) já está no ar; falta (1) instalar o bloco `location ~ ^/webhooks/...` do `bemaqui-integracoes.conf` (mesmo passo 3 abaixo), (2) `MARKETPLACES_NOTICES_ENABLED=true` no `.env` do SaaS e novo deploy, (3) conferir: `curl -si -X POST -H "Content-Type: application/json" -d "{}" https://integracoes.bemaquiapp.com.br/webhooks/test` responde 200 sem corpo e `curl -si https://integracoes.bemaquiapp.com.br/webhooks/test` responde 403 (nginx) ou 405. A instalação dedicada (`deploy/homolog` e `deploy/prod`) fica com `false` (D-19). Só ligar depois da homologação do primeiro canal (MKT-01a), quando o aplicativo do canal apontar para este endereço.
 

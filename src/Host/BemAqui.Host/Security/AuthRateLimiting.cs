@@ -211,7 +211,7 @@ public static class AuthRateLimiting
             {
                 var limit = http.RequestServices.GetRequiredService<Microsoft.Extensions.Options.IOptions<BemAqui.Platform.Application.Marketplaces.MarketplacePlatformOptions>>()
                     .Value.Notices.PerSourcePerMinute;
-                return RateLimitPartition.GetFixedWindowLimiter("mkt-notices|" + (http.Connection.RemoteIpAddress?.ToString() ?? "-"),
+                return RateLimitPartition.GetFixedWindowLimiter("mkt-notices|" + BemAqui.Host.Marketplaces.ChannelNoticeRoute.SourceKey(http.Connection.RemoteIpAddress),
                     _ => new FixedWindowRateLimiterOptions { PermitLimit = Math.Max(1, limit), Window = TimeSpan.FromMinutes(1), QueueLimit = 0 });
             });
             // Webhooks (FND-16 CA 8, §4.3): política nomeada, por IP real (KnownProxies, D19) e provedor, antes de ler o corpo e de abrir o

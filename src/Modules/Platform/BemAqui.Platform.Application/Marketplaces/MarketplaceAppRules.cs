@@ -81,7 +81,13 @@ public sealed class MarketplaceNoticeOptions
     public int DiscardAlertWindowMinutes { get; set; } = 5;
 
     /// <summary>Linhas lidas da caixa de entrada por rodada do job de entrega (CA 12).</summary>
-    public int DeliveryBatchSize { get; set; } = 200;
+    public int DeliveryBatchSize { get; set; } = 50;
+
+    /// <summary>Teto global de linhas pendentes na caixa de entrada (revisão de segurança M2). Acima, o aviso não é gravado (descartado com o motivo <c>caixa_cheia</c>, mesma resposta).</summary>
+    public int MaxPendingInbox { get; set; } = 50_000;
+
+    /// <summary>Tentativas de entrega de uma linha antes de descartá-la com o motivo <c>max_attempts</c> e disparar o alerta (revisão de segurança B1).</summary>
+    public int MaxDeliveryAttempts { get; set; } = 24;
 
     /// <summary>Dias que a linha entregue ou descartada fica na caixa de entrada antes do expurgo diário (CA 19).</summary>
     public int RetentionDays { get; set; } = 7;

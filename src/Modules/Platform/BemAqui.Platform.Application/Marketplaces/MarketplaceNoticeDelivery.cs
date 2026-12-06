@@ -65,9 +65,59 @@ public sealed partial class MarketplaceNoticeDelivery(
         });
     }
 
+    /// <summary>Trava consultiva da rodada (revisão de segurança M3): uma rodada por vez em todos os processos; a que chega com a trava ocupada sai sem fazer nada.</summary>
+    public const long RunLockKey = 0x4D4B_5400_C2L;
+
+    /// <summary>Tempo máximo de uma entrega a uma empresa (banco lento ou fora do ar não prende o trabalhador).</summary>
+    public static readonly TimeSpan DeliveryTimeout = TimeSpan.FromSeconds(20);
+
+    /// <summary>Tempo da rodada; passado disso, as linhas ainda reservadas são soltas para a próxima (a reserva de <see cref="Lease"/> nunca vence no meio do lote).</summary>
+    public static readonly TimeSpan RunBudget = TimeSpan.FromSeconds(60);
+
+    /// <summary>Espera das linhas adiadas pelo disjuntor da empresa (não conta como tentativa).</summary>
+    public static readonly TimeSpan BreakerDelay = TimeSpan.FromSeconds(30);
+
     public async Task<NoticeDeliveryRun> RunAsync(CancellationToken cancellationToken = default)
     {
         var total = new NoticeDeliveryRun(0, 0, 0);
+        // A trava é da sessão: a conexão fica aberta durante a rodada inteira e a trava sai antes de devolvê-la ao pool.
+        await db.Database.OpenConnectionAsync(cancellationToken);
+        try
+        {
+            var locked = await db.Database.SqlQuery<bool>($"SELECT pg_try_advisory_lock({RunLockKey}) AS \"Value\"").FirstAsync(cancellationToken);
+            if (!locked)
+            {
+                return total;
+            }
+
+            try
+            {
+                total = await RunBatchesAsync(cancellationToken);
+            }
+            finally
+            {
+                await db.Database.SqlQuery<bool>($"SELECT pg_advisory_unlock({RunLockKey}) AS \"Value\"").FirstAsync(CancellationToken.None);
+            }
+        }
+        finally
+        {
+            await db.Database.CloseConnectionAsync();
+        }
+
+        if (total.Delivered + total.Discarded + total.Retried > 0)
+        {
+            LogRun(logger, total.Delivered, total.Discarded, total.Retried);
+        }
+
+        return total;
+    }
+
+    private async Task<NoticeDeliveryRun> RunBatchesAsync(CancellationToken cancellationToken)
+    {
+        var total = new NoticeDeliveryRun(0, 0, 0);
+        var started = clock.GetTimestamp();
+        // Disjuntor por empresa (M3): a primeira falha de entrega a uma empresa adia as outras linhas dela nesta rodada, sem nova tentativa nem tentativa contada.
+        var failedTenants = new HashSet<Guid>();
         for (var batch = 0; batch < MaxBatchesPerRun; batch++)
         {
             var rows = await ClaimAsync(cancellationToken);
@@ -76,9 +126,15 @@ public sealed partial class MarketplaceNoticeDelivery(
                 break;
             }
 
-            foreach (var row in rows)
+            for (var i = 0; i < rows.Count; i++)
             {
-                var outcome = await DeliverAsync(row, cancellationToken);
+                if (clock.GetElapsedTime(started) > RunBudget)
+                {
+                    await ReleaseAsync(rows.Skip(i).Select(r => r.Id).ToList(), cancellationToken);
+                    return total;
+                }
+
+                var outcome = await DeliverAsync(rows[i], failedTenants, cancellationToken);
                 total = outcome switch
                 {
                     MarketplaceNoticeStatus.Delivered => total with { Delivered = total.Delivered + 1 },
@@ -93,12 +149,15 @@ public sealed partial class MarketplaceNoticeDelivery(
             }
         }
 
-        if (total.Delivered + total.Discarded + total.Retried > 0)
-        {
-            LogRun(logger, total.Delivered, total.Discarded, total.Retried);
-        }
-
         return total;
+    }
+
+    /// <summary>Solta a reserva das linhas que a rodada não alcançou: voltam a valer já na próxima.</summary>
+    private async Task ReleaseAsync(List<Guid> ids, CancellationToken cancellationToken)
+    {
+        var now = clock.GetUtcNow();
+        await db.MarketplaceNoticeInbox.Where(e => ids.Contains(e.Id) && e.Status == MarketplaceNoticeStatus.Pending)
+            .ExecuteUpdateAsync(u => u.SetProperty(e => e.NextAttemptAt, now), cancellationToken);
     }
 
     private int BatchSize => Math.Clamp(options.Value.Notices.DeliveryBatchSize, 1, 1000);
@@ -123,7 +182,7 @@ public sealed partial class MarketplaceNoticeDelivery(
         return rows;
     }
 
-    private async Task<MarketplaceNoticeStatus> DeliverAsync(MarketplaceNoticeInboxEntry row, CancellationToken cancellationToken)
+    private async Task<MarketplaceNoticeStatus> DeliverAsync(MarketplaceNoticeInboxEntry row, HashSet<Guid> failedTenants, CancellationToken cancellationToken)
     {
         if (!providers.TryGet(row.Channel, out var provider) || provider.Validator is not ChannelInboxValidator)
         {
@@ -145,21 +204,31 @@ public sealed partial class MarketplaceNoticeDelivery(
             return await DiscardAsync(row, row.Channel, NoticeDiscardReasons.TenantInactive, cancellationToken);
         }
 
+        if (failedTenants.Contains(owner.TenantId))
+        {
+            return await PostponeAsync(row, cancellationToken);
+        }
+
         var expected = services.GetService<ITenantSchemaVersion>()?.Expected;
         if (expected is not null && string.CompareOrdinal(tenant.SchemaVersion ?? string.Empty, expected) < 0)
         {
+            failedTenants.Add(owner.TenantId);
             return await RetryAsync(row, "schema", cancellationToken);
         }
 
         try
         {
-            await using var scope = await scopes.CreateScopeAsync(tenant.Tenant, cancellationToken);
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            limit.CancelAfter(DeliveryTimeout);
+            await using var scope = await scopes.CreateScopeAsync(tenant.Tenant, limit.Token);
             await scope.ServiceProvider.GetRequiredService<WebhookReceiver>()
-                .ReceiveRoutedAsync(provider, ExternalIdPrefix + row.Id.ToString("N"), row.Topic, owner.AccountId, Payload(row), row.ReceivedAt, cancellationToken);
+                .ReceiveRoutedAsync(provider, ExternalIdPrefix + row.Id.ToString("N"), row.Topic, owner.AccountId, Payload(row), row.ReceivedAt, limit.Token);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            // Banco da empresa fora, conexão recusada, tempo esgotado: tenta de novo depois (CA 13). Só o tipo do erro vai ao log.
+            // Banco da empresa fora, conexão recusada, tempo esgotado: tenta de novo depois (CA 13) e as outras linhas da empresa esperam a próxima rodada.
+            // Só o tipo do erro vai ao log.
+            failedTenants.Add(owner.TenantId);
             return await RetryAsync(row, ex.GetType().Name, cancellationToken);
         }
 
@@ -178,9 +247,25 @@ public sealed partial class MarketplaceNoticeDelivery(
         return MarketplaceNoticeStatus.Discarded;
     }
 
+    /// <summary>Linha de empresa com o disjuntor aberto nesta rodada: volta mais tarde, sem tentar e sem gastar tentativa.</summary>
+    private async Task<MarketplaceNoticeStatus> PostponeAsync(MarketplaceNoticeInboxEntry row, CancellationToken cancellationToken)
+    {
+        var next = clock.GetUtcNow() + BreakerDelay;
+        await db.MarketplaceNoticeInbox.Where(e => e.Id == row.Id && e.Status == MarketplaceNoticeStatus.Pending)
+            .ExecuteUpdateAsync(u => u.SetProperty(e => e.NextAttemptAt, next), cancellationToken);
+        return MarketplaceNoticeStatus.Pending;
+    }
+
     private async Task<MarketplaceNoticeStatus> RetryAsync(MarketplaceNoticeInboxEntry row, string cause, CancellationToken cancellationToken)
     {
         var attempts = row.Attempts + 1;
+        if (attempts >= Math.Max(1, options.Value.Notices.MaxDeliveryAttempts))
+        {
+            // B1: sem retentativa infinita. Descarta com motivo próprio e o monitor dispara o alerta de plataforma.
+            LogRetry(logger, row.Channel, attempts, cause);
+            return await DiscardAsync(row, row.Channel, NoticeDiscardReasons.MaxAttempts, cancellationToken);
+        }
+
         var next = clock.GetUtcNow() + Backoff(attempts);
         await db.MarketplaceNoticeInbox.Where(e => e.Id == row.Id && e.Status == MarketplaceNoticeStatus.Pending)
             .ExecuteUpdateAsync(u => u.SetProperty(e => e.Attempts, attempts).SetProperty(e => e.NextAttemptAt, next), cancellationToken);
@@ -188,12 +273,17 @@ public sealed partial class MarketplaceNoticeDelivery(
         return MarketplaceNoticeStatus.Pending;
     }
 
-    /// <summary>Expurgo diário (CA 19): apaga as linhas entregues ou descartadas há mais que o prazo configurado. As pendentes nunca saem por aqui.</summary>
+    /// <summary>Linhas descartadas por vendedor desconhecido (lixo de quem forja avisos) saem em 1 hora, não nos dias de retenção (revisão de segurança M2).</summary>
+    public static readonly TimeSpan UnknownSellerRetention = TimeSpan.FromHours(1);
+
+    /// <summary>Expurgo (CA 19, de hora em hora): apaga as linhas entregues ou descartadas há mais que o prazo configurado, e as de vendedor desconhecido há mais de 1 hora. As pendentes nunca saem por aqui.</summary>
     public async Task<int> PurgeAsync(CancellationToken cancellationToken = default)
     {
         var limit = clock.GetUtcNow() - TimeSpan.FromDays(Math.Max(1, options.Value.Notices.RetentionDays));
+        var unknownSellerLimit = clock.GetUtcNow() - UnknownSellerRetention;
         return await db.MarketplaceNoticeInbox
-            .Where(e => e.Status != MarketplaceNoticeStatus.Pending && e.ProcessedAt != null && e.ProcessedAt < limit)
+            .Where(e => e.Status != MarketplaceNoticeStatus.Pending && e.ProcessedAt != null
+                && (e.ProcessedAt < limit || (e.Status == MarketplaceNoticeStatus.Discarded && e.Reason == NoticeDiscardReasons.UnknownSeller && e.ProcessedAt < unknownSellerLimit)))
             .ExecuteDeleteAsync(cancellationToken);
     }
 
@@ -217,11 +307,11 @@ public sealed class MarketplaceNoticeDeliveryJob(MarketplaceNoticeDelivery deliv
 
 public sealed record MarketplaceNoticePurgeArgs;
 
-/// <summary>Manutenção diária da plataforma (CA 19): expurgo da caixa de entrada dos avisos.</summary>
+/// <summary>Manutenção da plataforma (CA 19), de hora em hora: expurgo da caixa de entrada dos avisos.</summary>
 public sealed class MarketplaceNoticePurgeJob(MarketplaceNoticeDelivery delivery) : PlatformJob<MarketplaceNoticePurgeArgs>
 {
     public const string Id = "marketplaces-notice-purge";
-    public const string Cron = "50 3 * * *";
+    public const string Cron = "50 * * * *";
 
     public override Task ExecuteAsync(MarketplaceNoticePurgeArgs args, CancellationToken cancellationToken) => delivery.PurgeAsync(cancellationToken);
 }

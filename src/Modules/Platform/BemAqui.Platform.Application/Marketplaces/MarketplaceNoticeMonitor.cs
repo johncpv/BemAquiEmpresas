@@ -15,10 +15,12 @@ public static class NoticeDiscardReasons
     public const string SourceNotAllowed = "origem_fora_da_lista";
     public const string UnknownSeller = "vendedor_desconhecido";
     public const string TenantInactive = "empresa_inativa";
+    public const string InboxFull = "caixa_cheia";
+    public const string MaxAttempts = "max_attempts";
 
     public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
     {
-        UnknownChannel, Illegible, OtherApp, SellerLimit, SourceNotAllowed, UnknownSeller, TenantInactive,
+        UnknownChannel, Illegible, OtherApp, SellerLimit, SourceNotAllowed, UnknownSeller, TenantInactive, InboxFull, MaxAttempts,
     };
 }
 
