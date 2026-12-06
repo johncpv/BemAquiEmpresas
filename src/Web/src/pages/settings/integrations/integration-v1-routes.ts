@@ -136,15 +136,15 @@ export const INTEGRATION_V1_ROUTES: readonly IntegrationRoute[] = [
   },
   {
     "method": "POST",
-    "path": "/api/v1/integration/period-closings",
+    "path": "/api/v1/integration/settlement-batches",
     "scope": "finance.create",
-    "operationId": "IntegrationPostPeriodClosing"
+    "operationId": "IntegrationPostSettlementBatch"
   },
   {
     "method": "GET",
-    "path": "/api/v1/integration/period-closings/{externalId}",
+    "path": "/api/v1/integration/settlement-batches/{externalId}",
     "scope": "finance.view",
-    "operationId": "IntegrationGetPeriodClosing"
+    "operationId": "IntegrationGetSettlementBatch"
   },
   {
     "method": "POST",

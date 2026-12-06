@@ -89,7 +89,7 @@ public static partial class PartnerClosingRules
     public const string AdvancesMismatchCode = "advances_mismatch";
     public const string ContractNotFoundCode = "contract_not_found";
     public const string ContractNotActiveCode = "contract_not_active";
-    public const string PersonalDataCode = "personal_data_not_allowed";
+    public const string PersonalDataCode = PartnerFreeText.PersonalDataCode;
     public const string ExternalIdConflictCode = "external_id_conflict";
 
     /// <summary>Até 2.000 linhas por fechamento (plano §4.2).</summary>
@@ -102,22 +102,13 @@ public static partial class PartnerClosingRules
 
     public static IReadOnlyList<string> Types { get; } = PartnerLineTypes.ByPath[PartnerMapPath.Closing];
 
-    private static readonly JsonSerializerOptions HashJson = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions HashJson = new(JsonSerializerDefaults.Web) { Converters = { new NormalizedDecimalConverter() } };
 
     [GeneratedRegex("^[a-z][a-z0-9_]{0,39}$")]
     private static partial Regex CategoryPattern();
 
     [GeneratedRegex(@"^\d{4}-\d{2}$")]
     private static partial Regex CompetencePattern();
-
-    [GeneratedRegex(@"[^\s@]+@[^\s@]+\.[^\s@]+")]
-    private static partial Regex EmailPattern();
-
-    [GeneratedRegex(@"\d[\d\s.()/+-]{6,}\d")]
-    private static partial Regex DigitRunPattern();
-
-    [GeneratedRegex(@"[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}")]
-    private static partial Regex RandomKeyPattern();
 
     /// <summary><c>AAAA-MM</c> → primeiro dia do mês; false fora do formato.</summary>
     public static bool TryParseCompetence(string? text, out DateOnly month)
@@ -146,25 +137,6 @@ public static partial class PartnerClosingRules
 
     /// <summary>Competência para a mensagem: <c>11/2026</c>.</summary>
     public static string Label(DateOnly month) => month.ToString("MM/yyyy", CultureInfo.InvariantCulture);
-
-    /// <summary>
-    /// Texto livre com cara de dado pessoal (plano §4.2 e §7): e-mail, sequência de 8 dígitos ou mais (CPF, CNPJ, telefone, conta) e chave Pix aleatória. Conservador
-    /// de propósito: o <c>memo</c> do fechamento é um rótulo curto, sem número de pessoa.
-    /// </summary>
-    public static bool ContainsPersonalData(string? text)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return false;
-        }
-
-        if (EmailPattern().IsMatch(text) || RandomKeyPattern().IsMatch(text))
-        {
-            return true;
-        }
-
-        return DigitRunPattern().Matches(text).Any(m => m.Value.Count(char.IsAsciiDigit) >= 8);
-    }
 
     /// <summary>Regras de formato (null se serve; senão o 422 com o campo). <paramref name="today"/> é a data de negócio (America/Sao_Paulo).</summary>
     public static Error? Validate(PartnerClosingBody? body, DateOnly today)
@@ -245,10 +217,10 @@ public static partial class PartnerClosingRules
                 return Invalid(at + ".memo", $"O memo tem até {MaxMemoLength} caracteres.");
             }
 
-            if (ContainsPersonalData(memo))
+            // Texto livre: a mesma detecção de dado pessoal da API de parceiros (PartnerFreeText, INT-14a).
+            if (PartnerFreeText.Validate(memo, at + ".memo") is { } personal)
             {
-                return Error.Validation(PersonalDataCode, "O memo não pode ter dado pessoal (CPF, CNPJ, telefone, e-mail ou chave Pix).",
-                    new Dictionary<string, string[]> { [at + ".memo"] = ["Sem dado pessoal: CPF, CNPJ, telefone, e-mail ou chave Pix."] });
+                return personal;
             }
         }
 
@@ -315,9 +287,10 @@ public static partial class PartnerClosingRules
             return Invalid("totals.customerAdvances", "Informe saldo inicial, recargas, consumo e saldo final, com até 2 casas, sem sinal.");
         }
 
+        // CA 5b: a conta dos adiantamentos é "no total e por contrato"; sem a quebra por contrato não há como comparar com os lotes.
         if (advances.ByContract is null)
         {
-            return null;
+            return Invalid("totals.customerAdvances.byContract", "Envie a quebra dos adiantamentos por contrato (byContract).");
         }
 
         if (advances.ByContract.Count > MaxLines)
@@ -438,10 +411,8 @@ public static partial class PartnerClosingRules
             general.Add(new PartnerClosingReason(AdvancesMismatchCode, "O saldo final de adiantamentos não fecha: inicial + recargas − consumo.", "totals.customerAdvances.closing", advances.Closing, expected));
         }
 
-        if (advances.ByContract is not { Count: > 0 } items)
-        {
-            return (general, byContract);
-        }
+        // byContract é obrigatório (Validate); vazio, a soma dos contratos é zero e o total precisa ser zero também.
+        var items = advances.ByContract ?? [];
 
         foreach (var item in items)
         {
@@ -472,7 +443,7 @@ public static partial class PartnerClosingRules
     /// O contrato serve para o fechamento (CA 2)? Desconhecido: <c>contract_not_found</c>; cancelado no ERP ou encerrado antes do início da competência:
     /// <c>contract_not_active</c>. O contrato encerrado durante ou depois da competência ainda recebe o fechamento daquele mês (o último mês da relação).
     /// </summary>
-    public static PartnerClosingReason? ContractProblem(PartnerContractLink? link, DateOnly competence)
+    public static PartnerClosingReason? ContractProblem(PartnerContractRef? link, DateOnly competence)
     {
         if (link is null)
         {
@@ -511,7 +482,10 @@ public static partial class PartnerClosingRules
             : null;
     }
 
-    /// <summary>SHA-256 do corpo normalizado (soma por tipo em ordem alfabética): o mesmo <c>externalId</c> com outro corpo é outra tentativa (409).</summary>
+    /// <summary>
+    /// SHA-256 do corpo normalizado (soma por tipo em ordem alfabética; valor sem zeros à direita, 10.0 e 10.00 são o mesmo valor): o mesmo <c>externalId</c> com
+    /// outro corpo é outra tentativa (409).
+    /// </summary>
     public static string BodyHash(PartnerClosingBody body)
     {
         ArgumentNullException.ThrowIfNull(body);
@@ -525,4 +499,13 @@ public static partial class PartnerClosingRules
     public static string? CategoryOf(string? category) => string.IsNullOrEmpty(category) ? null : category;
 
     internal static Error Invalid(string field, string message) => ReceivableService.Invalid(field, message);
+
+    /// <summary>Escreve o decimal sem zeros à direita (10.00 → 10, 10.50 → 10.5): o JSON do hash não depende da escala com que o valor chegou.</summary>
+    private sealed class NormalizedDecimalConverter : JsonConverter<decimal>
+    {
+        public override decimal Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => reader.GetDecimal();
+
+        public override void Write(Utf8JsonWriter writer, decimal value, JsonSerializerOptions options) =>
+            writer.WriteRawValue(value.ToString("0.############################", CultureInfo.InvariantCulture), skipInputValidation: true);
+    }
 }

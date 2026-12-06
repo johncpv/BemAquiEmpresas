@@ -215,8 +215,14 @@ public static class FinanceInfrastructure
         services.AddAuditableEntity<PartnerAccountRule>("finance");
         services.AddAuditableEntity<PartnerAccountKey>("finance");
         services.AddAuditableEntity<PartnerAccountSettings>("finance");
-        // INT-09a: fechamento de competência do aplicativo (entrada). Os lotes (INT-14a) registram o IPartnerSettlementTotals real antes deste padrão.
-        services.TryAddScoped<IPartnerSettlementTotals, NoPartnerSettlementTotals>();
+        // INT-14a: lote de liquidação do aplicativo. O diretório de contratos é o do Commercial (AddScoped, que prevalece); este None só vale numa composição sem o Commercial.
+        services.TryAddScoped(_ => BemAqui.Commercial.Contracts.IPartnerContractDirectory.None);
+        services.TryAddScoped<BemAqui.Finance.Application.PartnerSettlement.SettlementBatchService>();
+        services.TryAddScoped<BemAqui.Finance.Application.PartnerSettlement.SettlementBatchQueries>();
+        services.AddAuditableEntity<SettlementBatch>("finance");
+        services.AddAuditableEntity<SettlementBatchLine>("finance");
+        // INT-09a: fechamento de competência do aplicativo (entrada), conferido com os lotes de liquidação da INT-14a.
+        services.Replace(ServiceDescriptor.Scoped<IPartnerSettlementTotals, BemAqui.Finance.Application.PartnerSettlement.SettlementLedgerTotals>());
         services.TryAddScoped<PartnerClosingService>();
         services.TryAddScoped<IPartnerClosings>(sp => sp.GetRequiredService<PartnerClosingService>());
         services.AddAuditableEntity<PartnerPeriodClosing>("finance");

@@ -18,6 +18,9 @@ public sealed partial class ContractService
     public async Task<Result<ContractDetail>> CancelAsync(Guid id, ContractCancelInput input, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
+        // M1 (INT-09a): trava o contrato externo antes de ler a situação, para o fechamento de competência não conferir o contrato enquanto ele é cancelado.
+        await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
+        await ContractPartnerLock.LockAsync(db, id, cancellationToken);
         var contract = await db.Contracts.FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
         if (contract is null)
         {
@@ -75,6 +78,11 @@ public sealed partial class ContractService
 
         events.Publish(new ContractCancelled(contract.Id, project?.Id ?? Guid.Empty));
         await db.SaveChangesAsync(cancellationToken);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+
         return await GetAsync(id, cancellationToken);
     }
 }

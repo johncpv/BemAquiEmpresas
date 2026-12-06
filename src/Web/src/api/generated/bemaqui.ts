@@ -221,6 +221,7 @@ import type {
   CompanyProfileDto,
   CompanyProfileInput,
   CompareBomsParams,
+  CompareConfigurationParams,
   CompareConfiguratorRevisionsParams,
   CompleteOpeningInput,
   CompleteOrderInput,
@@ -230,6 +231,7 @@ import type {
   ConectaProofResponse,
   ConectaRegistrationPage,
   ConectaRegistrationRow,
+  ConfigurationComparison,
   ConfigurationVersionInput,
   ConfigurationView,
   ConfiguratorCreateInput,
@@ -392,6 +394,7 @@ import type {
   FabricationBatchInput,
   FabricationBatchResult,
   FabricationCancelInput,
+  FabricationContractInput,
   FabricationGenerateInput,
   FabricationOrderDetail,
   FabricationOrderPage,
@@ -701,7 +704,6 @@ import type {
   ListOutgoingInvoicesParams,
   ListPartiesParams,
   ListPartnerAppsParams,
-  ListPartnerClosingsParams,
   ListPartnerOutboundDeliveriesParams,
   ListPayablesParams,
   ListPaymentMethodsParams,
@@ -749,6 +751,7 @@ import type {
   ListSalesOrderProductOptionsParams,
   ListSalesOrdersParams,
   ListSalesParams,
+  ListSettlementBatchesParams,
   ListShipmentCarriersParams,
   ListShipmentGeneralStockParams,
   ListShipmentsParams,
@@ -931,6 +934,7 @@ import type {
   PagedListOfReservationChangeRow,
   PagedListOfRfqSummary,
   PagedListOfRoutingTemplateSummary,
+  PagedListOfSettlementBatchRow,
   PagedListOfShortageRow,
   PagedListOfStageTemplateSummary,
   PagedListOfStandardBomSummary,
@@ -956,16 +960,14 @@ import type {
   PartnerAppTransitionRequest,
   PartnerAppTransitionResult,
   PartnerAppWithdrawResult,
-  PartnerClosingBody,
-  PartnerClosingDetail,
-  PartnerClosingView,
-  PartnerClosingsPage,
   PartnerContractBody,
   PartnerContractView,
   PartnerDefaultCostCenterInput,
   PartnerMapRuleInput,
   PartnerParty,
   PartnerPartyBody,
+  PartnerSettlementBatchBody,
+  PartnerSettlementBatchView,
   PartyAddressInfo,
   PartyCollectionView,
   PartyContactInfo,
@@ -1178,6 +1180,7 @@ import type {
   ProjectResultCell,
   ProjectResultDetail,
   ProjectResultsPage,
+  ProjectSpecification,
   ProjectStageApproveInput,
   ProjectStageCheckInput,
   ProjectStageCompleteInput,
@@ -1425,6 +1428,7 @@ import type {
   SetPosPinInput,
   SetProfessionalRegisterRequest,
   SetUserGroupsRequest,
+  SettlementBatchDetail,
   SettlementInput,
   SettlementView,
   Shift,
@@ -50090,6 +50094,101 @@ export function useGetProjectTimeline<TData = Awaited<ReturnType<typeof getProje
 
 
 
+export const getGetProjectSpecificationUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/projects/${id}/specification`
+}
+
+export const getProjectSpecification = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<ProjectSpecification> => {
+
+  return apiFetch<ProjectSpecification>(getGetProjectSpecificationUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetProjectSpecificationQueryKey = (id: string,) => {
+    return [
+    `/api/v1/projects/${id}/specification`
+    ] as const;
+    }
+
+
+export const getGetProjectSpecificationQueryOptions = <TData = Awaited<ReturnType<typeof getProjectSpecification>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectSpecification>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetProjectSpecificationQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getProjectSpecification>>> = ({ signal }) => getProjectSpecification(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getProjectSpecification>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetProjectSpecificationQueryResult = NonNullable<Awaited<ReturnType<typeof getProjectSpecification>>>
+export type GetProjectSpecificationQueryError = unknown
+
+
+export function useGetProjectSpecification<TData = Awaited<ReturnType<typeof getProjectSpecification>>, TError = unknown>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectSpecification>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProjectSpecification>>,
+          TError,
+          Awaited<ReturnType<typeof getProjectSpecification>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetProjectSpecification<TData = Awaited<ReturnType<typeof getProjectSpecification>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectSpecification>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProjectSpecification>>,
+          TError,
+          Awaited<ReturnType<typeof getProjectSpecification>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetProjectSpecification<TData = Awaited<ReturnType<typeof getProjectSpecification>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectSpecification>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetProjectSpecification<TData = Awaited<ReturnType<typeof getProjectSpecification>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectSpecification>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetProjectSpecificationQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export const getDownloadProjectSummaryPdfUrl = (id: string,) => {
 
 
@@ -64362,6 +64461,89 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getChangeFabricationRoutingMutationOptions(options), queryClient);
+    }
+
+export const getBringFabricationContractChecklistUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/production/production-orders/${id}/contract-checklist`
+}
+
+export const bringFabricationContractChecklist = async (id: string,
+    fabricationContractInput: FabricationContractInput, options?: Parameters<typeof apiFetch>[1]): Promise<FabricationOrderDetail> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<FabricationOrderDetail>(getBringFabricationContractChecklistUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(fabricationContractInput)
+  }
+);}
+
+
+
+
+
+export const getBringFabricationContractChecklistMutationKey = () => ['bringFabricationContractChecklist'] as const;
+
+export const getBringFabricationContractChecklistMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof bringFabricationContractChecklist>>, TError,BringFabricationContractChecklistMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof bringFabricationContractChecklist>>, TError,BringFabricationContractChecklistMutationVariables, TContext> => {
+
+const mutationKey = getBringFabricationContractChecklistMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof bringFabricationContractChecklist>>, BringFabricationContractChecklistMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  bringFabricationContractChecklist(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type BringFabricationContractChecklistMutationResult = NonNullable<Awaited<ReturnType<typeof bringFabricationContractChecklist>>>
+    export type BringFabricationContractChecklistMutationBody = FabricationContractInput
+    export type BringFabricationContractChecklistMutationError = unknown
+    export type BringFabricationContractChecklistMutationVariables = {id: string;data: FabricationContractInput}
+
+    export const useBringFabricationContractChecklist = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof bringFabricationContractChecklist>>, TError,BringFabricationContractChecklistMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof bringFabricationContractChecklist>>,
+        TError,
+        BringFabricationContractChecklistMutationVariables,
+        TContext
+      > => {
+      return useMutation(getBringFabricationContractChecklistMutationOptions(options), queryClient);
     }
 
 export const getCancelFabricationOrderUrl = (id: string,) => {
@@ -112587,15 +112769,15 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getConfirmPartnerAccountMapMutationOptions(options), queryClient);
     }
 
-export const getIntegrationPostPeriodClosingUrl = () => {
+export const getIntegrationPostSettlementBatchUrl = () => {
 
 
 
 
-  return `/api/v1/integration/period-closings`
+  return `/api/v1/integration/settlement-batches`
 }
 
-export const integrationPostPeriodClosing = async (partnerClosingBody: PartnerClosingBody, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerClosingView> => {
+export const integrationPostSettlementBatch = async (partnerSettlementBatchBody: PartnerSettlementBatchBody, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerSettlementBatchView> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -112611,12 +112793,12 @@ export const integrationPostPeriodClosing = async (partnerClosingBody: PartnerCl
     }
     return headers;
   };
-return apiFetch<PartnerClosingView>(getIntegrationPostPeriodClosingUrl(),
+return apiFetch<PartnerSettlementBatchView>(getIntegrationPostSettlementBatchUrl(),
   {
     ...options,
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(partnerClosingBody)
+    body: JSON.stringify(partnerSettlementBatchBody)
   }
 );}
 
@@ -112624,13 +112806,13 @@ return apiFetch<PartnerClosingView>(getIntegrationPostPeriodClosingUrl(),
 
 
 
-export const getIntegrationPostPeriodClosingMutationKey = () => ['integrationPostPeriodClosing'] as const;
+export const getIntegrationPostSettlementBatchMutationKey = () => ['integrationPostSettlementBatch'] as const;
 
-export const getIntegrationPostPeriodClosingMutationOptions = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof integrationPostPeriodClosing>>, TError,IntegrationPostPeriodClosingMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof integrationPostPeriodClosing>>, TError,IntegrationPostPeriodClosingMutationVariables, TContext> => {
+export const getIntegrationPostSettlementBatchMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof integrationPostSettlementBatch>>, TError,IntegrationPostSettlementBatchMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof integrationPostSettlementBatch>>, TError,IntegrationPostSettlementBatchMutationVariables, TContext> => {
 
-const mutationKey = getIntegrationPostPeriodClosingMutationKey();
+const mutationKey = getIntegrationPostSettlementBatchMutationKey();
 const {mutation: mutationOptions, request: requestOptions} = options ?
       options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
       options
@@ -112640,10 +112822,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof integrationPostPeriodClosing>>, IntegrationPostPeriodClosingMutationVariables> = (props) => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof integrationPostSettlementBatch>>, IntegrationPostSettlementBatchMutationVariables> = (props) => {
           const {data} = props ?? {};
 
-          return  integrationPostPeriodClosing(data,requestOptions)
+          return  integrationPostSettlementBatch(data,requestOptions)
         }
 
 
@@ -112653,33 +112835,33 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
   return  { mutationFn, ...mutationOptions }}
 
-    export type IntegrationPostPeriodClosingMutationResult = NonNullable<Awaited<ReturnType<typeof integrationPostPeriodClosing>>>
-    export type IntegrationPostPeriodClosingMutationBody = PartnerClosingBody
-    export type IntegrationPostPeriodClosingMutationError = unknown
-    export type IntegrationPostPeriodClosingMutationVariables = {data: PartnerClosingBody}
+    export type IntegrationPostSettlementBatchMutationResult = NonNullable<Awaited<ReturnType<typeof integrationPostSettlementBatch>>>
+    export type IntegrationPostSettlementBatchMutationBody = PartnerSettlementBatchBody
+    export type IntegrationPostSettlementBatchMutationError = unknown
+    export type IntegrationPostSettlementBatchMutationVariables = {data: PartnerSettlementBatchBody}
 
-    export const useIntegrationPostPeriodClosing = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof integrationPostPeriodClosing>>, TError,IntegrationPostPeriodClosingMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+    export const useIntegrationPostSettlementBatch = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof integrationPostSettlementBatch>>, TError,IntegrationPostSettlementBatchMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof integrationPostPeriodClosing>>,
+        Awaited<ReturnType<typeof integrationPostSettlementBatch>>,
         TError,
-        IntegrationPostPeriodClosingMutationVariables,
+        IntegrationPostSettlementBatchMutationVariables,
         TContext
       > => {
-      return useMutation(getIntegrationPostPeriodClosingMutationOptions(options), queryClient);
+      return useMutation(getIntegrationPostSettlementBatchMutationOptions(options), queryClient);
     }
 
-export const getIntegrationGetPeriodClosingUrl = (externalId: string,) => {
+export const getIntegrationGetSettlementBatchUrl = (externalId: string,) => {
 
 
 
 
-  return `/api/v1/integration/period-closings/${externalId}`
+  return `/api/v1/integration/settlement-batches/${externalId}`
 }
 
-export const integrationGetPeriodClosing = async (externalId: string, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerClosingView> => {
+export const integrationGetSettlementBatch = async (externalId: string, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerSettlementBatchView> => {
 
-  return apiFetch<PartnerClosingView>(getIntegrationGetPeriodClosingUrl(externalId),
+  return apiFetch<PartnerSettlementBatchView>(getIntegrationGetSettlementBatchUrl(externalId),
   {
     ...options,
     method: 'GET'
@@ -112692,66 +112874,66 @@ export const integrationGetPeriodClosing = async (externalId: string, options?: 
 
 
 
-export const getIntegrationGetPeriodClosingQueryKey = (externalId: string,) => {
+export const getIntegrationGetSettlementBatchQueryKey = (externalId: string,) => {
     return [
-    `/api/v1/integration/period-closings/${externalId}`
+    `/api/v1/integration/settlement-batches/${externalId}`
     ] as const;
     }
 
 
-export const getIntegrationGetPeriodClosingQueryOptions = <TData = Awaited<ReturnType<typeof integrationGetPeriodClosing>>, TError = unknown>(externalId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetPeriodClosing>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+export const getIntegrationGetSettlementBatchQueryOptions = <TData = Awaited<ReturnType<typeof integrationGetSettlementBatch>>, TError = unknown>(externalId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetSettlementBatch>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getIntegrationGetPeriodClosingQueryKey(externalId);
+  const queryKey =  queryOptions?.queryKey ?? getIntegrationGetSettlementBatchQueryKey(externalId);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof integrationGetPeriodClosing>>> = ({ signal }) => integrationGetPeriodClosing(externalId, { signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof integrationGetSettlementBatch>>> = ({ signal }) => integrationGetSettlementBatch(externalId, { signal, ...requestOptions });
 
 
 
 
 
-   return  { queryKey, queryFn, enabled: externalId !== null && externalId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof integrationGetPeriodClosing>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, enabled: externalId !== null && externalId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof integrationGetSettlementBatch>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
 }
 
-export type IntegrationGetPeriodClosingQueryResult = NonNullable<Awaited<ReturnType<typeof integrationGetPeriodClosing>>>
-export type IntegrationGetPeriodClosingQueryError = unknown
+export type IntegrationGetSettlementBatchQueryResult = NonNullable<Awaited<ReturnType<typeof integrationGetSettlementBatch>>>
+export type IntegrationGetSettlementBatchQueryError = unknown
 
 
-export function useIntegrationGetPeriodClosing<TData = Awaited<ReturnType<typeof integrationGetPeriodClosing>>, TError = unknown>(
- externalId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetPeriodClosing>>, TError, TData>> & Pick<
+export function useIntegrationGetSettlementBatch<TData = Awaited<ReturnType<typeof integrationGetSettlementBatch>>, TError = unknown>(
+ externalId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetSettlementBatch>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof integrationGetPeriodClosing>>,
+          Awaited<ReturnType<typeof integrationGetSettlementBatch>>,
           TError,
-          Awaited<ReturnType<typeof integrationGetPeriodClosing>>
+          Awaited<ReturnType<typeof integrationGetSettlementBatch>>
         > , 'initialData'
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useIntegrationGetPeriodClosing<TData = Awaited<ReturnType<typeof integrationGetPeriodClosing>>, TError = unknown>(
- externalId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetPeriodClosing>>, TError, TData>> & Pick<
+export function useIntegrationGetSettlementBatch<TData = Awaited<ReturnType<typeof integrationGetSettlementBatch>>, TError = unknown>(
+ externalId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetSettlementBatch>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof integrationGetPeriodClosing>>,
+          Awaited<ReturnType<typeof integrationGetSettlementBatch>>,
           TError,
-          Awaited<ReturnType<typeof integrationGetPeriodClosing>>
+          Awaited<ReturnType<typeof integrationGetSettlementBatch>>
         > , 'initialData'
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useIntegrationGetPeriodClosing<TData = Awaited<ReturnType<typeof integrationGetPeriodClosing>>, TError = unknown>(
- externalId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetPeriodClosing>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+export function useIntegrationGetSettlementBatch<TData = Awaited<ReturnType<typeof integrationGetSettlementBatch>>, TError = unknown>(
+ externalId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetSettlementBatch>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 
-export function useIntegrationGetPeriodClosing<TData = Awaited<ReturnType<typeof integrationGetPeriodClosing>>, TError = unknown>(
- externalId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetPeriodClosing>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+export function useIntegrationGetSettlementBatch<TData = Awaited<ReturnType<typeof integrationGetSettlementBatch>>, TError = unknown>(
+ externalId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetSettlementBatch>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
-  const queryOptions = getIntegrationGetPeriodClosingQueryOptions(externalId,options)
+  const queryOptions = getIntegrationGetSettlementBatchQueryOptions(externalId,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
@@ -112764,7 +112946,7 @@ export function useIntegrationGetPeriodClosing<TData = Awaited<ReturnType<typeof
 
 
 
-export const getListPartnerClosingsUrl = (params?: ListPartnerClosingsParams,) => {
+export const getListSettlementBatchesUrl = (params?: ListSettlementBatchesParams,) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
@@ -112776,12 +112958,12 @@ export const getListPartnerClosingsUrl = (params?: ListPartnerClosingsParams,) =
 
   const stringifiedParams = normalizedParams.toString();
 
-  return stringifiedParams.length > 0 ? `/api/v1/finance/partner-closings?${stringifiedParams}` : `/api/v1/finance/partner-closings`
+  return stringifiedParams.length > 0 ? `/api/v1/finance/settlement-batches?${stringifiedParams}` : `/api/v1/finance/settlement-batches`
 }
 
-export const listPartnerClosings = async (params?: ListPartnerClosingsParams, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerClosingsPage> => {
+export const listSettlementBatches = async (params?: ListSettlementBatchesParams, options?: Parameters<typeof apiFetch>[1]): Promise<PagedListOfSettlementBatchRow> => {
 
-  return apiFetch<PartnerClosingsPage>(getListPartnerClosingsUrl(params),
+  return apiFetch<PagedListOfSettlementBatchRow>(getListSettlementBatchesUrl(params),
   {
     ...options,
     method: 'GET'
@@ -112794,66 +112976,66 @@ export const listPartnerClosings = async (params?: ListPartnerClosingsParams, op
 
 
 
-export const getListPartnerClosingsQueryKey = (params?: ListPartnerClosingsParams,) => {
+export const getListSettlementBatchesQueryKey = (params?: ListSettlementBatchesParams,) => {
     return [
-    `/api/v1/finance/partner-closings`, ...(params ? [params] : [])
+    `/api/v1/finance/settlement-batches`, ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getListPartnerClosingsQueryOptions = <TData = Awaited<ReturnType<typeof listPartnerClosings>>, TError = unknown>(params?: ListPartnerClosingsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerClosings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+export const getListSettlementBatchesQueryOptions = <TData = Awaited<ReturnType<typeof listSettlementBatches>>, TError = unknown>(params?: ListSettlementBatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSettlementBatches>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getListPartnerClosingsQueryKey(params);
+  const queryKey =  queryOptions?.queryKey ?? getListSettlementBatchesQueryKey(params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPartnerClosings>>> = ({ signal }) => listPartnerClosings(params, { signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listSettlementBatches>>> = ({ signal }) => listSettlementBatches(params, { signal, ...requestOptions });
 
 
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPartnerClosings>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listSettlementBatches>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
 }
 
-export type ListPartnerClosingsQueryResult = NonNullable<Awaited<ReturnType<typeof listPartnerClosings>>>
-export type ListPartnerClosingsQueryError = unknown
+export type ListSettlementBatchesQueryResult = NonNullable<Awaited<ReturnType<typeof listSettlementBatches>>>
+export type ListSettlementBatchesQueryError = unknown
 
 
-export function useListPartnerClosings<TData = Awaited<ReturnType<typeof listPartnerClosings>>, TError = unknown>(
- params: undefined |  ListPartnerClosingsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerClosings>>, TError, TData>> & Pick<
+export function useListSettlementBatches<TData = Awaited<ReturnType<typeof listSettlementBatches>>, TError = unknown>(
+ params: undefined |  ListSettlementBatchesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSettlementBatches>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof listPartnerClosings>>,
+          Awaited<ReturnType<typeof listSettlementBatches>>,
           TError,
-          Awaited<ReturnType<typeof listPartnerClosings>>
+          Awaited<ReturnType<typeof listSettlementBatches>>
         > , 'initialData'
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useListPartnerClosings<TData = Awaited<ReturnType<typeof listPartnerClosings>>, TError = unknown>(
- params?: ListPartnerClosingsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerClosings>>, TError, TData>> & Pick<
+export function useListSettlementBatches<TData = Awaited<ReturnType<typeof listSettlementBatches>>, TError = unknown>(
+ params?: ListSettlementBatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSettlementBatches>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof listPartnerClosings>>,
+          Awaited<ReturnType<typeof listSettlementBatches>>,
           TError,
-          Awaited<ReturnType<typeof listPartnerClosings>>
+          Awaited<ReturnType<typeof listSettlementBatches>>
         > , 'initialData'
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useListPartnerClosings<TData = Awaited<ReturnType<typeof listPartnerClosings>>, TError = unknown>(
- params?: ListPartnerClosingsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerClosings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+export function useListSettlementBatches<TData = Awaited<ReturnType<typeof listSettlementBatches>>, TError = unknown>(
+ params?: ListSettlementBatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSettlementBatches>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 
-export function useListPartnerClosings<TData = Awaited<ReturnType<typeof listPartnerClosings>>, TError = unknown>(
- params?: ListPartnerClosingsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerClosings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+export function useListSettlementBatches<TData = Awaited<ReturnType<typeof listSettlementBatches>>, TError = unknown>(
+ params?: ListSettlementBatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSettlementBatches>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
-  const queryOptions = getListPartnerClosingsQueryOptions(params,options)
+  const queryOptions = getListSettlementBatchesQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
@@ -112866,17 +113048,17 @@ export function useListPartnerClosings<TData = Awaited<ReturnType<typeof listPar
 
 
 
-export const getGetPartnerClosingUrl = (id: string,) => {
+export const getGetSettlementBatchUrl = (id: string,) => {
 
 
 
 
-  return `/api/v1/finance/partner-closings/${id}`
+  return `/api/v1/finance/settlement-batches/${id}`
 }
 
-export const getPartnerClosing = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerClosingDetail> => {
+export const getSettlementBatch = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<SettlementBatchDetail> => {
 
-  return apiFetch<PartnerClosingDetail>(getGetPartnerClosingUrl(id),
+  return apiFetch<SettlementBatchDetail>(getGetSettlementBatchUrl(id),
   {
     ...options,
     method: 'GET'
@@ -112889,66 +113071,66 @@ export const getPartnerClosing = async (id: string, options?: Parameters<typeof 
 
 
 
-export const getGetPartnerClosingQueryKey = (id: string,) => {
+export const getGetSettlementBatchQueryKey = (id: string,) => {
     return [
-    `/api/v1/finance/partner-closings/${id}`
+    `/api/v1/finance/settlement-batches/${id}`
     ] as const;
     }
 
 
-export const getGetPartnerClosingQueryOptions = <TData = Awaited<ReturnType<typeof getPartnerClosing>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerClosing>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+export const getGetSettlementBatchQueryOptions = <TData = Awaited<ReturnType<typeof getSettlementBatch>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSettlementBatch>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getGetPartnerClosingQueryKey(id);
+  const queryKey =  queryOptions?.queryKey ?? getGetSettlementBatchQueryKey(id);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPartnerClosing>>> = ({ signal }) => getPartnerClosing(id, { signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSettlementBatch>>> = ({ signal }) => getSettlementBatch(id, { signal, ...requestOptions });
 
 
 
 
 
-   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPartnerClosing>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getSettlementBatch>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
 }
 
-export type GetPartnerClosingQueryResult = NonNullable<Awaited<ReturnType<typeof getPartnerClosing>>>
-export type GetPartnerClosingQueryError = unknown
+export type GetSettlementBatchQueryResult = NonNullable<Awaited<ReturnType<typeof getSettlementBatch>>>
+export type GetSettlementBatchQueryError = unknown
 
 
-export function useGetPartnerClosing<TData = Awaited<ReturnType<typeof getPartnerClosing>>, TError = unknown>(
- id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerClosing>>, TError, TData>> & Pick<
+export function useGetSettlementBatch<TData = Awaited<ReturnType<typeof getSettlementBatch>>, TError = unknown>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSettlementBatch>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getPartnerClosing>>,
+          Awaited<ReturnType<typeof getSettlementBatch>>,
           TError,
-          Awaited<ReturnType<typeof getPartnerClosing>>
+          Awaited<ReturnType<typeof getSettlementBatch>>
         > , 'initialData'
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useGetPartnerClosing<TData = Awaited<ReturnType<typeof getPartnerClosing>>, TError = unknown>(
- id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerClosing>>, TError, TData>> & Pick<
+export function useGetSettlementBatch<TData = Awaited<ReturnType<typeof getSettlementBatch>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSettlementBatch>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getPartnerClosing>>,
+          Awaited<ReturnType<typeof getSettlementBatch>>,
           TError,
-          Awaited<ReturnType<typeof getPartnerClosing>>
+          Awaited<ReturnType<typeof getSettlementBatch>>
         > , 'initialData'
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useGetPartnerClosing<TData = Awaited<ReturnType<typeof getPartnerClosing>>, TError = unknown>(
- id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerClosing>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+export function useGetSettlementBatch<TData = Awaited<ReturnType<typeof getSettlementBatch>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSettlementBatch>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 
-export function useGetPartnerClosing<TData = Awaited<ReturnType<typeof getPartnerClosing>>, TError = unknown>(
- id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerClosing>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+export function useGetSettlementBatch<TData = Awaited<ReturnType<typeof getSettlementBatch>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSettlementBatch>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
-  const queryOptions = getGetPartnerClosingQueryOptions(id,options)
+  const queryOptions = getGetSettlementBatchQueryOptions(id,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
@@ -143298,6 +143480,116 @@ export function useGetConfiguration<TData = Awaited<ReturnType<typeof getConfigu
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetConfigurationQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCompareConfigurationUrl = (id: string,
+    params?: CompareConfigurationParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/configurator/configurations/${id}/compare?${stringifiedParams}` : `/api/v1/configurator/configurations/${id}/compare`
+}
+
+export const compareConfiguration = async (id: string,
+    params?: CompareConfigurationParams, options?: Parameters<typeof apiFetch>[1]): Promise<ConfigurationComparison> => {
+
+  return apiFetch<ConfigurationComparison>(getCompareConfigurationUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getCompareConfigurationQueryKey = (id: string,
+    params?: CompareConfigurationParams,) => {
+    return [
+    `/api/v1/configurator/configurations/${id}/compare`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getCompareConfigurationQueryOptions = <TData = Awaited<ReturnType<typeof compareConfiguration>>, TError = unknown>(id: string,
+    params?: CompareConfigurationParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof compareConfiguration>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getCompareConfigurationQueryKey(id,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof compareConfiguration>>> = ({ signal }) => compareConfiguration(id,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof compareConfiguration>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type CompareConfigurationQueryResult = NonNullable<Awaited<ReturnType<typeof compareConfiguration>>>
+export type CompareConfigurationQueryError = unknown
+
+
+export function useCompareConfiguration<TData = Awaited<ReturnType<typeof compareConfiguration>>, TError = unknown>(
+ id: string,
+    params: undefined |  CompareConfigurationParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof compareConfiguration>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof compareConfiguration>>,
+          TError,
+          Awaited<ReturnType<typeof compareConfiguration>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useCompareConfiguration<TData = Awaited<ReturnType<typeof compareConfiguration>>, TError = unknown>(
+ id: string,
+    params?: CompareConfigurationParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof compareConfiguration>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof compareConfiguration>>,
+          TError,
+          Awaited<ReturnType<typeof compareConfiguration>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useCompareConfiguration<TData = Awaited<ReturnType<typeof compareConfiguration>>, TError = unknown>(
+ id: string,
+    params?: CompareConfigurationParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof compareConfiguration>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useCompareConfiguration<TData = Awaited<ReturnType<typeof compareConfiguration>>, TError = unknown>(
+ id: string,
+    params?: CompareConfigurationParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof compareConfiguration>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getCompareConfigurationQueryOptions(id,params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

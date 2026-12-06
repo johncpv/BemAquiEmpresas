@@ -68,6 +68,9 @@ public static class IntegrationErrorCodes
         "idempotency_key_required", "idempotency_key_reused", "idempotency_in_progress", "external_id_conflict", "insufficient_stock", "invalid_order_transition",
         "approval_required", "party_exists", "field_change_requires_backoffice", "order_cancel_requires_backoffice", "customer_not_billable", "app_quantity_limit",
         "too_many_open_orders", "price_changed", "concurrency_conflict", "bank_slip_method_missing",
+        // INT-13 e INT-14a (aditivos): mapa de contas e lote de liquidação do aplicativo parceiro.
+        "account_mapping_missing", "unknown_account_key", "totals_mismatch", "date_out_of_window", "period_closed", "personal_data_not_allowed", "settlement_batch_exists",
+        "contract_not_found", "receivable_not_found", "settlement_reconciliation_mixed",
         // INT-04 CA 12 e 13 (aditivos).
         "no_verified_contact", "channel_unavailable", "identity_challenge_expired",
         // ATD-06a CA 3 (aditivo).
@@ -76,9 +79,8 @@ public static class IntegrationErrorCodes
         "party_unavailable",
         // INT-07b (aditivo): contrato externo por externalId.
         "contract_not_active", "contract_has_open_receivables", "contract_exists_for_party",
-        // INT-09a (aditivo): fechamento de competência e a trava do encerramento do contrato com fechamento pendente.
-        "closing_rejected", "previous_period_open", "period_closed", "closing_pending", "totals_mismatch", "advances_mismatch", "contract_not_found",
-        "account_mapping_missing", "personal_data_not_allowed", "contract_has_pending_closing",
+        // INT-09a (aditivo): fechamento de competência e a trava do encerramento do contrato com fechamento pendente (os demais já estão acima).
+        "closing_rejected", "previous_period_open", "closing_pending", "advances_mismatch", "contract_has_pending_closing",
     ];
 }
 

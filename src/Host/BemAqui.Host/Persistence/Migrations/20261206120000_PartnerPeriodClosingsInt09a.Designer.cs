@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BemAqui.Host.Persistence.Migrations
 {
     [DbContext(typeof(TenantDbContext))]
-    [Migration("20261205230412_PartnerPeriodClosingsInt09a")]
+    [Migration("20261206120000_PartnerPeriodClosingsInt09a")]
     partial class PartnerPeriodClosingsInt09a
     {
         /// <inheritdoc />

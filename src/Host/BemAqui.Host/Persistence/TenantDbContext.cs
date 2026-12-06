@@ -167,6 +167,10 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
 
     public DbSet<PartnerAccountPending> PartnerAccountPending => Set<PartnerAccountPending>();
 
+    public DbSet<SettlementBatch> SettlementBatches => Set<SettlementBatch>();
+
+    public DbSet<SettlementBatchLine> SettlementBatchLines => Set<SettlementBatchLine>();
+
     public DbSet<BankIntegration> BankIntegrations => Set<BankIntegration>();
 
     public DbSet<BankStatementBatch> BankStatementBatches => Set<BankStatementBatch>();

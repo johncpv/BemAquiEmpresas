@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { Camera, X } from 'lucide-react'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
 import { approveQuality, getGetQualityStepQueryKey, markQualityChecklist, rejectQuality, startQualityInspection, uploadNonConformityAttachment, useGetQualityStep } from '@/api/generated/bemaqui'
 import type { ChecklistResult, QualityDecisionResult, QualityStepDetail } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
@@ -12,6 +12,8 @@ import { StageIndicator } from '@/components/ui/stage-indicator'
 import { StatusChip } from '@/components/ui/status-chip'
 import { Tag } from '@/components/ui/tag'
 import { cn } from '@/lib/utils'
+import { ContractDiffers, ContractHeading } from '@/pages/production/contract-checklist'
+import { contractMemorial, splitContract } from '@/pages/production/contract-checklist-rules'
 import { useProductionLive } from '@/pages/production/kanban/useBoardLive'
 import {
   canApprove, decisionNext, defaultReturn, draftDescription, MAX_ACTION, MAX_CAUSE, MAX_DESCRIPTION, missingQuality, missingText, nonConforming, QUALITY_DICAS, QUALITY_RESULTS, refreshQuality,
@@ -56,6 +58,7 @@ function Body({ detail: d, onChanged, onReload, onDecided }: {
   const [sheet, setSheet] = useState<'approve' | 'reject' | null>(null)
   const [busy, setBusy] = useState(false)
   const missing = missingQuality(d.checklist)
+  const ordered = [...splitContract(d.checklist).own, ...splitContract(d.checklist).contract]
   const bad = nonConforming(d.checklist)
   const blocked = !!d.blockedReason
   const step = d.step
@@ -108,9 +111,11 @@ function Body({ detail: d, onChanged, onReload, onDecided }: {
         <h2 id="checklist-qualidade" className="text-[20px] font-bold">Checklist da qualidade</h2>
         {d.checklist.length === 0 ? <p className="text-[18px] text-muted-foreground">Esta etapa não tem checklist. Confira a peça e decida.</p> : (
           <ul className="space-y-[12px]">
-            {d.checklist.map((item) => (
-              <li key={item.id} className={cn('rounded-md border-2 bg-card p-3', item.result === 'NonConforming' ? 'border-crit' : item.result ? 'border-ok' : 'border-input')}>
-                <p className="text-[18px] font-medium">{item.text}</p>
+            {ordered.map((item, index, all) => (
+              <Fragment key={item.id}>
+                {item.fromContract && !all[index - 1]?.fromContract ? <li className="list-none"><ContractHeading memorial={contractMemorial(d.checklist)} large /></li> : null}
+                <li className={cn('rounded-md border-2 bg-card p-3', item.result === 'NonConforming' ? 'border-crit' : item.result ? 'border-ok' : 'border-input')}>
+                <p className="text-[18px] font-medium">{item.text}{item.differsFromContract ? <ContractDiffers large /> : null}</p>
                 {item.result && item.markedByName ? <p className="text-base text-muted-foreground">Marcado por {item.markedByName}</p> : null}
                 <div role="group" aria-label={`Resultado: ${item.text}`} className="mt-2 flex flex-wrap gap-[8px]">
                   {QUALITY_RESULTS.map((r) => (
@@ -118,7 +123,8 @@ function Body({ detail: d, onChanged, onReload, onDecided }: {
                       className="flex-1" onClick={() => void mark(item.id, item.result === r.value ? null : r.value)}>{r.label}</FloorButton>
                   ))}
                 </div>
-              </li>
+                </li>
+              </Fragment>
             ))}
           </ul>
         )}

@@ -1,3 +1,4 @@
+using BemAqui.BuildingBlocks.Integration;
 using BemAqui.Commercial.Contracts;
 using BemAqui.Finance.Application;
 using BemAqui.Finance.Domain;
@@ -76,7 +77,7 @@ public class PartnerClosingRulesTests
     [Theory]
     [InlineData("Taxa da plataforma nov/26")]
     [InlineData("Lote 2026-11")]
-    public void Memo_sem_dado_pessoal_passa(string memo) => PartnerClosingRules.ContainsPersonalData(memo).Should().BeFalse();
+    public void Memo_sem_dado_pessoal_passa(string memo) => PartnerFreeText.HasPersonalData(memo).Should().BeFalse();
 
     [Fact]
     public void Soma_diferente_dos_totais_vira_totals_mismatch_com_informado_e_calculado()
@@ -106,7 +107,8 @@ public class PartnerClosingRulesTests
         PartnerClosingRules.ContractProblem(Link(ContractState.Active), November).Should().BeNull();
     }
 
-    private static PartnerContractLink Link(ContractState state, DateTimeOffset? completedAt = null) => new("ctr-1", Guid.NewGuid(), Guid.NewGuid(), "CTR-1", state, completedAt);
+    private static PartnerContractRef Link(ContractState state, DateTimeOffset? completedAt = null) =>
+        new(Guid.NewGuid(), null, "CTR-1", Guid.NewGuid(), state, new DateOnly(2025, 1, 1), null, completedAt);
 
     [Fact]
     public void Ordem_das_competencias_primeiro_livre_anterior_aceita_ja_fechada_e_pendente()
@@ -129,6 +131,30 @@ public class PartnerClosingRulesTests
         PartnerClosingRules.BodyHash(reordered).Should().Be(PartnerClosingRules.BodyHash(Valid()));
         PartnerClosingRules.BodyHash(Valid(b => b with { Competence = "2026-10" })).Should().NotBe(PartnerClosingRules.BodyHash(Valid()));
     }
+
+    [Fact]
+    public void Hash_do_corpo_nao_depende_da_escala_do_decimal()
+    {
+        // Revisão B3: 10.0 e 10.00 são o mesmo valor.
+        var scaled = Valid(b => b with
+        {
+            Lines = [.. b.Lines!.Select(l => l with { Amount = l.Amount!.Value * 1.00m })],
+            Totals = b.Totals! with { Result = b.Totals.Result!.Value * 1.0m, ByType = b.Totals.ByType!.ToDictionary(p => p.Key, p => p.Value * 1.000m) },
+        });
+        PartnerClosingRules.BodyHash(scaled).Should().Be(PartnerClosingRules.BodyHash(Valid()));
+        PartnerClosingRules.BodyHash(Valid(b => b with { Totals = b.Totals! with { Result = 589.51m } })).Should().NotBe(PartnerClosingRules.BodyHash(Valid()));
+    }
+
+    [Fact]
+    public void Adiantamentos_sem_quebra_por_contrato_responde_validation()
+    {
+        PartnerClosingRules.Validate(Valid(b => b with { Totals = b.Totals! with { CustomerAdvances = new PartnerAdvancesBody(0m, 10m, 0m, 10m) } }), Today)!.Fields!
+            .Should().ContainKey("totals.customerAdvances.byContract", "CA 5b: no total e por contrato");
+    }
+
+    [Fact]
+    public void Codigos_de_erro_da_API_nao_se_repetem() =>
+        IntegrationErrorCodes.All.GroupBy(c => c, StringComparer.Ordinal).Where(g => g.Count() > 1).Select(g => g.Key).Should().BeEmpty("revisão B2");
 
     [Fact]
     public void Caixa_diferente_dos_lotes_e_aviso_em_transito_e_sem_lotes_e_indisponivel()

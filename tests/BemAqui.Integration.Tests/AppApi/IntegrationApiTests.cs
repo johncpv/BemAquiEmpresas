@@ -249,6 +249,8 @@ public sealed class IntegrationApiTests(BillingSlipFixture fixture) : IClassFixt
             ("GET", "/orders/{id:guid}/invoice", "fiscal.view"), ("GET", "/invoices/{id:guid}/danfe", "fiscal.view"), ("GET", "/invoices/{id:guid}", "fiscal.view"),
             ("POST", "/customers/{id:guid}/identity-challenges", "parties.view"), ("POST", "/customers/{id:guid}/identity-challenges/{challengeId:guid}/verify", "parties.view"),
             ("GET", "/customers/{id:guid}/projects", "projects.view"),
+            // INT-14a (contrato partner-finance-v1): lote de liquidação diário da conta do aplicativo.
+            ("POST", "/settlement-batches", "finance.create"), ("GET", "/settlement-batches/{externalId}", "finance.view"),
             // ATD-06a CA 3 a 5 (o SAIR é rota da própria conexão, fora desta tabela).
             ("GET", "/whatsapp-messages/{id:guid}", "conecta.send_whatsapp"), ("GET", "/whatsapp-messages", "conecta.send_whatsapp"),
             ("POST", "/whatsapp-messages/{id:guid}/status", "conecta.send_whatsapp"),

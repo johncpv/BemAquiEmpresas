@@ -18,10 +18,11 @@ namespace BemAqui.Finance.Application;
 /// 422 <c>closing_rejected</c> com os motivos por contrato, e a tentativa fica registrada para a tela e a saúde da integração.
 /// <para>Isolamento: o aplicativo vem sempre do token (<see cref="ConnectedAppContext"/>); o fechamento de outro aplicativo responde 404 igual ao inexistente, e o
 /// contrato de outro aplicativo é "desconhecido". As entradas do mesmo aplicativo são serializadas por <c>pg_advisory_xact_lock</c>, para a ordem das competências
-/// valer em envios simultâneos.</para>
+/// valer em envios simultâneos; cada contrato citado é travado com a chave do contrato externo (<see cref="PartnerContractLocks"/>), a mesma de quem conclui, cancela
+/// ou encerra o contrato, para a conferência não ver um contrato mudando.</para>
 /// </summary>
 public sealed class PartnerClosingService(
-    IFinanceDb db, IPartnerAccountMap accountMap, IPartnerContractLinks contracts, IPartnerSettlementTotals settlements, ConnectedAppContext app, TimeProvider clock)
+    IFinanceDb db, IPartnerAccountMap accountMap, IPartnerContractDirectory contracts, IPartnerSettlementTotals settlements, ConnectedAppContext app, TimeProvider clock)
     : IPartnerClosings
 {
     /// <summary>Combinações distintas de tipo e categoria por fechamento (o teto da resolução do mapa).</summary>
@@ -104,9 +105,11 @@ public sealed class PartnerClosingService(
         var (advanceGeneral, perContract) = PartnerClosingRules.CheckAdvances(advances);
         general.AddRange(advanceGeneral);
 
-        // Contratos (CA 2): todos de uma vez, só os deste aplicativo.
+        // Contratos (CA 2): todos de uma vez, só os deste aplicativo (o do token). Travados antes da leitura (M1): conclusão, cancelamento e encerramento do contrato
+        // esperam este fechamento gravar, e este espera o que já estava mudando o contrato.
         var contractIds = lines.Select(l => l.ContractExternalId!).Concat(advances?.ByContract?.Select(a => a.ContractExternalId!) ?? []).Distinct(StringComparer.Ordinal).ToList();
-        var links = await contracts.FindManyAsync(contractIds, ct);
+        await AdvisoryLocks.LockAllAsync(db.Database, contractIds.Select(id => PartnerContractLocks.KeyOf(appId, id)), ct);
+        var links = await contracts.FindAsync(appId, contractIds, ct);
         foreach (var id in contractIds)
         {
             if (PartnerClosingRules.ContractProblem(links.GetValueOrDefault(id), competence) is { } problem)
@@ -156,6 +159,8 @@ public sealed class PartnerClosingService(
             return await RefuseAsync(grant, body, competence, general, perContract, ct);
         }
 
+        // Fechamento vazio (competência sem movimento: nenhuma linha, totais zerados) é aceito e gravado "Aguardando aceite" com zero. Decisão conservadora: a
+        // competência fica registrada e a ordem dos fechamentos segue; recusar obrigaria o aplicativo a inventar linha para um mês parado.
         var cash = body.CashCheck is null ? null : await settlements.MonthCashTotalsAsync(appId, competence, ct);
         var closing = Build(grant, body, competence, hash, ledger is not null, cash, links, resolved);
         await db.SaveChangesAsync(ct);
@@ -221,7 +226,7 @@ public sealed class PartnerClosingService(
     }
 
     private PartnerPeriodClosing Build(ConnectedAppGrant grant, PartnerClosingBody body, DateOnly competence, string hash, bool ledgerChecked, PartnerMonthCashTotals? cash,
-        IReadOnlyDictionary<string, PartnerContractLink> links, Dictionary<PartnerLineKey, ResolvedPartnerLine> resolved)
+        IReadOnlyDictionary<string, PartnerContractRef> links, Dictionary<PartnerLineKey, ResolvedPartnerLine> resolved)
     {
         var now = clock.GetUtcNow();
         var lines = body.Lines!;
@@ -395,9 +400,13 @@ public sealed class PartnerClosingService(
 
         var rows = await closings.OrderByDescending(c => c.Competence).ThenByDescending(c => c.ReceivedAt).Take(200).ToListAsync(cancellationToken);
         var refused = await refusals.OrderByDescending(r => r.ReceivedAt).Take(50).ToListAsync(cancellationToken);
-        var apps = (await db.PartnerPeriodClosings.AsNoTracking().Select(c => new { c.ClientId, c.AppName, c.ReceivedAt })
-                .Concat(db.PartnerClosingRefusals.AsNoTracking().Select(r => new { r.ClientId, r.AppName, r.ReceivedAt })).ToListAsync(cancellationToken))
-            .GroupBy(a => a.ClientId).Select(g => new PartnerClosingAppOption(g.Key, g.OrderByDescending(a => a.ReceivedAt).First().AppName)).OrderBy(a => a.Name, StringComparer.CurrentCulture).ToList();
+        // Aplicativos do filtro: agrupados no banco (uma linha por aplicativo em cada tabela, com o nome mais recente), nunca a tabela inteira na memória.
+        var fromClosings = await db.PartnerPeriodClosings.AsNoTracking().GroupBy(c => c.ClientId)
+            .Select(g => g.OrderByDescending(c => c.ReceivedAt).Select(c => new { c.ClientId, c.AppName, c.ReceivedAt }).First()).ToListAsync(cancellationToken);
+        var fromRefusals = await db.PartnerClosingRefusals.AsNoTracking().GroupBy(r => r.ClientId)
+            .Select(g => g.OrderByDescending(r => r.ReceivedAt).Select(r => new { r.ClientId, r.AppName, r.ReceivedAt }).First()).ToListAsync(cancellationToken);
+        var apps = fromClosings.Concat(fromRefusals).GroupBy(a => a.ClientId)
+            .Select(g => new PartnerClosingAppOption(g.Key, g.OrderByDescending(a => a.ReceivedAt).First().AppName)).OrderBy(a => a.Name, StringComparer.CurrentCulture).ToList();
         return new PartnerClosingsPage(rows.Select(Summary).ToList(), refused.Select(Refusal).ToList(), apps);
     }
 

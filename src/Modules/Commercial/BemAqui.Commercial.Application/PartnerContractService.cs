@@ -261,7 +261,7 @@ public sealed class PartnerContractService(
 
         // Criação ou alteração, ligação e assinaturas numa transação só, serializada por aplicativo + externalId: dois PUT simultâneos não duplicam contrato nem projeto.
         await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
-        var lockKey = appId.ToString("N") + ":contract:" + externalId;
+        var lockKey = PartnerContractLocks.KeyOf(appId, externalId);
         await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0))", cancellationToken);
         Result<PartnerContractOutcome> result;
         try

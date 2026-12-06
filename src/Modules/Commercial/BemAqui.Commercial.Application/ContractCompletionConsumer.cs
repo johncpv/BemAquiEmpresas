@@ -91,6 +91,9 @@ public sealed class ContractCompletionConsumer(ICommercialDb db, IReceivables re
             return;
         }
 
+        // M1 (INT-09a): trava o contrato externo antes de ler a situação, para o fechamento de competência não conferir o contrato enquanto ele é concluído.
+        await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(ct) : null;
+        await ContractPartnerLock.LockAsync(db, project.ContractId, ct);
         var contract = await db.Contracts.FirstAsync(c => c.Id == project.ContractId, ct);
         if (contract.Status != ContractStatus.Active)
         {
@@ -136,6 +139,10 @@ public sealed class ContractCompletionConsumer(ICommercialDb db, IReceivables re
         project.Status = ProjectStatus.Closed;
         project.ClosedAt = now;
         await db.SaveChangesAsync(ct);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(ct);
+        }
     }
 
     private async Task ReopenAsync(Guid projectId, Guid receivableId, CancellationToken ct)
@@ -146,6 +153,8 @@ public sealed class ContractCompletionConsumer(ICommercialDb db, IReceivables re
             return;
         }
 
+        await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(ct) : null;
+        await ContractPartnerLock.LockAsync(db, project.ContractId, ct);
         var contract = await db.Contracts.FirstAsync(c => c.Id == project.ContractId, ct);
         if (contract.Status != ContractStatus.Completed || (await receivables.ForContractAsync(contract.Id, ct)).All(p => p.Id != receivableId))
         {
@@ -158,5 +167,9 @@ public sealed class ContractCompletionConsumer(ICommercialDb db, IReceivables re
         project.Status = ProjectStatus.Delivered;
         project.ClosedAt = null;
         await db.SaveChangesAsync(ct);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(ct);
+        }
     }
 }

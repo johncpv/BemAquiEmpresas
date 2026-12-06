@@ -8,8 +8,10 @@ using System.Text.Json;
 using BemAqui.BuildingBlocks.Identity;
 using BemAqui.BuildingBlocks.Integration;
 using BemAqui.BuildingBlocks.Modules;
+using BemAqui.BuildingBlocks.Persistence;
 using BemAqui.BuildingBlocks.Security;
 using BemAqui.BuildingBlocks.Tenancy;
+using BemAqui.Commercial.Contracts;
 using BemAqui.Finance.Application;
 using BemAqui.Finance.Contracts;
 using BemAqui.Finance.Domain;
@@ -402,6 +404,174 @@ public class PartnerClosingTests(TenancyFixture tenancy) : IClassFixture<Tenancy
         var detail = (await service.DetailAsync(page.Closings[0].Id)).Value;
         detail.Checks.Select(c => c.Code).Should().Equal("totals", "contracts", "account_map", "advances", "cash", "receivables");
         detail.Contracts.Single().Lines.Should().HaveCount(2).And.OnlyContain(l => l.AccountName == "Receita do aplicativo");
+    }
+
+    private async Task<Guid> AppIdAsync(string clientId)
+    {
+        await using var scope = await ScopeAsync();
+        return await scope.ServiceProvider.GetRequiredService<IIdentityDb>().ConnectedApps.Where(a => a.ClientId == clientId).Select(a => a.Id).SingleAsync();
+    }
+
+    private async Task AddBatchAsync(Guid appId, string clientId, DateOnly date, params (string Type, decimal Amount, string? Contract, bool Superseded)[] lines)
+    {
+        await using var scope = await ScopeAsync();
+        var db = scope.ServiceProvider.GetRequiredService<IFinanceDb>();
+        var batch = new SettlementBatch
+        {
+            AppId = appId, ClientId = clientId, AppName = "Parceiro", ExternalId = NewId("lote"), AccountKey = "conta", BankAccountId = Guid.NewGuid(), Date = date,
+            ReceivedAt = DateTimeOffset.UtcNow, LineCount = lines.Length,
+        };
+        db.SettlementBatches.Add(batch);
+        var sequence = 0;
+        foreach (var (type, amount, contract, superseded) in lines)
+        {
+            db.SettlementBatchLines.Add(new SettlementBatchLine
+            {
+                BatchId = batch.Id, Revision = 1, Sequence = ++sequence, Type = type, Amount = amount, Effect = SettlementBatchRules.Effect(type, amount), Count = 1,
+                ContractExternalId = contract, Fingerprint = Sha(type + sequence), CreatedAt = DateTimeOffset.UtcNow, SupersededAt = superseded ? DateTimeOffset.UtcNow : null,
+            });
+        }
+
+        await db.SaveChangesAsync();
+    }
+
+    private static DateOnly MonthStart(int monthsAgo) => new DateOnly(Today.Year, Today.Month, 1).AddMonths(-monthsAgo);
+
+    [Fact]
+    public async Task Conferencias_de_caixa_e_adiantamentos_usam_os_lotes_de_liquidacao_reais()
+    {
+        // Revisão M3: o IPartnerSettlementTotals registrado é o dos lotes (INT-14a), não um stub.
+        await using (var scope = await ScopeAsync())
+        {
+            scope.ServiceProvider.GetRequiredService<IPartnerSettlementTotals>().Should().BeOfType<BemAqui.Finance.Application.PartnerSettlement.SettlementLedgerTotals>();
+        }
+
+        var clientId = NewId("lotes");
+        var app = await AppAsync(clientId);
+        var contract = await ContractAsync(app);
+        var appId = await AppIdAsync(clientId);
+        // Mês do fechamento: recebido 900, repasse 300 (o substituído não conta), taxa 40, recarga 50. Mês anterior: recarga 150. Outro aplicativo: ignorado.
+        await AddBatchAsync(appId, clientId, MonthStart(2).AddDays(3),
+            ("recebimento", 900m, null, false), ("repasse_terceiros", 300m, null, false), ("repasse_terceiros", 999m, null, true), ("taxa_gateway", 40m, null, false),
+            ("adiantamento_cliente", 50m, contract, false));
+        await AddBatchAsync(appId, clientId, MonthStart(3).AddDays(10), ("adiantamento_cliente", 150m, contract, false));
+        await AddBatchAsync(Guid.NewGuid(), clientId, MonthStart(2).AddDays(3), ("recebimento", 5000m, null, false), ("adiantamento_cliente", 777m, contract, false));
+
+        // Recargas dos lotes até o fim do mês = 200; consumo 30 → o ERP espera saldo final 170.
+        object Advances(decimal topups, decimal closing) => new
+        {
+            opening = 0m, topups, consumed = 30m, closing,
+            byContract = new[] { new { contractExternalId = contract, opening = 0m, topups, consumed = 30m, closing } },
+        };
+
+        var refused = await BodyAsync(await PostAsync(app, Closing(NewId("fechamento"), Month(2), contract, advances: Advances(190m, 160m))), HttpStatusCode.UnprocessableEntity);
+        var reason = refused.GetProperty("contracts")[0].GetProperty("reasons")[0];
+        reason.GetProperty("code").GetString().Should().Be("advances_mismatch", "CA 5b: o saldo não bate com o acumulado dos lotes");
+        reason.GetProperty("computed").GetDecimal().Should().Be(170m);
+
+        var created = await BodyAsync(await PostAsync(app, Closing(NewId("fechamento"), Month(2), contract, advances: Advances(200m, 170m),
+            cashCheck: new { received = 950m, passedThrough = 300m, fees = 40m })), HttpStatusCode.Created);
+        created.GetProperty("customerAdvances").GetProperty("ledgerChecked").GetBoolean().Should().BeTrue();
+        var cash = created.GetProperty("cashCheck");
+        (cash.GetProperty("batchReceived").GetDecimal(), cash.GetProperty("batchPassedThrough").GetDecimal(), cash.GetProperty("batchFees").GetDecimal()).Should().Be((900m, 300m, 40m));
+        created.GetProperty("warnings").EnumerateArray().Should().ContainSingle()
+            .Which.GetProperty("code").GetString().Should().Be("cash_in_transit", "CA 6: 950 informado − 900 dos lotes");
+    }
+
+    [Fact]
+    public async Task Customer_advances_sem_byContract_responde_validation()
+    {
+        var app = await AppAsync(NewId("bycontract"));
+        var contract = await ContractAsync(app);
+        var response = await BodyAsync(await PostAsync(app, Closing(NewId("fechamento"), Month(2), contract, advances: new { opening = 0m, topups = 10m, consumed = 0m, closing = 10m })),
+            HttpStatusCode.UnprocessableEntity);
+        response.GetProperty("errors").TryGetProperty("totals.customerAdvances.byContract", out _).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Reenvio_com_o_mesmo_valor_em_outra_escala_e_o_mesmo_corpo()
+    {
+        // Revisão B3: 1000.0 e 1000.00 são o mesmo valor; o reenvio responde unchanged, não 409.
+        var app = await AppAsync(NewId("escala"));
+        var contract = await ContractAsync(app);
+        var id = NewId("fechamento");
+        (await PostAsync(app, Closing(id, Month(2), contract, revenue: 1000.0m, fee: 50.0m))).StatusCode.Should().Be(HttpStatusCode.Created);
+        var again = await BodyAsync(await PostAsync(app, Closing(id, Month(2), contract, revenue: 1000.00m, fee: 50.00m)), HttpStatusCode.OK);
+        again.GetProperty("outcome").GetString().Should().Be("unchanged");
+    }
+
+    [Fact]
+    public async Task Competencia_sem_movimento_e_aceita_e_registrada_com_zero()
+    {
+        // Revisão B4 (decisão conservadora): fechamento vazio é aceito e gravado "Aguardando aceite" com tudo zero.
+        var app = await AppAsync(NewId("vazio"));
+        var id = NewId("fechamento");
+        var body = new
+        {
+            externalId = id, competence = Month(2), lines = Array.Empty<object>(),
+            totals = new { byType = new Dictionary<string, decimal>(), contracts = 0, lines = 0, result = 0m },
+        };
+        var created = await BodyAsync(await PostAsync(app, body), HttpStatusCode.Created);
+        created.GetProperty("status").GetString().Should().Be("awaiting_acceptance");
+        created.GetProperty("totals").GetProperty("result").GetDecimal().Should().Be(0m);
+        created.GetProperty("contracts").GetArrayLength().Should().Be(0);
+        var stored = await QueryAsync(db => db.PartnerPeriodClosings.SingleAsync(c => c.ExternalId == id));
+        (stored.LineCount, stored.ContractCount, stored.Result).Should().Be((0, 0, 0m));
+    }
+
+    [Fact]
+    public async Task Fechamento_espera_o_contrato_que_esta_mudando_e_confere_a_situacao_nova()
+    {
+        // Revisão M1: quem muda a situação do contrato segura a trava do contrato externo; o fechamento espera e confere o contrato já cancelado.
+        var clientId = NewId("trava");
+        var app = await AppAsync(clientId);
+        var contract = await ContractAsync(app);
+        var appId = await AppIdAsync(clientId);
+
+        await using var holder = await ScopeAsync();
+        var db = holder.ServiceProvider.GetRequiredService<BemAqui.Commercial.Application.ICommercialDb>();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        await AdvisoryLocks.LockAllAsync(db.Database, [PartnerContractLocks.KeyOf(appId, contract)]);
+
+        var pending = PostAsync(app, Closing(NewId("fechamento"), Month(2), contract));
+        await Task.Delay(TimeSpan.FromSeconds(1.5));
+        pending.IsCompleted.Should().BeFalse("o fechamento espera a trava do contrato");
+
+        var contractId = await db.ContractExternalRefs.Where(r => r.AppId == appId && r.ExternalId == contract).Select(r => r.ContractId).SingleAsync();
+        var entity = await db.Contracts.SingleAsync(c => c.Id == contractId);
+        entity.Status = BemAqui.Commercial.Domain.ContractStatus.Cancelled;
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+
+        var refused = await BodyAsync(await pending, HttpStatusCode.UnprocessableEntity);
+        refused.GetProperty("contracts")[0].GetProperty("reasons")[0].GetProperty("code").GetString().Should().Be("contract_not_active");
+    }
+
+    [Fact]
+    public async Task Cancelar_o_contrato_espera_o_fechamento_que_esta_conferindo()
+    {
+        // Revisão M1, o outro lado: o cancelamento pelo ERP espera a trava do contrato externo (a que o fechamento segura enquanto confere).
+        var clientId = NewId("cancela");
+        var app = await AppAsync(clientId);
+        var contract = await ContractAsync(app);
+        var appId = await AppIdAsync(clientId);
+
+        await using var holder = await ScopeAsync();
+        var lockDb = holder.ServiceProvider.GetRequiredService<TenantDbContext>();
+        await using var transaction = await lockDb.Database.BeginTransactionAsync();
+        await AdvisoryLocks.LockAllAsync(lockDb.Database, [PartnerContractLocks.KeyOf(appId, contract)]);
+
+        await using var other = await ScopeAsync();
+        var commercial = other.ServiceProvider.GetRequiredService<BemAqui.Commercial.Application.ICommercialDb>();
+        var contractId = await commercial.ContractExternalRefs.Where(r => r.AppId == appId && r.ExternalId == contract).Select(r => r.ContractId).SingleAsync();
+        var version = await commercial.Contracts.Where(c => c.Id == contractId).Select(c => c.Version).SingleAsync();
+        var cancel = other.ServiceProvider.GetRequiredService<BemAqui.Commercial.Application.ContractService>()
+            .CancelAsync(contractId, new BemAqui.Commercial.Application.ContractCancelInput("Encerrado pelo cliente", version));
+        await Task.Delay(TimeSpan.FromSeconds(1.5));
+        cancel.IsCompleted.Should().BeFalse("o cancelamento espera a trava do contrato externo");
+
+        await transaction.CommitAsync();
+        (await cancel).IsSuccess.Should().BeTrue();
     }
 
     [Fact]

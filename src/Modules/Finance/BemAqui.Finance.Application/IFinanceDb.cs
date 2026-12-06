@@ -75,6 +75,10 @@ public interface IFinanceDb
 
     DbSet<PartnerAccountPending> PartnerAccountPending { get; }
 
+    DbSet<SettlementBatch> SettlementBatches { get; }
+
+    DbSet<SettlementBatchLine> SettlementBatchLines { get; }
+
     DbSet<BankIntegration> BankIntegrations { get; }
 
     DbSet<BankStatementBatch> BankStatementBatches { get; }

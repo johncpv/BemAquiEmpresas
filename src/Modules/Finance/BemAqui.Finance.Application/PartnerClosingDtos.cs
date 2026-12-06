@@ -7,8 +7,8 @@ namespace BemAqui.Finance.Application;
 public sealed record PartnerMonthCashTotals(decimal Received, decimal PassedThrough, decimal Fees);
 
 /// <summary>
-/// O que o fechamento confere com os lotes de liquidação (CA 5b e 6). Os lotes chegam com a INT-14a, que registra a implementação real; enquanto ela não existe, vale
-/// <see cref="NoPartnerSettlementTotals"/> e as duas conferências aparecem como "Sem lotes para conferir", sem recusar.
+/// O que o fechamento confere com os lotes de liquidação (CA 5b e 6), implementado sobre os lotes da INT-14a (<see cref="PartnerSettlement.SettlementLedgerTotals"/>).
+/// Sem lote do aplicativo no período, as duas conferências aparecem como "Sem lotes para conferir", sem recusar.
 /// </summary>
 public interface IPartnerSettlementTotals
 {
@@ -18,16 +18,6 @@ public interface IPartnerSettlementTotals
     /// <summary>Soma das recargas (<c>adiantamento_cliente</c>) de cada contrato, de sempre até o fim do mês da competência; null quando não há lotes para conferir.</summary>
     Task<IReadOnlyDictionary<string, decimal>?> AdvanceTopupsUntilAsync(Guid appId, IReadOnlyCollection<string> contractExternalIds, DateOnly competence,
         CancellationToken cancellationToken = default);
-}
-
-/// <summary>Sem lotes de liquidação (antes da INT-14a): as conferências com os lotes ficam indisponíveis.</summary>
-public sealed class NoPartnerSettlementTotals : IPartnerSettlementTotals
-{
-    public Task<PartnerMonthCashTotals?> MonthCashTotalsAsync(Guid appId, DateOnly competence, CancellationToken cancellationToken = default) =>
-        Task.FromResult<PartnerMonthCashTotals?>(null);
-
-    public Task<IReadOnlyDictionary<string, decimal>?> AdvanceTopupsUntilAsync(Guid appId, IReadOnlyCollection<string> contractExternalIds, DateOnly competence,
-        CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyDictionary<string, decimal>?>(null);
 }
 
 /// <summary>Resultado da entrada: o fechamento gravado (ou o mesmo, reenviado igual).</summary>
