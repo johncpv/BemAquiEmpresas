@@ -142,6 +142,8 @@ export const MODULE_UI: Readonly<Record<string, ModuleUi>> = {
     { slug: 'ordens-de-pagamento', label: 'Ordens de pagamento', icon: HandCoins, group: CASH },
     { slug: 'contas', label: 'Contas e caixas', icon: Landmark, group: CASH },
     { slug: 'conciliacao', label: 'Conciliação', icon: CheckCheck, group: CASH },
+    // INT-14a: lotes diários dos aplicativos parceiros; só com o módulo de aplicativos parceiros liberado (exceção manual, ADR 0058).
+    { slug: 'liquidacoes', label: 'Liquidações do aplicativo', icon: ArrowLeftRight, group: CASH, requiresConfigured: 'partner_apps' },
     { slug: 'plano-de-contas', label: 'Plano de contas', icon: ListTree, group: SETUP },
     { slug: 'centros-de-custo', label: 'Centros de custo', icon: ChartPie, group: SETUP },
     { slug: 'condicoes-de-pagamento', label: 'Condições de pagamento', icon: CreditCard, group: SETUP },

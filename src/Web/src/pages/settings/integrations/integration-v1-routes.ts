@@ -136,6 +136,18 @@ export const INTEGRATION_V1_ROUTES: readonly IntegrationRoute[] = [
   },
   {
     "method": "POST",
+    "path": "/api/v1/integration/settlement-batches",
+    "scope": "finance.create",
+    "operationId": "IntegrationPostSettlementBatch"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/integration/settlement-batches/{externalId}",
+    "scope": "finance.view",
+    "operationId": "IntegrationGetSettlementBatch"
+  },
+  {
+    "method": "POST",
     "path": "/api/v1/integration/orders",
     "scope": "sales.create",
     "operationId": "IntegrationCreateOrder"

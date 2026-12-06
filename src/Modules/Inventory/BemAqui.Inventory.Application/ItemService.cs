@@ -131,11 +131,15 @@ public sealed partial class ItemService(
 
         var before = item.SupplyMode;
         Apply(item, valid);
+        string? notice = null;
         if (item.SupplyMode != before)
         {
             PublishSupplyMode([item.Id], item.SupplyMode);
+            // CFG-05b A-4: deixar de ser Fabricado grava, mas avisa quando o item tem estrutura padrão (ela é mantida).
+            notice = before == SupplyMode.Make ? await LeavingMakeNoticeAsync(item.Id, cancellationToken) : null;
         }
 
-        return await SaveAsync(item, cancellationToken);
+        var saved = await SaveAsync(item, cancellationToken);
+        return saved.IsSuccess && notice is not null ? saved.Value with { Notice = notice } : saved;
     }
 }
