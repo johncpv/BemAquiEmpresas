@@ -105,11 +105,13 @@ public sealed class PartnerClosingService(
         var (advanceGeneral, perContract) = PartnerClosingRules.CheckAdvances(advances);
         general.AddRange(advanceGeneral);
 
-        // Contratos (CA 2): todos de uma vez, só os deste aplicativo (o do token). Travados antes da leitura (M1): conclusão, cancelamento e encerramento do contrato
-        // esperam este fechamento gravar, e este espera o que já estava mudando o contrato.
+        // Contratos (CA 2): todos de uma vez, só os deste aplicativo (o do token). Trava (M1): conclusão, cancelamento e encerramento do contrato esperam este
+        // fechamento gravar, e este espera o que já estava mudando o contrato. Só os contratos que existem para o aplicativo são travados: externalId inventado não
+        // pega trava (a tabela de travas do PostgreSQL é de todos os tenants) e segue recusado como desconhecido. Depois da trava, a situação é relida.
         var contractIds = lines.Select(l => l.ContractExternalId!).Concat(advances?.ByContract?.Select(a => a.ContractExternalId!) ?? []).Distinct(StringComparer.Ordinal).ToList();
-        await AdvisoryLocks.LockAllAsync(db.Database, contractIds.Select(id => PartnerContractLocks.KeyOf(appId, id)), ct);
-        var links = await contracts.FindAsync(appId, contractIds, ct);
+        var known = await contracts.FindAsync(appId, contractIds, ct);
+        await AdvisoryLocks.LockAllAsync(db.Database, LockKeys(appId, known), ct);
+        var links = known.Count == 0 ? known : await contracts.FindAsync(appId, known.Keys.ToList(), ct);
         foreach (var id in contractIds)
         {
             if (PartnerClosingRules.ContractProblem(links.GetValueOrDefault(id), competence) is { } problem)
@@ -272,6 +274,13 @@ public sealed class PartnerClosingService(
         }
 
         return closing;
+    }
+
+    /// <summary>Chaves de trava do fechamento: só as dos contratos que existem para o aplicativo (revisão de segurança: externalId inventado não ocupa trava).</summary>
+    public static IReadOnlyList<string> LockKeys(Guid appId, IReadOnlyDictionary<string, PartnerContractRef> known)
+    {
+        ArgumentNullException.ThrowIfNull(known);
+        return known.Keys.Select(id => PartnerContractLocks.KeyOf(appId, id)).ToList();
     }
 
     private static void Add(Dictionary<string, List<PartnerClosingReason>> perContract, string id, PartnerClosingReason reason)

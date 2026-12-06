@@ -37,6 +37,9 @@ public sealed class ContractCompletionConsumer(ICommercialDb db, IReceivables re
             return;
         }
 
+        // M1 (INT-09a): trava o contrato externo antes de ler a situação, como na reabertura pela baixa estornada.
+        await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
+        await ContractPartnerLock.LockAsync(db, project.ContractId, cancellationToken);
         var contract = await db.Contracts.FirstAsync(c => c.Id == project.ContractId, cancellationToken);
         if (contract.Status != ContractStatus.Completed)
         {
@@ -49,6 +52,10 @@ public sealed class ContractCompletionConsumer(ICommercialDb db, IReceivables re
         project.Status = ProjectStatus.Delivered;
         project.ClosedAt = null;
         await db.SaveChangesAsync(cancellationToken);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
     }
 
     public async Task HandleAsync(ReceivableSettled integrationEvent, CancellationToken cancellationToken)

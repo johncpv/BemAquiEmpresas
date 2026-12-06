@@ -479,6 +479,26 @@ public class PartnerClosingTests(TenancyFixture tenancy) : IClassFixture<Tenancy
     }
 
     [Fact]
+    public async Task Fechamento_com_milhares_de_contratos_inventados_e_recusado_sem_travar_os_inexistentes()
+    {
+        // Revisão de segurança: 2.000 externalIds que não existem não pegam trava (a tabela de travas é de todos os tenants); a resposta é a recusa de sempre.
+        var app = await AppAsync(NewId("inventados"));
+        var contract = await ContractAsync(app);
+        var lines = Enumerable.Range(0, 1999).Select(i => (object)new { contractExternalId = "inventado-" + i, type = "receita", amount = 1m })
+            .Append(new { contractExternalId = contract, type = "receita", amount = 1m }).ToArray();
+        var body = new
+        {
+            externalId = NewId("fechamento"), competence = Month(2), lines,
+            totals = new { byType = new Dictionary<string, decimal> { ["receita"] = 2000m }, contracts = 2000, lines = 2000, result = 2000m },
+        };
+        var refused = await BodyAsync(await PostAsync(app, body), HttpStatusCode.UnprocessableEntity);
+        refused.GetProperty("code").GetString().Should().Be("closing_rejected");
+        var perContract = refused.GetProperty("contracts").EnumerateArray().ToList();
+        perContract.Should().HaveCount(1999).And.OnlyContain(c => c.GetProperty("reasons")[0].GetProperty("code").GetString() == "contract_not_found");
+        perContract.Should().NotContain(c => c.GetProperty("contractExternalId").GetString() == contract, "o contrato que existe passa e é o único travado");
+    }
+
+    [Fact]
     public async Task Customer_advances_sem_byContract_responde_validation()
     {
         var app = await AppAsync(NewId("bycontract"));

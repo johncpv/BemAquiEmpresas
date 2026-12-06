@@ -153,6 +153,15 @@ public class PartnerClosingRulesTests
     }
 
     [Fact]
+    public void Trava_do_fechamento_so_cobre_contratos_que_existem_para_o_aplicativo()
+    {
+        var appId = Guid.NewGuid();
+        var known = new Dictionary<string, PartnerContractRef>(StringComparer.Ordinal) { ["ctr-1"] = Link(ContractState.Active) };
+        PartnerClosingService.LockKeys(appId, known).Should().Equal([PartnerContractLocks.KeyOf(appId, "ctr-1")], "externalId inventado não ocupa trava");
+        PartnerClosingService.LockKeys(appId, new Dictionary<string, PartnerContractRef>()).Should().BeEmpty();
+    }
+
+    [Fact]
     public void Codigos_de_erro_da_API_nao_se_repetem() =>
         IntegrationErrorCodes.All.GroupBy(c => c, StringComparer.Ordinal).Where(g => g.Count() > 1).Select(g => g.Key).Should().BeEmpty("revisão B2");
 
