@@ -93,7 +93,8 @@ public sealed partial class PartnerApiRefusalStore(BemAquiDbContext db, TimeProv
     {
         var now = clock.GetUtcNow();
         var since = now.AddDays(-1);
-        var safeRoute = route.Length <= MaxRouteLength ? route : route[..MaxRouteLength];
+        var trimmed = route.Length > 1 ? route.TrimEnd('/') : route; // o grupo com padrão "" deixa a barra final
+        var safeRoute = trimmed.Length <= MaxRouteLength ? trimmed : trimmed[..MaxRouteLength];
         var safeMethod = method.Length <= 10 ? method : method[..10];
         await db.Database.ExecuteSqlInterpolatedAsync(
             $"""
