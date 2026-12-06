@@ -112362,6 +112362,16 @@
               "null",
               "string"
             ]
+          },
+          "settlement": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerReceivableSettlementBody"
+              }
+            ]
           }
         },
         "additionalProperties": false
@@ -112431,6 +112441,41 @@
             "format": "double"
           }
         }
+      },
+      "PartnerReceivableSettlementBody": {
+        "required": [
+          "paidOn",
+          "amount",
+          "accountKey",
+          "method"
+        ],
+        "type": "object",
+        "properties": {
+          "paidOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "accountKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "method": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "PartnerReceivableSlipView": {
         "required": [
@@ -146593,7 +146638,8 @@
         "enum": [
           "Manual",
           "Bank",
-          "Pos"
+          "Pos",
+          "PartnerApp"
         ],
         "default": "Manual"
       },
