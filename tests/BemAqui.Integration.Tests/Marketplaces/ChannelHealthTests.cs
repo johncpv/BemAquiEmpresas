@@ -253,7 +253,7 @@ public class ChannelHealthTests(TenancyFixture tenancy) : IClassFixture<TenancyF
         stale.StatusCode.Should().Be(HttpStatusCode.Conflict, "a versão lida ficou para trás");
 
         var audit = await WithDbAsync(A, db => db.AuditEntries.AsNoTracking().Where(l => l.Entity == "ChannelAccount" && l.EntityId == account.ToString()).ToListAsync());
-        audit.Should().Contain(l => l.Changes.Contains("EmailSoldWithoutStock"), "a mudança fica no histórico da conta");
+        audit.Should().Contain(l => l.Changes.Contains("emailSoldWithoutStock"), "a mudança fica no histórico da conta");
     }
 
     private async Task<T> WithDbAsync<T>(Tenant tenant, Func<BemAqui.Host.Persistence.TenantDbContext, Task<T>> action) => await _h.WithDbAsync(tenant, action);
