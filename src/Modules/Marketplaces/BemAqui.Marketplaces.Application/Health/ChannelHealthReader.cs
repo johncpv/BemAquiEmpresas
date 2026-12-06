@@ -19,7 +19,9 @@ public sealed class ChannelTokenAccessInfo(IMarketplacesDb db) : IChannelAccessI
     public async Task<IReadOnlyDictionary<Guid, DateTimeOffset>> ExpiresAtAsync(IReadOnlyCollection<Guid> accountIds, CancellationToken cancellationToken = default)
     {
         var ids = accountIds.ToList();
+        // Projeção só do id e da data: as colunas cifradas do cofre nem saem do banco.
         return await db.ChannelAccountTokens.AsNoTracking().Where(t => ids.Contains(t.Id) && t.RefreshExpiresAt != null)
+            .Select(t => new { t.Id, t.RefreshExpiresAt })
             .ToDictionaryAsync(t => t.Id, t => t.RefreshExpiresAt!.Value, cancellationToken);
     }
 }

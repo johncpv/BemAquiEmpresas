@@ -101,9 +101,21 @@ public sealed partial class UrgentEventNotifier(
     {
         try
         {
-            // Relê o que ainda está aberto: evento resolvido entre a leitura e o envio sai da lista.
+            // Reivindica os eventos com um UPDATE condicional, na mesma transação dos e-mails: só os ainda abertos e sem e-mail. As linhas ficam travadas até o
+            // commit, então uma execução simultânea do job não pega os mesmos eventos (sem e-mail em dobro); evento resolvido antes do envio sai da lista.
+            // A marca é o instante desta execução, em microssegundos (a precisão do banco), para reler só os eventos que ela reivindicou.
+            now = new DateTimeOffset(now.UtcTicks - (now.UtcTicks % 10), TimeSpan.Zero);
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             var ids = pending.Select(p => p.Id).ToList();
-            var live = await db.HealthEvents.Where(h => ids.Contains(h.Id) && h.ResolvedAt == null && h.EmailedAt == null).OrderBy(h => h.FirstAt).ToListAsync(cancellationToken);
+            var claimed = await db.HealthEvents.Where(h => ids.Contains(h.Id) && h.ResolvedAt == null && h.EmailedAt == null)
+                .ExecuteUpdateAsync(u => u.SetProperty(h => h.EmailedAt, (DateTimeOffset?)now), cancellationToken);
+            if (claimed == 0)
+            {
+                return false;
+            }
+
+            var live = await db.HealthEvents.AsNoTracking().Where(h => ids.Contains(h.Id) && h.ResolvedAt == null && h.EmailedAt == now).OrderBy(h => h.FirstAt)
+                .ToListAsync(cancellationToken);
             if (live.Count == 0)
             {
                 return false;
@@ -122,20 +134,19 @@ public sealed partial class UrgentEventNotifier(
 
             if (enqueued == 0)
             {
+                // Sem destinatário com e-mail: desfaz a marca (rollback ao sair sem commit) e a próxima rodada tenta de novo.
                 return false;
-            }
-
-            foreach (var h in live)
-            {
-                h.MarkEmailed(now);
             }
 
             // Os e-mails na fila e a marca de "enviado" gravam juntos; se falhar, nada fica pela metade e a próxima rodada tenta de novo.
             await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
             return true;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            // O que ficou no rastreador (e-mails não gravados) não pode contaminar os grupos seguintes.
+            (db as DbContext)?.ChangeTracker.Clear();
             LogMailFailed(logger, kind, ex.GetType().Name);
             return false;
         }
