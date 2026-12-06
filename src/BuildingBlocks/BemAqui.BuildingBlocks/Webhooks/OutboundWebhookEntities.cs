@@ -101,8 +101,9 @@ public sealed class OutboundSubscription : Entity, IAuditable, IConcurrencyVersi
             PreviousSecretCipher = null;
             PreviousValidUntil = null;
         }
-        else if (!PendingSecretDelivery)
+        else if (!PendingSecretDelivery || PreviousSecretCipher is null)
         {
+            // Entregue, ou sem outro segredo para manter (o inicial, mostrado na criação): a atual vira a anterior.
             PreviousSecretCipher = SecretCipher;
             PreviousValidUntil = now + Overlap;
         }

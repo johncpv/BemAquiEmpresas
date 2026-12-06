@@ -178,11 +178,11 @@ public class OutboundWebhookRulesTests
     }
 
     [Fact]
-    public void Primeira_troca_antes_da_primeira_entrega_nao_guarda_anterior()
+    public void Primeira_troca_antes_da_primeira_entrega_guarda_o_inicial_como_anterior()
     {
         var now = DateTimeOffset.UtcNow;
         var subscription = OutboundSubscription.Create(Guid.NewGuid(), "app", "https://parceiro.test/avisos", ["ping"], "S0", now);
         subscription.Rotate("S1", immediate: false, DateOnly.FromDateTime(now.UtcDateTime), now);
-        subscription.PreviousSecretCipher.Should().BeNull("S0 nunca foi entregue");
+        subscription.PreviousSecretCipher.Should().Be("S0", "sem outro segredo para manter, o inicial (mostrado na criação) segue valendo 24 h, como antes da INT-15");
     }
 }
