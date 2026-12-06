@@ -137,6 +137,9 @@ public static class HostEvents
             .AddHandler<BemAqui.Inventory.Contracts.StockReturned, BemAqui.Commercial.Application.MaterialCostConsumer>()
             // CFG-03b CA 25 (A-11): o memorial validado só marca o item do orçamento que o aplicou, para a faixa "O memorial mudou depois de aplicado".
             .AddHandler<BemAqui.Configurator.Contracts.ConfigurationValidated, BemAqui.Commercial.Application.ConfigurationValidatedConsumer>()
+            // CFG-04b CA 3 e 7: a revisão validada que muda o que foi vendido avisa o gerente do projeto (sem criar aditivo); a Engenharia avisa a BOM liberada da revisão anterior.
+            .AddHandler<BemAqui.Configurator.Contracts.ConfigurationRevised, BemAqui.Commercial.Application.ConfigurationRevisedConsumer>()
+            .AddHandler<BemAqui.Configurator.Contracts.ConfigurationRevised, BemAqui.Engineering.Application.ConfigurationRevisedBomConsumer>()
             // OS de instalação (COM-06).
             .AddHandler<BemAqui.Production.Contracts.InstallationStarted, BemAqui.Commercial.Application.InstallationConsumers>()
             .AddHandler<BemAqui.Production.Contracts.InstallationAccepted, BemAqui.Commercial.Application.InstallationConsumers>()

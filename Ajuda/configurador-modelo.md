@@ -14,6 +14,7 @@ Definir o que precisa ser informado em cada obra para o configurador calcular os
 - **Nova pergunta**: informe o rótulo, o tipo (número inteiro, número decimal, opção ou sim/não), a unidade, se é obrigatória e o limite mínimo e máximo.
 - No tipo **opção**, cada opção tem um valor e um rótulo. O valor não aceita aspas nem quebra de linha.
 - **Quem responde** diz se a resposta vem do Comercial ou da Engenharia.
+- **Muda o que foi vendido** marca a pergunta cuja resposta faz parte do que o cliente comprou (medida, acabamento, opção). Depois do contrato, se essa resposta mudar numa revisão do memorial, o sistema avisa o Comercial para pedir aditivo; o contrato não muda sozinho.
 - Salve com **Salvar rascunho**. Se outra pessoa salvou antes, o sistema avisa e mantém o que você digitou.
 - **Liberar** confere tudo, pede a confirmação em duas etapas e deixa a revisão em uso. Antes de liberar, o sistema mostra o que mudou desde a revisão anterior.
 

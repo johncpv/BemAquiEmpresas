@@ -18766,6 +18766,37 @@
         }
       }
     },
+    "/api/v1/projects/{id}/specification": {
+      "get": {
+        "tags": [
+          "Contratos e projetos"
+        ],
+        "operationId": "GetProjectSpecification",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectSpecification"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/pdf": {
       "get": {
         "tags": [
@@ -57672,6 +57703,45 @@
         }
       }
     },
+    "/api/v1/configurator/configurations/{id}/compare": {
+      "get": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "CompareConfiguration",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigurationComparison"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/configurator/configurations/{id}/history": {
       "get": {
         "tags": [
@@ -73045,6 +73115,50 @@
           }
         }
       },
+      "ComparisonLine": {
+        "required": [
+          "kind",
+          "itemId",
+          "itemCode",
+          "itemName",
+          "unitCode",
+          "before",
+          "after"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemCode": {
+            "type": "string"
+          },
+          "itemName": {
+            "type": "string"
+          },
+          "unitCode": {
+            "type": "string"
+          },
+          "before": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "after": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
       "ComparisonSection": {
         "required": [
           "key",
@@ -73582,6 +73696,91 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "ConfigurationComparison": {
+        "required": [
+          "id",
+          "againstId",
+          "number",
+          "revision",
+          "againstRevision",
+          "rulesRevision",
+          "againstRulesRevision",
+          "rulesChanged",
+          "answersChanged",
+          "cause",
+          "answers",
+          "specification",
+          "lines",
+          "commercialChanges",
+          "commercialChanged"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "againstId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "againstRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rulesRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "againstRulesRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rulesChanged": {
+            "type": "boolean"
+          },
+          "answersChanged": {
+            "type": "boolean"
+          },
+          "cause": {
+            "type": "string"
+          },
+          "answers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemorialComparisonChange"
+            }
+          },
+          "specification": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemorialComparisonChange"
+            }
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComparisonLine"
+            }
+          },
+          "commercialChanges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemorialComparisonChange"
+            }
+          },
+          "commercialChanged": {
+            "type": "boolean"
           }
         }
       },
@@ -97386,6 +97585,42 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "MemorialComparisonChange": {
+        "required": [
+          "key",
+          "label",
+          "before",
+          "after",
+          "unit"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "before": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "after": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "unit": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -121871,6 +122106,117 @@
               "number"
             ],
             "format": "double"
+          }
+        }
+      },
+      "ProjectSpecification": {
+        "required": [
+          "items",
+          "amendmentPending",
+          "canRevise",
+          "canCreateAmendment",
+          "contractId"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectSpecificationItem"
+            }
+          },
+          "amendmentPending": {
+            "type": "boolean"
+          },
+          "canRevise": {
+            "type": "boolean"
+          },
+          "canCreateAmendment": {
+            "type": "boolean"
+          },
+          "contractId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "ProjectSpecificationItem": {
+        "required": [
+          "projectItemId",
+          "sequence",
+          "description",
+          "configurationId",
+          "rootId",
+          "number",
+          "revision",
+          "validatedAt",
+          "validatedByName",
+          "commercialChanged",
+          "amendmentPending",
+          "soldRootId",
+          "soldRevision",
+          "sameRoot"
+        ],
+        "type": "object",
+        "properties": {
+          "projectItemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sequence": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "description": {
+            "type": "string"
+          },
+          "configurationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rootId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "validatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "validatedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "commercialChanged": {
+            "type": "boolean"
+          },
+          "amendmentPending": {
+            "type": "boolean"
+          },
+          "soldRootId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "soldRevision": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "sameRoot": {
+            "type": "boolean"
           }
         }
       },
@@ -155057,6 +155403,10 @@
           },
           "declaration": {
             "type": "string"
+          },
+          "amendmentWarning": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
