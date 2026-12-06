@@ -30,5 +30,5 @@ export interface SuggestionPreviewRow {
   /** @nullable */
   conflict: string | null;
   /** @nullable */
-  version: number | null;
+  version?: number | null;
 }

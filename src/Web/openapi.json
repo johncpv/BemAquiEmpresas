@@ -63708,7 +63708,7 @@
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/LinkListingRequest"
+              "$ref": "#/components/schemas/SheetApplyItem"
             }
           }
         },
@@ -63784,6 +63784,16 @@
             "items": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          "versions": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "uint32"
             }
           }
         },
@@ -145720,6 +145730,47 @@
           }
         }
       },
+      "SheetApplyItem": {
+        "required": [
+          "listingId",
+          "variationId",
+          "productId",
+          "unitsPerSale",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "listingId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "variationId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "unitsPerSale": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "uint32"
+          }
+        },
+        "additionalProperties": false
+      },
       "SheetPreviewDto": {
         "required": [
           "create",
@@ -145839,6 +145890,13 @@
               "null",
               "string"
             ]
+          },
+          "version": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "uint32"
           }
         }
       },
@@ -153483,6 +153541,13 @@
               "null",
               "string"
             ]
+          },
+          "version": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "uint32"
           }
         }
       },

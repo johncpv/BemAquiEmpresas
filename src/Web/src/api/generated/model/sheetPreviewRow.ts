@@ -21,5 +21,5 @@ export interface SheetPreviewRow {
   /** @nullable */
   previousProductCode: string | null;
   /** @nullable */
-  version: number | null;
+  version?: number | null;
 }
