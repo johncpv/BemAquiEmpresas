@@ -156,11 +156,17 @@ public sealed class PartnerHealthService(
         // Linhas vigentes dos lotes da janela e do último lote de cada conta (situação e o que falta conciliar).
         var lastIds = batches.GroupBy(b => (b.ClientId, b.BankAccountId)).Select(g => g.MaxBy(b => b.Date)!.Id).ToHashSet();
         var needLines = reconciliation ? batches.Where(b => b.Date >= window || lastIds.Contains(b.Id)).ToList() : [];
-        var revision = needLines.ToDictionary(b => b.Id, b => b.Revision);
-        var lineIds = revision.Keys.ToList();
+        var lineIds = needLines.Select(b => b.Id).ToList();
+
+        // Só a revisão vigente (filtrada no SQL) e só os campos usados; a linha leve serve a ReconciledAsync, que olha os ids do lançamento.
         var lines = lineIds.Count == 0
             ? []
-            : (await db.SettlementBatchLines.AsNoTracking().Where(l => lineIds.Contains(l.BatchId)).ToListAsync(ct)).Where(l => l.Revision == revision[l.BatchId]).ToList();
+            : (await db.SettlementBatchLines.AsNoTracking()
+                .Join(db.SettlementBatches.AsNoTracking().Where(b => lineIds.Contains(b.Id)), l => l.BatchId, b => b.Id, (l, b) => new { Line = l, b.Revision })
+                .Where(x => x.Line.Revision == x.Revision)
+                .Select(x => new { x.Line.BatchId, x.Line.Effect, x.Line.BankEntryId, x.Line.TransferId })
+                .ToListAsync(ct))
+            .Select(x => new SettlementBatchLine { BatchId = x.BatchId, Effect = x.Effect, BankEntryId = x.BankEntryId, TransferId = x.TransferId }).ToList();
         var reconciled = new HashSet<SettlementBatchLine>();
         foreach (var account in needLines.Select(b => b.BankAccountId).Distinct())
         {

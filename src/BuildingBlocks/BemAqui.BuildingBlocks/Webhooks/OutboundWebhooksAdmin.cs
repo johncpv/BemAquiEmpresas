@@ -334,7 +334,7 @@ public static class OutboundWebhookEndpoints
                 await access.FindVisibleAsync(clientId, ct) is not { } app
                     ? PartnerAppErrors.NotFound.ToProblem()
                     : (await service.TestAsync(id, app.ClientId, ct)).ToHttpResult(deliveryId => Results.Ok(new OutboundTestResult(deliveryId))))
-            .RequirePermission("partner_apps.edit").RequireRateLimiting(ConnectedAppEndpoints.PartnerPagesRateLimitPolicy)
+            .RequirePermission("partner_apps.edit").RequireRateLimiting(ConnectedAppEndpoints.PartnerWebhookTestRateLimitPolicy)
             .WithName("TestPartnerOutboundSubscription").Produces<OutboundTestResult>();
         // INT-15: "Trocar segredo" exige o Proprietário (settings.edit) e partner_apps.edit, com o 2FA de novo, como a credencial da INT-11. O segredo novo nunca
         // aparece na tela nem volta na resposta: o aplicativo recebe pelo /oauth/token (INT-04 CA 5); o anterior vale 24 h ou sai na hora. Auditado pela inscrição

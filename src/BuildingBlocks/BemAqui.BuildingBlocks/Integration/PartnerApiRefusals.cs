@@ -77,13 +77,45 @@ public sealed partial class PartnerApiRefusalStore(BemAquiDbContext db, TimeProv
             return string.Empty;
         }
 
-        if (PartnerFreeText.HasPersonalData(message))
+        var cleaned = Clean(message);
+        if (PartnerFreeText.HasPersonalData(message) || PartnerFreeText.HasPersonalData(cleaned))
         {
             return OmittedMessage;
         }
 
-        var line = string.Join(' ', message.Split(['\r', '\n', '\t'], StringSplitOptions.RemoveEmptyEntries)).Trim();
-        return line.Length <= MaxMessageLength ? line : line[..(MaxMessageLength - 1)] + "…";
+        var line = string.Join(' ', cleaned.Split(' ', StringSplitOptions.RemoveEmptyEntries)).Trim();
+        if (line.Length <= MaxMessageLength)
+        {
+            return line;
+        }
+
+        var cut = MaxMessageLength - 1;
+        if (char.IsHighSurrogate(line[cut - 1]))
+        {
+            cut--; // não parte um par substituto UTF-16
+        }
+
+        return line[..cut] + "…";
+    }
+
+    /// <summary>Quebras de linha, tabulação e separadores Unicode (U+2028/2029) viram espaço; os demais caracteres de controle (Cc) e de formatação (Cf, como as marcas bidi) saem.</summary>
+    private static string Clean(string text)
+    {
+        var builder = new System.Text.StringBuilder(text.Length);
+        foreach (var c in text)
+        {
+            var category = char.GetUnicodeCategory(c);
+            if (c is '\r' or '\n' or '\t' || category is System.Globalization.UnicodeCategory.LineSeparator or System.Globalization.UnicodeCategory.ParagraphSeparator)
+            {
+                builder.Append(' ');
+            }
+            else if (category is not (System.Globalization.UnicodeCategory.Control or System.Globalization.UnicodeCategory.Format))
+            {
+                builder.Append(c);
+            }
+        }
+
+        return builder.ToString();
     }
 
     /// <summary>O <c>code</c> estável, ou <c>error</c> quando não veio ou não tem o formato dos códigos da API. Pura.</summary>
@@ -154,12 +186,13 @@ public static partial class PartnerApiRefusalRecorder
             await http.RequestServices.GetRequiredService<PartnerApiRefusalStore>()
                 .RecordAsync(grant.ClientId, grant.AppId, http.Request.Method, route, failed.StatusCode!.Value, code, problem?.Detail ?? problem?.Title, CancellationToken.None);
         }
-        catch (Exception ex) when (ex is DbUpdateException or InvalidOperationException or Npgsql.NpgsqlException or OperationCanceledException)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            LogFailed(http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(nameof(PartnerApiRefusalRecorder)), ex);
+            // Qualquer falha ao gravar (inclusive serviço ausente) nunca muda a resposta ao parceiro; no log vai só o tipo, sem a mensagem.
+            LogFailed(http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(nameof(PartnerApiRefusalRecorder)), ex.GetType().Name);
         }
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Não foi possível gravar a recusa do aplicativo parceiro.")]
-    private static partial void LogFailed(ILogger logger, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Não foi possível gravar a recusa do aplicativo parceiro ({ExceptionType}).")]
+    private static partial void LogFailed(ILogger logger, string exceptionType);
 }

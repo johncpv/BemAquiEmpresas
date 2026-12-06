@@ -74,3 +74,18 @@ Os seis primeiros vêm do backlog (`docs/05-backlog.md`, Feature A3); os seguint
 - Unidade: `PartnerHealthUnitTests` (lote que falta e prazo, dia sem extrato, antes do primeiro lote, faixa do prazo, competência aberta) e `PartnerApiRefusalTests` (mensagem com dado pessoal, limite, código).
 - Integração (`PartnerHealthTests`, Testcontainers): vazio e 404; recusa gravada sem corpo pelo filtro do grupo; lote que falta na saúde e na pauta de quem tem `finance.view` (e não de quem não tem); valores e links escondidos sem `finance.view`; prazo (422 fora da faixa, 403 sem permissão, auditoria); trocar segredo (403 sem 2FA, 403 sem Proprietário, enviar teste, resposta sem segredo, auditoria sem a cifra); carga de 12 meses abaixo de 2 s (`LoadTest`).
 - Front (Vitest): `partner-health.test.ts` (chip da conferência, "Falta o lote", prazo, competência).
+
+## Revisão de segurança
+A revisão aprovou o PR com os achados abaixo; os corrigidos entraram no mesmo PR.
+
+| Achado | O que foi feito |
+|---|---|
+| M1 — leitura sem teto das linhas dos lotes | A revisão vigente é filtrada no SQL (join com o lote) e só os campos usados (lote, efeito, lançamento e transferência) vêm do banco, sem a entidade inteira. O teste de carga cria cerca de 200 linhas por lote e 2 revisões em um terço dos lotes recentes, e mantém a meta de menos de 2 s |
+| M2 — a gravação da recusa podia mudar a resposta ao parceiro | O filtro captura qualquer exceção (menos `OutOfMemoryException`) e registra só o tipo dela. O corte da mensagem não parte um par substituto UTF-16 (teste de unidade) |
+| B1 — "Enviar teste" sem limite próprio | Política `partner-webhook-test`: 5 por minuto por inscrição (e tenant); acima disso, 429 com ProblemDetails em PT-BR e `Retry-After` |
+| B2 — duas trocas seguidas derrubavam o segredo em uso | Com o segredo atual ainda pendente de entrega, a troca mantém como "anterior" o último segredo **entregue** (com a sobreposição de 24 h renovada) e nunca promove o pendente. Vale igual para o Conecta, que usa a mesma entidade e a mesma confirmação pelo `/oauth/token`; teste de unidade cobre os dois casos |
+| B3 — testes que faltavam | Integração: teto de 1.000 recusas (semeadas por SQL; a resposta ao parceiro não muda e as linhas param em 1.000), expurgo de 30 dias e o 429 do "Enviar teste". Unidade: corte em par substituto, saneamento e a regra da troca de segredo |
+| B4 — saneamento da mensagem | Saem os caracteres de controle (Cc) e de formatação (Cf, como as marcas bidi e o espaço de largura zero); U+2028 e U+2029 viram espaço. A checagem de dado pessoal olha o texto original e o limpo |
+| B6 — link da notificação da troca de segredo | Para aplicativo parceiro, aponta para a página do aplicativo (`/app/configuracoes/integracoes/aplicativos/{clientId}`); o Conecta continua em "Eventos enviados" |
+| B5 — contador "Títulos recusados" zero até a INT-08a | **Aceito**: já documentado na D8 |
+| B4 (resto) — nome próprio e similares na mensagem | **Aceito**: o que se guarda é a mensagem de rotas do ERP, que é texto fixo; o filtro de dado pessoal cobre CPF, CNPJ, e-mail e telefone |

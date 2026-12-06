@@ -93,11 +93,25 @@ public sealed class OutboundSubscription : Entity, IAuditable, IConcurrencyVersi
 
     public bool CanRotate(DateOnly today) => RotationDay != today || RotationsOnDay < RotationsPerDay;
 
-    /// <summary>Troca (CA 6): a atual vira a anterior por 24 h, ou some na hora com <paramref name="immediate"/>; o novo sai na próxima renovação.</summary>
+    /// <summary>Troca (CA 6): a atual vira a anterior por 24 h (se já foi entregue; senão fica o último entregue), ou some na hora com <paramref name="immediate"/>; o novo sai na próxima renovação.</summary>
     public void Rotate(string newCipher, bool immediate, DateOnly today, DateTimeOffset now)
     {
-        PreviousSecretCipher = immediate ? null : SecretCipher;
-        PreviousValidUntil = immediate ? null : now + Overlap;
+        if (immediate)
+        {
+            PreviousSecretCipher = null;
+            PreviousValidUntil = null;
+        }
+        else if (!PendingSecretDelivery)
+        {
+            PreviousSecretCipher = SecretCipher;
+            PreviousValidUntil = now + Overlap;
+        }
+        else if (PreviousSecretCipher is not null)
+        {
+            // O segredo atual ainda não chegou ao aplicativo: ele não vira "anterior". Segue valendo o último entregue, com a sobreposição renovada.
+            PreviousValidUntil = now + Overlap;
+        }
+
         SecretCipher = newCipher;
         PendingSecretDelivery = true;
         SecretVersion++;

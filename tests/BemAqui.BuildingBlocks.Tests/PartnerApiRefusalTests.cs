@@ -21,6 +21,25 @@ public class PartnerApiRefusalTests
         PartnerApiRefusalStore.SafeMessage(null).Should().BeEmpty();
     }
 
+    /// <summary>M2: o corte não parte um par substituto UTF-16 (emoji na posição do corte).</summary>
+    [Fact]
+    public void Corte_nao_parte_par_substituto()
+    {
+        var text = new string('a', PartnerApiRefusalStore.MaxMessageLength - 2) + "\U0001F600" + "zzzz"; // o emoji ocupa os índices 198 e 199
+        var result = PartnerApiRefusalStore.SafeMessage(text);
+
+        result.Should().EndWith("…");
+        result.Length.Should().BeLessThanOrEqualTo(PartnerApiRefusalStore.MaxMessageLength);
+        result.Where(char.IsSurrogate).Should().BeEmpty("nem meio par substituto");
+    }
+
+    /// <summary>B4: controles (Cc), formatação (Cf, marcas bidi, largura zero) saem; U+2028/2029 viram espaço.</summary>
+    [Fact]
+    public void Controles_e_marcas_de_formatacao_saem_da_mensagem()
+    {
+        PartnerApiRefusalStore.SafeMessage("Campo\u202Einv\u200Bálido\u0000 agora\u2028fim\u2029ok\u0007").Should().Be("Campoinválido agora fim ok");
+    }
+
     [Theory]
     [InlineData("totals_mismatch", "totals_mismatch")]
     [InlineData("account_mapping_missing", "account_mapping_missing")]

@@ -354,6 +354,85 @@ public class PartnerHealthTests(TenancyFixture tenancy) : IClassFixture<TenancyF
         audit.Should().Contain(a => a.UserId == owner.Id);
     }
 
+    /// <summary>B3: acima do teto de 1.000 recusas em 24 h a resposta ao parceiro é a mesma e nada mais é gravado.</summary>
+    [Fact]
+    public async Task Acima_do_teto_de_1000_recusas_a_resposta_continua_igual_e_a_gravacao_para()
+    {
+        var clientId = await PartnerAsync();
+        var owner = await UserAsync("owner");
+        var (app, _) = await AppAsync(clientId, owner);
+        var appId = Guid.NewGuid();
+        await DbAsync(async db =>
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"""
+                 INSERT INTO shared.partner_api_refusals (id, client_id, app_id, occurred_at, method, route, status, code, message)
+                 SELECT gen_random_uuid(), {clientId}, {appId}, now() - (g * interval '1 second'), 'POST', '/api/v1/integration/settlement-batches', 422, 'validation', 'Campo inválido.'
+                 FROM generate_series(1, {PartnerApiRefusalStore.DailyCapPerApp}) AS g
+                 """);
+            return 0;
+        });
+
+        var response = await app.PostAsJsonAsync("/api/v1/integration/settlement-batches", new { externalId = "x" });
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest, "a recusa ao parceiro não muda por causa do teto");
+        (await response.Content.ReadAsStringAsync()).Should().Contain("idempotency_key_required");
+        (await app.PostAsJsonAsync("/api/v1/integration/settlement-batches", new { externalId = "y" })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        var count = await DbAsync(db => db.PartnerApiRefusals.AsNoTracking().CountAsync(r => r.ClientId == clientId));
+        count.Should().Be(PartnerApiRefusalStore.DailyCapPerApp, "o teto de 1.000 em 24 h por aplicativo segura a gravação");
+    }
+
+    /// <summary>B3: o expurgo diário tira só o que passou de 30 dias.</summary>
+    [Fact]
+    public async Task Expurgo_tira_so_as_recusas_com_mais_de_30_dias()
+    {
+        var clientId = await PartnerAsync();
+        await DbAsync(async db =>
+        {
+            foreach (var days in new[] { 40, 31, 29, 1 })
+            {
+                db.PartnerApiRefusals.Add(new PartnerApiRefusal
+                {
+                    Id = Guid.CreateVersion7(), ClientId = clientId, AppId = Guid.NewGuid(), OccurredAt = DateTimeOffset.UtcNow.AddDays(-days), Method = "POST",
+                    Route = "/api/v1/integration/receivables", Status = 422, Code = "validation", Message = "d" + days,
+                });
+            }
+
+            await db.SaveChangesAsync();
+            return 0;
+        });
+
+        var removed = await DbAsync(db => new PartnerApiRefusalStore(db, TimeProvider.System).PurgeAsync());
+        removed.Should().BeGreaterThanOrEqualTo(2);
+        var left = await DbAsync(db => db.PartnerApiRefusals.AsNoTracking().Where(r => r.ClientId == clientId).Select(r => r.Message).ToListAsync());
+        left.Should().BeEquivalentTo(["d29", "d1"]);
+    }
+
+    /// <summary>B1: "Enviar teste" tem teto de 5 por minuto por inscrição; acima, 429 em PT-BR.</summary>
+    [Fact]
+    public async Task Enviar_teste_acima_de_5_por_minuto_na_mesma_inscricao_responde_429()
+    {
+        var clientId = await PartnerAsync("https://parceiro.test/avisos");
+        var owner = await UserAsync("owner");
+        var (_, connectionId) = await AppAsync(clientId, owner);
+        var subscriptionId = await DbAsync(async db =>
+        {
+            var sub = OutboundSubscription.Create(connectionId, clientId, "https://parceiro.test/avisos", ["billing_slip.issued"], "cifra", DateTimeOffset.UtcNow);
+            db.OutboundSubscriptions.Add(sub);
+            await db.SaveChangesAsync();
+            return sub.Id;
+        });
+        var test = "/api/v1/connected-apps/partners/" + clientId + "/webhooks/subscriptions/" + subscriptionId + "/test";
+        for (var i = 0; i < 5; i++)
+        {
+            (await owner.Client.PostAsync(test, null)).StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        var limited = await owner.Client.PostAsync(test, null);
+        limited.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+        (await limited.Content.ReadAsStringAsync()).Should().Contain("testes demais");
+    }
+
     /// <summary>CA 6: 12 meses de lotes em 3 contas, extrato de todo dia útil, 12 fechamentos e 1.000 recusas: a saúde responde em menos de 2 s.</summary>
     [Fact]
     [Trait(LoadTest.Trait, LoadTest.Value)]
@@ -368,6 +447,32 @@ public class PartnerHealthTests(TenancyFixture tenancy) : IClassFixture<TenancyF
             await BatchesAsync(clientId, account, working.Where((_, i) => i % 7 != 3));
             await StatementAsync(account, working);
         }
+
+        // M1: linhas de verdade nos lotes recentes (cerca de 200 por lote; um terço com 2 revisões, a vigente é a 2).
+        await DbAsync(async db =>
+        {
+            var recent = await db.SettlementBatches.Where(b => b.ClientId == clientId && b.Date >= Today.AddDays(-60)).ToListAsync();
+            var n = 0;
+            foreach (var batch in recent)
+            {
+                var revisions = n++ % 3 == 0 ? 2 : 1;
+                batch.Revision = revisions;
+                for (var r = 1; r <= revisions; r++)
+                {
+                    for (var i = 0; i < 200; i++)
+                    {
+                        db.SettlementBatchLines.Add(new SettlementBatchLine
+                        {
+                            BatchId = batch.Id, Revision = r, Sequence = i, Type = "recebimento", Amount = 1m, Effect = 1m, Count = 1, Fingerprint = Guid.NewGuid().ToString("N"),
+                            CreatedAt = DateTimeOffset.UtcNow, SupersededAt = r < revisions ? DateTimeOffset.UtcNow : null,
+                        });
+                    }
+                }
+            }
+
+            await db.SaveChangesAsync();
+            return 0;
+        });
 
         await DbAsync(async db =>
         {
