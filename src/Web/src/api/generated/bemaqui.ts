@@ -197,6 +197,7 @@ import type {
   CategoryInput,
   ChallengeRequest,
   ChannelAccountDetail,
+  ChannelAccountEmailNoticesRequest,
   ChannelAccountOptions,
   ChannelAccountParametersRequest,
   ChannelAccountSummary,
@@ -527,6 +528,10 @@ import type {
   GroupDetail,
   GroupSaved,
   GroupSummary,
+  HealthAccessItem,
+  HealthFailureItem,
+  HealthQueueItem,
+  HealthSummaryItem,
   HelpAnswer,
   HelpDocument,
   HolidaySuggestion,
@@ -145479,6 +145484,89 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getUpdateChannelAccountParametersMutationOptions(options), queryClient);
     }
 
+export const getUpdateChannelAccountEmailNoticesUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/marketplaces/accounts/${id}/email-notices`
+}
+
+export const updateChannelAccountEmailNotices = async (id: string,
+    channelAccountEmailNoticesRequest: ChannelAccountEmailNoticesRequest, options?: Parameters<typeof apiFetch>[1]): Promise<ChannelAccountDetail> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<ChannelAccountDetail>(getUpdateChannelAccountEmailNoticesUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(channelAccountEmailNoticesRequest)
+  }
+);}
+
+
+
+
+
+export const getUpdateChannelAccountEmailNoticesMutationKey = () => ['updateChannelAccountEmailNotices'] as const;
+
+export const getUpdateChannelAccountEmailNoticesMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateChannelAccountEmailNotices>>, TError,UpdateChannelAccountEmailNoticesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateChannelAccountEmailNotices>>, TError,UpdateChannelAccountEmailNoticesMutationVariables, TContext> => {
+
+const mutationKey = getUpdateChannelAccountEmailNoticesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateChannelAccountEmailNotices>>, UpdateChannelAccountEmailNoticesMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateChannelAccountEmailNotices(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateChannelAccountEmailNoticesMutationResult = NonNullable<Awaited<ReturnType<typeof updateChannelAccountEmailNotices>>>
+    export type UpdateChannelAccountEmailNoticesMutationBody = ChannelAccountEmailNoticesRequest
+    export type UpdateChannelAccountEmailNoticesMutationError = unknown
+    export type UpdateChannelAccountEmailNoticesMutationVariables = {id: string;data: ChannelAccountEmailNoticesRequest}
+
+    export const useUpdateChannelAccountEmailNotices = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateChannelAccountEmailNotices>>, TError,UpdateChannelAccountEmailNoticesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateChannelAccountEmailNotices>>,
+        TError,
+        UpdateChannelAccountEmailNoticesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateChannelAccountEmailNoticesMutationOptions(options), queryClient);
+    }
+
 export const getPauseChannelAccountUrl = (id: string,) => {
 
 
@@ -146156,6 +146244,386 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getResendSyncRequestMutationOptions(options), queryClient);
     }
+
+export const getGetChannelHealthSummaryUrl = () => {
+
+
+
+
+  return `/api/v1/marketplaces/health`
+}
+
+export const getChannelHealthSummary = async ( options?: Parameters<typeof apiFetch>[1]): Promise<HealthSummaryItem[]> => {
+
+  return apiFetch<HealthSummaryItem[]>(getGetChannelHealthSummaryUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetChannelHealthSummaryQueryKey = () => {
+    return [
+    `/api/v1/marketplaces/health`
+    ] as const;
+    }
+
+
+export const getGetChannelHealthSummaryQueryOptions = <TData = Awaited<ReturnType<typeof getChannelHealthSummary>>, TError = unknown>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthSummary>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetChannelHealthSummaryQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getChannelHealthSummary>>> = ({ signal }) => getChannelHealthSummary({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthSummary>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetChannelHealthSummaryQueryResult = NonNullable<Awaited<ReturnType<typeof getChannelHealthSummary>>>
+export type GetChannelHealthSummaryQueryError = unknown
+
+
+export function useGetChannelHealthSummary<TData = Awaited<ReturnType<typeof getChannelHealthSummary>>, TError = unknown>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthSummary>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChannelHealthSummary>>,
+          TError,
+          Awaited<ReturnType<typeof getChannelHealthSummary>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChannelHealthSummary<TData = Awaited<ReturnType<typeof getChannelHealthSummary>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthSummary>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChannelHealthSummary>>,
+          TError,
+          Awaited<ReturnType<typeof getChannelHealthSummary>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChannelHealthSummary<TData = Awaited<ReturnType<typeof getChannelHealthSummary>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthSummary>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetChannelHealthSummary<TData = Awaited<ReturnType<typeof getChannelHealthSummary>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthSummary>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetChannelHealthSummaryQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetChannelHealthQueueUrl = () => {
+
+
+
+
+  return `/api/v1/marketplaces/health/queue`
+}
+
+export const getChannelHealthQueue = async ( options?: Parameters<typeof apiFetch>[1]): Promise<HealthQueueItem[]> => {
+
+  return apiFetch<HealthQueueItem[]>(getGetChannelHealthQueueUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetChannelHealthQueueQueryKey = () => {
+    return [
+    `/api/v1/marketplaces/health/queue`
+    ] as const;
+    }
+
+
+export const getGetChannelHealthQueueQueryOptions = <TData = Awaited<ReturnType<typeof getChannelHealthQueue>>, TError = unknown>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthQueue>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetChannelHealthQueueQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getChannelHealthQueue>>> = ({ signal }) => getChannelHealthQueue({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthQueue>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetChannelHealthQueueQueryResult = NonNullable<Awaited<ReturnType<typeof getChannelHealthQueue>>>
+export type GetChannelHealthQueueQueryError = unknown
+
+
+export function useGetChannelHealthQueue<TData = Awaited<ReturnType<typeof getChannelHealthQueue>>, TError = unknown>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthQueue>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChannelHealthQueue>>,
+          TError,
+          Awaited<ReturnType<typeof getChannelHealthQueue>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChannelHealthQueue<TData = Awaited<ReturnType<typeof getChannelHealthQueue>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthQueue>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChannelHealthQueue>>,
+          TError,
+          Awaited<ReturnType<typeof getChannelHealthQueue>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChannelHealthQueue<TData = Awaited<ReturnType<typeof getChannelHealthQueue>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthQueue>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetChannelHealthQueue<TData = Awaited<ReturnType<typeof getChannelHealthQueue>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthQueue>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetChannelHealthQueueQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetChannelHealthFailuresUrl = () => {
+
+
+
+
+  return `/api/v1/marketplaces/health/failures`
+}
+
+export const getChannelHealthFailures = async ( options?: Parameters<typeof apiFetch>[1]): Promise<HealthFailureItem[]> => {
+
+  return apiFetch<HealthFailureItem[]>(getGetChannelHealthFailuresUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetChannelHealthFailuresQueryKey = () => {
+    return [
+    `/api/v1/marketplaces/health/failures`
+    ] as const;
+    }
+
+
+export const getGetChannelHealthFailuresQueryOptions = <TData = Awaited<ReturnType<typeof getChannelHealthFailures>>, TError = unknown>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthFailures>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetChannelHealthFailuresQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getChannelHealthFailures>>> = ({ signal }) => getChannelHealthFailures({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthFailures>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetChannelHealthFailuresQueryResult = NonNullable<Awaited<ReturnType<typeof getChannelHealthFailures>>>
+export type GetChannelHealthFailuresQueryError = unknown
+
+
+export function useGetChannelHealthFailures<TData = Awaited<ReturnType<typeof getChannelHealthFailures>>, TError = unknown>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthFailures>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChannelHealthFailures>>,
+          TError,
+          Awaited<ReturnType<typeof getChannelHealthFailures>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChannelHealthFailures<TData = Awaited<ReturnType<typeof getChannelHealthFailures>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthFailures>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChannelHealthFailures>>,
+          TError,
+          Awaited<ReturnType<typeof getChannelHealthFailures>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChannelHealthFailures<TData = Awaited<ReturnType<typeof getChannelHealthFailures>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthFailures>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetChannelHealthFailures<TData = Awaited<ReturnType<typeof getChannelHealthFailures>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthFailures>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetChannelHealthFailuresQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetChannelHealthAccessUrl = () => {
+
+
+
+
+  return `/api/v1/marketplaces/health/access`
+}
+
+export const getChannelHealthAccess = async ( options?: Parameters<typeof apiFetch>[1]): Promise<HealthAccessItem[]> => {
+
+  return apiFetch<HealthAccessItem[]>(getGetChannelHealthAccessUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetChannelHealthAccessQueryKey = () => {
+    return [
+    `/api/v1/marketplaces/health/access`
+    ] as const;
+    }
+
+
+export const getGetChannelHealthAccessQueryOptions = <TData = Awaited<ReturnType<typeof getChannelHealthAccess>>, TError = unknown>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthAccess>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetChannelHealthAccessQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getChannelHealthAccess>>> = ({ signal }) => getChannelHealthAccess({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthAccess>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetChannelHealthAccessQueryResult = NonNullable<Awaited<ReturnType<typeof getChannelHealthAccess>>>
+export type GetChannelHealthAccessQueryError = unknown
+
+
+export function useGetChannelHealthAccess<TData = Awaited<ReturnType<typeof getChannelHealthAccess>>, TError = unknown>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthAccess>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChannelHealthAccess>>,
+          TError,
+          Awaited<ReturnType<typeof getChannelHealthAccess>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChannelHealthAccess<TData = Awaited<ReturnType<typeof getChannelHealthAccess>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthAccess>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChannelHealthAccess>>,
+          TError,
+          Awaited<ReturnType<typeof getChannelHealthAccess>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChannelHealthAccess<TData = Awaited<ReturnType<typeof getChannelHealthAccess>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthAccess>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetChannelHealthAccess<TData = Awaited<ReturnType<typeof getChannelHealthAccess>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthAccess>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetChannelHealthAccessQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getListConnectChannelsUrl = () => {
 
