@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.IO.Compression;
 using System.Text.Json;
 using BemAqui.Catalog.Contracts;
 using BemAqui.Integration.Tests.Tenancy;
@@ -335,6 +336,7 @@ public class ListingLinkTests(TenancyFixture tenancy) : IClassFixture<TenancyFix
         {
             listingId = r.GetProperty("listingId").GetGuid(), variationId = r.GetProperty("variationId").ValueKind == JsonValueKind.Null ? (Guid?)null : r.GetProperty("variationId").GetGuid(),
             productId = r.GetProperty("productId").GetGuid(), unitsPerSale = r.GetProperty("unitsPerSale").GetInt32().ToString(System.Globalization.CultureInfo.InvariantCulture),
+            version = r.GetProperty("version").ValueKind == JsonValueKind.Null ? (uint?)null : r.GetProperty("version").GetUInt32(),
         }).ToList();
         var applied = await JsonAsync(await owner.PostAsJsonAsync(Links(account) + "/sheet/apply", new { items }));
         applied.GetProperty("linked").GetInt32().Should().Be(2);
@@ -346,11 +348,165 @@ public class ListingLinkTests(TenancyFixture tenancy) : IClassFixture<TenancyFix
 
         using var csv = new MultipartFormDataContent { { new ByteArrayContent("Código do anúncio;Código do produto\nL1;X"u8.ToArray()), "file", "vinculos.csv" } };
         (await JsonAsync(await owner.PostAsync(Links(account) + "/sheet/preview", csv), HttpStatusCode.UnprocessableEntity)).GetProperty("code").GetString().Should().Be(LinkSheetService.InvalidFileCode);
-        using var giant = new MultipartFormDataContent { { new ByteArrayContent(new byte[3 * 1024 * 1024]), "file", "grande.xlsx" } };
+        using var giant = new MultipartFormDataContent { { new ByteArrayContent(new byte[2 * 1024 * 1024 + 10 * 1024]), "file", "grande.xlsx" } };
         (await JsonAsync(await owner.PostAsync(Links(account) + "/sheet/preview", giant), HttpStatusCode.UnprocessableEntity)).GetProperty("detail").GetString().Should().Contain("passa de");
+        using var huge = new MultipartFormDataContent { { new ByteArrayContent(new byte[5 * 1024 * 1024]), "file", "enorme.xlsx" } };
+        (await owner.PostAsync(Links(account) + "/sheet/preview", huge)).IsSuccessStatusCode.Should().BeFalse("a rota recusa o corpo acima do limite da rota (413 ou 400), sem ler o arquivo todo");
         var many = Enumerable.Range(0, 2001).Select(i => ("L" + i, (string?)null, "X", "1")).ToArray();
         using var tooMany = SheetForm(Sheet(many));
         (await JsonAsync(await owner.PostAsync(Links(account) + "/sheet/preview", tooMany), HttpStatusCode.UnprocessableEntity)).GetProperty("detail").GetString().Should().Contain("linhas");
+    }
+
+    // ---- Revisão de segurança B1: o que mudou depois da prévia não é sobrescrito
+    [Fact]
+    public async Task Gravar_a_planilha_depois_que_o_vinculo_mudou_responde_409_e_nao_grava()
+    {
+        var owner = await _h.OwnerAsync(A);
+        var c1 = Code("CC");
+        var c2 = Code("CC");
+        var p1 = await ProductAsync(owner, c1);
+        var p2 = await ProductAsync(owner, c2);
+        var (account, seller, script) = await _h.AccountAsync(A);
+        script.Pages = [[Listing("L1", seller, "a"), Listing("L2", seller, "b")]];
+        await _h.ImportAsync(A, account);
+        var l2 = await _h.ListingAsync(A, account, "L2");
+        var first = await JsonAsync(await owner.PostAsJsonAsync(Links(account), Link(l2.Id, p1)));
+
+        using var form = SheetForm(Sheet(("L1", null, c1, "1"), ("L2", null, c2, "1")));
+        var preview = await JsonAsync(await owner.PostAsync(Links(account) + "/sheet/preview", form));
+        preview.GetProperty("create").GetInt32().Should().Be(1);
+        preview.GetProperty("swap").GetInt32().Should().Be(1);
+        object Items() => new
+        {
+            items = preview.GetProperty("rows").EnumerateArray().Select(r => new
+            {
+                listingId = r.GetProperty("listingId").GetGuid(), variationId = (Guid?)null, productId = r.GetProperty("productId").GetGuid(), unitsPerSale = "1",
+                version = r.GetProperty("version").ValueKind == JsonValueKind.Null ? (uint?)null : r.GetProperty("version").GetUInt32(),
+            }).ToList(),
+        };
+
+        // O L2 foi trocado por outra pessoa depois da prévia: a gravação recusa tudo.
+        var changed = await JsonAsync(await owner.PutAsJsonAsync($"{Links(account)}/{first.GetProperty("id").GetGuid()}", new { productId = p2, unitsPerSale = "3", version = first.GetProperty("version").GetUInt32() }));
+        changed.GetProperty("unitsPerSale").GetInt32().Should().Be(3);
+        (await JsonAsync(await owner.PostAsJsonAsync(Links(account) + "/sheet/apply", Items()), HttpStatusCode.Conflict)).GetProperty("code").GetString()
+            .Should().Be(BemAqui.BuildingBlocks.Web.ConcurrencyExceptionHandler.Code);
+        (await _h.LinksAsync(A, account)).Should().ContainSingle("nada da planilha foi gravado").Which.UnitsPerSale.Should().Be(3);
+
+        // Refeita a prévia, a gravação passa.
+        using var again = SheetForm(Sheet(("L1", null, c1, "1"), ("L2", null, c1, "1")));
+        preview = await JsonAsync(await owner.PostAsync(Links(account) + "/sheet/preview", again));
+        (await JsonAsync(await owner.PostAsJsonAsync(Links(account) + "/sheet/apply", Items()))).GetProperty("linked").GetInt32().Should().Be(2);
+
+        // Um vínculo que nasceu depois da prévia (anúncio sem vínculo na prévia) também é recusado.
+        var (account2, seller2, script2) = await _h.AccountAsync(A);
+        script2.Pages = [[Listing("M1", seller2, "z")]];
+        await _h.ImportAsync(A, account2);
+        var m1 = await _h.ListingAsync(A, account2, "M1");
+        using var form2 = SheetForm(Sheet(("M1", null, c1, "1")));
+        preview = await JsonAsync(await owner.PostAsync(Links(account2) + "/sheet/preview", form2));
+        (await JsonAsync(await owner.PostAsJsonAsync(Links(account2), Link(m1.Id, p2)))).GetProperty("status").GetString().Should().Be("Confirmed");
+        (await JsonAsync(await owner.PostAsJsonAsync(Links(account2) + "/sheet/apply", Items()), HttpStatusCode.Conflict)).GetProperty("code").GetString()
+            .Should().Be(BemAqui.BuildingBlocks.Web.ConcurrencyExceptionHandler.Code);
+    }
+
+    [Fact]
+    public async Task Lote_de_sugestoes_com_a_sugestao_mudada_depois_da_previa_responde_409()
+    {
+        var owner = await _h.OwnerAsync(A);
+        var c1 = Code("VS");
+        await ProductAsync(owner, c1);
+        var (account, seller, script) = await _h.AccountAsync(A);
+        script.Pages = [[Listing("L1", seller, c1)]];
+        await _h.ImportAsync(A, account);
+        var preview = await JsonAsync(await owner.PostAsync(Links(account) + "/suggestions/preview", null));
+        var row = preview.GetProperty("rows").EnumerateArray().Single();
+        var id = row.GetProperty("linkId").GetGuid();
+        var version = row.GetProperty("version").GetUInt32();
+
+        await _h.WithDbAsync(A, async db =>
+        {
+            var link = await db.ListingLinks.SingleAsync(k => k.Id == id);
+            link.Resuggest(Guid.NewGuid(), ListingLinkSource.BarcodeMatch).Should().BeTrue();
+            await db.SaveChangesAsync();
+            return 0;
+        });
+        (await JsonAsync(await owner.PostAsJsonAsync(Links(account) + "/suggestions/apply", new { linkIds = new[] { id }, versions = new[] { version } }), HttpStatusCode.Conflict))
+            .GetProperty("code").GetString().Should().Be(BemAqui.BuildingBlocks.Web.ConcurrencyExceptionHandler.Code);
+        (await _h.LinksAsync(A, account)).Should().OnlyContain(k => k.Status == ListingLinkStatus.Suggested);
+    }
+
+    // ---- Revisão de segurança M1: "Desfazer" não faz valer um vínculo com produto inativo
+    [Fact]
+    public async Task Desfazer_a_troca_para_produto_inativo_reabre_a_pendencia_e_o_vinculo_nao_vale()
+    {
+        var owner = await _h.OwnerAsync(A);
+        var p = await ProductAsync(owner, Code("UP"));
+        var cq = Code("UQ");
+        var q = await ProductAsync(owner, cq);
+        var (account, seller, script) = await _h.AccountAsync(A);
+        script.Pages = [[Listing("L1", seller, "sem")]];
+        await _h.ImportAsync(A, account);
+        var listing = await _h.ListingAsync(A, account, "L1");
+        var link = await JsonAsync(await owner.PostAsJsonAsync(Links(account), Link(listing.Id, p)));
+        var linkId = link.GetProperty("id").GetGuid();
+        (await owner.PostAsync($"/api/v1/catalog/products/{p}/inactivate", null)).StatusCode.Should().Be(HttpStatusCode.OK);
+        await HandleAsync(A, p);
+        (await _h.WithDbAsync(A, db => db.ListingLinkIssues.AsNoTracking().CountAsync(i => i.LinkId == linkId && i.ResolvedAt == null))).Should().Be(1);
+
+        // O lote da planilha troca o vínculo para Q: a pendência fecha e o vínculo vale.
+        var version = (await _h.LinksAsync(A, account)).Single().Version;
+        var applied = await JsonAsync(await owner.PostAsJsonAsync(Links(account) + "/sheet/apply", new { items = new[] { new { listingId = listing.Id, variationId = (Guid?)null, productId = q, unitsPerSale = "1", version = (uint?)version } } }));
+        applied.GetProperty("linked").GetInt32().Should().Be(1);
+        (await _h.WithDbAsync(A, db => db.ListingLinkIssues.AsNoTracking().CountAsync(i => i.LinkId == linkId && i.ResolvedAt == null))).Should().Be(0);
+        (await _h.WithDbAsync(A, db => ListingLinkQueries.Effective(db).AnyAsync(k => k.Id == linkId))).Should().BeTrue();
+
+        // Desfazer devolve o vínculo ao produto inativo: a pendência reabre e o vínculo deixa de valer.
+        (await owner.PostAsync($"{Links(account)}/batches/{applied.GetProperty("batchId").GetGuid()}/undo", null)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await _h.LinksAsync(A, account)).Single().ProductId.Should().Be(p);
+        (await _h.WithDbAsync(A, db => db.ListingLinkIssues.AsNoTracking().CountAsync(i => i.LinkId == linkId && i.Kind == ListingLinkIssueKinds.ProductInactive && i.ResolvedAt == null))).Should().Be(1);
+        (await _h.WithDbAsync(A, db => ListingLinkQueries.Effective(db).AnyAsync(k => k.Id == linkId))).Should().BeFalse("o produto de volta está inativo");
+    }
+
+    // ---- Revisão de segurança B2: zip forjado (tamanho declarado pequeno, conteúdo grande)
+    [Fact]
+    public async Task Zip_forjado_com_tamanho_declarado_pequeno_e_recusado_sem_estourar_memoria()
+    {
+        var owner = await _h.OwnerAsync(A);
+        var (account, _, _) = await _h.AccountAsync(A);
+        var forged = ForgedZip(entryBytes: 64 * 1024 * 1024, declared: 100);
+        forged.Length.Should().BeLessThan(2 * 1024 * 1024, "o deflate de zeros é minúsculo");
+        using var form = SheetForm(forged);
+        var response = await JsonAsync(await owner.PostAsync(Links(account) + "/sheet/preview", form), HttpStatusCode.UnprocessableEntity);
+        response.GetProperty("code").GetString().Should().Be(LinkSheetService.InvalidFileCode);
+        // O .NET lê cada entrada só até o tamanho declarado no diretório central (nunca os 64 MB reais do deflate): a leitura é truncada e a planilha, ilegível.
+        // Se um runtime futuro deixar passar do declarado, o teto de 4 MB descompactado e o limite de 2 MB do corpo continuam valendo e este teste acusa a mudança.
+    }
+
+    private static byte[] ForgedZip(int entryBytes, int declared)
+    {
+        using var stream = new MemoryStream();
+        using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            using var entry = zip.CreateEntry("[Content_Types].xml", CompressionLevel.SmallestSize).Open();
+            var chunk = new byte[1024 * 1024];
+            for (var written = 0; written < entryBytes; written += chunk.Length)
+            {
+                entry.Write(chunk, 0, chunk.Length);
+            }
+        }
+
+        var bytes = stream.ToArray();
+        for (var i = 0; i < bytes.Length - 30; i++)
+        {
+            // Cabeçalho local (PK 03 04): tamanho descompactado em +22; diretório central (PK 01 02): em +24.
+            var offset = (bytes[i], bytes[i + 1], bytes[i + 2], bytes[i + 3]) switch { (0x50, 0x4B, 0x03, 0x04) => 22, (0x50, 0x4B, 0x01, 0x02) => 24, _ => 0 };
+            if (offset > 0)
+            {
+                BitConverter.GetBytes((uint)declared).CopyTo(bytes, i + offset);
+            }
+        }
+
+        return bytes;
     }
 
     // ---- CA 17 e 20: abas com contagem, ordem por vendas e o peso dos sem vínculo

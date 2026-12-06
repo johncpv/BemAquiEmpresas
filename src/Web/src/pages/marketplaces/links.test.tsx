@@ -79,7 +79,7 @@ function mockList(data: ListingsPageDto | undefined, over: Record<string, unknow
 
 const row = (over: Partial<SuggestionPreviewRow> = {}): SuggestionPreviewRow => ({
   linkId: 'k-1', listingId: 'l-1', variationId: null, title: 'Mesa de jantar', variationLabel: null, listingSku: 'MESA-01', productId: 'p-1', productCode: 'MESA-01',
-  productName: 'Mesa de jantar', source: 'SkuMatch', reason: 'SKU igual', preselected: true, conflict: null, ...over,
+  productName: 'Mesa de jantar', source: 'SkuMatch', reason: 'SKU igual', preselected: true, conflict: null, version: 7, ...over,
 })
 
 afterEach(() => {
@@ -239,7 +239,7 @@ describe('lote de sugestões (CA 7, 8 e 9)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Marcar todas' }))
     expect((boxes[1] as HTMLInputElement).checked).toBe(false)
     fireEvent.click(screen.getByRole('button', { name: 'Vincular 1 anúncio' }))
-    await waitFor(() => expect(api.applyChannelLinkSuggestions).toHaveBeenCalledWith('acc-1', { linkIds: ['k-1'] }))
+    await waitFor(() => expect(api.applyChannelLinkSuggestions).toHaveBeenCalledWith('acc-1', { linkIds: ['k-1'], versions: [7] }))
     const live = await screen.findByRole('status')
     expect(live.getAttribute('aria-live')).toBe('polite')
     expect(live.textContent).toBe('1 anúncio vinculado. 1 não pôde ser vinculado: ver motivos')

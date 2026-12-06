@@ -38,6 +38,8 @@ function SheetBody({ accountId, onChanged, onShowUnlinked, readOnly }: { account
   const [fileError, setFileError] = useState<string | null>(null)
   const [preview, setPreview] = useState<SheetPreviewDto | null>(null)
   const [result, setResult] = useState<LinkBatchResult | null>(null)
+  const [stale, setStale] = useState(false)
+  const [lastFile, setLastFile] = useState<File | null>(null)
 
   const exportNow = async () => {
     setExporting(true)
@@ -52,6 +54,8 @@ function SheetBody({ accountId, onChanged, onShowUnlinked, readOnly }: { account
 
   const send = async (file: File | undefined) => {
     setPreview(null)
+    setStale(false)
+    setLastFile(file ?? null)
     if (!file) return
     const problem = sheetFileError(file)
     setFileError(problem)
@@ -71,11 +75,17 @@ function SheetBody({ accountId, onChanged, onShowUnlinked, readOnly }: { account
     setSending(true)
     try {
       const done = await applyChannelLinkSheet(accountId, {
-        items: preview.rows.map((r) => ({ listingId: r.listingId, variationId: r.variationId, productId: r.productId, unitsPerSale: String(r.unitsPerSale) })),
+        items: preview.rows.map((r) => ({ listingId: r.listingId, variationId: r.variationId, productId: r.productId, unitsPerSale: String(r.unitsPerSale), version: r.version })),
       })
       setResult(done)
       onChanged()
     } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        // Algum vínculo mudou depois da prévia: nada foi gravado; a prévia some e a tela pede para refazer.
+        setPreview(null)
+        setStale(true)
+        return
+      }
       notifyError(e instanceof ApiError ? e.message : 'Não foi possível vincular. Tente de novo.')
     } finally {
       setSending(false)
@@ -100,6 +110,13 @@ function SheetBody({ accountId, onChanged, onShowUnlinked, readOnly }: { account
           </label>
           <p id="sheet-file-error" role="alert" className="text-sm text-crit-ink">{fileError ?? ''}</p>
           {sending && !preview ? <p className="text-sm text-muted-foreground" aria-busy="true">Conferindo a planilha…</p> : null}
+        </section>
+      ) : null}
+      {stale ? (
+        <section className="space-y-2 rounded-md border border-border bg-card p-3" role="alert">
+          <p className="text-sm font-semibold">Algum vínculo mudou depois da prévia. Nada foi gravado.</p>
+          <p className="text-sm text-muted-foreground">Vamos conferir a mesma planilha de novo, com os vínculos de agora, antes de você vincular.</p>
+          <button type="button" className={secondary} disabled={sending || !lastFile} onClick={() => void send(lastFile ?? undefined)}>Refazer a prévia</button>
         </section>
       ) : null}
       {preview ? (

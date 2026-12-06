@@ -18,7 +18,8 @@ public sealed record LinkSheetFile(byte[] Content, string FileName);
 /// "Vincular pela planilha" (MKT-00e2 CA 15 e 16). A planilha é entrada não confiável, na ida e na volta: na exportação, toda célula de texto que começa com
 /// <c>= + - @</c>, tabulação ou retorno sai neutralizada (título e SKU vêm do canal); na importação, o arquivo é conferido (tipo xlsx, tamanho, conteúdo
 /// descompactado e número de linhas), fórmula nunca é avaliada (célula com fórmula é erro da linha), tudo é lido como texto e nada é gravado antes de
-/// "Vincular {N} anúncios". O arquivo fica só em memória: nunca vai para disco nem usa o nome que veio.
+/// "Vincular {N} anúncios". O arquivo é lido em memória pelo servidor (nunca é aberto fora do processo nem usa o nome que veio); o limite de tamanho vale na rota, antes da leitura, e o ASP.NET
+/// pode guardar um arquivo acima de 64 KB num temporário que ele mesmo apaga ao fim da requisição.
 /// </summary>
 public sealed class LinkSheetService(
     IMarketplacesDb db, LinkCatalog catalog, ListingLinkService links, IAuditWriter audit, IOptions<ListingLinkOptions> options)
@@ -207,7 +208,10 @@ public sealed class LinkSheetService(
             return applied.Error!;
         }
 
-        // A prévia não grava: o que o conferidor mudou na memória é descartado com o escopo da requisição.
+        // A prévia não grava. O conferidor mexeu em entidades rastreadas (troca, pendência fechada, vínculo novo): as versões são lidas antes e tudo é descartado já,
+        // para nenhum SaveChanges futuro desta requisição gravar a prévia (revisão de segurança B5).
+        var versions = applied.Value.Links.ToDictionary(k => k, k => db.Entry(k).State == EntityState.Added ? (uint?)null : k.Version);
+        db.ChangeTracker.Clear();
         foreach (var error in applied.Value.Errors)
         {
             var line = items[error.Index].Line;
@@ -229,14 +233,15 @@ public sealed class LinkSheetService(
 
             var isSwap = swapped.TryGetValue(link, out var previousId);
             rows.Add(new SheetPreviewRow(line, item.ListingId, item.VariationId, title, label, product.ProductId, product.Code, product.Name, link.UnitsPerSale, isSwap ? "Swap" : "Create",
-                isSwap ? previous.GetValueOrDefault(previousId)?.Code : null));
+                isSwap ? previous.GetValueOrDefault(previousId)?.Code : null, versions[link]));
         }
 
         return new SheetPreviewDto(rows.Count(r => r.Action == "Create"), rows.Count(r => r.Action == "Swap"), applied.Value.Same, ignored, rows, errors.OrderBy(e => e.Line).ToList());
     }
 
     /// <summary>"Vincular {N} anúncios" da planilha (CA 16): confere tudo de novo e grava como um lote, com "Desfazer" e auditoria.</summary>
-    public async Task<Result<LinkBatchResult>> ApplyAsync(Guid accountId, IReadOnlyList<LinkItemInput> items, CancellationToken cancellationToken = default)
+    public async Task<Result<LinkBatchResult>> ApplyAsync(
+        Guid accountId, IReadOnlyList<LinkItemInput> items, IReadOnlyList<uint?>? versions = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(items);
         var account = await links.WritableAccountAsync(accountId, cancellationToken);
@@ -248,6 +253,28 @@ public sealed class LinkSheetService(
         if (items.Count == 0 || items.Count > Settings.MaxSheetRows)
         {
             return Error.Validation(Error.Codes.Validation, $"Envie de 1 a {Settings.MaxSheetRows} anúncios por vez.");
+        }
+
+        // Versão lida na prévia (B1): se o vínculo daquele anúncio mudou, nasceu ou sumiu depois dela, nada é gravado e a tela refaz a prévia.
+        if (versions is not null)
+        {
+            if (versions.Count != items.Count)
+            {
+                return Error.Validation(Error.Codes.Validation, "Refaça a prévia da planilha.");
+            }
+
+            var listingIds = items.Select(i => i.ListingId).Distinct().ToList();
+            var current = (await db.ListingLinks.AsNoTracking().Where(k => k.AccountId == accountId && listingIds.Contains(k.ListingId)).ToListAsync(cancellationToken))
+                .GroupBy(k => (k.ListingId, k.VariationId)).ToDictionary(g => g.Key, g => g.First().Version);
+            for (var i = 0; i < items.Count; i++)
+            {
+                var seen = current.TryGetValue((items[i].ListingId, items[i].VariationId), out var v) ? (uint?)v : null;
+                if (seen != versions[i])
+                {
+                    return Error.Conflict(BemAqui.BuildingBlocks.Web.ConcurrencyExceptionHandler.Code,
+                        "Algum vínculo mudou depois da prévia. Recarregue a prévia, refaça o envio da planilha e confira de novo.");
+                }
+            }
         }
 
         var batchId = Guid.CreateVersion7();

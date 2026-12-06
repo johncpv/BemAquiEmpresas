@@ -4,8 +4,8 @@
  * BemAqui.Host | v1
  * OpenAPI spec version: 1.0.0
  */
-import type { LinkListingRequest } from './linkListingRequest';
+import type { SheetApplyItem } from './sheetApplyItem';
 
 export interface ApplySheetRequest {
-  items: LinkListingRequest[];
+  items: SheetApplyItem[];
 }

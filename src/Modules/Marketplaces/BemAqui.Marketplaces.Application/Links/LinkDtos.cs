@@ -23,11 +23,11 @@ public sealed record LinkSummaryDto(LinkTabCounts Counts, UnlinkedWeight? Weight
 
 /// <summary>
 /// Linha da prévia do lote de sugestões (CA 7). <c>Preselected</c>: só as exatas (SKU igual e código de barras igual). <c>Conflict</c> preenchido = linha sem caixa,
-/// que nunca entra no lote. Os dois códigos ficam lado a lado (SKU do anúncio e código do produto) para conferir o "Quase igual".
+/// que nunca entra no lote. <c>Version</c> é a versão da sugestão lida na prévia: a gravação a confere (revisão de segurança B1). Os dois códigos ficam lado a lado (SKU do anúncio e código do produto) para conferir o "Quase igual".
 /// </summary>
 public sealed record SuggestionPreviewRow(
     Guid? LinkId, Guid ListingId, Guid? VariationId, string Title, string? VariationLabel, string? ListingSku, Guid? ProductId, string? ProductCode, string? ProductName,
-    string? Source, string? Reason, bool Preselected, string? Conflict);
+    string? Source, string? Reason, bool Preselected, string? Conflict, uint? Version = null);
 
 public sealed record SuggestionPreviewDto(IReadOnlyList<SuggestionPreviewRow> Rows, int Exact, int Near, int Conflicts, int MaxBatchItems);
 
@@ -48,10 +48,13 @@ public sealed record LinkProductOption(Guid ProductId, string Code, string Name,
 /// <summary>Quantos vínculos confirmados o produto tem (a tela do produto mostra "Copiar o código para o SKU do anúncio" quando é zero).</summary>
 public sealed record ProductLinksDto(int LinkedListings);
 
-/// <summary>Linha da prévia da planilha (CA 16). <c>Action</c>: <c>Create</c> (vincula), <c>Swap</c> (troca) ou <c>Same</c> (não muda).</summary>
+/// <summary>
+/// Linha da prévia da planilha (CA 16). <c>Action</c>: <c>Create</c> (vincula), <c>Swap</c> (troca) ou <c>Same</c> (não muda). <c>Version</c> é a versão do vínculo
+/// (ou da sugestão) que a prévia leu; nula = não havia vínculo. A gravação devolve esse valor e responde 409 se o vínculo mudou depois (revisão de segurança B1).
+/// </summary>
 public sealed record SheetPreviewRow(
     int Line, Guid ListingId, Guid? VariationId, string Title, string? VariationLabel, Guid ProductId, string ProductCode, string ProductName, int UnitsPerSale, string Action,
-    string? PreviousProductCode);
+    string? PreviousProductCode, uint? Version = null);
 
 /// <summary>Linha da planilha com erro e o motivo, em PT-BR ("Linha 14: produto não encontrado").</summary>
 public sealed record SheetPreviewError(int Line, string Message);

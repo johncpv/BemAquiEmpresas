@@ -22,8 +22,8 @@ public sealed class ListingLinkOptions
     /// <summary>Linhas de dados máximas da planilha (CA 16); é também o teto do lote da planilha.</summary>
     public int MaxSheetRows { get; set; } = 2000;
 
-    /// <summary>Teto do conteúdo descompactado da planilha (o xlsx é um zip): protege de arquivo pequeno que explode ao abrir.</summary>
-    public long MaxSheetUncompressedBytes { get; set; } = 40L * 1024 * 1024;
+    /// <summary>Teto do conteúdo descompactado da planilha (o xlsx é um zip): protege de arquivo pequeno que explode ao abrir. 4 MB bastam para 2.000 linhas (revisão de segurança B3).</summary>
+    public long MaxSheetUncompressedBytes { get; set; } = 4L * 1024 * 1024;
 
     /// <summary>Teto de produtos lidos do Catálogo para o "Quase igual" (a comparação sem maiúsculas e espaços precisa ver os códigos).</summary>
     public int MaxCatalogScan { get; set; } = 20_000;

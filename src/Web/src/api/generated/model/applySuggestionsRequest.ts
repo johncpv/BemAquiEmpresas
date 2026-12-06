@@ -7,4 +7,6 @@
 
 export interface ApplySuggestionsRequest {
   linkIds: string[];
+  /** @nullable */
+  versions?: number[] | null;
 }

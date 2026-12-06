@@ -68,6 +68,8 @@ Vínculo confirmado que deixou de valer, por exemplo "Produto vinculado está in
 2. Preencha só **Código do produto** e **Quantidade por unidade vendida**. Não use fórmula: linha com fórmula é recusada.
 3. Envie a planilha (.xlsx, até 2 MB e 2.000 linhas). A prévia mostra quantas linhas vinculam, quantas trocam, quantas não mudam e cada linha com erro e o motivo. **Nada é gravado antes de "Vincular N anúncios"**.
 4. Confirmado, vale como um lote, com **Desfazer** por 10 minutos.
+5. Se alguém mudar um vínculo depois da prévia, nada é gravado: aparece "Algum vínculo mudou depois da prévia" e **Refazer a prévia** confere a mesma planilha de novo. O mesmo vale para o lote de sugestões, que recarrega a lista.
+6. **Desfazer** devolve o vínculo ao produto de antes; se esse produto estiver inativo, o vínculo volta "Com erro" e não vale até você trocá-lo.
 
 A planilha também serve para levar os vínculos de uma conta desconectada para a conta nova.
 

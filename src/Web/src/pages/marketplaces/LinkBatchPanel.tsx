@@ -63,10 +63,19 @@ function BatchBody({ accountId, onChanged, onShowUnlinked }: { accountId: string
   const apply = async () => {
     setSaving(true)
     try {
-      const done = await applyChannelLinkSuggestions(accountId, { linkIds: [...marked] })
+      const linkIds = [...marked]
+      const versions = linkIds.map((id) => rows.find((r) => r.linkId === id)?.version ?? 0)
+      const done = await applyChannelLinkSuggestions(accountId, { linkIds, versions })
       setResult(done)
       onChanged()
     } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        // As sugestões mudaram depois da prévia: nada foi gravado; a prévia é refeita para conferir de novo.
+        notifyError('As sugestões mudaram depois da prévia. Conferimos de novo: veja a lista atualizada.')
+        setLoad({ state: 'loading' })
+        setAttempt((n) => n + 1)
+        return
+      }
       notifyError(e instanceof ApiError ? e.message : 'Não foi possível vincular. Tente de novo.')
     } finally {
       setSaving(false)

@@ -199,7 +199,7 @@ public sealed class ListingLinkService(
             {
                 var conflict = product.IsActive ? null : LinkSuggester.InactiveProduct;
                 rows.Add(new SuggestionPreviewRow(link.Id, t.ListingId, t.VariationId, t.Title, t.VariationLabel, t.Sku, product.ProductId, product.Code, product.Name,
-                    link.Source.ToString(), ReasonOf(link.Source), conflict is null && ListingLinkRules.IsExactSuggestion(link.Source), conflict));
+                    link.Source.ToString(), ReasonOf(link.Source), conflict is null && ListingLinkRules.IsExactSuggestion(link.Source), conflict, link.Version));
             }
             else if (outcome.Conflict is { } reason)
             {
@@ -215,7 +215,8 @@ public sealed class ListingLinkService(
     /// "Vincular N anúncios" (CA 8): as sugestões marcadas viram <c>Confirmed</c>, com quem e quando, num lote só (para o "Desfazer"). As que não puderam (o produto
     /// mudou no meio do caminho, a sugestão sumiu) voltam com o motivo. Teto de itens por chamada.
     /// </summary>
-    public async Task<Result<LinkBatchResult>> ApplySuggestionsAsync(Guid accountId, IReadOnlyCollection<Guid> linkIds, CancellationToken cancellationToken = default)
+    public async Task<Result<LinkBatchResult>> ApplySuggestionsAsync(
+        Guid accountId, IReadOnlyList<Guid> linkIds, IReadOnlyList<uint>? versions = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(linkIds);
         var account = await WritableAccountAsync(accountId, cancellationToken);
@@ -236,6 +237,27 @@ public sealed class ListingLinkService(
         }
 
         var links = await db.ListingLinks.Where(k => k.AccountId == accountId && ids.Contains(k.Id)).ToListAsync(cancellationToken);
+
+        // Versão da sugestão lida na prévia (B1): se ela foi refeita ou mudou depois, nada é gravado e a tela refaz a prévia.
+        if (versions is not null)
+        {
+            if (versions.Count != linkIds.Count)
+            {
+                return Error.Validation(Error.Codes.Validation, "Refaça a prévia das sugestões.");
+            }
+
+            var expected = new Dictionary<Guid, uint>();
+            for (var i = 0; i < linkIds.Count; i++)
+            {
+                expected[linkIds[i]] = versions[i];
+            }
+
+            if (links.Any(k => expected.TryGetValue(k.Id, out var v) && v != k.Version))
+            {
+                return Error.Conflict(BemAqui.BuildingBlocks.Web.ConcurrencyExceptionHandler.Code, "As sugestões mudaram depois da prévia. Recarregue a prévia e confira de novo.");
+            }
+        }
+
         var titles = await TitlesAsync(accountId, links.Select(k => k.ListingId).Distinct().ToList(), cancellationToken);
         var products = await catalog.FindAsync(links.Select(k => k.ProductId).ToList(), cancellationToken);
         var batchId = Guid.CreateVersion7();
@@ -290,15 +312,36 @@ public sealed class ListingLinkService(
             return Error.Conflict(UndoExpiredCode, "O prazo para desfazer este lote acabou. Troque ou desvincule cada anúncio.");
         }
 
+        var removed = new HashSet<Guid>();
         foreach (var link in links)
         {
             if (!link.Undo())
             {
                 db.ListingLinks.Remove(link);
+                removed.Add(link.Id);
             }
         }
 
         await ResolveIssuesAsync(links.Where(k => !k.IsConfirmed).Select(k => k.Id).ToList(), now, cancellationToken);
+
+        // O vínculo confirmado que volta ao produto antigo pode apontar para um produto que ficou inativo ou foi excluído depois da troca: a pendência que a troca
+        // fechou é reaberta, e o vínculo não vale (revisão de segurança M1).
+        var restored = links.Where(k => k.IsConfirmed && !removed.Contains(k.Id)).ToList();
+        if (restored.Count > 0)
+        {
+            var products = await catalog.FindAsync(restored.Select(k => k.ProductId).Distinct().ToList(), cancellationToken);
+            var inactive = restored.Where(k => !products.TryGetValue(k.ProductId, out var p) || !p.IsActive).Select(k => k.Id).ToList();
+            if (inactive.Count > 0)
+            {
+                var open = (await db.ListingLinkIssues.Where(i => inactive.Contains(i.LinkId) && i.Kind == ListingLinkIssueKinds.ProductInactive && i.ResolvedAt == null)
+                    .Select(i => i.LinkId).ToListAsync(cancellationToken)).ToHashSet();
+                foreach (var id in inactive.Where(id => !open.Contains(id)))
+                {
+                    db.ListingLinkIssues.Add(ListingLinkIssue.Open(id, ListingLinkIssueKinds.ProductInactive, now));
+                }
+            }
+        }
+
         await db.SaveChangesAsync(cancellationToken);
         return new LinkUndoResult(links.Count);
     }

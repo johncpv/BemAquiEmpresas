@@ -29,4 +29,6 @@ export interface SuggestionPreviewRow {
   preselected: boolean;
   /** @nullable */
   conflict: string | null;
+  /** @nullable */
+  version: number | null;
 }

@@ -20,4 +20,6 @@ export interface SheetPreviewRow {
   action: string;
   /** @nullable */
   previousProductCode: string | null;
+  /** @nullable */
+  version: number | null;
 }

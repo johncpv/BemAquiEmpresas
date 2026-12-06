@@ -44,6 +44,9 @@ public interface IMarketplacesDb
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>Entidades rastreadas; a prévia da planilha limpa depois de montar, para o que mudou só na memória nunca ser gravado.</summary>
+    ChangeTracker ChangeTracker { get; }
+
     EntityEntry<TEntity> Entry<TEntity>(TEntity entity)
         where TEntity : class;
 }
