@@ -20,5 +20,18 @@ No rascunho da primeira revisão a chave de um valor pode ser trocada. As fórmu
 
 As respostas dos casos de teste acompanham a chave nova da pergunta. Troque uma chave por vez: trocar duas chaves entre si (ou passar a chave de um valor para outro na mesma gravação) é recusado; salve uma troca e depois a outra.
 
+## Exemplo: o que mudou da revisão 0 para a 1
+A revisão 0 do "Portão sob medida" está liberada. No rascunho (revisão 1), a quantidade de dobradiças passou de `dobradicas * 2` para `dobradicas * 3`.
+
+```
+Revisões
+├── rev. 0  Liberada   (03/12, Ana Souza)
+└── rev. 1  Rascunho
+    └── Comparar com a anterior
+        └── Regras de material: 1 muda.
+            └── DOB-001 · Dobradiça reforçada: quantidade "dobradicas * 2" → "dobradicas * 3"   [Mudou]
+                Próximo passo: Simular → Liberar revisão
+```
+
 ## Perguntas frequentes
 **Posso comparar com uma revisão descartada?** Não: só as que existem no modelo.

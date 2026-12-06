@@ -1395,14 +1395,14 @@ Pedido do PO de 02/12/2026 ([plano](produto/configurador/00-plano.md), [benchmar
 
 ### Entrega 2
 
-- **CFG-02c [ ] Casos de teste e trava na liberação (M)** — [story](stories/CFG-02c-casos-de-teste-e-trava-na-liberacao.md)
+- **CFG-02c [x] Casos de teste e trava na liberação (M)** — [story](stories/CFG-02c-casos-de-teste-e-trava-na-liberacao.md)
 - **CFG-02d [x] Editor avançado e comparar revisões (M)** — [story](stories/CFG-02d-editor-avancado-e-comparar-revisoes.md)
-- **CFG-03c [ ] Fila de validação na Minha pauta e avisos (P)** — [story](stories/CFG-03c-2fa-no-ato-e-fila-de-validacao.md)
-- **CFG-04b [ ] Revisão depois da visita técnica e aviso de aditivo (M)** — [story](stories/CFG-04b-revisao-pos-visita-e-aviso-de-aditivo.md)
-- **CFG-04c [ ] Checklist de Qualidade conforme o contrato (P)** — [story](stories/CFG-04c-checklist-de-qualidade-conforme-contrato.md)
-- **CFG-05a [ ] "Como é suprido" no item: fabricado × comprado (M)** — não depende do módulo `configurator` — [story](stories/CFG-05a-como-e-suprido-fabricado-comprado.md)
-- **CFG-05b [ ] Estrutura de componente e OS dos conjuntos (G)** — depende de CFG-05a — [story](stories/CFG-05b-estrutura-de-componente-e-os-dos-conjuntos.md) · [ADR 0061 (aceita)](adr/0061-os-do-conjunto-fabricado.md)
-- **CFG-06 [ ] Roteiro pela configuração (M)** — [story](stories/CFG-06-roteiro-pela-configuracao.md)
+- **CFG-03c [x] Fila de validação na Minha pauta e avisos (P)** — [story](stories/CFG-03c-2fa-no-ato-e-fila-de-validacao.md)
+- **CFG-04b [x] Revisão depois da visita técnica e aviso de aditivo (M)** — [story](stories/CFG-04b-revisao-pos-visita-e-aviso-de-aditivo.md)
+- **CFG-04c [x] Checklist de Qualidade conforme o contrato (P)** — [story](stories/CFG-04c-checklist-de-qualidade-conforme-contrato.md)
+- **CFG-05a [x] "Como é suprido" no item: fabricado × comprado (M)** — não depende do módulo `configurator` — [story](stories/CFG-05a-como-e-suprido-fabricado-comprado.md)
+- **CFG-05b [x] Estrutura de componente e OS dos conjuntos (G)** — depende de CFG-05a — [story](stories/CFG-05b-estrutura-de-componente-e-os-dos-conjuntos.md) · [ADR 0061 (aceita)](adr/0061-os-do-conjunto-fabricado.md)
+- **CFG-06 [x] Roteiro pela configuração (M)** — [story](stories/CFG-06-roteiro-pela-configuracao.md)
 - **CFG-E2 [ ] Fechamento da Entrega 2 (P)** — [story](stories/CFG-E2-fechamento-da-entrega-2.md)
 
 ---

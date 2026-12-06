@@ -345,7 +345,7 @@ Marcação imutável (controle interno, não registro oficial): `Valid` ao nasce
 ### Pedido do titular (LGPD-01a/01b, ADR 0037)
 `Open → Done | Refused` (LGPD-01a; nunca apagado), com prazo de 15 dias corridos (`privacy.response_days`) e aviso diário aos membros do Proprietário a 3 dias ou vencido (`privacy-due:{id}:{data}`). Dentro do `Open`: identidade conferida (como, por quem, quando) antes de exportar ou abrir o cadastro (409 `subject_identity_not_verified`); exportação `None → Running → Ready | Failed` (job com `tenantId`; refazer volta a `Running`) e `Ready → Expired` 30 dias depois do fechamento; link de download de uso único de 15 min. Anonimizar (LGPD-01b) exige confirmação digitada e 2FA de novo, uma transação por módulo, retomável.
 
-### Configurador de produto e memorial de cálculo (CFG-01a a CFG-04a, ADR 0059)
+### Configurador de produto e memorial de cálculo (CFG-01a a CFG-06, ADR 0059)
 **Revisão do configurador** (`configurator_revisions.status`): Draft → Released → Superseded. Só há um rascunho por configurador; liberar exige o código de 2FA recente no ato (`configurator.approve`) e substitui a liberada anterior, que vira Superseded e continua valendo para os memoriais já feitos. "Revisar" cria um rascunho novo a partir da liberada; "Descartar rascunho" apaga só o rascunho.
 
 **Memorial de cálculo** (`configurations.status`):
@@ -361,6 +361,25 @@ Marcação imutável (controle interno, não registro oficial): `Valid` ao nasce
 
 **BOM pelo memorial** (CFG-04a): a OS sem BOM oferece "Criar pelo memorial" (só de memorial Validated): a BOM nasce em rascunho (revisão 0) com as linhas do memorial (linha ajustada marcada "Ajuste manual", `from_configuration_override`) e é liberada como qualquer BOM; o memorial vendido (snapshot do contrato) × vigente aparece como aviso, sem mudar o contrato.
 
+#### Entrega 2 (CFG-02c a CFG-06, fechada na CFG-E2)
+**Cenário e caso de teste** (CFG-02c, no `definition`): Cenário ─"Promover a caso de teste" (confere a lista e grava o esperado)─► Caso de teste ─"Voltar a cenário"─► Cenário. "Aceitar o atual como esperado" troca o esperado de um caso que mudou de propósito. Promover recusa com 409 `test_case_result_changed` se o cálculo mudou entre a prévia e o clique.
+
+**Trava da liberação** (CFG-02c, ADR 0059 §5.2): liberar roda de novo, no servidor, todos os casos de teste da revisão (o resultado da tela não vale), dentro do orçamento de 30 s. Sem caso: 422 `test_cases_missing`; com caso falhando: 422 `test_cases_failing`, com a lista "Cenário: motivo". Depois, as horas das regras de roteiro não podem dar negativo em nenhum cenário (422 `routing_hours_negative`, CFG-06). O 2FA no ato vem antes de tudo.
+
+**Conferência na troca de versão do motor** (CFG-02c, revisão M-7): o deploy enfileira `ConfiguratorEngineCheckJob` por tenant (sempre com `tenantId`); o job confere de novo que o módulo está liberado, roda os casos das revisões liberadas, grava `engine_checks` e avisa quem tem `configurator.approve` (`configurator.engine_check`) se algum falhou. Não recalcula memorial gravado, não muda revisão e não trava o deploy. Idempotente por tenant e versão (`engine_check_state`); porta de cálculo cheia faz o Hangfire tentar de novo. "Rodar de novo" refaz o relatório de um configurador.
+
+**Fila de validação** (CFG-03c): "Pedir validação" (sem mudar o estado do memorial) avisa quem tem `configurator.approve` (`configurator.validation_requested`, no máximo um aviso por memorial por hora) e põe o memorial na Minha pauta (fonte `configurator.validation_pending`) até ser validado ou cancelado. Validar avisa quem pediu (`configurator.memorial_validated`), com link para o orçamento. Aviso e pauta levam só número, produto e quem pediu: sem custo nem explicação.
+
+**Revisão depois da visita técnica** (CFG-04b): no Projeto 360, "Revisar depois da visita técnica" cria a revisão seguinte do memorial (Suggested). Ao validar a revisão, o evento `ConfigurationRevised` sai pelo outbox: se uma resposta que muda o que foi vendido mudou (`commercial_changed`), validar exige "Sei que esta mudança pede aditivo", o Comercial marca o item do projeto com "Aditivo pendente" e avisa o gerente com o atalho "Criar aditivo"; o contrato nunca muda sozinho. A Engenharia vê na aba BOM "Há uma revisão mais nova do memorial": o rascunho da BOM é atualizado pela revisão nova ("Atualizar o rascunho"); BOM já liberada só ganha o aviso.
+
+**Checklist "Conforme contrato"** (CFG-04c): ao criar a OS de item com memorial validado, a etapa de qualidade ganha o grupo "Conforme contrato" (origem `Contract`, com o número do memorial), uma linha por resposta marcada para conferir na qualidade; resposta que difere do contrato (aditivo pendente) vem marcada.
+
+**Roteiro pelo memorial** (CFG-06): ao criar a OS de item com memorial validado, as regras de roteiro tiram etapas do roteiro de referência e trocam horas-padrão; a OS mostra a faixa "Etapas ajustadas pelo memorial {número}, rev. {n}" com o que saiu e o que mudou. Sem memorial ou sem regra, o roteiro é o de hoje.
+
+**Fabricado × comprado** (CFG-05a): `supply_mode` Buy → Make (no cadastro ou em lote, com prévia "Saem das solicitações" e aviso a quem compra) e de volta. Item Make fica fora da solicitação de compra gerada pela falta na liberação da BOM (a prévia mostra "Para comprar" e "Para fabricar") e entra em Produção → "Fabricados em falta".
+
+**OS do conjunto** (CFG-05b Parte B, ADR 0061): da OS com BOM liberada que tem item Fabricado, "Gerar OS dos conjuntos" cria uma OS de fabricação por item (`parent_order_id`, `component_seq` 1; complemento soma 1), cuja BOM pode nascer pela estrutura padrão do item. A OS do conjunto segue o ciclo de qualquer OS de fabricação e mostra "Conjunto da OS {origem}".
+
 ## 2. Eventos de domínio (outbox) e reações
 
 | Evento | Publicado por | Reações |
@@ -372,6 +391,7 @@ Marcação imutável (controle interno, não registro oficial): `Valid` ao nasce
 | ProjectItemCreated | Commercial | Production cria a OS de fabricação (status Open) a partir do roteiro sugerido, **só para item `Equipment` fora de contrato de implantação**; `Product` tem "Gerar OS" manual e `Service` nunca gera (D14). O evento leva `Kind`, `IsOnboarding` e `RoutingTemplateId`, compatível com as mensagens antigas (PRD-01, ADR 0023 §7) |
 | BomReleased | Engineering | Inventory **reconcilia** as reservas da OS a partir da fonte (`IBoms.ReleasedForOrderAsync`), sem aplicar o delta do evento; a falta vira `StockShortageChanged` (EST-02, ADR 0023 §6) |
 | BomRevised | Engineering | Inventory reconcilia as reservas até a necessidade da revisão vigente; evento de revisão antiga é ignorado (EST-02, ADR 0023 §6) |
+| ConfigurationRevised | Configurator | Commercial marca "Aditivo pendente" no item do projeto e avisa o gerente quando a revisão muda o que foi vendido (o contrato não muda); Engineering avisa na aba BOM da OS do item que há revisão mais nova do memorial (CFG-04b) |
 | StandardBomReleased | Engineering | Revisão da estrutura padrão liberada (ENG-03). Pricing põe o item na fila de recálculo (PRC-05); o job lê a estrutura pela fonte (`IStandardBoms`) |
 | ItemAverageCostChanged | Inventory | `{ itemId }`, publicado pelo motor (`StockLedger`) na transação do movimento quando o custo médio muda (PRC-05). Pricing põe o item na fila de recálculo (só com a política configurada) |
 | HourlyCostChanged (Pricing) | HR | Além do Commercial (EXE-04b), Pricing põe na fila os itens cujas fichas usam o cargo (PRC-05) |

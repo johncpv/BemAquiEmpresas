@@ -35,6 +35,10 @@ export async function mockApi(page: Page, overrides: Record<string, Handler> = {
     'GET /api/v1/finance/parties/*/collection': (r) => json(r, { ruleActive: false, sentThisMonth: 0, notices: [], activePause: null, pauses: [], canEdit: false }),
     'GET /api/v1/settings/billing/collection-rule': (r) => json(r, { id: null, isActive: false, sendTime: '09:00', steps: [], replyTo: null, companyEmail: null, placeholders: [], maxSteps: 5, nextRunCount: 0, nextRunDate: '2026-01-01', canEdit: true, version: 0 }),
     'GET /api/v1/assets/parameters': (r) => json(r, { labelWidthMm: 50, labelHeightMm: 25, labelSizeId: null, maintenance: [], accounts: [], costCenters: [], pendingCount: 0 }),
+    // OS dos conjuntos (CFG-05b): a OS sem conjunto, para os specs de OS escritos antes do bloco.
+    'GET /api/v1/production/production-orders/*/component-orders': (r) => json(r, { orderId: 'of', parentOrderId: null, parentOrderNumber: null, bomReleased: false, fabricatedLines: 0, orders: [], openOrders: 0, depth: 0 }),
+    // Roteiro pelo memorial (CFG-06): a OS sem memorial aplicado.
+    'GET /api/v1/production/production-orders/*/memorial-routing': (r) => json(r, { applied: false, label: null, removed: [], changed: [], warnings: [], canApply: false, preview: null }),
     'GET /api/v1/purchasing/items/*/last-purchase': (r) => json(r, { status: 404, code: 'last_purchase_not_found', title: 'Este item ainda não foi comprado.' }, 404),
     // Termos do documento (COM-10a/10b): seção sem modelo e só leitura, para as telas que ganharam a seção depois do spec.
     'GET /api/v1/quotes/*/terms': (r) => json(r, documentTerms()),

@@ -25,6 +25,19 @@ Ajustar as etapas e as horas da OS pelas respostas da obra. Quando a OS nasce de
 - Se nenhuma etapa entrar, a OS segue o roteiro inteiro.
 - A liberação da revisão recusa um cenário em que alguma etapa dê horas negativas.
 
+## Exemplo: portão galvanizado não passa pela pintura
+O roteiro de referência do portão tem as etapas **C** Corte (2 h), **S** Solda, **P** Pintura e **Q** Qualidade. As regras: Pintura **entra quando** `acabamento = "pintado"`; as horas do Corte são `largura / 1000 + 1`.
+
+```
+Memorial: largura 2500 mm, acabamento galvanizado
+Roteiro de referência        OS gerada
+├── C · Corte    2 h    →    C · Corte   3,5 h   (horas pela regra)
+├── S · Solda           →    S · Solda
+├── P · Pintura         →    (saiu: acabamento não é pintado)
+└── Q · Qualidade       →    Q · Qualidade        (etapa de qualidade nunca sai)
+Faixa na OS: "Etapas ajustadas pelo memorial CFG-2026-0001, rev. 1 · Saíram: P · Pintura. · C · Corte: 2 h para 3,5 h."
+```
+
 ## Perguntas frequentes
 **O roteiro da Engenharia muda?** Não. As regras só ajustam as etapas de cada OS.
 

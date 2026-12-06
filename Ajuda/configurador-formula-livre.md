@@ -31,5 +31,15 @@ Escrever a expressão à mão quando nenhuma regra pronta cobre o caso. É o mod
 - **Fora das regras** (Consultar): nenhuma linha da tabela serve ou a regra mandou consultar; a Engenharia decide.
 - **Valor não cadastrado** (A definir): a constante técnica ou a célula da tabela está vazia.
 
+## Exemplo: erro na posição
+Na regra de material das dobradiças, alguém digita `dobradicas * * 2` (um asterisco a mais).
+
+```
+Fórmula:  dobradicas * * 2
+                       ^ coluna 14, sublinhado
+Abaixo do campo: "Coluna 14: Era esperado um número, texto, nome, função ou parêntese."
+Corrigido para:  dobradicas * 2   →   "Resulta em número"
+```
+
 ## Perguntas frequentes
 **Quando usar fórmula livre?** Só quando as regras prontas não bastam. Regra pronta é mais fácil de ler e de conferir.
