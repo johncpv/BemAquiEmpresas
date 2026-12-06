@@ -119,6 +119,12 @@ public sealed class ConnectorResolver(ConnectorRegistry registry, TenantContextH
             return Error.Forbidden(Error.Codes.ModuleNotReleased, BemAqui.BuildingBlocks.Web.ModuleEndpoints.NotReleasedMessage);
         }
 
+        // MKT-01a (SandboxEffects "canais-de-venda", barrada): o canal não tem ambiente de teste e a conta conectada seria real. Empresa de teste não resolve.
+        if (resolved.IsSandbox)
+        {
+            return BemAqui.BuildingBlocks.Sandbox.SandboxErrors.LiveOnly("Os canais de venda não funcionam no ambiente de teste: a conta do canal seria a real.");
+        }
+
         return Result<IMarketplaceConnector>.Success(connector);
     }
 

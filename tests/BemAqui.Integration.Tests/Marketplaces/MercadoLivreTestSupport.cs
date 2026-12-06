@@ -1,0 +1,189 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Text;
+using System.Text.Json.Nodes;
+using BemAqui.Marketplaces.Application.Authorization;
+using BemAqui.Marketplaces.Application.Connectors;
+
+namespace BemAqui.Integration.Tests.Marketplaces;
+
+/// <summary>As respostas saneadas da MKT-000 (pasta <c>Samples/mercadolivre</c>, com o índice): lidas da árvore do repositório, nunca de chamada real.</summary>
+internal static class MercadoLivreSamples
+{
+    public static string Folder { get; } = FindFolder();
+
+    public static string Read(string file) => File.ReadAllText(Path.Combine(Folder, file));
+
+    public static byte[] Bytes(string file) => Encoding.UTF8.GetBytes(Read(file));
+
+    /// <summary>Raiz do repositório (onde está a solução): a pasta de exemplos é lida da árvore, como a varredura de dado real. Sobe a partir do arquivo-fonte, porque no container os binários ficam fora da árvore.</summary>
+    public static string RepositoryRoot() => OpenApiDocumentTests.RepositoryRoot();
+
+    private static string FindFolder() => Path.Combine(RepositoryRoot(), "tests", "BemAqui.Integration.Tests", "Marketplaces", "Samples", "mercadolivre");
+}
+
+/// <summary>Uma chamada que o canal falso recebeu: método, endereço, corpo e o cabeçalho de autorização (o teste confere o PKCE e o autenticador).</summary>
+internal sealed record FakeChannelCall(HttpMethod Method, Uri Uri, string Body, string? Authorization);
+
+/// <summary>
+/// Servidor HTTP falso do Mercado Livre (MKT-01a), servindo as respostas saneadas da MKT-000 com o vendedor e os tokens trocados por valores do teste.
+/// O código da troca define a resposta: <c>ok-{vendedor}</c>, <c>outro-{vendedor}</c> (conta de outro site), <c>app-…</c> (credencial do aplicativo
+/// recusada), <c>dono-…</c> (operador), <c>concessao-…</c> (concessão inválida). Com um desafio registrado para o código, o verificador precisa bater (S256).
+/// </summary>
+internal sealed class FakeMercadoLivre
+{
+    public const string AccessPrefix = "APP_USR-EXEMPLO-ACESSO-";
+    public const string RefreshPrefix = "TG-EXEMPLO-RENOVACAO-";
+
+    public ConcurrentQueue<FakeChannelCall> Calls { get; } = new();
+
+    /// <summary>Desafio do PKCE esperado por código (o que a URL de autorização levou).</summary>
+    public ConcurrentDictionary<string, string> Challenges { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Vendedores cuja revogação falha (desconectar segue mesmo assim).</summary>
+    public ConcurrentDictionary<string, bool> RevokeFails { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Vendedores de outro site.</summary>
+    private readonly ConcurrentDictionary<string, bool> _otherSite = new(StringComparer.Ordinal);
+
+    public static string NewSeller() => Random.Shared.NextInt64(100_000_000, 9_999_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    public HttpMessageHandler Handler() => new Forwarder(this);
+
+    public async Task<HttpResponseMessage> HandleAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        var body = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
+        Calls.Enqueue(new FakeChannelCall(request.Method, request.RequestUri!, body, request.Headers.Authorization?.ToString()));
+        var path = request.RequestUri!.AbsolutePath;
+        if (request.Method == HttpMethod.Post && path == "/oauth/token")
+        {
+            return Token(Form(body));
+        }
+
+        if (request.Method == HttpMethod.Get && path == "/users/me")
+        {
+            var token = request.Headers.Authorization?.Parameter ?? string.Empty;
+            if (!token.StartsWith(AccessPrefix, StringComparison.Ordinal))
+            {
+                return Json(HttpStatusCode.Unauthorized, """{"message":"invalid access token","error":"invalid_token","status":401,"cause":[]}""");
+            }
+
+            var seller = token[AccessPrefix.Length..].Split('-')[0];
+            var sample = JsonNode.Parse(MercadoLivreSamples.Read(_otherSite.ContainsKey(seller) ? "vendedor-outro-pais.json" : "vendedor.json"))!;
+            sample["id"] = long.Parse(seller, System.Globalization.CultureInfo.InvariantCulture);
+            return Json(HttpStatusCode.OK, sample.ToJsonString());
+        }
+
+        if (request.Method == HttpMethod.Delete && path.StartsWith("/users/", StringComparison.Ordinal))
+        {
+            var seller = path.Split('/')[2];
+            return RevokeFails.ContainsKey(seller) ? Json(HttpStatusCode.InternalServerError, "{}") : Json(HttpStatusCode.OK, "{}");
+        }
+
+        return Json(HttpStatusCode.NotFound, """{"message":"not found","error":"not_found","status":404,"cause":[]}""");
+    }
+
+    private HttpResponseMessage Token(IReadOnlyDictionary<string, string> form)
+    {
+        if (form.GetValueOrDefault("grant_type") == "refresh_token")
+        {
+            var refresh = form.GetValueOrDefault("refresh_token") ?? string.Empty;
+            var seller = refresh.StartsWith(RefreshPrefix, StringComparison.Ordinal) ? refresh[RefreshPrefix.Length..].Split('-')[0] : string.Empty;
+            return seller.Length == 0 ? Json(HttpStatusCode.BadRequest, MercadoLivreSamples.Read("erro-invalid-grant.json")) : Tokens("token-renovacao.json", seller, "r");
+        }
+
+        var code = form.GetValueOrDefault("code") ?? string.Empty;
+        if (Challenges.TryGetValue(code, out var challenge) && Pkce.Challenge(form.GetValueOrDefault("code_verifier") ?? string.Empty) != challenge)
+        {
+            return Json(HttpStatusCode.BadRequest, MercadoLivreSamples.Read("erro-invalid-grant.json"));
+        }
+
+        var dash = code.IndexOf('-', StringComparison.Ordinal);
+        var kind = dash > 0 ? code[..dash] : code;
+        var rest = dash > 0 ? code[(dash + 1)..] : string.Empty;
+        switch (kind)
+        {
+            case "app":
+                return Json(HttpStatusCode.BadRequest, MercadoLivreSamples.Read("erro-invalid-client.json"));
+            case "dono":
+                return Json(HttpStatusCode.BadRequest, MercadoLivreSamples.Read("erro-invalid-operator.json"));
+            case "concessao":
+                return Json(HttpStatusCode.BadRequest, MercadoLivreSamples.Read("erro-invalid-grant.json"));
+            case "outro":
+                _otherSite[rest] = true;
+                return Tokens("token-troca.json", rest, "t");
+            default:
+                return Tokens("token-troca.json", rest, "t");
+        }
+    }
+
+    private static HttpResponseMessage Tokens(string sampleFile, string seller, string round)
+    {
+        var sample = JsonNode.Parse(MercadoLivreSamples.Read(sampleFile))!;
+        sample["user_id"] = long.Parse(seller, System.Globalization.CultureInfo.InvariantCulture);
+        sample["access_token"] = AccessPrefix + seller + "-" + round + Guid.NewGuid().ToString("N")[..8];
+        sample["refresh_token"] = RefreshPrefix + seller + "-" + round + Guid.NewGuid().ToString("N")[..8];
+        return Json(HttpStatusCode.OK, sample.ToJsonString());
+    }
+
+    private static Dictionary<string, string> Form(string body) =>
+        body.Split('&', StringSplitOptions.RemoveEmptyEntries).Select(p => p.Split('=', 2))
+            .ToDictionary(p => Uri.UnescapeDataString(p[0].Replace('+', ' ')), p => p.Length > 1 ? Uri.UnescapeDataString(p[1].Replace('+', ' ')) : string.Empty, StringComparer.Ordinal);
+
+    public static HttpResponseMessage Json(HttpStatusCode status, string json) =>
+        new(status) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+
+    /// <summary>Um handler novo a cada montagem do cliente (a fábrica descarta o handler no fim da vida útil; o canal falso continua).</summary>
+    private sealed class Forwarder(FakeMercadoLivre channel) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => channel.HandleAsync(request, cancellationToken);
+    }
+}
+
+/// <summary>Fábrica de cliente HTTP do teste de unidade: um cliente sobre o handler dado (o conector nunca monta o próprio).</summary>
+internal sealed class HandlerHttpClientFactory(HttpMessageHandler handler) : IHttpClientFactory
+{
+    public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
+}
+
+/// <summary>Handler de unidade: responde com a função dada e conta as chamadas.</summary>
+internal sealed class ScriptedHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
+{
+    public int Calls { get; private set; }
+
+    public string? LastBody { get; private set; }
+
+    public HttpRequestMessage? Last { get; private set; }
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        Calls++;
+        Last = request;
+        LastBody = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
+        return respond(request);
+    }
+}
+
+/// <summary>Credencial do aplicativo de teste: acrescenta <c>client_id</c> e o segredo canário ao corpo, como o serviço de tokens faz.</summary>
+internal sealed class FormAppCredential(string clientId, string secret) : IChannelAppAuthenticator
+{
+    public async ValueTask ApplyAsync(HttpRequestMessage request, AppCredentialPlacement placement, CancellationToken cancellationToken = default)
+    {
+        var body = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
+        request.Content = new StringContent(body + "&client_id=" + Uri.EscapeDataString(clientId) + "&client_secret=" + Uri.EscapeDataString(secret), Encoding.UTF8,
+            "application/x-www-form-urlencoded");
+    }
+}
+
+/// <summary>Autenticador de teste que põe um Bearer canário (o conector nunca vê o token: só chama o autenticador).</summary>
+internal sealed class BearerCanary(string token) : IChannelAuthenticator
+{
+    public int Applied { get; private set; }
+
+    public ValueTask ApplyAsync(HttpRequestMessage request, CancellationToken cancellationToken = default)
+    {
+        Applied++;
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+        return ValueTask.CompletedTask;
+    }
+}

@@ -20,7 +20,7 @@ public class MarketplacesCatalogTests
         module.ApproveMeaning.Should().Be("confirmar o repasse e liberar publicação retida");
         module.Specific.Single(a => a.Code == "view_buyer_data").Label.Should().Be("Ver dados do comprador");
         module.Specific.Single(a => a.Code == "ship").Label.Should().Be("Imprimir etiqueta e corrigir o endereço de entrega");
-        ModuleCatalog.All.Where(m => m.Area == ModuleAreas.Store).OrderBy(m => m.Order).Select(m => m.Code).Should().Equal("catalog", "sales", "pos", "marketplaces");
+        ModuleCatalog.All.Where(m => m.Area == ModuleAreas.Store).OrderBy(m => m.Order).Select(m => m.Code).Should().Equal("catalog", "sales", "pos", "marketplaces", "marketplace_mercadolivre");
     }
 
     [Fact]
@@ -50,5 +50,19 @@ public class MarketplacesCatalogTests
         ModuleCatalog.ReservedActions.Should().NotContain("marketplaces.ship");
         ConnectedAppScopes.IsNeverGranted("marketplaces.ship").Should().BeTrue();
         PinProfile.IsSensitive("marketplaces.ship").Should().BeFalse();
+    }
+
+    /// <summary>MKT-01a CA 2 (A-11): o módulo do canal, com view e edit e nada mais, fora de perfis e planos, liberado só por exceção manual.</summary>
+    [Fact]
+    public void Modulo_do_Mercado_Livre_so_com_view_e_edit_fora_de_perfil_e_de_plano()
+    {
+        var module = ModuleCatalog.Find(ModuleCatalog.MercadoLivreCode)!;
+        module.Name.Should().Be("Mercado Livre");
+        module.Actions.Should().Equal("view", "edit");
+        module.ManualOnly.Should().BeTrue();
+        BusinessProfileCatalog.All.SelectMany(p => p.Modules).Should().NotContain(ModuleCatalog.MercadoLivreCode);
+        ModuleCatalog.PlanEligible.Select(m => m.Code).Should().NotContain(ModuleCatalog.MercadoLivreCode);
+        BusinessProfileCatalog.Hidden([BusinessProfileCatalog.Retail], new HashSet<string> { "marketplaces" }).Should().Contain(ModuleCatalog.MercadoLivreCode);
+        BusinessProfileCatalog.Hidden([], new HashSet<string> { "marketplaces", ModuleCatalog.MercadoLivreCode }).Should().NotContain(ModuleCatalog.MercadoLivreCode);
     }
 }

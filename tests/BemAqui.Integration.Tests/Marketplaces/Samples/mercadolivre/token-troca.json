@@ -1,0 +1,8 @@
+{
+  "access_token": "APP_USR-EXEMPLO-ACESSO-TROCA-123456789",
+  "token_type": "Bearer",
+  "expires_in": 21600,
+  "scope": "offline_access read write",
+  "user_id": 123456789,
+  "refresh_token": "TG-EXEMPLO-RENOVACAO-TROCA-123456789"
+}

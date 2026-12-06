@@ -11,7 +11,7 @@ import { ThemeProvider } from '@/theme/ThemeProvider'
 import { ChannelsStartPage } from './ChannelsStartPage'
 import { ConnectAccountPanel } from './ConnectAccountPanel'
 import { ConnectReturnPage } from './ConnectReturnPage'
-import { DENIED, navigation, readReturn, returnProblem } from './connect'
+import { CHANNEL_ERROR, DENIED, navigation, readReturn, returnProblem } from './connect'
 
 vi.mock('@/api/generated/bemaqui', async (original) => ({
   ...(await original<typeof import('@/api/generated/bemaqui')>()),
@@ -99,7 +99,8 @@ describe('volta do canal (MKT-00b1 CA 13, 16 e 21)', () => {
     expect(api.completeChannelConnection).toHaveBeenCalledWith({ channel: 'test', code: 'CODIGO-SECRETO', state: 'STATE-SECRETO' })
     expect(window.location.search).toBe('')
     expect(window.location.href).not.toContain('SECRETO')
-    expect(screen.getByRole('link', { name: 'Próximo: definir o local de estoque' })).not.toBeNull()
+    expect(screen.getByRole('link', { name: 'Importar anúncios' }).getAttribute('href')).toContain('/app/canais/anuncios')
+    expect(screen.getByRole('link', { name: 'Definir o local de estoque' })).not.toBeNull()
     expect(document.body.textContent).not.toContain('SECRETO')
   })
 
@@ -135,6 +136,7 @@ describe('volta do canal (MKT-00b1 CA 13, 16 e 21)', () => {
       [problem(409, 'platform_host_missing', 'A conexão de contas é feita pelo endereço da sua empresa no domínio do BemAqui.'), ['Voltar às contas']],
       [problem(409, 'not_account_owner', 'Entre no Canal Teste com o usuário principal da conta de vendedor e tente de novo.'), ['Tentar de novo']],
       [problem(503, 'channel_unavailable', 'O Canal Teste não respondeu. Tente em alguns minutos.'), ['Tentar de novo']],
+      [problem(409, 'seller_not_supported', 'Por enquanto o BemAqui conecta só contas do Mercado Livre Brasil.'), ['Usar outra conta']],
     ]
     for (const [error, labels] of cases) {
       const shown = returnProblem(error)
@@ -174,5 +176,30 @@ describe('Primeiros passos (MKT-00b1 CA 21)', () => {
     vi.mocked(api.useListChannelAccounts).mockReturnValue(query(undefined, { isError: true }))
     await renderPage(() => <ChannelsStartPage />)
     expect(screen.getByText('Não foi possível carregar os primeiros passos.')).not.toBeNull()
+  })
+})
+
+describe('Mercado Livre no Conectar conta (MKT-01a CA 10 e 13)', () => {
+  it('o cartão do canal diz para onde a pessoa vai e o botão leva o nome do canal', async () => {
+    vi.mocked(api.useListConnectChannels).mockReturnValue(query([{ channel: 'mercadolivre', name: 'Mercado Livre', released: true, available: true }]))
+    await renderPage(() => <div><ConnectAccountPanel open onOpenChange={() => undefined} /></div>)
+    expect(screen.getByText('Você será levado ao Mercado Livre para autorizar. Nada é alterado nos seus anúncios.')).not.toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Escolher' }))
+    expect(screen.getByRole('button', { name: 'Ir para o Mercado Livre' })).not.toBeNull()
+    expect(document.body.textContent?.toLowerCase()).not.toContain('token')
+  })
+
+  it('canal liberado mas com o módulo do canal desligado: cadeado e a mensagem padrão, sem botão', async () => {
+    vi.mocked(api.useListConnectChannels).mockReturnValue(query([{ channel: 'mercadolivre', name: 'Mercado Livre', released: false, available: false }]))
+    await renderPage(() => <div><ConnectAccountPanel open onOpenChange={() => undefined} /></div>)
+    expect(screen.getByText('Funcionalidade não liberada nessa versão do sistema.')).not.toBeNull()
+    expect(screen.queryByRole('button', { name: 'Escolher' })).toBeNull()
+  })
+
+  it('volta com erro do canal que não é recusa: orienta a entrar com o usuário principal', async () => {
+    window.history.replaceState(null, '', '/app/canais/contas/retorno?channel=mercadolivre&error=channel_error')
+    await renderPage(() => <ConnectReturnPage />)
+    expect(await screen.findByText(CHANNEL_ERROR)).not.toBeNull()
+    expect(api.completeChannelConnection).not.toHaveBeenCalled()
   })
 })

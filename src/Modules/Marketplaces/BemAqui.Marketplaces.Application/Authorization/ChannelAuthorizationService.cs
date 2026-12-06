@@ -128,6 +128,9 @@ public sealed partial class ChannelAuthorizationService(
 
     public const string InvalidStateCode = "invalid_state";
     public const string NotAccountOwnerCode = "not_account_owner";
+
+    /// <summary>Conta de vendedor que o conector não atende (MKT-01a CA 11: outro país). Nada é gravado; o token obtido é descartado.</summary>
+    public const string SellerNotSupportedCode = "seller_not_supported";
     public const string PlatformHostMissingCode = "platform_host_missing";
     public const int CodeMaxLength = 2048;
 
@@ -588,6 +591,9 @@ public sealed partial class ChannelAuthorizationService(
                 return ChannelUnavailable(connector);
             case ConnectorError.RejectedError { Code: NotAccountOwnerCode }:
                 return Error.Conflict(NotAccountOwnerCode, "Entre no " + connector.DisplayName + " com o usuário principal da conta de vendedor e tente de novo.");
+            case ConnectorError.RejectedError { Code: SellerNotSupportedCode } unsupported:
+                // MKT-01a CA 11: conta que o conector não atende (outro país). A mensagem é a segura do conector, já conferida pelo ConnectorGuard.
+                return Error.Conflict(SellerNotSupportedCode, unsupported.SafeMessage);
             default:
                 return Failed(connector);
         }

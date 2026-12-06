@@ -15,13 +15,14 @@ namespace BemAqui.Marketplaces.Infrastructure;
 public static class MarketplacesInfrastructure
 {
     /// <summary>
-    /// Serviços do módulo: o registro de conectores (singleton, conferido na subida), o resolvedor por tenant e as contas do canal. O build desta história
-    /// <b>não registra conector algum</b>: o de teste entra só nos projetos de teste e os de canal chegam com as histórias deles (MKT-01a em diante).
+    /// Serviços do módulo: o registro de conectores (singleton, conferido na subida), o resolvedor por tenant e as contas do canal. Os conectores de canal do
+    /// build publicado entram por <see cref="Connectors.ChannelConnectors.AddChannelConnectors"/> (MKT-01a em diante); o de teste, só nos projetos de teste.
     /// </summary>
     public static IServiceCollection AddMarketplacesInfrastructure(this IServiceCollection services, IConfiguration? configuration = null)
     {
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton(sp => new ConnectorRegistry(sp.GetServices<IMarketplaceConnector>()));
+        Connectors.ChannelConnectors.AddChannelConnectors(services);
         services.AddHostedService<ConnectorRegistryStartupCheck>();
         services.TryAddScoped<ConnectorResolver>();
         services.TryAddScoped<ChannelAccountService>();

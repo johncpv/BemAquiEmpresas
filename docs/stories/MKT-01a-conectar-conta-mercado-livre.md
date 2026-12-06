@@ -6,7 +6,7 @@
 | Título | O primeiro conector real: o módulo `marketplace_mercadolivre`, com `view` e `edit`, e a parte de autorização do conector do Mercado Livre, para a pessoa conectar, reautorizar e desconectar a conta dela pelo fluxo da base, com PKCE e com os erros do aplicativo separados dos erros da conta |
 | Tamanho | P |
 | Marco | M1 — Conectar e vincular |
-| Status | Ready (revisada em 03/12/2026; aguarda as decisões [PO] de duvidas.md) |
+| Status | Done (implementada em 06/12/2026; aguarda revisão) |
 | Requisitos | [Revisão](../integracoes/marketplaces/05-revisao.md) §3 (S-1, S-5), §4 (A-3, A-11) e §6 · [Plano](../integracoes/marketplaces/00-plano.md) §4, §6 e §7 (item 4) · [benchmark](../integracoes/marketplaces/01-benchmark.md) §4 (Token, Renovação, PKCE, Testes) · [modelo de dados](../integracoes/marketplaces/02-modelo-de-dados.md) §1, §5.1 (autorização), §8 e §10 (ponto 15) · [fluxos](../integracoes/marketplaces/03-fluxos.md) §2 e §3 · [telas](../integracoes/marketplaces/04-telas.md) §4 · [ADR 0060](../adr/0060-marketplaces-base-de-canais.md) §1 a §3 · ADR 0046 · documento de achados da MKT-000 |
 | Dependências | MKT-000, MKT-00b1, MKT-00b2, MKT-00c1 |
 | Bloqueia | MKT-01c |
@@ -103,8 +103,23 @@ Como **dono de uma empresa que vende no Mercado Livre**, quero **conectar a minh
 - **Fechado (S-5) — PKCE.** Obrigatório.
 - **Fechado (S-1) — o que é falha definitiva.** Só erro da conta; erro do aplicativo pausa o aplicativo.
 
+## Decisões da implementação
+| # | Tema | Decisão |
+|---|---|---|
+| 1 | Respostas de exemplo | Decisão (pendente de confirmação do PO): as respostas saneadas de `tests/.../Samples/mercadolivre` seguem o formato da documentação pública, com valores fictícios (a MKT-000b, que depende da D-01, troca pelas capturadas). O índice marca a origem. |
+| 2 | Escopos | Decisão (pendente de confirmação do PO): pede `offline_access read write`: o canal não documenta escopo menor. A ajuda diz o que o sistema lê e escreve. |
+| 3 | Erros da conta e do aplicativo | Decisão (pendente de confirmação do PO): `invalid_grant` e `invalid_token` são da conta; `invalid_client`, `unauthorized_application`, `unsupported_grant_type`, `invalid_request`, `invalid_scope` são do aplicativo; `unauthorized_client` e `forbidden` são ambíguos e contam como do aplicativo; código desconhecido vira `AppUnauthorized`; 429 limita o aplicativo. |
+| 4 | Revogar o token descartado (CA 10) | Decisão (pendente de confirmação do PO): o canal não revoga por token (só tira a autorização do aplicativo inteiro da conta), então o conector não declara `RevokesByToken`: na reautorização com outra conta, o token novo é só descartado, sem revogação, para não desautorizar a conta certa. Expira em 6 horas (achado I-2). |
+| 5 | Operador ou colaborador | Decisão (pendente de confirmação do PO): na troca do código, `invalid_operator_user_id` vira `not_account_owner`; quando o canal recusa já na tela dele, a volta chega com erro neutro e a tela mostra a mensagem que pede o usuário principal. |
+| 6 | Apelido como dado pessoal (CA 11) | Decisão (pendente de confirmação do PO): o conector informa só o tipo da conta (pessoa ou empresa); a marcação de dado pessoal do apelido não foi persistida, porque pede migration e um provedor de LGPD (a `ChannelAccount` decidiu sem `[PersonalData]`). Fica para a MKT-01z ou story própria. |
+| 7 | Limites por aplicativo | Decisão (pendente de confirmação do PO): sem a coluna `marketplace_apps.connector_limits` (a história não prevê migration): os limites ficam na tabela do conector, com fonte e data; só a vida máxima do token tem configuração. |
+| 8 | Limites não documentados | Decisão (pendente de confirmação do PO): 60 chamadas por minuto por conta e 600 por aplicativo, valores prudentes até a MKT-000b medir. |
+| 9 | Empresa de teste | Decisão (pendente de confirmação do PO): os canais de venda ficam barrados na empresa de teste (`SandboxEffects.SalesChannels`): o canal não tem ambiente de teste e a conta seria a real. |
+| 10 | Próximo passo | Decisão (pendente de confirmação do PO): depois de conectar, a tela oferece "Importar anúncios"; ao lado, "Definir o local de estoque" e "Ver os primeiros passos". |
+
 ## Change Log
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
 | 03/12/2026 | 0.1 | História escrita a partir do plano de marketplaces (marco M1), com o contexto conferido no código. | Claude |
 | 03/12/2026 | 0.2 | Revisão independente (segurança, UX, arquitetura): erros do aplicativo separados dos erros da conta pela tabela da MKT-000 (S-1); PKCE e cookie de início no caminho ponta a ponta (S-5); módulo do canal com `view` e `edit` (A-11); autenticador no lugar do token cru (A-3); depende da MKT-000 e testa contrato sobre respostas saneadas; dependências renomeadas (00b1, 00b2, 00c1); "Canal não liberado" e "Acesso vencido" (§6); casos na varredura única (A-13). 13 critérios. | Claude |
+| 06/12/2026 | 1.0 | Implementada: conector do Mercado Livre (PKCE S256, troca, renovação, vendedor, revogação ao desconectar), tabela de erros e de limites com fonte, módulo `marketplace_mercadolivre` (view e edit, só por exceção manual), canais barrados na empresa de teste, cartão e mensagens na tela, ajuda. Decisões acima, pendentes de confirmação do PO. | Claude |

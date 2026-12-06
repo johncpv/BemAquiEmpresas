@@ -147,6 +147,10 @@ public static partial class ModuleCatalog
                 new("view_buyer_data", "Ver dados do comprador", "Ver documento, nome completo e endereço do comprador de um pedido de canal; cada leitura fica na auditoria. Sem esta ação, o comprador aparece mascarado."),
                 new("ship", "Imprimir etiqueta e corrigir o endereço de entrega", "Imprimir a etiqueta de envio e corrigir o endereço de entrega de um pedido de canal, com o documento do comprador ainda mascarado."),
             ], "confirmar o repasse e liberar publicação retida") { ManualOnly = true },
+        // MKT-01a (ADR 0060 §1, A-11, D-02): módulo do canal Mercado Livre. Só view e edit (o dono do provedor de avisos exige as duas); fora de todos os perfis e
+        // dos planos (ManualOnly), liberado por empresa só por exceção manual. Sem item de menu: as rotas de negócio continuam exigindo as ações do marketplaces.
+        new(MercadoLivreCode, "Mercado Livre", ModuleAreas.Store, 12, 49, "Liga a conta de vendedor do Mercado Livre aos Canais de venda.", [StandardActions.View, StandardActions.Edit], [])
+            { ManualOnly = true },
         new("engineering", "Engenharia", ModuleAreas.Factory, 3, 50, "Estrutura de produto (BOM) e roteiros de fabricação.", CrudApprove, [], "liberar a BOM da OS e a estrutura padrão"),
         // PRD-05 (D6, ADR 0003 adendo de 21/10/2026): a decisão de qualidade sai da production.approve para a ação específica,
         // usável por PIN (ADR 0026 §2); a production.approve fica com a conclusão da OS e a aprovação de etapa.
@@ -202,6 +206,9 @@ public static partial class ModuleCatalog
 
     /// <summary>Código do módulo dos aplicativos parceiros (ADR 0058 §4): o <c>RequiredModule</c> de todo parceiro vindo do catálogo.</summary>
     public const string PartnerAppsCode = "partner_apps";
+
+    /// <summary>Código do módulo do canal Mercado Livre (MKT-01a): o <c>RequiredModule</c> do conector desse canal.</summary>
+    public const string MercadoLivreCode = "marketplace_mercadolivre";
 
     /// <summary>
     /// Ações específicas que, como <c>*.approve</c> e <c>*.pay</c>, exigem 2FA no login de quem as tem (EXE-01a CA 26; regra
