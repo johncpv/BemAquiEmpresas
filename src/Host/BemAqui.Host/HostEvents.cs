@@ -57,6 +57,8 @@ public static class HostEvents
             .AddEvent<BemAqui.Commercial.Contracts.QuoteLost>()
             .AddEvent<BemAqui.Commercial.Contracts.QuoteExpired>()
             .AddEvent<BemAqui.Commercial.Contracts.QuoteApproved>()
+            // Sem consumidor no ERP: registrado para não ir à dead-letter ("Tipo de evento não registrado").
+            .AddEvent<BemAqui.Commercial.Contracts.QuoteSent>()
             // PRD-01 CA 1 a 4: o equipamento vira OS de fabricação.
             .AddHandler<BemAqui.Commercial.Contracts.ProjectItemCreated, BemAqui.Production.Application.FabricationProjectItemCreatedConsumer>()
             .AddHandler<BemAqui.Commercial.Contracts.ContractSigned, BemAqui.Finance.Application.ContractSignedConsumer>()
@@ -99,6 +101,9 @@ public static class HostEvents
             .AddHandler<BemAqui.Commercial.Contracts.ContractAmended, BemAqui.Production.Application.PlanningContractConsumers>()
             .AddHandler<BemAqui.Commercial.Contracts.ContractCancelled, BemAqui.Production.Application.PlanningContractConsumers>()
             .AddHandler<BemAqui.Production.Contracts.ProjectForecastChanged, BemAqui.Commercial.Application.ProjectForecastConsumer>()
+            // Sem consumidor no ERP: registrados para não ir à dead-letter (revisão liberada do configurador e status da conta do canal).
+            .AddEvent<BemAqui.Configurator.Contracts.ConfiguratorRevisionReleased>()
+            .AddEvent<BemAqui.Marketplaces.Contracts.ChannelAccountStatusChanged>()
             // MKT-00e1 CA 3: a conta conectada pede a primeira importação de anúncios (só enfileira; a fila chama o canal).
             .AddHandler<BemAqui.Marketplaces.Contracts.ChannelAccountConnected, BemAqui.Marketplaces.Application.Listings.ListingImportConsumer>()
             // ENG-02 CA 8 e 13 e EST-02 CA 1 e 2: BOM liberada e revisada; o Inventory reconcilia as reservas a partir do IBoms (ADR 0023 §6).
@@ -202,6 +207,12 @@ public static class HostEvents
             .AddEvent<BemAqui.HR.Contracts.TimesheetPeriodReopened>()
             // FLH-06: virada e volta da folha calculada, só aviso dentro do HR (sem valor).
             .AddEvent<BemAqui.HR.Contracts.PayrollModeChanged>()
+            // Sem consumidor no ERP: registrados para não ir à dead-letter (licença, férias e tabela de encargos, só aviso).
+            .AddEvent<BemAqui.HR.Contracts.EmployeeLeaveStarted>()
+            .AddEvent<BemAqui.HR.Contracts.EmployeeLeaveEnded>()
+            .AddEvent<BemAqui.HR.Contracts.EmployeeVacationScheduled>()
+            .AddEvent<BemAqui.HR.Contracts.EmployeeVacationCancelled>()
+            .AddEvent<BemAqui.HR.Contracts.PayrollTaxTableActivated>()
             .AddHandler<BemAqui.Finance.Contracts.PaymentOrderPaid, BemAqui.HR.Application.PayrollPaymentConsumers>()
             .AddHandler<BemAqui.Finance.Contracts.PaymentOrderReversed, BemAqui.HR.Application.PayrollPaymentConsumers>()
             // CMP-03a (ADR 0024 §1): eventos do pedido de compra só para aviso e projeção; os títulos previstos nascem na transação da aprovação.

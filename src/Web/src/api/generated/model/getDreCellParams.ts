@@ -12,4 +12,5 @@ month?: string;
 from?: string;
 to?: string;
 sort?: string;
+costCenters?: string;
 };

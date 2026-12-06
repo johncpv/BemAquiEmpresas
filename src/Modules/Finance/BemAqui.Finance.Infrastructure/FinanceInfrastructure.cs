@@ -96,6 +96,7 @@ public static class FinanceInfrastructure
         services.TryAddScoped<IRevenueCutover, FiscalRevenueCutover>();
         services.TryAddScoped<IProjectShipments, NoProjectShipments>();
         services.TryAddScoped<RevenueRecognitionRouter>();
+        services.TryAddScoped<CostCenterFilterReader>();
         services.TryAddScoped<DreService>();
         services.TryAddScoped<IRevenueSummary, RevenueSummaryContract>();
         // Ordens de pagamento (FIN-03a): comprovante só em OP paga, lido com finance.view e gravado com finance.pay.
@@ -215,6 +216,12 @@ public static class FinanceInfrastructure
         services.AddAuditableEntity<PartnerAccountRule>("finance");
         services.AddAuditableEntity<PartnerAccountKey>("finance");
         services.AddAuditableEntity<PartnerAccountSettings>("finance");
+        // INT-14a: lote de liquidação do aplicativo. O diretório de contratos é o do Commercial (AddScoped, que prevalece); este None só vale numa composição sem o Commercial.
+        services.TryAddScoped(_ => BemAqui.Commercial.Contracts.IPartnerContractDirectory.None);
+        services.TryAddScoped<BemAqui.Finance.Application.PartnerSettlement.SettlementBatchService>();
+        services.TryAddScoped<BemAqui.Finance.Application.PartnerSettlement.SettlementBatchQueries>();
+        services.AddAuditableEntity<SettlementBatch>("finance");
+        services.AddAuditableEntity<SettlementBatchLine>("finance");
         services.AddAuditableEntity<OpeningSetup>("finance");
         services.AddAuditableEntity<OpeningBatch>("finance");
         services.AddAuditableEntity<Payable>("finance");

@@ -1084,7 +1084,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
   - **Ajuda:** `Ajuda/financeiro-contas-bancarias.md` atualizada.
   - **Não faz:** API de gateway nenhum; split.
 
-- **INT-14a [ ] Lote de liquidação diário (entrada): linhas tipadas viram lançamentos resumidos (M)** — ordem 12 — depende de INT-13 e BNK-04
+- **INT-14a [ ] Lote de liquidação diário (entrada): linhas tipadas viram lançamentos resumidos (M)** — ordem 12 — depende de INT-13 e BNK-04 — `Done (implementada em 05/12/2026; aguarda revisão)` — [story](stories/INT-14a-lote-de-liquidacao-diario.md)
   - **Como** financeiro, **quero** receber por dia e por conta o resumo do que entrou e saiu pela operação do parceiro, **para** ter o caixa certo sem milhares de lançamentos.
   - **CA:**
     1. Dado `POST /integration/settlement-batches` válido, então cada linha vira um lançamento na conta da `accountKey`, na data do lote, na conta do mapa, pendente de conciliação, com contrato e centro de custo.
@@ -1177,7 +1177,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
 
 ### Épico C — Gestão
 
-- **FIN-11 [ ] DRE e fluxo de caixa por centro de custo (P)** — ordem 17 — sem dependência (pode entrar antes, em paralelo)
+- **FIN-11 [ ] DRE e fluxo de caixa por centro de custo (P)** — ordem 17 — sem dependência (pode entrar antes, em paralelo) — [story](stories/FIN-11-dre-fluxo-centro-custo.md)
   - **Como** dono, **quero** filtrar e quebrar o DRE e o caixa por centro de custo, **para** ver o resultado de cada linha de negócio.
   - **CA:**
     1. Dado o DRE, quando escolho um ou mais centros de custo, então os valores são só deles; "Sem centro de custo" é uma opção.

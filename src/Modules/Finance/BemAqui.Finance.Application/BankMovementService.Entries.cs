@@ -101,6 +101,12 @@ public sealed partial class BankMovementService
             return AlreadyReversed();
         }
 
+        // INT-14a: o lançamento do lote de liquidação do aplicativo só muda pelo reenvio do lote.
+        if (await PartnerSettlement.SettlementBatchService.GuardManagedAsync(db, entry.Id, null, cancellationToken) is { } managed)
+        {
+            return managed;
+        }
+
         if (await period.CheckAsync(entry.BankAccountId, Today, input.Reason, "reason", "estornar um lançamento", cancellationToken) is { } closedError)
         {
             return closedError;
@@ -124,4 +130,40 @@ public sealed partial class BankMovementService
     };
 
     private static BankEntryDetail Detail(BankEntry e) => new(e.Id, e.BankAccountId, e.Kind, e.Date, e.Amount, e.AccountId, e.Reason, e.ReversedAt != null, e.ReversalReason, e.Version);
+
+    /// <summary>
+    /// Lançamento resumido do lote de liquidação do aplicativo parceiro (INT-14a CA 1): o lançamento sem OP e a transação dele, sem passar pela tela. Fica
+    /// aqui para só o extrato criar lançamento (FIN-04 CA 15); quem chama já validou conta, valor, mapa e período.
+    /// </summary>
+    public static void AddSettlementEntry(IFinanceDb db, BankEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(entry);
+        var transaction = new FinancialTransaction
+        {
+            BankAccountId = entry.BankAccountId, Date = entry.Date, Amount = entry.Amount, Type = TransactionType.BankEntry, Description = entry.Reason, BankEntryId = entry.Id,
+            CreatedAt = entry.CreatedAt, CreatedBy = entry.CreatedBy,
+        };
+        entry.TransactionId = transaction.Id;
+        db.BankEntries.Add(entry);
+        db.FinancialTransactions.Add(transaction);
+    }
+
+    /// <summary>
+    /// Estorno do lançamento do lote quando o aplicativo reenvia o dia sem a linha (INT-14a CA 5): a transação inversa na data informada (a do lote, para o
+    /// dia continuar certo). Quem chama já conferiu que o lançamento não foi estornado.
+    /// </summary>
+    public static void ReverseSettlementEntry(IFinanceDb db, BankEntry entry, Guid? originalTransactionId, DateOnly date, string reason, DateTimeOffset now, Guid? userId)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(entry);
+        db.FinancialTransactions.Add(new FinancialTransaction
+        {
+            BankAccountId = entry.BankAccountId, Date = date, Amount = -entry.Amount, Type = TransactionType.BankEntry, Description = Cut("Estorno: " + entry.Reason, 200),
+            BankEntryId = entry.Id, ReversesTransactionId = originalTransactionId, CreatedAt = now, CreatedBy = userId,
+        });
+        entry.ReversedAt = now;
+        entry.ReversedBy = userId;
+        entry.ReversalReason = reason;
+    }
 }

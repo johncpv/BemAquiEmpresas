@@ -223,6 +223,7 @@ import type {
   CompareBomsParams,
   CompareConfigurationParams,
   CompareConfiguratorRevisionsParams,
+  CompareDreByCostCenterParams,
   CompleteOpeningInput,
   CompleteOrderInput,
   CompleteStepInput,
@@ -318,6 +319,7 @@ import type {
   DownloadThirteenthPreviewPdfParams,
   DreCell,
   DreChanges,
+  DreComparison,
   DreParameterConfirmInput,
   DreParametersInput,
   DreParametersView,
@@ -355,6 +357,7 @@ import type {
   ExportContractsParams,
   ExportCostCentersParams,
   ExportDiscountsAndCancellationsParams,
+  ExportDreComparisonParams,
   ExportDreParams,
   ExportEmployeesParams,
   ExportFabricationOrdersParams,
@@ -755,6 +758,7 @@ import type {
   ListSalesOrderProductOptionsParams,
   ListSalesOrdersParams,
   ListSalesParams,
+  ListSettlementBatchesParams,
   ListShipmentCarriersParams,
   ListShipmentGeneralStockParams,
   ListShipmentsParams,
@@ -937,6 +941,7 @@ import type {
   PagedListOfReservationChangeRow,
   PagedListOfRfqSummary,
   PagedListOfRoutingTemplateSummary,
+  PagedListOfSettlementBatchRow,
   PagedListOfShortageRow,
   PagedListOfStageTemplateSummary,
   PagedListOfStandardBomSummary,
@@ -968,6 +973,8 @@ import type {
   PartnerMapRuleInput,
   PartnerParty,
   PartnerPartyBody,
+  PartnerSettlementBatchBody,
+  PartnerSettlementBatchView,
   PartyAddressInfo,
   PartyCollectionView,
   PartyContactInfo,
@@ -1428,6 +1435,7 @@ import type {
   SetPosPinInput,
   SetProfessionalRegisterRequest,
   SetUserGroupsRequest,
+  SettlementBatchDetail,
   SettlementInput,
   SettlementView,
   Shift,
@@ -96002,6 +96010,108 @@ export function useDownloadDrePdf<TData = Awaited<ReturnType<typeof downloadDreP
 
 
 
+export const getExportDreComparisonUrl = (params?: ExportDreComparisonParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/finance/dre/compare/export?${stringifiedParams}` : `/api/v1/finance/dre/compare/export`
+}
+
+export const exportDreComparison = async (params?: ExportDreComparisonParams, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getExportDreComparisonUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getExportDreComparisonQueryKey = (params?: ExportDreComparisonParams,) => {
+    return [
+    `/api/v1/finance/dre/compare/export`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getExportDreComparisonQueryOptions = <TData = Awaited<ReturnType<typeof exportDreComparison>>, TError = unknown>(params?: ExportDreComparisonParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportDreComparison>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getExportDreComparisonQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof exportDreComparison>>> = ({ signal }) => exportDreComparison(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof exportDreComparison>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ExportDreComparisonQueryResult = NonNullable<Awaited<ReturnType<typeof exportDreComparison>>>
+export type ExportDreComparisonQueryError = unknown
+
+
+export function useExportDreComparison<TData = Awaited<ReturnType<typeof exportDreComparison>>, TError = unknown>(
+ params: undefined |  ExportDreComparisonParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportDreComparison>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof exportDreComparison>>,
+          TError,
+          Awaited<ReturnType<typeof exportDreComparison>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useExportDreComparison<TData = Awaited<ReturnType<typeof exportDreComparison>>, TError = unknown>(
+ params?: ExportDreComparisonParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportDreComparison>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof exportDreComparison>>,
+          TError,
+          Awaited<ReturnType<typeof exportDreComparison>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useExportDreComparison<TData = Awaited<ReturnType<typeof exportDreComparison>>, TError = unknown>(
+ params?: ExportDreComparisonParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportDreComparison>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useExportDreComparison<TData = Awaited<ReturnType<typeof exportDreComparison>>, TError = unknown>(
+ params?: ExportDreComparisonParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof exportDreComparison>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getExportDreComparisonQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export const getExportCashFlowUrl = (params?: ExportCashFlowParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -106939,6 +107049,108 @@ export function useGetDre<TData = Awaited<ReturnType<typeof getDre>>, TError = u
 
 
 
+export const getCompareDreByCostCenterUrl = (params?: CompareDreByCostCenterParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/finance/dre/compare?${stringifiedParams}` : `/api/v1/finance/dre/compare`
+}
+
+export const compareDreByCostCenter = async (params?: CompareDreByCostCenterParams, options?: Parameters<typeof apiFetch>[1]): Promise<DreComparison> => {
+
+  return apiFetch<DreComparison>(getCompareDreByCostCenterUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getCompareDreByCostCenterQueryKey = (params?: CompareDreByCostCenterParams,) => {
+    return [
+    `/api/v1/finance/dre/compare`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getCompareDreByCostCenterQueryOptions = <TData = Awaited<ReturnType<typeof compareDreByCostCenter>>, TError = unknown>(params?: CompareDreByCostCenterParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof compareDreByCostCenter>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getCompareDreByCostCenterQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof compareDreByCostCenter>>> = ({ signal }) => compareDreByCostCenter(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof compareDreByCostCenter>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type CompareDreByCostCenterQueryResult = NonNullable<Awaited<ReturnType<typeof compareDreByCostCenter>>>
+export type CompareDreByCostCenterQueryError = unknown
+
+
+export function useCompareDreByCostCenter<TData = Awaited<ReturnType<typeof compareDreByCostCenter>>, TError = unknown>(
+ params: undefined |  CompareDreByCostCenterParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof compareDreByCostCenter>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof compareDreByCostCenter>>,
+          TError,
+          Awaited<ReturnType<typeof compareDreByCostCenter>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useCompareDreByCostCenter<TData = Awaited<ReturnType<typeof compareDreByCostCenter>>, TError = unknown>(
+ params?: CompareDreByCostCenterParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof compareDreByCostCenter>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof compareDreByCostCenter>>,
+          TError,
+          Awaited<ReturnType<typeof compareDreByCostCenter>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useCompareDreByCostCenter<TData = Awaited<ReturnType<typeof compareDreByCostCenter>>, TError = unknown>(
+ params?: CompareDreByCostCenterParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof compareDreByCostCenter>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useCompareDreByCostCenter<TData = Awaited<ReturnType<typeof compareDreByCostCenter>>, TError = unknown>(
+ params?: CompareDreByCostCenterParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof compareDreByCostCenter>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getCompareDreByCostCenterQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export const getGetDreCellUrl = (params?: GetDreCellParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -113040,6 +113252,380 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getConfirmPartnerAccountMapMutationOptions(options), queryClient);
     }
+
+export const getIntegrationPostSettlementBatchUrl = () => {
+
+
+
+
+  return `/api/v1/integration/settlement-batches`
+}
+
+export const integrationPostSettlementBatch = async (partnerSettlementBatchBody: PartnerSettlementBatchBody, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerSettlementBatchView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PartnerSettlementBatchView>(getIntegrationPostSettlementBatchUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(partnerSettlementBatchBody)
+  }
+);}
+
+
+
+
+
+export const getIntegrationPostSettlementBatchMutationKey = () => ['integrationPostSettlementBatch'] as const;
+
+export const getIntegrationPostSettlementBatchMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof integrationPostSettlementBatch>>, TError,IntegrationPostSettlementBatchMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof integrationPostSettlementBatch>>, TError,IntegrationPostSettlementBatchMutationVariables, TContext> => {
+
+const mutationKey = getIntegrationPostSettlementBatchMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof integrationPostSettlementBatch>>, IntegrationPostSettlementBatchMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  integrationPostSettlementBatch(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type IntegrationPostSettlementBatchMutationResult = NonNullable<Awaited<ReturnType<typeof integrationPostSettlementBatch>>>
+    export type IntegrationPostSettlementBatchMutationBody = PartnerSettlementBatchBody
+    export type IntegrationPostSettlementBatchMutationError = unknown
+    export type IntegrationPostSettlementBatchMutationVariables = {data: PartnerSettlementBatchBody}
+
+    export const useIntegrationPostSettlementBatch = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof integrationPostSettlementBatch>>, TError,IntegrationPostSettlementBatchMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof integrationPostSettlementBatch>>,
+        TError,
+        IntegrationPostSettlementBatchMutationVariables,
+        TContext
+      > => {
+      return useMutation(getIntegrationPostSettlementBatchMutationOptions(options), queryClient);
+    }
+
+export const getIntegrationGetSettlementBatchUrl = (externalId: string,) => {
+
+
+
+
+  return `/api/v1/integration/settlement-batches/${externalId}`
+}
+
+export const integrationGetSettlementBatch = async (externalId: string, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerSettlementBatchView> => {
+
+  return apiFetch<PartnerSettlementBatchView>(getIntegrationGetSettlementBatchUrl(externalId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getIntegrationGetSettlementBatchQueryKey = (externalId: string,) => {
+    return [
+    `/api/v1/integration/settlement-batches/${externalId}`
+    ] as const;
+    }
+
+
+export const getIntegrationGetSettlementBatchQueryOptions = <TData = Awaited<ReturnType<typeof integrationGetSettlementBatch>>, TError = unknown>(externalId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetSettlementBatch>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getIntegrationGetSettlementBatchQueryKey(externalId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof integrationGetSettlementBatch>>> = ({ signal }) => integrationGetSettlementBatch(externalId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: externalId !== null && externalId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof integrationGetSettlementBatch>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type IntegrationGetSettlementBatchQueryResult = NonNullable<Awaited<ReturnType<typeof integrationGetSettlementBatch>>>
+export type IntegrationGetSettlementBatchQueryError = unknown
+
+
+export function useIntegrationGetSettlementBatch<TData = Awaited<ReturnType<typeof integrationGetSettlementBatch>>, TError = unknown>(
+ externalId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetSettlementBatch>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof integrationGetSettlementBatch>>,
+          TError,
+          Awaited<ReturnType<typeof integrationGetSettlementBatch>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useIntegrationGetSettlementBatch<TData = Awaited<ReturnType<typeof integrationGetSettlementBatch>>, TError = unknown>(
+ externalId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetSettlementBatch>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof integrationGetSettlementBatch>>,
+          TError,
+          Awaited<ReturnType<typeof integrationGetSettlementBatch>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useIntegrationGetSettlementBatch<TData = Awaited<ReturnType<typeof integrationGetSettlementBatch>>, TError = unknown>(
+ externalId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetSettlementBatch>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useIntegrationGetSettlementBatch<TData = Awaited<ReturnType<typeof integrationGetSettlementBatch>>, TError = unknown>(
+ externalId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetSettlementBatch>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getIntegrationGetSettlementBatchQueryOptions(externalId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListSettlementBatchesUrl = (params?: ListSettlementBatchesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/finance/settlement-batches?${stringifiedParams}` : `/api/v1/finance/settlement-batches`
+}
+
+export const listSettlementBatches = async (params?: ListSettlementBatchesParams, options?: Parameters<typeof apiFetch>[1]): Promise<PagedListOfSettlementBatchRow> => {
+
+  return apiFetch<PagedListOfSettlementBatchRow>(getListSettlementBatchesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListSettlementBatchesQueryKey = (params?: ListSettlementBatchesParams,) => {
+    return [
+    `/api/v1/finance/settlement-batches`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListSettlementBatchesQueryOptions = <TData = Awaited<ReturnType<typeof listSettlementBatches>>, TError = unknown>(params?: ListSettlementBatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSettlementBatches>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListSettlementBatchesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listSettlementBatches>>> = ({ signal }) => listSettlementBatches(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listSettlementBatches>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListSettlementBatchesQueryResult = NonNullable<Awaited<ReturnType<typeof listSettlementBatches>>>
+export type ListSettlementBatchesQueryError = unknown
+
+
+export function useListSettlementBatches<TData = Awaited<ReturnType<typeof listSettlementBatches>>, TError = unknown>(
+ params: undefined |  ListSettlementBatchesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSettlementBatches>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listSettlementBatches>>,
+          TError,
+          Awaited<ReturnType<typeof listSettlementBatches>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListSettlementBatches<TData = Awaited<ReturnType<typeof listSettlementBatches>>, TError = unknown>(
+ params?: ListSettlementBatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSettlementBatches>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listSettlementBatches>>,
+          TError,
+          Awaited<ReturnType<typeof listSettlementBatches>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListSettlementBatches<TData = Awaited<ReturnType<typeof listSettlementBatches>>, TError = unknown>(
+ params?: ListSettlementBatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSettlementBatches>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListSettlementBatches<TData = Awaited<ReturnType<typeof listSettlementBatches>>, TError = unknown>(
+ params?: ListSettlementBatchesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSettlementBatches>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListSettlementBatchesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetSettlementBatchUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/finance/settlement-batches/${id}`
+}
+
+export const getSettlementBatch = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<SettlementBatchDetail> => {
+
+  return apiFetch<SettlementBatchDetail>(getGetSettlementBatchUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetSettlementBatchQueryKey = (id: string,) => {
+    return [
+    `/api/v1/finance/settlement-batches/${id}`
+    ] as const;
+    }
+
+
+export const getGetSettlementBatchQueryOptions = <TData = Awaited<ReturnType<typeof getSettlementBatch>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSettlementBatch>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetSettlementBatchQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSettlementBatch>>> = ({ signal }) => getSettlementBatch(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getSettlementBatch>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetSettlementBatchQueryResult = NonNullable<Awaited<ReturnType<typeof getSettlementBatch>>>
+export type GetSettlementBatchQueryError = unknown
+
+
+export function useGetSettlementBatch<TData = Awaited<ReturnType<typeof getSettlementBatch>>, TError = unknown>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSettlementBatch>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSettlementBatch>>,
+          TError,
+          Awaited<ReturnType<typeof getSettlementBatch>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetSettlementBatch<TData = Awaited<ReturnType<typeof getSettlementBatch>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSettlementBatch>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSettlementBatch>>,
+          TError,
+          Awaited<ReturnType<typeof getSettlementBatch>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetSettlementBatch<TData = Awaited<ReturnType<typeof getSettlementBatch>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSettlementBatch>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetSettlementBatch<TData = Awaited<ReturnType<typeof getSettlementBatch>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSettlementBatch>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetSettlementBatchQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getListSalesUrl = (params: ListSalesParams,) => {
   const normalizedParams = new URLSearchParams();

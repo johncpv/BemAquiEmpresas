@@ -1,4 +1,4 @@
-import type { DreRow } from '@/api/generated/model'
+import type { DreCompareRow, DreRow } from '@/api/generated/model'
 import type { TreeNode } from '@/components/ui/tree-table'
 
 /** Textos das dicas do DRE (FIN-08): os termos que confundem. */
@@ -12,6 +12,7 @@ export const DRE_DICAS = {
   aClassificar: 'Valores lançados sem a conta certa. Reclassifique o título para a conta do plano, para o DRE mostrar onde o dinheiro foi.',
   custos: 'A compra entra aqui no mês da nota do fornecedor. No resultado por projeto, o material entra quando é baixado para a OS; por isso os dois não fecham.',
   delta: 'Último mês do período menos o mês anterior, em valor e em percentual.',
+  comparar: 'Uma coluna por centro de custo, com o resultado do período inteiro de cada um. Sem centro escolhido, compara os centros principais e "Sem centro de custo". O Total conta cada documento uma vez.',
 } as const
 
 export const PERIODS = [3, 6, 12, 24] as const
@@ -73,10 +74,10 @@ export function currentMonth(now = new Date()): string {
 }
 
 /** Tom crítico só em resultado negativo (padrão 3): Lucro bruto, Resultado operacional e Resultado do período. */
-export const isCritical = (row: DreRow, value: number | null | undefined) => row.criticalWhenNegative && value != null && value < 0
+export const isCritical = (row: Pick<DreRow, 'criticalWhenNegative'>, value: number | null | undefined) => row.criticalWhenNegative && value != null && value < 0
 
 /** Célula com drill-down: conta ou grupo, nos meses e no Total (CA 13). */
-export const isDrillable = (row: DreRow) => row.kind === 'Account' || row.kind === 'Group'
+export const isDrillable = (row: Pick<DreRow, 'kind'>) => row.kind === 'Account' || row.kind === 'Group'
 
 const pct = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 
@@ -109,4 +110,22 @@ export function changesText(since: string, count: number, months: string[], form
   const list = months.map(monthLabel)
   const meses = list.length <= 1 ? list.join('') : `${list.slice(0, -1).join(', ')} e ${list[list.length - 1]}`
   return `Mudou desde a sua última consulta em ${formatSince(since)}: ${count} ${count === 1 ? 'documento' : 'documentos'} em ${meses}.`
+}
+
+export interface DreCompareNode extends TreeNode {
+  row: DreCompareRow
+  children?: DreCompareNode[]
+}
+
+/** Árvore da comparação por centro de custo (FIN-11 CA 2), pelas mesmas chaves do DRE. */
+export function toCompareTree(rows: DreCompareRow[]): DreCompareNode[] {
+  const nodes = new Map<string, DreCompareNode>(rows.map((r) => [r.key, { id: r.key, label: r.code ? `${r.code} ${r.label}` : r.label, row: r }]))
+  const roots: DreCompareNode[] = []
+  for (const r of rows) {
+    const node = nodes.get(r.key)!
+    const parent = r.parentKey ? nodes.get(r.parentKey) : undefined
+    if (parent) (parent.children ??= []).push(node)
+    else roots.push(node)
+  }
+  return roots
 }
