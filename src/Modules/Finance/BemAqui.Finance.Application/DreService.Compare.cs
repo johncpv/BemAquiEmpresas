@@ -33,7 +33,8 @@ public sealed record DreComparison(
     IReadOnlyList<DreCompareRow> Rows,
     bool IsProvisional,
     bool HasEntries,
-    string? CostCenterLabel);
+    string? CostCenterLabel,
+    int? TruncatedRoots = null);
 
 public sealed partial class DreService
 {
@@ -57,15 +58,29 @@ public sealed partial class DreService
         }
 
         var filter = filtered.Value;
-        var choices = filter?.Choices ?? await costCenters.RootsAsync(cancellationToken);
+        var (from, to, months) = (period.From, period.To, period.Months);
+        var (accounts, _) = await AccountsAsync(cancellationToken);
+        var (all, routed) = await LedgerAsync(from, to, cancellationToken);
+
+        // Sem escolha: os primeiros centros da raiz (ordem do plano) cabem em MaxChoices com "Sem centro de custo"; o resto vira aviso.
+        IReadOnlyList<CostCenterChoice> choices;
+        int? truncatedRoots = null;
+        if (filter is not null)
+        {
+            choices = filter.Choices;
+        }
+        else
+        {
+            var (roots, totalRoots) = await costCenters.RootsAsync(all.Select(e => e.CostCenterId), CostCenterFilter.MaxChoices - 1, cancellationToken);
+            choices = roots;
+            truncatedRoots = totalRoots > CostCenterFilter.MaxChoices - 1 ? totalRoots : null;
+        }
+
         if (choices.Count > CostCenterFilter.MaxChoices)
         {
             return ReceivableService.Invalid("costCenters", $"Escolha até {CostCenterFilter.MaxChoices} centros de custo para comparar.");
         }
 
-        var (from, to, months) = (period.From, period.To, period.Months);
-        var (accounts, _) = await AccountsAsync(cancellationToken);
-        var (all, routed) = await LedgerAsync(from, to, cancellationToken);
         DreStatement Statement(Func<Guid?, bool>? matches)
         {
             var entries = matches is null ? all : all.Where(e => matches(e.CostCenterId));
@@ -79,6 +94,6 @@ public sealed partial class DreService
             columns.Select(c => c.GetValueOrDefault(r.Key)).ToList(), r.Total, r.CriticalWhenNegative, r.HasChildren)).ToList();
         var hasEntries = rows.Any(r => r.Total != 0 || r.Values.Any(v => v != 0));
         return new DreComparison(from, to, choices.Select(c => new DreCompareColumn(c.Key, c.CostCenterId, c.Label)).ToList(), rows,
-            months.Any(routed.IsProvisional), hasEntries, filter?.Label);
+            months.Any(routed.IsProvisional), hasEntries, filter?.Label, truncatedRoots);
     }
 }

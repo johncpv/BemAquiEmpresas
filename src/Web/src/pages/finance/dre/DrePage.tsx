@@ -72,7 +72,7 @@ export function DrePage() {
   const { centers: centerOptions } = useCostCenterOptions(centers)
   const hasCenters = centerOptions.length > 0
   const compare = hasCenters && search.comparar === '1'
-  const query = useGetDre({ from, to, costCenters })
+  const query = useGetDre({ from, to, costCenters }, { query: { enabled: !compare } })
   const comparison = useCompareDreByCostCenter({ from, to, costCenters }, { query: { enabled: compare } })
   const [target, setTarget] = useState<DreCellTarget | null>(null)
   const [showChanges, setShowChanges] = useState(false)
@@ -142,6 +142,7 @@ export function DrePage() {
       const points = c.columns.map((col, i) => ({ centro: col.label, receita: net?.values[i] ?? 0, resultado: result?.values[i] ?? 0 }))
       body = (
         <div className="space-y-4">
+          {c.truncatedRoots ? <p role="note" className="rounded-md border border-border bg-info-soft px-3 py-2 text-sm text-info-ink">Mostrando {c.columns.length - 1} de {c.truncatedRoots} centros; escolha os centros para comparar. O Total continua sendo o da empresa inteira.</p> : null}
           <DreCompareTable comparison={c} totalCenters={costCenters} onOpen={setTarget} />
           <p className="text-xs text-muted-foreground">Clique numa célula para ver os documentos daquele centro no período. O Total conta cada documento uma vez.</p>
           {mobile ? null : (

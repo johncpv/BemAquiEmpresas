@@ -45,7 +45,7 @@ function Highlights({ flow, adjusted }: { flow: CashFlowResult; adjusted: CashFl
           <Highlight label="Diferença causada por atrasos" dica={CASH_FLOW_DICAS.diferenca}><Money value={adjusted.lowestDifference ?? 0} className="block text-lg font-semibold" /></Highlight>
         </>
       ) : (
-        <Highlight label="Menor saldo previsto" dica={CASH_FLOW_DICAS.menorSaldo}><p>{point(flow.lowest)}</p></Highlight>
+        <Highlight label={flow.costCenterLabel ? "Menor acumulado previsto" : "Menor saldo previsto"} dica={flow.costCenterLabel ? "Menor acumulado previsto: o dia, de hoje até o fim do horizonte, em que o que entrou menos o que saiu nos centros escolhidos fica mais baixo." : CASH_FLOW_DICAS.menorSaldo}><p>{point(flow.lowest)}</p></Highlight>
       )}
       <Highlight label="A receber sem data (aguardando marco)" dica={CASH_FLOW_DICAS.semData}>
         <p><Money value={flow.undatedReceivables.total} className="text-lg font-semibold" /> <span className="text-muted-foreground">{flow.undatedReceivables.count} {flow.undatedReceivables.count === 1 ? 'título' : 'títulos'}</span></p>
@@ -126,7 +126,7 @@ export function CashFlowPage() {
           </div>
         ) : f.firstNegative && scenario !== 'adjusted' ? (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-crit-soft bg-crit-soft px-3 py-2 text-sm text-crit-ink">
-            <span>O caixa fica negativo em {formatDate(f.firstNegative.date)}: {formatMoney(f.firstNegative.balance)}.</span>
+            <span>{f.costCenterLabel ? "O acumulado do centro fica negativo" : "O caixa fica negativo"} em {formatDate(f.firstNegative.date)}: {formatMoney(f.firstNegative.balance)}.</span>
             <button type="button" onClick={() => setDay({ date: f.firstNegative!.date, scenario: 'base' })} className="min-h-11 font-semibold underline sm:min-h-0">Ver o que vence nesse dia</button>
           </div>
         ) : null}

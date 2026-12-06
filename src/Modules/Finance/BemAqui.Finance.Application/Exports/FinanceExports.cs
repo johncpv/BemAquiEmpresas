@@ -480,9 +480,10 @@ public static class FinanceExports
     public static IReadOnlyList<ExportSummaryRow> CashFlowHighlights(CashFlowResult flow, CashFlowAdjusted? adjusted)
     {
         ArgumentNullException.ThrowIfNull(flow);
-        var rows = new List<ExportSummaryRow> { new("Saldo atual", flow.CurrentBalance, flow.Today) };
-        rows.Add(Point("Menor saldo previsto (base)", flow.Lowest));
-        rows.Add(Point("Primeiro dia negativo (base)", flow.FirstNegative, "Não fica negativo no período"));
+        var filtered = flow.CostCenterLabel is not null;
+        var rows = new List<ExportSummaryRow> { new(filtered ? "Acumulado do centro até hoje" : "Saldo atual", flow.CurrentBalance, flow.Today) };
+        rows.Add(Point(filtered ? "Menor acumulado previsto" : "Menor saldo previsto (base)", flow.Lowest));
+        rows.Add(Point(filtered ? "Primeiro dia com acumulado negativo" : "Primeiro dia negativo (base)", flow.FirstNegative, "Não fica negativo no período"));
         if (adjusted is not null)
         {
             rows.Add(Point("Menor saldo previsto (ajustado)", adjusted.Lowest));

@@ -109,6 +109,50 @@ public partial class DreTests
     }
 
     [Fact]
+    public async Task Comparacao_sem_escolha_com_muitos_centros_mostra_so_os_primeiros_e_avisa()
+    {
+        await WithDbAsync(async db =>
+        {
+            var suffix = Guid.NewGuid().ToString("N")[..4];
+            for (var i = 0; i < 13; i++)
+            {
+                db.CostCenters.Add(new CostCenter { Code = $"7{i:00}{suffix}", Name = $"Muitos {i} {suffix}", CreatedAt = DateTimeOffset.UtcNow });
+            }
+
+            await db.SaveChangesAsync();
+            return 0;
+        });
+        var (_, viewer) = await ActorAsync("view");
+        var compare = await GetOkAsync(viewer, $"{Base}/compare?from=2015-01-01&to=2015-02-01");
+        var keys = compare.GetProperty("columns").EnumerateArray().Select(x => x.GetProperty("key").GetString()).ToList();
+        keys.Should().HaveCount(12);
+        keys[^1].Should().Be("none");
+        compare.GetProperty("truncatedRoots").GetInt32().Should().BeGreaterThanOrEqualTo(13);
+    }
+
+    [Fact]
+    public async Task Comparacao_sem_escolha_inclui_centro_excluido_com_movimento_no_periodo()
+    {
+        var deleted = await WithDbAsync(async db =>
+        {
+            // Código "000..." fica na frente na ordem do plano, longe do corte dos 11 primeiros.
+            var center = new CostCenter { Code = "000" + Guid.NewGuid().ToString("N")[..4], Name = "Centro excluído", CreatedAt = DateTimeOffset.UtcNow };
+            db.CostCenters.Add(center);
+            var receivable = Rec(await AccountAsync("1.1"), 777m, new DateOnly(2015, 1, 15));
+            receivable.CostCenterId = center.Id;
+            db.Receivables.Add(receivable);
+            await db.SaveChangesAsync();
+            center.MarkDeleted(DateTimeOffset.UtcNow);
+            await db.SaveChangesAsync();
+            return center.Id;
+        });
+        var (_, viewer) = await ActorAsync("view");
+        var compare = await GetOkAsync(viewer, $"{Base}/compare?from=2015-01-01&to=2015-02-01");
+        var index = compare.GetProperty("columns").EnumerateArray().Select(x => x.GetProperty("key").GetString()).ToList().IndexOf(deleted.ToString());
+        index.Should().BeGreaterThanOrEqualTo(0);
+        Values(Row(compare, DreBuilder.GroupKey(DreGroup.GrossRevenue)))[index].Should().Be(777m);
+    }
+    [Fact]
     public async Task Centro_de_custo_invalido_ou_de_fora_do_plano_e_422()
     {
         var (_, owner) = await ActorAsync(Group.OwnerSeedKey);

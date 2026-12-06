@@ -24,7 +24,8 @@ public sealed class FinanceExportService(
     IParties parties,
     DreService dre,
     CashFlowService cashFlow,
-    AgingService aging)
+    AgingService aging,
+    CostCenterFilterReader costCenters)
 {
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
 
@@ -212,7 +213,9 @@ public sealed class FinanceExportService(
         }
 
         var undated = await receivables.ExportRowsAsync(new ReceivableListQuery(null, "previsto", null, null, null), null, max, ct);
-        var waiting = undated.Items.Where(r => r.DueDate is null).Select(FinanceExports.ReceivableRow).ToList();
+        // FIN-11: a aba segue o filtro de centro de custo da tela (o fluxo já leu o parâmetro sem erro, então aqui ele é válido).
+        var centerFilter = (await costCenters.ReadAsync(query.CostCenters, ct)).Value;
+        var waiting = undated.Items.Where(r => r.DueDate is null && (centerFilter is null || centerFilter.Matches(r.CostCenterId))).Select(FinanceExports.ReceivableRow).ToList();
         var rows = FinanceExports.CashFlowRows(flow, adjusted);
         return new ExportData<CashFlowExportRow>(FinanceExports.CashFlow(scenario, adjusted is not null), filters, new ExportRows<CashFlowExportRow>(rows.Count, rows))
         {

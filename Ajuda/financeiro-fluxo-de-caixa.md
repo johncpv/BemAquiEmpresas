@@ -23,7 +23,7 @@ Ver quanto entra, quanto sai e qual será o saldo dia a dia, para antecipar falt
 - Troque a **visão** (diária, semanal ou mensal), o **horizonte** (30, 60 ou 90 dias) e a **conta** nos filtros do topo.
 - **Centro de custo:** quando a empresa usa centros de custo, escolha um ou mais centros, ou **Sem centro de custo**, no filtro do topo. O filtro vale para o realizado e o projetado, e para o que compõe cada dia. Cada centro leva os filhos. Empresa sem centro de custo não vê o filtro.
   - O realizado de cada centro vem do documento de origem: o título recebido, o título pago ou o lançamento bancário. Transferência entre contas não é de nenhum centro e não entra.
-  - O saldo das contas não é de nenhum centro: com o filtro, a série parte de zero no início do período e o destaque vira **Acumulado do centro até hoje**.
+  - O saldo das contas não é de nenhum centro: com o filtro, a série parte de zero no início do período e o destaque vira **Acumulado do centro até hoje**. Como não há saldo de conta, os destaques mostram o **menor acumulado** e o **primeiro dia com acumulado negativo**, não o menor saldo. O aviso "Mudou desde a sua última consulta" do DRE é da empresa inteira, mesmo com o filtro.
   - Com o filtro, só o cenário base: o ajustado é sempre da empresa inteira.
 - Na visão diária, clique no dia para ver o que compõe o valor, com o link de cada título. No ajustado, cada recebimento mostra o vencimento original, a data ajustada e o motivo, e os que saíram do dia aparecem à parte. O total do painel é o mesmo da tabela.
 - No celular, a tabela mostra o período e os saldos; toque em **Entradas e saídas** para ver o resto da linha.

@@ -90,12 +90,19 @@ public sealed class CostCenterFilterReader(IFinanceDb db)
     }
 
     /// <summary>Colunas padrão da comparação sem escolha (CA 2): os centros da raiz (com os filhos) e "Sem centro de custo".</summary>
-    public async Task<IReadOnlyList<CostCenterChoice>> RootsAsync(CancellationToken cancellationToken = default)
+    public async Task<(IReadOnlyList<CostCenterChoice> Choices, int TotalRoots)> RootsAsync(IEnumerable<Guid?> usedCostCenters, int maxRoots, CancellationToken cancellationToken = default)
     {
         var all = await db.CostCenters.IgnoreQueryFilters().AsNoTracking().Select(c => new CostCenterNode(c.Id, c.Code, c.Name, c.ParentId)).ToListAsync(cancellationToken);
-        var active = await db.CostCenters.AsNoTracking().Where(c => c.ParentId == null).Select(c => c.Id).ToListAsync(cancellationToken);
-        return all.Where(c => active.Contains(c.Id)).OrderBy(c => c.Code, StringComparer.Ordinal)
-            .Select(c => new CostCenterChoice(c.Id.ToString("D"), c.Id, $"{c.Code} {c.Name}", Subtree(c.Id, all))).Append(None).ToList();
+        var active = (await db.CostCenters.AsNoTracking().Where(c => c.ParentId == null).Select(c => c.Id).ToListAsync(cancellationToken)).ToHashSet();
+        var used = usedCostCenters.Where(id => id is not null).Select(id => id!.Value).ToHashSet();
+
+        // Raiz excluída com movimento no período continua como coluna: sem ela as colunas não somariam o total.
+        var roots = all.Where(c => c.ParentId is null)
+            .Select(c => (Node: c, Subtree: Subtree(c.Id, all)))
+            .Where(r => active.Contains(r.Node.Id) || r.Subtree.Overlaps(used))
+            .OrderBy(r => r.Node.Code, StringComparer.Ordinal).ToList();
+        var choices = roots.Take(maxRoots).Select(r => new CostCenterChoice(r.Node.Id.ToString("D"), r.Node.Id, $"{r.Node.Code} {r.Node.Name}", r.Subtree)).Append(None).ToList();
+        return (choices, roots.Count);
     }
 
     public static CostCenterChoice None { get; } = new(CostCenterFilter.NoneToken, null, CostCenterFilter.NoneLabel, new HashSet<Guid>());
