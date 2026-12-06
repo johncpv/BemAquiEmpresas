@@ -10,6 +10,7 @@ q?: string;
 status?: string;
 new?: boolean;
 removed?: boolean;
+tab?: string;
 page?: number;
 pageSize?: number;
 };

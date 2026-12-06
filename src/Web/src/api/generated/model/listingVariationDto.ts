@@ -5,6 +5,7 @@
  * OpenAPI spec version: 1.0.0
  */
 import type { ListingAttributeDto } from './listingAttributeDto';
+import type { ListingLinkDto } from './listingLinkDto';
 
 export interface ListingVariationDto {
   id: string;
@@ -19,4 +20,5 @@ export interface ListingVariationDto {
   /** @nullable */
   channelQuantity: number | null;
   removed: boolean;
+  link: null | ListingLinkDto;
 }
