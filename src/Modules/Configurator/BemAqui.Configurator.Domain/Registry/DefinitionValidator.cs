@@ -50,9 +50,9 @@ public static partial class DefinitionValidator
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(bag);
 
-        if (input.SchemaVersion != DefinitionDoc.CurrentSchemaVersion)
+        if (input.SchemaVersion is < DefinitionDoc.BaseSchemaVersion or > DefinitionDoc.CurrentSchemaVersion)
         {
-            bag.Add("definition.schemaVersion", $"Versão do documento desconhecida. A versão aceita é a {DefinitionDoc.CurrentSchemaVersion}.");
+            bag.Add("definition.schemaVersion", $"Versão do documento desconhecida. As versões aceitas vão da {DefinitionDoc.BaseSchemaVersion} à {DefinitionDoc.CurrentSchemaVersion}.");
         }
 
         Unknown(bag, "definition", input.Extra);
@@ -66,7 +66,10 @@ public static partial class DefinitionValidator
         {
             Variables = shapes.Variables, ProductRule = shapes.ProductRule, Lines = shapes.Lines, Checks = shapes.Checks,
             Scenarios = Scenarios(input.Scenarios ?? [], context, bag),
+            RoutingRules = RoutingRules(input.RoutingRules ?? [], context, bag),
+            RoutingReference = RoutingReference(input.RoutingReference, bag),
         };
+        definition = definition with { SchemaVersion = DefinitionDoc.SchemaVersionFor(definition) };
         return new ValidatedContent(definition, validatedTables, itemRefs);
     }
 

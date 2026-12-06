@@ -36,7 +36,7 @@ export function UnsavedGuard({ when, onSave }: { when: boolean; onSave: () => Pr
   )
 }
 
-export type StepTab = 'perguntas' | 'dados-tecnicos' | 'calculos' | 'regras-de-material' | 'verificacoes'
+export type StepTab = 'perguntas' | 'dados-tecnicos' | 'calculos' | 'regras-de-material' | 'verificacoes' | 'roteiro'
 
 /**
  * Roteiro de montagem (CA 33): 1 Perguntas → 2 Dados técnicos → 3 Cálculos → 4 Regras de material → 5 Verificações → 6 Simular → 7 Liberar. Cada passo diz a situação

@@ -23,7 +23,7 @@ public sealed record AssemblyResult(DefinitionDoc Definition, IReadOnlyList<Defi
 /// regra nova ou editada recusa a gravação (422); regra que não mudou e quebrou porque outra parte mudou fica "Com erro" (CA 3 e 6). Função pura:
 /// sem banco, relógio nem estado.
 /// </summary>
-public static class RuleAssembler
+public static partial class RuleAssembler
 {
     private const string FreeKind = "Free";
 
@@ -65,7 +65,8 @@ public static class RuleAssembler
         var product = doc.ProductRule is null ? null : AssembleProduct(input, doc.ProductRule, scope, bag);
         var lines = AssembleLines(input, product, scope, bag);
         var checks = AssembleChecks(input, scope, bag);
-        var assembled = doc with { Variables = variables, ProductRule = product, Lines = lines, Checks = checks };
+        var routing = AssembleRouting(input, scope, bag);
+        var assembled = doc with { Variables = variables, ProductRule = product, Lines = lines, Checks = checks, RoutingRules = routing };
         return Check(assembled, input.Tables, input.Items, forRelease: false);
     }
 
@@ -89,6 +90,7 @@ public static class RuleAssembler
                 LocationKind.ProductRule => doc.ProductRule,
                 LocationKind.Check => doc.Checks.FirstOrDefault(c => c.Id == location.Id),
                 LocationKind.MaterialRule => LinePart(doc, location),
+                LocationKind.RoutingRule => RoutingTarget(location),
                 _ => null,
             };
             if (target is null)
@@ -134,7 +136,12 @@ public static class RuleAssembler
             Problems = For((l.Id, "linha"), l.Problems),
         }).ToList();
         var checks = doc.Checks.Select(c => c with { Issues = For(c, c.Issues) }).ToList();
-        return new AssemblyResult(doc with { Variables = variables, ProductRule = product, Lines = lines, Checks = checks }, unassigned);
+        var routing = doc.RoutingRules.Select(r => r with
+        {
+            When = r.When is null ? null : r.When with { Issues = For((r.Id, RoutingWhen), r.When.Issues) },
+            Hours = r.Hours is null ? null : r.Hours with { Issues = For((r.Id, RoutingHours), r.Hours.Issues) },
+        }).ToList();
+        return new AssemblyResult(doc with { Variables = variables, ProductRule = product, Lines = lines, Checks = checks, RoutingRules = routing }, unassigned);
     }
 
     private static object LinePart(DefinitionDoc doc, FormulaLocation location)

@@ -1,4 +1,4 @@
-import type { CheckDoc, ColumnDoc, ConfiguratorSummary, ConstantDoc, DefinitionDoc, LineDoc, ProductRuleDoc, QuestionDoc, RevisionView, SaveRevisionInput, ScenarioDoc, TableDoc, VariableDoc } from '@/api/generated/model'
+import type { CheckDoc, ColumnDoc, RoutingReferenceDoc, RoutingRuleDoc, ConfiguratorSummary, ConstantDoc, DefinitionDoc, LineDoc, ProductRuleDoc, QuestionDoc, RevisionView, SaveRevisionInput, ScenarioDoc, TableDoc, VariableDoc } from '@/api/generated/model'
 import { ColumnKind, ColumnRole, QuestionKind, TableKind } from '@/api/generated/model'
 import type { StatusTone } from '@/components/ui/status-chip'
 import { parseBrDecimal } from '@/lib/decimal'
@@ -24,6 +24,10 @@ export interface Draft {
   checks: CheckDoc[]
   /** Cenários de teste (CFG-02b): guardados na definição; quem os muda é o painel Simular. */
   scenarios: ScenarioDoc[]
+  /** Regras de roteiro (CFG-06), uma por letra de etapa. */
+  routingRules: RoutingRuleDoc[]
+  /** Roteiro de referência da aba Roteiro (só para listar as etapas). */
+  routingReference: RoutingReferenceDoc | null
 }
 
 /** Chave sugerida do rótulo (CA 11): sem acento, minúsculas com `_`, formato `[a-z][a-z0-9_]{0,39}`. */
@@ -74,6 +78,8 @@ export function draftFrom(view: Pick<RevisionView, 'definition' | 'tables'>): Dr
     lines: (view.definition.lines ?? []).map((l) => ({ ...l })),
     checks: (view.definition.checks ?? []).map((c) => ({ ...c })),
     scenarios: (view.definition.scenarios ?? []).map((s) => ({ ...s })),
+    routingRules: (view.definition.routingRules ?? []).map((r) => ({ ...r })),
+    routingReference: view.definition.routingReference ? { ...view.definition.routingReference } : null,
   }
 }
 
@@ -82,7 +88,7 @@ const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringif
 export function isDirty(base: Draft, draft: Draft): boolean {
   return !sameJson(base.questions, draft.questions) || !sameJson(base.constants, draft.constants) || !sameJson(base.tables, draft.tables)
     || !sameJson(base.variables, draft.variables) || !sameJson(base.productRule, draft.productRule) || !sameJson(base.lines, draft.lines) || !sameJson(base.checks, draft.checks)
-    || !sameJson(base.scenarios, draft.scenarios)
+    || !sameJson(base.scenarios, draft.scenarios) || !sameJson(base.routingRules, draft.routingRules) || !sameJson(base.routingReference, draft.routingReference)
 }
 
 /** Corpo do "Salvar rascunho" (CA 26): a definição inteira e só as tabelas novas ou alteradas, cada uma com a versão que foi lida. */
@@ -112,6 +118,8 @@ export function buildSaveInput(view: Pick<RevisionView, 'version' | 'definition'
     lines: draft.lines,
     checks: draft.checks,
     scenarios: draft.scenarios,
+    routingRules: draft.routingRules,
+    routingReference: draft.routingReference,
   }
   return { input: { version: view.version, definition, tables, removedTableIds: removed }, sentIndexes }
 }

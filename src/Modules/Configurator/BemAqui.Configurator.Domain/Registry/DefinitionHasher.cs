@@ -37,6 +37,7 @@ public static class DefinitionHasher
         }
 
         Rules(text, definition);
+        Routing(text, definition);
 
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString()))).ToLowerInvariant();
     }
@@ -156,6 +157,46 @@ public static class DefinitionHasher
         Write(text, c.Message);
         Part(text, c);
         text.Append('\n');
+    }
+
+    /// <summary>
+    /// Regras de roteiro (CFG-06 CA 2): só entram quando existem, para o hash de quem não usa roteiro continuar o mesmo. Letra, rótulo, observação e as duas
+    /// partes (tipo, versão, campos e fórmula). O roteiro de referência é só apoio de tela e não entra.
+    /// </summary>
+    private static void Routing(StringBuilder text, DefinitionDoc definition)
+    {
+        if (definition.RoutingRules.Count == 0)
+        {
+            return;
+        }
+
+        text.Append("routing:").Append(definition.RoutingRules.Count).Append('\n');
+        foreach (var rule in definition.RoutingRules)
+        {
+            text.Append(Canonical(rule)).Append('\n');
+        }
+    }
+
+    internal static string Canonical(RoutingRuleDoc rule)
+    {
+        var text = new StringBuilder();
+        Write(text, rule.Id?.ToString("D"));
+        Write(text, rule.Code);
+        Write(text, rule.StepLabel);
+        Write(text, rule.Notes);
+        foreach (var part in new[] { rule.When, rule.Hours })
+        {
+            if (part is null)
+            {
+                Write(text, null);
+            }
+            else
+            {
+                Part(text, part);
+            }
+        }
+
+        return text.ToString();
     }
 
     private static void Part(StringBuilder text, RuleFields rule)

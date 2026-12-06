@@ -94,6 +94,9 @@ public sealed record CalculationResult
 
     public int Steps { get; init; }
 
+    /// <summary>Regras de roteiro por letra (CFG-06). Fora do <see cref="ResultHash"/> e de <see cref="HasPending"/>: o memorial não muda por causa delas.</summary>
+    public IReadOnlyList<RoutingOutcome> Routing { get; init; } = [];
+
     public bool HasPending => Lines.Any(l => l.Pending != PendingKind.None) || Product is { Pending: not PendingKind.None } || Values.Any(v => v.Value.IsSpecial);
 }
 
@@ -124,7 +127,20 @@ public sealed record CalculationExplanation(
     IReadOnlyList<CalculationExplanationEntry> Calculations,
     FormulaExplanation? Product,
     IReadOnlyList<RuleExplanation> Rules,
-    IReadOnlyList<CheckExplanationEntry> Checks);
+    IReadOnlyList<CheckExplanationEntry> Checks)
+{
+    /// <summary>Explicação de cada regra de roteiro (CFG-06).</summary>
+    public IReadOnlyList<RoutingExplanation> Routing { get; init; } = [];
+}
+
+/// <summary>
+/// Resultado de uma regra de roteiro (CFG-06). <see cref="Included"/> nulo: "Quando entra" ficou sem valor (<see cref="ConditionPending"/>); <see cref="Hours"/>
+/// nulo: sem regra de horas, etapa que não entra, ou horas sem valor (<see cref="HoursPending"/>). As horas vêm arredondadas a 4 casas, sem limite aplicado.
+/// </summary>
+public sealed record RoutingOutcome(Guid RuleId, string Code, bool? Included, PendingKind ConditionPending, decimal? Hours, PendingKind HoursPending, string? Reason);
+
+/// <summary>Explicação de uma regra de roteiro: as fórmulas de "Quando entra" e de "Horas" que rodaram.</summary>
+public sealed record RoutingExplanation(Guid RuleId, FormulaExplanation? Condition, FormulaExplanation? Hours);
 
 /// <summary>O que o cálculo devolve: o resultado e, à parte, a explicação (nula quando não pedida).</summary>
 public sealed record CalculationOutput(CalculationResult Result, CalculationExplanation? Explanation);

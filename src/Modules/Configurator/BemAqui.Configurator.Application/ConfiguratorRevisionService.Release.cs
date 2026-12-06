@@ -101,6 +101,19 @@ public sealed partial class ConfiguratorRevisionService
             return Error.Validation("test_cases_failing", message, new Dictionary<string, string[]> { ["testCases"] = lines });
         }
 
+        // CFG-06 CA 5: "Horas" de regra de roteiro não pode dar negativo em nenhum cenário salvo.
+        var negative = await testCases.NegativeRoutingHoursAsync(revision, revision.Definition.Scenarios, cancellationToken);
+        if (negative.IsFailure)
+        {
+            return negative.Error!;
+        }
+
+        if (negative.Value.Count > 0)
+        {
+            return Error.Validation("routing_hours_negative", "As horas de uma regra de roteiro dão negativo em algum cenário. Corrija a regra antes de liberar.",
+                new Dictionary<string, string[]> { ["routingRules"] = [.. negative.Value.Take(RegistryLimits.MaxErrors)] });
+        }
+
         var hash = DefinitionHasher.Compute(revision.Definition, tables);
         var summary = JsonSerializer.Serialize(new ChangeSummary("released", revision.DefinitionHash, hash, new Counts(0, 0, 0), new Counts(0, 0, 0), []) { TestCasesPassed = cases.Count }, Json);
         var previous = await db.ConfiguratorRevisions.FirstOrDefaultAsync(r => r.ConfiguratorId == configuratorId && r.Status == RevisionStatus.Released && r.Id != revisionId, cancellationToken);
@@ -143,7 +156,7 @@ public sealed partial class ConfiguratorRevisionService
         AddEngineIssues(definition, unassigned, null, bag);
         foreach (var finding in evaluation.Findings.Where(f => f.Tab != "definicao"))
         {
-            bag.Add(finding.Tab switch { "calculos" => "variables", "produto" => "productRule", "regras" => "lines", "verificacoes" => "checks", _ => "definition" }, finding.Message);
+            bag.Add(finding.Tab switch { "calculos" => "variables", "produto" => "productRule", "regras" => "lines", "verificacoes" => "checks", "roteiro" => "routingRules", _ => "definition" }, finding.Message);
         }
     }
 

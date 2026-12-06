@@ -23958,6 +23958,18 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("numeric(18,4)")
                         .HasColumnName("quantity");
 
+                    b.Property<string>("RoutingConfigurationChanges")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("routing_configuration_changes");
+
+                    b.Property<int?>("RoutingConfigurationRevision")
+                        .HasColumnType("integer")
+                        .HasColumnName("routing_configuration_revision");
+
+                    b.Property<Guid?>("RoutingFromConfigurationRootId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("routing_from_configuration_root_id");
+
                     b.Property<Guid?>("RoutingTemplateId")
                         .HasColumnType("uuid")
                         .HasColumnName("routing_template_id");

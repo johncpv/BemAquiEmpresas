@@ -8,6 +8,7 @@ import { CONFIGURATOR_DICAS } from './dicas'
 import { btn } from './fields'
 import { SITUATION_LABEL, comparisonSummary, copyListText, formatQuantity, formatValue } from './simulation'
 import { WhyButton } from './Why'
+import { SimulationRouting } from './SimulationRouting'
 
 const PENDING: Record<string, { label: string; icon: ReactNode; tone: StatusTone }> = {
   Consult: { label: 'Fora das regras', icon: <HelpCircle aria-hidden="true" className="size-3.5" />, tone: 'warn' },
@@ -125,6 +126,8 @@ export function SimulationResult({ view, onGoRule, onCopied }: { view: Simulatio
           </details>
         ) : null}
       </Section>
+
+      <SimulationRouting routing={view.routing} onGoRule={onGoRule} />
 
       {view.comparison && view.comparison.status !== 'NoExpected' ? <ComparisonTable comparison={view.comparison} /> : null}
 
