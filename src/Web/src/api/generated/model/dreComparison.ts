@@ -16,4 +16,6 @@ export interface DreComparison {
   hasEntries: boolean;
   /** @nullable */
   costCenterLabel: string | null;
+  /** @nullable */
+  truncatedRoots?: number | null;
 }
