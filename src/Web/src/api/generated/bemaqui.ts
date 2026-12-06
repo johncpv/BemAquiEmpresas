@@ -712,6 +712,7 @@ import type {
   ListOutgoingInvoicesParams,
   ListPartiesParams,
   ListPartnerAppsParams,
+  ListPartnerClosingsParams,
   ListPartnerOutboundDeliveriesParams,
   ListPayablesParams,
   ListPaymentMethodsParams,
@@ -968,6 +969,10 @@ import type {
   PartnerAppTransitionRequest,
   PartnerAppTransitionResult,
   PartnerAppWithdrawResult,
+  PartnerClosingBody,
+  PartnerClosingDetail,
+  PartnerClosingView,
+  PartnerClosingsPage,
   PartnerContractBody,
   PartnerContractView,
   PartnerDefaultCostCenterInput,
@@ -113880,6 +113885,380 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getUncheckSettlementBatchWithoutStatementMutationOptions(options), queryClient);
     }
+
+export const getIntegrationPostPeriodClosingUrl = () => {
+
+
+
+
+  return `/api/v1/integration/period-closings`
+}
+
+export const integrationPostPeriodClosing = async (partnerClosingBody: PartnerClosingBody, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerClosingView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PartnerClosingView>(getIntegrationPostPeriodClosingUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(partnerClosingBody)
+  }
+);}
+
+
+
+
+
+export const getIntegrationPostPeriodClosingMutationKey = () => ['integrationPostPeriodClosing'] as const;
+
+export const getIntegrationPostPeriodClosingMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof integrationPostPeriodClosing>>, TError,IntegrationPostPeriodClosingMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof integrationPostPeriodClosing>>, TError,IntegrationPostPeriodClosingMutationVariables, TContext> => {
+
+const mutationKey = getIntegrationPostPeriodClosingMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof integrationPostPeriodClosing>>, IntegrationPostPeriodClosingMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  integrationPostPeriodClosing(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type IntegrationPostPeriodClosingMutationResult = NonNullable<Awaited<ReturnType<typeof integrationPostPeriodClosing>>>
+    export type IntegrationPostPeriodClosingMutationBody = PartnerClosingBody
+    export type IntegrationPostPeriodClosingMutationError = unknown
+    export type IntegrationPostPeriodClosingMutationVariables = {data: PartnerClosingBody}
+
+    export const useIntegrationPostPeriodClosing = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof integrationPostPeriodClosing>>, TError,IntegrationPostPeriodClosingMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof integrationPostPeriodClosing>>,
+        TError,
+        IntegrationPostPeriodClosingMutationVariables,
+        TContext
+      > => {
+      return useMutation(getIntegrationPostPeriodClosingMutationOptions(options), queryClient);
+    }
+
+export const getIntegrationGetPeriodClosingUrl = (externalId: string,) => {
+
+
+
+
+  return `/api/v1/integration/period-closings/${externalId}`
+}
+
+export const integrationGetPeriodClosing = async (externalId: string, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerClosingView> => {
+
+  return apiFetch<PartnerClosingView>(getIntegrationGetPeriodClosingUrl(externalId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getIntegrationGetPeriodClosingQueryKey = (externalId: string,) => {
+    return [
+    `/api/v1/integration/period-closings/${externalId}`
+    ] as const;
+    }
+
+
+export const getIntegrationGetPeriodClosingQueryOptions = <TData = Awaited<ReturnType<typeof integrationGetPeriodClosing>>, TError = unknown>(externalId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetPeriodClosing>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getIntegrationGetPeriodClosingQueryKey(externalId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof integrationGetPeriodClosing>>> = ({ signal }) => integrationGetPeriodClosing(externalId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: externalId !== null && externalId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof integrationGetPeriodClosing>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type IntegrationGetPeriodClosingQueryResult = NonNullable<Awaited<ReturnType<typeof integrationGetPeriodClosing>>>
+export type IntegrationGetPeriodClosingQueryError = unknown
+
+
+export function useIntegrationGetPeriodClosing<TData = Awaited<ReturnType<typeof integrationGetPeriodClosing>>, TError = unknown>(
+ externalId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetPeriodClosing>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof integrationGetPeriodClosing>>,
+          TError,
+          Awaited<ReturnType<typeof integrationGetPeriodClosing>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useIntegrationGetPeriodClosing<TData = Awaited<ReturnType<typeof integrationGetPeriodClosing>>, TError = unknown>(
+ externalId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetPeriodClosing>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof integrationGetPeriodClosing>>,
+          TError,
+          Awaited<ReturnType<typeof integrationGetPeriodClosing>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useIntegrationGetPeriodClosing<TData = Awaited<ReturnType<typeof integrationGetPeriodClosing>>, TError = unknown>(
+ externalId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetPeriodClosing>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useIntegrationGetPeriodClosing<TData = Awaited<ReturnType<typeof integrationGetPeriodClosing>>, TError = unknown>(
+ externalId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetPeriodClosing>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getIntegrationGetPeriodClosingQueryOptions(externalId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListPartnerClosingsUrl = (params?: ListPartnerClosingsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/finance/partner-closings?${stringifiedParams}` : `/api/v1/finance/partner-closings`
+}
+
+export const listPartnerClosings = async (params?: ListPartnerClosingsParams, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerClosingsPage> => {
+
+  return apiFetch<PartnerClosingsPage>(getListPartnerClosingsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListPartnerClosingsQueryKey = (params?: ListPartnerClosingsParams,) => {
+    return [
+    `/api/v1/finance/partner-closings`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListPartnerClosingsQueryOptions = <TData = Awaited<ReturnType<typeof listPartnerClosings>>, TError = unknown>(params?: ListPartnerClosingsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerClosings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListPartnerClosingsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPartnerClosings>>> = ({ signal }) => listPartnerClosings(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPartnerClosings>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListPartnerClosingsQueryResult = NonNullable<Awaited<ReturnType<typeof listPartnerClosings>>>
+export type ListPartnerClosingsQueryError = unknown
+
+
+export function useListPartnerClosings<TData = Awaited<ReturnType<typeof listPartnerClosings>>, TError = unknown>(
+ params: undefined |  ListPartnerClosingsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerClosings>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPartnerClosings>>,
+          TError,
+          Awaited<ReturnType<typeof listPartnerClosings>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListPartnerClosings<TData = Awaited<ReturnType<typeof listPartnerClosings>>, TError = unknown>(
+ params?: ListPartnerClosingsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerClosings>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPartnerClosings>>,
+          TError,
+          Awaited<ReturnType<typeof listPartnerClosings>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListPartnerClosings<TData = Awaited<ReturnType<typeof listPartnerClosings>>, TError = unknown>(
+ params?: ListPartnerClosingsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerClosings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListPartnerClosings<TData = Awaited<ReturnType<typeof listPartnerClosings>>, TError = unknown>(
+ params?: ListPartnerClosingsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerClosings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListPartnerClosingsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetPartnerClosingUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/finance/partner-closings/${id}`
+}
+
+export const getPartnerClosing = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerClosingDetail> => {
+
+  return apiFetch<PartnerClosingDetail>(getGetPartnerClosingUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPartnerClosingQueryKey = (id: string,) => {
+    return [
+    `/api/v1/finance/partner-closings/${id}`
+    ] as const;
+    }
+
+
+export const getGetPartnerClosingQueryOptions = <TData = Awaited<ReturnType<typeof getPartnerClosing>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerClosing>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPartnerClosingQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPartnerClosing>>> = ({ signal }) => getPartnerClosing(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPartnerClosing>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPartnerClosingQueryResult = NonNullable<Awaited<ReturnType<typeof getPartnerClosing>>>
+export type GetPartnerClosingQueryError = unknown
+
+
+export function useGetPartnerClosing<TData = Awaited<ReturnType<typeof getPartnerClosing>>, TError = unknown>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerClosing>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartnerClosing>>,
+          TError,
+          Awaited<ReturnType<typeof getPartnerClosing>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPartnerClosing<TData = Awaited<ReturnType<typeof getPartnerClosing>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerClosing>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartnerClosing>>,
+          TError,
+          Awaited<ReturnType<typeof getPartnerClosing>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPartnerClosing<TData = Awaited<ReturnType<typeof getPartnerClosing>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerClosing>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetPartnerClosing<TData = Awaited<ReturnType<typeof getPartnerClosing>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerClosing>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPartnerClosingQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getListSalesUrl = (params: ListSalesParams,) => {
   const normalizedParams = new URLSearchParams();
