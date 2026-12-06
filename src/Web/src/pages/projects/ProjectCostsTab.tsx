@@ -65,6 +65,13 @@ export function ProjectCostsTab({ projectId, contractId, project }: { projectId:
       {c.lines.every((l) => l.realized === 0 && l.committed === 0) ? <p className="text-muted-foreground">Nenhum custo lançado ainda. O material baixado para as OS, as horas apontadas na produção e os títulos a pagar com o projeto aparecem aqui.</p> : null}
       <CostLinesTable label="Custos por natureza" lines={c.lines} total={c.total} taxBasis={c.taxBasis} highlight={highlight}
         onCell={(costType, column) => setCell({ scope: 'project', projectId, costType, column })} />
+      {/* CFG-05b (ADR 0061 §4): o custo das OS dos conjuntos só entra no projeto quando o conjunto é baixado na OS de origem; até lá, só informado. */}
+      {(c.componentOrderCount ?? 0) > 0 ? (
+        <p role="note" className="flex flex-wrap items-center gap-x-1 rounded-md border border-border bg-muted px-3 py-2 text-muted-foreground">
+          <span className="inline-flex items-center">Em conjuntos (em produção)<Dica nome="Em conjuntos" texto="Custo das OS dos conjuntos que ainda não foi baixado na OS de origem. Ele entra no projeto, uma vez só, quando o conjunto é baixado. Não soma no total acima." /></span>
+          <span className="tabular-nums">: <Money value={c.componentCostInProgress ?? 0} /> em {c.componentOrderCount === 1 ? '1 OS' : `${c.componentOrderCount} OS`}</span>
+        </p>
+      ) : null}
       {c.taxGuides > 0 ? <p role="note" className="rounded-md border border-border bg-muted px-3 py-2 text-muted-foreground">Guias de imposto são da empresa: entram no DRE, não no projeto.</p> : null}
       {c.nonConformityCount > 0 ? (
         <p role="note" className="rounded-md border border-border bg-muted px-3 py-2 text-muted-foreground">

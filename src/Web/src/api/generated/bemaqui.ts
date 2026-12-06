@@ -229,6 +229,10 @@ import type {
   CompleteOrderInput,
   CompleteStepInput,
   CompleteStockOpeningInput,
+  ComponentOrderGenerateInput,
+  ComponentOrderGenerated,
+  ComponentOrderPreview,
+  ComponentOrdersView,
   ConcludePrivacyRequestInput,
   ConectaProofResponse,
   ConectaRegistrationPage,
@@ -64103,6 +64107,279 @@ export function useGetFabricationOrder<TData = Awaited<ReturnType<typeof getFabr
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetFabricationOrderQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListComponentOrdersUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/production/production-orders/${id}/component-orders`
+}
+
+export const listComponentOrders = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<ComponentOrdersView> => {
+
+  return apiFetch<ComponentOrdersView>(getListComponentOrdersUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListComponentOrdersQueryKey = (id: string,) => {
+    return [
+    `/api/v1/production/production-orders/${id}/component-orders`
+    ] as const;
+    }
+
+
+export const getListComponentOrdersQueryOptions = <TData = Awaited<ReturnType<typeof listComponentOrders>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listComponentOrders>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListComponentOrdersQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listComponentOrders>>> = ({ signal }) => listComponentOrders(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listComponentOrders>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListComponentOrdersQueryResult = NonNullable<Awaited<ReturnType<typeof listComponentOrders>>>
+export type ListComponentOrdersQueryError = unknown
+
+
+export function useListComponentOrders<TData = Awaited<ReturnType<typeof listComponentOrders>>, TError = unknown>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listComponentOrders>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listComponentOrders>>,
+          TError,
+          Awaited<ReturnType<typeof listComponentOrders>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListComponentOrders<TData = Awaited<ReturnType<typeof listComponentOrders>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listComponentOrders>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listComponentOrders>>,
+          TError,
+          Awaited<ReturnType<typeof listComponentOrders>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListComponentOrders<TData = Awaited<ReturnType<typeof listComponentOrders>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listComponentOrders>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListComponentOrders<TData = Awaited<ReturnType<typeof listComponentOrders>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listComponentOrders>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListComponentOrdersQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGenerateComponentOrdersUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/production/production-orders/${id}/component-orders`
+}
+
+export const generateComponentOrders = async (id: string,
+    componentOrderGenerateInput: ComponentOrderGenerateInput, options?: Parameters<typeof apiFetch>[1]): Promise<ComponentOrderGenerated> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<ComponentOrderGenerated>(getGenerateComponentOrdersUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(componentOrderGenerateInput)
+  }
+);}
+
+
+
+
+
+export const getGenerateComponentOrdersMutationKey = () => ['generateComponentOrders'] as const;
+
+export const getGenerateComponentOrdersMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generateComponentOrders>>, TError,GenerateComponentOrdersMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof generateComponentOrders>>, TError,GenerateComponentOrdersMutationVariables, TContext> => {
+
+const mutationKey = getGenerateComponentOrdersMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof generateComponentOrders>>, GenerateComponentOrdersMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  generateComponentOrders(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type GenerateComponentOrdersMutationResult = NonNullable<Awaited<ReturnType<typeof generateComponentOrders>>>
+    export type GenerateComponentOrdersMutationBody = ComponentOrderGenerateInput
+    export type GenerateComponentOrdersMutationError = unknown
+    export type GenerateComponentOrdersMutationVariables = {id: string;data: ComponentOrderGenerateInput}
+
+    export const useGenerateComponentOrders = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generateComponentOrders>>, TError,GenerateComponentOrdersMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof generateComponentOrders>>,
+        TError,
+        GenerateComponentOrdersMutationVariables,
+        TContext
+      > => {
+      return useMutation(getGenerateComponentOrdersMutationOptions(options), queryClient);
+    }
+
+export const getPreviewComponentOrdersUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/production/production-orders/${id}/component-orders/preview`
+}
+
+export const previewComponentOrders = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<ComponentOrderPreview> => {
+
+  return apiFetch<ComponentOrderPreview>(getPreviewComponentOrdersUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getPreviewComponentOrdersQueryKey = (id: string,) => {
+    return [
+    `/api/v1/production/production-orders/${id}/component-orders/preview`
+    ] as const;
+    }
+
+
+export const getPreviewComponentOrdersQueryOptions = <TData = Awaited<ReturnType<typeof previewComponentOrders>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewComponentOrders>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPreviewComponentOrdersQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof previewComponentOrders>>> = ({ signal }) => previewComponentOrders(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof previewComponentOrders>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type PreviewComponentOrdersQueryResult = NonNullable<Awaited<ReturnType<typeof previewComponentOrders>>>
+export type PreviewComponentOrdersQueryError = unknown
+
+
+export function usePreviewComponentOrders<TData = Awaited<ReturnType<typeof previewComponentOrders>>, TError = unknown>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewComponentOrders>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof previewComponentOrders>>,
+          TError,
+          Awaited<ReturnType<typeof previewComponentOrders>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function usePreviewComponentOrders<TData = Awaited<ReturnType<typeof previewComponentOrders>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewComponentOrders>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof previewComponentOrders>>,
+          TError,
+          Awaited<ReturnType<typeof previewComponentOrders>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function usePreviewComponentOrders<TData = Awaited<ReturnType<typeof previewComponentOrders>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewComponentOrders>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function usePreviewComponentOrders<TData = Awaited<ReturnType<typeof previewComponentOrders>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewComponentOrders>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getPreviewComponentOrdersQueryOptions(id,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

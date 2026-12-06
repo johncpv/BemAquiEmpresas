@@ -298,7 +298,7 @@ public partial class FabricationOrdersTests
             await using var scope = await ScopeAsync();
             var later = new FixedClock(DateTimeOffset.UtcNow.AddHours(2));
             var backfill = new MaterialCostBackfill(scope.ServiceProvider.GetRequiredService<ICommercialDb>(), scope.ServiceProvider.GetRequiredService<IStockMovements>(),
-                scope.ServiceProvider.GetRequiredService<TenantContextHolder>(), later);
+                scope.ServiceProvider.GetRequiredService<TenantContextHolder>(), later, scope.ServiceProvider.GetRequiredService<BemAqui.Production.Contracts.IProductionOrders>());
             return await backfill.RunAsync();
         }
 

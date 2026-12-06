@@ -65,4 +65,8 @@ export interface FabricationOrderDetail {
   entryMovementId?: string | null;
   completedWithoutStock?: boolean;
   contract?: null | FabricationContractInfo;
+  /** @nullable */
+  parentOrderId?: string | null;
+  /** @nullable */
+  parentOrderNumber?: string | null;
 }

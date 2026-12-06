@@ -5,7 +5,7 @@
 | ID | CFG-05b |
 | Título | **Parte A:** estrutura padrão também para item marcado Fabricado (não só Produto acabado). **Parte B:** "Gerar OS dos conjuntos" a partir da BOM liberada, com a OS do conjunto ligada à OS de origem |
 | Tamanho | Parte A: P · Parte B: G |
-| Status | Ready (06/12/2026): ADR 0061 aceita pelo PO; Partes A e B liberadas |
+| Status | Done (implementada em 06/12/2026; aguarda revisão). Parte A no PR #383; Parte B no PR seguinte |
 | Requisitos | [Plano](../produto/configurador/00-plano.md) §1.3 item 7, §6 e §9.2 · [Modelo de dados](../produto/configurador/02-modelo-de-dados.md) §3 · [Revisão](../produto/configurador/05-revisao.md) A-13 · ENG-02 (BOM da OS), ENG-03 (estrutura padrão), PRD-01 (OS de fabricação) · ADR 0029 (planejamento finito) · ADR 0025 (custo do projeto) |
 | Dependências | CFG-05a. Parte B: ADR nova aceita. **Não depende do módulo `configurator`**: é da Engenharia e da Produção, e vale com o configurador desligado ou nunca liberado |
 | Bloqueia | CFG-E2 |
