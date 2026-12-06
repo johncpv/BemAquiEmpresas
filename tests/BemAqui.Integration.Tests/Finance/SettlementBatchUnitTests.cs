@@ -103,6 +103,25 @@ public class SettlementBatchUnitTests
         SettlementBatchValidation.Validate(Body(lines: [new("recebimento", 1m)]) with { ExternalId = "529.982.247-25" }, Today)!.Fields!.Keys.Should().Contain("externalId");
     }
 
+    [Theory]
+    [InlineData("11999998888")]
+    [InlineData("cli:12345678909:2026")]
+    [InlineData("fone:9999-8888")]
+    public void Identificador_externo_com_telefone_ou_cpf_dentro_recusa(string id)
+    {
+        SettlementBatchValidation.ExternalId(id, "externalId").Should().NotBeNull();
+        SettlementBatchValidation.Validate(Body(lines: [new("recebimento", 1m)]) with { ExternalId = id }, Today)!.Fields!.Keys.Should().Contain("externalId");
+        SettlementBatchValidation.Validate(Body(lines: [new("adiantamento_cliente", 10m, ContractExternalId: id)]), Today)!.Fields!.Keys.Should().Contain("lines[0].contractExternalId");
+    }
+
+    [Theory]
+    [InlineData("lote-2026-12-05")]
+    [InlineData("liq:gateway:2026-12-05")]
+    [InlineData("ctr-1")]
+    [InlineData("0190a3c4-7d1e-7b2a-9f00-123456789abc")]
+    public void Identificador_externo_comum_passa(string id) =>
+        SettlementBatchValidation.ExternalId(id, "externalId").Should().BeNull();
+
     [Fact]
     public void Limite_de_linhas()
     {

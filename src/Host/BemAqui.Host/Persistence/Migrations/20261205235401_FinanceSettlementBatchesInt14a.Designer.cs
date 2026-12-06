@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BemAqui.Host.Persistence.Migrations
 {
     [DbContext(typeof(TenantDbContext))]
-    [Migration("20261205212809_FinanceSettlementBatchesInt14a")]
+    [Migration("20261205235401_FinanceSettlementBatchesInt14a")]
     partial class FinanceSettlementBatchesInt14a
     {
         /// <inheritdoc />
@@ -2699,6 +2699,11 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("created_by");
 
+                    b.Property<string>("ExternalOrigin")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("external_origin");
+
                     b.Property<bool>("IsOnboarding")
                         .HasColumnType("boolean")
                         .HasColumnName("is_onboarding");
@@ -2717,11 +2722,11 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("party_logo_id");
 
-                    b.Property<Guid>("QuoteId")
+                    b.Property<Guid?>("QuoteId")
                         .HasColumnType("uuid")
                         .HasColumnName("quote_id");
 
-                    b.Property<Guid>("RevenueAccountId")
+                    b.Property<Guid?>("RevenueAccountId")
                         .HasColumnType("uuid")
                         .HasColumnName("revenue_account_id");
 
@@ -2991,6 +2996,120 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.ToTable("contract_amendment_reductions", "commercial");
                 });
 
+            modelBuilder.Entity("BemAqui.Commercial.Domain.ContractExternalAgreement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateOnly?>("EndsOn")
+                        .HasColumnType("date")
+                        .HasColumnName("ends_on");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.Property<Guid>("RefId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("ref_id");
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("reference");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("integer")
+                        .HasColumnName("sequence");
+
+                    b.Property<DateOnly?>("StartsOn")
+                        .HasColumnType("date")
+                        .HasColumnName("starts_on");
+
+                    b.Property<DateTimeOffset?>("SupersededAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("superseded_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_contract_external_agreements");
+
+                    b.HasIndex("RefId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_contract_external_agreements_ref_id_current")
+                        .HasFilter("superseded_at IS NULL");
+
+                    b.HasIndex("RefId", "Sequence")
+                        .IsUnique()
+                        .HasDatabaseName("ix_contract_external_agreements_ref_id_sequence");
+
+                    b.ToTable("contract_external_agreements", "commercial");
+                });
+
+            modelBuilder.Entity("BemAqui.Commercial.Domain.ContractExternalRef", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AppId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("app_id");
+
+                    b.Property<string>("Category")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("category");
+
+                    b.Property<Guid>("ConnectionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("connection_id");
+
+                    b.Property<Guid>("ContractId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("contract_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateOnly?>("EndsOn")
+                        .HasColumnType("date")
+                        .HasColumnName("ends_on");
+
+                    b.Property<string>("ExternalId")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("external_id");
+
+                    b.Property<Guid>("PartyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("party_id");
+
+                    b.Property<DateOnly>("StartsOn")
+                        .HasColumnType("date")
+                        .HasColumnName("starts_on");
+
+                    b.HasKey("Id")
+                        .HasName("pk_contract_external_refs");
+
+                    b.HasIndex("ContractId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_contract_external_refs_contract_id");
+
+                    b.HasIndex("AppId", "ExternalId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_contract_external_refs_app_external");
+
+                    b.HasIndex("AppId", "PartyId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_contract_external_refs_app_party");
+
+                    b.ToTable("contract_external_refs", "commercial");
+                });
+
             modelBuilder.Entity("BemAqui.Commercial.Domain.ContractMilestone", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3137,6 +3256,20 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("date")
                         .HasColumnName("ends_on");
 
+                    b.Property<string>("ExternalId")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("external_id");
+
+                    b.Property<int?>("ExternalQuantity")
+                        .HasColumnType("integer")
+                        .HasColumnName("external_quantity");
+
+                    b.Property<decimal?>("ExternalUnitPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("external_unit_price");
+
                     b.Property<decimal?>("FeeAmount")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)")
@@ -3264,6 +3397,11 @@ namespace BemAqui.Host.Persistence.Migrations
 
                     b.HasIndex("Status")
                         .HasDatabaseName("ix_contract_subscriptions_status");
+
+                    b.HasIndex("ContractId", "ExternalId", "ItemId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_contract_subscriptions_contract_external_item")
+                        .HasFilter("external_id IS NOT NULL");
 
                     b.ToTable("contract_subscriptions", "commercial", t =>
                         {
@@ -27105,7 +27243,6 @@ namespace BemAqui.Host.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("QuoteId")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
                         .HasConstraintName("fk_contracts_quotes_quote_id");
                 });
 
@@ -27137,6 +27274,26 @@ namespace BemAqui.Host.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_contract_amendment_reductions_contract_amendments_amendment");
+                });
+
+            modelBuilder.Entity("BemAqui.Commercial.Domain.ContractExternalAgreement", b =>
+                {
+                    b.HasOne("BemAqui.Commercial.Domain.ContractExternalRef", null)
+                        .WithMany()
+                        .HasForeignKey("RefId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_contract_external_agreements_contract_external_refs_ref_id");
+                });
+
+            modelBuilder.Entity("BemAqui.Commercial.Domain.ContractExternalRef", b =>
+                {
+                    b.HasOne("BemAqui.Commercial.Domain.Contract", null)
+                        .WithMany()
+                        .HasForeignKey("ContractId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_contract_external_refs_contracts_contract_id");
                 });
 
             modelBuilder.Entity("BemAqui.Commercial.Domain.ContractMilestone", b =>

@@ -10,6 +10,7 @@ using BemAqui.BuildingBlocks.Modules;
 using BemAqui.BuildingBlocks.Security;
 using BemAqui.BuildingBlocks.Tenancy;
 using BemAqui.BuildingBlocks.Time;
+using BemAqui.Commercial.Domain;
 using BemAqui.Finance.Application;
 using BemAqui.Finance.Application.PartnerSettlement;
 using BemAqui.Finance.Contracts;
@@ -251,7 +252,7 @@ public class SettlementBatchTests(TenancyFixture tenancy) : IClassFixture<Tenanc
         Code(await BodyAsync(await PostAsync(app, Batch("liq:a", date, [Line("recebimento", 10m)], (11m, 0m, 11m, 1))), HttpStatusCode.UnprocessableEntity)).Should().Be("totals_mismatch");
         Code(await BodyAsync(await PostAsync(app, Batch("liq:b", date, [Line("adiantamento_cliente", 10m)])), HttpStatusCode.UnprocessableEntity)).Should().Be("validation");
         Code(await BodyAsync(await PostAsync(app, Batch("liq:c", date, [Line("adiantamento_cliente", 10m, contract: "ctr-1")])), HttpStatusCode.UnprocessableEntity))
-            .Should().Be("contract_not_found", "sem a INT-07b nenhum contrato existe pela API");
+            .Should().Be("contract_not_found", "o aplicativo não enviou esse contrato");
         Code(await BodyAsync(await PostAsync(app, Batch("liq:d", date, [Line("recebimento", 10m, receivables: ["fat-1"])])), HttpStatusCode.UnprocessableEntity)).Should().Be("receivable_not_found");
         Code(await BodyAsync(await PostAsync(app, Batch("liq:e", Today.AddDays(1), [Line("recebimento", 10m)])), HttpStatusCode.UnprocessableEntity)).Should().Be("date_out_of_window");
         Code(await BodyAsync(await PostAsync(app, Batch("liq:f", date, [Line("repasse_terceiros", 10m, memo: "Pix 11 98888-7777")])), HttpStatusCode.UnprocessableEntity))
@@ -343,6 +344,132 @@ public class SettlementBatchTests(TenancyFixture tenancy) : IClassFixture<Tenanc
         var movements = scope.ServiceProvider.GetRequiredService<BankMovementService>();
         var entry = await scope.ServiceProvider.GetRequiredService<IFinanceDb>().BankEntries.AsNoTracking().SingleAsync(e => e.Id == kept);
         (await movements.ReverseEntryAsync(kept, new ReasonInput("teste", entry.Version))).Error!.Code.Should().Be("settlement_batch_managed");
+    }
+
+    /// <summary>Concilia as transações com uma linha do extrato da conta (a soma delas), como a tela de conciliação faria.</summary>
+    private async Task ReconcileAsync(Guid bankAccountId, DateOnly date, params Guid[] transactionIds) => await DbAsync(async db =>
+    {
+        var transactions = await db.FinancialTransactions.Where(t => transactionIds.Contains(t.Id)).ToListAsync();
+        var statement = new BankStatementBatch { BankAccountId = bankAccountId, Source = StatementSource.Api, Trigger = StatementTrigger.Manual, NewCount = 1, ImportedAt = DateTimeOffset.UtcNow };
+        db.BankStatementBatches.Add(statement);
+        var line = new BankStatementLine
+        {
+            BankAccountId = bankAccountId, BatchId = statement.Id, Date = date, Amount = transactions.Sum(t => t.Amount), Description = "Extrato", Kind = StatementLineKind.Other,
+            ExternalId = "x-" + Guid.NewGuid().ToString("N"), Source = StatementSource.Api, Sequence = 0, ImportedAt = DateTimeOffset.UtcNow,
+        };
+        db.BankStatementLines.Add(line);
+        var reconciliation = new BankReconciliation { BankAccountId = bankAccountId, Kind = ReconciliationKind.Manual, CreatedAt = DateTimeOffset.UtcNow };
+        db.BankReconciliations.Add(reconciliation);
+        foreach (var tx in transactions)
+        {
+            db.BankReconciliationLinks.Add(new BankReconciliationLink { ReconciliationId = reconciliation.Id, StatementLineId = line.Id, TransactionId = tx.Id, Amount = tx.Amount });
+            tx.MarkReconciled(line.Id);
+        }
+
+        line.Reconcile(transactions[0].Id);
+        return await db.SaveChangesAsync();
+    });
+
+    [Fact]
+    public async Task Substituir_lote_que_estorna_transferencia_para_conta_fechada_e_recusado_sem_gravar()
+    {
+        var clientId = NewApp();
+        var app = await AppAsync(clientId);
+        var s = await MapAsync(clientId);
+        var date = Today.AddDays(-5);
+        var id = "liq:gateway:fechada";
+        await BodyAsync(await PostAsync(app, Batch(id, date, [Line("recebimento", 800m), Line("transferencia", 500m, counter: "bank_main")])), HttpStatusCode.Created);
+
+        // A entrada da transferência na conta B (banco) conciliada, e a conciliação de B fechada até a data do lote.
+        var incoming = await DbAsync(db => db.FinancialTransactions.AsNoTracking().SingleAsync(t => t.BankAccountId == s.Bank && t.TransferId != null));
+        await ReconcileAsync(s.Bank, date, incoming.Id);
+        await DbAsync(async db =>
+        {
+            db.BankReconciliationClosings.Add(new BankReconciliationClosing { BankAccountId = s.Bank, UntilDate = date, ClosedAt = DateTimeOffset.UtcNow });
+            return await db.SaveChangesAsync();
+        });
+
+        // O reenvio sem a transferência só toca a conta do lote, mas estornaria a transferência e desfaria a conciliação em B: recusado.
+        Code(await BodyAsync(await PostAsync(app, Batch(id, date, [Line("recebimento", 800m)])), HttpStatusCode.Conflict)).Should().Be("period_closed");
+
+        var batch = await DbAsync(db => db.SettlementBatches.AsNoTracking().SingleAsync(b => b.ClientId == clientId && b.ExternalId == id));
+        batch.Revision.Should().Be(1, "nada foi gravado");
+        (await DbAsync(db => db.BankTransfers.AsNoTracking().SingleAsync(t => t.Id == incoming.TransferId))).ReversedAt.Should().BeNull();
+        (await DbAsync(db => db.FinancialTransactions.AsNoTracking().SingleAsync(t => t.Id == incoming.Id))).Reconciled.Should().BeTrue();
+        (await DbAsync(db => db.BankReconciliations.CountAsync(r => r.BankAccountId == s.Bank && r.UndoneAt == null))).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Conciliacao_misturada_com_movimento_de_fora_do_lote_recusa_o_reenvio()
+    {
+        var clientId = NewApp();
+        var app = await AppAsync(clientId);
+        var s = await MapAsync(clientId);
+        var date = Today.AddDays(-6);
+        var id = "liq:gateway:misturada";
+        await BodyAsync(await PostAsync(app, Batch(id, date, [Line("recebimento", 300m), Line("taxa_gateway", 9m)])), HttpStatusCode.Created);
+        // Movimento de fora deste lote (o lote do dia seguinte) na mesma conta.
+        await BodyAsync(await PostAsync(app, Batch("liq:gateway:outro-dia", date.AddDays(1), [Line("taxa_gateway", 1m)])), HttpStatusCode.Created);
+
+        var fee = await DbAsync(db => db.FinancialTransactions.AsNoTracking().SingleAsync(t => t.BankAccountId == s.Gateway && t.Amount == -9m && t.ReversesTransactionId == null));
+        var outside = await DbAsync(db => db.FinancialTransactions.AsNoTracking().SingleAsync(t => t.BankAccountId == s.Gateway && t.Amount == -1m && t.ReversesTransactionId == null));
+        await ReconcileAsync(s.Gateway, date, fee.Id, outside.Id);
+
+        Code(await BodyAsync(await PostAsync(app, Batch(id, date, [Line("recebimento", 300m), Line("taxa_gateway", 9.9m)])), HttpStatusCode.Conflict))
+            .Should().Be("settlement_reconciliation_mixed");
+
+        (await DbAsync(db => db.SettlementBatches.AsNoTracking().SingleAsync(b => b.ClientId == clientId && b.ExternalId == id))).Revision.Should().Be(1, "nada foi gravado");
+        (await DbAsync(db => db.BankEntries.AsNoTracking().SingleAsync(e => e.TransactionId == fee.Id))).ReversedAt.Should().BeNull();
+        (await DbAsync(db => db.FinancialTransactions.AsNoTracking().Where(t => t.Id == fee.Id || t.Id == outside.Id).ToListAsync())).Should().OnlyContain(t => t.Reconciled);
+
+        // A conciliação só do lote é desfeita no reenvio (CA 5).
+        var receipt = await DbAsync(db => db.FinancialTransactions.AsNoTracking().SingleAsync(t => t.BankAccountId == s.Gateway && t.Amount == 300m && t.ReversesTransactionId == null));
+        await ReconcileAsync(s.Gateway, date, receipt.Id);
+        var replaced = await BodyAsync(await PostAsync(app, Batch(id, date, [Line("recebimento", 310m), Line("taxa_gateway", 9m)])), HttpStatusCode.OK);
+        replaced.GetProperty("result").GetString().Should().Be("replaced");
+        (await DbAsync(db => db.FinancialTransactions.AsNoTracking().SingleAsync(t => t.Id == receipt.Id))).Reconciled.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Contrato_de_outro_aplicativo_com_o_mesmo_externalId_nao_e_achado()
+    {
+        var clientId = NewApp();
+        var app = await AppAsync(clientId);
+        await MapAsync(clientId);
+        var date = Today.AddDays(-7);
+        var appId = await DbAsync(db => db.ConnectedApps.Where(a => a.ClientId == clientId).Select(a => a.Id).SingleAsync());
+
+        async Task<Guid> ContractAsync(Guid owner, string externalId, ContractStatus status = ContractStatus.Active) => await DbAsync(async db =>
+        {
+            var party = Guid.NewGuid();
+            var contract = new Contract
+            {
+                Number = "CT-T" + Guid.NewGuid().ToString("N")[..10], PartyId = party, SignedAt = date.AddDays(-30), CreatedAt = DateTimeOffset.UtcNow, Status = status,
+                ExternalOrigin = "Aplicativo de teste",
+            };
+            db.Contracts.Add(contract);
+            db.ContractExternalRefs.Add(new ContractExternalRef
+            {
+                AppId = owner, ExternalId = externalId, ContractId = contract.Id, PartyId = party, ConnectionId = Guid.NewGuid(), StartsOn = date.AddDays(-30), CreatedAt = DateTimeOffset.UtcNow,
+            });
+            await db.SaveChangesAsync();
+            return contract.Id;
+        });
+
+        // O mesmo externalId ligado a outro aplicativo: invisível (IDOR).
+        await ContractAsync(Guid.NewGuid(), "ctr-compartilhado");
+        Code(await BodyAsync(await PostAsync(app, Batch("liq:ctr:1", date, [Line("adiantamento_cliente", 10m, contract: "ctr-compartilhado")])), HttpStatusCode.UnprocessableEntity))
+            .Should().Be("contract_not_found");
+
+        // Contrato do próprio aplicativo, mas cancelado: também não serve.
+        await ContractAsync(appId, "ctr-cancelado", ContractStatus.Cancelled);
+        Code(await BodyAsync(await PostAsync(app, Batch("liq:ctr:2", date, [Line("adiantamento_cliente", 10m, contract: "ctr-cancelado")])), HttpStatusCode.UnprocessableEntity))
+            .Should().Be("contract_not_found");
+
+        // O do próprio aplicativo, ativo e vigente: a linha liga ao contrato dele.
+        var own = await ContractAsync(appId, "ctr-compartilhado");
+        await BodyAsync(await PostAsync(app, Batch("liq:ctr:3", date, [Line("adiantamento_cliente", 10m, contract: "ctr-compartilhado")])), HttpStatusCode.Created);
+        (await DbAsync(db => db.SettlementBatchLines.AsNoTracking().SingleAsync(l => l.ContractExternalId == "ctr-compartilhado"))).ContractId.Should().Be(own);
     }
 
     [Fact]

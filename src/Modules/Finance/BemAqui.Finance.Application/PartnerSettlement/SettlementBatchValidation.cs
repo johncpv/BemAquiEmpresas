@@ -168,9 +168,13 @@ public static partial class SettlementBatchValidation
         return null;
     }
 
-    /// <summary>Código do aplicativo (plano 4.2): até 80 caracteres de letras, números, <c>-</c>, <c>_</c>, <c>:</c> e <c>.</c>; nunca CPF nem CNPJ.</summary>
+    /// <summary>
+    /// Código do aplicativo (plano 4.2): até 80 caracteres de letras, números, <c>-</c>, <c>_</c>, <c>:</c> e <c>.</c>; nunca CPF, CNPJ, telefone nem e-mail, inteiro ou
+    /// dentro do código (o do lote, o do contrato e o de cada título).
+    /// </summary>
     public static Error? ExternalId(string? value, string field) =>
         !string.IsNullOrEmpty(value) && value.Length <= SettlementBatch.MaxExternalIdLength && CodePattern().IsMatch(value) && !BrazilianDocuments.IsValid(value)
+            && !PartnerFreeText.HasPersonalDataInCode(value)
             ? null
             : Invalid(field, "Use até 80 caracteres: letras, números, '-', '_', ':' e '.'. Não pode ser CPF nem CNPJ, nem outro dado pessoal.");
 

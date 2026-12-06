@@ -38,7 +38,7 @@ internal sealed class SettlementBatchLineConfiguration : IEntityTypeConfiguratio
         b.Property(e => e.Memo).HasMaxLength(80);
         b.Property(e => e.CounterAccountKey).HasMaxLength(40);
         b.Property(e => e.Fingerprint).HasMaxLength(64);
-        b.HasIndex(e => new { e.BatchId, e.Revision, e.Sequence }).IsUnique();
+        b.HasIndex(e => new { e.BatchId, e.Revision, e.Sequence }).IsUnique().HasDatabaseName("ix_settlement_batch_lines_batch_id_revision_sequence");
         b.HasIndex(e => e.BankEntryId).HasFilter("bank_entry_id IS NOT NULL");
         b.HasIndex(e => e.TransferId).HasFilter("transfer_id IS NOT NULL");
         b.HasIndex(e => e.ContractExternalId).HasFilter("contract_external_id IS NOT NULL AND superseded_at IS NULL");

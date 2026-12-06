@@ -26,10 +26,12 @@ Ver o resumo do dinheiro que entrou e saiu pela operação de um aplicativo parc
 ## Perguntas frequentes
 **O aplicativo reenviou o lote. O que acontece?** O lote novo **substitui** o anterior e a lista mostra "Lote substituído em dd/mm". A linha que não mudou continua como estava, inclusive conciliada. A linha que mudou ganha um lançamento novo, pendente de conciliação, e aparece marcada "Mudou": o lançamento anterior é estornado na mesma data e a conciliação dele é desfeita. A versão anterior fica guardada.
 
+**O reenvio foi recusado porque a conciliação está misturada. O que faço?** A linha que mudou foi conciliada junto com movimentos de fora do lote (uma linha do extrato casada com vários lançamentos). O ERP não desfaz essa conciliação sozinho. Desfaça-a na conciliação da conta e peça ao aplicativo para reenviar o lote.
+
 **Posso estornar à mão um lançamento do lote?** Não. A correção é o reenvio do lote pelo aplicativo, para o ERP e o aplicativo não ficarem diferentes.
 
 **O aplicativo recebeu "Falta o mapa de contas". O que faço?** Complete o mapa em Configurações → Integrações → Aplicativos → o aplicativo → Mapa de contas. A chave que faltou aparece lá como "Pendente".
 
-**Até quando o aplicativo pode mandar ou corrigir um lote?** Até 45 dias para trás, nunca com data futura, e só enquanto o período da conta não estiver fechado na conciliação.
+**Até quando o aplicativo pode mandar ou corrigir um lote?** Até 45 dias para trás, nunca com data futura, e só enquanto o período não estiver fechado na conciliação: da conta do lote, das contas de destino das transferências (as novas e as que o reenvio desfaria) e das linhas do extrato cuja conciliação seria desfeita.
 
 **O lote traz dado pessoal?** Não. O texto livre das linhas recusa CPF, telefone, e-mail e chave Pix.

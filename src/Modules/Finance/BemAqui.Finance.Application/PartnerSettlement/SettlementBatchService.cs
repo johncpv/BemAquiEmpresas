@@ -33,10 +33,12 @@ public sealed class SettlementBatchService(
     public const string ContractNotFoundCode = "contract_not_found";
     public const string ReceivableNotFoundCode = "receivable_not_found";
     public const string ManagedByBatchCode = "settlement_batch_managed";
+    public const string ReconciliationMixedCode = "settlement_reconciliation_mixed";
     public const string ReplaceReason = "Lote de liquidação substituído pelo aplicativo";
 
     private const string AppIndex = "ix_settlement_batches_app_external";
     private const string DateIndex = "ix_settlement_batches_app_account_date";
+    private const string LineIndex = "ix_settlement_batch_lines_batch_id_revision_sequence";
 
     private DateOnly Today => BusinessTime.Today(clock);
 
@@ -67,9 +69,9 @@ public sealed class SettlementBatchService(
 
         var bankAccountId = accounts.Value[accountKey];
 
-        // Contratos citados (INT-07b): só os do próprio aplicativo, ativos.
+        // Contratos citados (INT-07b): só os do próprio aplicativo (o da concessão do token), não cancelados nem concluídos e vigentes na data do lote.
         var contractIds = lines.Where(l => l.ContractExternalId is not null).Select(l => l.ContractExternalId!).Distinct(StringComparer.Ordinal).ToList();
-        var found = contractIds.Count == 0 ? new Dictionary<string, PartnerContractRef>() : await contracts.FindAsync(grant.AppId, contractIds, cancellationToken);
+        var found = contractIds.Count == 0 ? new Dictionary<string, PartnerContractRef>() : await contracts.FindAsync(grant.AppId, contractIds, date, cancellationToken);
         var unknownContracts = contractIds.Where(c => !found.ContainsKey(c)).ToList();
         if (unknownContracts.Count > 0)
         {
@@ -115,15 +117,6 @@ public sealed class SettlementBatchService(
             };
         }
 
-        // CA 7: competência travada. Hoje, o período de conciliação fechado da conta (ou da conta de destino); o fechamento do aplicativo (INT-09b) soma aqui.
-        foreach (var account in accounts.Value.Values.Distinct())
-        {
-            if (await period.IsClosedAsync(account, date, cancellationToken))
-            {
-                return Error.Conflict(PeriodClosedCode, $"O período de {date:dd/MM/yyyy} está fechado nesta conta. O lote não pode ser gravado nem substituído.");
-            }
-        }
-
         var hash = BodyHash(body);
         var batch = await db.SettlementBatches.FirstOrDefaultAsync(b => b.AppId == grant.AppId && b.ExternalId == body.ExternalId, cancellationToken);
         if (batch is not null && (batch.BankAccountId != bankAccountId || batch.Date != date || batch.AccountKey != accountKey))
@@ -136,14 +129,52 @@ public sealed class SettlementBatchService(
             return Error.Conflict(BatchExistsCode, "Já há um lote do aplicativo para esta conta e data, com outro externalId. Reenvie com o mesmo externalId para substituí-lo.");
         }
 
+        // Reenvio idêntico: "nada mudou", antes da trava de período (não grava nada, então não depende dela).
         if (batch is not null && batch.BodyHash == hash)
         {
             return (SettlementBatchOutcome.Unchanged, await ViewAsync(batch, cancellationToken));
         }
 
+        // CA 5: a linha igual (mesma impressão digital) reaproveita o lançamento anterior; o resto do que havia será estornado. Calculado antes de gravar, para a
+        // trava de período e a conferência da conciliação valerem também para o que vai ser estornado.
+        List<SettlementBatchLine> previous = batch is null ? [] : await db.SettlementBatchLines.Where(l => l.BatchId == batch.Id && l.SupersededAt == null).ToListAsync(cancellationToken);
+        var reusable = previous.GroupBy(l => l.Fingerprint).ToDictionary(g => g.Key, g => new Queue<SettlementBatchLine>(g.OrderBy(l => l.Sequence)), StringComparer.Ordinal);
+        var keptLines = new SettlementBatchLine?[lines.Count];
+        var fingerprints = new string[lines.Count];
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var line = lines[i];
+            fingerprints[i] = SettlementBatchRules.Fingerprint(line.Type!, line.Amount, line.Count ?? 1, line.ContractExternalId, CategoryOf(line), line.Memo, line.CounterAccountKey, line.ReceivableExternalIds);
+            keptLines[i] = reusable.TryGetValue(fingerprints[i], out var queue) && queue.Count > 0 ? queue.Dequeue() : null;
+        }
+
+        var dropped = reusable.Values.SelectMany(q => q).ToList();
+        var planned = await PlanReplacementAsync(previous, dropped, cancellationToken);
+        if (planned.IsFailure)
+        {
+            return planned.Error!;
+        }
+
+        var plan = planned.Value;
+
+        // CA 7: competência travada. Hoje, o período de conciliação fechado: das contas do lote novo (a do lote e as de destino), das contas das linhas anteriores que
+        // serão estornadas (o estorno é na data do lote) e da data de cada linha do extrato cuja conciliação será desfeita. O fechamento do aplicativo (INT-09b) soma aqui.
+        var locks = accounts.Value.Values.Select(a => (Account: a, Date: date))
+            .Concat(dropped.SelectMany(l => l.CounterBankAccountId is { } c ? new[] { bankAccountId, c } : [bankAccountId]).Select(a => (Account: a, Date: date)))
+            .Concat(plan.StatementLines.Select(l => (Account: l.BankAccountId, l.Date)))
+            .GroupBy(x => x.Account)
+            .Select(g => (Account: g.Key, Date: g.Min(x => x.Date)))
+            .ToList();
+        foreach (var (account, day) in locks)
+        {
+            if (await period.IsClosedAsync(account, day, cancellationToken))
+            {
+                return Error.Conflict(PeriodClosedCode, $"O período de {day:dd/MM/yyyy} está fechado numa das contas do lote. O lote não pode ser gravado nem substituído.");
+            }
+        }
+
         var now = clock.GetUtcNow();
         var outcome = SettlementBatchOutcome.Created;
-        List<SettlementBatchLine> previous = [];
         if (batch is null)
         {
             batch = new SettlementBatch
@@ -156,7 +187,6 @@ public sealed class SettlementBatchService(
         else
         {
             outcome = SettlementBatchOutcome.Replaced;
-            previous = await db.SettlementBatchLines.Where(l => l.BatchId == batch.Id && l.SupersededAt == null).ToListAsync(cancellationToken);
             batch.Revision++;
             batch.ReplacedAt = now;
             batch.ConnectionId = grant.ConnectionId;
@@ -166,8 +196,6 @@ public sealed class SettlementBatchService(
         var totals = SettlementBatchRules.Totals(lines.Select(l => (l.Type!, l.Amount)).ToList());
         (batch.TotalIn, batch.TotalOut, batch.Net, batch.LineCount, batch.BodyHash) = (totals.In, totals.Out, totals.Net, totals.Lines, hash);
 
-        // CA 5: a linha igual (mesma impressão digital) reaproveita o lançamento anterior; o resto do que havia é estornado.
-        var reusable = previous.GroupBy(l => l.Fingerprint).ToDictionary(g => g.Key, g => new Queue<SettlementBatchLine>(g.OrderBy(l => l.Sequence)), StringComparer.Ordinal);
         var resolvedQueue = new Queue<ResolvedPartnerLine>(resolved);
         var counterAccounts = accounts.Value;
         for (var i = 0; i < lines.Count; i++)
@@ -177,8 +205,7 @@ public sealed class SettlementBatchService(
             var count = line.Count ?? 1;
             var category = CategoryOf(line);
             var resolution = type == SettlementBatchRules.Transfer ? null : resolvedQueue.Dequeue();
-            var fingerprint = SettlementBatchRules.Fingerprint(type, line.Amount, count, line.ContractExternalId, category, line.Memo, line.CounterAccountKey, line.ReceivableExternalIds);
-            SettlementBatchLine? kept = reusable.TryGetValue(fingerprint, out var queue) && queue.Count > 0 ? queue.Dequeue() : null;
+            var kept = keptLines[i];
             var effect = SettlementBatchRules.Effect(type, line.Amount);
             var counter = line.CounterAccountKey is { } k ? counterAccounts[k] : (Guid?)null;
             // O que já entrou não muda (INT-13 CA 7): a linha igual fica com a conta e o centro de antes.
@@ -200,7 +227,7 @@ public sealed class SettlementBatchService(
                 BatchId = batch.Id, Revision = batch.Revision, Sequence = i + 1, Type = type, Amount = line.Amount, Effect = effect, Count = count,
                 ContractExternalId = line.ContractExternalId, ContractId = line.ContractExternalId is { } c ? found[c].ContractId : null, Category = category, Memo = line.Memo,
                 CounterAccountKey = line.CounterAccountKey, CounterBankAccountId = counter, ReceivableExternalIds = [.. line.ReceivableExternalIds ?? []], AccountId = accountId,
-                CostCenterId = costCenterId, Fingerprint = fingerprint, CreatedAt = now, BankEntryId = entryId, TransferId = transferId,
+                CostCenterId = costCenterId, Fingerprint = fingerprints[i], CreatedAt = now, BankEntryId = entryId, TransferId = transferId,
             });
         }
 
@@ -209,13 +236,12 @@ public sealed class SettlementBatchService(
             old.SupersededAt = now;
         }
 
-        var dropped = reusable.Values.SelectMany(q => q).ToList();
-        await ReverseAsync(batch, dropped, now, cancellationToken);
+        ApplyReplacement(batch, plan, now);
         try
         {
             await db.SaveChangesAsync(cancellationToken);
         }
-        catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex, AppIndex) || DbErrors.IsUniqueViolation(ex, DateIndex))
+        catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex, AppIndex) || DbErrors.IsUniqueViolation(ex, DateIndex) || DbErrors.IsUniqueViolation(ex, LineIndex))
         {
             return Error.Conflict(ExternalIdConflictCode, "Este lote está sendo gravado por outro envio. Tente de novo.");
         }
@@ -284,15 +310,23 @@ public sealed class SettlementBatchService(
         return transfer.Id;
     }
 
+    /// <summary>O que a substituição vai estornar e a conciliação que vai desfazer, lido antes de gravar (para a trava de período e a conferência valerem).</summary>
+    private sealed record ReplacementPlan(
+        List<BankEntry> Entries, List<BankTransfer> Transfers, List<FinancialTransaction> Originals, List<BankReconciliation> Reconciliations,
+        List<BankStatementLine> StatementLines, List<FinancialTransaction> LinkedTransactions)
+    {
+        public static ReplacementPlan Empty => new([], [], [], [], [], []);
+    }
+
     /// <summary>
-    /// Estorna o lançamento das linhas que saíram ou mudaram (na data do lote, para o dia continuar certo) e desfaz a conciliação delas: a linha do extrato volta a
-    /// pendente para casar com o lançamento novo (CA 5).
+    /// Lê o lançamento das linhas que saíram ou mudaram e a conciliação delas. A conciliação só é desfeita se <b>todas</b> as transações dela forem do lote: casada
+    /// junto com movimento de fora (conciliação N×1 feita na tela), o reenvio é recusado com 409 <c>settlement_reconciliation_mixed</c> e nada é gravado.
     /// </summary>
-    private async Task ReverseAsync(SettlementBatch batch, List<SettlementBatchLine> dropped, DateTimeOffset now, CancellationToken ct)
+    private async Task<Result<ReplacementPlan>> PlanReplacementAsync(List<SettlementBatchLine> previous, List<SettlementBatchLine> dropped, CancellationToken ct)
     {
         if (dropped.Count == 0)
         {
-            return;
+            return ReplacementPlan.Empty;
         }
 
         var entryIds = dropped.Where(l => l.BankEntryId is not null).Select(l => l.BankEntryId!.Value).ToList();
@@ -303,44 +337,64 @@ public sealed class SettlementBatchService(
             .Where(t => t.ReversesTransactionId == null && ((t.BankEntryId != null && entryIds.Contains(t.BankEntryId.Value)) || (t.TransferId != null && transferIds.Contains(t.TransferId.Value))))
             .ToListAsync(ct);
 
-        foreach (var entry in entries)
+        var reconciledIds = originals.Where(t => t.Reconciled).Select(t => t.Id).ToList();
+        if (reconciledIds.Count == 0)
         {
-            var original = originals.FirstOrDefault(t => t.Id == entry.TransactionId);
-            BankMovementService.ReverseSettlementEntry(db, entry, original?.Id ?? entry.TransactionId, batch.Date, ReplaceReason, now, currentUser.UserId);
+            return new ReplacementPlan(entries, transfers, originals, [], [], []);
         }
 
-        foreach (var transfer in transfers)
-        {
-            BankMovementService.ReverseSettlementTransfer(db, transfer, originals.Where(t => t.TransferId == transfer.Id).ToList(), ReplaceReason, now, currentUser.UserId);
-        }
-
-        await UndoReconciliationsAsync(originals.Where(t => t.Reconciled).Select(t => t.Id).ToList(), now, ct);
-    }
-
-    private async Task UndoReconciliationsAsync(List<Guid> transactionIds, DateTimeOffset now, CancellationToken ct)
-    {
-        if (transactionIds.Count == 0)
-        {
-            return;
-        }
-
-        var reconciliationIds = await db.BankReconciliationLinks.AsNoTracking().Where(k => transactionIds.Contains(k.TransactionId)).Select(k => k.ReconciliationId).Distinct().ToListAsync(ct);
+        var reconciliationIds = await db.BankReconciliationLinks.AsNoTracking().Where(k => reconciledIds.Contains(k.TransactionId)).Select(k => k.ReconciliationId).Distinct().ToListAsync(ct);
         var reconciliations = await db.BankReconciliations.Where(r => reconciliationIds.Contains(r.Id) && r.UndoneAt == null).ToListAsync(ct);
         var activeIds = reconciliations.Select(r => r.Id).ToList();
         var links = await db.BankReconciliationLinks.AsNoTracking().Where(k => activeIds.Contains(k.ReconciliationId)).ToListAsync(ct);
+
+        // Transações do lote: as originais (não estornos) dos lançamentos e transferências de todas as linhas vigentes.
+        var batchEntryIds = previous.Where(l => l.BankEntryId is not null).Select(l => l.BankEntryId!.Value).ToList();
+        var batchTransferIds = previous.Where(l => l.TransferId is not null).Select(l => l.TransferId!.Value).ToList();
+        var batchTransactions = (await db.FinancialTransactions.AsNoTracking()
+            .Where(t => t.ReversesTransactionId == null && ((t.BankEntryId != null && batchEntryIds.Contains(t.BankEntryId.Value)) || (t.TransferId != null && batchTransferIds.Contains(t.TransferId.Value))))
+            .Select(t => t.Id).ToListAsync(ct)).ToHashSet();
+        if (links.Any(k => !batchTransactions.Contains(k.TransactionId)))
+        {
+            return Error.Conflict(ReconciliationMixedCode,
+                "Uma linha que mudou ou saiu do lote está conciliada junto com movimentos de fora do lote. Peça para desfazerem essa conciliação na tela de conciliação bancária do ERP e reenvie o lote.");
+        }
+
         var lineIds = links.Select(k => k.StatementLineId).Distinct().ToList();
-        var linkedTransactions = links.Select(k => k.TransactionId).Distinct().ToList();
-        foreach (var line in await db.BankStatementLines.Where(l => lineIds.Contains(l.Id) && l.Status == StatementLineStatus.Reconciled).ToListAsync(ct))
+        var linkedIds = links.Select(k => k.TransactionId).Distinct().ToList();
+        var statementLines = await db.BankStatementLines.Where(l => lineIds.Contains(l.Id) && l.Status == StatementLineStatus.Reconciled).ToListAsync(ct);
+        var linked = await db.FinancialTransactions.Where(t => linkedIds.Contains(t.Id)).ToListAsync(ct);
+        return new ReplacementPlan(entries, transfers, originals, reconciliations, statementLines, linked);
+    }
+
+    /// <summary>
+    /// Estorna o lançamento das linhas que saíram ou mudaram (na data do lote, para o dia continuar certo) e desfaz a conciliação delas: a linha do extrato volta a
+    /// pendente para casar com o lançamento novo (CA 5).
+    /// </summary>
+    private void ApplyReplacement(SettlementBatch batch, ReplacementPlan plan, DateTimeOffset now)
+    {
+        foreach (var entry in plan.Entries)
+        {
+            var original = plan.Originals.FirstOrDefault(t => t.Id == entry.TransactionId);
+            BankMovementService.ReverseSettlementEntry(db, entry, original?.Id ?? entry.TransactionId, batch.Date, ReplaceReason, now, currentUser.UserId);
+        }
+
+        foreach (var transfer in plan.Transfers)
+        {
+            BankMovementService.ReverseSettlementTransfer(db, transfer, plan.Originals.Where(t => t.TransferId == transfer.Id).ToList(), ReplaceReason, now, currentUser.UserId);
+        }
+
+        foreach (var line in plan.StatementLines)
         {
             line.Unreconcile();
         }
 
-        foreach (var transaction in await db.FinancialTransactions.Where(t => linkedTransactions.Contains(t.Id)).ToListAsync(ct))
+        foreach (var transaction in plan.LinkedTransactions)
         {
             transaction.Unreconcile();
         }
 
-        foreach (var reconciliation in reconciliations)
+        foreach (var reconciliation in plan.Reconciliations)
         {
             reconciliation.Undo(currentUser.UserId, now, ReplaceReason);
         }
