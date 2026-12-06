@@ -407,7 +407,11 @@ public class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IClassFixt
             var url = System.Text.RegularExpressions.Regex.Replace(route.RoutePattern.RawText!, @"\{[^}]+\}", Guid.NewGuid().ToString());
             foreach (var verb in route.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods)
             {
-                using var request = new HttpRequestMessage(new HttpMethod(verb), url) { Content = new StringContent("{\"version\":0}", Encoding.UTF8, "application/json") };
+                // Rota de upload (IFormFile) lê o formulário antes do filtro do módulo; só um corpo multipart chega até o 403.
+                HttpContent content = route.Metadata.GetMetadata<Microsoft.AspNetCore.Http.Metadata.IAcceptsMetadata>()?.ContentTypes.Contains("multipart/form-data") == true
+                    ? new MultipartFormDataContent { { new ByteArrayContent([0]), "file", "x.xlsx" } }
+                    : new StringContent("{\"version\":0}", Encoding.UTF8, "application/json");
+                using var request = new HttpRequestMessage(new HttpMethod(verb), url) { Content = content };
                 var response = await client.SendAsync(request);
                 var body = await response.Content.ReadAsStringAsync();
                 response.StatusCode.Should().Be(HttpStatusCode.Forbidden, $"{verb} {url}: {body}");

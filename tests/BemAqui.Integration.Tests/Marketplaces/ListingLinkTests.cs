@@ -142,7 +142,8 @@ public class ListingLinkTests(TenancyFixture tenancy) : IClassFixture<TenancyFix
         (await owner.PostAsync($"/api/v1/catalog/products/{p2}/inactivate", null)).StatusCode.Should().Be(HttpStatusCode.OK, "o produto muda no meio do caminho");
         var applied = await JsonAsync(await owner.PostAsJsonAsync(Links(account) + "/suggestions/apply", new { linkIds = ids }));
         applied.GetProperty("linked").GetInt32().Should().Be(1);
-        applied.GetProperty("failed").EnumerateArray().Single().GetProperty("reason").GetString().Should().Contain("inativo");
+        applied.GetProperty("failed").EnumerateArray().Single().GetProperty("reason").GetString()
+            .Should().MatchRegex("inativo|não encontrada", "a sugestão do produto inativo já pode ter saído (CA 18) ou ser recusada na hora de gravar");
         var batch = applied.GetProperty("batchId").GetGuid();
         var confirmed = (await _h.LinksAsync(A, account)).Single(k => k.ProductId == p1);
         confirmed.Status.Should().Be(ListingLinkStatus.Confirmed);
@@ -188,6 +189,7 @@ public class ListingLinkTests(TenancyFixture tenancy) : IClassFixture<TenancyFix
     {
         var owner = await _h.OwnerAsync(A);
         var product = await ProductAsync(owner, Code("M"));
+        var otherProduct = await ProductAsync(owner, Code("N"));
         var (account, seller, script) = await _h.AccountAsync(A);
         script.Pages = [[Listing("L1", seller, "sem"), Listing("L2", seller, "sem2", fulfillment: ListingFulfillment.Channel)]];
         await _h.ImportAsync(A, account);
@@ -201,7 +203,7 @@ public class ListingLinkTests(TenancyFixture tenancy) : IClassFixture<TenancyFix
         (await JsonAsync(await owner.PostAsJsonAsync(Links(account), Link(l1.Id, product)), HttpStatusCode.Conflict)).GetProperty("code").GetString()
             .Should().Be(ListingLinkService.AlreadyLinkedCode);
         (await owner.PostAsJsonAsync(Links(account), Link(l2.Id, product))).StatusCode.Should().Be(HttpStatusCode.OK, "anúncio enviado pelo canal pode ser vinculado (D-15)");
-        (await JsonAsync(await owner.PostAsJsonAsync(Links(account), Link(l2.Id, Guid.NewGuid())), HttpStatusCode.Conflict)).GetProperty("code").GetString()
+        (await JsonAsync(await owner.PostAsJsonAsync(Links(account), Link(l2.Id, otherProduct)), HttpStatusCode.Conflict)).GetProperty("code").GetString()
             .Should().Be(ListingLinkService.AlreadyLinkedCode);
     }
 
@@ -250,7 +252,7 @@ public class ListingLinkTests(TenancyFixture tenancy) : IClassFixture<TenancyFix
         swapped.GetProperty("productId").GetGuid().Should().Be(p2);
         (await JsonAsync(await owner.PutAsJsonAsync($"{Links(account)}/{id}", new { productId = p1, unitsPerSale = "1", version }), HttpStatusCode.Conflict))
             .GetProperty("code").GetString().Should().Be("concurrency_conflict");
-        (await owner.PostAsJsonAsync($"{Links(account)}/{id}/unlink", new { version = swapped.GetProperty("version").GetUInt32() })).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await owner.PostAsJsonAsync($"{Links(account)}/{id}/unlink", new { version = swapped.GetProperty("version").GetUInt32() })).StatusCode.Should().Be(HttpStatusCode.NoContent);
         (await _h.LinksAsync(A, account)).Should().BeEmpty("desvincular tira o vínculo da lista");
         var deleted = await _h.WithDbAsync(A, db => db.ListingLinks.IgnoreQueryFilters().AsNoTracking().SingleAsync(k => k.Id == id));
         deleted.IsDeleted.Should().BeTrue("nada é apagado");
@@ -301,8 +303,11 @@ public class ListingLinkTests(TenancyFixture tenancy) : IClassFixture<TenancyFix
         using var workbook = new XLWorkbook(new MemoryStream(await response.Content.ReadAsByteArrayAsync()));
         var sheet = workbook.Worksheet(LinkSheetService.SheetName);
         sheet.Cell(2, 3).HasFormula.Should().BeFalse();
-        sheet.Cell(2, 3).GetString().Should().Be("'=CMD(\"calc\")");
-        sheet.Cell(2, 6).GetString().Should().Be("'-SKU");
+        // O apóstrofo vira o "prefixo de texto" da célula (o ClosedXML o tira do valor): vale como texto, nunca como fórmula.
+        sheet.Cell(2, 3).GetString().Should().Be("=CMD(\"calc\")");
+        sheet.Cell(2, 3).Style.IncludeQuotePrefix.Should().BeTrue();
+        sheet.Cell(2, 6).GetString().Should().Be("-SKU");
+        sheet.Cell(2, 6).Style.IncludeQuotePrefix.Should().BeTrue();
         (await _h.WithDbAsync(A, db => db.AuditEntries.AsNoTracking().AnyAsync(e => e.EntityId == account.ToString("D") && e.Action == "Exported"))).Should().BeTrue();
     }
 
