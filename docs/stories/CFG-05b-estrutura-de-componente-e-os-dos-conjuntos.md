@@ -36,6 +36,8 @@ A revisão de arquitetura (A-13) mostrou que a Parte B **não é só aditiva**. 
 
 Sem a ADR aceita, a Parte B não é estimada como pronta para codar.
 
+**ADR proposta:** [ADR 0061 — OS do conjunto fabricado](../adr/0061-os-do-conjunto-fabricado.md) (Proposta, aguarda decisão do PO em 05/12/2026). Enquanto não for aceita, a Parte B continua bloqueada.
+
 ## Critérios de aceite
 
 ### Parte A — Estrutura padrão de componente fabricado
@@ -113,3 +115,4 @@ Geração automática das OS dos conjuntos ao liberar a BOM (o sistema sugere, a
 |---|---|---|---|
 | 02/12/2026 | 0.1 | História escrita a partir do plano (§6, §9.2) e do código da Engenharia e da Produção. | Claude |
 | 02/12/2026 | 0.2 | Revisão independente (segurança, UX, arquitetura): **A-13**. Contexto corrigido: `ProjectItemId` é anulável só no C#; o `CHECK` do banco exige item de projeto em OS de fabricação (`ProductionOrderConfigurations.cs:18-19`), e o planejamento monta a OS sem item com sequência 0 (`ScheduleInputBuilder.cs:41` e `:46`; a revisão dizia "descarta", o código não descarta, mas a ordena sem relação com a montagem). História dividida em Parte A (estrutura de componente, P, pode ser codada) e Parte B (OS dos conjuntos, G, bloqueada por ADR). O CA de custo "sem dupla contagem" virou ponto em aberto bloqueante, com as duas opções de mecanismo. Status "Draft (bloqueada por ADR)". Sem termo de tela do vocabulário da revisão §4 nesta história. | Claude |
+| 05/12/2026 | 0.3 | Link para a ADR 0061 proposta (sem desbloquear a Parte B). | Claude |
