@@ -1,6 +1,6 @@
 import {
   ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Award, BadgeCheck, Barcode, BookText, Boxes, Briefcase, Building, Building2, Calculator,
-  CalendarClock, CalendarDays, CalendarX, ChartGantt, ChartLine, ChartPie, CheckCheck, ClipboardCheck, ClipboardList, Clock, Cog, Coins,
+  CalendarCheck, CalendarClock, CalendarDays, CalendarX, ChartGantt, ChartLine, ChartPie, CheckCheck, ClipboardCheck, ClipboardList, Clock, Cog, Coins,
   Contact, CreditCard, DraftingCompass, Eye, EyeOff, Factory, FileChartColumn, FileCog, FileInput, FileOutput, FilePlus, FileSpreadsheet,
   FileText, Filter, FolderKanban, FolderTree, Gauge, Hammer, HandCoins, HardHat, Hash, Home, Hourglass, Import, Landmark, LayoutDashboard,
   List, ListTree, Lock, type LucideIcon, MapPin, MessagesSquare, MonitorPlay, MonitorSmartphone, Network, OctagonAlert,
@@ -144,6 +144,8 @@ export const MODULE_UI: Readonly<Record<string, ModuleUi>> = {
     { slug: 'conciliacao', label: 'Conciliação', icon: CheckCheck, group: CASH },
     // INT-14a: lotes diários dos aplicativos parceiros; só com o módulo de aplicativos parceiros liberado (exceção manual, ADR 0058).
     { slug: 'liquidacoes', label: 'Liquidações do aplicativo', icon: ArrowLeftRight, group: CASH, requiresConfigured: 'partner_apps' },
+    // INT-09a: só com o módulo de aplicativos parceiros liberado (quem não usa parceiro não vê).
+    { slug: 'fechamentos', label: 'Fechamentos do aplicativo', icon: CalendarCheck, group: CASH, requiresConfigured: 'partner_apps' },
     { slug: 'plano-de-contas', label: 'Plano de contas', icon: ListTree, group: SETUP },
     { slug: 'centros-de-custo', label: 'Centros de custo', icon: ChartPie, group: SETUP },
     { slug: 'condicoes-de-pagamento', label: 'Condições de pagamento', icon: CreditCard, group: SETUP },

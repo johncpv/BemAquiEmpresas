@@ -76,7 +76,13 @@ public static class ContractSnapshots
     /// <summary>Lê o snapshot; sem <c>projects.view_cost</c>, tira composições, custo e margem (D7).</summary>
     public static ContractSnapshot Read(string json, bool withCost)
     {
-        var snapshot = JsonSerializer.Deserialize<ContractSnapshot>(json, Json) ?? throw new InvalidOperationException("Snapshot do contrato inválido.");
+        var read = JsonSerializer.Deserialize<ContractSnapshot>(json, Json) ?? throw new InvalidOperationException("Snapshot do contrato inválido.");
+        // O contrato externo (INT-07b) não tem orçamento: o snapshot é "{}" e as listas e textos chegam nulos. Lido como snapshot vazio.
+        var snapshot = read with
+        {
+            Schema = read.Schema ?? "v1", QuoteNumber = read.QuoteNumber ?? string.Empty, PricingMode = read.PricingMode ?? string.Empty, Items = read.Items ?? [],
+            Milestones = read.Milestones ?? [], ExecutionKind = read.ExecutionKind ?? nameof(BemAqui.Commercial.Domain.ExecutionKind.Fabrication),
+        };
         return withCost ? snapshot : snapshot with
         {
             Items = snapshot.Items.Select(i => i with { UnitCost = null, Costs = null }).ToList(), TotalCost = null, MarginPct = null,

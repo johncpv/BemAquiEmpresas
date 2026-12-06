@@ -180,4 +180,15 @@ public class QuoteSpecificationRulesTests
 
         TermsDocumentTypes.Find(TermsDocumentTypes.Quote)!.FieldCodes.Should().BeEquivalentTo(["cliente", "cnpj", "empresa", "valor", "marcos", "mensalidade", "fidelidade", "validade", "prazo_entrega"]);
     }
+
+    [Fact]
+    public void Snapshot_vazio_do_contrato_externo_e_lido_sem_erro()
+    {
+        // INT-07b: o contrato externo não tem orçamento e guarda "{}"; a tela do contrato (sem projects.view_cost) quebrava em ContractSnapshots.Read.
+        var snapshot = ContractSnapshots.Read("{}", withCost: false);
+        snapshot.Items.Should().BeEmpty();
+        snapshot.Milestones.Should().BeEmpty();
+        snapshot.ExecutionKind.Should().Be("Fabrication");
+        ContractSnapshots.Read("{}", withCost: true).Items.Should().BeEmpty();
+    }
 }
