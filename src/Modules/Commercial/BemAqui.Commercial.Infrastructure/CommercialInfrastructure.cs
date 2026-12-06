@@ -147,6 +147,8 @@ public static class CommercialInfrastructure
         services.AddAuditableEntity<Contract>("projects");
         services.AddAuditableEntity<ContractMilestone>("projects");
         services.AddAuditableEntity<ContractExternalRef>("projects"); // INT-07b
+        // INT-14a: o Finance liga as linhas do lote de liquidação ao contrato externo; AddScoped prevalece sobre o IPartnerContractDirectory.None do Finance.
+        services.AddScoped<BemAqui.Commercial.Contracts.IPartnerContractDirectory, PartnerContractDirectory>();
         services.AddAuditableEntity<ContractExternalAgreement>("projects");
         services.AddAuditableEntity<Project>("projects");
         services.AddAuditableEntity<ProjectItem>("projects");

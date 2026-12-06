@@ -102,6 +102,12 @@ public sealed partial class BankMovementService
             return AlreadyReversed();
         }
 
+        // INT-14a: a transferência do lote de liquidação do aplicativo só muda pelo reenvio do lote.
+        if (await PartnerSettlement.SettlementBatchService.GuardManagedAsync(db, null, transfer.Id, cancellationToken) is { } managed)
+        {
+            return managed;
+        }
+
         foreach (var side in new[] { transfer.FromAccountId, transfer.ToAccountId })
         {
             if (await period.CheckAsync(side, Today, input.Reason, "reason", "estornar uma transferência", cancellationToken) is { } closedError)
@@ -155,6 +161,46 @@ public sealed partial class BankMovementService
         transfer.ReversedAt = now;
         transfer.ReversalReason = reason;
     }
+
+    /// <summary>
+    /// Transferência do lote de liquidação do aplicativo parceiro (INT-14a CA 4): as duas pernas ligadas, fora da DRE. Fica aqui para só o extrato criar
+    /// transferência (FIN-04 CA 15); quem chama já validou contas, valor e período.
+    /// </summary>
+    public static void AddSettlementTransfer(IFinanceDb db, BankTransfer transfer)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(transfer);
+        db.BankTransfers.Add(transfer);
+        db.FinancialTransactions.AddRange(
+            SettlementLeg(transfer, transfer.FromAccountId, -transfer.Amount, null, transfer.Date, transfer.CreatedAt, transfer.CreatedBy),
+            SettlementLeg(transfer, transfer.ToAccountId, transfer.Amount, null, transfer.Date, transfer.CreatedAt, transfer.CreatedBy));
+    }
+
+    /// <summary>
+    /// Estorno da transferência do lote quando o aplicativo reenvia o dia sem a linha (INT-14a CA 5): as pernas inversas na data do lote. Quem chama já
+    /// conferiu que a transferência não foi estornada e passa as pernas originais.
+    /// </summary>
+    public static void ReverseSettlementTransfer(IFinanceDb db, BankTransfer transfer, IEnumerable<FinancialTransaction> legs, string reason, DateTimeOffset now, Guid? userId)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(transfer);
+        ArgumentNullException.ThrowIfNull(legs);
+        foreach (var leg in legs)
+        {
+            db.FinancialTransactions.Add(SettlementLeg(transfer, leg.BankAccountId, -leg.Amount, leg.Id, transfer.Date, now, userId));
+        }
+
+        transfer.ReversedAt = now;
+        transfer.ReversedBy = userId;
+        transfer.ReversalReason = reason;
+    }
+
+    private static FinancialTransaction SettlementLeg(BankTransfer transfer, Guid account, decimal amount, Guid? reverses, DateOnly date, DateTimeOffset now, Guid? userId) => new()
+    {
+        BankAccountId = account, Date = date, Amount = amount, Type = TransactionType.Transfer,
+        Description = reverses is null ? transfer.Description : Cut("Estorno: " + transfer.Description, 200), TransferId = transfer.Id, ReversesTransactionId = reverses,
+        CreatedAt = now, CreatedBy = userId,
+    };
 
     private static FinancialTransaction PosLine(BankTransfer transfer, Guid account, decimal amount) => new()
     {
