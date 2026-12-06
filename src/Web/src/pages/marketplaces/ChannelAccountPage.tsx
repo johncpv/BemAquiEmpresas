@@ -3,7 +3,7 @@ import { useParams } from '@tanstack/react-router'
 import { useState } from 'react'
 import {
   disconnectChannelAccount, getGetChannelAccountQueryKey, getListChannelAccountsQueryKey, pauseChannelAccount, reauthorizeChannelAccount, resumeChannelAccount,
-  updateChannelAccountParameters,
+  updateChannelAccountEmailNotices, updateChannelAccountParameters,
   useChannelAccountOptions, useGetChannelAccount,
 } from '@/api/generated/bemaqui'
 import type { ChannelAccountDetail } from '@/api/generated/model'
@@ -25,6 +25,7 @@ import {
   accessEnding, accountTitle, CHANNEL_DICAS, channelUnavailable, DISCONNECT_EFFECT, NOT_RELEASED_REASON, OTHER_ENVIRONMENT, PAUSE_EFFECT, RESUME_EFFECT,
 } from './channels'
 import { navigation, returnProblem } from './connect'
+import { EMAIL_NOTICES } from './health'
 
 const input = 'w-full rounded-md border border-input bg-card px-3 py-2 text-sm disabled:opacity-70 aria-[invalid=true]:border-crit'
 const secondary = 'inline-flex min-h-11 items-center rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold'
@@ -75,7 +76,7 @@ export function ChannelAccountPage() {
         </div>
       ) : null}
       <UrlTabs label="Seções da conta" fallback="parametros" tabs={[
-        { id: 'parametros', label: 'Parâmetros', keepMounted: true, content: <Parameters key={account.version} account={account} editable={editable} /> },
+        { id: 'parametros', label: 'Parâmetros', keepMounted: true, content: <><Parameters key={`p${account.version}`} account={account} editable={editable} /><EmailNotices key={`e${account.version}`} account={account} editable={editable} /></> },
         { id: 'anuncios', label: 'Anúncios', content: <AccountListings accountId={account.id} /> },
         { id: 'historico', label: 'Histórico', content: <RecordHistory entity="ChannelAccount" id={account.id} /> },
       ]} />
@@ -250,5 +251,49 @@ function Switch({ name, on }: { name: string; on: boolean }) {
       <dt className="text-xs text-muted-foreground">{name}</dt>
       <dd className="font-semibold">{on ? 'Ligado' : 'Desligado'}</dd>
     </div>
+  )
+}
+
+/**
+ * "Avisos por e-mail" (MKT-00d2 CA 11): os dois tipos de evento urgente nascem ligados e cada um pode ser desligado; a mudança é auditada. O sino não depende destas
+ * chaves. Sem `marketplaces.edit`, ou com o canal não liberado, só leitura.
+ */
+function EmailNotices({ account, editable }: { account: ChannelAccountDetail; editable: boolean }) {
+  const client = useQueryClient()
+  const [sold, setSold] = useState(account.emailSoldWithoutStock)
+  const [deadline, setDeadline] = useState(account.emailShippingDeadline)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string>()
+  const dirty = sold !== account.emailSoldWithoutStock || deadline !== account.emailShippingDeadline
+  const save = async () => {
+    setSaving(true)
+    setError(undefined)
+    try {
+      const saved = await updateChannelAccountEmailNotices(account.id, { soldWithoutStock: sold, shippingDeadline: deadline, version: account.version })
+      client.setQueryData(getGetChannelAccountQueryKey(account.id), saved)
+      notifySuccess('Avisos por e-mail salvos')
+    } catch (e) {
+      setError(e instanceof ApiError && e.code === 'concurrency_conflict'
+        ? 'Outra pessoa alterou esta conta. Recarregue a página para ver os dados atuais e refaça a mudança.'
+        : e instanceof ApiError ? e.message : 'Não foi possível salvar. Tente de novo.')
+    } finally {
+      setSaving(false)
+    }
+  }
+  return (
+    <form className="mt-6 max-w-xl space-y-3" aria-label={EMAIL_NOTICES.title} onSubmit={(e) => { e.preventDefault(); void save() }} noValidate>
+      <h2 className="font-semibold">{EMAIL_NOTICES.title}</h2>
+      <p className="text-sm text-muted-foreground">{EMAIL_NOTICES.intro}</p>
+      <FormError message={error} />
+      <label className="flex items-start gap-3 text-sm">
+        <input type="checkbox" className="mt-1 size-5" checked={sold} disabled={!editable} onChange={(e) => setSold(e.target.checked)} />
+        <span><span className="font-semibold">{EMAIL_NOTICES.soldWithoutStock}</span><br /><span className="text-muted-foreground">{EMAIL_NOTICES.soldWithoutStockHint}</span></span>
+      </label>
+      <label className="flex items-start gap-3 text-sm">
+        <input type="checkbox" className="mt-1 size-5" checked={deadline} disabled={!editable} onChange={(e) => setDeadline(e.target.checked)} />
+        <span><span className="font-semibold">{EMAIL_NOTICES.shippingDeadline}</span><br /><span className="text-muted-foreground">{EMAIL_NOTICES.shippingDeadlineHint}</span></span>
+      </label>
+      {editable ? <button type="submit" disabled={saving || !dirty} className={primary}>Salvar avisos</button> : null}
+    </form>
   )
 }

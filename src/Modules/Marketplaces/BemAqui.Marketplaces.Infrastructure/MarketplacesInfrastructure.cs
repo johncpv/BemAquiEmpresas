@@ -1,6 +1,7 @@
 using BemAqui.BuildingBlocks.Persistence.Auditing;
 using BemAqui.Marketplaces.Application;
 using BemAqui.Marketplaces.Application.Connectors;
+using BemAqui.Marketplaces.Application.Health;
 using BemAqui.Marketplaces.Application.Listings;
 using BemAqui.Marketplaces.Application.Queue;
 using Microsoft.Extensions.Configuration;
@@ -68,6 +69,10 @@ public static class MarketplacesInfrastructure
         services.TryAddScoped<BemAqui.BuildingBlocks.Integration.IMarketplaceTenantExit>(sp => sp.GetRequiredService<BemAqui.Marketplaces.Application.Authorization.ChannelAccountDisconnection>());
         services.TryAddTransient<BemAqui.Marketplaces.Application.Authorization.ChannelTokenRenewalJob>();
         services.TryAddTransient<BemAqui.Marketplaces.Application.Authorization.ChannelTokenRenewalRecurringJob>();
+        // Saúde da integração (MKT-00d2): a leitura, a validade do acesso (lida do cofre de tokens da MKT-00b2, só a data) e o aviso dos eventos urgentes.
+        services.TryAddScoped<IChannelAccessInfo, ChannelTokenAccessInfo>();
+        services.TryAddScoped<ChannelHealthReader>();
+        services.TryAddScoped<UrgentEventNotifier>();
         services.TryAddScoped<IDeniedResourceMemory, NoDeniedResourceMemory>();
         services.TryAddScoped<IChannelQueueDispatcher, HangfireChannelQueueDispatcher>();
 

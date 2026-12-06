@@ -32,6 +32,8 @@ export interface ChannelAccountDetail {
   stockLocationId: string | null;
   /** @nullable */
   stockLocationName: string | null;
+  emailSoldWithoutStock: boolean;
+  emailShippingDeadline: boolean;
   version: number;
   /** @nullable */
   accessEndsInDays?: number | null;

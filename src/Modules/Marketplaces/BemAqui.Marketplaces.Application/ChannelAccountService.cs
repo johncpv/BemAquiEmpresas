@@ -80,6 +80,31 @@ public sealed class ChannelAccountService(
         return await ToDetailAsync(account, cancellationToken);
     }
 
+    /// <summary>
+    /// "Avisos por e-mail" (MKT-00d2 CA 11): liga ou desliga o e-mail de "Vendido sem saldo" e de "Prazo de despacho vencendo". Os dois nascem ligados; a mudança é auditada
+    /// (a conta é <c>IAuditable</c>) e segue a mesma regra de versão das outras edições da conta.
+    /// </summary>
+    public async Task<Result<ChannelAccountDetail>> UpdateEmailNoticesAsync(Guid id, ChannelAccountEmailNoticesInput input, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        var loaded = await LoadForChangeAsync(id, input.Version, cancellationToken);
+        if (loaded.IsFailure)
+        {
+            return loaded.Error!;
+        }
+
+        var account = loaded.Value;
+        var changed = account.SetEmailNotices(input.SoldWithoutStock, input.ShippingDeadline);
+        if (changed.IsFailure)
+        {
+            return changed.Error!;
+        }
+
+        db.Entry(account).Property(a => a.Version).OriginalValue = input.Version;
+        await db.SaveChangesAsync(cancellationToken);
+        return await ToDetailAsync(account, cancellationToken);
+    }
+
     /// <summary>"Pausar" (CA 16): pausa de pessoa. A auditoria guarda quem e quando; o outbox recebe <see cref="ChannelAccountStatusChanged"/> só com ids.</summary>
     public Task<Result<ChannelAccountDetail>> PauseAsync(Guid id, ChannelAccountVersionInput input, CancellationToken cancellationToken = default) =>
         ChangeStatusAsync(id, input, (account, by, at) => account.Pause(by, at), cancellationToken);
@@ -163,7 +188,7 @@ public sealed class ChannelAccountService(
         var unavailable = a.Status != ChannelAccountStatus.Disconnected && (await directory.AppAsync(a.Channel, cancellationToken))?.Paused == true;
         return new ChannelAccountDetail(
             a.Id, a.Channel, connectors.NameOf(a.Channel), a.DisplayName, a.SellerId, a.Nickname, a.Label, a.Status.ToString(), a.StatusReason, connectors.IsChannelReleased(a.Channel),
-            a.ConnectedAt, a.PausedAt, a.ImportOrdersEnabled, a.PublishStockEnabled, a.PublishPriceEnabled, a.StoreId, storeName, a.StockLocationId, locationName, a.Version,
+            a.ConnectedAt, a.PausedAt, a.ImportOrdersEnabled, a.PublishStockEnabled, a.PublishPriceEnabled, a.StoreId, storeName, a.StockLocationId, locationName, a.EmailSoldWithoutStock, a.EmailShippingDeadline, a.Version,
             endsInDays, unavailable, a.IsPausedByEnvironment);
     }
 
