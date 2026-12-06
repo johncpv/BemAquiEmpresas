@@ -45,6 +45,7 @@ public static class ProductionInfrastructure
         services.AddAuditableEntity<InstallationTemplateLine>("production");
 
         // OS de fabricação (PRD-01): serviço, contrato IProductionOrders e uso de roteiro e de centro.
+        services.TryAddScoped<ContractChecklistSource>(); // CFG-04c: só leitura do memorial pelo Configurator.Contracts
         services.TryAddScoped<FabricationOrderService>();
         services.TryAddScoped<MakeShortageService>(); // CFG-05a
         services.TryAddScoped<MakeShortageNoticeHandler>();

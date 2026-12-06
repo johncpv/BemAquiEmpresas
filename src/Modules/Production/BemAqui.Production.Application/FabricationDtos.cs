@@ -45,7 +45,19 @@ public sealed record FabricationCancelInput(string? Reason, uint Version);
 public sealed record FabricationStepView(
     Guid Id, int Sequence, string Code, string Name, Guid? WorkCenterId, string? WorkCenterName, string? Line, decimal StandardHours, ProductionStepStatus Status, bool IsQualityStep,
     bool RequiresApproval, IReadOnlyList<string> Checklist, decimal AppliedHours = 0m, bool AwaitingApproval = false, bool SelfApproved = false, bool SelfInspection = false,
-    string? PausedReason = null);
+    string? PausedReason = null, IReadOnlyList<FabricationContractCheck>? ContractChecks = null);
+
+/// <summary>Item "Conforme contrato" da etapa de qualidade (CFG-04c): só o texto de conferência e a marca "difere do contrato: aditivo pendente". Não é editável nem removível na OS.</summary>
+public sealed record FabricationContractCheck(Guid Id, string Text, bool DiffersFromContract);
+
+/// <summary>
+/// A conferência do contrato na OS (CFG-04c): o memorial de origem ("Número (revisão N)"), se a ação "Trazer a conferência do contrato" está disponível e o aviso da tela
+/// (OS iniciada, memorial com revisão mais nova que o checklist).
+/// </summary>
+public sealed record FabricationContractInfo(string? MemorialLabel, bool CanBring, string? Notice);
+
+/// <summary>"Trazer a conferência do contrato" (CFG-04c CA 3).</summary>
+public sealed record FabricationContractInput(uint Version);
 
 /// <summary>
 /// OS de fabricação (CA 10): cabeçalho (número, situação, projeto, cliente, produto, quantidade), fatos (prometido, horas padrão,
@@ -59,7 +71,7 @@ public sealed record FabricationOrderDetail(
     DateTimeOffset? CancelledAt, DateTimeOffset CreatedAt, uint Version, int QualityAttempt = 1, bool SelfInspection = false, bool ReadyToComplete = false, int OpenNonConformities = 0,
     DateTimeOffset? CompletedAt = null, string? CompletedByName = null, string? CompletionBlocker = null, DateTimeOffset? CompletionReversedAt = null,
     string? CompletionReversedByName = null, string? CompletionReversalReason = null, Guid? EntryMovementId = null, bool CompletedWithoutStock = false,
-    Guid? ParentOrderId = null, string? ParentOrderNumber = null);
+    FabricationContractInfo? Contract = null, Guid? ParentOrderId = null, string? ParentOrderNumber = null);
 
 /// <summary>Linha da lista (CA 15): etapa atual pelas letras, prometido com atraso e o chip "Sem roteiro".</summary>
 public sealed record FabricationOrderSummary(

@@ -64,6 +64,10 @@ internal static partial class ProductionEndpoints
             .RequirePermission("production.edit").WithName("ListFabricationRoutingOptions").Produces<IReadOnlyList<FabricationRoutingOption>>();
         orders.MapPost("/{id:guid}/routing", async (Guid id, FabricationRoutingInput input, FabricationOrderService service, CancellationToken ct) => (await service.ChangeRoutingAsync(id, input, ct)).ToHttpResult())
             .RequirePermission("production.edit").WithName("ChangeFabricationRouting").Produces<FabricationOrderDetail>();
+        // CFG-04c CA 3: "Trazer a conferência do contrato" (OS não iniciada); só o checklist muda.
+        orders.MapPost("/{id:guid}/contract-checklist", async (Guid id, FabricationContractInput input, FabricationOrderService service, CancellationToken ct) =>
+                (await service.BringContractChecklistAsync(id, input, ct)).ToHttpResult())
+            .RequirePermission("production.edit").WithName("BringFabricationContractChecklist").Produces<FabricationOrderDetail>();
         orders.MapPost("/{id:guid}/cancel", async (Guid id, FabricationCancelInput input, FabricationOrderService service, CancellationToken ct) => (await service.CancelAsync(id, input, ct)).ToHttpResult())
             .RequirePermission("production.edit").WithName("CancelFabricationOrder").Produces<FabricationOrderDetail>();
         orders.MapPost("/{id:guid}/steps/{stepId:guid}/complete", async (Guid id, Guid stepId, CompleteStepInput input, FabricationOrderService service, CancellationToken ct) =>

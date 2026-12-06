@@ -23,7 +23,7 @@ import { useCan } from '@/pages/use-can'
 import { MaterialTab } from './MaterialTab'
 import { OrderDocuments } from '../OrderDocuments'
 import { ChooseProductDialog, CompleteOrderDialog, ReverseCompletionDialog } from './CompletionDialogs'
-import { CancelFabricationDialog, ChangeRoutingDialog } from './FabricationActions'
+import { BringContractChecklistDialog, CancelFabricationDialog, ChangeRoutingDialog } from './FabricationActions'
 import { ComponentOrdersBlock } from './ComponentOrders'
 import { FabricationHistory } from './FabricationHistory'
 import { FabricationSteps } from './FabricationSteps'
@@ -129,9 +129,11 @@ export function FabricationOrderPage() {
             <CompleteOrderDialog order={o} open={completeOpen} onOpenChange={setCompleteOpen} onDone={async (preview) => { setCompleted(preview ?? null); await refresh() }} />
             <ReverseCompletionDialog order={o} onDone={async () => { setCompleted(null); await refresh() }} />
             {editable && canEdit ? <ChangeRoutingDialog order={o} onDone={refresh} /> : null}
+            {editable && canEdit && o.contract?.canBring ? <BringContractChecklistDialog order={o} onDone={refresh} /> : null}
             <CancelFabricationDialog order={o} onDone={refresh} />
           </span>
         )} />
+      {o.contract?.notice ? <p role="note" className="mb-4 rounded-md border border-warn-soft bg-warn-soft p-3 text-sm text-warn-ink">{o.contract.notice}</p> : null}
       {justCreated ? (
         <div className="mb-4"><NextSteps onDismiss={() => setJustCreated(false)} steps={[
           ...(editable && canEdit ? [{ label: 'Ajustar as etapas', onSelect: () => { setJustCreated(false); void navigate({ to: '.', search: { aba: 'etapas' } } as never) } }] : []),

@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
-import { cancelFabricationOrder, changeFabricationRouting, useListComponentOrders, useListFabricationRoutingOptions } from '@/api/generated/bemaqui'
+import { bringFabricationContractChecklist, cancelFabricationOrder, changeFabricationRouting, useListComponentOrders, useListFabricationRoutingOptions } from '@/api/generated/bemaqui'
 import type { FabricationOrderDetail } from '@/api/generated/model'
 import { inputClass } from '@/components/form/form-utils'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -77,5 +77,19 @@ export function CancelFabricationDialog({ order: o, onDone }: { order: Fabricati
       ) : null}
       <label className="mt-3 block space-y-1 text-sm font-medium">Motivo<textarea rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} className={inputClass} /></label>
     </ConfirmDialog>
+  )
+}
+
+/**
+ * "Trazer a conferência do contrato" (CFG-04c CA 3): inclui na etapa de qualidade os itens da especificação do memorial validado, depois de confirmar. Só aparece
+ * em OS não iniciada (o servidor decide em `contract.canBring`); o efeito é só no checklist.
+ */
+export function BringContractChecklistDialog({ order: o, onDone }: { order: FabricationOrderDetail; onDone: () => Promise<void> }) {
+  return (
+    <ConfirmDialog verb="Trazer a conferência" done="Conferência do contrato trazida" title={`Trazer a conferência do contrato para a ${o.number}?`}
+      description={`Os itens da especificação${o.contract?.memorialLabel ? ` do memorial ${o.contract.memorialLabel}` : ''} entram no checklist da etapa de qualidade, depois dos itens do roteiro, sob "Conforme contrato".`}
+      impact={<p className="text-sm">Só o checklist da etapa de qualidade muda. Itens "Conforme contrato" já trazidos são trocados pelos do memorial vigente, sem duplicar.</p>}
+      onConfirm={async () => { await bringFabricationContractChecklist(o.id, { version: o.version }); await onDone() }}
+      trigger={<button type="button" className={secondary}>Trazer a conferência do contrato</button>} />
   )
 }

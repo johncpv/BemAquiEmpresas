@@ -1,4 +1,4 @@
-import { useNavigate } from '@tanstack/react-router'
+import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useState } from 'react'
 import { createAmendment, updateAmendment, useGetAmendmentContext, useGetContract } from '@/api/generated/bemaqui'
 import type { AmendmentDetail } from '@/api/generated/model'
@@ -26,7 +26,9 @@ export function AmendmentForm({ contractId, amendment }: { contractId: string; a
   const context = useGetAmendmentContext(contractId)
   const contract = useGetContract(contractId)
   const idempotency = useIdempotencyKey()
-  const [description, setDescription] = useState(amendment?.description ?? '')
+  // CFG-04b CA 8: vindo do memorial, o rascunho nasce com a descrição das mudanças comerciais; valor e prazo ficam para a pessoa.
+  const suggested = (useSearch({ strict: false }) as { descricao?: unknown }).descricao
+  const [description, setDescription] = useState(amendment?.description ?? (typeof suggested === 'string' ? suggested.slice(0, 500) : ''))
   const [kind, setKind] = useState<'more' | 'less' | 'days'>(amendment ? (amendment.valueDelta > 0 ? 'more' : amendment.valueDelta < 0 ? 'less' : 'days') : 'more')
   const [amount, setAmount] = useState<string | null>(amendment && amendment.valueDelta !== 0 ? String(Math.abs(amendment.valueDelta)) : null)
   const [days, setDays] = useState(String(amendment?.daysDelta ?? 0))

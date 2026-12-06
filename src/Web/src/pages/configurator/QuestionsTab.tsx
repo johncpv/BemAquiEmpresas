@@ -30,7 +30,7 @@ interface Props {
 
 /**
  * Aba Perguntas (CA 11 a 16): lista ordenável por arraste ou pelos botões "Mover para cima/baixo", agrupada pelo grupo (cabeçalho a cada troca),
- * com o formulário da pergunta aberto no próprio lugar. "Muda o que foi vendido" e "Conferir na Qualidade" não aparecem nesta entrega (E-7).
+ * com o formulário da pergunta aberto no próprio lugar. "Muda o que foi vendido" aparece desde a CFG-04b; "Conferir na Qualidade" segue oculto (E-7).
  */
 export function QuestionsTab({ questions, onChange, readOnly, errors, otherKeys, lockedIds, openUid, onOpen }: Props) {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }))
@@ -197,6 +197,8 @@ function QuestionItem({ uid, question: q, index, count, readOnly, open, groupHea
             <div className="flex flex-wrap items-center gap-4 text-sm sm:col-span-2">
               <label className="inline-flex items-center gap-2"><input type="checkbox" checked={q.isRequired} onChange={(e) => onChange({ isRequired: e.target.checked })} />Obrigatória</label>
               <label className="inline-flex items-center gap-2"><input type="checkbox" checked={q.inSpecification} onChange={(e) => onChange({ inSpecification: e.target.checked })} />Aparece na especificação</label>
+              <label className="inline-flex items-center gap-2"><input type="checkbox" checked={q.checkOnQuality} onChange={(e) => onChange({ checkOnQuality: e.target.checked })} />Conferir na Qualidade<Dica nome="Conferir na Qualidade" texto={CONFIGURATOR_DICAS.conferirQualidade} /></label>
+              <span className="inline-flex items-center"><label className="inline-flex items-center gap-2"><input type="checkbox" checked={q.isCommercial} onChange={(e) => onChange({ isCommercial: e.target.checked })} />Muda o que foi vendido</label><Dica nome="Muda o que foi vendido" texto={CONFIGURATOR_DICAS.mudaVendido} /></span>
             </div>
             <Field label="Texto de ajuda" error={err('helpText')} className="sm:col-span-2">
               {(p) => <input {...p} value={q.helpText ?? ''} maxLength={200} onChange={(e) => onChange({ helpText: e.target.value || null })} className={input} />}

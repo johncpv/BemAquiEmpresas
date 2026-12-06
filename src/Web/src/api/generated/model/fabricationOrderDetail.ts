@@ -4,6 +4,7 @@
  * BemAqui.Host | v1
  * OpenAPI spec version: 1.0.0
  */
+import type { FabricationContractInfo } from './fabricationContractInfo';
 import type { FabricationStepView } from './fabricationStepView';
 import type { ProductionOrderStatus } from './productionOrderStatus';
 
@@ -63,8 +64,5 @@ export interface FabricationOrderDetail {
   /** @nullable */
   entryMovementId?: string | null;
   completedWithoutStock?: boolean;
-  /** @nullable */
-  parentOrderId?: string | null;
-  /** @nullable */
-  parentOrderNumber?: string | null;
+  contract?: null | FabricationContractInfo;
 }

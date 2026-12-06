@@ -18766,6 +18766,37 @@
         }
       }
     },
+    "/api/v1/projects/{id}/specification": {
+      "get": {
+        "tags": [
+          "Contratos e projetos"
+        ],
+        "operationId": "GetProjectSpecification",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectSpecification"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/pdf": {
       "get": {
         "tags": [
@@ -24676,107 +24707,6 @@
         }
       }
     },
-    "/api/v1/production/production-orders/{id}/component-orders": {
-      "get": {
-        "tags": [
-          "Produ\u00E7\u00E3o"
-        ],
-        "operationId": "ListComponentOrders",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ComponentOrdersView"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "Produ\u00E7\u00E3o"
-        ],
-        "operationId": "GenerateComponentOrders",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ComponentOrderGenerateInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ComponentOrderGenerated"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/production/production-orders/{id}/component-orders/preview": {
-      "get": {
-        "tags": [
-          "Produ\u00E7\u00E3o"
-        ],
-        "operationId": "PreviewComponentOrders",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ComponentOrderPreview"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/production/production-orders/{id}/pdf": {
       "get": {
         "tags": [
@@ -24898,6 +24828,47 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/FabricationRoutingInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FabricationOrderDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/production/production-orders/{id}/contract-checklist": {
+      "post": {
+        "tags": [
+          "Produ\u00E7\u00E3o"
+        ],
+        "operationId": "BringFabricationContractChecklist",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FabricationContractInput"
               }
             }
           },
@@ -57773,6 +57744,45 @@
         }
       }
     },
+    "/api/v1/configurator/configurations/{id}/compare": {
+      "get": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "CompareConfiguration",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigurationComparison"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/configurator/configurations/{id}/history": {
       "get": {
         "tags": [
@@ -67617,19 +67627,6 @@
           "selfInspection": {
             "type": "boolean",
             "default": false
-          },
-          "parentOrderId": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "uuid"
-          },
-          "parentOrderNumber": {
-            "type": [
-              "null",
-              "string"
-            ]
           }
         }
       },
@@ -73159,6 +73156,50 @@
           }
         }
       },
+      "ComparisonLine": {
+        "required": [
+          "kind",
+          "itemId",
+          "itemCode",
+          "itemName",
+          "unitCode",
+          "before",
+          "after"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemCode": {
+            "type": "string"
+          },
+          "itemName": {
+            "type": "string"
+          },
+          "unitCode": {
+            "type": "string"
+          },
+          "before": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "after": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
       "ComparisonSection": {
         "required": [
           "key",
@@ -73489,341 +73530,6 @@
           }
         }
       },
-      "ComponentOrderCandidate": {
-        "required": [
-          "bomLineId",
-          "itemId",
-          "itemCode",
-          "itemName",
-          "unitCode",
-          "required",
-          "covered",
-          "available",
-          "shortage",
-          "inComponentOrders",
-          "existingOrders",
-          "suggested",
-          "maxQuantity",
-          "hasStandardStructure"
-        ],
-        "type": "object",
-        "properties": {
-          "bomLineId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "itemId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "itemCode": {
-            "type": "string"
-          },
-          "itemName": {
-            "type": "string"
-          },
-          "unitCode": {
-            "type": "string"
-          },
-          "required": {
-            "type": "number",
-            "format": "double"
-          },
-          "covered": {
-            "type": "number",
-            "format": "double"
-          },
-          "available": {
-            "type": "number",
-            "format": "double"
-          },
-          "shortage": {
-            "type": "number",
-            "format": "double"
-          },
-          "inComponentOrders": {
-            "type": "number",
-            "format": "double"
-          },
-          "existingOrders": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ComponentOrderRef"
-            }
-          },
-          "suggested": {
-            "type": "number",
-            "format": "double"
-          },
-          "maxQuantity": {
-            "type": "number",
-            "format": "double"
-          },
-          "hasStandardStructure": {
-            "type": "boolean"
-          }
-        }
-      },
-      "ComponentOrderGenerated": {
-        "required": [
-          "count",
-          "orders"
-        ],
-        "type": "object",
-        "properties": {
-          "count": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "orders": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ComponentOrderRef"
-            }
-          }
-        }
-      },
-      "ComponentOrderGenerateInput": {
-        "required": [
-          "lines"
-        ],
-        "type": "object",
-        "properties": {
-          "lines": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/ComponentOrderLineInput"
-            }
-          },
-          "complement": {
-            "type": "boolean",
-            "default": false
-          }
-        }
-      },
-      "ComponentOrderLineInput": {
-        "required": [
-          "bomLineId",
-          "quantity"
-        ],
-        "type": "object",
-        "properties": {
-          "bomLineId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "quantity": {
-            "type": "number",
-            "format": "double"
-          }
-        }
-      },
-      "ComponentOrderPreview": {
-        "required": [
-          "orderId",
-          "orderNumber",
-          "bomReleased",
-          "bomRevision",
-          "lines"
-        ],
-        "type": "object",
-        "properties": {
-          "orderId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "orderNumber": {
-            "type": "string"
-          },
-          "bomReleased": {
-            "type": "boolean"
-          },
-          "bomRevision": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int32"
-          },
-          "lines": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ComponentOrderCandidate"
-            }
-          }
-        }
-      },
-      "ComponentOrderRef": {
-        "required": [
-          "id",
-          "number",
-          "quantity",
-          "status"
-        ],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "number": {
-            "type": "string"
-          },
-          "quantity": {
-            "type": "number",
-            "format": "double"
-          },
-          "status": {
-            "type": "string"
-          }
-        }
-      },
-      "ComponentOrderRow": {
-        "required": [
-          "id",
-          "number",
-          "productId",
-          "productCode",
-          "productName",
-          "quantity",
-          "status",
-          "codes",
-          "currentStepIndex",
-          "currentStepName",
-          "forecastEnd",
-          "noForecastReason",
-          "lateForParent",
-          "seq"
-        ],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "number": {
-            "type": "string"
-          },
-          "productId": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "uuid"
-          },
-          "productCode": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "productName": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "quantity": {
-            "type": "number",
-            "format": "double"
-          },
-          "status": {
-            "type": "string"
-          },
-          "codes": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "currentStepIndex": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "currentStepName": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "forecastEnd": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date"
-          },
-          "noForecastReason": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "lateForParent": {
-            "type": "boolean"
-          },
-          "seq": {
-            "type": "integer",
-            "format": "int16"
-          }
-        }
-      },
-      "ComponentOrdersView": {
-        "required": [
-          "orderId",
-          "parentOrderId",
-          "parentOrderNumber",
-          "bomReleased",
-          "fabricatedLines",
-          "orders",
-          "openOrders",
-          "depth"
-        ],
-        "type": "object",
-        "properties": {
-          "orderId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "parentOrderId": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "uuid"
-          },
-          "parentOrderNumber": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "bomReleased": {
-            "type": "boolean"
-          },
-          "fabricatedLines": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "orders": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ComponentOrderRow"
-            }
-          },
-          "openOrders": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "depth": {
-            "type": "integer",
-            "format": "int32"
-          }
-        }
-      },
       "ConcludePrivacyRequestInput": {
         "required": [
           "respondedOn",
@@ -74031,6 +73737,91 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "ConfigurationComparison": {
+        "required": [
+          "id",
+          "againstId",
+          "number",
+          "revision",
+          "againstRevision",
+          "rulesRevision",
+          "againstRulesRevision",
+          "rulesChanged",
+          "answersChanged",
+          "cause",
+          "answers",
+          "specification",
+          "lines",
+          "commercialChanges",
+          "commercialChanged"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "againstId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "againstRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rulesRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "againstRulesRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rulesChanged": {
+            "type": "boolean"
+          },
+          "answersChanged": {
+            "type": "boolean"
+          },
+          "cause": {
+            "type": "string"
+          },
+          "answers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemorialComparisonChange"
+            }
+          },
+          "specification": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemorialComparisonChange"
+            }
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComparisonLine"
+            }
+          },
+          "commercialChanges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemorialComparisonChange"
+            }
+          },
+          "commercialChanged": {
+            "type": "boolean"
           }
         }
       },
@@ -74414,6 +74205,12 @@
             "type": "boolean"
           },
           "whyId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "checkText": {
             "type": [
               "null",
               "string"
@@ -80731,6 +80528,63 @@
           }
         }
       },
+      "FabricationContractCheck": {
+        "required": [
+          "id",
+          "text",
+          "differsFromContract"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "text": {
+            "type": "string"
+          },
+          "differsFromContract": {
+            "type": "boolean"
+          }
+        }
+      },
+      "FabricationContractInfo": {
+        "required": [
+          "memorialLabel",
+          "canBring",
+          "notice"
+        ],
+        "type": "object",
+        "properties": {
+          "memorialLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "canBring": {
+            "type": "boolean"
+          },
+          "notice": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "FabricationContractInput": {
+        "required": [
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
+      },
       "FabricationGenerateInput": {
         "required": [
           "projectItemId"
@@ -80968,17 +80822,14 @@
             "type": "boolean",
             "default": false
           },
-          "parentOrderId": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "uuid"
-          },
-          "parentOrderNumber": {
-            "type": [
-              "null",
-              "string"
+          "contract": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FabricationContractInfo"
+              }
             ]
           }
         }
@@ -81114,19 +80965,6 @@
           },
           "risk": {
             "$ref": "#/components/schemas/DeliveryRisk"
-          },
-          "parentOrderId": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "uuid"
-          },
-          "parentOrderNumber": {
-            "type": [
-              "null",
-              "string"
-            ]
           }
         }
       },
@@ -81351,6 +81189,15 @@
               "null",
               "string"
             ]
+          },
+          "contractChecks": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/FabricationContractCheck"
+            }
           }
         }
       },
@@ -96879,19 +96726,6 @@
               "string"
             ],
             "format": "date"
-          },
-          "componentOrderId": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "uuid"
-          },
-          "componentOrderNumber": {
-            "type": [
-              "null",
-              "string"
-            ]
           }
         }
       },
@@ -97880,6 +97714,42 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "MemorialComparisonChange": {
+        "required": [
+          "key",
+          "label",
+          "before",
+          "after",
+          "unit"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "before": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "after": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "unit": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -120670,16 +120540,6 @@
           "noCostBudget": {
             "type": "boolean",
             "default": false
-          },
-          "componentOrderCount": {
-            "type": "integer",
-            "format": "int32",
-            "default": 0
-          },
-          "componentCostInProgress": {
-            "type": "number",
-            "format": "double",
-            "default": 0
           }
         }
       },
@@ -122375,6 +122235,117 @@
               "number"
             ],
             "format": "double"
+          }
+        }
+      },
+      "ProjectSpecification": {
+        "required": [
+          "items",
+          "amendmentPending",
+          "canRevise",
+          "canCreateAmendment",
+          "contractId"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectSpecificationItem"
+            }
+          },
+          "amendmentPending": {
+            "type": "boolean"
+          },
+          "canRevise": {
+            "type": "boolean"
+          },
+          "canCreateAmendment": {
+            "type": "boolean"
+          },
+          "contractId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "ProjectSpecificationItem": {
+        "required": [
+          "projectItemId",
+          "sequence",
+          "description",
+          "configurationId",
+          "rootId",
+          "number",
+          "revision",
+          "validatedAt",
+          "validatedByName",
+          "commercialChanged",
+          "amendmentPending",
+          "soldRootId",
+          "soldRevision",
+          "sameRoot"
+        ],
+        "type": "object",
+        "properties": {
+          "projectItemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sequence": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "description": {
+            "type": "string"
+          },
+          "configurationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rootId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "validatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "validatedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "commercialChanged": {
+            "type": "boolean"
+          },
+          "amendmentPending": {
+            "type": "boolean"
+          },
+          "soldRootId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "soldRevision": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "sameRoot": {
+            "type": "boolean"
           }
         }
       },
@@ -126188,6 +126159,20 @@
             "format": "date-time"
           },
           "markedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fromContract": {
+            "type": "boolean",
+            "default": false
+          },
+          "differsFromContract": {
+            "type": "boolean",
+            "default": false
+          },
+          "contractMemorial": {
             "type": [
               "null",
               "string"
@@ -141488,6 +141473,20 @@
               "null",
               "string"
             ]
+          },
+          "fromContract": {
+            "type": "boolean",
+            "default": false
+          },
+          "differsFromContract": {
+            "type": "boolean",
+            "default": false
+          },
+          "contractMemorial": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -142776,6 +142775,12 @@
             "$ref": "#/components/schemas/PendingKind"
           },
           "whyId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "checkText": {
             "type": [
               "null",
               "string"
@@ -155561,6 +155566,10 @@
           },
           "declaration": {
             "type": "string"
+          },
+          "amendmentWarning": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -155627,6 +155636,9 @@
             "format": "int32"
           },
           "inSpecification": {
+            "type": "boolean"
+          },
+          "checkOnQuality": {
             "type": "boolean"
           },
           "ruleKind": {
