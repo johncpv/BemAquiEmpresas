@@ -127,6 +127,7 @@ public sealed class FabricationComponentOrderTests(TenancyFixture tenancy) : Fab
         var componentId = generated.GetProperty("orders")[0].GetProperty("id").GetGuid();
 
         // B-8: a hora apontada na OS do conjunto não entra no projeto enquanto ela está aberta.
+        await ComponentStepAsync(componentId);
         await LaborCostAsync(componentId, 80m);
         var entry = await WithDbAsync(db => db.LaborEntries.AsNoTracking().SingleAsync(l => l.OrderId == componentId));
         var project = (await WithDbAsync(db => db.ProductionOrders.AsNoTracking().SingleAsync(o => o.Id == order))).ProjectId;
@@ -172,7 +173,8 @@ public sealed class FabricationComponentOrderTests(TenancyFixture tenancy) : Fab
     }
 
     /// <summary>A OS do conjunto pronta para concluir: uma etapa feita direto no banco (o roteiro do conjunto tem os próprios testes).</summary>
-    private async Task ReadyAsync(Guid component) => await WithDbAsync(async db =>
+    /// <summary>O conjunto do teste não tem roteiro (com vários ativos no tenant, nenhum é sugerido): a OS nasce sem etapas, então o teste põe uma.</summary>
+    private async Task ComponentStepAsync(Guid component) => await WithDbAsync(async db =>
     {
         if (!await db.ProductionOrderSteps.AnyAsync(s => s.OrderId == component))
         {
@@ -180,6 +182,12 @@ public sealed class FabricationComponentOrderTests(TenancyFixture tenancy) : Fab
             await db.SaveChangesAsync();
         }
 
+        return 0;
+    });
+
+    private async Task ReadyAsync(Guid component) => await WithDbAsync(async db =>
+    {
+        await ComponentStepAsync(component);
         var now = DateTimeOffset.UtcNow;
         await db.ProductionOrderSteps.Where(s => s.OrderId == component).ExecuteUpdateAsync(s => s
             .SetProperty(x => x.Status, (BemAqui.Production.Domain.ProductionStepStatus?)BemAqui.Production.Domain.ProductionStepStatus.Done)
