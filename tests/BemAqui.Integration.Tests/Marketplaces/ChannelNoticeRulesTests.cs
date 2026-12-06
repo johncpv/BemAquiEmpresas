@@ -228,7 +228,7 @@ public class ChannelNoticeRulesTests
     public void Em_producao_a_recepcao_so_liga_com_origem_permitida_em_todo_canal_com_conector(string environment, bool withSources, bool valid)
     {
         var platform = Microsoft.Extensions.Options.Options.Create(new BemAqui.Host.Tenancy.PlatformHostOptions { Host = "plataforma.example.com.br" });
-        var validator = new NoticeOptionsValidator(platform, new FakeEnvironment(environment), new ConnectorRegistry([new TestConnector("test", Module)]));
+        var validator = new NoticeOptionsValidator(platform, new FakeEnvironment(environment), new ChannelNoticeReader(new ConnectorRegistry([new TestConnector("test", Module)])));
         var options = new MarketplacePlatformOptions { IntegrationsHost = "integracoes.example.com.br" };
         options.Notices.Enabled = true;
         if (withSources)

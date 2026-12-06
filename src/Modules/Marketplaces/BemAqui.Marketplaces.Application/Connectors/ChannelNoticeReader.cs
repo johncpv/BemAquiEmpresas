@@ -70,6 +70,9 @@ public sealed class ChannelNoticeReader
     }
 
     /// <summary>O canal tem conector registrado.</summary>
+    /// <summary>Canais com conector registrado (para quem está fora do módulo não tocar no registro).</summary>
+    public IEnumerable<string> Channels => _registry.Connectors.Select(c => c.Channel);
+
     public bool IsKnownChannel(string? channel) => channel is not null && _registry.Find(channel) is not null;
 
     /// <summary>Prazo de resposta que o conector declara (MKT-000); nulo para canal sem conector.</summary>

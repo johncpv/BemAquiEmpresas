@@ -479,7 +479,7 @@ public sealed class NoticeDeliveryKicker(IServiceProvider services, TimeProvider
 /// Confere na subida (<c>ValidateOnStart</c>) a recepção dos avisos quando ligada (MKT-00c2): host de integrações com forma de host e diferente do da
 /// plataforma, limites positivos, tempo mínimo entre 0 e 10 s, lote e retenção válidos e lista de endereços legível. Desligada (padrão), nada é exigido.
 /// </summary>
-public sealed class NoticeOptionsValidator(IOptions<Tenancy.PlatformHostOptions> platform, IHostEnvironment environment, ConnectorRegistry connectors)
+public sealed class NoticeOptionsValidator(IOptions<Tenancy.PlatformHostOptions> platform, IHostEnvironment environment, ChannelNoticeReader reader)
     : IValidateOptions<MarketplacePlatformOptions>
 {
     public ValidateOptionsResult Validate(string? name, MarketplacePlatformOptions options)
@@ -526,11 +526,11 @@ public sealed class NoticeOptionsValidator(IOptions<Tenancy.PlatformHostOptions>
         // M1: em produção o id do vendedor é público e a origem é a única barreira contra aviso forjado; sem a lista, a recepção não liga.
         if (environment.IsProduction())
         {
-            foreach (var connector in connectors.Connectors)
+            foreach (var channel in reader.Channels)
             {
-                if (!notices.AllowedSources.TryGetValue(connector.Channel, out var allowed) || !(allowed ?? []).Any(e => !string.IsNullOrWhiteSpace(e)))
+                if (!notices.AllowedSources.TryGetValue(channel, out var allowed) || !(allowed ?? []).Any(e => !string.IsNullOrWhiteSpace(e)))
                 {
-                    problems.Add($"Marketplaces:Notices:AllowedSources:{connector.Channel} é obrigatório em produção (IP ou faixa de origem do canal) para ligar a recepção dos avisos.");
+                    problems.Add($"Marketplaces:Notices:AllowedSources:{channel} é obrigatório em produção (IP ou faixa de origem do canal) para ligar a recepção dos avisos.");
                 }
             }
         }
