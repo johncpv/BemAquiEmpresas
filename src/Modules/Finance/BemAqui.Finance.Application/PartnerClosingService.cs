@@ -22,7 +22,8 @@ namespace BemAqui.Finance.Application;
 /// ou encerra o contrato, para a conferência não ver um contrato mudando.</para>
 /// </summary>
 public sealed class PartnerClosingService(
-    IFinanceDb db, IPartnerAccountMap accountMap, IPartnerContractDirectory contracts, IPartnerSettlementTotals settlements, ConnectedAppContext app, TimeProvider clock)
+    IFinanceDb db, IPartnerAccountMap accountMap, IPartnerContractDirectory contracts, IPartnerSettlementTotals settlements, ConnectedAppContext app, TimeProvider clock,
+    PartnerClosingDecisionService decisions, BemAqui.BuildingBlocks.Identity.IUserDirectory users)
     : IPartnerClosings
 {
     /// <summary>Combinações distintas de tipo e categoria por fechamento (o teto da resolução do mapa).</summary>
@@ -56,8 +57,8 @@ public sealed class PartnerClosingService(
         }
 
         await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
-        var lockKey = grant.AppId.ToString("N") + ":period-closing";
-        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0))", cancellationToken);
+        // A mesma trava do aceite e da recusa (INT-09b) e, compartilhada, a do lote de liquidação: a competência não trava no meio de uma entrada.
+        await PartnerClosingDecisionService.LockAppAsync(db, grant.AppId, cancellationToken);
         Result<PartnerClosingOutcome> result;
         try
         {
@@ -156,6 +157,12 @@ public sealed class PartnerClosingService(
             }
         }
 
+        // Saldo de abertura (decisão do PO na INT-09b, falha fechada): na primeira vez que o contrato traz saldo, o saldo inicial precisa ser o que o ERP conhece.
+        foreach (var (id, problem) in await OpeningProblemsAsync(appId, advances, competence, ct))
+        {
+            Add(perContract, id, problem);
+        }
+
         if (general.Count > 0 || perContract.Count > 0)
         {
             return await RefuseAsync(grant, body, competence, general, perContract, ct);
@@ -166,10 +173,22 @@ public sealed class PartnerClosingService(
         var cash = body.CashCheck is null ? null : await settlements.MonthCashTotalsAsync(appId, competence, ct);
         var closing = Build(grant, body, competence, hash, ledger is not null, cash, links, resolved);
         await db.SaveChangesAsync(ct);
+
+        // INT-09b CA 3: com o parâmetro do Proprietário ligado e sem divergência, o aceite acontece aqui, na mesma transação e com as mesmas travas. Senão, quem
+        // pode aceitar é avisado (próximo passo).
+        if (!await decisions.TryAutoAcceptAsync(closing, links, ct))
+        {
+            await decisions.NotifyAwaitingAsync(closing, ct);
+            await db.SaveChangesAsync(ct);
+        }
+
         return new PartnerClosingOutcome(closing.Id, Created: true);
     }
 
-    /// <summary>Saldo final de cada contrato pelo ERP: recargas dos lotes até o fim do mês − consumo dos fechamentos aceitos − consumo deste. Null sem lotes.</summary>
+    /// <summary>
+    /// Saldo final de cada contrato pelo ERP: saldo de abertura anterior à integração (INT-09b) + recargas dos lotes até o fim do mês − consumo dos fechamentos aceitos −
+    /// consumo deste. Null sem lotes.
+    /// </summary>
     private async Task<Dictionary<string, decimal>?> LedgerAsync(Guid appId, PartnerAdvancesBody? advances, DateOnly competence, CancellationToken ct)
     {
         if (advances?.ByContract is not { Count: > 0 } items)
@@ -190,10 +209,59 @@ public sealed class PartnerClosingService(
             where closing.AppId == appId && closing.Status == PartnerClosingStatus.Accepted && ids.Contains(row.ContractExternalId) && row.AdvancesConsumed != null
             group row by row.ContractExternalId into g
             select new { ContractExternalId = g.Key, Consumed = g.Sum(r => r.AdvancesConsumed!.Value) }).ToDictionaryAsync(g => g.ContractExternalId, g => g.Consumed, ct);
+        var openings = await OpeningsAsync(appId, ids, ct);
         return items.ToDictionary(
             i => i.ContractExternalId!,
-            i => topups.GetValueOrDefault(i.ContractExternalId!) - consumedBefore.GetValueOrDefault(i.ContractExternalId!) - i.Consumed!.Value,
+            i => openings.GetValueOrDefault(i.ContractExternalId!) + topups.GetValueOrDefault(i.ContractExternalId!) - consumedBefore.GetValueOrDefault(i.ContractExternalId!)
+                - i.Consumed!.Value,
             StringComparer.Ordinal);
+    }
+
+    /// <summary>Saldos de abertura (anteriores à integração) informados no ERP para os contratos do aplicativo.</summary>
+    private async Task<Dictionary<string, decimal>> OpeningsAsync(Guid appId, List<string> ids, CancellationToken ct)
+    {
+        var rows = await db.PartnerAdvanceOpenings.AsNoTracking().Where(o => o.AppId == appId && ids.Contains(o.ContractExternalId))
+            .Select(o => new { o.ContractExternalId, o.Amount }).ToListAsync(ct);
+        var result = new Dictionary<string, decimal>(StringComparer.Ordinal);
+        foreach (var row in rows.Where(r => ids.Contains(r.ContractExternalId, StringComparer.Ordinal)))
+        {
+            result[row.ContractExternalId] = row.Amount;
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Saldo inicial dos adiantamentos (decisão do PO na INT-09b, falha fechada): na primeira vez que o contrato traz saldo, ele precisa ser o saldo de abertura informado
+    /// no ERP mais as recargas dos lotes antes do mês (<see cref="PartnerClosingAcceptanceRules.OpeningProblem"/>).
+    /// </summary>
+    private async Task<List<(string ContractExternalId, PartnerClosingReason Problem)>> OpeningProblemsAsync(Guid appId, PartnerAdvancesBody? advances, DateOnly competence,
+        CancellationToken ct)
+    {
+        if (advances?.ByContract is not { Count: > 0 } items)
+        {
+            return [];
+        }
+
+        var ids = items.Select(i => i.ContractExternalId!).Distinct(StringComparer.Ordinal).ToList();
+        var accepted = (await (from row in db.PartnerPeriodClosingContracts.AsNoTracking()
+                               join closing in db.PartnerPeriodClosings.AsNoTracking() on row.ClosingId equals closing.Id
+                               where closing.AppId == appId && closing.Status == PartnerClosingStatus.Accepted && row.AdvancesOpening != null && ids.Contains(row.ContractExternalId)
+                               select row.ContractExternalId).Distinct().ToListAsync(ct)).ToHashSet(StringComparer.Ordinal);
+        var registered = await OpeningsAsync(appId, ids, ct);
+        var before = await settlements.AdvanceTopupsUntilAsync(appId, ids, competence.AddMonths(-1), ct);
+        var problems = new List<(string, PartnerClosingReason)>();
+        foreach (var item in items)
+        {
+            var id = item.ContractExternalId!;
+            var opening = registered.TryGetValue(id, out var amount) ? amount : (decimal?)null;
+            if (PartnerClosingAcceptanceRules.OpeningProblem(item.Opening!.Value, opening, before?.GetValueOrDefault(id) ?? 0m, accepted.Contains(id)) is { } problem)
+            {
+                problems.Add((id, problem));
+            }
+        }
+
+        return problems;
     }
 
     private async Task<Result<PartnerClosingOutcome>> RefuseAsync(ConnectedAppGrant grant, PartnerClosingBody body, DateOnly competence, List<PartnerClosingReason> general,
@@ -394,6 +462,26 @@ public sealed class PartnerClosingService(
          where row.ContractId == contractId && closing.Status == PartnerClosingStatus.AwaitingAcceptance
          select row.Id).AnyAsync(cancellationToken);
 
+    /// <summary>
+    /// Resultado do contrato pelos fechamentos aceitos (INT-09b CA 6 e 7): os lançamentos de resultado do contrato somados por fechamento e tipo, com as competências
+    /// corrigidas pelos ajustes. Só lê os lançamentos (o que entrou no DRE); o consumo do adiantamento não é resultado e fica fora.
+    /// </summary>
+    public async Task<IReadOnlyList<ContractClosingResult>> ContractResultsAsync(Guid contractId, CancellationToken cancellationToken = default)
+    {
+        var rows = await (from entry in db.PartnerClosingEntries.AsNoTracking()
+                          join closing in db.PartnerPeriodClosings.AsNoTracking() on entry.ClosingId equals closing.Id
+                          where entry.ContractId == contractId && entry.Kind == PartnerClosingEntryKind.Result
+                          select new { entry.ClosingId, closing.Competence, closing.AppName, entry.LineType, entry.Amount, entry.AdjustsCompetence }).ToListAsync(cancellationToken);
+        return rows.GroupBy(r => (r.ClosingId, r.Competence, r.AppName)).OrderByDescending(g => g.Key.Competence).Take(60).Select(g =>
+        {
+            // O lançamento guarda o efeito no resultado; a tela mostra receita, deduções, repasses e taxas como valores positivos, igual ao fechamento.
+            decimal Of(string type) => g.Where(r => r.LineType == type).Sum(r => r.Amount);
+            return new ContractClosingResult(g.Key.ClosingId, PartnerClosingRules.FormatCompetence(g.Key.Competence), g.Key.AppName, Of(PartnerClosingRules.Revenue),
+                -Of(PartnerClosingRules.TaxDeduction), -Of(PartnerClosingRules.PassThroughCost), -Of(PartnerClosingRules.Fee), Of(PartnerClosingRules.Adjustment), g.Sum(r => r.Amount),
+                g.Where(r => r.AdjustsCompetence != null).Select(r => PartnerClosingRules.FormatCompetence(r.AdjustsCompetence!.Value)).Distinct().Order(StringComparer.Ordinal).ToList());
+        }).ToList();
+    }
+
     // ---------- tela (Financeiro → Fechamentos do aplicativo) ----------
 
     /// <summary>Lista (CA 7): os fechamentos mais recentes por competência e as tentativas recusadas, de um aplicativo ou de todos.</summary>
@@ -416,7 +504,7 @@ public sealed class PartnerClosingService(
             .Select(g => g.OrderByDescending(r => r.ReceivedAt).Select(r => new { r.ClientId, r.AppName, r.ReceivedAt }).First()).ToListAsync(cancellationToken);
         var apps = fromClosings.Concat(fromRefusals).GroupBy(a => a.ClientId)
             .Select(g => new PartnerClosingAppOption(g.Key, g.OrderByDescending(a => a.ReceivedAt).First().AppName)).OrderBy(a => a.Name, StringComparer.CurrentCulture).ToList();
-        return new PartnerClosingsPage(rows.Select(Summary).ToList(), refused.Select(Refusal).ToList(), apps);
+        return new PartnerClosingsPage(rows.Select(Summary).ToList(), refused.Select(Refusal).ToList(), apps, await decisions.AutoAcceptEnabledAsync(cancellationToken));
     }
 
     public async Task<Result<PartnerClosingDetail>> DetailAsync(Guid id, CancellationToken cancellationToken = default)
@@ -441,7 +529,33 @@ public sealed class PartnerClosingService(
                 l.Position, l.LineType, l.Category.Length == 0 ? null : l.Category, l.Amount, l.AdjustsCompetence is { } adj ? PartnerClosingRules.FormatCompetence(adj) : null,
                 accounts.TryGetValue(l.AccountId, out var account) ? account.Code : string.Empty, accounts.TryGetValue(l.AccountId, out var named) ? named.Name : "Conta removida",
                 l.CostCenterId is { } center && centers.TryGetValue(center, out var centerName) ? centerName : null, l.Memo)).ToList())).ToList();
-        return new PartnerClosingDetail(Summary(closing), Checks(closing), Advances(closing), Cash(closing), Warnings(closing), contractsDetail);
+        return new PartnerClosingDetail(Summary(closing), Checks(closing), Advances(closing), Cash(closing), Warnings(closing), contractsDetail,
+            await DecisionAsync(closing, cancellationToken), await InactiveAsync(closing, rows, cancellationToken));
+    }
+
+    /// <summary>Quem decidiu, quando e quantos lançamentos entraram (INT-09b); null enquanto aguarda aceite.</summary>
+    private async Task<PartnerClosingDecisionView?> DecisionAsync(PartnerPeriodClosing closing, CancellationToken ct)
+    {
+        if (closing.DecidedAt is not { } at)
+        {
+            return null;
+        }
+
+        var name = closing.DecidedBy is { } by ? await users.DisplayNameAsync(by, ct) : null;
+        var entries = await db.PartnerClosingEntries.AsNoTracking().CountAsync(e => e.ClosingId == closing.Id, ct);
+        return new PartnerClosingDecisionView(at, name, closing.AutoAccepted, closing.RejectionReason, closing.InactiveContractsConfirmed, entries);
+    }
+
+    /// <summary>Contratos que não estão mais ativos agora (só aguardando aceite): a tela avisa antes de aceitar (decisão da INT-09b).</summary>
+    private async Task<IReadOnlyList<PartnerClosingInactiveContract>?> InactiveAsync(PartnerPeriodClosing closing, List<PartnerPeriodClosingContract> rows, CancellationToken ct)
+    {
+        if (closing.Status != PartnerClosingStatus.AwaitingAcceptance || rows.Count == 0)
+        {
+            return null;
+        }
+
+        var links = await contracts.FindAsync(closing.AppId, rows.Select(r => r.ContractExternalId).Distinct(StringComparer.Ordinal).ToList(), ct);
+        return PartnerClosingAcceptanceRules.InactiveContracts(rows, links);
     }
 
     /// <summary>As conferências do plano §5.3, como ficaram na chegada (CA 7).</summary>
@@ -473,7 +587,7 @@ public sealed class PartnerClosingService(
 
     private static PartnerClosingSummary Summary(PartnerPeriodClosing c) => new(
         c.Id, c.ClientId, c.AppName, c.ExternalId, PartnerClosingRules.FormatCompetence(c.Competence), c.Status, c.ReceivedAt, c.LineCount, c.ContractCount, c.Revenue, c.TaxDeductions,
-        c.PassThroughCosts, c.Fees, c.Adjustments, c.Result, Warnings(c).Count);
+        c.PassThroughCosts, c.Fees, c.Adjustments, c.Result, Warnings(c).Count, c.AutoAccepted);
 
     private static PartnerClosingRefusalView Refusal(PartnerClosingRefusal r) => new(
         r.Id, r.ClientId, r.AppName, r.ExternalId, PartnerClosingRules.FormatCompetence(r.Competence), r.ReceivedAt, r.LineCount,

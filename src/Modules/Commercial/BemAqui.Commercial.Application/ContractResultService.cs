@@ -26,7 +26,19 @@ public sealed record ContractResultMrr(DateOnly Competence, decimal Mrr, decimal
 /// </summary>
 public sealed record ContractResultView(
     Guid ContractId, string Number, Guid? ProjectId, string? ProjectNumber, ExecutionKind ExecutionKind, int Subscriptions, int Titles, ResultRevenue Milestones,
-    ResultRevenue? SubscriptionRevenue, ResultRevenue Total, ContractResultCost? Cost, ContractResultMrr? Mrr, DateTimeOffset UpdatedAt);
+    ResultRevenue? SubscriptionRevenue, ResultRevenue Total, ContractResultCost? Cost, ContractResultMrr? Mrr, DateTimeOffset UpdatedAt, ContractResultClosings? Closings = null);
+
+/// <summary>
+/// O que um fechamento aceito do aplicativo parceiro lançou no contrato (INT-09b CA 6 e 7), com a origem "Fechamento {competência}": receita, deduções, custo de repasse,
+/// taxa e ajustes (com as competências corrigidas). Custo de repasse, taxa e resultado só com <c>projects.view_cost</c> (nulos sem ela, como o custo do EXE-07).
+/// </summary>
+public sealed record ContractResultClosing(
+    Guid ClosingId, string Competence, string AppName, decimal Revenue, decimal TaxDeductions, decimal? PassThroughCosts, decimal? Fees, decimal Adjustments, decimal? Result,
+    IReadOnlyList<string> AdjustsCompetences);
+
+/// <summary>Total dos fechamentos aceitos do contrato e um item por fechamento (o mais recente primeiro). Sem título a pagar ou a receber por trás.</summary>
+public sealed record ContractResultClosings(
+    decimal Revenue, decimal TaxDeductions, decimal? PassThroughCosts, decimal? Fees, decimal Adjustments, decimal? Result, IReadOnlyList<ContractResultClosing> Items);
 
 /// <summary>
 /// Resultado do contrato (EXE-07 CA 1 a 11). A rota exige <c>projects.view</c> e <c>finance.view</c>; o custo é conferido aqui (<c>projects.view_cost</c>) e
@@ -36,7 +48,7 @@ public sealed record ContractResultView(
 /// </summary>
 public sealed class ContractResultService(
     ICommercialDb db, IReceivables receivables, ISubscriptionTitles subscriptionTitles, IProjectMargins margins, IRecurringRevenueReader recurring,
-    IPermissionChecker permissions, TimeProvider clock)
+    IPermissionChecker permissions, TimeProvider clock, IPartnerClosings? closings = null)
 {
     public async Task<Result<ContractResultView>> GetAsync(Guid id, CancellationToken cancellationToken = default)
     {
@@ -74,7 +86,28 @@ public sealed class ContractResultService(
         var mrr = withSubscriptions ? await MrrAsync(id, subscriptionIds.Count, today, cancellationToken) : null;
         return new ContractResultView(
             contract.Id, contract.Number, project?.Id, project?.Number, project?.ExecutionKind ?? ExecutionKind.Fabrication, subscriptionIds.Count,
-            titles.Select(t => t.Id).Distinct().Count(), figures.Milestones, withSubscriptions ? figures.Subscriptions : null, figures.Total, costView, mrr, clock.GetUtcNow());
+            titles.Select(t => t.Id).Distinct().Count(), figures.Milestones, withSubscriptions ? figures.Subscriptions : null, figures.Total, costView, mrr, clock.GetUtcNow(),
+            await ClosingsAsync(id, cost.Value is not null, cancellationToken));
+    }
+
+    /// <summary>Fechamentos aceitos dos aplicativos parceiros no contrato (INT-09b CA 6); null sem nenhum. Sem <c>projects.view_cost</c>, sem custo, taxa nem resultado.</summary>
+    private async Task<ContractResultClosings?> ClosingsAsync(Guid contractId, bool withCost, CancellationToken ct)
+    {
+        if (closings is null)
+        {
+            return null;
+        }
+
+        var rows = await closings.ContractResultsAsync(contractId, ct);
+        if (rows.Count == 0)
+        {
+            return null;
+        }
+
+        var items = rows.Select(r => new ContractResultClosing(r.ClosingId, r.Competence, r.AppName, r.Revenue, r.TaxDeductions, withCost ? r.PassThroughCosts : null,
+            withCost ? r.Fees : null, r.Adjustments, withCost ? r.Result : null, r.AdjustsCompetences)).ToList();
+        return new ContractResultClosings(rows.Sum(r => r.Revenue), rows.Sum(r => r.TaxDeductions), withCost ? rows.Sum(r => r.PassThroughCosts) : null,
+            withCost ? rows.Sum(r => r.Fees) : null, rows.Sum(r => r.Adjustments), withCost ? rows.Sum(r => r.Result) : null, items);
     }
 
     /// <summary>Custo do projeto (DSH-02) só com <c>projects.view_cost</c>; sem ela, nulo (nenhum número de custo sai, nem zero). Sem projeto, custo 0.</summary>

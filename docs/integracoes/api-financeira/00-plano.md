@@ -202,14 +202,18 @@ Assinados com HMAC-SHA256 sobre `{timestamp}.{corpo}`, com nova tentativa e regi
 | `receivable.cancelled` | Título cancelado, pelo aplicativo ou no ERP | Atualizar a fatura |
 | `invoice.authorized` | Nota autorizada (já existe) | Mostrar o link da nota |
 | `period_closing.accepted` | Fechamento aceito e competência travada | Travar o mês do lado do parceiro |
-| `period_closing.rejected` | Fechamento recusado, com o motivo por contrato | Corrigir e reenviar |
+| `period_closing.rejected` | Fechamento recusado por uma pessoa, com o motivo | Corrigir e reenviar com `externalId` novo |
 | `app.disconnected` | Conexão encerrada (já existe) | Parar de enviar; seguir sozinho |
+
+Fechamento (INT-09b, 06/12/2026): os dois avisos vão só para o aplicativo que enviou o fechamento. `data` do aceito: `external_id`, `competence` (`AAAA-MM`), `status` (`accepted`), `result` e `automatic` (aceite automático); do recusado: `external_id`, `competence`, `status` (`rejected`) e `reason`. O `resource` é `/api/v1/integration/period-closings/{externalId}`.
 
 ### 4.5 Erros novos (aditivos)
 
 `personal_data_not_allowed`, `advances_mismatch`, `contract_not_found`, `contract_not_active`, `account_mapping_missing`, `unknown_account_key`, `totals_mismatch`, `date_out_of_window`, `receivable_not_editable`, `receivable_not_cancellable`, `receivable_already_settled`, `closing_rejected`, `previous_period_open`, `period_closed`, `usage_period_billed`, `app_not_released`, `sandbox_only`.
 
 Fechamento de competência (INT-09a, 05/12/2026): `closing_pending` (409: outro fechamento da mesma competência aguardando aceite) e `contract_has_pending_closing` (409 no `PUT /contracts` com `status: ended` enquanto há fechamento aguardando aceite com linha do contrato). Na recusa `closing_rejected`, `reasons` traz os motivos gerais e `contracts[]` os de cada contrato.
+
+Aceite do fechamento (INT-09b, 06/12/2026): `advances_opening_missing` (motivo por contrato em `closing_rejected`: o saldo inicial de adiantamentos é anterior à integração e o Financeiro ainda não informou o saldo de abertura no ERP; falha fechada, decisão do PO). Lote de liquidação com data em competência aceita, inclusive o reenvio igual: 409 `period_closed`. Só na tela (não chegam ao aplicativo): `closing_contracts_inactive` (409 no aceite: contrato cancelado ou concluído depois do envio, exige confirmação) e `advances_opening_locked` (409: o saldo de abertura já foi usado por um fechamento aceito).
 
 Ambiente de teste (INT-12a, 03/12/2026): `sandbox_only` e `live_only` (credencial ou ação do ambiente errado; no `/oauth/token`, 401 `invalid_client` com o `code`, decidido só pelo prefixo do segredo), `sandbox_disabled`, `sandbox_limit_reached`, `sandbox_app_limit`, `sandbox_invite_needs_approval`, `sandbox_test_document_required` e `sandbox_quota_exceeded` (cota da empresa de teste: 409 no total de arquivos, 429 no teto diário de escritas na API de integração). Os avisos de saída ganham o cabeçalho `BemAqui-Environment: test|live`; o aviso de exemplo da rota `POST /integration/sandbox/events` leva `"sample": true` no fim do envelope.
 

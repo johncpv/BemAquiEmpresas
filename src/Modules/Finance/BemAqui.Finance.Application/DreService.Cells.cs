@@ -105,6 +105,7 @@ public sealed partial class DreService
             .Select(e => new { e.Id, e.BankAccountId, e.Date, e.Amount, e.Reason }).ToListAsync(cancellationToken);
         items.AddRange(bank.Select(e => (new DreCellItem("BankEntry", e.Id, null, null, e.Reason, e.Date, e.Amount * factor, $"/app/financeiro/contas/{e.BankAccountId}/extrato", "Lançamento bancário", null, false), (Guid?)null)));
         await AddSettlementsAsync(items, ids, start, end, factor, filter, cancellationToken);
+        await AddPartnerClosingsAsync(items, list, start, end, factor, filter, cancellationToken);
 
         var names = await PartyNamesAsync(items.Select(i => i.PartyId).OfType<Guid>().Distinct().ToList(), cancellationToken);
         var all = items.Select(i => i.PartyId is { } p ? i.Item with { Counterparty = names.GetValueOrDefault(p) } : i.Item).ToList();
@@ -248,6 +249,40 @@ public sealed partial class DreService
                 "Dados protegidos: os valores por funcionário aparecem só para quem vê dados sensíveis do RH.", month.Count(), true), null));
         }
     }
+
+    /// <summary>
+    /// Lançamentos dos fechamentos aceitos (INT-09b CA 5 e 7): um item por contrato, tipo e competência corrigida, com o link para o fechamento ("Fechamento {competência}")
+    /// e, no ajuste de mês anterior, a origem visível.
+    /// </summary>
+    private async Task AddPartnerClosingsAsync(List<(DreCellItem Item, Guid? PartyId)> items, List<Guid> ids, DateOnly start, DateOnly end, int factor, CostCenterFilter? filter,
+        CancellationToken ct)
+    {
+        var rows = await db.PartnerClosingEntries.AsNoTracking()
+            .Where(e => e.Kind == PartnerClosingEntryKind.Result && e.AccountId != null && ids.Contains(e.AccountId.Value) && e.Competence >= start && e.Competence <= end)
+            .WhereCostCenter(filter, e => e.CostCenterId)
+            .Join(db.PartnerPeriodClosings.AsNoTracking(), e => e.ClosingId, c => c.Id, (e, c) => new
+            {
+                e.ClosingId, e.Competence, e.ContractNumber, e.LineType, e.Amount, e.AdjustsCompetence, e.LineCount, c.AppName,
+            })
+            .ToListAsync(ct);
+        foreach (var e in rows)
+        {
+            var origin = e.AdjustsCompetence is { } adjusts ? $" · ajuste de {Month(adjusts)}" : string.Empty;
+            items.Add((new DreCellItem("PartnerClosing", e.ClosingId, $"Fechamento {Month(e.Competence)}", null, $"{e.ContractNumber} · {ClosingTypeLabel(e.LineType)}{origin}",
+                e.Competence, e.Amount * factor, "/app/financeiro/fechamentos/" + e.ClosingId, e.AppName, e.LineCount, false), null));
+        }
+    }
+
+    /// <summary>Tipo da linha do fechamento em português (drill-down do DRE).</summary>
+    internal static string ClosingTypeLabel(string type) => type switch
+    {
+        PartnerClosingRules.Revenue => "Receita",
+        PartnerClosingRules.TaxDeduction => "Dedução (imposto)",
+        PartnerClosingRules.PassThroughCost => "Custo de repasse",
+        PartnerClosingRules.Fee => "Taxa",
+        PartnerClosingRules.Adjustment => "Ajuste",
+        _ => type,
+    };
 
     private async Task<Dictionary<Guid, string>> PartyNamesAsync(List<Guid> ids, CancellationToken ct) =>
         ids.Count == 0 ? [] : (await parties.FindManyAsync(ids, ct)).ToDictionary(p => p.Id, p => p.TradeName ?? p.LegalName);
