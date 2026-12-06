@@ -223,6 +223,12 @@ public static class FinanceInfrastructure
         services.TryAddScoped<BemAqui.Finance.Application.PartnerSettlement.SettlementBatchCheckService>();
         services.AddAuditableEntity<SettlementBatch>("finance");
         services.AddAuditableEntity<SettlementBatchLine>("finance");
+        // INT-09a: fechamento de competência do aplicativo (entrada), conferido com os lotes de liquidação da INT-14a.
+        services.Replace(ServiceDescriptor.Scoped<IPartnerSettlementTotals, BemAqui.Finance.Application.PartnerSettlement.SettlementLedgerTotals>());
+        services.TryAddScoped<PartnerClosingService>();
+        services.TryAddScoped<IPartnerClosings>(sp => sp.GetRequiredService<PartnerClosingService>());
+        services.AddAuditableEntity<PartnerPeriodClosing>("finance");
+        services.AddAuditableEntity<PartnerClosingRefusal>("finance");
         services.AddAuditableEntity<OpeningSetup>("finance");
         services.AddAuditableEntity<OpeningBatch>("finance");
         services.AddAuditableEntity<Payable>("finance");

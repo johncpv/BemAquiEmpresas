@@ -71,7 +71,10 @@ public sealed class SettlementBatchService(
 
         // Contratos citados (INT-07b): só os do próprio aplicativo (o da concessão do token), não cancelados nem concluídos e vigentes na data do lote.
         var contractIds = lines.Where(l => l.ContractExternalId is not null).Select(l => l.ContractExternalId!).Distinct(StringComparer.Ordinal).ToList();
-        var found = contractIds.Count == 0 ? new Dictionary<string, PartnerContractRef>() : await contracts.FindAsync(grant.AppId, contractIds, date, cancellationToken);
+        var linked = contractIds.Count == 0 ? new Dictionary<string, PartnerContractRef>() : await contracts.FindAsync(grant.AppId, contractIds, cancellationToken);
+        // Regra de vigência do lote: contrato ativo no ERP (nem cancelado nem concluído) e ligação vigente na data do lote (início até a data; fim nulo ou depois dela).
+        var found = linked.Where(c => c.Value.Status == ContractState.Active && c.Value.StartsOn <= date && (c.Value.EndsOn is null || c.Value.EndsOn >= date))
+            .ToDictionary(c => c.Key, c => c.Value, StringComparer.Ordinal);
         var unknownContracts = contractIds.Where(c => !found.ContainsKey(c)).ToList();
         if (unknownContracts.Count > 0)
         {

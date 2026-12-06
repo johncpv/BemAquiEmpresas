@@ -148,6 +148,18 @@ export const INTEGRATION_V1_ROUTES: readonly IntegrationRoute[] = [
   },
   {
     "method": "POST",
+    "path": "/api/v1/integration/period-closings",
+    "scope": "finance.create",
+    "operationId": "IntegrationPostPeriodClosing"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/integration/period-closings/{externalId}",
+    "scope": "finance.view",
+    "operationId": "IntegrationGetPeriodClosing"
+  },
+  {
+    "method": "POST",
     "path": "/api/v1/integration/orders",
     "scope": "sales.create",
     "operationId": "IntegrationCreateOrder"
