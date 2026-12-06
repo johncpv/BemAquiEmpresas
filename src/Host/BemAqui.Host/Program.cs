@@ -103,6 +103,10 @@ try
 
     // Tenant pelo host (ADR 0004), banco do tenant por escopo e outbox por tenant ativo (ADR 0006).
     builder.Services.Configure<PlatformHostOptions>(builder.Configuration.GetSection(PlatformHostOptions.Section));
+    // Roteador da volta da autorização dos canais (MKT-00c1): ligado, a configuração é conferida na subida; desligado (padrão), nada muda.
+    builder.Services.AddOptions<BemAqui.Platform.Application.Marketplaces.MarketplacePlatformOptions>().ValidateOnStart();
+    builder.Services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<BemAqui.Platform.Application.Marketplaces.MarketplacePlatformOptions>,
+        BemAqui.Host.Marketplaces.CallbackRouterOptionsValidator>();
     builder.Services.Configure<FileStorageOptions>(builder.Configuration.GetSection(FileStorageOptions.Section));
     builder.Services.Configure<ClamAvOptions>(builder.Configuration.GetSection(ClamAvOptions.Section));
     builder.Services.Configure<AttachmentOptions>(builder.Configuration.GetSection(AttachmentOptions.Section));
@@ -198,6 +202,8 @@ builder.Services.AddDeviceAuthentication();
     app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") }).AllowAnonymous();
     // Única rota anônima de provedor externo (ADR 0009 adendo de 21/10/2026): fora de /api/v1 e do OpenAPI.
     app.MapWebhookReceiver();
+    // Volta da autorização dos canais de venda (MKT-00c1, ADR 0060 §4, ADR 0009 adendo): anônima, fora de /api/v1 e do OpenAPI, só no host de integrações.
+    BemAqui.Host.Marketplaces.ChannelCallbackRouter.MapChannelCallbackRouter(app);
     app.MapHub<PingHub>(PingHub.Path);
     app.MapHub<BemAqui.Host.Realtime.ProductionHub>(BemAqui.Host.Realtime.ProductionHub.Path).RequireHubAccess("production", "production.view", "shopfloor.view").AllowPinSession();
     app.MapHub<KioskHub>(KioskHub.Path).RequireKiosk(); // só o principal de quiosque, grupos das claims (ADR 0030 §3)

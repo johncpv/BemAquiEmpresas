@@ -50,13 +50,37 @@ public sealed class TenantResolutionMiddleware(
     RequestDelegate next,
     ITenantResolver resolver,
     Microsoft.Extensions.Options.IOptions<PlatformHostOptions> platform,
-    Microsoft.Extensions.Options.IOptions<BemAqui.BuildingBlocks.Sandbox.SandboxOptions> sandbox)
+    Microsoft.Extensions.Options.IOptions<BemAqui.BuildingBlocks.Sandbox.SandboxOptions> sandbox,
+    Microsoft.Extensions.Options.IOptions<BemAqui.Platform.Application.Marketplaces.MarketplacePlatformOptions> marketplaces)
 {
     private const string PublicContextPath = "/api/v1/public/tenant-context";
 
     public async Task InvokeAsync(HttpContext context, TenantContextHolder holder)
     {
         ArgumentNullException.ThrowIfNull(context);
+
+        // MKT-00c1 CA 3: o host de integrações é o terceiro tipo de host. Com o roteador ligado, nele só existe a volta da autorização
+        // (GET /oauth/{canal}/callback) e todo o resto, /health inclusive, responde 404; a volta, em qualquer outro host (ou com o roteador desligado),
+        // também. Nada aqui lê o catálogo: o host vem da configuração.
+        var routerHost = marketplaces.Value.RouterHost;
+        if (routerHost is not null && !string.IsNullOrWhiteSpace(context.Request.Host.Host)
+            && string.Equals(TenantDomain.Normalize(context.Request.Host.Host), routerHost, StringComparison.Ordinal))
+        {
+            if (BemAqui.Host.Marketplaces.ChannelCallbackRouter.IsRouterPath(context.Request.Path) && HttpMethods.IsGet(context.Request.Method))
+            {
+                await next(context);
+                return;
+            }
+
+            await NotFound(context);
+            return;
+        }
+
+        if (BemAqui.Host.Marketplaces.ChannelCallbackRouter.IsRouterPath(context.Request.Path))
+        {
+            await NotFound(context);
+            return;
+        }
         // /health para o healthcheck da infra; /openapi só existe em Development (geração do cliente pelo Orval).
         if (context.Request.Path.StartsWithSegments("/health", StringComparison.OrdinalIgnoreCase)
             || context.Request.Path.StartsWithSegments("/openapi", StringComparison.OrdinalIgnoreCase))

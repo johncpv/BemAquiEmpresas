@@ -55,6 +55,10 @@ Cada ambiente do ERP precisa de um valor próprio em `Marketplaces__EnvironmentI
 - Nunca copie o valor de um ambiente para outro e nunca troque o valor de um ambiente que já tem contas conectadas: as contas desse ambiente passariam a ser vistas como copiadas e ficariam pausadas até reautorizar.
 - É esse valor que faz a cópia do banco de um ambiente em outro não chamar o canal (regra do ambiente de origem).
 
+## Host de integrações (canais de venda)
+
+O SaaS recebe a volta da autorização dos canais de venda num host próprio, `integracoes.bemaquiapp.com.br` (MKT-00c1). DNS, certificado, bloco do nginx (`deploy/saas/nginx/bemaqui-integracoes.conf`), variáveis da API e formato do log em [host-integracoes.md](host-integracoes.md). Sem `MARKETPLACES_CALLBACK_ROUTER_ENABLED=true` no `.env`, o roteador fica desligado e nada muda.
+
 ## Restauração de um dump do ERP
 
 Ao restaurar um dump de banco de tenant (`predeploy-dumps/` ou backup), confira também:

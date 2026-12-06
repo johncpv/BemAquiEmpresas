@@ -17,6 +17,26 @@ Liga ao sistema a conta de vendedor que a empresa já tem no canal de venda. Voc
 
 A conta nasce com **Importar pedidos**, **Enviar estoque** e **Enviar preço** desligados. Nada é enviado ao canal antes de você ligar cada chave.
 
+## O caminho da volta
+Depois que você autoriza, o canal devolve o navegador a um endereço único do BemAqui para todas as empresas, e ele leva você para o endereço da sua empresa no domínio do BemAqui. Você não precisa fazer nada nessa passagem: ela leva menos de um segundo.
+
+Exemplo: a Loja Exemplo usa `lojaexemplo.bemaquiapp.com.br`. A Ana clica em "Ir para o canal" às 14h00:
+
+```
+14:00  Ana clica em "Ir para o Canal A" ──► tela do Canal A
+14:02  Ana autoriza no Canal A
+         └─► integracoes.bemaquiapp.com.br  (confere o link, sem abrir os dados da empresa)
+               └─► lojaexemplo.bemaquiapp.com.br › Canais de venda › Concluindo a conexão
+14:02  "Conta conectada: Canal A — Loja Exemplo"
+```
+
+O endereço único só leva para um endereço da própria empresa no domínio do BemAqui. Se o link não confere, ele não leva a lugar nenhum: mostra a página "O link expirou".
+
+## O link expirou
+A página **"O link expirou. Por segurança ele vale por poucos minutos."** aparece quando a volta do canal não pode ser conferida: o link passou de 10 minutos, foi aberto de novo depois de usado, foi alterado ou a empresa está suspensa.
+
+O que fazer: volte ao sistema e comece de novo em **Canais de venda → Contas → Conectar conta**, no mesmo navegador, e autorize no canal sem demorar. Se a página aparecer logo depois de autorizar, sem demora, fale com o suporte do BemAqui: pode ser que a sua empresa ainda não tenha o endereço no domínio do BemAqui.
+
 ## Perguntas frequentes
 **Por que recebi um e-mail de conta conectada?** Sempre que alguém conecta uma conta de canal, os Proprietários da empresa recebem um aviso com o canal, o apelido da conta, quem conectou e quando. Se ninguém da empresa fez isso, desconecte a conta e fale com o suporte.
 

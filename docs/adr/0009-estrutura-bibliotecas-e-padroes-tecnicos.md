@@ -104,3 +104,13 @@
 ## Adendo de 30/11/2026 (INT-05): prova de domínio do registro no Conecta
 
 Entra na lista de rotas anônimas `GET /api/v1/public/conecta-registration/{proofId}`, só em host de tenant: devolve uma vez o `binding` (HMAC-SHA256 com o código de registro como chave) da prova criada pelo super admin com 2FA, em até 2 min e só para o host da prova; qualquer outro caso, 404 padrão, sem o `binding`. Guarda só o hash do `proofId`, limite de 20 por minuto por IP (`conecta-registration-proof`), `Cache-Control: no-store`.
+
+## Adendo de 06/12/2026 (MKT-00c1, A-12 da ADR 0060): volta da autorização dos canais de venda
+
+Entra na lista de rotas anônimas `GET /oauth/{canal}/callback`, fora de `/api/v1` e do OpenAPI, **só no host de integrações** (`Marketplaces:IntegrationsHost`) e só com `Marketplaces:CallbackRouterEnabled=true`. Esse host é um terceiro tipo de host no `TenantResolutionMiddleware`: nele só existe essa rota (todo o resto, `/health` inclusive, 404), e a rota responde 404 em todos os outros hosts e com o roteador desligado (padrão).
+
+- Só confere o `state` (assinado e cifrado pelo Data Protection, propósito próprio, 10 minutos), o canal da rota e o tenant ativo no catálogo, e responde 302 para a **rota de tela** `/app/canais/contas/retorno` do host do tenant **sob o domínio da plataforma** (`Marketplaces:PlatformDomain`), lido do catálogo. Nada da requisição decide o destino; parâmetro com cara de destino na consulta, `code` ou `state` repetido, tenant só com domínio próprio e host fora do sufixo levam à página de erro, sem redirecionar.
+- Não troca o código, não consome o `state`, não grava e não abre banco de tenant. O uso único e o cookie de início de quem começou são conferidos na conclusão, no host do tenant (MKT-00b1).
+- Erro do canal segue só como código neutro de lista fixa (`access_denied` ou `channel_error`); nenhum texto do canal é refletido.
+- Sem cookie e sem CSRF; `Cache-Control: no-store`, `Referrer-Policy: no-referrer`; limite de taxa próprio por IP (`marketplaces-callback-router`), aplicado antes de qualquer leitura do catálogo; recusa com a mesma página HTML estática (status 400, CSP só com o hash do próprio estilo).
+- `code` e `state` fora dos logs da aplicação (só o caminho) e do nginx (`bqe_masked`). Infraestrutura em `docs/infra/host-integracoes.md`.

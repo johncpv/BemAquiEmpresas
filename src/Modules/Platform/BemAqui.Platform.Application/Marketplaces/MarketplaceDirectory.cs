@@ -141,9 +141,12 @@ public sealed partial class MarketplaceDirectory(IMarketplaceCatalogDb db, IOpti
 
     public async Task<string?> PlatformHostAsync(Guid tenantId, CancellationToken cancellationToken = default)
     {
-        var suffix = "." + options.Value.PlatformDomain.Trim().TrimStart('.').ToLowerInvariant();
-        var hosts = await db.TenantDomains.AsNoTracking().Where(d => d.TenantId == tenantId).OrderByDescending(d => d.IsPrimary).Select(d => d.Host).ToListAsync(cancellationToken);
-        return hosts.FirstOrDefault(h => h.EndsWith(suffix, StringComparison.Ordinal));
+        // MKT-00c1 CA 6 (S-5): só host sob o domínio da plataforma pela regra única, e nunca o próprio host de integrações (um cadastro errado não vira destino
+        // do roteador nem laço).
+        var integrations = options.Value.IntegrationsHost?.Trim().TrimEnd('.').ToLowerInvariant();
+        var hosts = await db.TenantDomains.AsNoTracking().Where(d => d.TenantId == tenantId).OrderByDescending(d => d.IsPrimary).ThenBy(d => d.Host)
+            .Select(d => d.Host).ToListAsync(cancellationToken);
+        return hosts.FirstOrDefault(h => MarketplaceAppRules.IsUnderPlatformDomain(h, options.Value.PlatformDomain) && !string.Equals(h, integrations, StringComparison.Ordinal));
     }
 }
 

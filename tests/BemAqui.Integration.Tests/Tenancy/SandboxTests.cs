@@ -227,7 +227,8 @@ public partial class SandboxTests(TenancyFixture tenancy) : IClassFixture<Tenanc
         var nextCalled = false;
         var middleware = new BemAqui.Host.Tenancy.TenantResolutionMiddleware(_ => { nextCalled = true; return Task.CompletedTask; }, resolver,
             scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Options.IOptions<BemAqui.Host.Tenancy.PlatformHostOptions>>(),
-            scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Options.IOptions<SandboxOptions>>());
+            scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Options.IOptions<SandboxOptions>>(),
+            scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Options.IOptions<BemAqui.Platform.Application.Marketplaces.MarketplacePlatformOptions>>());
         var body = new TrapStream();
         var context = new Microsoft.AspNetCore.Http.DefaultHttpContext { RequestServices = scope.ServiceProvider };
         context.Request.Method = "POST";
