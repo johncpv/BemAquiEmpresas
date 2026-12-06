@@ -61,6 +61,8 @@ internal sealed class ProductionOrderChecklistConfiguration : IEntityTypeConfigu
         b.ToTable("production_order_checklist", ProductionSchema.Name);
         b.Property(e => e.Text).HasMaxLength(200);
         b.Property(e => e.Result).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.Origin).HasConversion<string>().HasMaxLength(16).HasDefaultValue(ChecklistItemOrigin.Routing);
+        b.Property(e => e.DiffersFromContract).HasDefaultValue(false);
         b.HasOne<ProductionOrder>().WithMany().HasForeignKey(e => e.OrderId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<ProductionOrderStep>().WithMany().HasForeignKey(e => e.StepId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => e.OrderId);

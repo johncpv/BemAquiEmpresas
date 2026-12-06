@@ -35,4 +35,6 @@ export interface ItemDetail {
   createdAt: string;
   isRecurring?: boolean;
   supplyMode?: SupplyMode;
+  /** @nullable */
+  notice?: string | null;
 }

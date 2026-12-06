@@ -53,7 +53,7 @@ export function StandardBomPage() {
 
   if (query.isPending) return <div className="space-y-2"><Skeleton className="h-10" /><Skeleton className="h-40" /></div>
   if (query.isError) {
-    return <ErrorState title="Não foi possível carregar a estrutura." message="Confira a conexão e tente de novo. Se o produto foi excluído ou não é produto acabado, volte à lista." onRetry={() => query.refetch()} />
+    return <ErrorState title="Não foi possível carregar a estrutura." message="Confira a conexão e tente de novo. Se o item foi excluído ou não é produto acabado nem item fabricado, volte à lista." onRetry={() => query.refetch()} />
   }
 
   const data = query.data

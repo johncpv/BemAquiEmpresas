@@ -17,4 +17,6 @@ export interface ConfigurationSpecLine {
   estimated: boolean;
   /** @nullable */
   whyId: string | null;
+  /** @nullable */
+  checkText?: string | null;
 }
