@@ -996,7 +996,7 @@
             }
           }
         },
-        "x-scope": "finance.create"
+        "x-scope": "finance.create|finance.edit"
       },
       "get": {
         "tags": [
