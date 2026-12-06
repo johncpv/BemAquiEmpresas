@@ -149,6 +149,11 @@ public enum SettlementSource
 
     /// <summary>Baixa do fechamento de caixa (CX-03): o dinheiro da venda na gaveta e o Pix "Não localizado" na conta Quebra de caixa. Só a reabertura desfaz.</summary>
     Pos,
+
+    /// <summary>
+    /// Recebimento informado pelo aplicativo parceiro (INT-08b, título já liquidado pela API): como a do banco, só se estorna com <c>finance.approve</c> e o 2FA de novo.
+    /// </summary>
+    PartnerApp,
 }
 
 /// <summary>

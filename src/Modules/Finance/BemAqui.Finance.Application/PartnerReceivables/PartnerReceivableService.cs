@@ -8,6 +8,7 @@ using BemAqui.BuildingBlocks.Persistence.Numbering;
 using BemAqui.BuildingBlocks.Security;
 using BemAqui.BuildingBlocks.Time;
 using BemAqui.Commercial.Contracts;
+using BemAqui.Finance.Application.Reconciliation;
 using BemAqui.Finance.Contracts;
 using BemAqui.Finance.Domain;
 using BemAqui.Parties.Contracts;
@@ -21,14 +22,14 @@ namespace BemAqui.Finance.Application.PartnerReceivables;
 /// cliente e o contrato que o aplicativo já ligou (INT-07a/07b), a conta e o centro do mapa (INT-13, caminho Título) e a origem "Aplicativo". Com
 /// <c>collection: erp</c> o boleto com Pix sai pelo mesmo fluxo da BNK-01b e o título entra na régua (FIN-09); sem conta do Inter conectada, o título nasce e a
 /// cobrança fica "Pendente de configuração", sem erro para o aplicativo. O aplicativo vem sempre da concessão do token, nunca do corpo; o título de outro aplicativo
-/// é invisível (404 igual).
+/// é invisível (404 igual). Com <c>settlement</c> (INT-08b), o título nasce ou fica baixado na conta da <c>accountKey</c> (origem da baixa "Aplicativo").
 /// <para>Concorrência: trava compartilhada do aplicativo (espera o aceite do fechamento, INT-09b), trava do <c>externalId</c> (dois envios do mesmo título em fila) e
 /// o <c>xmin</c> do título e da ligação.</para>
 /// </summary>
 public sealed class PartnerReceivableService(
     IFinanceDb db, ConnectedAppContext app, IPartnerAccountMap map, IPartnerContractDirectory contracts, IPartnerPartyLinks partyLinks, IPartnerPeriodLocks periodLocks,
     INumberSequence numbers, BillingSlipService billing, BillingSettingsService settings, BillingSlipReactions reactions, ICurrentUser currentUser, TimeProvider clock,
-    IPermissionChecker permissions, INotificationService notifications, IUserDirectory users)
+    IPermissionChecker permissions, INotificationService notifications, IUserDirectory users, ReceivableService receivables, ReconciliationPeriodGuard reconciliation)
 {
     /// <summary>Aviso a quem tem <c>finance.edit</c> do cancelamento ou da redução de valor feitos pelo aplicativo (revisão de segurança, M2).</summary>
     public const string ChangeNotification = "finance.partner_receivable_change";
@@ -121,6 +122,19 @@ public sealed class PartnerReceivableService(
             };
         }
 
+        // INT-08b CA 1: a conta do recebimento é a da accountKey no mapa do aplicativo (INT-13 CA 6b); chave sem conta ativa: 422 unknown_account_key.
+        var settleAccount = (Guid?)null;
+        if (body.Settlement is { } paid)
+        {
+            var keys = await map.ResolveAccountKeysAsync(grant.ClientId, [paid.AccountKey!], cancellationToken);
+            if (keys.IsFailure)
+            {
+                return keys.Error!;
+            }
+
+            settleAccount = keys.Value[paid.AccountKey!];
+        }
+
         var competence = PartnerReceivableValidation.CompetenceOf(body);
         var hash = PartnerReceivableValidation.BodyHash(externalId, body);
 
@@ -144,6 +158,11 @@ public sealed class PartnerReceivableService(
             if (!await permissions.HasPermissionAsync("finance", StandardActions.Create, cancellationToken))
             {
                 return Error.Forbidden(Error.Codes.Forbidden, CreateForbiddenMessage);
+            }
+
+            if (await SettlementPeriodErrorAsync(body, settleAccount, cancellationToken) is { } closedCreate)
+            {
+                return closedCreate;
             }
 
             outcome = PartnerReceivableOutcome.Created;
@@ -195,6 +214,11 @@ public sealed class PartnerReceivableService(
                     };
                 }
 
+                if (await SettlementPeriodErrorAsync(body, settleAccount, cancellationToken) is { } closedUpdate)
+                {
+                    return closedUpdate;
+                }
+
                 outcome = PartnerReceivableOutcome.Updated;
                 if (body.Amount < receivable.Amount)
                 {
@@ -204,6 +228,25 @@ public sealed class PartnerReceivableService(
 
                 await ApplyChangeAsync(partner, receivable, body, parts, resolved, hash, grant, now, cancellationToken);
             }
+        }
+
+        // INT-08b CA 1 e 3: o título nasce (ou fica) baixado na conta da accountKey, na data paga, origem "Aplicativo", na mesma gravação do título.
+        ReceivableSettlement? settled = null;
+        if (outcome != PartnerReceivableOutcome.Unchanged && settleAccount is { } settleTo)
+        {
+            var settlement = await receivables.SettleFromPartnerAppAsync(receivable, settleTo, body.Settlement!.PaidOn!.Value, grant.AppName, cancellationToken);
+            if (settlement.IsFailure)
+            {
+                return settlement.Error!;
+            }
+
+            settled = settlement.Value;
+            partner.SettlementMethod = body.Settlement.Method;
+            partner.ReissuePending = false;
+            partner.CollectionPending = null;
+
+            // O boleto aberto do título é cancelado no banco (job depois do commit, BNK-01b CA 17): o cliente já pagou por fora. Sem reemissão nem pendência depois.
+            await reactions.RequestCancelAsync(receivable, BillingSlipCancelReason.SettledOtherMeans, cancellationToken);
         }
 
         try
@@ -230,6 +273,13 @@ public sealed class PartnerReceivableService(
         {
             await NotifyChangeAsync(grant, receivable, $"reduziu o valor de {ReceivableService.Money(previous)} para {ReceivableService.Money(receivable.Amount)}",
                 "reduce:" + partner.Id.ToString("N") + ":" + partner.Revision.ToString(CultureInfo.InvariantCulture), now, cancellationToken);
+        }
+
+        // INT-08b: o recebimento informado pelo aplicativo avisa quem tem finance.edit, como o cancelamento e a redução (M2).
+        if (settled is not null)
+        {
+            await NotifyChangeAsync(grant, receivable, $"informou o recebimento de {ReceivableService.Money(settled.Total)} em {settled.Date:dd/MM/yyyy}",
+                "settle:" + settled.Id.ToString("N"), now, cancellationToken);
         }
 
         try
@@ -487,7 +537,7 @@ public sealed class PartnerReceivableService(
             return;
         }
 
-        var summary = $"{grant.AppName}: {count.ToString(CultureInfo.InvariantCulture)} cancelamentos e reduções de valor de títulos nesta hora. Confira.";
+        var summary = $"{grant.AppName}: {count.ToString(CultureInfo.InvariantCulture)} cancelamentos, reduções de valor e recebimentos de títulos nesta hora. Confira.";
         var hourKey = "partner-receivable-hour:" + grant.AppId.ToString("N") + ":" + BusinessTime.ToBusiness(hour).ToString("yyyyMMddHH", CultureInfo.InvariantCulture);
         foreach (var user in recipients)
         {
@@ -495,8 +545,23 @@ public sealed class PartnerReceivableService(
         }
     }
 
-    private Task<int> ChangesSinceAsync(Guid appId, DateTimeOffset since, CancellationToken ct) =>
-        CountChangesAsync(db, db.PartnerReceivables.AsNoTracking().Where(p => p.AppId == appId), since, ct);
+    /// <summary>Cancelamentos, reduções e recebimentos informados pelo aplicativo desde <paramref name="since"/> (aviso por hora; o recebimento entra com a INT-08b).</summary>
+    private async Task<int> ChangesSinceAsync(Guid appId, DateTimeOffset since, CancellationToken ct)
+    {
+        var partners = db.PartnerReceivables.AsNoTracking().Where(p => p.AppId == appId);
+        var settled = await partners.Join(db.ReceivableSettlements.AsNoTracking(), p => p.ReceivableId, s => s.ReceivableId, (p, s) => s)
+            .CountAsync(s => s.Source == SettlementSource.PartnerApp && s.CreatedAt >= since, ct);
+        return await CountChangesAsync(db, partners, since, ct) + settled;
+    }
+
+    /// <summary>
+    /// INT-08b: recebimento com data no período de conciliação fechado da conta (BNK-03b CA 11). A API não tem quem aprove nem motivo: recusa com 409
+    /// <c>period_closed</c>, como o lote de liquidação.
+    /// </summary>
+    private async Task<Error?> SettlementPeriodErrorAsync(PartnerReceivableBody body, Guid? account, CancellationToken ct) =>
+        account is { } id && body.Settlement?.PaidOn is { } paidOn && await reconciliation.IsClosedAsync(id, paidOn, ct)
+            ? Error.Conflict(PeriodClosedCode, $"A conciliação da conta do recebimento está fechada em {paidOn:dd/MM/yyyy}. O título não pode ser baixado nessa data.")
+            : null;
 
     /// <summary>
     /// Cancelamentos feitos pelo aplicativo e reduções de valor dos títulos de <paramref name="partners"/> desde <paramref name="since"/> (aviso por hora e alerta da

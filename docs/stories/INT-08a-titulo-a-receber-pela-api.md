@@ -60,7 +60,7 @@ Como **financeiro**, quero que **a fatura fechada no sistema do parceiro vire um
 - Alçada por valor no cancelamento e na redução pelo aplicativo (D19, pendente do PO).
 - Título já liquidado (INT-08b); nota (FIS-07); cartão.
 - Avisos `receivable.*` ao aplicativo (INT-10).
-- `receivableExternalIds` do lote de liquidação (INT-14a) continuam recusando com `receivable_not_found`: ligar o lote ao título é da INT-08b.
+- `receivableExternalIds` do lote de liquidação (INT-14a) continuam recusando com `receivable_not_found`: a INT-08b (D9) manteve a recusa e deixou a ligação do lote ao título para story própria.
 
 ## Contrato da API (`partner-finance-v1`, aditivo)
 - `PUT /api/v1/integration/receivables/{externalId}` (`finance.create` para criar, `finance.edit` para alterar, `Idempotency-Key`, até 64 KB): `partyExternalId`, `contractExternalId?`, `category?`, `description?` (até 80), `competence?` (`AAAA-MM`), `issueDate`, `dueDate`, `amount`, `composition?[]` (`nature`, `amount`), `collection` (`erp`|`none`) → 201 (`result: created`) ou 200 (`updated`/`unchanged`) com o título.

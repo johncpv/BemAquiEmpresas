@@ -138,14 +138,14 @@ public class PartnerReceivableTests(TenancyFixture tenancy) : IClassFixture<Tena
     }
 
     /// <summary>Pessoa do Proprietário no ERP (com a prova recente do 2FA).</summary>
-    private async Task<HttpClient> PersonAsync()
+    private async Task<HttpClient> PersonAsync(bool recentTwoFactor = true)
     {
         await SetModulesAsync();
         var (id, stamp) = await OwnerAsync();
         var client = Factory.CreateClient();
         client.DefaultRequestHeaders.Host = HostA;
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
-            TestTokens.Create(tenancy.TenantA.Id, HostA, userId: id, stamp: stamp, otpAt: DateTimeOffset.UtcNow));
+            TestTokens.Create(tenancy.TenantA.Id, HostA, userId: id, stamp: stamp, otpAt: recentTwoFactor ? DateTimeOffset.UtcNow : null));
         return client;
     }
 
@@ -226,11 +226,14 @@ public class PartnerReceivableTests(TenancyFixture tenancy) : IClassFixture<Tena
     }
 
     private static object Title(string party, string? contract, decimal amount = 1000m, DateOnly? due = null, string collection = "none", object[]? composition = null,
-        string? description = null, string? competence = null) => new
+        string? description = null, string? competence = null, object? settlement = null) => new
     {
         partyExternalId = party, contractExternalId = contract, category = "saas", description, competence, issueDate = Iso(Today), dueDate = Iso(due ?? Today.AddDays(10)), amount,
-        composition, collection,
+        composition, collection, settlement,
     };
+
+    private static object Paid(decimal amount = 1000m, DateOnly? paidOn = null, string accountKey = "bank_main") =>
+        new { paidOn = Iso(paidOn ?? Today), amount, accountKey, method = "pix" };
 
     private static object Part(string nature, decimal amount) => new { nature, amount };
 
@@ -546,5 +549,134 @@ public class PartnerReceivableTests(TenancyFixture tenancy) : IClassFixture<Tena
         (await SendAsync(readOnly, HttpMethod.Put, Base + own, Title(ownParty, ownContract))).StatusCode.Should().Be(HttpStatusCode.OK, "reenvio igual não altera");
         Code(await BodyAsync(await SendAsync(readOnly, HttpMethod.Put, Base + own, Title(ownParty, ownContract, 10m)), HttpStatusCode.Forbidden)).Should().Be("forbidden");
         (await ReceivableAsync(own)).Amount.Should().Be(1000m);
+    }
+
+    /// <summary>Conta financeira ligada à chave do aplicativo no mapa (INT-13 CA 6b).</summary>
+    private async Task<Guid> AccountKeyAsync(string clientId, HttpClient person, string key = "bank_main")
+    {
+        var bank = await BankIntegrationFixture.BankAccountAsync(person);
+        await QueryAsync(db =>
+        {
+            db.PartnerAccountKeys.Add(new PartnerAccountKey { ClientId = clientId, AccountKey = key, BankAccountId = bank, UpdatedAt = DateTimeOffset.UtcNow });
+            return db.SaveChangesAsync();
+        });
+        return bank;
+    }
+
+    [Fact]
+    public async Task Titulo_ja_liquidado_nasce_baixado_na_conta_da_chave_entra_na_conciliacao_e_o_estorno_pede_aprovacao_e_2FA()
+    {
+        var clientId = NewId("tit");
+        var (app, _) = await AppAsync(clientId);
+        var (party, contract) = await PartyAndContractAsync(app);
+        var person = await PersonAsync();
+        var bank = await AccountKeyAsync(clientId, person);
+
+        // CA 2: valor recebido diferente do título e chave sem conta no mapa: 422, nada gravado.
+        var before = await QueryAsync(db => db.ReceivableSettlements.CountAsync());
+        var receivablesBefore = await QueryAsync(db => db.Receivables.CountAsync());
+        Code(await BodyAsync(await SendAsync(app, HttpMethod.Put, Base + NewId("fat"), Title(party, contract, 1000m, settlement: Paid(999.99m))), HttpStatusCode.UnprocessableEntity))
+            .Should().Be(PartnerReceivableValidation.SettlementAmountMismatchCode);
+        Code(await BodyAsync(await SendAsync(app, HttpMethod.Put, Base + NewId("fat"), Title(party, contract, 1000m, settlement: Paid(accountKey: "conta_sem_mapa"))),
+            HttpStatusCode.UnprocessableEntity)).Should().Be(PartnerAccountMapService.UnknownAccountKeyCode, "a conta precisa ser a da accountKey no mapa");
+        (await QueryAsync(db => db.Receivables.CountAsync())).Should().Be(receivablesBefore);
+
+        // CA 1 e idempotência: a mesma chave devolve a mesma resposta; nada duplica.
+        var id = NewId("fat");
+        var key = Guid.NewGuid().ToString();
+        var created = await BodyAsync(await SendAsync(app, HttpMethod.Put, Base + id, Title(party, contract, 1000m, settlement: Paid()), key), HttpStatusCode.Created);
+        created.GetProperty("status").GetString().Should().Be("paid");
+        created.GetProperty("paidAmount").GetDecimal().Should().Be(1000m);
+        created.GetProperty("paidOn").GetString().Should().Be(Iso(Today));
+        (await SendAsync(app, HttpMethod.Put, Base + id, Title(party, contract, 1000m, settlement: Paid()), key)).StatusCode.Should().Be(HttpStatusCode.Created);
+        (await BodyAsync(await SendAsync(app, HttpMethod.Put, Base + id, Title(party, contract, 1000m, settlement: Paid())), HttpStatusCode.OK))
+            .GetProperty("result").GetString().Should().Be("unchanged", "reenvio igual com outra chave não baixa de novo");
+
+        var receivable = await ReceivableAsync(id);
+        receivable.Status.Should().Be(ReceivableStatus.Paid);
+        var settlement = await QueryAsync(db => db.ReceivableSettlements.AsNoTracking().SingleAsync(s => s.ReceivableId == receivable.Id));
+        settlement.Source.Should().Be(SettlementSource.PartnerApp, "origem da baixa \"Aplicativo\"");
+        settlement.BankAccountId.Should().Be(bank);
+        settlement.Date.Should().Be(Today);
+        settlement.Total.Should().Be(1000m);
+        (await QueryAsync(db => db.ReceivableSettlements.CountAsync())).Should().Be(before + 1);
+        (await PartnerAsync(id)).SettlementMethod.Should().Be("pix");
+        var entry = await QueryAsync(db => db.FinancialTransactions.AsNoTracking().SingleAsync(t => t.Id == settlement.TransactionId));
+        entry.Should().Match<FinancialTransaction>(t => t.BankAccountId == bank && t.Amount == 1000m && t.Type == TransactionType.Receipt && !t.Reconciled);
+        (await QueryAsync(db => db.Notifications.CountAsync(n => n.Type == PartnerReceivableService.ChangeNotification && n.Link == "/app/financeiro/receber/" + receivable.Id
+            && n.Title.Contains("informou o recebimento")))).Should().BeGreaterThan(0, "quem tem finance.edit é avisado");
+
+        // CA 5: o lançamento aparece na conciliação da conta, do lado do sistema, para parear com o extrato.
+        var reconciliation = await BodyAsync(await person.GetAsync($"/api/v1/finance/bank-accounts/{bank}/reconciliation?from={Iso(Today)}&to={Iso(Today)}"), HttpStatusCode.OK);
+        reconciliation.GetProperty("systemOnly").EnumerateArray().Select(t => t.GetProperty("transaction").GetProperty("id").GetGuid()).Should().Contain(entry.Id);
+
+        // CA 3: já baixado, outro recebimento: 409 receivable_not_editable.
+        Code(await BodyAsync(await SendAsync(app, HttpMethod.Put, Base + id, Title(party, contract, 1000m, settlement: new { paidOn = Iso(Today), amount = 1000m, accountKey = "bank_main", method = "boleto" })),
+            HttpStatusCode.Conflict)).Should().Be(PartnerReceivableService.NotEditableCode);
+
+        // CA 4: o estorno pela rota comum é recusado; pela rota da baixa do banco, sem 2FA recente, 403; com finance.approve e 2FA, estorna.
+        var path = $"/api/v1/finance/receivables/{receivable.Id}/settlements/{settlement.Id}";
+        var version = (await BodyAsync(await person.GetAsync("/api/v1/finance/receivables/" + receivable.Id), HttpStatusCode.OK)).GetProperty("version").GetUInt32();
+        Code(await BodyAsync(await person.PostAsJsonAsync(path + "/reverse", new { reason = "Cliente não pagou", version }), HttpStatusCode.Forbidden))
+            .Should().Be(ReceivableService.BankSettlementRequiresApproval);
+        var noOtp = await PersonAsync(recentTwoFactor: false);
+        Code(await BodyAsync(await noOtp.PostAsJsonAsync(path + "/reverse-bank", new { reason = "Cliente não pagou", version }), HttpStatusCode.Forbidden)).Should().Be("two_factor_required");
+        (await person.PostAsJsonAsync(path + "/reverse-bank", new { reason = "Cliente não pagou", version })).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await ReceivableAsync(id)).Status.Should().Be(ReceivableStatus.Open, "o estorno reabre o título");
+        (await QueryAsync(db => db.FinancialTransactions.CountAsync(t => t.ReversesTransactionId == entry.Id && t.Amount == -1000m))).Should().Be(1, "a saída igual entra na conta");
+    }
+
+    [Fact]
+    public async Task Titulo_aberto_reenviado_com_settlement_e_baixado_cancela_o_boleto_e_respeita_o_aplicativo_e_os_periodos()
+    {
+        var clientId = NewId("tit");
+        var (app, _) = await AppAsync(clientId);
+        var (party, contract) = await PartyAndContractAsync(app);
+        var person = await PersonAsync();
+        var bank = await AccountKeyAsync(clientId, person);
+
+        // Título aberto com boleto emitido (cobrança do ERP).
+        var interClient = "tit-" + Guid.NewGuid().ToString("N")[..12];
+        Inter.Account(interClient).ClientSecret = "segredo-titulo";
+        var interAccount = await BankIntegrationFixture.BankAccountAsync(person);
+        (await person.PutAsync($"{BankIntegrationFixture.Base}/{interAccount}", BankIntegrationFixture.Form(interClient, "segredo-titulo", TestInterCertificate.Create())))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+        var id = NewId("fat");
+        (await SendAsync(app, HttpMethod.Put, Base + id, Title(party, contract, 800m, collection: "erp"))).StatusCode.Should().Be(HttpStatusCode.Created);
+        var receivable = await ReceivableAsync(id);
+        var slip = await QueryAsync(db => db.BillingSlips.AsNoTracking().SingleAsync(s => s.ReceivableId == receivable.Id));
+        await ProcessAsync(p => p.IssueAsync(slip.Id));
+
+        // IDOR: o outro aplicativo não usa a chave de conta deste (o mapa é por aplicativo) e não enxerga o título.
+        var (other, _) = await AppAsync(NewId("tit"));
+        var (otherParty, otherContract) = await PartyAndContractAsync(other);
+        Code(await BodyAsync(await SendAsync(other, HttpMethod.Put, Base + NewId("fat"), Title(otherParty, otherContract, 800m, settlement: Paid(800m))), HttpStatusCode.UnprocessableEntity))
+            .Should().Be(PartnerAccountMapService.UnknownAccountKeyCode);
+        (await SendAsync(other, HttpMethod.Put, Base + id, Title(party, contract, 800m, collection: "erp", settlement: Paid(800m)))).StatusCode
+            .Should().Be(HttpStatusCode.UnprocessableEntity, "o cliente do outro aplicativo não existe para ele");
+        (await ReceivableAsync(id)).Status.Should().Be(ReceivableStatus.Open);
+
+        // Conciliação da conta fechada na data paga: 409 period_closed, nada baixado.
+        await QueryAsync(db =>
+        {
+            db.BankReconciliationClosings.Add(new BankReconciliationClosing { BankAccountId = bank, UntilDate = Today, ClosedAt = DateTimeOffset.UtcNow });
+            return db.SaveChangesAsync();
+        });
+        Code(await BodyAsync(await SendAsync(app, HttpMethod.Put, Base + id, Title(party, contract, 800m, collection: "erp", settlement: Paid(800m))), HttpStatusCode.Conflict))
+            .Should().Be(PartnerReceivableService.PeriodClosedCode);
+        (await ReceivableAsync(id)).PaidAmount.Should().Be(0m);
+        await QueryAsync(db => db.BankReconciliationClosings.Where(c => c.BankAccountId == bank).ExecuteDeleteAsync());
+
+        // CA 3: reenviado com settlement, o título aberto é baixado e o boleto emitido vai para o cancelamento no banco.
+        var settled = await BodyAsync(await SendAsync(app, HttpMethod.Put, Base + id, Title(party, contract, 800m, collection: "erp", settlement: Paid(800m))), HttpStatusCode.OK);
+        settled.GetProperty("result").GetString().Should().Be("updated");
+        settled.GetProperty("status").GetString().Should().Be("paid");
+        var cancelling = await QueryAsync(db => db.BillingSlips.AsNoTracking().SingleAsync(s => s.Id == slip.Id));
+        cancelling.CancelPending.Should().BeTrue("o cliente já pagou por fora: o boleto é cancelado no banco");
+        cancelling.CancelReason.Should().Be(BillingSlipCancelReason.SettledOtherMeans);
+        var partner = await PartnerAsync(id);
+        partner.ReissuePending.Should().BeFalse();
+        partner.CollectionPending.Should().BeNull();
+        (await QueryAsync(db => db.ReceivableSettlements.CountAsync(s => s.ReceivableId == receivable.Id && s.Source == SettlementSource.PartnerApp))).Should().Be(1);
     }
 }

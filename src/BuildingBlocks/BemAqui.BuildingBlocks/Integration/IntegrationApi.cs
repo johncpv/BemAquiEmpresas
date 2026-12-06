@@ -87,6 +87,8 @@ public static class IntegrationErrorCodes
         "advances_opening_missing",
         // INT-08a (aditivo): título a receber pela API.
         "receivable_not_editable", "receivable_not_cancellable",
+        // INT-08b (aditivo): título já liquidado com valor diferente do título (baixa parcial fica fora).
+        "settlement_amount_mismatch",
     ];
 }
 

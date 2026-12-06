@@ -169,9 +169,13 @@ public sealed partial class ReceivableService
             return stale;
         }
 
-        if (settlement.Source == SettlementSource.Bank && !bankReversal)
+        // INT-08b CA 4: a baixa informada pelo aplicativo parceiro segue a regra da baixa do banco (finance.approve e o 2FA de novo).
+        var requiresApproval = settlement.Source is SettlementSource.Bank or SettlementSource.PartnerApp;
+        if (requiresApproval && !bankReversal)
         {
-            return Error.Forbidden(BankSettlementRequiresApproval, "Este pagamento foi confirmado pelo Inter: o estorno pede quem aprova em Caixa e pagamentos e o código do 2FA.");
+            return Error.Forbidden(BankSettlementRequiresApproval, settlement.Source == SettlementSource.Bank
+                ? "Este pagamento foi confirmado pelo Inter: o estorno pede quem aprova em Caixa e pagamentos e o código do 2FA."
+                : "Este recebimento foi informado pelo aplicativo: o estorno pede quem aprova em Caixa e pagamentos e o código do 2FA.");
         }
 
         if (settlement.Source == SettlementSource.Pos)
@@ -179,7 +183,7 @@ public sealed partial class ReceivableService
             return Error.Conflict("settlement_from_cash_closing", "Esta baixa vem do fechamento do caixa. Para desfazer, reabra o caixa.");
         }
 
-        if (settlement.Source != SettlementSource.Bank && bankReversal)
+        if (!requiresApproval && bankReversal)
         {
             return Error.Conflict("settlement_not_from_bank", "Esta baixa não veio do banco: use o estorno comum.");
         }
