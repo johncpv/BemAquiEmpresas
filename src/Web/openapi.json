@@ -1044,6 +1044,94 @@
         }
       }
     },
+    "/api/v1/connected-apps/partners/{clientId}/webhooks/subscriptions/{id}/test": {
+      "post": {
+        "tags": [
+          "Avisos de sa\u00EDda"
+        ],
+        "operationId": "TestPartnerOutboundSubscription",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutboundTestResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/connected-apps/partners/{clientId}/webhooks/subscriptions/{id}/secret/rotate": {
+      "post": {
+        "tags": [
+          "Avisos de sa\u00EDda"
+        ],
+        "operationId": "RotatePartnerOutboundSecret",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RotateOutboundSecretRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutboundSecretRotation"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/integration/webhooks/subscription": {
       "get": {
         "tags": [
@@ -45850,6 +45938,76 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PartnerAdvanceOpeningView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/connected-apps/partners/{clientId}/health": {
+      "get": {
+        "tags": [
+          "Aplicativos conectados"
+        ],
+        "operationId": "GetPartnerHealth",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerHealthView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/connected-apps/partners/{clientId}/health/settings": {
+      "put": {
+        "tags": [
+          "Aplicativos conectados"
+        ],
+        "operationId": "SavePartnerHealthSettings",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerHealthSettingsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerHealthView"
                 }
               }
             }
@@ -110321,6 +110479,355 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "PartnerHealthAccount": {
+        "required": [
+          "bankAccountId",
+          "name",
+          "lastBatchDate",
+          "lastBatchStatus",
+          "lastNet",
+          "businessDaysWithoutBatch",
+          "missingDates",
+          "unreconciled"
+        ],
+        "type": "object",
+        "properties": {
+          "bankAccountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "lastBatchDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "lastBatchStatus": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lastNet": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "businessDaysWithoutBatch": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "missingDates": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          "unreconciled": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PartnerHealthCheck": {
+        "required": [
+          "code",
+          "label",
+          "state",
+          "message",
+          "difference"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/PartnerHealthCheckState"
+          },
+          "message": {
+            "type": "string"
+          },
+          "difference": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "PartnerHealthCheckState": {
+        "enum": [
+          "Ok",
+          "Difference",
+          "Unavailable",
+          "NotSent"
+        ]
+      },
+      "PartnerHealthClosing": {
+        "required": [
+          "openCompetence",
+          "openCompetenceLate",
+          "lastClosingId",
+          "lastCompetence",
+          "lastStatus",
+          "lastReceivedAt",
+          "lastResult",
+          "refusedLast30Days",
+          "lastRefusalAt"
+        ],
+        "type": "object",
+        "properties": {
+          "openCompetence": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "openCompetenceLate": {
+            "type": "boolean"
+          },
+          "lastClosingId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "lastCompetence": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lastStatus": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lastReceivedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastResult": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "refusedLast30Days": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lastRefusalAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "PartnerHealthItem": {
+        "required": [
+          "code",
+          "severity",
+          "text",
+          "link",
+          "action"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/PartnerHealthSeverity"
+          },
+          "text": {
+            "type": "string"
+          },
+          "link": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "action": {
+            "type": "string"
+          }
+        }
+      },
+      "PartnerHealthRefusal": {
+        "required": [
+          "at",
+          "method",
+          "route",
+          "status",
+          "code",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "method": {
+            "type": "string"
+          },
+          "route": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "PartnerHealthSettingsInput": {
+        "required": [
+          "missingBatchBusinessDays"
+        ],
+        "type": "object",
+        "properties": {
+          "missingBatchBusinessDays": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PartnerHealthSeverity": {
+        "enum": [
+          "Critical",
+          "Warning",
+          "Info"
+        ]
+      },
+      "PartnerHealthView": {
+        "required": [
+          "hasActivity",
+          "canSeeValues",
+          "canEditSettings",
+          "missingBatchBusinessDays",
+          "items",
+          "accounts",
+          "receivablesRefusedLast7Days",
+          "closing",
+          "webhooks",
+          "pendingKeys",
+          "checks",
+          "refusals"
+        ],
+        "type": "object",
+        "properties": {
+          "hasActivity": {
+            "type": "boolean"
+          },
+          "canSeeValues": {
+            "type": "boolean"
+          },
+          "canEditSettings": {
+            "type": "boolean"
+          },
+          "missingBatchBusinessDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerHealthItem"
+            }
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerHealthAccount"
+            }
+          },
+          "receivablesRefusedLast7Days": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "closing": {
+            "$ref": "#/components/schemas/PartnerHealthClosing"
+          },
+          "webhooks": {
+            "$ref": "#/components/schemas/PartnerHealthWebhooks"
+          },
+          "pendingKeys": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerHealthCheck"
+            }
+          },
+          "refusals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerHealthRefusal"
+            }
+          }
+        }
+      },
+      "PartnerHealthWebhooks": {
+        "required": [
+          "subscribed",
+          "failed",
+          "failingSince",
+          "lastSuccessAt"
+        ],
+        "type": "object",
+        "properties": {
+          "subscribed": {
+            "type": "boolean"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failingSince": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastSuccessAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
