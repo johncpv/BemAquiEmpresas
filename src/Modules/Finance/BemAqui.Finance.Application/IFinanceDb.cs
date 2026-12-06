@@ -67,6 +67,12 @@ public interface IFinanceDb
 
     DbSet<PartnerClosingRefusal> PartnerClosingRefusals { get; }
 
+    /// <summary>Lançamentos dos fechamentos aceitos (INT-09b): fonte do DRE e do resultado do contrato.</summary>
+    DbSet<PartnerClosingEntry> PartnerClosingEntries { get; }
+
+    /// <summary>Saldos de adiantamentos anteriores à integração (INT-09b).</summary>
+    DbSet<PartnerAdvanceOpening> PartnerAdvanceOpenings { get; }
+
     DbSet<PartnerAccountRule> PartnerAccountRules { get; }
 
     DbSet<PartnerAccountKey> PartnerAccountKeys { get; }

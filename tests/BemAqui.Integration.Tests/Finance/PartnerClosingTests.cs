@@ -35,7 +35,7 @@ namespace BemAqui.Integration.Tests.Finance;
 /// INT-09a: fechamento de competência pela API dos aplicativos parceiros (<c>POST/GET /api/v1/integration/period-closings</c>, contrato <c>partner-finance-v1</c>), com
 /// parceiro do catálogo, token gravado pelo hash, contratos externos (INT-07b) e o mapa de contas do aplicativo (INT-13). Cada teste prova um grupo de critérios.
 /// </summary>
-public class PartnerClosingTests(TenancyFixture tenancy) : IClassFixture<TenancyFixture>
+public partial class PartnerClosingTests(TenancyFixture tenancy) : IClassFixture<TenancyFixture>
 {
     private const string HostA = "a.localhost";
     private const string Closings = "/api/v1/integration/period-closings";
@@ -360,7 +360,8 @@ public class PartnerClosingTests(TenancyFixture tenancy) : IClassFixture<Tenancy
         var refused = await BodyAsync(await PostAsync(app, Closing(NewId("fechamento"), Month(2), contract, advances: advances)), HttpStatusCode.UnprocessableEntity);
         refused.GetProperty("contracts")[0].GetProperty("reasons")[0].GetProperty("code").GetString().Should().Be("advances_mismatch", "CA 5b");
 
-        var good = new { opening = 100m, topups = 50m, consumed = 30m, closing = 120m, byContract = new[] { new { contractExternalId = contract, opening = 100m, topups = 50m, consumed = 30m, closing = 120m } } };
+        // INT-09b (decisão do PO): saldo inicial que o ERP não conhece recusa o primeiro fechamento; aqui a carteira começa zerada.
+        var good = new { opening = 0m, topups = 150m, consumed = 30m, closing = 120m, byContract = new[] { new { contractExternalId = contract, opening = 0m, topups = 150m, consumed = 30m, closing = 120m } } };
         var created = await BodyAsync(await PostAsync(app, Closing(NewId("fechamento"), Month(2), contract, advances: good)), HttpStatusCode.Created);
         created.GetProperty("customerAdvances").GetProperty("ledgerChecked").GetBoolean().Should().BeFalse("sem lotes de liquidação para comparar");
 
@@ -457,19 +458,19 @@ public class PartnerClosingTests(TenancyFixture tenancy) : IClassFixture<Tenancy
         await AddBatchAsync(appId, clientId, MonthStart(3).AddDays(10), ("adiantamento_cliente", 150m, contract, false));
         await AddBatchAsync(Guid.NewGuid(), clientId, MonthStart(2).AddDays(3), ("recebimento", 5000m, null, false), ("adiantamento_cliente", 777m, contract, false));
 
-        // Recargas dos lotes até o fim do mês = 200; consumo 30 → o ERP espera saldo final 170.
+        // Recargas dos lotes até o fim do mês = 200 (150 no mês anterior: o saldo inicial que o ERP conhece, INT-09b); consumo 30 → o ERP espera saldo final 170.
         object Advances(decimal topups, decimal closing) => new
         {
-            opening = 0m, topups, consumed = 30m, closing,
-            byContract = new[] { new { contractExternalId = contract, opening = 0m, topups, consumed = 30m, closing } },
+            opening = 150m, topups, consumed = 30m, closing,
+            byContract = new[] { new { contractExternalId = contract, opening = 150m, topups, consumed = 30m, closing } },
         };
 
-        var refused = await BodyAsync(await PostAsync(app, Closing(NewId("fechamento"), Month(2), contract, advances: Advances(190m, 160m))), HttpStatusCode.UnprocessableEntity);
+        var refused = await BodyAsync(await PostAsync(app, Closing(NewId("fechamento"), Month(2), contract, advances: Advances(40m, 160m))), HttpStatusCode.UnprocessableEntity);
         var reason = refused.GetProperty("contracts")[0].GetProperty("reasons")[0];
         reason.GetProperty("code").GetString().Should().Be("advances_mismatch", "CA 5b: o saldo não bate com o acumulado dos lotes");
         reason.GetProperty("computed").GetDecimal().Should().Be(170m);
 
-        var created = await BodyAsync(await PostAsync(app, Closing(NewId("fechamento"), Month(2), contract, advances: Advances(200m, 170m),
+        var created = await BodyAsync(await PostAsync(app, Closing(NewId("fechamento"), Month(2), contract, advances: Advances(50m, 170m),
             cashCheck: new { received = 950m, passedThrough = 300m, fees = 40m })), HttpStatusCode.Created);
         created.GetProperty("customerAdvances").GetProperty("ledgerChecked").GetBoolean().Should().BeTrue();
         var cash = created.GetProperty("cashCheck");

@@ -31,6 +31,7 @@ public static class OutboundWebhookCatalog
     private const string WhatsAppResource = "/api/v1/integration/whatsapp-messages/{0}";
     private const string InvoiceResource = "/api/v1/integration/invoices/{0}";
     private const string ConnectionResource = "/api/v1/integration/connection";
+    private const string PeriodClosingResource = "/api/v1/integration/period-closings/{0}";
 
     public static readonly IReadOnlyList<OutboundEventType> All =
     [
@@ -48,6 +49,11 @@ public static class OutboundWebhookCatalog
         new("invoice.authorized", "fiscal.view", "fiscal", InvoiceResource, ["id", "type", "issued_on", "total", "party_id"], "Nota autorizada"),
         new("invoice.cancelled", "fiscal.view", "fiscal", InvoiceResource, ["id", "type", "cancelled_on", "total", "party_id"], "Nota cancelada"),
         new("invoice.rejected", "fiscal.view", "fiscal", InvoiceResource, ["id", "type", "party_id"], "Nota rejeitada"),
+        // INT-09b: o fechamento de competência aceito (a competência travou) ou recusado por pessoa, com o motivo. Vai só ao aplicativo que enviou; o resource é o
+        // GET pelo externalId do aplicativo (nunca o id do ERP).
+        new("period_closing.accepted", "finance.view", "finance", PeriodClosingResource, ["external_id", "competence", "status", "result", "automatic"], "Fechamento aceito",
+            "external_id"),
+        new("period_closing.rejected", "finance.view", "finance", PeriodClosingResource, ["external_id", "competence", "status", "reason"], "Fechamento recusado", "external_id"),
         // INT-04 CA 7 (ADR 0053 §5): o ERP avisa "há mensagem"; o Conecta lê o destino na rota protegida pelo mesmo escopo (ATD-06a). Sem telefone,
         // nome ou variáveis no aviso.
         new(WhatsAppMessageRequested, "conecta.send_whatsapp", Modules.ModuleCatalog.ConectaCode, WhatsAppResource, ["id", "template", "not_after"], "Mensagem de WhatsApp pedida"),
@@ -77,9 +83,17 @@ public static class OutboundWebhookCatalog
     public static string ResourceFor(OutboundEventType type, Guid id, IReadOnlyDictionary<string, object?>? data = null)
     {
         ArgumentNullException.ThrowIfNull(type);
-        if (type.ResourceIdField is { } field && data is not null && data.TryGetValue(field, out var value) && value is Guid other)
+        if (type.ResourceIdField is { } field && data is not null && data.TryGetValue(field, out var value))
         {
-            id = other;
+            if (value is Guid other)
+            {
+                id = other;
+            }
+            else if (value is string code && code.Length > 0 && type.Resource.Contains("{0}", StringComparison.Ordinal))
+            {
+                // INT-09b: o recurso do aplicativo é lido pelo externalId dele (string), escapado na rota.
+                return string.Format(CultureInfo.InvariantCulture, type.Resource, Uri.EscapeDataString(code));
+            }
         }
 
         return type.Resource.Contains("{0}", StringComparison.Ordinal) ? string.Format(CultureInfo.InvariantCulture, type.Resource, id) : type.Resource;

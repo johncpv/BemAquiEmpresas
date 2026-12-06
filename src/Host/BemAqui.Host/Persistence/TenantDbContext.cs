@@ -159,6 +159,10 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
 
     public DbSet<PartnerClosingRefusal> PartnerClosingRefusals => Set<PartnerClosingRefusal>();
 
+    public DbSet<PartnerClosingEntry> PartnerClosingEntries => Set<PartnerClosingEntry>();
+
+    public DbSet<PartnerAdvanceOpening> PartnerAdvanceOpenings => Set<PartnerAdvanceOpening>();
+
     public DbSet<PartnerAccountRule> PartnerAccountRules => Set<PartnerAccountRule>();
 
     public DbSet<PartnerAccountKey> PartnerAccountKeys => Set<PartnerAccountKey>();

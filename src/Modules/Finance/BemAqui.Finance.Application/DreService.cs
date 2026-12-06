@@ -55,7 +55,8 @@ public sealed partial class DreService(
         var (accounts, classify) = await AccountsAsync(cancellationToken);
         var (all, routed) = await LedgerAsync(from, to, cancellationToken);
         var entries = filter is null ? all : all.Where(e => filter.Matches(e.CostCenterId)).ToList();
-        var advances = months.Select(m => routed.AdvanceBalance(m, filter is null ? null : filter.Matches)).ToList();
+        var partnerAdvances = await PartnerAdvancesAsync(to, cancellationToken);
+        var advances = months.Select(m => routed.AdvanceBalance(m, filter is null ? null : filter.Matches) + partnerAdvances.Balance(m, filter is null ? null : filter.Matches)).ToList();
         var statement = DreBuilder.Build(months, accounts, entries.Select(e => new DreAmount(e.AccountId, DreBuilder.MonthOf(e.Date), e.Value)), advances);
 
         DateTimeOffset? lastViewed = currentUser.UserId is { } me
@@ -180,8 +181,65 @@ public sealed partial class DreService(
             entries.AddRange(DreRules.PayableSettlement(s.Charges, s.Discount, accounts).Select(x => new DreLedgerEntry(x.AccountId, s.Date, x.Value, s.CostCenterId)));
         }
 
+        // Fechamentos aceitos dos aplicativos parceiros (INT-09b CA 5): os lançamentos de resultado na competência do fechamento, na conta e no centro do mapa. O lote de
+        // liquidação (INT-14a) só entra em conta Fora da DRE: o resultado vem só daqui, sem dupla contagem (plano §5.1).
+        var closings = await db.PartnerClosingEntries.AsNoTracking()
+            .Where(e => e.Kind == PartnerClosingEntryKind.Result && e.AccountId != null && e.Competence >= from && e.Competence <= to)
+            .GroupBy(e => new { e.AccountId, e.Competence, e.CostCenterId })
+            .Select(g => new { g.Key.AccountId, g.Key.Competence, g.Key.CostCenterId, Sum = g.Sum(e => e.Amount) }).ToListAsync(ct);
+        entries.AddRange(closings.Select(e => new DreLedgerEntry(e.AccountId!.Value, e.Competence, e.Sum, e.CostCenterId)));
+
         return (entries, routed);
     }
 
+    /// <summary>
+    /// Adiantamentos de clientes dos aplicativos parceiros (INT-09b CA 1b): o saldo de abertura anterior à integração, as recargas dos lotes (<c>adiantamento_cliente</c>,
+    /// só as linhas vigentes) e o consumo dos fechamentos aceitos (negativo). O consumo baixa o passivo; a receita dele já está nas linhas do fechamento.
+    /// O saldo de abertura não tem centro próprio: usa o do consumo do mesmo contrato (o mais antigo) ou, antes de qualquer consumo, o da recarga mais recente do
+    /// contrato (a mesma regra do consumo no aceite). Assim o filtro por centro de custo não deixa a linha negativa (revisão B4); sem consumo nem recarga, fica sem centro.
+    /// </summary>
+    internal async Task<PartnerAdvanceLedger> PartnerAdvancesAsync(DateOnly to, CancellationToken ct)
+    {
+        var topups = await (from l in db.SettlementBatchLines.AsNoTracking()
+                            join b in db.SettlementBatches.AsNoTracking() on l.BatchId equals b.Id
+                            where l.SupersededAt == null && l.Type == SettlementBatchRules.CustomerAdvance && b.Date <= to
+                            group l by new { b.Date, l.CostCenterId } into g
+                            select new { g.Key.Date, g.Key.CostCenterId, Sum = g.Sum(x => x.Amount) }).ToListAsync(ct);
+        var openings = await db.PartnerAdvanceOpenings.AsNoTracking().Where(o => o.AsOf <= to).Select(o => new { o.AsOf, o.Amount, o.ContractId }).ToListAsync(ct);
+        var centers = new Dictionary<Guid, Guid?>();
+        if (openings.Count > 0)
+        {
+            var ids = openings.Select(o => o.ContractId).Distinct().ToList();
+            var fromConsumption = await db.PartnerClosingEntries.AsNoTracking()
+                .Where(e => e.Kind == PartnerClosingEntryKind.AdvanceConsumption && ids.Contains(e.ContractId))
+                .OrderBy(e => e.Competence).ThenBy(e => e.CreatedAt).Select(e => new { e.ContractId, e.CostCenterId }).ToListAsync(ct);
+            var fromTopups = await (from l in db.SettlementBatchLines.AsNoTracking()
+                                    join b in db.SettlementBatches.AsNoTracking() on l.BatchId equals b.Id
+                                    where l.SupersededAt == null && l.Type == SettlementBatchRules.CustomerAdvance && l.ContractId != null && ids.Contains(l.ContractId.Value)
+                                    orderby b.Date descending, l.CreatedAt descending
+                                    select new { ContractId = l.ContractId!.Value, l.CostCenterId }).ToListAsync(ct);
+            foreach (var c in fromConsumption.Concat(fromTopups))
+            {
+                centers.TryAdd(c.ContractId, c.CostCenterId);
+            }
+        }
+
+        var consumed = await db.PartnerClosingEntries.AsNoTracking().Where(e => e.Kind == PartnerClosingEntryKind.AdvanceConsumption && e.Competence <= to)
+            .GroupBy(e => new { e.Competence, e.CostCenterId }).Select(g => new { g.Key.Competence, g.Key.CostCenterId, Sum = g.Sum(e => e.Amount) }).ToListAsync(ct);
+        return new PartnerAdvanceLedger(
+            [.. topups.Select(t => (t.Date, t.Sum, t.CostCenterId)), .. openings.Select(o => (o.AsOf, o.Amount, centers.GetValueOrDefault(o.ContractId))), .. consumed.Select(c => (c.Competence, c.Sum, c.CostCenterId))]);
+    }
+
     private static string Month(DateOnly month) => month.ToString("MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);
+}
+
+/// <summary>Movimentos dos adiantamentos dos aplicativos parceiros (data, valor com sinal e centro de custo): o saldo no fim de cada mês do DRE (INT-09b CA 1b).</summary>
+internal sealed record PartnerAdvanceLedger(IReadOnlyList<(DateOnly Date, decimal Amount, Guid? CostCenterId)> Movements)
+{
+    /// <summary>Saldo no fim do mês; <paramref name="costCenter"/> nulo = todos os centros (FIN-11).</summary>
+    public decimal Balance(DateOnly month, Func<Guid?, bool>? costCenter)
+    {
+        var end = DreBuilder.MonthOf(month).AddMonths(1).AddDays(-1);
+        return Movements.Where(m => m.Date <= end && (costCenter is null || costCenter(m.CostCenterId))).Sum(m => m.Amount);
+    }
 }
