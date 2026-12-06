@@ -37992,6 +37992,13 @@
               "type": "string",
               "format": "date"
             }
+          },
+          {
+            "name": "costCenters",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -38022,6 +38029,58 @@
             "schema": {
               "type": "string",
               "format": "date"
+            }
+          },
+          {
+            "name": "costCenters",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/finance/dre/compare/export": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "operationId": "ExportDreComparison",
+        "parameters": [
+          {
+            "name": "format",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "costCenters",
+            "in": "query",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -38079,6 +38138,13 @@
           },
           {
             "name": "scenario",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "costCenters",
             "in": "query",
             "schema": {
               "type": "string"
@@ -42243,6 +42309,13 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "costCenters",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -42292,6 +42365,13 @@
           },
           {
             "name": "scenario",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "costCenters",
             "in": "query",
             "schema": {
               "type": "string"
@@ -42364,6 +42444,13 @@
               "type": "string",
               "format": "date"
             }
+          },
+          {
+            "name": "costCenters",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -42373,6 +42460,51 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DreReport"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/finance/dre/compare": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "operationId": "CompareDreByCostCenter",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "costCenters",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DreComparison"
                 }
               }
             }
@@ -42428,6 +42560,13 @@
           },
           {
             "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "costCenters",
             "in": "query",
             "schema": {
               "type": "string"
@@ -70559,6 +70698,12 @@
                 "$ref": "#/components/schemas/CashFlowAdjusted"
               }
             ]
+          },
+          "costCenterLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -78767,6 +78912,160 @@
           }
         }
       },
+      "DreCompareColumn": {
+        "required": [
+          "key",
+          "costCenterId",
+          "label"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "costCenterId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
+      "DreCompareRow": {
+        "required": [
+          "key",
+          "kind",
+          "label",
+          "group",
+          "accountId",
+          "code",
+          "parentKey",
+          "level",
+          "values",
+          "total",
+          "criticalWhenNegative",
+          "hasChildren"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DreRowKind"
+          },
+          "label": {
+            "type": "string"
+          },
+          "group": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DreGroup"
+              }
+            ]
+          },
+          "accountId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "parentKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "level": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "total": {
+            "type": "number",
+            "format": "double"
+          },
+          "criticalWhenNegative": {
+            "type": "boolean"
+          },
+          "hasChildren": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DreComparison": {
+        "required": [
+          "from",
+          "to",
+          "columns",
+          "rows",
+          "isProvisional",
+          "hasEntries",
+          "costCenterLabel"
+        ],
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DreCompareColumn"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DreCompareRow"
+            }
+          },
+          "isProvisional": {
+            "type": "boolean"
+          },
+          "hasEntries": {
+            "type": "boolean"
+          },
+          "costCenterLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "truncatedRoots": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "DreGroup": {
         "enum": [
           "GrossRevenue",
@@ -79023,6 +79322,12 @@
           "pendingParameters": {
             "type": "integer",
             "format": "int32"
+          },
+          "costCenterLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
