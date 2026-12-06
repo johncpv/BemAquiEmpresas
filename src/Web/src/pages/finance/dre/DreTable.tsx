@@ -8,10 +8,13 @@ import { formatMoney } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { DRE_DICAS, type DreNode, formatPercent, formatSigned, isCritical, isDrillable, monthDelta, monthLabel, monthLong, monthPercent, toTree } from './dre'
 
-/** Célula aberta no drill-down: conta ou grupo e o mês (nulo = o período todo). */
+/** Célula aberta no drill-down: conta ou grupo, o mês (nulo = o período todo) e o filtro por centro de custo (FIN-11 CA 4). */
 export interface DreCellTarget {
-  row: DreRow
+  row: Pick<DreRow, 'kind' | 'accountId' | 'group' | 'label'>
   month: string | null
+  costCenters?: string
+  /** Nome do centro da coluna da comparação, no título do painel. */
+  costCenterLabel?: string
 }
 
 const money = (v: number) => formatMoney(v)

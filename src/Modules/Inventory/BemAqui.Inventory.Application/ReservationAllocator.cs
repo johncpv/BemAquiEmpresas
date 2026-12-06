@@ -182,6 +182,43 @@ public sealed class ReservationAllocator(IInventoryDb db, IEventPublisher events
         return reductions;
     }
 
+    /// <summary>
+    /// Estorno da entrada do conjunto (CFG-05b, ADR 0061 §6): o chamador já travou o item; aqui a posição é travada e, se o disponível livre do
+    /// local não cobre <paramref name="quantity"/>, a reserva da OS de origem no local desce na diferença (histórico <c>Released</c>, a falta volta).
+    /// Devolve o que ainda falta liberar (0: a entrada pode sair).
+    /// </summary>
+    public async Task<decimal> ReleaseForReversalAsync(Guid orderId, Guid itemId, Guid locationId, decimal quantity, string origin, CancellationToken cancellationToken = default)
+    {
+        var positions = await LockPositionsAsync(itemId, cancellationToken);
+        var position = positions.FirstOrDefault(p => p.LocationId == locationId);
+        if (position is null)
+        {
+            return ReservationPlanner.Round(Math.Max(quantity, 0m));
+        }
+
+        var needed = ReservationPlanner.Round(quantity - Math.Max(position.QuantityOnHand - position.QuantityReserved, 0m));
+        if (needed <= 0)
+        {
+            return 0m;
+        }
+
+        var rows = await RowsAsync(itemId, orderId, cancellationToken);
+        var row = rows.FirstOrDefault(r => r.LocationId == locationId && r.Quantity > 0);
+        if (row is null)
+        {
+            return needed;
+        }
+
+        var before = rows.Sum(r => r.Shortage);
+        var take = Math.Min(row.Quantity, needed);
+        row.Quantity -= take;
+        position.ApplyReserved(-take);
+        var order = new ReservationOrder(orderId, row.ProjectId);
+        Record(order, itemId, row, ReservationChangeKind.Released, -take, origin, clock.GetUtcNow());
+        PublishShortage(order, itemId, rows, before);
+        return needed - take;
+    }
+
     private Reservation AddRow(ReservationOrder order, Guid itemId, Guid locationId, string origin, DateTimeOffset now, List<Reservation> rows)
     {
         var row = new Reservation

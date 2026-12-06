@@ -23290,6 +23290,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("completion_reversed_by");
 
+                    b.Property<short?>("ComponentSeq")
+                        .HasColumnType("smallint")
+                        .HasColumnName("component_seq");
+
                     b.Property<Guid>("ContractId")
                         .HasColumnType("uuid")
                         .HasColumnName("contract_id");
@@ -23320,6 +23324,14 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("number");
+
+                    b.Property<Guid?>("ParentBomLineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("parent_bom_line_id");
+
+                    b.Property<Guid?>("ParentOrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("parent_order_id");
 
                     b.Property<DateOnly?>("PlannedEnd")
                         .HasColumnType("date")
@@ -23427,6 +23439,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_production_orders_number");
 
+                    b.HasIndex("ParentOrderId")
+                        .HasDatabaseName("ix_production_orders_parent")
+                        .HasFilter("parent_order_id IS NOT NULL");
+
                     b.HasIndex("ProductId")
                         .HasDatabaseName("ix_production_orders_product_id");
 
@@ -23444,9 +23460,16 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.HasIndex("Type", "Status")
                         .HasDatabaseName("ix_production_orders_type_status");
 
+                    b.HasIndex("ParentOrderId", "ProductId", "ComponentSeq")
+                        .IsUnique()
+                        .HasDatabaseName("ux_production_orders_component")
+                        .HasFilter("parent_order_id IS NOT NULL AND status <> 'Cancelled'");
+
                     b.ToTable("production_orders", "production", t =>
                         {
-                            t.HasCheckConstraint("ck_production_orders_fabrication", "type <> 'Fabrication' OR (installer_id IS NULL AND contract_value IS NULL AND project_item_id IS NOT NULL AND quantity IS NOT NULL AND quantity > 0)");
+                            t.HasCheckConstraint("ck_production_orders_component", "parent_order_id IS NULL OR (type = 'Fabrication' AND parent_order_id <> id AND parent_bom_line_id IS NOT NULL AND component_seq >= 1)");
+
+                            t.HasCheckConstraint("ck_production_orders_fabrication", "type <> 'Fabrication' OR (installer_id IS NULL AND contract_value IS NULL AND (project_item_id IS NULL) <> (parent_order_id IS NULL) AND quantity IS NOT NULL AND quantity > 0)");
 
                             t.HasCheckConstraint("ck_production_orders_installation", "type <> 'Installation' OR (installer_id IS NOT NULL AND contract_value IS NOT NULL AND planned_start IS NOT NULL AND planned_end IS NOT NULL)");
                         });
@@ -29134,6 +29157,15 @@ namespace BemAqui.Host.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_non_conformities_production_order_steps_return_to_step_id");
+                });
+
+            modelBuilder.Entity("BemAqui.Production.Domain.ProductionOrder", b =>
+                {
+                    b.HasOne("BemAqui.Production.Domain.ProductionOrder", null)
+                        .WithMany()
+                        .HasForeignKey("ParentOrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_production_orders_parent");
                 });
 
             modelBuilder.Entity("BemAqui.Production.Domain.ProductionOrderChecklistItem", b =>

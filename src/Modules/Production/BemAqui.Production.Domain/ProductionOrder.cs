@@ -87,8 +87,20 @@ public sealed class ProductionOrder : Entity, IAuditable, IConcurrencyVersioned,
     [PersonalData]
     public string? AcceptedByName { get; set; }
 
-    /// <summary>Item do projeto fabricado (PRD-01): uma OS de fabricação não cancelada por item.</summary>
+    /// <summary>
+    /// Item do projeto fabricado (PRD-01): uma OS de fabricação não cancelada por item. Nulo na instalação e na OS do conjunto (CFG-05b,
+    /// ADR 0061 §1): a OS de fabricação tem exatamente um dos dois, item de projeto ou <see cref="ParentOrderId"/>.
+    /// </summary>
     public Guid? ProjectItemId { get; init; }
+
+    /// <summary>OS de origem da OS do conjunto (CFG-05b, ADR 0061 §1): a OS cuja BOM liberada tem o conjunto fabricado. Nulo na OS de item.</summary>
+    public Guid? ParentOrderId { get; init; }
+
+    /// <summary>Linha da BOM liberada da OS de origem que gerou a OS do conjunto (só o id: a BOM é da Engenharia, ADR 0006).</summary>
+    public Guid? ParentBomLineId { get; init; }
+
+    /// <summary>1 na primeira geração do conjunto para a OS de origem; 2, 3… a cada "Gerar o complemento" (CFG-05b B-4).</summary>
+    public short? ComponentSeq { get; init; }
 
     /// <summary>
     /// Produto (item do estoque) do item do projeto, quando houver. PRD-06a2 CA 1: a conclusão exige o produto; a OS sem ele ganha o item
