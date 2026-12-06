@@ -91693,6 +91693,12 @@
           },
           "supplyMode": {
             "$ref": "#/components/schemas/SupplyMode"
+          },
+          "notice": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
