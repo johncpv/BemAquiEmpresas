@@ -226,6 +226,9 @@ public static class FinanceInfrastructure
         // INT-09a: fechamento de competência do aplicativo (entrada), conferido com os lotes de liquidação da INT-14a.
         services.Replace(ServiceDescriptor.Scoped<IPartnerSettlementTotals, BemAqui.Finance.Application.PartnerSettlement.SettlementLedgerTotals>());
         services.TryAddScoped<PartnerClosingService>();
+        // INT-15: saúde da integração por aplicativo e o lote que falta na Minha pauta (finance.view).
+        services.TryAddScoped<BemAqui.Finance.Application.PartnerHealth.PartnerHealthService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Agenda.IAgendaSource, BemAqui.Finance.Application.PartnerHealth.PartnerBatchAgendaSource>());
         services.TryAddScoped<IPartnerClosings>(sp => sp.GetRequiredService<PartnerClosingService>());
         services.AddAuditableEntity<PartnerPeriodClosing>("finance");
         services.AddAuditableEntity<PartnerClosingRefusal>("finance");

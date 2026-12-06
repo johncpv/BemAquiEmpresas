@@ -54,6 +54,11 @@ public sealed class PartnerAccountSettings : Entity, IAuditable
 
     public Guid? ConfirmedBy { get; set; }
 
+    /// <summary>
+    /// Prazo, em dias úteis, para o lote de um dia chegar antes de virar "Falta o lote de dd/mm" na saúde e na pauta (INT-15 CA 2); null = o padrão (2).
+    /// </summary>
+    public int? MissingBatchBusinessDays { get; set; }
+
     public DateTimeOffset UpdatedAt { get; set; }
 }
 

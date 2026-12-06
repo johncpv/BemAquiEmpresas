@@ -979,6 +979,67 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.ToTable("email_logs", "shared");
                 });
 
+            modelBuilder.Entity("BemAqui.BuildingBlocks.Integration.PartnerApiRefusal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AppId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("app_id");
+
+                    b.Property<string>("ClientId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("client_id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("code");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("message");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("method");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<string>("Route")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("route");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_partner_api_refusals");
+
+                    b.HasIndex("OccurredAt")
+                        .HasDatabaseName("ix_partner_api_refusals_occurred_at");
+
+                    b.HasIndex("ClientId", "OccurredAt")
+                        .HasDatabaseName("ix_partner_api_refusals_client_at");
+
+                    b.ToTable("partner_api_refusals", "shared");
+                });
+
             modelBuilder.Entity("BemAqui.BuildingBlocks.Messaging.InboxMessage", b =>
                 {
                     b.Property<Guid>("MessageId")
@@ -9059,6 +9120,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("default_cost_center_id");
 
+                    b.Property<int?>("MissingBatchBusinessDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("missing_batch_business_days");
+
                     b.Property<DateTimeOffset?>("SuggestedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("suggested_at");
@@ -11001,6 +11066,9 @@ namespace BemAqui.Host.Persistence.Migrations
 
                     b.HasIndex("BankAccountId", "Date")
                         .HasDatabaseName("ix_settlement_batches_bank_account_id_date");
+
+                    b.HasIndex("ClientId", "Date")
+                        .HasDatabaseName("ix_settlement_batches_client_id_date");
 
                     b.HasIndex("AppId", "BankAccountId", "Date")
                         .IsUnique()

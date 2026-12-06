@@ -12,7 +12,9 @@ import {
   resendOutboundDelivery,
   resendPartnerOutboundDelivery,
   rotateOutboundSecret,
+  rotatePartnerOutboundSecret,
   testOutboundSubscription,
+  testPartnerOutboundSubscription,
   useGetOutboundDelivery,
   useGetOutboundWebhookSummary,
   useGetPartnerOutboundDelivery,
@@ -172,6 +174,37 @@ function SentHeader({ subscriptionId, onChanged }: { subscriptionId: string; onC
 }
 
 /**
+ * "Enviar teste" e "Trocar segredo" do aplicativo parceiro (INT-15, D7 da INT-06b). Testar: `partner_apps.edit`. Trocar: também `settings.edit` (Proprietário) e
+ * o 2FA de novo, pedido pelo servidor. O segredo novo nunca aparece aqui: o aplicativo recebe sozinho, na próxima renovação do acesso.
+ */
+function PartnerSentHeader({ app, subscriptionId, onChanged }: { app: SentApp; subscriptionId: string; onChanged: () => Promise<unknown> }) {
+  const [immediate, setImmediate] = useState(false)
+  return (
+    <Can perm="partner_apps.edit">
+      <div className="mb-3 flex flex-wrap gap-2">
+        <ConfirmDialog verb="Enviar teste" done="Teste enviado" title={`Enviar um aviso de teste ao ${app.name}?`}
+          description="Sai um aviso do tipo ping pela mesma fila. O resultado aparece na lista em alguns segundos."
+          onConfirm={async () => { await testPartnerOutboundSubscription(app.clientId, subscriptionId); await onChanged() }}
+          trigger={<button type="button" className={primary}>Enviar teste</button>} />
+        <Can perm="settings.edit">
+          <ConfirmDialog verb="Trocar segredo" done="Segredo trocado" title="Trocar o segredo de assinatura dos avisos?"
+            description={`O ${app.name} recebe o segredo novo sozinho, na próxima renovação do acesso (até 15 minutos). Ninguém vê o segredo, nem aqui. O anterior continua valendo por 24 horas. Pede o código da verificação em duas etapas.`}
+            onOpen={() => setImmediate(false)}
+            onConfirm={async () => { await rotatePartnerOutboundSecret(app.clientId, subscriptionId, { immediate }); await onChanged() }}
+            trigger={<button type="button" className={secondary}>Trocar segredo</button>}>
+            <label className="flex min-h-11 items-center gap-2 text-sm">
+              <input type="checkbox" checked={immediate} onChange={(e) => setImmediate(e.target.checked)} className="size-5" />
+              Invalidar o anterior agora (suspeita de vazamento)
+            </label>
+            {immediate ? <p className="text-sm text-muted-foreground">Os avisos vão falhar e tentar de novo até o {app.name} renovar o acesso.</p> : null}
+          </ConfirmDialog>
+        </Can>
+      </div>
+    </Can>
+  )
+}
+
+/**
  * Aba "Enviados" (INT-02 CA 11, 15 e 19): tipo, situação e hora, com tentativas e erro na linha expansível; filtros na URL; com algum parado,
  * abre no filtro "Parados"; painel do aviso com o corpo e as tentativas.
  */
@@ -248,11 +281,11 @@ export function SentEventsTab({ app }: { app?: SentApp } = {}) {
     { id: 'actions', header: () => <span className="sr-only">Ações</span>, cell: ({ row: { original: r } }) => <span className="flex justify-end"><ResendButton row={r} onResend={resend} app={app} /></span> },
   ]
 
-  // "Enviar teste" e "Trocar segredo" do parceiro ficam para a INT-15 (D7); aqui só a saúde, com "Reenviar os parados".
   const health = app && summary.data ? healthState(summary.data, name) : null
   return (
     <>
       {!app && summary.data?.subscriptionId ? <SentHeader subscriptionId={summary.data.subscriptionId} onChanged={refresh} /> : null}
+      {app && summary.data?.subscriptionId ? <PartnerSentHeader app={app} subscriptionId={summary.data.subscriptionId} onChanged={refresh} /> : null}
       {health ? (
         <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
           <StatusChip tone={health.tone}>{health.tone === 'ok' ? 'Funcionando' : 'Parado'}</StatusChip>

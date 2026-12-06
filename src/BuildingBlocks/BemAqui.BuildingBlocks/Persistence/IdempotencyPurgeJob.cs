@@ -26,6 +26,8 @@ public sealed partial class IdempotencyPurgeJob(ITenantDirectory directory, ITen
             .Where(r => r.CreatedAt < cutoff)
             .ExecuteDeleteAsync(cancellationToken);
         LogPurged(logger, deleted, tenant.Key);
+        // INT-15 CA 4: as recusas da API dos aplicativos parceiros saem em 30 dias, no mesmo expurgo diário.
+        await services.GetRequiredService<Integration.PartnerApiRefusalStore>().PurgeAsync(cancellationToken);
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Expurgo de idempotência: {Deleted} registros apagados no tenant {Tenant}.")]
