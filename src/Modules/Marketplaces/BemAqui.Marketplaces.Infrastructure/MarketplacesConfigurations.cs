@@ -27,8 +27,8 @@ internal sealed class ChannelAccountConfiguration : IEntityTypeConfiguration<Cha
         b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
         b.Property(e => e.StatusReason).HasMaxLength(ChannelValues.StatusReasonMax);
         b.Property(e => e.OriginEnvironment).HasMaxLength(ChannelAccount.OriginEnvironmentMax);
-        b.Property(e => e.EmailSoldWithoutStock).HasDefaultValue(true);
-        b.Property(e => e.EmailShippingDeadline).HasDefaultValue(true);
+        b.Property(e => e.EmailSoldWithoutStock).HasDefaultValue(true).HasSentinel(true);
+        b.Property(e => e.EmailShippingDeadline).HasDefaultValue(true).HasSentinel(true);
         b.HasIndex(e => new { e.Channel, e.SellerId }).IsUnique().HasFilter("status <> 'Disconnected'").HasDatabaseName(ChannelAccount.SellerIndex);
     }
 }

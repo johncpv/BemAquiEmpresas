@@ -147,6 +147,37 @@ public class ChannelHealthTests(TenancyFixture tenancy) : IClassFixture<TenancyF
             var other = await clientB.GetAsync("/api/v1/marketplaces/health" + url);
             (await other.Content.ReadAsStringAsync()).Should().NotContain(account.ToString(), "a conta de outra empresa não existe aqui");
         }
+
+        var idor = await clientB.PutAsJsonAsync($"/api/v1/marketplaces/accounts/{account}/email-notices", new { soldWithoutStock = false, shippingDeadline = false, version = 1u });
+        idor.StatusCode.Should().Be(HttpStatusCode.NotFound, "a rota por conta não acha a conta de outra empresa");
+    }
+
+    // ---- CA 8: falhas de rotina viram um aviso agrupado por conta, só para quem pode agir
+    [Fact]
+    public async Task Falhas_de_rotina_viram_um_aviso_agrupado_que_leva_a_saude_e_so_para_quem_edita()
+    {
+        Probe.Reset();
+        QueueTokens.Blocked.Clear();
+        var (owner, _) = await _h.OwnerAsync(A);
+        var (viewer, _) = await tenancy.SeedUserAsync(A, "v" + Guid.NewGuid().ToString("N")[..10] + "@teste.com");
+        var account = await _h.AccountAsync(A, QueueHarness.Dead);
+        await _h.EnqueueAsync(A, account, QueueHarness.Stock, "g1");
+        await _h.EnqueueAsync(A, account, QueueHarness.Stock, "g2");
+        Probe.Behavior = _ => BemAqui.Marketplaces.Application.Connectors.ConnectorError.Transient();
+        await _h.RunAsync(A, account);
+        _h.Clock.Advance(TimeSpan.FromMinutes(2));
+        await _h.RunAsync(A, account);
+        _h.Clock.Advance(TimeSpan.FromMinutes(5));
+        await _h.RunAsync(A, account);
+        Probe.Reset();
+
+        (await _h.RequestsAsync(A, account)).Should().OnlyContain(r => r.Status == SyncRequestStatus.DeadLettered);
+        var notices = await WithDbAsync(A, db => db.Notifications.AsNoTracking().Where(n => n.Type == SyncRunner.DeadLetterNotificationType && n.Title.Contains("chamada")).ToListAsync());
+        var mine = notices.Where(n => n.UserId == owner).ToList();
+        mine.Should().ContainSingle("um aviso por conta, nunca um por chamada");
+        mine[0].Title.Should().StartWith("2 chamadas falharam na conta");
+        mine[0].Link.Should().Be("/app/canais/saude");
+        notices.Should().NotContain(n => n.UserId == viewer, "quem não tem marketplaces.edit não recebe o aviso");
     }
 
     // ---- CA 9: e-mail de evento urgente

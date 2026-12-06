@@ -20,6 +20,12 @@ public interface INotificationService
     /// em paralelo, não duplica. Para avisos de jobs (vencimento, recorrentes).
     /// </summary>
     Task<Result> NotifyOnceAsync(Guid userId, string type, string title, string link, string dedupKey, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Aviso agrupado: como <see cref="NotifyOnceAsync"/>, uma linha só por usuário e chave, mas a gravação seguinte troca o título enquanto o aviso não foi lido
+    /// ("3 chamadas falharam" vira "4 chamadas falharam"). Lido, fica como está.
+    /// </summary>
+    Task<Result> NotifyGroupedAsync(Guid userId, string type, string title, string link, string dedupKey, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Notificações (FND-07 CA 22 e 23). Todo alerta leva à ação (R-PRP-5) e cada usuário só vê as suas.</summary>
@@ -63,6 +69,25 @@ public sealed class NotificationService(BemAquiDbContext db, ICurrentUser curren
         var text = title.Length > 200 ? title[..200] : title;
         await db.Database.ExecuteSqlInterpolatedAsync(
             $"INSERT INTO shared.notifications (id, user_id, type, title, link, created_at, dedup_key) VALUES ({Guid.CreateVersion7()}, {userId}, {type}, {text}, {link}, {clock.GetUtcNow()}, {dedupKey}) ON CONFLICT (user_id, dedup_key) WHERE dedup_key IS NOT NULL DO NOTHING",
+            cancellationToken);
+        return Result.Success();
+    }
+
+    public async Task<Result> NotifyGroupedAsync(Guid userId, string type, string title, string link, string dedupKey, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(dedupKey) || dedupKey.Length > 200)
+        {
+            return Error.Validation("notification.invalid", "Chave de deduplicação vazia ou longa demais.");
+        }
+
+        if (Validate(userId, type, title, link) is { } invalid)
+        {
+            return invalid;
+        }
+
+        var text = title.Length > 200 ? title[..200] : title;
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"INSERT INTO shared.notifications (id, user_id, type, title, link, created_at, dedup_key) VALUES ({Guid.CreateVersion7()}, {userId}, {type}, {text}, {link}, {clock.GetUtcNow()}, {dedupKey}) ON CONFLICT (user_id, dedup_key) WHERE dedup_key IS NOT NULL DO UPDATE SET title = EXCLUDED.title WHERE notifications.read_at IS NULL",
             cancellationToken);
         return Result.Success();
     }

@@ -426,13 +426,15 @@ public sealed partial class SyncRunner(
     /// </summary>
     private async Task NotifyDeadLetterAsync(ChannelAccount account, CancellationToken cancellationToken)
     {
+        // A janela do grupo é a hora cheia: conta as chamadas que pararam nela e o aviso não lido da mesma hora ganha o número novo (nunca um aviso por chamada).
         var now = clock.GetUtcNow();
-        var stopped = await db.SyncRequests.CountAsync(r => r.AccountId == account.Id && r.Status == SyncRequestStatus.DeadLettered, cancellationToken);
+        var hourStart = new DateTimeOffset(now.UtcDateTime.Year, now.UtcDateTime.Month, now.UtcDateTime.Day, now.UtcDateTime.Hour, 0, 0, TimeSpan.Zero);
+        var stopped = await db.SyncRequests.CountAsync(r => r.AccountId == account.Id && r.Status == SyncRequestStatus.DeadLettered && r.UpdatedAt >= hourStart, cancellationToken);
         var title = FailureTitle(Math.Max(1, stopped), account.DisplayName);
         var key = $"mkt-dead:{account.Id}:{now.UtcDateTime:yyyyMMddHH}";
         foreach (var user in await users.UsersWithPermissionAsync("marketplaces.edit", cancellationToken))
         {
-            await notifications.NotifyOnceAsync(user, DeadLetterNotificationType, title, ResendLink, key, cancellationToken);
+            await notifications.NotifyGroupedAsync(user, DeadLetterNotificationType, title, ResendLink, key, cancellationToken);
         }
     }
 
