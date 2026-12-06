@@ -75,7 +75,7 @@ function SheetBody({ accountId, onChanged, onShowUnlinked, readOnly }: { account
     setSending(true)
     try {
       const done = await applyChannelLinkSheet(accountId, {
-        items: preview.rows.map((r) => ({ listingId: r.listingId, variationId: r.variationId, productId: r.productId, unitsPerSale: String(r.unitsPerSale), version: r.version })),
+        items: preview.rows.map((r) => ({ listingId: r.listingId, variationId: r.variationId, productId: r.productId, unitsPerSale: String(r.unitsPerSale), version: r.version ?? null })),
       })
       setResult(done)
       onChanged()
