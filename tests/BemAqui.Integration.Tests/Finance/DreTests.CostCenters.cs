@@ -8,7 +8,7 @@ using FluentAssertions;
 namespace BemAqui.Integration.Tests.Finance;
 
 /// <summary>
-/// FIN-11: DRE por centro de custo (ano de 2015, só deste teste). Centro A com o filho A1, centro B e documentos sem centro; cada fonte do DRE
+/// FIN-11: DRE por centro de custo (ano de 2015, só deste teste; os testes de corte e de centro excluído usam 2013 e 2014 para não somar no Total da empresa). Centro A com o filho A1, centro B e documentos sem centro; cada fonte do DRE
 /// (título a receber, título a pagar, lançamento bancário, juros e desconto das baixas) com o centro dela.
 /// </summary>
 public partial class DreTests
@@ -123,7 +123,7 @@ public partial class DreTests
             return 0;
         });
         var (_, viewer) = await ActorAsync("view");
-        var compare = await GetOkAsync(viewer, $"{Base}/compare?from=2015-01-01&to=2015-02-01");
+        var compare = await GetOkAsync(viewer, $"{Base}/compare?from=2013-01-01&to=2013-02-01");
         var keys = compare.GetProperty("columns").EnumerateArray().Select(x => x.GetProperty("key").GetString()).ToList();
         keys.Should().HaveCount(12);
         keys[^1].Should().Be("none");
@@ -138,7 +138,7 @@ public partial class DreTests
             // Código "000..." fica na frente na ordem do plano, longe do corte dos 11 primeiros.
             var center = new CostCenter { Code = "000" + Guid.NewGuid().ToString("N")[..4], Name = "Centro excluído", CreatedAt = DateTimeOffset.UtcNow };
             db.CostCenters.Add(center);
-            var receivable = Rec(await AccountAsync("1.1"), 777m, new DateOnly(2015, 1, 15));
+            var receivable = Rec(await AccountAsync("1.1"), 777m, new DateOnly(2014, 1, 15));
             receivable.CostCenterId = center.Id;
             db.Receivables.Add(receivable);
             await db.SaveChangesAsync();
@@ -147,11 +147,12 @@ public partial class DreTests
             return center.Id;
         });
         var (_, viewer) = await ActorAsync("view");
-        var compare = await GetOkAsync(viewer, $"{Base}/compare?from=2015-01-01&to=2015-02-01");
+        var compare = await GetOkAsync(viewer, $"{Base}/compare?from=2014-01-01&to=2014-02-01");
         var index = compare.GetProperty("columns").EnumerateArray().Select(x => x.GetProperty("key").GetString()).ToList().IndexOf(deleted.ToString());
         index.Should().BeGreaterThanOrEqualTo(0);
         Values(Row(compare, DreBuilder.GroupKey(DreGroup.GrossRevenue)))[index].Should().Be(777m);
     }
+
     [Fact]
     public async Task Centro_de_custo_invalido_ou_de_fora_do_plano_e_422()
     {
