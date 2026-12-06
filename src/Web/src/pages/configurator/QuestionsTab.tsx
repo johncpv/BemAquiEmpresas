@@ -197,6 +197,7 @@ function QuestionItem({ uid, question: q, index, count, readOnly, open, groupHea
             <div className="flex flex-wrap items-center gap-4 text-sm sm:col-span-2">
               <label className="inline-flex items-center gap-2"><input type="checkbox" checked={q.isRequired} onChange={(e) => onChange({ isRequired: e.target.checked })} />Obrigatória</label>
               <label className="inline-flex items-center gap-2"><input type="checkbox" checked={q.inSpecification} onChange={(e) => onChange({ inSpecification: e.target.checked })} />Aparece na especificação</label>
+              <label className="inline-flex items-center gap-2"><input type="checkbox" checked={q.checkOnQuality} onChange={(e) => onChange({ checkOnQuality: e.target.checked })} />Conferir na Qualidade<Dica nome="Conferir na Qualidade" texto={CONFIGURATOR_DICAS.conferirQualidade} /></label>
               <span className="inline-flex items-center"><label className="inline-flex items-center gap-2"><input type="checkbox" checked={q.isCommercial} onChange={(e) => onChange({ isCommercial: e.target.checked })} />Muda o que foi vendido</label><Dica nome="Muda o que foi vendido" texto={CONFIGURATOR_DICAS.mudaVendido} /></span>
             </div>
             <Field label="Texto de ajuda" error={err('helpText')} className="sm:col-span-2">

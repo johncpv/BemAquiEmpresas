@@ -24847,6 +24847,47 @@
         }
       }
     },
+    "/api/v1/production/production-orders/{id}/contract-checklist": {
+      "post": {
+        "tags": [
+          "Produ\u00E7\u00E3o"
+        ],
+        "operationId": "BringFabricationContractChecklist",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FabricationContractInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FabricationOrderDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/production/production-orders/{id}/cancel": {
       "post": {
         "tags": [
@@ -74168,6 +74209,12 @@
               "null",
               "string"
             ]
+          },
+          "checkText": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -80481,6 +80528,63 @@
           }
         }
       },
+      "FabricationContractCheck": {
+        "required": [
+          "id",
+          "text",
+          "differsFromContract"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "text": {
+            "type": "string"
+          },
+          "differsFromContract": {
+            "type": "boolean"
+          }
+        }
+      },
+      "FabricationContractInfo": {
+        "required": [
+          "memorialLabel",
+          "canBring",
+          "notice"
+        ],
+        "type": "object",
+        "properties": {
+          "memorialLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "canBring": {
+            "type": "boolean"
+          },
+          "notice": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "FabricationContractInput": {
+        "required": [
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
+      },
       "FabricationGenerateInput": {
         "required": [
           "projectItemId"
@@ -80717,6 +80821,16 @@
           "completedWithoutStock": {
             "type": "boolean",
             "default": false
+          },
+          "contract": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FabricationContractInfo"
+              }
+            ]
           }
         }
       },
@@ -81075,6 +81189,15 @@
               "null",
               "string"
             ]
+          },
+          "contractChecks": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/FabricationContractCheck"
+            }
           }
         }
       },
@@ -126034,6 +126157,20 @@
               "null",
               "string"
             ]
+          },
+          "fromContract": {
+            "type": "boolean",
+            "default": false
+          },
+          "differsFromContract": {
+            "type": "boolean",
+            "default": false
+          },
+          "contractMemorial": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -141330,6 +141467,20 @@
               "null",
               "string"
             ]
+          },
+          "fromContract": {
+            "type": "boolean",
+            "default": false
+          },
+          "differsFromContract": {
+            "type": "boolean",
+            "default": false
+          },
+          "contractMemorial": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -142618,6 +142769,12 @@
             "$ref": "#/components/schemas/PendingKind"
           },
           "whyId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "checkText": {
             "type": [
               "null",
               "string"
@@ -155473,6 +155630,9 @@
             "format": "int32"
           },
           "inSpecification": {
+            "type": "boolean"
+          },
+          "checkOnQuality": {
             "type": "boolean"
           },
           "ruleKind": {

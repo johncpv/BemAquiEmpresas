@@ -368,7 +368,51 @@ public sealed class ProductConfigurationsContract(
         return new ValidatedMemorial(configuration.Id, configuration.RootId, configuration.Number, configuration.Revision, configuration.ValidatedHash!, configuration.ValidatedAt!.Value,
             name, configuration.ProductItemId, configuration.CommercialChanged,
             lines.Where(l => !l.IsRemoved && l.ItemId is not null && l.Quantity is not null && l.Pending == PendingKind.None)
-                .Select(l => new ValidatedMemorialLine(l.Sequence, l.ItemId!.Value, l.Quantity!.Value, l.UnitId, l.ScrapPct, l.IsAdjusted, l.IsAdjusted ? l.OverrideReason : null)).ToList());
+                .Select(l => new ValidatedMemorialLine(l.Sequence, l.ItemId!.Value, l.Quantity!.Value, l.UnitId, l.ScrapPct, l.IsAdjusted, l.IsAdjusted ? l.OverrideReason : null)).ToList(),
+            await QualityChecksAsync(configuration, cancellationToken));
+    }
+
+    /// <summary>
+    /// CFG-04c: os itens de conferência da Qualidade (texto gravado na especificação; só rótulo, valor e unidade). Memorial revisado depois do contrato
+    /// (<c>commercial_changed</c>): o item cujo valor difere da especificação da revisão vendida ou que não existia nela leva a marca "difere do contrato".
+    /// </summary>
+    private async Task<IReadOnlyList<ValidatedMemorialCheck>> QualityChecksAsync(Configuration configuration, CancellationToken cancellationToken)
+    {
+        var spec = (JsonSerializer.Deserialize<List<ConfigurationSpecLine>>(configuration.Specification, ConfiguratorRevisionService.Json) ?? [])
+            .Where(l => !string.IsNullOrWhiteSpace(l.CheckText) && l.Pending == PendingKind.None).ToList();
+        if (spec.Count == 0)
+        {
+            return [];
+        }
+
+        Dictionary<string, string>? sold = null;
+        if (configuration.CommercialChanged)
+        {
+            var original = await SoldSpecificationAsync(configuration, cancellationToken);
+            sold = (original is null ? [] : JsonSerializer.Deserialize<List<ConfigurationSpecLine>>(original, ConfiguratorRevisionService.Json) ?? [])
+                .GroupBy(l => l.Key, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Value, StringComparer.Ordinal);
+        }
+
+        return spec.Select(l => new ValidatedMemorialCheck(l.CheckText!, sold is not null && (!sold.TryGetValue(l.Key, out var was) || !string.Equals(was, l.Value, StringComparison.Ordinal)))).ToList();
+    }
+
+    /// <summary>
+    /// A especificação do que foi vendido, na mesma noção do CFG-04b: a marca <c>commercial_changed</c> é persistente na cadeia, então o vendido é a última
+    /// revisão validada sem a marca da mesma raiz (a do snapshot do contrato: rev 0, ou a revisão do orçamento que foi aprovada). Raiz nova pelo projeto que
+    /// já nasceu marcada (CFG-04a I-2) compara com o último memorial validado sem a marca do mesmo item do projeto. <c>null</c> quando não há nenhum.
+    /// </summary>
+    private async Task<string?> SoldSpecificationAsync(Configuration configuration, CancellationToken cancellationToken)
+    {
+        var validatedUnmarked = db.Configurations.AsNoTracking().Where(c => c.Id != configuration.Id && c.ValidatedAt != null && !c.CommercialChanged);
+        var sameRoot = await validatedUnmarked.Where(c => c.RootId == configuration.RootId && c.Revision < configuration.Revision)
+            .OrderByDescending(c => c.Revision).Select(c => c.Specification).FirstOrDefaultAsync(cancellationToken);
+        if (sameRoot is not null || configuration.ProjectItemId is not { } projectItem)
+        {
+            return sameRoot;
+        }
+
+        return await validatedUnmarked.Where(c => c.ProjectItemId == projectItem && c.RootId != configuration.RootId)
+            .OrderByDescending(c => c.ValidatedAt).Select(c => c.Specification).FirstOrDefaultAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyDictionary<Guid, MemorialOrigin>> OriginsAsync(IReadOnlyCollection<Guid> configurationIds, CancellationToken cancellationToken = default)

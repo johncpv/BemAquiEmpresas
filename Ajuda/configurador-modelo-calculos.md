@@ -18,6 +18,7 @@ Guardar valores intermediários, como a área de uma porta ou o peso do conjunto
 - **Ordem de cálculo** mostra os cálculos na ordem em que o motor os faz, com o nível de cada um (nível 0 não depende de outro cálculo).
 - **Excluir** um cálculo que outras regras usam pede confirmação: elas ficam **Com erro** até você escolher outro valor.
 - **Aparece na especificação** coloca o valor na especificação técnica da obra.
+- **Conferir na Qualidade** faz do valor calculado um item do checklist da etapa de qualidade das obras, sob **Conforme contrato**. Só entra se **Aparece na especificação** também estiver marcado e se o valor estiver calculado (nunca com pendência).
 
 ## Perguntas frequentes
 **O que é "Com erro"?** A regra foi gravada, mas algo que ela usa mudou ou sumiu. Abra a regra e escolha outro valor. Uma revisão com regra "Com erro" não pode ser liberada.
