@@ -161,7 +161,7 @@ export const INTEGRATION_V1_ROUTES: readonly IntegrationRoute[] = [
   {
     "method": "PUT",
     "path": "/api/v1/integration/receivables/{externalId}",
-    "scope": "finance.create",
+    "scope": "finance.create|finance.edit",
     "operationId": "IntegrationPutReceivable"
   },
   {
