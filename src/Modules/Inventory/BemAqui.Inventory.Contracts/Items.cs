@@ -96,6 +96,12 @@ public interface IItemUsageProvider
     /// "sim"; os demais provedores ficam com o padrão.
     /// </summary>
     Task<bool> IsKitComponentAsync(Guid itemId, CancellationToken cancellationToken = default) => Task.FromResult(false);
+
+    /// <summary>
+    /// Aviso ao item que deixa de ser Fabricado (CFG-05b A-4): a Engenharia responde "Este item tem estrutura padrão" quando há estrutura liberada; a
+    /// mudança grava assim mesmo e a estrutura é mantida. Os demais provedores ficam com o padrão (sem aviso).
+    /// </summary>
+    Task<string?> LeavingMakeNoticeAsync(Guid itemId, CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);
 }
 
 /// <summary>Categoria de item do Estoque para os outros módulos (PRC-01: exceção de preço por categoria).</summary>

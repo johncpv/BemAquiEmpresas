@@ -57,7 +57,8 @@ public sealed record ItemDetail(
     string? ImportSource,
     DateTimeOffset CreatedAt,
     bool IsRecurring = false,
-    SupplyMode SupplyMode = SupplyMode.Buy);
+    SupplyMode SupplyMode = SupplyMode.Buy,
+    string? Notice = null);
 
 /// <summary>"Cobrança recorrente (assinatura)" do item de Serviço (REC-01a CA 1).</summary>
 public sealed record ItemRecurringInput(bool IsRecurring);
