@@ -138,12 +138,16 @@ public sealed class SubscriptionLifecycleDailyService(
                 continue;
             }
 
+            // M1 (INT-09a): trava o contrato externo antes de ler a situação, para o fechamento de competência não conferir o contrato enquanto ele é concluído.
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            await ContractPartnerLock.LockAsync(db, contractId, ct);
             var contract = await db.Contracts.FirstAsync(c => c.Id == contractId, ct);
             if (contract.Status == ContractStatus.Active)
             {
                 contract.Status = ContractStatus.Completed;
                 contract.CompletedAt = clock.GetUtcNow();
                 await db.SaveChangesAsync(ct);
+                await transaction.CommitAsync(ct);
             }
         }
     }
