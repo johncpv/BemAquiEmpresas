@@ -30,4 +30,8 @@ export interface FabricationOrderSummary {
   currentStepIndex: number;
   noRouting: boolean;
   risk?: DeliveryRisk;
+  /** @nullable */
+  parentOrderId?: string | null;
+  /** @nullable */
+  parentOrderNumber?: string | null;
 }
