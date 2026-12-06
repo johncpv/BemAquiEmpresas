@@ -1,18 +1,25 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { ChevronDown, ChevronRight, ExternalLink } from 'lucide-react'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { getListChannelListingsQueryKey, importChannelListings, useListChannelAccounts, useListChannelListings } from '@/api/generated/bemaqui'
-import type { ChannelAccountSummary, ListingDto, ListingsHeader, ListingsPageDto, ListingVariationDto } from '@/api/generated/model'
+import type { ChannelAccountSummary, LinkTabCounts, ListingDto, ListingLinkDto, ListingsHeader, ListingsPageDto, ListingVariationDto } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
 import { notifyError, notifySuccess } from '@/components/ui/messages'
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
 import { StatusChip } from '@/components/ui/status-chip'
 import { Dica } from '@/help/Dica'
+import { MOBILE, useMediaQuery } from '@/hooks/useMediaQuery'
 import { formatDateTime, formatMoney } from '@/lib/format'
 import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
 import { accountTitle } from './channels'
+import { LinkBatchPanel } from './LinkBatchPanel'
+import { LinkPanel, type LinkTarget } from './LinkPanel'
+import { LinkSheetPanel } from './LinkSheetPanel'
+import {
+  CHANNEL_FULFILLMENT, DESKTOP_ONLY, initialTab, LINK_DICAS, LINK_TABS, LINKS_ERROR_TITLE, NEAR_LABEL, nextPendingTab, weightPhrase, type LinkTab,
+} from './links'
 import {
   CREATE_HINT, EMPTY_LISTINGS_HINT, EMPTY_LISTINGS_TITLE, EMPTY_NO_ACCOUNT, LISTING_DICAS, LISTINGS_ERROR, listingLook, NO_PHOTO_HINT, PAGE_SIZE, safeChannelUrl, STATUS_FILTERS,
 } from './listings'
@@ -20,15 +27,17 @@ import {
 const secondary = 'inline-flex min-h-11 items-center rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold disabled:opacity-60'
 const primary = 'inline-flex min-h-11 items-center rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-60'
 const input = 'min-h-11 rounded-md border border-input bg-card px-3 py-2 text-sm'
+const linkButton = 'inline-flex min-h-11 items-center text-sm font-semibold text-primary disabled:opacity-60'
 
-export interface ListingFilters { q: string; novos: boolean; status: string; page: number }
+export interface ListingFilters { q: string; novos: boolean; status: string; page: number; tab?: string }
 
 /**
- * Canais de venda → Anúncios (MKT-00e1 CA 15 e 16): o seletor de conta e a lista de anúncios que a conta já tem no canal, sem foto. A conta e os filtros ficam na
- * URL (o aviso "anúncios novos" chega aqui já filtrado). Sem conta, o vazio manda conectar.
+ * Canais de venda → Anúncios (MKT-00e1 CA 15 e 16; MKT-00e2 CA 17, 20 e 21): o seletor de conta, as quatro abas de vínculo com contagem e a lista de anúncios
+ * que a conta já tem no canal, sem foto. A conta, a aba e os filtros ficam na URL (o aviso "anúncios novos" chega aqui já filtrado). Sem conta, o vazio manda
+ * conectar.
  */
 export function ChannelListingsPage() {
-  const search = useSearch({ strict: false }) as { conta?: string; q?: string; novos?: string; situacao?: string; pagina?: number }
+  const search = useSearch({ strict: false }) as { conta?: string; q?: string; novos?: string; situacao?: string; pagina?: number; vinculo?: string }
   const navigate = useNavigate()
   const accounts = useListChannelAccounts()
   const go = (next: { conta?: string } & Partial<ListingFilters>) => void navigate({
@@ -39,6 +48,7 @@ export function ChannelListingsPage() {
       novos: (next.novos ?? search.novos === '1') ? '1' : undefined,
       situacao: (next.status ?? search.situacao) || undefined,
       pagina: (next.page ?? search.pagina ?? 1) > 1 ? (next.page ?? search.pagina) : undefined,
+      vinculo: (next.tab ?? search.vinculo) || undefined,
     },
   } as never)
 
@@ -55,13 +65,14 @@ export function ChannelListingsPage() {
   }
 
   const chosen = accounts.data.find((a) => a.id === search.conta) ?? accounts.data.find((a) => a.status === 'Connected') ?? accounts.data[0]
-  const filters: ListingFilters = { q: search.q ?? '', novos: search.novos === '1', status: search.situacao ?? '', page: search.pagina ?? 1 }
+  const filters: ListingFilters = { q: search.q ?? '', novos: search.novos === '1', status: search.situacao ?? '', page: search.pagina ?? 1, tab: search.vinculo ?? '' }
   return (
     <>
       <PageHeading title="Anúncios"
-        description={<span className="inline-flex items-center">Os anúncios que a sua conta já tem no canal de venda.<Dica nome="Anúncio" texto={LISTING_DICAS.anuncio} /></span>} />
-      <AccountPicker accounts={accounts.data} value={chosen.id} onChange={(id) => go({ conta: id, q: '', novos: false, status: '', page: 1 })} />
-      <ListingsView key={chosen.id} accountId={chosen.id} filters={filters} onFilters={(f) => go({ conta: chosen.id, q: f.q, novos: f.novos, status: f.status, page: f.page })} />
+        description={<span className="inline-flex items-center">Os anúncios que a sua conta já tem no canal de venda e o vínculo de cada um a um produto.<Dica nome="Vínculo" texto={LINK_DICAS.vinculo} /></span>} />
+      <AccountPicker accounts={accounts.data} value={chosen.id} onChange={(id) => go({ conta: id, q: '', novos: false, status: '', page: 1, tab: '' })} />
+      <ListingsView key={chosen.id} accountId={chosen.id} filters={filters}
+        onFilters={(f) => go({ conta: chosen.id, q: f.q, novos: f.novos, status: f.status, page: f.page, tab: f.tab ?? '' })} />
     </>
   )
 }
@@ -78,23 +89,39 @@ function AccountPicker({ accounts, value, onChange }: { accounts: ChannelAccount
   )
 }
 
+type Panel = { kind: 'link'; target: LinkTarget } | { kind: 'batch' } | { kind: 'sheet' } | null
+
 /**
- * A lista de anúncios de uma conta, usada na tela de Anúncios e na aba da conta. Os filtros e a paginação são do servidor; enquanto a importação roda a lista
- * se atualiza sozinha. "Importar anúncios" só aparece com `marketplaces.edit` e fica indisponível, com o motivo, quando a conta não está conectada.
+ * A lista de anúncios de uma conta, usada na tela de Anúncios e na aba da conta. Filtros, abas, contagens e paginação são do servidor; enquanto a importação roda a
+ * lista se atualiza sozinha. "Importar anúncios" e as ações de vínculo só aparecem com `marketplaces.edit` e ficam indisponíveis, com o motivo, quando a conta
+ * não está conectada. Sem aba na URL (e sem filtro), abre na primeira aba com contagem maior que zero.
  */
 export function ListingsView({ accountId, filters, onFilters }: { accountId: string; filters: ListingFilters; onFilters: (next: ListingFilters) => void }) {
-  const params = { q: filters.q || undefined, new: filters.novos || undefined, status: filters.status || undefined, page: filters.page, pageSize: PAGE_SIZE }
+  const filtered = !!filters.q || filters.novos || !!filters.status
+  const [auto, setAuto] = useState<LinkTab | null>(null)
+  const tab = (filters.tab || auto || undefined) as LinkTab | undefined
+  const params = { q: filters.q || undefined, new: filters.novos || undefined, status: filters.status || undefined, tab, page: filters.page, pageSize: PAGE_SIZE }
   const query = useListChannelListings(accountId, params, { query: { refetchInterval: (q) => (q.state.data?.header.importing ? 5000 : false) } })
   const client = useQueryClient()
   const canEdit = useCan('marketplaces.edit')
+  const mobile = useMediaQuery(MOBILE)
   const [importing, setImporting] = useState(false)
+  const [panel, setPanel] = useState<Panel>(null)
+  const [justLinked, setJustLinked] = useState(false)
+  const counts = query.data?.header.linkCounts
+
+  // Sem aba escolhida, a primeira resposta decide a aba (ajuste de estado durante a renderização, sem efeito).
+  if (!filters.tab && !auto && !filtered && counts) setAuto(initialTab(counts))
+
+  const refresh = () => client.invalidateQueries({ queryKey: getListChannelListingsQueryKey(accountId).slice(0, 1) })
+  const chooseTab = (next: LinkTab) => { setPanel(null); setJustLinked(false); onFilters({ ...filters, tab: next, page: 1 }) }
 
   const importNow = async () => {
     setImporting(true)
     try {
       await importChannelListings(accountId)
       notifySuccess('Importação pedida')
-      await client.invalidateQueries({ queryKey: getListChannelListingsQueryKey(accountId).slice(0, 1) })
+      await refresh()
     } catch (e) {
       notifyError(e instanceof ApiError ? e.message : 'Não foi possível pedir a importação. Tente de novo.')
     } finally {
@@ -105,15 +132,24 @@ export function ListingsView({ accountId, filters, onFilters }: { accountId: str
   if (query.isPending) return <div className="space-y-2" aria-busy="true"><Skeleton className="h-10" /><Skeleton className="h-14" /><Skeleton className="h-14" /><Skeleton className="h-14" /></div>
   if (query.isError || !query.data) {
     const notFound = query.error instanceof ApiError && query.error.status === 404
-    return <ErrorState title={notFound ? 'Conta não encontrada.' : 'Não foi possível carregar os anúncios'} message={notFound ? 'Ela pode não existir mais. Volte à lista de contas.' : LISTINGS_ERROR}
+    return <ErrorState title={notFound ? 'Conta não encontrada.' : LINKS_ERROR_TITLE} message={notFound ? 'Ela pode não existir mais. Volte à lista de contas.' : LISTINGS_ERROR}
       onRetry={notFound ? undefined : () => void query.refetch()} />
   }
 
   const { header, items } = query.data
-  const filtered = !!filters.q || filters.novos || !!filters.status
   const blocked = header.importBlockedReason ?? null
+  const readOnly = header.linkReadOnlyReason ?? null
+  const canLink = canEdit && !readOnly
   const label = header.lastImportAt ? 'Importar anúncios de novo' : 'Importar anúncios'
   const createUrl = safeChannelUrl(header.createListingUrl)
+  const total = header.linkCounts.unlinked + header.linkCounts.suggested + header.linkCounts.linked + header.linkCounts.withIssue
+  const weight = weightPhrase(header.unlinkedWeight)
+  const closePanel = (open: boolean) => { if (!open) setPanel(null) }
+  const done = async (message: string) => {
+    setPanel(null)
+    setJustLinked(message === 'Anúncio vinculado' || message === 'Vínculo trocado')
+    await refresh()
+  }
   return (
     <section aria-label="Anúncios da conta" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -128,27 +164,75 @@ export function ListingsView({ accountId, filters, onFilters }: { accountId: str
       {blocked && canEdit ? <p className="text-sm text-muted-foreground">{blocked}</p> : null}
       {createUrl ? <p className="text-xs text-muted-foreground">{CREATE_HINT}</p> : null}
       {header.importing ? <p role="status" className="rounded-md border border-border bg-card px-3 py-2 text-sm">Importando os anúncios… <span className="tabular-nums">{header.importedSoFar}</span> até agora</p> : null}
+      {total > 0 ? <LinkTabs counts={header.linkCounts} current={tab} onChoose={chooseTab} /> : null}
+      {weight ? <p className="text-sm font-semibold">{weight}</p> : null}
+      {readOnly && total > 0 ? <p className="text-sm text-muted-foreground">Vínculos só para consulta. {readOnly}</p> : null}
+      {justLinked && tab !== 'unlinked' && header.linkCounts.unlinked > 0 ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm">
+          <span>Próximo passo: ainda há <span className="tabular-nums">{header.linkCounts.unlinked}</span> sem vínculo.</span>
+          <button type="button" className={linkButton} onClick={() => chooseTab('unlinked')}>Ver anúncios sem vínculo</button>
+        </div>
+      ) : null}
+      {total > 0 ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {mobile ? <p className="text-sm text-muted-foreground">Vincular em lote e pela planilha: {DESKTOP_ONLY}</p> : (
+            <>
+              {canLink && header.linkCounts.suggested > 0 ? <button type="button" className={primary} onClick={() => setPanel({ kind: 'batch' })}>Vincular sugestões</button> : null}
+              <button type="button" className={secondary} onClick={() => setPanel({ kind: 'sheet' })}>Vincular pela planilha</button>
+            </>
+          )}
+        </div>
+      ) : null}
       <Filters filters={filters} onFilters={onFilters} newCount={header.newCount} />
       {items.length === 0 ? (
-        <EmptyState
-          title={filtered ? 'Nenhum anúncio com esses filtros.' : EMPTY_LISTINGS_TITLE}
-          description={filtered ? 'Limpe os filtros para ver todos os anúncios.' : EMPTY_LISTINGS_HINT}
-          action={filtered
-            ? <button type="button" className={secondary} onClick={() => onFilters({ ...filters, q: '', novos: false, status: '', page: 1 })}>Limpar filtros</button>
-            : (
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                {canEdit && !blocked ? <button type="button" className={primary} disabled={importing || header.importing} onClick={() => void importNow()}>Importar anúncios de novo</button> : null}
-                {createUrl ? <CreateLink url={createUrl} channelName={header.channelName} /> : null}
-              </div>
-            )} />
+        <EmptyList filters={filters} filtered={filtered} tab={tab} total={total} counts={header.linkCounts} onFilters={onFilters} onChooseTab={chooseTab}
+          importAction={canEdit && !blocked ? <button type="button" className={primary} disabled={importing || header.importing} onClick={() => void importNow()}>Importar anúncios de novo</button> : null}
+          createLink={createUrl ? <CreateLink url={createUrl} channelName={header.channelName} /> : null} />
       ) : (
         <>
-          <ListingTable items={items} header={header} />
+          <ListingTable items={items} header={header} canLink={canLink} onLink={(target) => setPanel({ kind: 'link', target })} />
           <Pager data={query.data} onPage={(page) => onFilters({ ...filters, page })} />
         </>
       )}
       <p className="text-xs text-muted-foreground">{NO_PHOTO_HINT}</p>
+      <LinkPanel accountId={accountId} target={panel?.kind === 'link' ? panel.target : null} channelName={header.channelName} onOpenChange={closePanel} onDone={(m) => void done(m)} />
+      <LinkBatchPanel accountId={accountId} open={panel?.kind === 'batch'} onOpenChange={closePanel} onChanged={() => void refresh()} onShowUnlinked={() => chooseTab('unlinked')} />
+      <LinkSheetPanel accountId={accountId} open={panel?.kind === 'sheet'} readOnly={!canLink} onOpenChange={closePanel} onChanged={() => void refresh()} onShowUnlinked={() => chooseTab('unlinked')} />
     </section>
+  )
+}
+
+/** As quatro abas-filtro com contagem do servidor (CA 20). */
+function LinkTabs({ counts, current, onChoose }: { counts: LinkTabCounts; current?: LinkTab; onChoose: (tab: LinkTab) => void }) {
+  return (
+    <div role="tablist" aria-label="Vínculo dos anúncios" className="flex flex-wrap gap-1 border-b border-border">
+      {LINK_TABS.map((t) => (
+        <button key={t.value} type="button" role="tab" aria-selected={current === t.value} onClick={() => onChoose(t.value)}
+          className="min-h-11 border-b-2 border-transparent px-3 py-2 text-sm font-semibold aria-selected:border-primary aria-selected:text-primary">
+          {t.label} <span className="tabular-nums text-muted-foreground">({counts[t.count]})</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function EmptyList({ filters, filtered, tab, total, counts, onFilters, onChooseTab, importAction, createLink }: {
+  filters: ListingFilters; filtered: boolean; tab?: LinkTab; total: number; counts: LinkTabCounts; onFilters: (next: ListingFilters) => void; onChooseTab: (tab: LinkTab) => void
+  importAction: ReactNode; createLink: ReactNode
+}) {
+  if (filtered) {
+    return <EmptyState title="Nenhum anúncio com esses filtros." description="Limpe os filtros para ver todos os anúncios."
+      action={<button type="button" className={secondary} onClick={() => onFilters({ ...filters, q: '', novos: false, status: '', page: 1 })}>Limpar filtros</button>} />
+  }
+  if (total > 0 && tab) {
+    const current = LINK_TABS.find((t) => t.value === tab)!
+    const next = nextPendingTab(counts, tab)
+    return <EmptyState title={current.empty} description={next ? `Ainda há ${counts[next.count]} em ${next.label}.` : undefined}
+      action={next ? <button type="button" className={secondary} onClick={() => onChooseTab(next.value)}>Ver {next.label}</button> : undefined} />
+  }
+  return (
+    <EmptyState title={EMPTY_LISTINGS_TITLE} description={EMPTY_LISTINGS_HINT}
+      action={<div className="flex flex-wrap items-center justify-center gap-2">{importAction}{createLink}</div>} />
   )
 }
 
@@ -166,7 +250,7 @@ function Filters({ filters, onFilters, newCount }: { filters: ListingFilters; on
   return (
     <form className="flex flex-wrap items-end gap-2" role="search" onSubmit={(e) => { e.preventDefault(); onFilters({ ...filters, q: term.trim(), page: 1 }) }}>
       <label className="flex min-w-48 flex-1 flex-col gap-1 text-sm font-semibold">
-        Buscar por título ou SKU
+        Buscar por título, SKU ou código do produto
         <input type="search" value={term} maxLength={80} onChange={(e) => setTerm(e.target.value)} className={input} />
       </label>
       <label className="flex flex-col gap-1 text-sm font-semibold">
@@ -187,7 +271,10 @@ function Filters({ filters, onFilters, newCount }: { filters: ListingFilters; on
 const money = (v: number | null | undefined) => (v === null || v === undefined ? '—' : formatMoney(v))
 const quantity = (v: number | null | undefined) => (v === null || v === undefined ? '—' : new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 4 }).format(v))
 
-function ListingTable({ items, header }: { items: ListingDto[]; header: ListingsHeader }) {
+interface RowProps { canLink: boolean; onLink: (target: LinkTarget) => void }
+
+function ListingTable({ items, header, canLink, onLink }: { items: ListingDto[]; header: ListingsHeader } & RowProps) {
+  const sales = items.some((l) => l.soldUnits30d !== null && l.soldUnits30d !== undefined)
   return (
     <>
       <table className="hidden w-full text-sm md:table">
@@ -197,13 +284,15 @@ function ListingTable({ items, header }: { items: ListingDto[]; header: Listings
             <th scope="col" className="py-2 pr-3 font-semibold">Anúncio</th>
             <th scope="col" className="py-2 pr-3 font-semibold">SKU</th>
             <th scope="col" className="py-2 pr-3 font-semibold">Situação</th>
+            <th scope="col" className="py-2 pr-3 font-semibold">Vínculo</th>
+            {sales ? <th scope="col" className="py-2 pr-3 text-right font-semibold">Vendidos em 30 dias</th> : null}
             <th scope="col" className="py-2 pr-3 text-right font-semibold">Quantidade no canal</th>
             <th scope="col" className="py-2 text-right font-semibold">Preço no canal</th>
           </tr>
         </thead>
-        <tbody>{items.map((l) => <ListingRows key={l.id} listing={l} channelName={header.channelName} />)}</tbody>
+        <tbody>{items.map((l) => <ListingRows key={l.id} listing={l} channelName={header.channelName} sales={sales} canLink={canLink} onLink={onLink} />)}</tbody>
       </table>
-      <ul className="space-y-3 md:hidden">{items.map((l) => <ListingCard key={l.id} listing={l} channelName={header.channelName} />)}</ul>
+      <ul className="space-y-3 md:hidden">{items.map((l) => <ListingCard key={l.id} listing={l} channelName={header.channelName} canLink={canLink} onLink={onLink} />)}</ul>
     </>
   )
 }
@@ -225,12 +314,36 @@ function Title({ listing, channelName }: { listing: ListingDto; channelName: str
       <p className="font-semibold">{listing.title}{listing.isNew ? <StatusChip tone="info" className="ml-2">Novo</StatusChip> : null}</p>
       <p className="text-xs text-muted-foreground"><span className="tabular-nums">{listing.externalId}</span></p>
       <ViewInChannel url={listing.url} channelName={channelName} />
+      {listing.fulfillment === 'Channel' ? <span className="inline-flex items-center"><StatusChip tone="info">{CHANNEL_FULFILLMENT}</StatusChip><Dica nome={CHANNEL_FULFILLMENT} texto={LINK_DICAS.canal} /></span> : null}
     </div>
   )
 }
 
-/** Anúncio com variações: linha-mãe recolhível e uma linha por variação (CA 15). O título é sempre texto: React nunca o interpreta como HTML. */
-function ListingRows({ listing, channelName }: { listing: ListingDto; channelName: string }) {
+/** O vínculo da linha (CA 5, 12 e 18): produto e quantidade, chip "Kit", sugestão com o motivo ("Quase igual: confira") ou a pendência, e a ação. */
+function LinkCell({ link, title, canLink, onLink }: { link: ListingLinkDto | null | undefined; title: string; canLink: boolean; onLink: () => void }) {
+  if (!link) {
+    return <div className="space-y-1"><span className="text-muted-foreground">Sem vínculo</span>{canLink ? <button type="button" className={`${linkButton} block`} aria-label={`Vincular ${title}`} onClick={onLink}>Vincular</button> : null}</div>
+  }
+  const suggested = link.status === 'Suggested'
+  return (
+    <div className="space-y-1">
+      <p><b className="tabular-nums">{link.productCode}</b> {link.productName}{link.unitsPerSale > 1 ? <span className="text-muted-foreground"> · <span className="tabular-nums">{link.unitsPerSale}</span> por venda</span> : null}</p>
+      <div className="flex flex-wrap items-center gap-1">
+        {link.isKit ? <StatusChip tone="info">Kit</StatusChip> : null}
+        {link.issue ? <StatusChip tone="crit">{link.issue}</StatusChip> : null}
+        {suggested ? (link.source === 'SkuNormalized'
+          ? <span className="inline-flex items-center"><StatusChip tone="warn">{NEAR_LABEL}</StatusChip><Dica nome={NEAR_LABEL} texto={LINK_DICAS.quaseIgual} /></span>
+          : <StatusChip tone="info">Sugestão: {link.reason}</StatusChip>) : null}
+      </div>
+      {canLink ? (
+        <button type="button" className={linkButton} aria-label={`${suggested ? 'Vincular' : 'Trocar vínculo de'} ${title}`} onClick={onLink}>{suggested ? 'Vincular' : 'Trocar vínculo'}</button>
+      ) : null}
+    </div>
+  )
+}
+
+/** Anúncio com variações: linha-mãe recolhível e uma linha por variação, cada uma com o seu vínculo (CA 12). O título é sempre texto: React nunca o interpreta como HTML. */
+function ListingRows({ listing, channelName, sales, canLink, onLink }: { listing: ListingDto; channelName: string; sales: boolean } & RowProps) {
   const [open, setOpen] = useState(false)
   const variations = listing.variations.filter((v) => !v.removed)
   return (
@@ -251,6 +364,10 @@ function ListingRows({ listing, channelName }: { listing: ListingDto; channelNam
         </td>
         <td className="py-2 pr-3">{listing.sellerSku ?? '—'}</td>
         <td className="py-2 pr-3"><Situation status={listing.status} /></td>
+        <td className="py-2 pr-3">
+          {listing.hasVariations ? <span className="text-xs text-muted-foreground">Por variação</span> : <LinkCell link={listing.link} title={listing.title} canLink={canLink} onLink={() => onLink({ listing })} />}
+        </td>
+        {sales ? <td className="py-2 pr-3 text-right tabular-nums">{quantity(listing.soldUnits30d)}</td> : null}
         <td className="py-2 pr-3 text-right tabular-nums">{listing.hasVariations ? '' : quantity(listing.channelQuantity)}</td>
         <td className="py-2 text-right tabular-nums">{listing.hasVariations ? '' : money(listing.channelPrice)}</td>
       </tr>
@@ -259,6 +376,8 @@ function ListingRows({ listing, channelName }: { listing: ListingDto; channelNam
           <td className="py-2 pl-9 pr-3 text-sm"><VariationName variation={v} /></td>
           <td className="py-2 pr-3">{v.sellerSku ?? '—'}</td>
           <td className="py-2 pr-3" />
+          <td className="py-2 pr-3"><LinkCell link={v.link} title={`${listing.title} (${variationLabel(v)})`} canLink={canLink} onLink={() => onLink({ listing, variation: v })} /></td>
+          {sales ? <td className="py-2 pr-3" /> : null}
           <td className="py-2 pr-3 text-right tabular-nums">{quantity(v.channelQuantity)}</td>
           <td className="py-2 text-right tabular-nums">{money(v.channelPrice)}</td>
         </tr>
@@ -267,12 +386,13 @@ function ListingRows({ listing, channelName }: { listing: ListingDto; channelNam
   )
 }
 
+const variationLabel = (v: ListingVariationDto) => v.attributes.map((a) => `${a.name}: ${a.value}`).join(' · ') || v.externalId
+
 function VariationName({ variation }: { variation: ListingVariationDto }) {
-  const text = variation.attributes.map((a) => `${a.name}: ${a.value}`).join(' · ')
-  return <span>Variação: {text || variation.externalId}</span>
+  return <span>Variação: {variationLabel(variation)}</span>
 }
 
-function ListingCard({ listing, channelName }: { listing: ListingDto; channelName: string }) {
+function ListingCard({ listing, channelName, canLink, onLink }: { listing: ListingDto; channelName: string } & RowProps) {
   const [open, setOpen] = useState(false)
   const variations = listing.variations.filter((v) => !v.removed)
   return (
@@ -284,6 +404,8 @@ function ListingCard({ listing, channelName }: { listing: ListingDto; channelNam
         <div><dt className="text-xs text-muted-foreground">Quantidade</dt><dd className="tabular-nums">{listing.hasVariations ? '' : quantity(listing.channelQuantity)}</dd></div>
         <div><dt className="text-xs text-muted-foreground">Preço</dt><dd className="tabular-nums">{listing.hasVariations ? '' : money(listing.channelPrice)}</dd></div>
       </dl>
+      {listing.soldUnits30d !== null && listing.soldUnits30d !== undefined ? <p className="text-xs text-muted-foreground">Vendidos em 30 dias: <span className="tabular-nums">{quantity(listing.soldUnits30d)}</span></p> : null}
+      {listing.hasVariations ? null : <div className="text-sm"><LinkCell link={listing.link} title={listing.title} canLink={canLink} onLink={() => onLink({ listing })} /></div>}
       {listing.hasVariations ? (
         <>
           <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="text-sm font-semibold text-primary">
@@ -292,9 +414,10 @@ function ListingCard({ listing, channelName }: { listing: ListingDto; channelNam
           {open ? (
             <ul className="space-y-2 border-l-2 border-border pl-3">
               {variations.map((v) => (
-                <li key={v.id} className="text-sm">
+                <li key={v.id} className="space-y-1 text-sm">
                   <VariationName variation={v} />
                   <span className="block text-xs text-muted-foreground">SKU {v.sellerSku ?? '—'} · <span className="tabular-nums">{quantity(v.channelQuantity)}</span> · <span className="tabular-nums">{money(v.channelPrice)}</span></span>
+                  <LinkCell link={v.link} title={`${listing.title} (${variationLabel(v)})`} canLink={canLink} onLink={() => onLink({ listing, variation: v })} />
                 </li>
               ))}
             </ul>

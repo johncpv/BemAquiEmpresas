@@ -27,6 +27,7 @@ public sealed class MarketplacesModule : IModule
         services.AddMarketplacesInfrastructure(configuration);
         services.Configure<RateLimiterOptions>(o => o.AddPolicy<string, MarketplacesRetryPolicy>(MarketplacesRetryPolicy.Name));
         services.Configure<RateLimiterOptions>(o => o.AddPolicy<string, MarketplacesImportPolicy>(MarketplacesImportPolicy.Name));
+        services.Configure<RateLimiterOptions>(o => o.AddPolicy<string, MarketplacesSheetPolicy>(MarketplacesSheetPolicy.Name));
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints) => endpoints.MapMarketplacesEndpoints();

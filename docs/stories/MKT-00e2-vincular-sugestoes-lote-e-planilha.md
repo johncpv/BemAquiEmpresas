@@ -6,7 +6,7 @@
 | Título | O ERP sugere o vínculo de cada anúncio a um produto (SKU igual, código de barras ou SKU quase igual), deixa a pessoa confirmar em lote, vincular à mão ou por planilha, por variação, a um kit e com a quantidade por unidade vendida, e mostra primeiro o que mais vende |
 | Tamanho | M |
 | Marco | M1 — Conectar e vincular |
-| Status | Ready (revisada em 03/12/2026; aguarda as decisões [PO] de duvidas.md) |
+| Status | Done (implementada em 06/12/2026; aguarda revisão) |
 | Requisitos | [Revisão](../integracoes/marketplaces/05-revisao.md) §2.2, §3 (S-4), §4 (A-10), §5 (U-2, U-15) e §7 (permissão de vincular) · [Plano](../integracoes/marketplaces/00-plano.md) §2.3 e §5 (Anúncios e vínculos) · [modelo de dados](../integracoes/marketplaces/02-modelo-de-dados.md) §2.2, §5.4 e §6 (`ProductChanged`) · [fluxos](../integracoes/marketplaces/03-fluxos.md) §5 · [telas](../integracoes/marketplaces/04-telas.md) §2 (passo 2), §5, §15 e §17 (pontos 4 e 5) · [benchmark](../integracoes/marketplaces/01-benchmark.md) §2 · [ADR 0060](../adr/0060-marketplaces-base-de-canais.md) §2 e §7.5 |
 | Dependências | MKT-00e1 |
 | Bloqueia | MKT-00g1, MKT-00h, MKT-00j2, MKT-01c |
@@ -130,8 +130,40 @@ Como **dono de uma empresa com centenas de anúncios**, quero **aceitar de uma v
 - **Fechado (U-2) — copiar vínculos da conta antiga.** Pela planilha.
 - **Fechado — "código do produto".** É o código do item de estoque; a sugestão usa `IItems.FindByCodesAsync` e `ISellableProducts.ItemLinksAsync`, sem contrato novo.
 
+## Decisões da implementação
+| # | Ponto | Decisão |
+|---|---|---|
+| 1 | Vendas dos últimos 30 dias na M1 | Decisão (pendente de confirmação do PO): porta `IListingSalesSource`, sem fonte na M1 (o conector de teste não informa venda); sem dado, ordem alfabética e sem a frase do peso. O peso usa a quantidade vendida. A MKT-01c (ou a M2, com os pedidos) liga a fonte. |
+| 2 | Partição das abas | Decisão (pendente de confirmação do PO): Sem vínculo = sem vínculo e sem sugestão; Sugestão de vínculo = tem sugestão; Com erro = confirmado com pendência aberta; Vinculados = o resto com vínculo confirmado. O peso é calculado sobre os Sem vínculo. |
+| 3 | Desvincular | Decisão (pendente de confirmação do PO): exclusão lógica (`is_deleted`), auditada com antes e depois; a sugestão que deixou de se sustentar também sai por exclusão lógica. |
+| 4 | Sugestão na planilha exportada | Decisão (pendente de confirmação do PO): o código do produto sai só para vínculo confirmado; a sugestão vai numa coluna à parte ("Produto sugerido (confira e copie)"), para a volta da planilha nunca confirmar "Quase igual" sem querer. |
+| 5 | Fórmula na planilha | Decisão (pendente de confirmação do PO): linha com fórmula é recusada com o motivo, e a fórmula nunca é avaliada; célula exportada perigosa ganha apóstrofo literal, que sai na volta. |
+| 6 | Conta em leitura | Decisão (pendente de confirmação do PO): vincular, trocar, desvincular, lote e planilha exigem a conta `Connected` e o canal liberado; senão 409 `account_read_only` (com o motivo) ou 403 `module_not_released`. Exportar continua liberado. |
+| 7 | Tetos | Decisão (pendente de confirmação do PO): "Desfazer" por 10 minutos; lote de até 500 por chamada; planilha de até 2 MB, 2.000 linhas e 4 MB descompactada (era 40 MB; revisão de segurança B3); quantidade por unidade até 1.000. Tudo em `Marketplaces:Links`. |
+| 8 | Quantidade como texto | Decisão (pendente de confirmação do PO): a API recebe a quantidade como texto, para fração (1,5) e texto responderem 422 com a mensagem da regra, e não erro de leitura do JSON. |
+| 9 | "SKU repetido no cadastro" | Decisão (pendente de confirmação do PO): o código do item é único no Estoque, então o conflito de SKU repetido quase não acontece; fica o motivo pronto e o conflito comum é o produto inativo. |
+| 10 | Centro do canal (D-15) | Decisão (pendente de confirmação do PO): aceito como premissa; a linha mostra "Enviado pelo canal". |
+| 11 | Prévia do lote | Decisão (pendente de confirmação do PO): a prévia refaz as sugestões da conta antes de mostrar (POST), para nunca mostrar sugestão velha. |
+| 12 | Próximo passo depois de vincular | Decisão (pendente de confirmação do PO): faixa "Próximo passo" com "Ver anúncios sem vínculo" na própria tela, e o mesmo botão no resultado do lote e da planilha. |
+| 13 | Desfazer o lote de outra pessoa (revisão de segurança B6) | Decisão (pendente de confirmação do PO): qualquer usuário com `marketplaces.edit` pode desfazer o lote de outro usuário na mesma conta, dentro dos 10 minutos, e a ação fica auditada com quem desfez. Não foi corrigido: restringir a quem aplicou o lote (ou a quem aprova) é regra de negócio a confirmar. |
+
+## Revisão de segurança
+Achados da revisão de segurança e o que foi feito em cada um.
+
+| # | Achado | O que foi feito |
+|---|---|---|
+| M1 | O "Desfazer" devolvia o vínculo ao produto antigo como confirmado sem reabrir a pendência "Produto vinculado está inativo": um vínculo com produto inativo voltava a valer. | `UndoBatchAsync` confere, no Catálogo, o produto de cada vínculo que volta a confirmado; inativo ou excluído, reabre a pendência `ProductInactive` (sem duplicar a aberta, respeitando o índice único). Teste de integração: vínculo com pendência, lote troca para outro produto, Desfazer, a pendência fica aberta e o vínculo não vale. |
+| B1 | A gravação da planilha (e do lote de sugestões) sobrescrevia o que mudou depois da prévia. | A prévia da planilha devolve `Version` por linha (nula = não havia vínculo) e a gravação a manda de volta em `ApplySheetRequest`; vínculo mudado, nascido ou removido depois da prévia: 409 `concurrency_conflict`, nada gravado. O lote de sugestões ganhou `Versions` (mesma ordem de `LinkIds`) com o mesmo 409. A tela mostra "Algum vínculo mudou depois da prévia" com **Refazer a prévia** (planilha) ou recarrega a lista (sugestões). |
+| B2 | Planilha forjada: o diretório central do zip declara tamanho pequeno e o deflate é grande. | Teste com zip forjado (tamanho declarado pequeno, conteúdo grande): a resposta é `link_sheet_invalid_file` ou leitura truncada, sem estourar memória. O teste documenta o comportamento do .NET (o `DeflateStream` não passa do tamanho declarado). |
+| B3 | O arquivo todo era carregado antes de conferir o limite de linhas; teto descompactado de 40 MB. | Teto descompactado padrão em 4 MB. No Host (limitador global), no máximo 2 prévias ou gravações da planilha ao mesmo tempo por instância, sem fila; acima disso, 429. |
+| B4 | A rota de upload não tinha limite de tamanho. | `RequestSizeLimit` de 2 MB + 64 KB e `RequestFormLimits` na rota da prévia; o comentário "nunca vai para disco" foi corrigido (o ASP.NET pode usar um temporário acima de 64 KB e o apaga no fim). |
+| B5 | A prévia da planilha alterava entidades rastreadas sem gravar. | `ChangeTracker.Clear()` logo depois de montar a prévia (as versões são lidas antes). A prévia do lote de sugestões só grava as sugestões refeitas, de propósito, e não usa `ApplyItemsAsync`. |
+| B6 | Qualquer usuário com `marketplaces.edit` desfaz o lote de outro na mesma conta, por 10 minutos. | Não corrigido: registrado como decisão 13, pendente de confirmação do PO. Fica auditado. |
+
 ## Change Log
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
 | 03/12/2026 | 0.1 | História escrita a partir do plano de marketplaces (marco M1), como MKT-00e, com o contexto conferido no código. | Claude |
 | 03/12/2026 | 0.2 | Revisão independente (segurança, UX, arquitetura): a MKT-00e foi dividida, e esta parte fica com o vínculo; sugestão por código de barras e "Quase igual: confira", exportar e importar por planilha com células neutralizadas, ordem por vendas e peso dos sem vínculo (U-2); quantidade por unidade inteira e maior ou igual a 1 (S-4); "Copiar o código para o SKU do anúncio" (U-15); permissão `edit` para vincular (§7); pendência em tabela (A-10); casos na varredura única (A-13). 22 critérios. | Claude |
+| 06/12/2026 | 1.0 | Implementada: tabelas `listing_links` e `listing_link_issues`, sugestões refeitas a cada importação, lote com "Desfazer", vínculo à mão, planilha (exportar e importar com prévia), consumidor de `ProductChanged`, abas com contagem, passo 2 do Primeiros passos e "Copiar o código para o SKU do anúncio". Decisões acima, pendentes de confirmação do PO. | Claude |
+| 06/12/2026 | 1.1 | Revisão de segurança: M1 (Desfazer reabre a pendência do produto inativo), B1 a B5 corrigidos e B6 registrado como decisão pendente. | Claude |

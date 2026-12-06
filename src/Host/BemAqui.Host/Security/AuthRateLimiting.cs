@@ -77,7 +77,22 @@ public static class AuthRateLimiting
     public const string PathPrefix = "/api/v1/auth";
     public const string AskPath = "/api/v1/ajuda/perguntar";
     public const string LogoPath = "/api/v1/public/tenant-logo";
+    /// <summary>Quantas prévias ou gravações da planilha de vínculos rodam juntas por instância (MKT-00e2, revisão de segurança B3).</summary>
+    public const int MarketplacesSheetConcurrency = 2;
     public const string Message = "Muitas tentativas em pouco tempo. Aguarde um pouco e tente de novo.";
+
+    /// <summary>POST de <c>/api/v1/marketplaces/accounts/{id}/links/sheet/preview</c> ou <c>/sheet/apply</c>.</summary>
+    internal static bool IsMarketplacesSheetUpload(HttpContext http)
+    {
+        if (!HttpMethods.IsPost(http.Request.Method))
+        {
+            return false;
+        }
+
+        var path = http.Request.Path.Value ?? string.Empty;
+        return path.StartsWith("/api/v1/marketplaces/accounts/", StringComparison.OrdinalIgnoreCase)
+            && (path.EndsWith("/links/sheet/preview", StringComparison.OrdinalIgnoreCase) || path.EndsWith("/links/sheet/apply", StringComparison.OrdinalIgnoreCase));
+    }
 
     public static IServiceCollection AddAuthRateLimiting(this IServiceCollection services, IConfiguration configuration)
     {
@@ -115,6 +130,12 @@ public static class AuthRateLimiting
                             Window = TimeSpan.FromMinutes(1),
                             QueueLimit = 0,
                         })
+                        : RateLimitPartition.GetNoLimiter(string.Empty)),
+                // Planilha de vínculos dos canais (MKT-00e2, revisão de segurança B3): o arquivo é lido e aberto em memória, então só 2 prévias ou gravações ao
+                // mesmo tempo por instância, sem fila; a 3ª recebe 429. Vale antes de o corpo ser lido.
+                PartitionedRateLimiter.Create<HttpContext, string>(http =>
+                    IsMarketplacesSheetUpload(http)
+                        ? RateLimitPartition.GetConcurrencyLimiter("mkt-sheet", _ => new ConcurrencyLimiterOptions { PermitLimit = MarketplacesSheetConcurrency, QueueLimit = 0 })
                         : RateLimitPartition.GetNoLimiter(string.Empty)));
             // Simulações do motor (PLN-02 CA 10, PLN-05 CA 10): política nomeada, por usuário dentro do tenant e por rota (a prévia da fila e a
             // simulação do orçamento contam separado; o limiter roda depois da autenticação).
