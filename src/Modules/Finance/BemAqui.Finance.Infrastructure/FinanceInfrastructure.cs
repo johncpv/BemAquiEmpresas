@@ -220,6 +220,7 @@ public static class FinanceInfrastructure
         services.TryAddScoped(_ => BemAqui.Commercial.Contracts.IPartnerContractDirectory.None);
         services.TryAddScoped<BemAqui.Finance.Application.PartnerSettlement.SettlementBatchService>();
         services.TryAddScoped<BemAqui.Finance.Application.PartnerSettlement.SettlementBatchQueries>();
+        services.TryAddScoped<BemAqui.Finance.Application.PartnerSettlement.SettlementBatchCheckService>();
         services.AddAuditableEntity<SettlementBatch>("finance");
         services.AddAuditableEntity<SettlementBatchLine>("finance");
         services.AddAuditableEntity<OpeningSetup>("finance");

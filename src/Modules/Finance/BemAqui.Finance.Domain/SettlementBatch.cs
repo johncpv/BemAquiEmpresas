@@ -13,6 +13,9 @@ public enum SettlementBatchStatus
     Received,
     PartiallyReconciled,
     Reconciled,
+
+    /// <summary>INT-14b CA 6: conta de gateway sem extrato, conferida por quem aprova, com motivo.</summary>
+    CheckedWithoutStatement,
 }
 
 /// <summary>
@@ -66,7 +69,31 @@ public sealed class SettlementBatch : Entity, IAuditable, IConcurrencyVersioned
     /// <summary>Última substituição ("Lote substituído em dd/mm", CA 5); null no lote que nunca foi substituído.</summary>
     public DateTimeOffset? ReplacedAt { get; set; }
 
+    /// <summary>INT-14b CA 6: "Conferido sem extrato" (conta de gateway sem extrato): quando, quem e o motivo; nulo quando não conferido ou desfeito.</summary>
+    public DateTimeOffset? CheckedWithoutStatementAt { get; private set; }
+
+    public Guid? CheckedWithoutStatementBy { get; private set; }
+
+    public string? CheckedWithoutStatementReason { get; private set; }
+
     public uint Version { get; set; }
+
+    public bool IsCheckedWithoutStatement => CheckedWithoutStatementAt is not null;
+
+    public void CheckWithoutStatement(Guid? by, DateTimeOffset at, string reason)
+    {
+        CheckedWithoutStatementAt = at;
+        CheckedWithoutStatementBy = by;
+        CheckedWithoutStatementReason = reason;
+    }
+
+    /// <summary>Desfaz a conferência sem extrato (a auditoria guarda o antes: quem conferiu e o motivo).</summary>
+    public void UncheckWithoutStatement()
+    {
+        CheckedWithoutStatementAt = null;
+        CheckedWithoutStatementBy = null;
+        CheckedWithoutStatementReason = null;
+    }
 }
 
 /// <summary>
@@ -169,6 +196,24 @@ public static class SettlementBatchRules
     }
 
     /// <summary>Situação do lote pela conciliação das transações (plano 5.2).</summary>
-    public static SettlementBatchStatus StatusOf(int transactions, int reconciled) =>
-        transactions == 0 || reconciled == 0 ? SettlementBatchStatus.Received : reconciled >= transactions ? SettlementBatchStatus.Reconciled : SettlementBatchStatus.PartiallyReconciled;
+    public static SettlementBatchStatus StatusOf(int transactions, int reconciled) => StatusOf(transactions, reconciled, 0, false);
+
+    /// <summary>
+    /// Situação do lote (INT-14b CA 3, 4 e 6): tudo conciliado; parte conciliada ou algum grupo parcial ("Parcialmente conciliado"); conferido sem extrato (conta
+    /// de gateway); ou recebido.
+    /// </summary>
+    public static SettlementBatchStatus StatusOf(int transactions, int reconciled, int partial, bool checkedWithoutStatement)
+    {
+        if (transactions > 0 && reconciled >= transactions)
+        {
+            return SettlementBatchStatus.Reconciled;
+        }
+
+        if (reconciled > 0 || partial > 0)
+        {
+            return SettlementBatchStatus.PartiallyReconciled;
+        }
+
+        return checkedWithoutStatement ? SettlementBatchStatus.CheckedWithoutStatement : SettlementBatchStatus.Received;
+    }
 }
