@@ -15,8 +15,11 @@ internal sealed class ProductionOrderConfiguration : IEntityTypeConfiguration<Pr
         {
             t.HasCheckConstraint("ck_production_orders_installation",
                 "type <> 'Installation' OR (installer_id IS NOT NULL AND contract_value IS NOT NULL AND planned_start IS NOT NULL AND planned_end IS NOT NULL)");
+            // CFG-05b (ADR 0061 §1): a OS de fabricação tem exatamente um dos dois, item de projeto ou OS de origem (conjunto).
             t.HasCheckConstraint("ck_production_orders_fabrication",
-                "type <> 'Fabrication' OR (installer_id IS NULL AND contract_value IS NULL AND project_item_id IS NOT NULL AND quantity IS NOT NULL AND quantity > 0)");
+                "type <> 'Fabrication' OR (installer_id IS NULL AND contract_value IS NULL AND (project_item_id IS NULL) <> (parent_order_id IS NULL) AND quantity IS NOT NULL AND quantity > 0)");
+            t.HasCheckConstraint("ck_production_orders_component",
+                "parent_order_id IS NULL OR (type = 'Fabrication' AND parent_order_id <> id AND parent_bom_line_id IS NOT NULL AND component_seq >= 1)");
         });
         b.Property(e => e.Number).HasMaxLength(20);
         b.Property(e => e.Type).HasConversion<string>().HasMaxLength(16);
@@ -35,6 +38,11 @@ internal sealed class ProductionOrderConfiguration : IEntityTypeConfiguration<Pr
         // D14: uma OS de fabricação não cancelada por item do projeto (idempotência do consumidor e do "Gerar OS").
         b.HasIndex(e => e.ProjectItemId).IsUnique().HasDatabaseName("ux_production_orders_fabrication_item")
             .HasFilter("type = 'Fabrication' AND status <> 'Cancelled'");
+        // CFG-05b (ADR 0061 §1): a OS do conjunto aponta para a OS de origem (mesma tabela); uma aberta por origem, produto e geração.
+        b.HasOne<ProductionOrder>().WithMany().HasForeignKey(e => e.ParentOrderId).OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_production_orders_parent");
+        b.HasIndex(e => new { e.ParentOrderId, e.ProductId, e.ComponentSeq }).IsUnique().HasDatabaseName("ux_production_orders_component")
+            .HasFilter("parent_order_id IS NOT NULL AND status <> 'Cancelled'");
+        b.HasIndex(e => e.ParentOrderId).HasDatabaseName("ix_production_orders_parent").HasFilter("parent_order_id IS NOT NULL");
     }
 }
 

@@ -5,16 +5,29 @@ import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
 import { StatusChip } from '@/components/ui/status-chip'
 import { Dica } from '@/help/Dica'
 import { formatDate } from '@/lib/format'
+import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
+import { COMPONENT_DICAS } from '../orders/component-orders'
 import { orderSummary, quantityText } from './make-shortages'
 
 const link = 'font-semibold text-primary tabular-nums hover:underline'
 
-function Orders({ row }: { row: MakeShortageRow }) {
+/**
+ * CFG-05b B-7: cada OS que precisa do item leva a "Gerar OS do conjunto" já com a OS de origem e o item; se a OS do conjunto já existe, o link
+ * abre ela.
+ */
+function Orders({ row, canCreate }: { row: MakeShortageRow; canCreate: boolean }) {
   return (
-    <span className="flex flex-wrap gap-x-3 gap-y-1">
+    <span className="flex flex-col gap-y-1">
       {row.orders.map((o) => (
-        <Link key={o.orderId} to="/app/producao/os/$id" params={{ id: o.orderId }} search={{ aba: 'material' } as never} className={link}>{orderSummary(o)}</Link>
+        <span key={o.orderId} className="flex flex-wrap items-center gap-x-3">
+          <Link to="/app/producao/os/$id" params={{ id: o.orderId }} search={{ aba: 'material' } as never} className={link}>{orderSummary(o)}</Link>
+          {o.componentOrderId ? (
+            <Link to="/app/producao/os/$id" params={{ id: o.componentOrderId }} className="text-xs font-semibold text-primary hover:underline">Abrir a {o.componentOrderNumber}</Link>
+          ) : canCreate ? (
+            <Link to="/app/producao/os/$id" params={{ id: o.orderId }} search={{ conjunto: row.itemId } as never} className="text-xs font-semibold text-primary hover:underline">Gerar OS do conjunto</Link>
+          ) : null}
+        </span>
       ))}
     </span>
   )
@@ -36,17 +49,13 @@ function Maker({ row }: { row: MakeShortageRow }) {
  */
 export function MakeShortagesPage() {
   const query = useListMakeShortages()
+  const canCreate = useCan('production.create')
   const rows = query.data?.rows ?? []
   return (
     <>
       <PageHeading title="Produção: Fabricados em falta"
-        description="Itens que você fabrica e estão faltando nas OS. A falta deles não vira solicitação de compra: é daqui que o PCP manda fabricar."
-        actions={(
-          <button type="button" disabled aria-describedby="make-shortages-next" className="inline-flex min-h-11 items-center rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold opacity-50">
-            Gerar OS do conjunto
-          </button>
-        )} />
-      <p id="make-shortages-next" className="mb-3 text-sm text-muted-foreground">Gerar OS do conjunto: chega com a próxima melhoria.</p>
+        description="Itens que você fabrica e estão faltando nas OS. A falta deles não vira solicitação de compra: é daqui que o PCP manda fabricar." />
+      <p className="mb-3 inline-flex items-center text-sm text-muted-foreground">Em cada OS, "Gerar OS do conjunto" abre a OS com o item já escolhido.<Dica nome="OS do conjunto" texto={COMPONENT_DICAS.conjunto} /></p>
       {query.isPending ? <Skeleton className="h-40" /> : query.isError ? <ErrorState title="Não foi possível carregar os fabricados em falta." onRetry={() => query.refetch()} /> : rows.length === 0 ? (
         <EmptyState title="Nenhum fabricado em falta."
           description="Quando um item marcado como Fabricado faltar numa OS, ele aparece aqui. Para marcar um item, abra Estoque, Itens e escolha Como é suprido: Fabricado."
@@ -71,7 +80,7 @@ export function MakeShortagesPage() {
                   <tr key={r.itemId} className="align-top">
                     <td className="p-2"><span className="font-medium">{r.itemName}</span><span className="block text-xs tabular-nums text-muted-foreground">{r.itemCode}</span></td>
                     <td className="p-2 text-right tabular-nums">{quantityText(r.shortQty)} {r.unitCode}</td>
-                    <td className="p-2"><Orders row={r} /></td>
+                    <td className="p-2"><Orders row={r} canCreate={canCreate} /></td>
                     <td className="p-2 tabular-nums">{r.nearestDate ? formatDate(r.nearestDate) : '—'}</td>
                     <td className="p-2"><Maker row={r} /></td>
                   </tr>
@@ -84,7 +93,7 @@ export function MakeShortagesPage() {
               <li key={r.itemId} className="space-y-1 rounded-md border border-border bg-card p-3 text-sm">
                 <p className="font-semibold">{r.itemName} <span className="font-normal tabular-nums text-muted-foreground">{r.itemCode}</span></p>
                 <p className="tabular-nums">Falta {quantityText(r.shortQty)} {r.unitCode}{r.nearestDate ? ` · precisa em ${formatDate(r.nearestDate)}` : ''}</p>
-                <Orders row={r} />
+                <Orders row={r} canCreate={canCreate} />
                 <Maker row={r} />
               </li>
             ))}

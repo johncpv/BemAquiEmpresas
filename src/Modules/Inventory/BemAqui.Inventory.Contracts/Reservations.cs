@@ -51,6 +51,14 @@ public interface IStockReservations
     /// <see cref="IStockMovements.PostAsync"/>. Idempotente: a segunda chamada não muda nada.
     /// </summary>
     Task ReleaseForOrderAsync(Guid productionOrderId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Estorno da conclusão da OS do conjunto (CFG-05b, ADR 0061 §6): para a entrada do conjunto sair do local, libera da reserva da OS de origem
+    /// no item e local só o que falta no disponível livre, até <paramref name="quantity"/>. Devolve o que não deu para liberar (0: a entrada pode
+    /// sair). A falta volta para a OS de origem. Na transação do chamador.
+    /// </summary>
+    Task<decimal> ReleaseForEntryReversalAsync(Guid originOrderId, Guid itemId, Guid locationId, decimal quantity, CancellationToken cancellationToken = default) =>
+        Task.FromResult(0m);
 }
 
 /// <summary>Linha de material da OS como a aba Material mostra (EXP-03 CA 12): item, necessidade, reservado, baixado, falta e locais. Sem custo.</summary>

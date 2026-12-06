@@ -23,14 +23,16 @@ public sealed class ScheduleInputBuilder(IProductionDb db, IProjects projects, I
         var now = clock.GetUtcNow();
         var orders = await db.ProductionOrders.AsNoTracking()
             .Where(o => o.Type == ProductionOrderType.Fabrication && OpenStatuses.Contains(o.Status))
-            .Select(o => new { o.Id, o.Number, o.ProjectId, o.ProjectItemId, o.QualityAttemptStartedAt })
+            .Select(o => new { o.Id, o.Number, o.ProjectId, o.ProjectItemId, o.ParentOrderId, o.QualityAttemptStartedAt })
             .ToListAsync(cancellationToken);
         var steps = await db.ProductionOrderSteps.AsNoTracking()
             .Where(s => db.ProductionOrders.Any(o => o.Id == s.OrderId && o.Type == ProductionOrderType.Fabrication && OpenStatuses.Contains(o.Status)))
             .Select(s => new { s.Id, s.OrderId, s.Sequence, s.Name, s.WorkCenterId, s.StandardHours, s.Status })
             .ToListAsync(cancellationToken);
         var byOrder = steps.ToLookup(s => s.OrderId);
-        orders = [.. orders.Where(o => byOrder[o.Id].Any())];
+        // CFG-05b: a OS do conjunto sem etapas continua na entrada (o motor não a coloca, mas ela segura a OS de origem: "Aguarda a OS do conjunto").
+        orders = [.. orders.Where(o => byOrder[o.Id].Any() || o.ParentOrderId != null)];
+        var chain = await ChainAsync(orders.Select(o => (o.Id, o.ProjectItemId, o.ParentOrderId)).ToList(), cancellationToken);
 
         var attemptStart = orders.ToDictionary(o => o.Id, o => o.QualityAttemptStartedAt);
         var running = steps.Where(s => s.Status is ProductionStepStatus.InProgress or ProductionStepStatus.Paused && attemptStart.ContainsKey(s.OrderId)).ToList();
@@ -38,16 +40,54 @@ public sealed class ScheduleInputBuilder(IProductionDb db, IProjects projects, I
 
         var projectIds = orders.Select(o => o.ProjectId).Distinct().ToList();
         var summaries = await projects.FindManyAsync(projectIds, cancellationToken);
-        var items = (await projects.FindItemsAsync(orders.Where(o => o.ProjectItemId != null).Select(o => o.ProjectItemId!.Value).Distinct().ToList(), cancellationToken))
+        var items = (await projects.FindItemsAsync(chain.Values.Where(c => c.RootItem != null).Select(c => c.RootItem!.Value).Distinct().ToList(), cancellationToken))
             .ToDictionary(i => i.Id, i => i.Sequence);
         var positions = (queueOrder ?? []).Select((id, i) => (id, i)).GroupBy(x => x.id).ToDictionary(g => g.Key, g => g.First().i + 1);
         var queue = summaries.Select(p => new ScheduleProjectInput(p.Id, p.Number, p.PromisedDate, p.SignedAt, positions.TryGetValue(p.Id, out var at) ? at : null)).ToList();
 
-        var input = orders.Select(o => new ScheduleOrderInput(o.Id, o.Number, o.ProjectId, o.ProjectItemId is { } item ? items.GetValueOrDefault(item) : 0,
+        var input = orders.Select(o => new ScheduleOrderInput(o.Id, o.Number, o.ProjectId, chain[o.Id].RootItem is { } item ? items.GetValueOrDefault(item) : 0,
             [.. byOrder[o.Id].Select(s => new ScheduleStepInput(s.Id, s.Sequence, s.Name, s.WorkCenterId, s.StandardHours ?? 0m, logged.GetValueOrDefault(s.Id),
-                s.Status ?? ProductionStepStatus.Waiting))])).ToList();
+                s.Status ?? ProductionStepStatus.Waiting))], o.ParentOrderId, chain[o.Id].Depth)).ToList();
         var centerIds = steps.Where(s => s.WorkCenterId != null && s.Status != ProductionStepStatus.Done).Select(s => s.WorkCenterId!.Value).Distinct().Order().ToList();
         return new ScheduleInput(today, queue, input, await CentersAsync(centerIds, today, cancellationToken));
+    }
+
+    /// <summary>
+    /// Item de projeto da OS raiz e a profundidade de cada OS (CFG-05b, ADR 0061 §3): a OS de item é a própria raiz (0); o conjunto sobe pela OS de origem,
+    /// lendo as que não estão abertas, até <see cref="ComponentOrderRules.MaxDepth"/> níveis.
+    /// </summary>
+    private async Task<Dictionary<Guid, (Guid? RootItem, int Depth)>> ChainAsync(List<(Guid Id, Guid? ProjectItemId, Guid? ParentOrderId)> orders, CancellationToken ct)
+    {
+        var known = orders.ToDictionary(o => o.Id, o => (o.ProjectItemId, o.ParentOrderId));
+        for (var level = 0; level < ComponentOrderRules.MaxDepth; level++)
+        {
+            var missing = known.Values.Where(v => v.ParentOrderId is { } p && !known.ContainsKey(p)).Select(v => v.ParentOrderId!.Value).Distinct().ToList();
+            if (missing.Count == 0)
+            {
+                break;
+            }
+
+            foreach (var row in await db.ProductionOrders.AsNoTracking().Where(o => missing.Contains(o.Id)).Select(o => new { o.Id, o.ProjectItemId, o.ParentOrderId }).ToListAsync(ct))
+            {
+                known[row.Id] = (row.ProjectItemId, row.ParentOrderId);
+            }
+        }
+
+        var result = new Dictionary<Guid, (Guid? RootItem, int Depth)>();
+        foreach (var (id, _, _) in orders)
+        {
+            var depth = 0;
+            var current = known[id];
+            while (current.ParentOrderId is { } parent && depth < ComponentOrderRules.MaxDepth && known.TryGetValue(parent, out var up))
+            {
+                depth++;
+                current = up;
+            }
+
+            result[id] = (current.ProjectItemId, depth);
+        }
+
+        return result;
     }
 
     /// <summary>A capacidade de cada centro usado, uma leitura por centro (CA 17); o centro excluído entra sem horas.</summary>

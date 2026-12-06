@@ -170,6 +170,20 @@ public sealed class StockLedger(
         var originals = await db.StockMovements.AsNoTracking()
             .Where(m => m.PostedSeq > afterPostedSeq && m.ProjectId != null && m.ReversesMovementId == null && (m.Type == StockMovementType.Issue || m.Type == StockMovementType.Return))
             .OrderBy(m => m.PostedSeq).Take(Math.Clamp(take, 1, 1000)).ToListAsync(cancellationToken);
+        return await FactsAsync(originals, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<ProjectStockMovement>> ProjectMovementsForOrderAsync(Guid productionOrderId, CancellationToken cancellationToken = default)
+    {
+        var originals = await db.StockMovements.AsNoTracking()
+            .Where(m => m.ProductionOrderId == productionOrderId && m.ProjectId != null && m.ReversesMovementId == null
+                && (m.Type == StockMovementType.Issue || m.Type == StockMovementType.Return))
+            .OrderBy(m => m.PostedSeq).ToListAsync(cancellationToken);
+        return await FactsAsync(originals, cancellationToken);
+    }
+
+    private async Task<IReadOnlyList<ProjectStockMovement>> FactsAsync(List<StockMovement> originals, CancellationToken cancellationToken)
+    {
         var ids = originals.Select(m => m.Id).ToList();
         var reversals = await db.StockMovements.AsNoTracking().Where(m => m.ReversesMovementId != null && ids.Contains(m.ReversesMovementId.Value))
             .ToDictionaryAsync(m => m.ReversesMovementId!.Value, cancellationToken);
@@ -330,7 +344,7 @@ public sealed class StockLedger(
             posting.At ?? now, now, currentUser.UserId, posting.SourceNumber);
         db.StockMovements.Add(movement);
         PublishProjectEvent(movement, seq: 1, previous: 0m, next: Math.Abs(movement.TotalCost), now);
-        return await SaveAndCompleteAsync(item, movement, posting.ProductionOrderId, ct);
+        return await SaveAndCompleteAsync(item, movement, posting.ReservationOriginOrderId ?? posting.ProductionOrderId, ct);
     }
 
     /// <summary>

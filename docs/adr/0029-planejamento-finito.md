@@ -38,3 +38,13 @@
 - **PLN-01a** cria `schedule_runs`, `schedule_allocations`, `schedule_step_forecasts`, o motor puro e o lock; **PLN-01b** cria `commercial.project_forecasts`, o `ProjectForecastChanged` e os gatilhos por evento; **PLN-02** cria a fila; **PLN-03** e **PLN-04** só leem; **PLN-05** simula sem gravar.
 - O `docs/03-modelo-dados.md` registra as tabelas novas e marca as colunas `planned_*` como sem uso nas OS de fabricação (continuam nas de instalação) e `projects.priority` como sem uso.
 - Linha de base da métrica "desvio da data prevista ≤ 15%" medida a partir da `schedule_step_forecasts` (GOL-01a).
+
+## Adendo 06/12/2026 (ADR 0061, CFG-05b): OS do conjunto fabricado no plano
+
+O §3 e o §4 passam a valer também para a OS do conjunto (OS de fabricação sem item de projeto, com OS de origem):
+
+- `ScheduleOrderInput` ganha `ParentOrderId` e `Depth` (0 na OS de item, 1 no conjunto, 2 no conjunto do conjunto; até 5, o limite das estruturas).
+- **Ordem (§4).** A OS do conjunto herda a sequência do item da **OS raiz**. Dentro do projeto: sequência do item da raiz, depois profundidade **decrescente**, depois número; todo conjunto entra antes de quem o consome.
+- **Precedência.** Na OS com conjuntos abertos, a primeira etapa ainda não iniciada (e as seguintes) começa no dia útil seguinte ao maior término previsto desses conjuntos. Conjunto sem previsão deixa a origem sem previsão, com o motivo "Aguarda a OS do conjunto X". Etapa em andamento não é empurrada; se o conjunto termina depois do início dela, a OS de origem ganha o aviso "Conjunto X previsto para depois do início da etapa Y".
+- **Fila (§3).** Continua de projetos: o conjunto não ganha posição própria na `planning_queue` e usa a prioridade do projeto.
+- O Gantt (PLN-03) mostra a OS do conjunto logo acima da OS de origem, com a ligação.

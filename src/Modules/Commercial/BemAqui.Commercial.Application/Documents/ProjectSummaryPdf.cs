@@ -128,6 +128,9 @@ public static class ProjectSummaryPdf
             contracted == 0 ? 0 : Math.Round(financial.Received / contracted * 100, 1, MidpointRounding.AwayFromZero));
     }
 
+    /// <summary>CFG-05b (ADR 0061 §5, linha 8): a OS do conjunto não tem item de projeto; o resumo diz de qual OS ela é.</summary>
+    public static string ComponentLabel(string? parentNumber) => parentNumber is null ? "Conjunto" : $"Conjunto da {parentNumber}";
+
     public static ProjectSummaryPdfModel Build(
         ProjectDetail project, ContractDetail? contract, IReadOnlyList<ProductionOrderInfo>? orders, ProjectCostView? costs, ProjectFinancial? financial, DateOnly today)
     {
@@ -135,7 +138,7 @@ public static class ProjectSummaryPdf
         var items = project.Items.OrderBy(i => i.Sequence).Select(i => new ProjectSummaryPdfItem(i.Sequence, i.Description, i.Quantity)).ToList();
         var descriptions = project.Items.ToDictionary(i => i.Id, i => i.Description);
         var orderRows = project.ExecutionKind == ExecutionKind.Service ? null : orders?.Where(o => o.Type == ProductionOrderKind.Fabrication).OrderBy(o => o.Number, StringComparer.Ordinal)
-            .Select(o => new ProjectSummaryPdfOrder(o.Number, descriptions.GetValueOrDefault(o.ProjectItemId, "—"),
+            .Select(o => new ProjectSummaryPdfOrder(o.Number, o.ProjectItemId is { } item ? descriptions.GetValueOrDefault(item, "—") : ComponentLabel(o.ParentOrderNumber),
                 o.CurrentStepCode is { } code ? $"{code} · {o.CurrentStepName}" : null, OrderStatusLabel(o.Status))).ToList();
         var milestones = contract?.Milestones.OrderBy(m => m.Sequence).Select(m => new ProjectSummaryPdfMilestone(m.Sequence, m.Description, m.Percent, m.Amount, When(m, project.ExecutionKind))).ToList() ?? [];
         var stage = project.Stage ?? ProjectStageMap.For(project.ExecutionKind, project.Status, project.AcceptedOn is not null, project.AcceptanceRequired);

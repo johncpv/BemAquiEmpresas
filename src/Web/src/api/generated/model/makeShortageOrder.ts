@@ -11,4 +11,8 @@ export interface MakeShortageOrder {
   shortQty: number;
   /** @nullable */
   neededBy: string | null;
+  /** @nullable */
+  componentOrderId?: string | null;
+  /** @nullable */
+  componentOrderNumber?: string | null;
 }
