@@ -58,20 +58,20 @@ describe('aba Avisos da conta (MKT-00c2 CA 21)', () => {
   it('carregando mostra as linhas-esqueleto', async () => {
     vi.mocked(api.useListChannelAccountNotices).mockReturnValue(query(undefined, { isPending: true }))
     await renderTab()
-    expect(screen.getByLabelText('Carregando os avisos')).toHaveAttribute('aria-busy', 'true')
+    expect(screen.getByLabelText('Carregando os avisos').getAttribute('aria-busy')).toBe('true')
   })
 
   it('vazio explica quando os avisos chegam', async () => {
     vi.mocked(api.useListChannelAccountNotices).mockReturnValue(query(page([])))
     await renderTab()
-    expect(screen.getByText(NOTICES_EMPTY)).toBeInTheDocument()
+    expect(screen.getByText(NOTICES_EMPTY)).toBeTruthy()
   })
 
   it('erro diz o que houve e tenta de novo', async () => {
     const refetch = vi.fn()
     vi.mocked(api.useListChannelAccountNotices).mockReturnValue(query(undefined, { isError: true, refetch }))
     await renderTab()
-    expect(screen.getByText(NOTICES_ERROR)).toBeInTheDocument()
+    expect(screen.getByText(NOTICES_ERROR)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
     expect(refetch).toHaveBeenCalled()
   })
