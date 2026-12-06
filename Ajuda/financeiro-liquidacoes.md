@@ -10,9 +10,15 @@ modulo: finance
 Ver o resumo do dinheiro que entrou e saiu pela operação de um aplicativo parceiro, por conta e por dia. O aplicativo manda **um lote por conta e data**, e cada linha do lote vira **um lançamento resumido** na conta (por exemplo, "38 repasses do dia" em vez de 38 lançamentos). Assim o caixa fica certo sem milhares de lançamentos, e a conciliação liga as linhas do extrato a esse resumo.
 
 ## Como usar
-- Cada linha da lista é um lote: **data**, **conta**, **aplicativo**, **entradas**, **saídas**, **líquido** e a **situação**: **Recebido** (nada conciliado), **Parcialmente conciliado** ou **Conciliado**.
-- **Ver linhas** abre o lote: o tipo de cada linha, o valor, quantos movimentos ela resume, o contrato, a categoria, a **conta do plano** e o **centro de custo** que o mapa de contas do aplicativo escolheu, e se a linha já foi conciliada.
-- **Ir para a conciliação** abre a conciliação da conta, já no dia do lote.
+- Cada linha da lista é um lote: **data**, **conta**, **aplicativo**, **entradas**, **saídas**, **líquido** e a **situação**: **Recebido** (nada conciliado), **Parcialmente conciliado** (parte das linhas casou com o extrato, ou um grupo foi confirmado parcial), **Conciliado** ou **Conferido sem extrato**.
+- **Ver linhas** abre o lote: o tipo de cada linha, o valor, quantos movimentos ela resume, o contrato, a categoria, a **conta do plano** e o **centro de custo** que o mapa de contas do aplicativo escolheu, e se a linha já foi conciliada (ou está **Parcial**).
+- **Ir para a conciliação** abre a conciliação da conta, já no dia do lote. Lá, cada lançamento resumido que junta vários movimentos aparece em **Grupos do lote do aplicativo**, com as linhas do extrato do dia que somam o valor dele: confira, tire as que não são da operação e concilie o grupo de uma vez.
+- **Conferido sem extrato**: numa conta de gateway que não tem extrato no dia, quem aprova em Caixa e pagamentos marca o lote como conferido, com o motivo (por exemplo, "Conferido no painel do gateway"). Fica registrado quem conferiu e quando, e pode ser desfeito. Se o aplicativo reenviar o lote com outro conteúdo, a conferência é desfeita e precisa ser feita de novo.
+
+  ```
+  04/12 · Conta do gateway · sem extrato no dia
+  Lote do aplicativo: Recebido  →  [Conferido sem extrato] + motivo  →  Conferido sem extrato
+  ```
 - Filtre por conta e por período.
 - Os tipos de linha:
   - **Recebimento**: dinheiro de clientes que ficou disponível na conta naquele dia. No cartão parcelado, cada parcela entra no lote do dia em que cai na conta, não no dia da venda.

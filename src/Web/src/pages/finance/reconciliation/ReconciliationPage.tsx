@@ -26,7 +26,8 @@ import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
 import { today } from '../receivables/receivables'
 import { CardDepositDialog } from './CardDepositDialog'
-import { canConfirm, CONFIDENCE, fullDate, KIND_LABEL, nextPeriod, SELF_CONFIRM_SHORTCUT, SELF_CONFIRM_WARNING, SELF_CONFIRMED } from './reconciliation'
+import { SettlementGroupCard } from './SettlementGroups'
+import { canConfirm, CONFIDENCE, fullDate, KIND_LABEL, nextPeriod, RESUMIDO_DICA, SELF_CONFIRM_SHORTCUT, SELF_CONFIRM_WARNING, SELF_CONFIRMED } from './reconciliation'
 import {
   LineEntryDialog, LineSettleDialog, LinesForTransactionDialog, LineSummary, ManualDialog, NOT_VERIFIED, RuleDialog, SEGREGATION, TransactionSummary, UndoDialog,
 } from './ReconciliationDialogs'
@@ -276,7 +277,7 @@ export function ReconciliationPage() {
     const v = query.data!
     const t = v.totals
     const statementLink = `/app/financeiro/contas/${v.accountId}/extrato`
-    const nothing = v.pairs.length === 0 && v.bankOnly.length === 0 && v.systemOnly.length === 0
+    const nothing = v.pairs.length === 0 && v.bankOnly.length === 0 && v.systemOnly.length === 0 && v.groups.length === 0
     body = !v.hasStatement
       ? <EmptyState title="Importe o extrato para conciliar." action={<Link to={statementLink as never} search={{ aba: 'extrato-banco' } as never} className={primary}>Abrir o extrato do banco</Link>} />
       : (
@@ -319,6 +320,15 @@ export function ReconciliationPage() {
             <Section title="Pares sugeridos" count={v.pairs.length} hint={CONFIDENCE_HINT}>
               <ul className="space-y-2">{v.pairs.map((p) => <PairRow key={p.line.id} pair={p} canEdit={canEdit} mode={v.selfConfirmMode} onAccept={accept}
                 manual={<ManualDialog accountId={v.accountId} line={p.line} onDone={() => refresh()} trigger={<button type="button" disabled={p.line.blocked} className={link}>Escolher outra</button>} />} />)}</ul>
+            </Section>
+          ) : null}
+          {v.groups.length ? (
+            <Section title="Grupos do lote do aplicativo" count={v.groups.length} hint={RESUMIDO_DICA}>
+              <ul className="space-y-2">{v.groups.map((g) => <SettlementGroupCard key={`${g.transaction.id}:${g.transaction.version}:${g.remaining}:${g.candidates.length}`} accountId={v.accountId} group={g} canEdit={canEdit}
+                onDone={async (label) => {
+                  await refresh(label)
+                  setNext([{ label: 'Ver as liquidações do aplicativo', onSelect: () => void navigate({ to: '/app/financeiro/liquidacoes' as never }) }])
+                }} />)}</ul>
             </Section>
           ) : null}
           {v.bankOnly.length ? (

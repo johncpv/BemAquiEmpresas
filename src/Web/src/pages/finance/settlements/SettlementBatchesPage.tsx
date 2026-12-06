@@ -1,18 +1,26 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
-import { useGetSettlementBatch, useListBankAccounts, useListSettlementBatches } from '@/api/generated/bemaqui'
+import {
+  checkSettlementBatchWithoutStatement, getGetSettlementBatchQueryKey, getListSettlementBatchesQueryKey, uncheckSettlementBatchWithoutStatement, useGetSettlementBatch, useListBankAccounts,
+  useListSettlementBatches,
+} from '@/api/generated/bemaqui'
 import type { SettlementBatchRow } from '@/api/generated/model'
+import { inputClass } from '@/components/form/form-utils'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Money } from '@/components/ui/money'
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
 import { StatusChip } from '@/components/ui/status-chip'
 import { Dica } from '@/help/Dica'
-import { formatDate } from '@/lib/format'
+import { formatDate, formatDateTime } from '@/lib/format'
+import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
-import { countLabel, DICAS, reconciliationSearch, replacedLabel, statusOf } from './settlement-batches'
+import { canCheckWithoutStatement, countLabel, DICAS, reconciliationSearch, replacedLabel, statusOf } from './settlement-batches'
 
 /**
  * Financeiro → Liquidações do aplicativo (INT-14a CA 8): os lotes diários que os aplicativos parceiros mandam, por conta e data, com a situação pela conciliação,
- * o aviso de substituição e as linhas sob demanda. Só leitura (finance.view): a correção é o reenvio do lote pelo aplicativo.
+ * o aviso de substituição e as linhas sob demanda (finance.view): a correção é o reenvio do lote pelo aplicativo. INT-14b: "Conferido sem extrato" na conta
+ * de gateway sem extrato, com finance.approve.
  */
 export function SettlementBatchesPage() {
   const [account, setAccount] = useState('')
@@ -88,6 +96,9 @@ function BatchItem({ row, open, onToggle }: { row: SettlementBatchRow; open: boo
           <p className="font-semibold tabular-nums">{formatDate(row.date)} · {row.bankAccountName}</p>
           <p className="text-xs text-muted-foreground">{row.appName} · {row.externalId} · {row.lineCount === 1 ? '1 linha' : `${row.lineCount} linhas`}</p>
           {replaced ? <p className="mt-1 text-xs text-warn-ink">{replaced}</p> : null}
+          {row.checkedWithoutStatementAt ? (
+            <p className="mt-1 text-xs text-muted-foreground">Conferido sem extrato em {formatDateTime(row.checkedWithoutStatementAt)}: {row.checkedWithoutStatementReason}</p>
+          ) : null}
         </div>
         <div className="flex flex-col items-end gap-1">
           <span className="flex items-center gap-1"><StatusChip tone={status.tone}>{status.label}</StatusChip><Dica nome="Situação" texto={DICAS.situacao} /></span>
@@ -97,9 +108,48 @@ function BatchItem({ row, open, onToggle }: { row: SettlementBatchRow; open: boo
       <div className="mt-2 flex flex-wrap gap-2">
         <button type="button" aria-expanded={open} onClick={onToggle} className="rounded-md border border-border px-2.5 py-1 text-xs font-semibold">{open ? 'Esconder linhas' : 'Ver linhas'}</button>
         <Link to={'/app/financeiro/conciliacao' as never} search={reconciliationSearch(row.bankAccountId, row.date) as never} className="rounded-md border border-border px-2.5 py-1 text-xs font-semibold">Ir para a conciliação</Link>
+        <CheckWithoutStatement row={row} />
       </div>
       {open ? <BatchLines id={row.id} /> : null}
     </li>
+  )
+}
+
+/** INT-14b CA 6: "Conferido sem extrato" (conta de gateway sem extrato no dia), com motivo, e o desfazer; só para quem aprova em Caixa e pagamentos. */
+function CheckWithoutStatement({ row }: { row: SettlementBatchRow }) {
+  const canApprove = useCan('finance.approve')
+  const client = useQueryClient()
+  const [reason, setReason] = useState('')
+  if (!canApprove) return null
+  const refresh = async () => {
+    await client.invalidateQueries({ queryKey: getListSettlementBatchesQueryKey() })
+    await client.invalidateQueries({ queryKey: getGetSettlementBatchQueryKey(row.id) })
+  }
+  const button = 'rounded-md border border-border px-2.5 py-1 text-xs font-semibold'
+  if (row.status === 'CheckedWithoutStatement') {
+    return (
+      <ConfirmDialog verb="Desfazer conferência" done="Conferência desfeita" title="Desfazer a conferência sem extrato?"
+        description="O lote volta a Recebido. A auditoria guarda quem conferiu, quando e o motivo."
+        onConfirm={async () => { await uncheckSettlementBatchWithoutStatement(row.id, { version: row.version }); await refresh() }}
+        trigger={<button type="button" className={button}>Desfazer conferência</button>} />
+    )
+  }
+
+  if (!canCheckWithoutStatement(row)) return null
+  return (
+    <span className="inline-flex items-center">
+      <ConfirmDialog verb="Conferido sem extrato" done="Lote conferido" title={`Marcar o lote de ${formatDate(row.date)} como conferido sem extrato?`}
+        description="A conta de gateway não tem extrato neste dia. Registre como você conferiu o lote (no painel do gateway, por exemplo). Nada é conciliado nem lançado."
+        onOpen={() => setReason('')}
+        preconditions={[{ ok: reason.trim().length > 0, text: reason.trim().length > 0 ? 'Pronto para registrar.' : 'Informe o motivo.' }]}
+        onConfirm={async () => { await checkSettlementBatchWithoutStatement(row.id, { reason: reason.trim(), version: row.version }); await refresh() }}
+        trigger={<button type="button" className={button}>Conferido sem extrato</button>}>
+        <label className="block space-y-1 text-sm font-medium">Motivo
+          <textarea value={reason} maxLength={200} rows={3} onChange={(e) => setReason(e.target.value)} className={inputClass} placeholder="Conferido no painel do gateway" />
+        </label>
+      </ConfirmDialog>
+      <Dica nome="Conferido sem extrato" texto={DICAS.semExtrato} />
+    </span>
   )
 }
 
@@ -133,7 +183,9 @@ function BatchLines({ id }: { id: string }) {
               <td className="px-2 py-1">{l.accountName ?? <span className="text-muted-foreground">Fora da DRE (transferência)</span>}</td>
               <td className="px-2 py-1">{l.costCenterName ?? '—'}</td>
               <td className="px-2 py-1">
-                {l.reconciled ? <StatusChip tone="ok">Conciliada</StatusChip> : <StatusChip tone="neutral">Pendente</StatusChip>}
+                {l.reconciled ? <StatusChip tone="ok">Conciliada</StatusChip> : l.partial
+                  ? <span className="inline-flex items-center gap-1"><StatusChip tone="warn">Parcial</StatusChip><Dica nome="Parcial" texto={DICAS.parcial} /></span>
+                  : <StatusChip tone="neutral">Pendente</StatusChip>}
                 {l.changed ? <span className="ml-1 inline-flex items-center gap-1"><StatusChip tone="warn">Mudou</StatusChip><Dica nome="Mudou" texto={DICAS.mudou} /></span> : null}
               </td>
             </tr>

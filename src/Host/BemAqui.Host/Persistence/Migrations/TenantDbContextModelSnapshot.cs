@@ -7529,11 +7529,20 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("created_by");
 
+                    b.Property<decimal?>("Difference")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("difference");
+
                     b.Property<string>("Kind")
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("kind");
+
+                    b.Property<bool>("Partial")
+                        .HasColumnType("boolean")
+                        .HasColumnName("partial");
 
                     b.Property<string>("Reason")
                         .HasMaxLength(200)
@@ -10346,6 +10355,19 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")
                         .HasColumnName("body_hash");
+
+                    b.Property<DateTimeOffset?>("CheckedWithoutStatementAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("checked_without_statement_at");
+
+                    b.Property<Guid?>("CheckedWithoutStatementBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("checked_without_statement_by");
+
+                    b.Property<string>("CheckedWithoutStatementReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("checked_without_statement_reason");
 
                     b.Property<string>("ClientId")
                         .IsRequired()
