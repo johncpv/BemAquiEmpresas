@@ -60,6 +60,34 @@ public class PartnerReceivableUnitTests
     }
 
     [Fact]
+    public void Emissao_ate_12_meses_para_tras_e_competencia_perto_da_emissao_e_ate_o_mes_corrente()
+    {
+        // Revisão de segurança (M3).
+        CodeOf(Body(issue: Today.AddMonths(-12), due: Today)).Should().BeNull("12 meses para trás ainda vale");
+        CodeOf(Body(issue: Today.AddMonths(-12).AddDays(-1), due: Today)).Should().Be("validation", "mais de 12 meses para trás");
+        CodeOf(Body(issue: Today.AddDays(1))).Should().Be("validation", "emissão no futuro");
+
+        CodeOf(Body(issue: new DateOnly(2026, 12, 1), competence: "2026-12")).Should().BeNull();
+        CodeOf(Body(issue: new DateOnly(2026, 12, 1), competence: "2026-11")).Should().BeNull("1 mês antes da emissão");
+        CodeOf(Body(issue: new DateOnly(2026, 11, 30), competence: "2026-12")).Should().BeNull("1 mês depois da emissão, no mês corrente");
+        CodeOf(Body(issue: new DateOnly(2026, 12, 1), competence: "2027-01")).Should().Be("validation", "competência depois do mês corrente");
+        CodeOf(Body(issue: new DateOnly(2026, 12, 1), competence: "2026-10")).Should().Be("validation", "2 meses antes da emissão");
+        CodeOf(Body(issue: new DateOnly(2026, 9, 15), due: Today, competence: "2026-11")).Should().Be("validation", "2 meses depois da emissão");
+        PartnerReceivableValidation.Validate("fat-1", Body(issue: new DateOnly(2026, 12, 1), competence: "2027-01"), Today)!.Message.Should().Contain("mês corrente");
+    }
+
+    [Fact]
+    public void Alerta_de_cancelamentos_e_reducoes_do_dia()
+    {
+        // Revisão de segurança (M2): 10 no dia ou 20% dos títulos abertos (com os mudados hoje na base).
+        BemAqui.Finance.Application.PartnerHealth.PartnerHealthRules.TooManyChanges(0, 0).Should().BeFalse();
+        BemAqui.Finance.Application.PartnerHealth.PartnerHealthRules.TooManyChanges(10, 1000).Should().BeTrue();
+        BemAqui.Finance.Application.PartnerHealth.PartnerHealthRules.TooManyChanges(9, 1000).Should().BeFalse();
+        BemAqui.Finance.Application.PartnerHealth.PartnerHealthRules.TooManyChanges(5, 20).Should().BeTrue("5 de 25 = 20%");
+        BemAqui.Finance.Application.PartnerHealth.PartnerHealthRules.TooManyChanges(4, 30).Should().BeFalse();
+    }
+
+    [Fact]
     public void So_vencimento_valor_composicao_e_descricao_mudam_pela_API()
     {
         var current = new PartnerReceivable
@@ -103,6 +131,16 @@ public class PartnerReceivableUnitTests
 
         var reissuing = new PartnerReceivable { Collection = PartnerReceivable.CollectionErp, ReissuePending = true };
         PartnerReceivableRules.CollectionOf(reissuing, open, BillingSlipStatus.Issued).Status.Should().Be(PartnerReceivableRules.Reissuing, "CA 3");
+
+        // Revisão de segurança (M1): reemissão recusada com o boleto antigo ainda ativo: pendência, nunca "issued"; boleto da versão atual: "issued".
+        var refused = new PartnerReceivable { Collection = PartnerReceivable.CollectionErp, CollectionPending = PartnerReceivableService.PendingRefused };
+        PartnerReceivableRules.CollectionOf(refused, open, BillingSlipStatus.Issued, slipOutdated: true).Status.Should().Be(PartnerReceivableRules.PendingSetup);
+        PartnerReceivableRules.CollectionOf(refused, open, BillingSlipStatus.Issued, slipOutdated: false).Status.Should().Be("issued");
+        var dated = new Receivable { Status = ReceivableStatus.Open, Amount = 100m, DueDate = Today };
+        PartnerReceivableRules.SlipOutdated(dated, null).Should().BeFalse();
+        PartnerReceivableRules.SlipOutdated(dated, new BillingSlip { Amount = 100m, ReceivableDueDate = Today }).Should().BeFalse();
+        PartnerReceivableRules.SlipOutdated(dated, new BillingSlip { Amount = 80m, ReceivableDueDate = Today }).Should().BeTrue();
+        PartnerReceivableRules.SlipOutdated(dated, new BillingSlip { Amount = 100m, ReceivableDueDate = Today.AddDays(-5) }).Should().BeTrue();
 
         var cancelled = new Receivable { Status = ReceivableStatus.Cancelled, Amount = 100m };
         PartnerReceivableRules.CollectionOf(erp, cancelled, BillingSlipStatus.Cancelled).Status.Should().Be("cancelled");

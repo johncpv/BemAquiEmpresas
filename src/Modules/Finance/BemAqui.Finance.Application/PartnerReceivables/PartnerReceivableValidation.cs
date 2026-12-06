@@ -19,6 +19,12 @@ public static class PartnerReceivableValidation
     public const int MaxReasonLength = 200;
     public const decimal MaxAmount = 9_999_999_999.99m;
 
+    /// <summary>Emissão aceita até tantos meses para trás (revisão de segurança, M3).</summary>
+    public const int MaxIssueAgeMonths = 12;
+
+    /// <summary>Distância máxima, em meses, entre a competência e o mês da emissão (revisão de segurança, M3).</summary>
+    public const int MaxCompetenceGapMonths = 1;
+
     /// <summary>Naturezas aceitas na composição (ADR 0058, plano D2).</summary>
     public static readonly IReadOnlyList<string> Natures = [PartnerReceivablePart.OwnRevenue, PartnerReceivablePart.PassThrough];
 
@@ -63,14 +69,31 @@ public static class PartnerReceivableValidation
             }
         }
 
-        if (body.Competence is { } competence && !PartnerClosingRules.TryParseCompetence(competence, out _))
+        var month = default(DateOnly);
+        if (body.Competence is { } competence && !PartnerClosingRules.TryParseCompetence(competence, out month))
         {
             return Invalid("competence", "Informe a competência no formato AAAA-MM.");
         }
 
-        if (body.IssueDate is not { } issue || issue > today)
+        // Revisão de segurança (M3): emissão de até 12 meses para trás e nunca no futuro.
+        if (body.IssueDate is not { } issue || issue > today || issue < today.AddMonths(-MaxIssueAgeMonths))
         {
-            return Invalid("issueDate", "Informe a data de emissão (AAAA-MM-DD), até hoje.");
+            return Invalid("issueDate", $"Informe a data de emissão (AAAA-MM-DD): até hoje e no máximo {MaxIssueAgeMonths} meses para trás.");
+        }
+
+        // Revisão de segurança (M3): competência até o mês corrente e a no máximo 1 mês do mês da emissão.
+        if (body.Competence is not null)
+        {
+            var issueMonth = new DateOnly(issue.Year, issue.Month, 1);
+            if (month > new DateOnly(today.Year, today.Month, 1))
+            {
+                return Invalid("competence", "A competência vai no máximo até o mês corrente.");
+            }
+
+            if (month < issueMonth.AddMonths(-MaxCompetenceGapMonths) || month > issueMonth.AddMonths(MaxCompetenceGapMonths))
+            {
+                return Invalid("competence", "A competência fica no mês da emissão ou a no máximo 1 mês de distância dele.");
+            }
         }
 
         if (body.DueDate is not { } due || due < issue || due > today.AddYears(1))

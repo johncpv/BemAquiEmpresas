@@ -24,6 +24,10 @@ public sealed class CollectionEligibility(IFinanceDb db, TimeProvider clock)
     public const string NoSlipReason = "Sem boleto";
     public const string ManualCollectionReason = "Mensalidade migrada: cobrança manual";
     public const string AppCollectsReason = "Cobrança feita pelo aplicativo";
+    public const string ReissuingReason = "Boleto do aplicativo em reemissão";
+
+    /// <summary>O mesmo código de <c>PartnerReceivableService.PendingRefused</c> (o serviço fica em outro namespace do módulo).</summary>
+    private const string RefusedPending = PartnerReceivables.PartnerReceivableService.PendingRefused;
 
     /// <summary>O que barra o lembrete de vários títulos (uma consulta por regra).</summary>
     public async Task<IReadOnlyDictionary<Guid, string>> BlockedAsync(IReadOnlyCollection<Receivable> receivables, CancellationToken cancellationToken = default)
@@ -54,8 +58,20 @@ public sealed class CollectionEligibility(IFinanceDb db, TimeProvider clock)
         var withoutSlip = await WithoutSlipAsync(subscriptionIds, cancellationToken);
         // INT-08a: título do aplicativo só entra na régua com a cobrança do ERP (collection: erp) e o boleto emitido; com collection: none, quem cobra é o aplicativo.
         var partnerIds = receivables.Where(r => r.Origin == DocumentOrigin.PartnerApp).Select(r => r.Id).ToList();
-        var appCollects = partnerIds.Count == 0 ? [] : (await db.PartnerReceivables.AsNoTracking()
-            .Where(p => partnerIds.Contains(p.ReceivableId) && p.Collection != PartnerReceivable.CollectionErp).Select(p => p.ReceivableId).ToListAsync(cancellationToken)).ToHashSet();
+        var partnerRows = partnerIds.Count == 0 ? [] : await db.PartnerReceivables.AsNoTracking().Where(p => partnerIds.Contains(p.ReceivableId))
+            .Select(p => new { p.ReceivableId, p.Collection, p.ReissuePending, p.CollectionPending }).ToListAsync(cancellationToken);
+        var appCollects = partnerRows.Where(p => p.Collection != PartnerReceivable.CollectionErp).Select(p => p.ReceivableId).ToHashSet();
+        // Revisão de segurança (M1): título erp com o boleto sendo reemitido, ou com a reemissão recusada e o boleto de valor ou vencimento antigo, fica fora da régua.
+        var erpRows = partnerRows.Where(p => p.Collection == PartnerReceivable.CollectionErp).ToList();
+        var reissuing = erpRows.Where(p => p.ReissuePending).Select(p => p.ReceivableId).ToHashSet();
+        var refusedIds = erpRows.Where(p => !p.ReissuePending && p.CollectionPending == RefusedPending).Select(p => p.ReceivableId).ToList();
+        if (refusedIds.Count > 0)
+        {
+            var byId = receivables.DistinctBy(r => r.Id).ToDictionary(r => r.Id);
+            var refusedSlips = await db.BillingSlips.AsNoTracking().Where(s => refusedIds.Contains(s.ReceivableId) && s.Status == BillingSlipStatus.Issued).ToListAsync(cancellationToken);
+            reissuing.UnionWith(refusedSlips.Where(s => PartnerReceivables.PartnerReceivableRules.SlipOutdated(byId[s.ReceivableId], s)).Select(s => s.ReceivableId));
+        }
+
         withoutSlip.UnionWith(await WithoutIssuedSlipAsync(partnerIds.Where(id => !appCollects.Contains(id)).ToList(), cancellationToken));
         // REC-01c CA 5: competência migrada com "Manter e não enviar nada": a régua não lembra o cliente deste título.
         var manual = (await db.SubscriptionInvoices.AsNoTracking()
@@ -69,6 +85,7 @@ public sealed class CollectionEligibility(IFinanceDb db, TimeProvider clock)
                 ?? (settledToday.Contains(r.Id) ? SettledTodayReason : null)
                 ?? (pausedReceivables.Contains(r.Id) || pausedParties.Contains(r.PartyId) ? PausedReason : null)
                 ?? (appCollects.Contains(r.Id) ? AppCollectsReason : null)
+                ?? (reissuing.Contains(r.Id) ? ReissuingReason : null)
                 ?? (withoutSlip.Contains(r.Id) ? NoSlipReason : null)
                 ?? (manual.Contains(r.Id) ? ManualCollectionReason : null);
             if (reason is not null)

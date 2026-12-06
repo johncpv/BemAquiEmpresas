@@ -37,10 +37,20 @@ public static class PartnerReceivableRules
     };
 
     /// <summary>
+    /// O boleto que ainda ocupa o título não é o da versão atual (valor ou vencimento diferentes): a reemissão foi recusada ou o boleto expirou (revisão de segurança,
+    /// M1). O aplicativo não recebe linha digitável, Pix nem PDF dele.
+    /// </summary>
+    public static bool SlipOutdated(Receivable receivable, BillingSlip? slip)
+    {
+        ArgumentNullException.ThrowIfNull(receivable);
+        return slip is { HoldsReceivable: true } && receivable.IsOpen && (slip.Amount != receivable.Balance || slip.ReceivableDueDate != receivable.DueDate);
+    }
+
+    /// <summary>
     /// Situação da cobrança (CA 1c e 2): cobrança do aplicativo, pendente de configuração, boleto sendo reemitido (CA 3) ou a situação do boleto mais recente. Título
     /// pago ou cancelado sem boleto fica com a situação do boleto que houve (ou <c>not_collected</c>).
     /// </summary>
-    public static (string Status, string? Message) CollectionOf(PartnerReceivable partner, Receivable receivable, BillingSlipStatus? lastSlip)
+    public static (string Status, string? Message) CollectionOf(PartnerReceivable partner, Receivable receivable, BillingSlipStatus? lastSlip, bool slipOutdated = false)
     {
         ArgumentNullException.ThrowIfNull(partner);
         ArgumentNullException.ThrowIfNull(receivable);
@@ -49,7 +59,9 @@ public static class PartnerReceivableRules
             return (Reissuing, "O valor ou o vencimento mudou: o boleto anterior está sendo cancelado no banco e o novo sai em seguida.");
         }
 
-        if (partner.CollectionPending is { } pending && receivable.IsOpen && (lastSlip is null or BillingSlipStatus.Cancelled or BillingSlipStatus.Expired))
+        // Revisão de segurança (M1): com a reemissão recusada (billing_refused) e o boleto de valor ou vencimento antigo, a situação é a pendência, nunca "issued".
+        if (partner.CollectionPending is { } pending && receivable.IsOpen
+            && ((pending == PartnerReceivableService.PendingRefused && slipOutdated) || lastSlip is null or BillingSlipStatus.Cancelled or BillingSlipStatus.Expired))
         {
             return (PendingSetup, PendingMessage(pending));
         }

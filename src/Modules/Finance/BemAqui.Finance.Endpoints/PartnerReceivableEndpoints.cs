@@ -11,8 +11,9 @@ using Microsoft.AspNetCore.Routing;
 namespace BemAqui.Finance.Endpoints;
 
 /// <summary>
-/// Título a receber do aplicativo parceiro (INT-08a, contrato <c>partner-finance-v1</c>): <c>PUT /integration/receivables/{externalId}</c> (criar e alterar) com
-/// <c>finance.create</c>, <c>POST …/cancel</c> com <c>finance.edit</c>, ambos com <c>Idempotency-Key</c>, e <c>GET …</c> e <c>GET …/pdf</c> com <c>finance.view</c>.
+/// Título a receber do aplicativo parceiro (INT-08a, contrato <c>partner-finance-v1</c>): <c>PUT /integration/receivables/{externalId}</c> com
+/// <c>finance.create</c> ou <c>finance.edit</c> na rota (o serviço exige <c>finance.create</c> para criar e <c>finance.edit</c> para alterar, revisão de segurança M2),
+/// <c>POST …/cancel</c> com <c>finance.edit</c>, ambos com <c>Idempotency-Key</c>, e <c>GET …</c> e <c>GET …/pdf</c> com <c>finance.view</c>.
 /// O título de outro aplicativo responde 404 igual ao inexistente. As recusas ficam na saúde da integração (INT-15, "títulos recusados").
 /// </summary>
 internal static class PartnerReceivableEndpoints
@@ -36,7 +37,7 @@ internal static class PartnerReceivableEndpoints
                     ? Results.Created("/api/v1/integration/receivables/" + Uri.EscapeDataString(view.ExternalId), view)
                     : Results.Ok(view);
             })
-            .RequirePermission("finance.create").RequireIdempotencyKey().WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxBodyBytes))
+            .RequireAnyPermission("finance.create", "finance.edit").RequireIdempotencyKey().WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxBodyBytes))
             .WithName("IntegrationPutReceivable").Produces<PartnerReceivableView>().Produces<PartnerReceivableView>(StatusCodes.Status201Created);
         group.MapPost("/{externalId}/cancel", async (string externalId, PartnerReceivableCancelBody body, PartnerReceivableService service, CancellationToken ct) =>
                 (await service.CancelAsync(externalId, body, ct)).ToHttpResult())

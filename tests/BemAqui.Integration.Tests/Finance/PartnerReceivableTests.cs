@@ -267,6 +267,15 @@ public class PartnerReceivableTests(TenancyFixture tenancy) : IClassFixture<Tena
         await job(scope.ServiceProvider.GetRequiredService<BillingSlipProcessor>());
     }
 
+    private async Task<string?> CollectionReasonAsync(Guid receivableId)
+    {
+        await using var scope = await ScopeAsync();
+        return await scope.ServiceProvider.GetRequiredService<CollectionEligibility>().ReasonAsync(receivableId);
+    }
+
+    private Task<int> SetIntegrationAsync(Guid bankAccountId, BankIntegrationStatus status) =>
+        QueryAsync(db => db.BankIntegrations.Where(i => i.BankAccountId == bankAccountId).ExecuteUpdateAsync(u => u.SetProperty(i => i.Status, status)));
+
     [Fact]
     public async Task Titulo_nasce_com_cliente_contrato_e_contas_do_mapa_e_so_a_receita_propria_entra_no_DRE()
     {
@@ -324,6 +333,10 @@ public class PartnerReceivableTests(TenancyFixture tenancy) : IClassFixture<Tena
         Code(await BodyAsync(await person.PutAsJsonAsync("/api/v1/finance/receivables/" + receivable.Id,
             new ReceivableUpdateInput("Fatura", accounts.Revenue, receivable.CostCenterId, receivable.ProjectId, 1500m, version)), HttpStatusCode.Conflict))
             .Should().Be(ReceivableService.PartnerAppCode);
+        // Revisão de segurança (B4): a descrição editada no ERP volta ao aplicativo; sem dado pessoal.
+        Code(await BodyAsync(await person.PutAsJsonAsync("/api/v1/finance/receivables/" + receivable.Id,
+            new ReceivableUpdateInput("Fatura do CPF 123.456.789-09", accounts.Revenue, receivable.CostCenterId, receivable.ProjectId, 1000m, version)), HttpStatusCode.UnprocessableEntity))
+            .Should().Be(PartnerFreeText.PersonalDataCode);
         (await person.PutAsJsonAsync("/api/v1/finance/receivables/" + receivable.Id,
             new ReceivableUpdateInput("Fatura de dezembro", accounts.Revenue, receivable.CostCenterId, receivable.ProjectId, 1000m, version))).StatusCode.Should().Be(HttpStatusCode.OK);
     }
@@ -375,6 +388,38 @@ public class PartnerReceivableTests(TenancyFixture tenancy) : IClassFixture<Tena
         slips[1].Amount.Should().Be(650m, "o boleto novo com o valor novo");
         (await PartnerAsync(id)).ReissuePending.Should().BeFalse();
 
+        // Revisão de segurança (M1): redução com o boleto novo emitido; o banco recusa o cancelamento do antigo (integração desligada). O título sai da reemissão,
+        // a cobrança fica pendente, o aplicativo não recebe a linha do boleto de valor antigo e a régua não cobra o título.
+        await ProcessAsync(p => p.IssueAsync(slips[1].Id));
+        var reduced = await BodyAsync(await SendAsync(app, HttpMethod.Put, Base + id, Title(party, contract, 600m, collection: "erp")), HttpStatusCode.OK);
+        reduced.GetProperty("collectionStatus").GetString().Should().Be(PartnerReceivableRules.Reissuing);
+        (await CollectionReasonAsync(receivable.Id)).Should().Be(CollectionEligibility.ReissuingReason, "fora da régua durante a reemissão");
+        (await QueryAsync(db => db.Notifications.CountAsync(n => n.Type == PartnerReceivableService.ChangeNotification && n.Link == "/app/financeiro/receber/" + receivable.Id)))
+            .Should().BeGreaterThan(0, "M2: redução de valor pelo aplicativo avisa quem tem finance.edit");
+        await SetIntegrationAsync(slips[1].BankAccountId, BankIntegrationStatus.Disabled);
+        await ProcessAsync(p => p.CancelAsync(slips[1].Id));
+        await DrainAsync();
+        await SetIntegrationAsync(slips[1].BankAccountId, BankIntegrationStatus.Active);
+        var stopped = await PartnerAsync(id);
+        stopped.ReissuePending.Should().BeFalse("o cancelamento recusado tira o título da reemissão");
+        stopped.CollectionPending.Should().Be(PartnerReceivableService.PendingRefused);
+        var refusedView = await BodyAsync(await app.GetAsync(Base + id), HttpStatusCode.OK);
+        refusedView.GetProperty("collectionStatus").GetString().Should().Be(PartnerReceivableRules.PendingSetup);
+        refusedView.GetProperty("slip").GetProperty("digitableLine").ValueKind.Should().Be(JsonValueKind.Null, "o boleto ativo é o de valor antigo");
+        (await app.GetAsync(Base + id + "/pdf")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await CollectionReasonAsync(receivable.Id)).Should().Be(CollectionEligibility.ReissuingReason);
+
+        // Boleto antigo expirado com a reemissão pendente: mesma saída.
+        await QueryAsync(db => db.PartnerReceivables.Where(p => p.ExternalId == id)
+            .ExecuteUpdateAsync(u => u.SetProperty(p => p.ReissuePending, true).SetProperty(p => p.CollectionPending, (string?)null)));
+        await using (var scope = await ScopeAsync())
+        {
+            await scope.ServiceProvider.GetRequiredService<PartnerReceivableSlipConsumer>()
+                .HandleAsync(new BillingSlipCancelled(slips[1].Id, receivable.Id, "Expired", Expired: true), CancellationToken.None);
+        }
+
+        (await PartnerAsync(id)).Should().Match<PartnerReceivable>(p => !p.ReissuePending && p.CollectionPending == PartnerReceivableService.PendingRefused);
+
         // Mudar o que a API não deixa: 409 com os campos.
         var locked = await BodyAsync(await SendAsync(app, HttpMethod.Put, Base + id, Title(party, contract, 650m, collection: "none")), HttpStatusCode.Conflict);
         Code(locked).Should().Be(PartnerReceivableService.NotEditableCode);
@@ -384,6 +429,8 @@ public class PartnerReceivableTests(TenancyFixture tenancy) : IClassFixture<Tena
         cancelled.GetProperty("status").GetString().Should().Be("cancelled");
         cancelled.GetProperty("cancelledAt").ValueKind.Should().NotBe(JsonValueKind.Null);
         (await ReceivableAsync(id)).CancelReason.Should().StartWith(PartnerReceivableService.CancelPrefix);
+        (await QueryAsync(db => db.Notifications.CountAsync(n => n.Type == PartnerReceivableService.ChangeNotification && n.Title.Contains("cancelou"))))
+            .Should().BeGreaterThan(0, "M2: cancelamento pelo aplicativo avisa quem tem finance.edit");
         (await BodyAsync(await SendAsync(app, HttpMethod.Post, Base + id + "/cancel", new { reason = "De novo" }), HttpStatusCode.OK)).GetProperty("status").GetString().Should().Be("cancelled");
         Code(await BodyAsync(await SendAsync(app, HttpMethod.Put, Base + id, Title(party, contract, 700m, collection: "erp")), HttpStatusCode.Conflict))
             .Should().Be(PartnerReceivableService.NotEditableCode);
@@ -491,5 +538,13 @@ public class PartnerReceivableTests(TenancyFixture tenancy) : IClassFixture<Tena
         // Sem finance.edit o aplicativo não cancela.
         var (readOnly, _) = await AppAsync(NewId("tit"), "parties.view", "parties.create", "projects.view", "projects.register_external", "finance.view", "finance.create");
         (await SendAsync(readOnly, HttpMethod.Post, Base + NewId("fat") + "/cancel", new { reason = "Teste" })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // Revisão de segurança (M2): só com finance.create, cria e reenvia igual, mas não altera título que já existe.
+        var (ownParty, ownContract) = await PartyAndContractAsync(readOnly);
+        var own = NewId("fat");
+        (await SendAsync(readOnly, HttpMethod.Put, Base + own, Title(ownParty, ownContract))).StatusCode.Should().Be(HttpStatusCode.Created);
+        (await SendAsync(readOnly, HttpMethod.Put, Base + own, Title(ownParty, ownContract))).StatusCode.Should().Be(HttpStatusCode.OK, "reenvio igual não altera");
+        Code(await BodyAsync(await SendAsync(readOnly, HttpMethod.Put, Base + own, Title(ownParty, ownContract, 10m)), HttpStatusCode.Forbidden)).Should().Be("forbidden");
+        (await ReceivableAsync(own)).Amount.Should().Be(1000m);
     }
 }

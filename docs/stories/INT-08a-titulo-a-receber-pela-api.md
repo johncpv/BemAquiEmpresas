@@ -27,10 +27,10 @@ Como **financeiro**, quero que **a fatura fechada no sistema do parceiro vire um
 7. Dado competência já fechada para o aplicativo (fechamento aceito, INT-09b), então criar, alterar ou cancelar título dessa competência responde 409 `period_closed`.
 8. Dado o título, então entra no fluxo de caixa projetado pelo vencimento (como todo título) e no DRE pela regra do mapa: cada parte `receita_propria` em conta de resultado, na competência do título; o repasse nunca é receita.
 
-- **Escopos e permissões:** `finance.create` (criar e alterar), `finance.edit` (cancelar), `finance.view` (GET e PDF). Nenhuma ação nova no catálogo.
+- **Escopos e permissões:** `finance.create` (criar), `finance.edit` (alterar título existente e cancelar; a rota do `PUT` aceita qualquer das duas e o serviço decide), `finance.view` (GET e PDF). Nenhuma ação nova no catálogo.
 - **Auditoria:** `PartnerReceivable` e `PartnerReceivablePart` auditáveis (criação, alteração, cancelamento); o título (`Receivable`) e o boleto (`BillingSlip`, emissão da cobrança) já eram; leitura do PDF auditada (`slip-pdf`).
 - **Ajuda:** `Ajuda/financeiro-receber-titulo.md` (seção "Título de aplicativo") e `Ajuda/financeiro-receber.md` (origem "Aplicativo").
-- **Migration:** `PartnerReceivablesInt08a`, aditiva: tabelas `finance.partner_receivables` e `finance.partner_receivable_parts` e a coluna `finance.partner_period_closings.titles_revenue`.
+- **Migration:** `PartnerReceivablesInt08a`, aditiva: tabelas `finance.partner_receivables` e `finance.partner_receivable_parts` e a coluna `finance.partner_period_closings.titles_revenue`; `partner_receivables.reduced_at` (revisão de segurança, M2).
 
 ## Decisões tomadas sem o PO (opção conservadora)
 
@@ -54,14 +54,16 @@ Como **financeiro**, quero que **a fatura fechada no sistema do parceiro vire um
 | D16 | Contrato de outro cliente | O contrato precisa ser do mesmo cliente do título (422 `contract_not_found`); `PartnerContractRef` ganhou `PartyId` | Aceitar e usar o cliente do contrato |
 | D17 | Edição no ERP | Só a descrição muda no título de aplicativo; o resto é só leitura na tela e recusado na API (409 `receivable_from_partner_app`) | Liberar conta e centro para o financeiro |
 | D18 | Títulos recusados (INT-15) | Já contados pelo filtro do grupo `/integration` (prefixo `/api/v1/integration/receivables`) | Contador próprio |
+| D19 | Alçada no cancelamento e na redução pelo aplicativo | **Decisão (pendente de confirmação do PO):** a alçada por valor no cancelamento e na redução pelo aplicativo fica para decisão do PO; por enquanto vale o aviso (notificação a quem tem `finance.edit` e alerta diário na saúde da integração). Sem "Aguardando aprovação" | Título do aplicativo acima do limite esperando aprovação de pessoa |
 
 ## Não faz (com motivo)
+- Alçada por valor no cancelamento e na redução pelo aplicativo (D19, pendente do PO).
 - Título já liquidado (INT-08b); nota (FIS-07); cartão.
 - Avisos `receivable.*` ao aplicativo (INT-10).
 - `receivableExternalIds` do lote de liquidação (INT-14a) continuam recusando com `receivable_not_found`: ligar o lote ao título é da INT-08b.
 
 ## Contrato da API (`partner-finance-v1`, aditivo)
-- `PUT /api/v1/integration/receivables/{externalId}` (`finance.create`, `Idempotency-Key`, até 64 KB): `partyExternalId`, `contractExternalId?`, `category?`, `description?` (até 80), `competence?` (`AAAA-MM`), `issueDate`, `dueDate`, `amount`, `composition?[]` (`nature`, `amount`), `collection` (`erp`|`none`) → 201 (`result: created`) ou 200 (`updated`/`unchanged`) com o título.
+- `PUT /api/v1/integration/receivables/{externalId}` (`finance.create` para criar, `finance.edit` para alterar, `Idempotency-Key`, até 64 KB): `partyExternalId`, `contractExternalId?`, `category?`, `description?` (até 80), `competence?` (`AAAA-MM`), `issueDate`, `dueDate`, `amount`, `composition?[]` (`nature`, `amount`), `collection` (`erp`|`none`) → 201 (`result: created`) ou 200 (`updated`/`unchanged`) com o título.
 - `POST /api/v1/integration/receivables/{externalId}/cancel` (`finance.edit`, `Idempotency-Key`): `{ reason }` → 200 com o título.
 - `GET /api/v1/integration/receivables/{externalId}` e `GET …/pdf` (`finance.view`). Título de outro aplicativo: 404 igual ao inexistente.
 
@@ -69,3 +71,20 @@ Como **financeiro**, quero que **a fatura fechada no sistema do parceiro vire um
 - Unidade: `PartnerReceivableUnitTests` (validação, composição, campos travados, hash, id do pedido do boleto, situação da cobrança).
 - Integração (`PartnerReceivableTests`, Testcontainers): criação e composição (partes, contas, DRE, sem conta em dobro); cobrança pendente, boleto pedido no reenvio, alteração com boleto cancelado e reemitido pelo consumidor, cancelamento; pago (409); idempotência e paralelo; competência fechada; isolamento entre aplicativos (404); edição pelo ERP recusada.
 - Front (Vitest): `receivables.test.ts` (origem "Aplicativo" e campos travados).
+
+## Revisão de segurança (06/12/2026)
+
+| Item | O que foi feito |
+|---|---|
+| **M1** `ReissuePending` sem saída | `BillingSlipReactions.RequestCancelAsync` devolve se pediu o cancelamento; o título só fica em reemissão quando pediu. Novo evento `BillingSlipCancelRefused` (publicado no `BillingSlipProcessor.CancelRefusedAsync`); o `PartnerReceivableSlipConsumer` trata a recusa e a expiração (`BillingSlipCancelled` com `Expired`): zera `ReissuePending` e grava `CollectionPending = billing_refused`. O `EnsureCollectionAsync` só espera a reemissão enquanto o boleto do título está com cancelamento pendente; recusado, grava `billing_refused`; já sem boleto, emite o novo. O `GET` mostra `pending_setup` e não devolve linha digitável, Pix nem PDF do boleto de valor ou vencimento antigo (`PartnerReceivableRules.SlipOutdated`). Na régua (`CollectionEligibility`), título `erp` em reemissão, ou com a reemissão recusada e boleto antigo, fica fora ("Boleto do aplicativo em reemissão"). Testes: unidade (`CollectionOf`, `SlipOutdated`) e integração (recusa com a integração desligada, expiração pelo consumidor, régua). |
+| **M2** Alteração e cancelamento | O `PUT` passa a exigir `finance.create` **ou** `finance.edit` na rota; o serviço exige `finance.create` para criar e `finance.edit` para alterar título existente (403 `forbidden`); o reenvio igual não exige `finance.edit`. Cada cancelamento e cada redução de valor pelo aplicativo avisa quem tem `finance.edit` (tipo `finance.partner_receivable_change`, link para o título); acima de 5 na mesma hora (por aplicativo), um resumo da hora com o link para a lista. Na Saúde da integração (INT-15), alerta `receivables_changed` quando os cancelamentos e reduções do dia chegam a 10 ou a 20% dos títulos abertos do aplicativo (padrão em `PartnerHealthRules`). Alçada: D19 (pendente do PO). Testes: integração (aplicativo só com `finance.create` cria e reenvia igual, alterar dá 403; avisos de redução e de cancelamento) e unidade (limite do dia). |
+| **M3** Datas | `issueDate` até hoje e no máximo 12 meses para trás; `competence` até o mês corrente e a no máximo 1 mês do mês da emissão; fora disso, 422 com mensagem em PT-BR. Testes de unidade. |
+| **B1** Transação abortada | `BillingSlipService.CreateAsync`, dentro da transação de quem chamou, cria o ponto de salvamento `billing_slip_create` antes da inserção e volta a ele na violação de ActiveIndex/RequestIndex ou de concorrência (a transação do consumidor segue usável, sem 25P02). |
+| **B2** Concorrência depois do commit | O `UpsertAsync` captura `DbUpdateConcurrencyException` do `EnsureCollectionAsync` depois do commit e responde com a visão atual (o título já está gravado), sem 500. |
+| **B3** Contrato sem cliente | `PartnerContractRef.PartyId` nulo é tratado como `contract_not_found`. |
+| **B4** Descrição editada no ERP | A edição da descrição de título de origem Aplicativo aplica `PartnerFreeText.Validate` (422 `personal_data_not_allowed`). Teste de integração. |
+| **B5** % recebido do projeto | Não corrigido (pendência abaixo). |
+
+### Pendências da revisão
+- **B5:** o % recebido do projeto inclui o repasse a terceiros do título do aplicativo (o recebido conta o título inteiro). Corrigir junto com a leitura do projeto por partes (receita própria).
+- **Limite do alerta configurável (M2):** o alerta da saúde usa o padrão (10 por dia ou 20% dos títulos abertos) fixo em `PartnerHealthRules`; deixar configurável por aplicativo na aba Saúde (como o prazo do lote) fica para uma próxima story.

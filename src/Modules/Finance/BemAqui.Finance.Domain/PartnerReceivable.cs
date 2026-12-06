@@ -55,12 +55,16 @@ public sealed class PartnerReceivable : Entity, IAuditable, IConcurrencyVersione
 
     /// <summary>
     /// Por que a cobrança ainda não saiu (CA 2): <c>bank_integration_missing</c> (sem conta do Inter conectada e testada) ou <c>payer_incomplete</c> (cadastro do
-    /// cliente sem documento ou endereço de cobrança). Nulo quando o boleto foi pedido ou quando a cobrança é do aplicativo.
+    /// cliente sem documento ou endereço de cobrança) ou <c>billing_refused</c> (o pedido do boleto foi recusado, ou o cancelamento do boleto antigo foi recusado
+    /// ou ele expirou durante a reemissão). Nulo quando o boleto foi pedido ou quando a cobrança é do aplicativo.
     /// </summary>
     public string? CollectionPending { get; set; }
 
     /// <summary>Valor ou vencimento mudou com boleto aberto (CA 3): o boleto antigo foi mandado cancelar e o novo sai quando o banco confirmar o cancelamento.</summary>
     public bool ReissuePending { get; set; }
+
+    /// <summary>Última redução de valor feita pelo aplicativo (revisão de segurança, M2): conta no aviso por hora e no alerta diário da saúde da integração.</summary>
+    public DateTimeOffset? ReducedAt { get; set; }
 
     public DateTimeOffset CreatedAt { get; init; }
 

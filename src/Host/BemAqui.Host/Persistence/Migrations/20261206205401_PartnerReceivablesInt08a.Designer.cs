@@ -9798,6 +9798,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("receivable_id");
 
+                    b.Property<DateTimeOffset?>("ReducedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reduced_at");
+
                     b.Property<bool>("ReissuePending")
                         .HasColumnType("boolean")
                         .HasColumnName("reissue_pending");

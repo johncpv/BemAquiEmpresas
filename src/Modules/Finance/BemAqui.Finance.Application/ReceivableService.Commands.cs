@@ -99,6 +99,12 @@ public sealed partial class ReceivableService
                 return Invalid("description", "Informe a descrição, com até 200 caracteres.");
             }
 
+            // Revisão de segurança (B4): a descrição volta ao aplicativo no GET; sem dado pessoal, como na API.
+            if (BemAqui.BuildingBlocks.Integration.PartnerFreeText.Validate(input.Description, "description") is { } personal)
+            {
+                return personal;
+            }
+
             Expect(receivable, input.Version);
             receivable.Description = input.Description.Trim();
             await db.SaveChangesAsync(cancellationToken);

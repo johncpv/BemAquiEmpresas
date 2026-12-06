@@ -19,7 +19,9 @@ Ver e corrigir os dados de um título a receber e registrar o que o cliente pago
 
 ## Título de aplicativo
 O título com a etiqueta **Aplicativo** veio de um aplicativo parceiro conectado (Configurações → Integrações), quando a fatura fechou no sistema dele.
-- **Valor, vencimento, conta, centro de custo e projeto ficam só leitura.** Quem muda é o aplicativo: ele reenvia o título e o ERP cancela o boleto antigo e emite outro com o valor e o vencimento novos. Aqui só a descrição muda.
+- **Valor, vencimento, conta, centro de custo e projeto ficam só leitura.** Quem muda é o aplicativo: ele reenvia o título e o ERP cancela o boleto antigo e emite outro com o valor e o vencimento novos. Aqui só a descrição muda, sem CPF, telefone, e-mail ou chave Pix (ela volta para o aplicativo).
+- Se o banco recusar o cancelamento do boleto antigo, ou ele expirar antes, o boleto novo não sai: a cobrança fica **Pendente de configuração**, o título sai da régua e você recebe o aviso do cancelamento recusado. Cancele o boleto antigo (aqui ou no Internet Banking do Inter) e use **Emitir boleto**.
+- Quem tem permissão de editar o Financeiro recebe um aviso a cada título que o aplicativo **cancela** ou tem o **valor reduzido**, com o link para o título. Com mais de 5 na mesma hora, chega um resumo da hora.
 - **Dar baixa, estornar e cancelar** seguem as regras de sempre.
 - A conta e o centro de custo vêm do **mapa de contas do aplicativo** (caminho Título). Se a fatura tem uma parte que é repasse a terceiros, essa parte vai para a conta Fora da DRE do mapa e não conta como receita; só a receita própria entra no DRE, no mês da competência.
 - Quando a cobrança é do ERP, o boleto com Pix sai sozinho e o título entra na régua de cobrança. Sem conta do Banco Inter conectada, ou com o cadastro do cliente sem documento ou endereço de cobrança, o título nasce e a cobrança fica **Pendente de configuração**: conecte o Inter ou complete o cadastro, e o boleto sai no próximo envio do aplicativo (ou use **Emitir boleto** aqui).

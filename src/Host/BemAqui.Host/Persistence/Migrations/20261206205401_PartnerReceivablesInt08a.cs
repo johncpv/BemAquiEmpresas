@@ -60,6 +60,7 @@ namespace BemAqui.Host.Persistence.Migrations
                     body_hash = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
                     collection_pending = table.Column<string>(type: "character varying(40)", maxLength: 40, nullable: true),
                     reissue_pending = table.Column<bool>(type: "boolean", nullable: false),
+                    reduced_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
                     created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     updated_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     xmin = table.Column<uint>(type: "xid", rowVersion: true, nullable: false)
