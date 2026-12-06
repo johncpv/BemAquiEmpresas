@@ -25,6 +25,8 @@ vi.mock('@/api/generated/bemaqui', async (original) => ({
   resumeChannelAccount: vi.fn(),
   useGetAuditHistory: () => ({ isPending: false, isError: false, data: { items: [], total: 0, page: 1, pageSize: 20 } }),
   useGetTenantPublicContext: () => ({ data: { name: 'Empresa A' } }),
+  useGetChannelHealthSummary: () => ({ isPending: false, isError: false, data: [], refetch: () => undefined }),
+  updateChannelAccountEmailNotices: vi.fn(),
 }))
 vi.mock('@tanstack/react-router', async (original) => ({
   ...(await original<typeof import('@tanstack/react-router')>()),
@@ -37,7 +39,7 @@ const summary = (over: Partial<ChannelAccountSummary> = {}): ChannelAccountSumma
 })
 const detail = (over: Partial<ChannelAccountDetail> = {}): ChannelAccountDetail => ({
   ...summary(), nickname: 'Loja Teste', label: null, pausedAt: null, importOrdersEnabled: false, publishStockEnabled: false, publishPriceEnabled: false,
-  storeId: null, storeName: null, stockLocationId: null, stockLocationName: null, version: 7, ...over,
+  storeId: null, storeName: null, stockLocationId: null, stockLocationName: null, emailSoldWithoutStock: true, emailShippingDeadline: true, version: 7, ...over,
 })
 
 const modules = (actions: string[], released = true): PermissionModule[] => [
@@ -65,11 +67,11 @@ const query = (data: unknown, over: Record<string, unknown> = {}) => ({ isPendin
 afterEach(() => vi.clearAllMocks())
 
 describe('menu de Canais de venda (MKT-00a CA 7)', () => {
-  it('liberado por exceção: aparece na área Loja com as abas Visão geral e Contas', async () => {
+  it('liberado por exceção: aparece na área Loja com as abas Visão geral, Contas e Saúde', async () => {
     const nav = buildNavigation(modules(['view', 'edit']), true)
     const store = nav.areas.find((a) => a.key === 'Loja')
     expect(store?.modules.map((m) => m.code)).toContain('marketplaces')
-    expect(nav.all.find((m) => m.code === 'marketplaces')?.tabs.map((t) => t.label)).toEqual(['Visão geral', 'Contas'])
+    expect(nav.all.find((m) => m.code === 'marketplaces')?.tabs.map((t) => t.label)).toEqual(['Visão geral', 'Contas', 'Saúde'])
   })
 
   it('fora de todos os perfis e sem liberação: oculto no menu e na busca, mas a rota conhece o módulo com cadeado', async () => {

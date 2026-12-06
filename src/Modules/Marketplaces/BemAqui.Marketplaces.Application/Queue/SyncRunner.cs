@@ -35,7 +35,7 @@ public sealed partial class SyncRunner(
     IOptions<ChannelQueueOptions> options, TimeProvider clock, ILogger<SyncRunner> logger)
 {
     public const string DeadLetterNotificationType = "marketplaces.call_dead_lettered";
-    public const string ResendLink = "/app/canais";
+    public const string ResendLink = "/app/canais/saude";
 
     public async Task<RunSummary> RunAsync(Guid accountId, CancellationToken cancellationToken = default)
     {
@@ -391,7 +391,7 @@ public sealed partial class SyncRunner(
                     request.DeadLetter("transient: O canal não respondeu depois de várias tentativas.", now);
                     await db.SaveChangesAsync(cancellationToken);
                     await health.RecordAsync(account.Id, HealthKinds.CallFailed, request.Kind, HealthSeverity.Critical, "Uma chamada ao canal não foi concluída depois de várias tentativas.", cancellationToken);
-                    await NotifyDeadLetterAsync(request, cancellationToken);
+                    await NotifyDeadLetterAsync(account, cancellationToken);
                     return new Step(true, false, calls);
                 }
 
@@ -419,14 +419,24 @@ public sealed partial class SyncRunner(
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    private async Task NotifyDeadLetterAsync(SyncRequest request, CancellationToken cancellationToken)
+    /// <summary>
+    /// Aviso de rotina <b>agrupado</b> (MKT-00d2 CA 8): "12 chamadas falharam na conta X", nunca um por chamada. Um aviso por conta e por hora (a chave); quem não tem
+    /// <c>marketplaces.edit</c> não recebe; leva direto à Saúde da integração.
+    /// </summary>
+    private async Task NotifyDeadLetterAsync(ChannelAccount account, CancellationToken cancellationToken)
     {
+        var now = clock.GetUtcNow();
+        var stopped = await db.SyncRequests.CountAsync(r => r.AccountId == account.Id && r.Status == SyncRequestStatus.DeadLettered, cancellationToken);
+        var title = FailureTitle(Math.Max(1, stopped), account.DisplayName);
+        var key = $"mkt-dead:{account.Id}:{now.UtcDateTime:yyyyMMddHH}";
         foreach (var user in await users.UsersWithPermissionAsync("marketplaces.edit", cancellationToken))
         {
-            await notifications.NotifyOnceAsync(
-                user, DeadLetterNotificationType, "Uma chamada ao canal de venda parou depois de várias tentativas. Confira a integração e reenvie.", ResendLink, "mkt-dead:" + request.Id, cancellationToken);
+            await notifications.NotifyOnceAsync(user, DeadLetterNotificationType, title, ResendLink, key, cancellationToken);
         }
     }
+
+    public static string FailureTitle(int count, string accountName) =>
+        count == 1 ? $"1 chamada falhou na conta {accountName}. Veja a Saúde da integração." : $"{count} chamadas falharam na conta {accountName}. Veja a Saúde da integração.";
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Executor do pedido {Kind} falhou ({ExceptionType}).")]
     private static partial void LogExecutorFailed(ILogger logger, string kind, string exceptionType);

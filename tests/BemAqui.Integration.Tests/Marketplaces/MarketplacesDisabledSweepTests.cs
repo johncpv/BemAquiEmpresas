@@ -39,6 +39,7 @@ public class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IClassFixt
         ["ajuda_nao_cita_o_modulo"] = (s, factory, retail) => s.HelpAsync(factory, retail),
         ["registro_de_conectores_nao_resolve_para_o_tenant"] = (s, factory, retail) => s.RegistryDoesNotResolveAsync(factory, retail),
         ["fila_de_chamadas_nao_enfileira_nem_executa"] = (s, factory, retail) => s.ChannelQueueDoesNothingAsync(factory, retail),
+        ["saude_nao_avisa_no_sino_nem_enfileira_email"] = (s, factory, retail) => s.HealthDoesNotNotifyAsync(factory, retail),
     };
 
     public static IEnumerable<string> Cases => Table.Keys;
@@ -58,7 +59,7 @@ public class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IClassFixt
     [Fact]
     public void A_tabela_tem_os_casos_desta_historia()
     {
-        Cases.Should().Contain(["rotas_de_api_respondem_403_module_not_released", "menu_e_permissoes_so_mudam_em_hidden", "ajuda_nao_cita_o_modulo", "registro_de_conectores_nao_resolve_para_o_tenant", "fila_de_chamadas_nao_enfileira_nem_executa"]);
+        Cases.Should().Contain(["rotas_de_api_respondem_403_module_not_released", "menu_e_permissoes_so_mudam_em_hidden", "ajuda_nao_cita_o_modulo", "registro_de_conectores_nao_resolve_para_o_tenant", "fila_de_chamadas_nao_enfileira_nem_executa", "saude_nao_avisa_no_sino_nem_enfileira_email"]);
     }
 
     private async Task<Tenant> RetailTenantAsync()
@@ -140,6 +141,43 @@ public class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IClassFixt
 
         await using var catalog = services.CreateAsyncScope();
         (await catalog.ServiceProvider.GetRequiredService<BemAqui.Platform.Infrastructure.Catalog.CatalogDbContext>().MarketplaceAppQuotas.AnyAsync(q => q.Channel == "test")).Should().BeFalse("nenhuma cota foi reservada");
+    }
+
+    /// <summary>
+    /// A saúde (MKT-00d2 CA 1): com eventos urgentes antigos gravados, o recorrente não enfileira nada, o job confere o módulo e sai, e nem sino nem e-mail são criados
+    /// (as rotas <c>/api/v1/marketplaces/health*</c> entram na varredura de rotas acima).
+    /// </summary>
+    private async Task HealthDoesNotNotifyAsync(Tenant factory, Tenant retail)
+    {
+        var services = _harness.Factory.Services;
+        var jobs = new BemAqui.Integration.Tests.Messaging.CapturingJobClient();
+        (await new BemAqui.Marketplaces.Application.Health.UrgentEventRecurringJob(services.GetRequiredService<ITenantDirectory>(), jobs, services.GetRequiredService<ITenantResolver>())
+            .ExecuteAsync(CancellationToken.None)).Should().Be(0);
+        jobs.Created.Should().BeEmpty();
+
+        foreach (var tenant in new[] { factory, retail })
+        {
+            Guid accountId;
+            await using (var scope = await _harness.ScopeAsync(tenant))
+            {
+                var db = scope.ServiceProvider.GetRequiredService<BemAqui.Host.Persistence.TenantDbContext>();
+                var account = BemAqui.Marketplaces.Domain.ChannelAccount.Connect("test", "S" + Guid.NewGuid().ToString("N")[..12], "Loja Teste", null, DateTimeOffset.UtcNow).Value;
+                db.ChannelAccounts.Add(account);
+                db.HealthEvents.Add(BemAqui.Marketplaces.Domain.HealthEvent.Open(account.Id, BemAqui.Marketplaces.Domain.HealthKinds.SoldWithoutStock, "2000012", BemAqui.Marketplaces.Domain.HealthSeverity.Warning, "Pedido precisa de atenção.", DateTimeOffset.UtcNow.AddHours(-2)));
+                await db.SaveChangesAsync();
+                accountId = account.Id;
+            }
+
+            await Microsoft.Extensions.DependencyInjection.ActivatorUtilities.CreateInstance<BemAqui.Marketplaces.Application.Health.UrgentEventJob>(services)
+                .ExecuteAsync(tenant.Id, new BemAqui.Marketplaces.Application.Health.UrgentNoticeArgs(), CancellationToken.None);
+
+            await using var check = await _harness.ScopeAsync(tenant);
+            var checkDb = check.ServiceProvider.GetRequiredService<BemAqui.Host.Persistence.TenantDbContext>();
+            (await checkDb.EmailLogs.AnyAsync(e => e.Template == BemAqui.Marketplaces.Application.Health.UrgentEventNotifier.Template)).Should().BeFalse("nenhum e-mail enfileirado");
+            (await checkDb.Notifications.AnyAsync(n => n.Type == BemAqui.Marketplaces.Application.Health.UrgentEventNotifier.NotificationType)).Should().BeFalse("nenhum aviso no sino");
+            (await checkDb.HealthEvents.AsNoTracking().Where(h => h.AccountId == accountId).SingleAsync()).EmailedAt.Should().BeNull("o evento fica como está");
+            (await check.ServiceProvider.GetRequiredService<BemAqui.Marketplaces.Application.Health.UrgentEventNotifier>().RunAsync()).Should().Be(0);
+        }
     }
 
     /// <summary>Toda rota de <c>/api/v1/marketplaces/*</c>, de qualquer verbo, responde 403 <c>module_not_released</c> com a mensagem padrão (a lista vem do próprio mapa de rotas).</summary>

@@ -1,6 +1,7 @@
 using BemAqui.BuildingBlocks.Persistence.Auditing;
 using BemAqui.Marketplaces.Application;
 using BemAqui.Marketplaces.Application.Connectors;
+using BemAqui.Marketplaces.Application.Health;
 using BemAqui.Marketplaces.Application.Queue;
 using Microsoft.Extensions.Configuration;
 using BemAqui.Marketplaces.Domain;
@@ -44,6 +45,10 @@ public static class MarketplacesInfrastructure
         services.TryAddScoped<SyncRunner>();
         services.TryAddScoped<ChannelQueueScheduler>();
         services.TryAddScoped<ChannelQueuePurge>();
+        // Saúde da integração (MKT-00d2): a leitura, a porta da validade do acesso (a implementa a MKT-00b2) e o aviso dos eventos urgentes (sino e e-mail agrupado).
+        services.TryAddScoped<IChannelAccessInfo, NoChannelAccessInfo>();
+        services.TryAddScoped<ChannelHealthReader>();
+        services.TryAddScoped<UrgentEventNotifier>();
         services.TryAddScoped<IChannelTokens, NoChannelTokens>();
         services.TryAddScoped<IDeniedResourceMemory, NoDeniedResourceMemory>();
         services.TryAddScoped<IChannelQueueDispatcher, HangfireChannelQueueDispatcher>();

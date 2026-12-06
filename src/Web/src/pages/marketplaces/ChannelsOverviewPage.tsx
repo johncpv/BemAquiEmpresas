@@ -3,6 +3,7 @@ import { useListChannelAccounts } from '@/api/generated/bemaqui'
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
 import { PageHeading } from '@/shell/PageHeading'
 import { AccountStatusChip } from './AccountStatusChip'
+import { HealthSummary } from './HealthSummary'
 import { accountLook, accountTitle, ACCOUNTS_ERROR } from './channels'
 
 /**
@@ -19,6 +20,24 @@ export function ChannelsOverviewPage() {
         <EmptyState title="Nenhuma conta conectada."
           description="Conecte a conta que você já tem no marketplace para receber os pedidos e manter o estoque certo. A conexão de cada canal chega em etapas; as contas aparecem aqui assim que existirem."
           action={<Link to="/app/canais/contas" className="rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold">Ver as contas</Link>} />
+      ) : null}
+      {query.data && query.data.length > 0 ? (
+        <section aria-label="Saúde da integração" className="mb-4 space-y-2">
+          <h2 className="font-semibold">Saúde da integração</h2>
+          <HealthSummary link />
+        </section>
+      ) : null}
+      {query.data && query.data.length > 0 ? (
+        <section aria-label="Pendências e ocorrências" className="mb-4 grid gap-3 sm:grid-cols-2">
+          <div className="rounded-md border border-border bg-card p-3">
+            <h2 className="font-semibold">Pendências</h2>
+            <p className="text-sm text-muted-foreground">Pedidos que esperam uma decisão sua aparecem aqui quando a importação de pedidos estiver ligada.</p>
+          </div>
+          <div className="rounded-md border border-border bg-card p-3">
+            <h2 className="font-semibold">Ocorrências</h2>
+            <p className="text-sm text-muted-foreground">Reclamações, devoluções e notas a cancelar aparecem aqui quando os pedidos chegarem.</p>
+          </div>
+        </section>
       ) : null}
       {query.data && query.data.length > 0 ? (
         <section aria-label="Situação das contas" className="space-y-3">

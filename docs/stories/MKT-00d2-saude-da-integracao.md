@@ -6,7 +6,7 @@
 | Título | O painel "Saúde da integração" diz em uma linha, por conta, se a ligação com o canal está funcionando e o que fazer quando não está; o resumo aparece na Visão geral e no sino, e o que não pode esperar ("Vendido sem saldo", prazo de despacho vencendo) também chega por e-mail |
 | Tamanho | P |
 | Marco | M1 — Conectar e vincular |
-| Status | Ready (revisada em 03/12/2026; aguarda as decisões [PO] de duvidas.md) |
+| Status | Done (implementada em 05/12/2026; aguarda revisão) |
 | Requisitos | [Revisão](../integracoes/marketplaces/05-revisao.md) §2.2, §5 (U-13, U-14) e §6 · [Plano](../integracoes/marketplaces/00-plano.md) §5 (Saúde) · [modelo de dados](../integracoes/marketplaces/02-modelo-de-dados.md) §2.6 · [telas](../integracoes/marketplaces/04-telas.md) §12 e §13 · [ADR 0060](../adr/0060-marketplaces-base-de-canais.md) §6 |
 | Dependências | MKT-00d1 |
 | Bloqueia | MKT-01b |

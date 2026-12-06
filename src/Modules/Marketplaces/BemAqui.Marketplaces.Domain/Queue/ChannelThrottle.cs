@@ -59,6 +59,9 @@ public sealed class HealthEvent : Entity
 
     public DateTimeOffset? ResolvedAt { get; private set; }
 
+    /// <summary>Quando o e-mail de evento urgente que levou este evento saiu (MKT-00d2); nulo enquanto não saiu. Só os tipos urgentes usam.</summary>
+    public DateTimeOffset? EmailedAt { get; private set; }
+
     public static HealthEvent Open(Guid accountId, string kind, string reference, HealthSeverity severity, string message, DateTimeOffset now) =>
         new() { AccountId = accountId, Kind = kind, Reference = reference, Severity = severity, Message = Cut(message), Occurrences = 1, FirstAt = now, LastAt = now };
 
@@ -70,6 +73,8 @@ public sealed class HealthEvent : Entity
     }
 
     public void Resolve(DateTimeOffset now) => ResolvedAt = now;
+
+    public void MarkEmailed(DateTimeOffset now) => EmailedAt = now;
 
     private static string Cut(string text) => text.Length <= MessageMax ? text : text[..MessageMax];
 }
@@ -83,6 +88,17 @@ public static class HealthKinds
 
     /// <summary>O canal recusou a credencial do aplicativo para esta conta, sem corroboração das outras empresas: tratado como erro da conta (CA 12, I-2).</summary>
     public const string AppRefused = "app_refused";
+
+    /// <summary>Pedido vendido sem saldo (produzido pela MKT-00j2). A referência é o número do pedido no canal. Evento urgente: também sai por e-mail (U-13).</summary>
+    public const string SoldWithoutStock = "sold_without_stock";
+
+    /// <summary>Prazo de despacho vencendo (produzido pela MKT-01g). A referência é o número do pedido no canal. Evento urgente: também sai por e-mail (U-13).</summary>
+    public const string ShippingDeadline = "shipping_deadline";
+
+    /// <summary>Tipos que não podem esperar a pessoa abrir o sistema: além do sino, saem por e-mail agrupado (MKT-00d2).</summary>
+    public static readonly IReadOnlyList<string> Urgent = [SoldWithoutStock, ShippingDeadline];
+
+    public static bool IsUrgent(string kind) => Urgent.Contains(kind);
 }
 
 /// <summary>

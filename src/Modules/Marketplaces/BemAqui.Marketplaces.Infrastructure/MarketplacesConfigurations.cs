@@ -26,6 +26,8 @@ internal sealed class ChannelAccountConfiguration : IEntityTypeConfiguration<Cha
         b.Property(e => e.Label).HasMaxLength(ChannelValues.LabelMax);
         b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
         b.Property(e => e.StatusReason).HasMaxLength(ChannelValues.StatusReasonMax);
+        b.Property(e => e.EmailSoldWithoutStock).HasDefaultValue(true);
+        b.Property(e => e.EmailShippingDeadline).HasDefaultValue(true);
         b.HasIndex(e => new { e.Channel, e.SellerId }).IsUnique().HasFilter("status <> 'Disconnected'").HasDatabaseName(ChannelAccount.SellerIndex);
     }
 }
@@ -86,6 +88,7 @@ internal sealed class HealthEventConfiguration : IEntityTypeConfiguration<Health
         b.Property(e => e.Reference).HasMaxLength(SyncKinds.KeyMax);
         b.Property(e => e.Severity).HasConversion<string>().HasMaxLength(16);
         b.Property(e => e.Message).HasMaxLength(HealthEvent.MessageMax);
+        b.HasIndex(e => new { e.AccountId, e.Kind, e.EmailedAt }).HasDatabaseName("ix_health_events_emailed");
         b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => new { e.AccountId, e.Kind, e.Reference }).IsUnique().HasFilter("resolved_at IS NULL").HasDatabaseName(HealthEvent.OpenIndex);
     }

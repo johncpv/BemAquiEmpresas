@@ -14,6 +14,7 @@ Mostra uma conta do canal de venda: o nome, a situação, o vendedor e os parâm
 - **Apelido no sistema** muda só o nome que aparece nas telas; vazio volta ao nome que vem do canal.
 - **Loja** liga a conta a uma loja do PDV. **Local de estoque** diz de onde sai o estoque dessa conta: o local principal já vem sugerido.
 - **Receber pedidos**, **Atualizar estoque** e **Atualizar preço** aparecem desligados e só mudam em etapas seguintes, depois de uma conferência.
+- **Avisos por e-mail** liga ou desliga o e-mail de **Vendido sem saldo** e de **Prazo de despacho vencendo** (os dois nascem ligados). O sino não depende disto. A mudança fica no **Histórico**.
 - **Pausar** para o trabalho da conta. A confirmação diz o efeito: enquanto estiver pausada, o sistema não traz pedidos nem mexe no estoque e no preço do canal. **Retomar** faz a conta voltar, e o que aconteceu no canal nesse tempo é importado.
 - Sem a permissão de editar, ou com o canal não liberado, a tela fica em leitura.
 - Quem alterou e quando fica na aba **Histórico**.
