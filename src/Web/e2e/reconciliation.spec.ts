@@ -21,7 +21,7 @@ function reconciliationApi() {
       action: { kind: 'BankEntry', text: 'Lançar como Tarifa bancária sem OP', entryKind: 'BankFee', accountId: 'x5', accountName: 'Financeiras', ruleId: null, receivableId: null, receivableNumber: null, customerName: null, receivableBalance: null, receivableVersion: null },
     }],
     systemOnly: [{ transaction: tx('t9', -70, { description: 'Pagamento que não saiu', type: 'Payment' }), daysWithoutBank: 8, stale: true }],
-    done: [], totals: { pending: 2, reconciled: 0, ignored: 0, balanceDate: '2026-11-05', bankBalance: 987.1, systemBalance: 1000, difference: -12.9 },
+    groups: [], done: [], totals: { pending: 2, reconciled: 0, ignored: 0, balanceDate: '2026-11-05', bankBalance: 987.1, systemBalance: 1000, difference: -12.9 },
     reconciledUntil: null, closedUntil: null, ofxBankEntryCap: 500, counterpartyMasked: false,
   }
   const api: Record<string, (r: Route) => Promise<void> | void> = {
