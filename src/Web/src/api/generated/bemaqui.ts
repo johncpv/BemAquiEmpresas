@@ -221,6 +221,7 @@ import type {
   CompanyProfileDto,
   CompanyProfileInput,
   CompareBomsParams,
+  CompareConfigurationParams,
   CompareConfiguratorRevisionsParams,
   CompleteOpeningInput,
   CompleteOrderInput,
@@ -230,6 +231,7 @@ import type {
   ConectaProofResponse,
   ConectaRegistrationPage,
   ConectaRegistrationRow,
+  ConfigurationComparison,
   ConfigurationVersionInput,
   ConfigurationView,
   ConfiguratorCreateInput,
@@ -1177,6 +1179,7 @@ import type {
   ProjectResultCell,
   ProjectResultDetail,
   ProjectResultsPage,
+  ProjectSpecification,
   ProjectStageApproveInput,
   ProjectStageCheckInput,
   ProjectStageCompleteInput,
@@ -50078,6 +50081,101 @@ export function useGetProjectTimeline<TData = Awaited<ReturnType<typeof getProje
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetProjectTimelineQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetProjectSpecificationUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/projects/${id}/specification`
+}
+
+export const getProjectSpecification = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<ProjectSpecification> => {
+
+  return apiFetch<ProjectSpecification>(getGetProjectSpecificationUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetProjectSpecificationQueryKey = (id: string,) => {
+    return [
+    `/api/v1/projects/${id}/specification`
+    ] as const;
+    }
+
+
+export const getGetProjectSpecificationQueryOptions = <TData = Awaited<ReturnType<typeof getProjectSpecification>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectSpecification>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetProjectSpecificationQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getProjectSpecification>>> = ({ signal }) => getProjectSpecification(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getProjectSpecification>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetProjectSpecificationQueryResult = NonNullable<Awaited<ReturnType<typeof getProjectSpecification>>>
+export type GetProjectSpecificationQueryError = unknown
+
+
+export function useGetProjectSpecification<TData = Awaited<ReturnType<typeof getProjectSpecification>>, TError = unknown>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectSpecification>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProjectSpecification>>,
+          TError,
+          Awaited<ReturnType<typeof getProjectSpecification>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetProjectSpecification<TData = Awaited<ReturnType<typeof getProjectSpecification>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectSpecification>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProjectSpecification>>,
+          TError,
+          Awaited<ReturnType<typeof getProjectSpecification>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetProjectSpecification<TData = Awaited<ReturnType<typeof getProjectSpecification>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectSpecification>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetProjectSpecification<TData = Awaited<ReturnType<typeof getProjectSpecification>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProjectSpecification>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetProjectSpecificationQueryOptions(id,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
@@ -143298,6 +143396,116 @@ export function useGetConfiguration<TData = Awaited<ReturnType<typeof getConfigu
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetConfigurationQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCompareConfigurationUrl = (id: string,
+    params?: CompareConfigurationParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/configurator/configurations/${id}/compare?${stringifiedParams}` : `/api/v1/configurator/configurations/${id}/compare`
+}
+
+export const compareConfiguration = async (id: string,
+    params?: CompareConfigurationParams, options?: Parameters<typeof apiFetch>[1]): Promise<ConfigurationComparison> => {
+
+  return apiFetch<ConfigurationComparison>(getCompareConfigurationUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getCompareConfigurationQueryKey = (id: string,
+    params?: CompareConfigurationParams,) => {
+    return [
+    `/api/v1/configurator/configurations/${id}/compare`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getCompareConfigurationQueryOptions = <TData = Awaited<ReturnType<typeof compareConfiguration>>, TError = unknown>(id: string,
+    params?: CompareConfigurationParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof compareConfiguration>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getCompareConfigurationQueryKey(id,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof compareConfiguration>>> = ({ signal }) => compareConfiguration(id,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof compareConfiguration>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type CompareConfigurationQueryResult = NonNullable<Awaited<ReturnType<typeof compareConfiguration>>>
+export type CompareConfigurationQueryError = unknown
+
+
+export function useCompareConfiguration<TData = Awaited<ReturnType<typeof compareConfiguration>>, TError = unknown>(
+ id: string,
+    params: undefined |  CompareConfigurationParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof compareConfiguration>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof compareConfiguration>>,
+          TError,
+          Awaited<ReturnType<typeof compareConfiguration>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useCompareConfiguration<TData = Awaited<ReturnType<typeof compareConfiguration>>, TError = unknown>(
+ id: string,
+    params?: CompareConfigurationParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof compareConfiguration>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof compareConfiguration>>,
+          TError,
+          Awaited<ReturnType<typeof compareConfiguration>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useCompareConfiguration<TData = Awaited<ReturnType<typeof compareConfiguration>>, TError = unknown>(
+ id: string,
+    params?: CompareConfigurationParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof compareConfiguration>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useCompareConfiguration<TData = Awaited<ReturnType<typeof compareConfiguration>>, TError = unknown>(
+ id: string,
+    params?: CompareConfigurationParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof compareConfiguration>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getCompareConfigurationQueryOptions(id,params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
