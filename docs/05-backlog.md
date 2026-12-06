@@ -937,7 +937,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
 
 **Feature A3 — Operação e documentação**
 
-- **INT-15 [ ] Saúde da integração: última atividade, pendências, erros e conferências por aplicativo (M)** — ordem 18 — depende de INT-14b e INT-09b
+- **INT-15 [x] Saúde da integração: última atividade, pendências, erros e conferências por aplicativo (M)** — ordem 18 — depende de INT-14b e INT-09b — `Done (implementada em 06/12/2026; aguarda revisão)` — [story](stories/INT-15-saude-da-integracao.md)
   - **Como** financeiro, **quero** ver num lugar se o aplicativo está mandando tudo e o que está pendente, **para** agir antes de o mês não fechar.
   - **CA:**
     1. Dado `partner_apps.view`, quando abro a aba "Saúde" do aplicativo, então vejo: conexão (situação e validade), último lote por conta, dias sem lote, títulos recusados nos últimos 7 dias, competência aberta e o último fechamento, avisos com falha de entrega e chaves sem mapa.
@@ -949,7 +949,8 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
   - **Escopos e permissões:** `partner_apps.view`; valores só com `finance.view`.
   - **Auditoria:** leitura não audita; ações levam às telas donas.
   - **Ajuda:** `Ajuda/configuracoes-integracoes-saude.md` (aba).
-  - **Não faz:** painel para o parceiro (portal futuro); alerta por WhatsApp.
+  - **Herdado e feito:** "Enviar teste" e "Trocar segredo" dos avisos por aplicativo (INT-06b D7; Proprietário, 2FA, segredo nunca na tela); prazo do lote por aplicativo.
+  - **Não faz:** painel para o parceiro (portal futuro); alerta por WhatsApp; reenviar ao endereço novo os avisos retidos e propagar o endereço (INT-11 O2 e P13: a decisão foi reter); alerta de inatividade da empresa de teste (INT-12a P10, tela da plataforma: INT-17 ou INT-12c). Decisões D1 a D15 na story.
 
 - **INT-16 [ ] Documentação pública: OpenAPI `partner-finance-v1` versionada, guia do integrador e changelog (M)** — ordem 19 — depende de todas as rotas do Épico B
   - **Como** desenvolvedor de um parceiro, **quero** a especificação e um guia com exemplos, **para** integrar sem depender de conversa com o time do BemAqui.

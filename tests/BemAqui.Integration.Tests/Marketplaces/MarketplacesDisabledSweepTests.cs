@@ -50,6 +50,7 @@ public class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IClassFixt
         ["roteador_redireciona_e_a_conclusao_recusa_sem_o_modulo"] = (s, factory, retail) => s.RouterRedirectsAndCompleteRefusesAsync(factory, retail),
         ["avisos_desligados_por_padrao_nao_existem_em_host_algum"] = (s, factory, retail) => s.NoticesOffByDefaultAsync(factory, retail),
         ["aviso_entregue_fica_ignorado_sem_o_modulo"] = (s, factory, retail) => s.NoticeIgnoredWithoutModuleAsync(factory, retail),
+        ["produto_alterado_nao_mexe_em_vinculo"] = (s, factory, retail) => s.ProductChangedDoesNothingAsync(factory, retail),
     };
 
     public static IEnumerable<string> Cases => Table.Keys;
@@ -71,7 +72,7 @@ public class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IClassFixt
     {
         Cases.Should().Contain(["rotas_de_api_respondem_403_module_not_released", "menu_e_permissoes_so_mudam_em_hidden", "ajuda_nao_cita_o_modulo", "registro_de_conectores_nao_resolve_para_o_tenant", "fila_de_chamadas_nao_enfileira_nem_executa", "conectar_nao_grava_state_nem_email", "saude_nao_avisa_no_sino_nem_enfileira_email",
             "roteador_desligado_por_padrao_nao_existe_em_host_algum", "roteador_redireciona_e_a_conclusao_recusa_sem_o_modulo",
-            "avisos_desligados_por_padrao_nao_existem_em_host_algum", "aviso_entregue_fica_ignorado_sem_o_modulo"]);
+            "avisos_desligados_por_padrao_nao_existem_em_host_algum", "aviso_entregue_fica_ignorado_sem_o_modulo", "produto_alterado_nao_mexe_em_vinculo"]);
     }
 
     /// <summary>MKT-00c2 CA 2: com a configuração padrão (recepção desligada), <c>POST /webhooks/{canal}</c> não existe em host algum.</summary>
@@ -83,6 +84,46 @@ public class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IClassFixt
             client.DefaultRequestHeaders.Host = host;
             var response = await client.PostAsync("/webhooks/" + MarketplacesHarness.TestChannel, new StringContent("{}", Encoding.UTF8, "application/json"));
             response.StatusCode.Should().Be(HttpStatusCode.NotFound, host);
+        }
+    }
+
+    /// <summary>
+    /// MKT-00e2: sem o módulo, o consumidor de <c>ProductChanged</c> não abre pendência nem apaga sugestão (produto que não existe mais abriria a pendência com o módulo
+    /// ligado). As rotas <c>/links</c> e <c>/products</c> entram na varredura de rotas acima.
+    /// </summary>
+    private async Task ProductChangedDoesNothingAsync(Tenant factory, Tenant retail)
+    {
+        foreach (var tenant in new[] { factory, retail })
+        {
+            Guid linkId;
+            Guid suggestionId;
+            await using (var scope = await _harness.ScopeAsync(tenant))
+            {
+                var db = scope.ServiceProvider.GetRequiredService<BemAqui.Host.Persistence.TenantDbContext>();
+                var account = BemAqui.Marketplaces.Domain.ChannelAccount.Connect("test", "S" + Guid.NewGuid().ToString("N")[..12], "Loja Teste", null, DateTimeOffset.UtcNow).Value;
+                db.ChannelAccounts.Add(account);
+                var listings = new[] { "L1", "L2" }.Select(id => BemAqui.Marketplaces.Domain.Listing.Create(account.Id,
+                    new BemAqui.Marketplaces.Domain.ListingSnapshot(id, "Mesa", "X", null, BemAqui.Marketplaces.Domain.ListingStatus.Active,
+                        BemAqui.Marketplaces.Domain.ListingFulfillment.Seller, false, 10m, 1m, null, null, []), "h" + id, true, DateTimeOffset.UtcNow)).ToList();
+                db.Listings.AddRange(listings);
+                var product = Guid.NewGuid();
+                var link = BemAqui.Marketplaces.Domain.ListingLink.Confirm(account.Id, listings[0].Id, null, product, 1,
+                    BemAqui.Marketplaces.Domain.ListingLinkSource.Manual, Guid.NewGuid(), DateTimeOffset.UtcNow);
+                var suggestion = BemAqui.Marketplaces.Domain.ListingLink.Suggest(account.Id, listings[1].Id, null, product,
+                    BemAqui.Marketplaces.Domain.ListingLinkSource.SkuMatch);
+                db.ListingLinks.AddRange(link, suggestion);
+                await db.SaveChangesAsync();
+                linkId = link.Id;
+                suggestionId = suggestion.Id;
+
+                await Microsoft.Extensions.DependencyInjection.ActivatorUtilities.CreateInstance<BemAqui.Marketplaces.Application.Links.ProductLinkConsumer>(scope.ServiceProvider)
+                    .HandleAsync(new BemAqui.Catalog.Contracts.ProductChanged(product), CancellationToken.None);
+            }
+
+            await using var check = await _harness.ScopeAsync(tenant);
+            var checkDb = check.ServiceProvider.GetRequiredService<BemAqui.Host.Persistence.TenantDbContext>();
+            (await checkDb.ListingLinkIssues.AsNoTracking().AnyAsync(i => i.LinkId == linkId)).Should().BeFalse("nenhuma pendência nasceu");
+            (await checkDb.ListingLinks.AsNoTracking().AnyAsync(k => k.Id == suggestionId)).Should().BeTrue("a sugestão continua lá");
         }
     }
 
@@ -366,7 +407,11 @@ public class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IClassFixt
             var url = System.Text.RegularExpressions.Regex.Replace(route.RoutePattern.RawText!, @"\{[^}]+\}", Guid.NewGuid().ToString());
             foreach (var verb in route.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods)
             {
-                using var request = new HttpRequestMessage(new HttpMethod(verb), url) { Content = new StringContent("{\"version\":0}", Encoding.UTF8, "application/json") };
+                // Rota de upload (IFormFile) lê o formulário antes do filtro do módulo; só um corpo multipart chega até o 403.
+                HttpContent content = route.Metadata.GetMetadata<Microsoft.AspNetCore.Http.Metadata.IAcceptsMetadata>()?.ContentTypes.Contains("multipart/form-data") == true
+                    ? new MultipartFormDataContent { { new ByteArrayContent([0]), "file", "x.xlsx" } }
+                    : new StringContent("{\"version\":0}", Encoding.UTF8, "application/json");
+                using var request = new HttpRequestMessage(new HttpMethod(verb), url) { Content = content };
                 var response = await client.SendAsync(request);
                 var body = await response.Content.ReadAsStringAsync();
                 response.StatusCode.Should().Be(HttpStatusCode.Forbidden, $"{verb} {url}: {body}");

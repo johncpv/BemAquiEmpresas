@@ -109,6 +109,8 @@ public static class HostEvents
             .AddEvent<BemAqui.Marketplaces.Contracts.ChannelAccountStatusChanged>()
             // MKT-00e1 CA 3: a conta conectada pede a primeira importação de anúncios (só enfileira; a fila chama o canal).
             .AddHandler<BemAqui.Marketplaces.Contracts.ChannelAccountConnected, BemAqui.Marketplaces.Application.Listings.ListingImportConsumer>()
+            // MKT-00e2 CA 18: produto desativado, excluído ou reativado abre ou fecha a pendência do vínculo do anúncio (só com o módulo liberado).
+            .AddHandler<BemAqui.Catalog.Contracts.ProductChanged, BemAqui.Marketplaces.Application.Links.ProductLinkConsumer>()
             // ENG-02 CA 8 e 13 e EST-02 CA 1 e 2: BOM liberada e revisada; o Inventory reconcilia as reservas a partir do IBoms (ADR 0023 §6).
             .AddHandler<BemAqui.Engineering.Contracts.BomReleased, BemAqui.Inventory.Application.ReservationConsumers>()
             .AddHandler<BemAqui.Engineering.Contracts.BomRevised, BemAqui.Inventory.Application.ReservationConsumers>()

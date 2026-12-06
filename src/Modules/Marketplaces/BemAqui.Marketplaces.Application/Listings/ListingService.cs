@@ -1,10 +1,12 @@
 using System.Text.Json;
 using BemAqui.BuildingBlocks.Paging;
 using BemAqui.Marketplaces.Application.Connectors;
+using BemAqui.Marketplaces.Application.Links;
 using BemAqui.Marketplaces.Application.Queue;
 using BemAqui.Marketplaces.Domain;
 using BemAqui.SharedKernel;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace BemAqui.Marketplaces.Application.Listings;
 
@@ -13,7 +15,8 @@ namespace BemAqui.Marketplaces.Application.Listings;
 /// anúncio só vale na conta dele (outra conta da mesma empresa também é 404, IDOR). O módulo do canal desligado fecha a importação (403) e a lista continua em leitura.
 /// Importar não chama o canal: só enfileira o pedido <c>listings.import</c> (um por conta).
 /// </summary>
-public sealed class ListingService(IMarketplacesDb db, ConnectorResolver connectors, SyncQueueService queue)
+public sealed class ListingService(
+    IMarketplacesDb db, ConnectorResolver connectors, SyncQueueService queue, LinkCatalog catalog, IListingSalesSource sales, IOptions<ListingLinkOptions> linkOptions)
 {
     public const int SearchMax = 80;
 
@@ -45,23 +48,64 @@ public sealed class ListingService(IMarketplacesDb db, ConnectorResolver connect
         if (ListingText.Clean(filter.Search, SearchMax) is { } search)
         {
             var like = "%" + search.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";
+            // MKT-00e2 CA 20: a busca aceita também o código do produto vinculado (ou sugerido), exato, pelo contrato do Estoque.
+            var byCode = await catalog.ByCodesAsync([search], cancellationToken);
+            var productIds = byCode.TryGetValue(search, out var found) ? found.Select(p => p.ProductId).ToList() : [];
+            var links = db.ListingLinks;
             query = query.Where(l => EF.Functions.ILike(l.Title, like) || (l.SellerSku != null && EF.Functions.ILike(l.SellerSku, like))
-                || l.Variations.Any(v => v.SellerSku != null && EF.Functions.ILike(v.SellerSku, like)));
+                || l.Variations.Any(v => v.SellerSku != null && EF.Functions.ILike(v.SellerSku, like))
+                || links.Any(k => k.ListingId == l.Id && productIds.Contains(k.ProductId)));
+        }
+
+        var tab = LinkTabs.IsKnown(filter.Tab) ? filter.Tab! : null;
+        if (tab is not null)
+        {
+            query = query.InTab(db, tab);
         }
 
         var request = page.Normalize();
         var total = await query.CountAsync(cancellationToken);
-        var rows = await query.OrderByDescending(l => l.IsNew && l.RemovedAt == null).ThenBy(l => l.Title).ThenBy(l => l.Id)
-            .Skip(request.Skip).Take(request.PageSize).Include(l => l.Variations).AsSplitQuery().ToListAsync(cancellationToken);
+        var soldBy = await sales.Last30DaysAsync(accountId, cancellationToken);
+        List<Listing> rows;
+        if (tab == LinkTabs.Unlinked && soldBy.Count > 0)
+        {
+            // CA 17: "Sem vínculo" pelas vendas dos últimos 30 dias, do maior para o menor; empate e sem venda pelo título. A ordem é feita em memória (teto configurado).
+            var keys = await query.OrderBy(l => l.Title).ThenBy(l => l.Id).Select(l => new { l.Id, l.Title }).Take(linkOptions.Value.MaxSalesOrdering).ToListAsync(cancellationToken);
+            var pageIds = keys.OrderByDescending(k => soldBy.TryGetValue(k.Id, out var s) ? s.Units : 0m).ThenBy(k => k.Title, StringComparer.CurrentCulture).ThenBy(k => k.Id)
+                .Skip(request.Skip).Take(request.PageSize).Select(k => k.Id).ToList();
+            var loaded = await db.Listings.AsNoTracking().Where(l => pageIds.Contains(l.Id)).Include(l => l.Variations).AsSplitQuery().ToListAsync(cancellationToken);
+            rows = pageIds.Select(id => loaded.First(l => l.Id == id)).ToList();
+        }
+        else
+        {
+            var ordered = tab is null ? query.OrderByDescending(l => l.IsNew && l.RemovedAt == null).ThenBy(l => l.Title).ThenBy(l => l.Id) : query.OrderBy(l => l.Title).ThenBy(l => l.Id);
+            rows = await ordered.Skip(request.Skip).Take(request.PageSize).Include(l => l.Variations).AsSplitQuery().ToListAsync(cancellationToken);
+        }
+
         var hosts = connectors.ChannelHostsOf(account.Channel);
-        return new ListingsPageDto(rows.Select(l => ToDto(l, hosts)).ToList(), request.Page, request.PageSize, total, await HeaderAsync(account, cancellationToken));
+        var rowIds = rows.Select(l => l.Id).ToList();
+        var pageLinks = await db.ListingLinks.AsNoTracking().Where(k => k.AccountId == accountId && rowIds.Contains(k.ListingId)).ToListAsync(cancellationToken);
+        var described = await ListingLinkService.DescribeAsync(db, catalog, pageLinks, cancellationToken);
+        var linkOf = pageLinks.GroupBy(k => (k.ListingId, k.VariationId)).ToDictionary(g => g.Key, g => described[g.First().Id]);
+        return new ListingsPageDto(
+            rows.Select(l => ToDto(l, hosts, linkOf, soldBy.TryGetValue(l.Id, out var s) ? s : null)).ToList(), request.Page, request.PageSize, total,
+            await HeaderAsync(account, soldBy, cancellationToken));
     }
 
     public async Task<Result<ListingDto>> GetAsync(Guid accountId, Guid listingId, CancellationToken cancellationToken = default)
     {
         var account = await db.ChannelAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == accountId, cancellationToken);
         var listing = account is null ? null : await db.Listings.AsNoTracking().Include(l => l.Variations).FirstOrDefaultAsync(l => l.Id == listingId && l.AccountId == accountId, cancellationToken);
-        return listing is null || account is null ? Error.NotFound(Error.Codes.NotFound, "Anúncio não encontrado.") : ToDto(listing, connectors.ChannelHostsOf(account.Channel));
+        if (listing is null || account is null)
+        {
+            return Error.NotFound(Error.Codes.NotFound, "Anúncio não encontrado.");
+        }
+
+        var links = await db.ListingLinks.AsNoTracking().Where(k => k.AccountId == accountId && k.ListingId == listingId).ToListAsync(cancellationToken);
+        var described = await ListingLinkService.DescribeAsync(db, catalog, links, cancellationToken);
+        var linkOf = links.GroupBy(k => (k.ListingId, k.VariationId)).ToDictionary(g => g.Key, g => described[g.First().Id]);
+        var sold = (await sales.Last30DaysAsync(accountId, cancellationToken)).GetValueOrDefault(listingId);
+        return ToDto(listing, connectors.ChannelHostsOf(account.Channel), linkOf, sold);
     }
 
     /// <summary>"Importar anúncios" (<c>marketplaces.edit</c>): só com a conta conectada e o canal liberado; o pedido é um por conta e a fila faz o resto.</summary>
@@ -119,7 +163,7 @@ public sealed class ListingService(IMarketplacesDb db, ConnectorResolver connect
             _ => "A conta está desconectada. Os anúncios continuam guardados, só para consulta.",
         };
 
-    private async Task<ListingsHeader> HeaderAsync(ChannelAccount account, CancellationToken cancellationToken)
+    private async Task<ListingsHeader> HeaderAsync(ChannelAccount account, IReadOnlyDictionary<Guid, ListingSales> soldBy, CancellationToken cancellationToken)
     {
         var released = connectors.IsChannelReleased(account.Channel);
         var cursors = await db.SyncCursors.AsNoTracking().Where(c => c.AccountId == account.Id && (c.Kind == ListingCursorKinds.Completed || c.Kind == ListingCursorKinds.Run))
@@ -132,16 +176,29 @@ public sealed class ListingService(IMarketplacesDb db, ConnectorResolver connect
         var seen = importing && run is { } started ? await db.Listings.AsNoTracking().CountAsync(l => l.AccountId == account.Id && l.LastSeenAt >= started, cancellationToken) : 0;
         var newCount = await db.Listings.AsNoTracking().CountAsync(l => l.AccountId == account.Id && l.IsNew && l.RemovedAt == null, cancellationToken);
         var active = await db.Listings.AsNoTracking().CountAsync(l => l.AccountId == account.Id && l.RemovedAt == null, cancellationToken);
+        var counts = await ListingLinkQueries.CountsAsync(db, account.Id, cancellationToken);
+        var weight = soldBy.Count == 0 ? null : await WeightAsync(db, account.Id, soldBy, cancellationToken);
         return new ListingsHeader(
             account.Id, connectors.NameOf(account.Channel), account.DisplayName, account.Status.ToString(), released, completed, importing, seen, newCount, active,
-            connectors.CreateListingUrlOf(account.Channel), BlockedReason(account, released));
+            connectors.CreateListingUrlOf(account.Channel), BlockedReason(account, released), counts, weight, ListingLinkService.ReadOnlyReason(account, released));
     }
 
-    private static ListingDto ToDto(Listing l, IReadOnlyCollection<string> hosts) => new(
+    /// <summary>O peso dos sem vínculo da conta (CA 17), com as vendas já lidas.</summary>
+    internal static async Task<UnlinkedWeight?> WeightAsync(IMarketplacesDb db, Guid accountId, IReadOnlyDictionary<Guid, ListingSales> soldBy, CancellationToken cancellationToken)
+    {
+        var activeQuery = db.Listings.AsNoTracking().Where(l => l.AccountId == accountId && l.RemovedAt == null);
+        var activeIds = await activeQuery.Select(l => l.Id).ToListAsync(cancellationToken);
+        var unlinked = await activeQuery.InTab(db, LinkTabs.Unlinked).Select(l => l.Id).ToListAsync(cancellationToken);
+        return ListingLinkQueries.Weight(soldBy, activeIds, unlinked);
+    }
+
+    private static ListingDto ToDto(Listing l, IReadOnlyCollection<string> hosts, IReadOnlyDictionary<(Guid, Guid?), ListingLinkDto> links, ListingSales? sold) => new(
         l.Id, l.ExternalId, l.Title, l.SellerSku, l.Barcode, l.Status.ToString(), l.Fulfillment.ToString(), l.IsCatalog, l.HasVariations, l.ChannelPrice, l.ChannelQuantity,
         ListingText.SafeLink(l.Permalink, hosts), l.IsNew && l.RemovedAt is null, l.RemovedAt is not null, l.RemovedAt,
         l.Variations.OrderBy(v => v.ExternalId, StringComparer.Ordinal).Select(v => new ListingVariationDto(
-            v.Id, v.ExternalId, v.SellerSku, v.Barcode, ReadAttributes(v.Attributes), v.ChannelPrice, v.ChannelQuantity, v.RemovedAt is not null)).ToList());
+            v.Id, v.ExternalId, v.SellerSku, v.Barcode, ReadAttributes(v.Attributes), v.ChannelPrice, v.ChannelQuantity, v.RemovedAt is not null,
+            links.GetValueOrDefault((l.Id, v.Id)))).ToList(),
+        l.HasVariations ? null : links.GetValueOrDefault((l.Id, null)), sold?.Units, sold?.Amount);
 
     private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
 

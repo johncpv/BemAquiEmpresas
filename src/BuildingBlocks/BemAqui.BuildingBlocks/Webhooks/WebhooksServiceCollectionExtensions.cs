@@ -47,6 +47,9 @@ public static class WebhooksServiceCollectionExtensions
         services.AddScoped<Integration.IOutboundSubscriptions>(sp => sp.GetRequiredService<OutboundSubscriptionService>());
         services.AddScoped<Integration.IOutboundWebhookPublisher, OutboundWebhookPublisher>();
         services.AddScoped<OutboundWebhooksAdmin>();
+        // INT-15 CA 4: recusas da API dos aplicativos parceiros (gravação pelo filtro do grupo e leitura pela aba Saúde).
+        services.TryAddScoped<Integration.PartnerApiRefusalStore>();
+        services.TryAddScoped<Integration.IPartnerApiRefusals>(sp => sp.GetRequiredService<Integration.PartnerApiRefusalStore>());
         services.AddAuditableEntity<OutboundSubscription>("settings");
         services.AddHttpClient(OutboundWebhookDeliveryJob.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(10))
             .ConfigurePrimaryHttpMessageHandler(sp => OutboundUrlGuard.CreateHandler(OutboundSubscriptionService.PrivateAllowed(

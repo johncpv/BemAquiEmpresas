@@ -30,13 +30,14 @@ const account = (over: Partial<ChannelAccountSummary> = {}): ChannelAccountSumma
 })
 const listing = (over: Partial<ListingDto> = {}): ListingDto => ({
   id: 'l-1', externalId: 'L1', title: 'Mesa de jantar', sellerSku: 'SKU-1', barcode: null, status: 'Active', fulfillment: 'Seller', isCatalog: false, hasVariations: false,
-  channelPrice: 1234.5, channelQuantity: 3, url: 'https://produto.canal.example.com/L1', isNew: false, removed: false, removedAt: null, variations: [], ...over,
+  channelPrice: 1234.5, channelQuantity: 3, url: 'https://produto.canal.example.com/L1', isNew: false, removed: false, removedAt: null, variations: [], link: null, soldUnits30d: null, soldAmount30d: null, ...over,
 })
 const page = (items: ListingDto[], header: Partial<ListingsPageDto['header']> = {}): ListingsPageDto => ({
   items, page: 1, pageSize: 20, total: items.length,
   header: {
     accountId: 'acc-1', channelName: 'Canal Teste', accountName: 'Loja Teste', accountStatus: 'Connected', channelReleased: true, lastImportAt: '2026-12-05T11:12:00Z', importing: false,
-    importedSoFar: 0, newCount: 0, activeTotal: items.length, createListingUrl: 'https://canal.example.com/anunciar', importBlockedReason: null, ...header,
+    importedSoFar: 0, newCount: 0, activeTotal: items.length, createListingUrl: 'https://canal.example.com/anunciar', importBlockedReason: null,
+    linkCounts: { unlinked: items.length, suggested: 0, linked: 0, withIssue: 0 }, unlinkedWeight: null, linkReadOnlyReason: null, ...header,
   },
 })
 
@@ -113,8 +114,8 @@ describe('Anúncios (MKT-00e1 CA 15 e 16)', () => {
 
   it('anúncio com variações é uma linha-mãe recolhível, com uma linha por variação', async () => {
     const variations = [
-      { id: 'v-1', externalId: 'V1', sellerSku: 'VSKU-1', barcode: null, attributes: [{ name: 'Cor', value: 'Azul' }], channelPrice: 10, channelQuantity: 2, removed: false },
-      { id: 'v-2', externalId: 'V2', sellerSku: 'VSKU-2', barcode: null, attributes: [{ name: 'Cor', value: 'Verde' }], channelPrice: 12, channelQuantity: 5, removed: false },
+      { id: 'v-1', externalId: 'V1', sellerSku: 'VSKU-1', barcode: null, attributes: [{ name: 'Cor', value: 'Azul' }], channelPrice: 10, channelQuantity: 2, removed: false, link: null },
+      { id: 'v-2', externalId: 'V2', sellerSku: 'VSKU-2', barcode: null, attributes: [{ name: 'Cor', value: 'Verde' }], channelPrice: 12, channelQuantity: 5, removed: false, link: null },
     ]
     mockData([account()], page([listing({ hasVariations: true, variations })]))
     await renderPage()
@@ -162,7 +163,7 @@ describe('Anúncios (MKT-00e1 CA 15 e 16)', () => {
     const refetch = vi.fn()
     mockData([account()], undefined, { isError: true, refetch })
     await renderPage()
-    expect(screen.getByText('Não foi possível carregar os anúncios')).toBeTruthy()
+    expect(screen.getByText('Não foi possível carregar os vínculos')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
     expect(refetch).toHaveBeenCalled()
   })

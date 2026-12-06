@@ -175,3 +175,42 @@ internal sealed class ListingVariationConfiguration : IEntityTypeConfiguration<L
         b.HasIndex(e => new { e.ListingId, e.ExternalId }).IsUnique().HasDatabaseName(ListingVariation.ListingExternalIndex);
     }
 }
+
+/// <summary>
+/// <c>marketplaces.listing_links</c> (modelo §2.2, MKT-00e2): único por (anúncio, variação) entre os não excluídos, com nulos iguais (o anúncio inteiro conta como
+/// alvo); <b>quantidade por unidade inteira, com <c>CHECK units_per_sale &gt;= 1</c></b> (S-4). Situação e origem são texto conferido no domínio, sem <c>CHECK</c>
+/// fechado (A-10). O produto é só um id, sem chave para o Catálogo (ADR 0006). Auditado; desvincular é exclusão lógica.
+/// </summary>
+internal sealed class ListingLinkConfiguration : IEntityTypeConfiguration<ListingLink>
+{
+    public void Configure(EntityTypeBuilder<ListingLink> b)
+    {
+        b.ToTable("listing_links", MarketplacesSchema.Name, t => t.HasCheckConstraint("ck_listing_links_units_per_sale", "units_per_sale >= 1"));
+        b.Property(e => e.Source).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.PreviousStatus).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.PreviousSource).HasConversion<string>().HasMaxLength(16);
+        b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<Listing>().WithMany().HasForeignKey(e => e.ListingId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<ListingVariation>().WithMany().HasForeignKey(e => e.VariationId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.ListingId, e.VariationId }).IsUnique().AreNullsDistinct(false).HasFilter("NOT is_deleted").HasDatabaseName(ListingLink.TargetIndex);
+        b.HasIndex(e => new { e.AccountId, e.Status }).HasDatabaseName("ix_listing_links_account_status");
+        b.HasIndex(e => e.ProductId).HasDatabaseName("ix_listing_links_product");
+        b.HasIndex(e => new { e.AccountId, e.BatchId }).HasFilter("batch_id IS NOT NULL").HasDatabaseName("ix_listing_links_batch");
+    }
+}
+
+/// <summary>
+/// <c>marketplaces.listing_link_issues</c> (MKT-00e2, A-10): a pendência do vínculo é linha de tabela, não coluna <c>jsonb</c>; o tipo é texto conferido no domínio.
+/// Uma aberta por (vínculo, tipo) (índice único parcial).
+/// </summary>
+internal sealed class ListingLinkIssueConfiguration : IEntityTypeConfiguration<ListingLinkIssue>
+{
+    public void Configure(EntityTypeBuilder<ListingLinkIssue> b)
+    {
+        b.ToTable("listing_link_issues", MarketplacesSchema.Name);
+        b.Property(e => e.Kind).HasMaxLength(ListingLinkIssueKinds.KindMax);
+        b.HasOne<ListingLink>().WithMany().HasForeignKey(e => e.LinkId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.LinkId, e.Kind }).IsUnique().HasFilter("resolved_at IS NULL").HasDatabaseName(ListingLinkIssue.OpenIndex);
+    }
+}

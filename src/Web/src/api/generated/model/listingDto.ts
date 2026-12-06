@@ -4,6 +4,7 @@
  * BemAqui.Host | v1
  * OpenAPI spec version: 1.0.0
  */
+import type { ListingLinkDto } from './listingLinkDto';
 import type { ListingVariationDto } from './listingVariationDto';
 
 export interface ListingDto {
@@ -29,4 +30,9 @@ export interface ListingDto {
   /** @nullable */
   removedAt: string | null;
   variations: ListingVariationDto[];
+  link: null | ListingLinkDto;
+  /** @nullable */
+  soldUnits30d: number | null;
+  /** @nullable */
+  soldAmount30d: number | null;
 }

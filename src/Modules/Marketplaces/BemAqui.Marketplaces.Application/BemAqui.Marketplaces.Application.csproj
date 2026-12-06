@@ -10,6 +10,7 @@
     <ProjectReference Include="..\BemAqui.Marketplaces.Domain\BemAqui.Marketplaces.Domain.csproj" />
     <ProjectReference Include="..\BemAqui.Marketplaces.Contracts\BemAqui.Marketplaces.Contracts.csproj" />
     <ProjectReference Include="..\..\Inventory\BemAqui.Inventory.Contracts\BemAqui.Inventory.Contracts.csproj" />
+    <ProjectReference Include="..\..\Catalog\BemAqui.Catalog.Contracts\BemAqui.Catalog.Contracts.csproj" />
     <ProjectReference Include="..\..\Pos\BemAqui.Pos.Contracts\BemAqui.Pos.Contracts.csproj" />
     <ProjectReference Include="..\..\Platform\BemAqui.Platform.Contracts\BemAqui.Platform.Contracts.csproj" />
   </ItemGroup>
