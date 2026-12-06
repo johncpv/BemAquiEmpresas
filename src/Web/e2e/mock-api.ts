@@ -36,6 +36,12 @@ export async function mockApi(page: Page, overrides: Record<string, Handler> = {
     'GET /api/v1/settings/billing/collection-rule': (r) => json(r, { id: null, isActive: false, sendTime: '09:00', steps: [], replyTo: null, companyEmail: null, placeholders: [], maxSteps: 5, nextRunCount: 0, nextRunDate: '2026-01-01', canEdit: true, version: 0 }),
     'GET /api/v1/assets/parameters': (r) => json(r, { labelWidthMm: 50, labelHeightMm: 25, labelSizeId: null, maintenance: [], accounts: [], costCenters: [], pendingCount: 0 }),
     'GET /api/v1/purchasing/items/*/last-purchase': (r) => json(r, { status: 404, code: 'last_purchase_not_found', title: 'Este item ainda não foi comprado.' }, 404),
+    // Centro de custo no DRE e no fluxo de caixa (FIN-11): por padrão o tenant não usa centro (CA 5), e o filtro não aparece.
+    'GET /api/v1/finance/cost-centers': (r) => json(r, []),
+    // Especificação no Projeto 360 (CFG-04b): sem memorial validado, o bloco não aparece.
+    'GET /api/v1/projects/*/specification': (r) => json(r, { items: [], amendmentPending: false, canRevise: false, canCreateAmendment: false, contractId: '' }),
+    // OS dos conjuntos no detalhe da OS (CFG-05b): por padrão a OS não tem conjunto nem origem, e o bloco não aparece.
+    'GET /api/v1/production/production-orders/*/component-orders': (r) => json(r, { orderId: '', parentOrderId: null, parentOrderNumber: null, bomReleased: false, fabricatedLines: 0, orders: [], openOrders: 0, depth: 0 }),
     // Termos do documento (COM-10a/10b): seção sem modelo e só leitura, para as telas que ganharam a seção depois do spec.
     'GET /api/v1/quotes/*/terms': (r) => json(r, documentTerms()),
     'GET /api/v1/contracts/*/amendments/*/terms': (r) => json(r, documentTerms()),
