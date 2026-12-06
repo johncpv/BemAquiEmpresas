@@ -342,7 +342,22 @@ public sealed class ListingLinkService(
             }
         }
 
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex, ListingLinkIssue.OpenIndex))
+        {
+            // Corrida com o consumidor de ProductChanged: ele abriu a mesma pendência entre a leitura e a gravação. A pendência já está aberta;
+            // grava o resto do "Desfazer" sem as pendências repetidas.
+            foreach (var entry in db.ChangeTracker.Entries<ListingLinkIssue>().Where(e => e.State == EntityState.Added).ToList())
+            {
+                entry.State = EntityState.Detached;
+            }
+
+            await db.SaveChangesAsync(cancellationToken);
+        }
+
         return new LinkUndoResult(links.Count);
     }
 
