@@ -55,6 +55,11 @@ public class EndpointAuthorizationTests(TenancyFixture tenancy) : IClassFixture<
         // corpo de até 64 KB, Content-Type do provedor, política de rate limit "webhooks"; recusa uniforme 401 sem corpo.
         // CLAUDE.md ("webhooks, assinatura validada"), ADR 0009 adendo de 21/10/2026, ADR 0031 §1 e §2, ADR 0007 adendo (webhook-secret).
         ["/webhooks/{provider}/{tenantKey}/{pathToken?}"] = "webhooks de provedores externos com origem validada (ADR 0009 adendo de 21/10/2026, ADR 0031)",
+        // MKT-00c1 (ADR 0060 §4, ADR 0009 adendo de 06/12/2026, A-12): volta da autorização dos canais de venda. Só GET e só no host de integrações com o
+        // roteador ligado (404 em todo outro host); só confere o state assinado e redireciona (302) para a rota de tela do host do tenant sob o domínio da
+        // plataforma, vindo do catálogo; não troca código, não consome o state, não grava, não abre banco de tenant; sem cookie, sem CSRF, fora do OpenAPI;
+        // política de rate limit própria por IP; recusa com a mesma página estática.
+        ["/oauth/{channel}/callback"] = "volta da autorização dos canais de venda pelo host de integrações, só confere e encaminha (MKT-00c1, ADR 0060 §4)",
         ["/health/live"] = "healthcheck do Docker",
         ["/health/ready"] = "healthcheck do Docker",
         ["/health"] = "healthcheck do Docker (compatibilidade)",

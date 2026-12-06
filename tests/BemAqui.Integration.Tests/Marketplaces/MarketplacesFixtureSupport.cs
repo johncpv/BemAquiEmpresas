@@ -29,7 +29,7 @@ public sealed class MarketplacesReadyState
 /// Apoio dos testes do módulo Canais de venda: um host derivado com os conectores de teste (<c>test</c>, no módulo <c>partner_apps</c>, e <c>testoff</c>, no
 /// módulo <c>conecta</c>, que nenhum teste libera) e os tenants A e B com os módulos <c>marketplaces</c> e <c>partner_apps</c> liberados por exceção manual.
 /// </summary>
-internal sealed class MarketplacesHarness(TenancyFixture tenancy, string key, bool releaseModules)
+internal sealed class MarketplacesHarness(TenancyFixture tenancy, string key, bool releaseModules, Action<IWebHostBuilder>? configure = null)
 {
     public const string TestChannel = "test";
     public const string OffChannel = "testoff";
@@ -45,16 +45,21 @@ internal sealed class MarketplacesHarness(TenancyFixture tenancy, string key, bo
 
     public TestConnector Connector => Host.Connectors[TestChannel];
 
-    public WebApplicationFactory<Program> Factory => tenancy.Shared(key, b => b.ConfigureTestServices(s =>
+    public WebApplicationFactory<Program> Factory => tenancy.Shared(key, b =>
     {
-        var host = tenancy.State<MarketplacesHostState>();
-        foreach (var connector in host.Connectors.Values)
+        b.ConfigureTestServices(s =>
         {
-            s.AddSingleton<IMarketplaceConnector>(connector);
-        }
+            var host = tenancy.State<MarketplacesHostState>();
+            foreach (var connector in host.Connectors.Values)
+            {
+                s.AddSingleton<IMarketplaceConnector>(connector);
+            }
 
-        s.AddSingleton<Serilog.Core.ILogEventSink>(host.Logs);
-    }));
+            s.AddSingleton<Serilog.Core.ILogEventSink>(host.Logs);
+        });
+        // MKT-00c1: a classe pode ligar configuração própria (o roteador da volta, por exemplo).
+        configure?.Invoke(b);
+    });
 
     /// <summary>Cadastra (ou atualiza) o aplicativo do canal no catálogo, com o segredo canário cifrado como a plataforma cifra.</summary>
     public async Task AppAsync(string channel, MarketplaceAppStatus status, string? pkceException = null)
