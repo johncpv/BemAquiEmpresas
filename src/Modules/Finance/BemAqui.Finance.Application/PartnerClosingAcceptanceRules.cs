@@ -18,6 +18,7 @@ public static class PartnerClosingAcceptanceRules
     public const string InactiveContractsCode = "closing_contracts_inactive";
     public const string OpeningMissingCode = "advances_opening_missing";
     public const string OpeningLockedCode = "advances_opening_locked";
+    public const string OpeningPendingCode = "advances_opening_pending";
     public const int MaxReasonLength = 500;
 
     /// <summary>Efeito da linha no resultado: receita e ajuste com o sinal enviado; dedução de imposto, custo de repasse e taxa diminuem o resultado.</summary>
@@ -68,17 +69,18 @@ public static class PartnerClosingAcceptanceRules
     }
 
     /// <summary>
-    /// Contratos do fechamento que não estão mais ativos no aceite (decisão da INT-09b, pendente de confirmação do PO): cancelado ou concluído no ERP, ou que deixou de
-    /// existir para o aplicativo. O aceite deles exige a confirmação explícita de quem aceita; sem ela, nada entra no resultado.
+    /// Contratos do fechamento que não estão mais ativos no aceite (decisão da INT-09b, pendente de confirmação do PO): cancelado no ERP, concluído **antes** da
+    /// competência, ou que deixou de existir para o aplicativo. A regra é a mesma da entrada (<see cref="PartnerClosingRules.ContractProblem"/>): concluído durante ou
+    /// depois da competência continua valendo para ela (o último mês da relação fecha). O aceite deles exige a confirmação explícita de quem aceita; sem ela, nada entra.
     /// </summary>
     public static List<PartnerClosingInactiveContract> InactiveContracts(
-        IEnumerable<PartnerPeriodClosingContract> contracts, IReadOnlyDictionary<string, PartnerContractRef> links)
+        IEnumerable<PartnerPeriodClosingContract> contracts, IReadOnlyDictionary<string, PartnerContractRef> links, DateOnly competence)
     {
         ArgumentNullException.ThrowIfNull(contracts);
         ArgumentNullException.ThrowIfNull(links);
         return contracts
             .Select(c => (Row: c, Link: links.GetValueOrDefault(c.ContractExternalId)))
-            .Where(x => x.Link is null || x.Link.ContractId != x.Row.ContractId || x.Link.Status != ContractState.Active)
+            .Where(x => x.Link is null || x.Link.ContractId != x.Row.ContractId || PartnerClosingRules.ContractProblem(x.Link, competence) is not null)
             .Select(x => new PartnerClosingInactiveContract(x.Row.ContractExternalId, x.Row.ContractNumber, x.Link is null || x.Link.ContractId != x.Row.ContractId
                 ? "removed"
                 : x.Link.Status == ContractState.Cancelled ? "cancelled" : "completed"))
@@ -87,13 +89,17 @@ public static class PartnerClosingAcceptanceRules
     }
 
     /// <summary>
-    /// Aceite automático (CA 3): só com o parâmetro ligado, sem nenhum aviso das conferências (caixa em trânsito, conferência sem dado) e com todos os contratos ativos.
-    /// Qualquer divergência deixa o fechamento para uma pessoa.
+    /// Aceite automático (CA 3): só com o parâmetro ligado, com todos os contratos ativos e com **conferência efetiva** (revisão de segurança M1): o caixa precisa ter
+    /// sido enviado e conferido com os lotes do mês, os adiantamentos (quando vierem) conferidos com os lotes, nenhum aviso e nenhuma linha de ajuste (ajuste mexe em
+    /// competência já fechada: uma pessoa olha). Omitir a conferência nunca leva ao aceite sozinho; qualquer divergência deixa o fechamento para uma pessoa.
     /// </summary>
-    public static bool CanAutoAccept(bool enabled, PartnerPeriodClosing closing, int inactiveContracts)
+    public static bool CanAutoAccept(bool enabled, PartnerPeriodClosing closing, int inactiveContracts, bool hasAdjustments)
     {
         ArgumentNullException.ThrowIfNull(closing);
-        return enabled && inactiveContracts == 0 && closing.Status == PartnerClosingStatus.AwaitingAcceptance && PartnerClosingService.Warnings(closing).Count == 0;
+        var cashChecked = closing.CashReceived is not null && closing.BatchReceived is not null;
+        var advancesChecked = closing.AdvancesOpening is null || closing.AdvancesLedgerChecked;
+        return enabled && inactiveContracts == 0 && !hasAdjustments && closing.Adjustments == 0 && cashChecked && advancesChecked
+            && closing.Status == PartnerClosingStatus.AwaitingAcceptance && PartnerClosingService.Warnings(closing).Count == 0;
     }
 
     /// <summary>Motivo da recusa por pessoa (CA 2): obrigatório, até 500 caracteres e sem dado pessoal (ele vai no aviso ao aplicativo).</summary>

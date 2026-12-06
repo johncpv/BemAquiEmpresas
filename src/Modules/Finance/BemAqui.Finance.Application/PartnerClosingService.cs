@@ -555,7 +555,7 @@ public sealed class PartnerClosingService(
         }
 
         var links = await contracts.FindAsync(closing.AppId, rows.Select(r => r.ContractExternalId).Distinct(StringComparer.Ordinal).ToList(), ct);
-        return PartnerClosingAcceptanceRules.InactiveContracts(rows, links);
+        return PartnerClosingAcceptanceRules.InactiveContracts(rows, links, closing.Competence);
     }
 
     /// <summary>As conferências do plano §5.3, como ficaram na chegada (CA 7).</summary>

@@ -45,7 +45,7 @@ DRE 11/2026 ── conta do mapa: + 930,00 (o ajuste de 10/2026 entra em 11/2026
 Depois disso, um lote de liquidação ou outro fechamento com data em 11/2026 é recusado com `period_closed`. O lançamento manual do Financeiro continua livre.
 
 ## Contrato cancelado depois do envio
-Se um contrato do fechamento foi cancelado ou concluído depois que o aplicativo mandou o fechamento, o aceite avisa e mostra a lista. Para lançar o resultado nesses contratos, marque **Confirmo o lançamento nos contratos inativos** e aceite de novo. Sem a confirmação, nada entra.
+Se um contrato do fechamento foi cancelado (ou concluído antes da competência) depois que o aplicativo mandou o fechamento, o aceite avisa e mostra a lista. Contrato concluído durante ou depois da competência continua valendo para ela. Para lançar o resultado nesses contratos, marque **Confirmo o lançamento nos contratos inativos** e aceite de novo. Sem a confirmação, nada entra.
 
 ## Perguntas frequentes
 **Mudei o mapa de contas depois que o fechamento chegou. A conta da linha muda?** Não. A linha guarda a conta e o centro de custo que valiam na chegada.

@@ -48,7 +48,7 @@ DRE: Adiantamentos de clientes 100,00 → 70,00
 ```
 
 ## Aceitar sozinho quando não há divergência
-Só o Proprietário liga ou desliga esta regra, com o código do aplicativo autenticador; os outros Proprietários são avisados. Ligada, o fechamento que chega **sem nenhum aviso** e com **todos os contratos ativos** é aceito na chegada e fica marcado **Aceito automaticamente**. Qualquer aviso (caixa em trânsito, conferência sem lote) deixa o fechamento para uma pessoa. A regra vale para todos os aplicativos da empresa.
+Só o Proprietário liga ou desliga esta regra, com o código do aplicativo autenticador; os outros Proprietários são avisados. Ligada, o fechamento que chega com o **caixa conferido com os lotes do mês**, **sem nenhum aviso**, **sem linha de ajuste** e com **todos os contratos ativos** é aceito na chegada e fica marcado **Aceito automaticamente**. Fechamento sem a conferência de caixa, com ajuste ou com qualquer aviso (caixa em trânsito, conferência sem lote) espera uma pessoa. A regra vale para todos os aplicativos da empresa.
 
 ## Perguntas frequentes
 **Por que o fechamento não aparece no DRE?** Porque ainda está **Aguardando aceite** ou foi **Recusado**. O resultado só entra no DRE depois do aceite.

@@ -85,7 +85,7 @@ export const DICAS = {
   recusado: 'Tentativas que não passaram nas conferências. O aplicativo corrige e manda outra, com externalId novo.',
   aceite: 'Aceitar lança o resultado de cada contrato no DRE e no resultado do contrato, na competência, e trava o mês para o aplicativo. Não há reabrir: a correção é por ajuste no próximo fechamento.',
   recusa: 'Recusar não lança nada. O motivo vai para o aplicativo, que corrige e manda outro fechamento com externalId novo.',
-  autoAceite: 'Com a regra ligada, o fechamento que chega sem nenhum aviso e com todos os contratos ativos é aceito sozinho e fica marcado "Aceito automaticamente". Com qualquer aviso, espera uma pessoa.',
+  autoAceite: 'Com a regra ligada, o fechamento que chega com o caixa conferido com os lotes do mês, sem aviso, sem ajuste e com todos os contratos ativos é aceito sozinho e fica marcado "Aceito automaticamente". Senão, espera uma pessoa.',
   abertura: 'O saldo de adiantamentos que o cliente já tinha antes da integração com o aplicativo. Sem ele, o ERP não consegue conferir o saldo e recusa o fechamento.',
 } as const
 

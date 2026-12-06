@@ -325,6 +325,8 @@ public partial class PartnerClosingTests
         var externalId = NewId("fechamento");
         (await PostAsync(app, Closing(externalId, Month(2), contract, advances: Advances(100m)))).StatusCode.Should().Be(HttpStatusCode.Created);
         var id = await ClosingIdAsync(externalId);
+        (await BodyAsync(await SendAsync(owner, HttpMethod.Put, Screen + "/advance-openings", new { clientId, contractExternalId = contract, amount = 90m, competence = Month(3) }),
+            HttpStatusCode.Conflict)).GetProperty("code").GetString().Should().Be("advances_opening_pending", "revisão B1: o fechamento aguardando aceite já usou o saldo");
 
         var before = AdvancesRow(await DreAsync(owner, 2));
         (await AcceptAsync(owner, id, 950m)).StatusCode.Should().Be(HttpStatusCode.OK);
@@ -354,18 +356,43 @@ public partial class PartnerClosingTests
         });
         try
         {
-            var app = await AppAsync(NewId("auto"));
+            var clientId = NewId("auto");
+            var app = await AppAsync(clientId);
             var contract = await ContractAsync(app);
+            var appId = await AppIdAsync(clientId);
+            var cash = new { received = 900m, passedThrough = 0m, fees = 50m };
+
+            // Revisão M1: sem cashCheck não há conferência efetiva; omitir não pode levar ao aceite sozinho.
+            var omitted = NewId("fechamento");
+            (await BodyAsync(await PostAsync(app, Closing(omitted, Month(3), contract)), HttpStatusCode.Created)).GetProperty("status").GetString()
+                .Should().Be("awaiting_acceptance", "sem cashCheck o aceite é de uma pessoa");
+            (await RejectAsync(owner, await ClosingIdAsync(omitted), "Mande com a conferência de caixa")).StatusCode.Should().Be(HttpStatusCode.OK);
+
+            // Caixa conferido com os lotes do mês, sem aviso: aceito na chegada.
+            await AddBatchAsync(appId, clientId, MonthStart(3).AddDays(3), ("recebimento", 900m, null, false), ("taxa_gateway", 50m, null, false));
             var clean = NewId("fechamento");
-            (await BodyAsync(await PostAsync(app, Closing(clean, Month(3), contract)), HttpStatusCode.Created)).GetProperty("status").GetString().Should().Be("accepted");
+            (await BodyAsync(await PostAsync(app, Closing(clean, Month(3), contract, cashCheck: cash)), HttpStatusCode.Created)).GetProperty("status").GetString().Should().Be("accepted");
             var closing = await QueryAsync(db => db.PartnerPeriodClosings.AsNoTracking().SingleAsync(c => c.ExternalId == clean));
             (closing.AutoAccepted, closing.DecidedBy).Should().Be((true, (Guid?)null));
             (await QueryAsync(db => db.PartnerClosingEntries.CountAsync(e => e.ClosingId == closing.Id))).Should().Be(2);
             (await OutboxAsync(nameof(PartnerPeriodClosingAccepted), closing.Id)).Should().Be(1);
 
-            var warned = NewId("fechamento");
-            (await BodyAsync(await PostAsync(app, Closing(warned, Month(2), contract, cashCheck: new { received = 900m, passedThrough = 0m, fees = 50m })), HttpStatusCode.Created))
-                .GetProperty("status").GetString().Should().Be("awaiting_acceptance", "com aviso, o aceite é de uma pessoa");
+            // Linha de ajuste (mexe em competência fechada): mesmo conferido, espera uma pessoa.
+            await AddBatchAsync(appId, clientId, MonthStart(2).AddDays(3), ("recebimento", 900m, null, false), ("taxa_gateway", 50m, null, false));
+            var adjusting = new
+            {
+                externalId = NewId("fechamento"),
+                competence = Month(2),
+                lines = new object[]
+                {
+                    new { contractExternalId = contract, type = "receita", amount = 100m },
+                    new { contractExternalId = contract, type = "ajuste", amount = -20m, adjustsCompetence = Month(3) },
+                },
+                totals = new { byType = new Dictionary<string, decimal> { ["receita"] = 100m, ["ajuste"] = -20m }, contracts = 1, lines = 2, result = 80m },
+                cashCheck = cash,
+            };
+            (await BodyAsync(await PostAsync(app, adjusting), HttpStatusCode.Created)).GetProperty("status").GetString()
+                .Should().Be("awaiting_acceptance", "com ajuste, o aceite é de uma pessoa");
         }
         finally
         {

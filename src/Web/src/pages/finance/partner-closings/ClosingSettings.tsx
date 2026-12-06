@@ -44,7 +44,7 @@ export function AutoAcceptToggle({ enabled }: { enabled: boolean }) {
         title="Confirme com o código do autenticador" open={open} onOpenChange={setOpen}
         description={enabled
           ? 'Os próximos fechamentos vão esperar o aceite de uma pessoa do Financeiro.'
-          : 'O fechamento que chegar sem nenhum aviso e com todos os contratos ativos será aceito sozinho e lançado no DRE. Com qualquer aviso, ele espera uma pessoa.'}
+          : 'O fechamento que chegar com o caixa conferido com os lotes do mês, sem aviso, sem ajuste e com todos os contratos ativos será aceito sozinho e lançado no DRE. Senão, ele espera uma pessoa.'}
         preconditions={[{ ok: code.length === 6, text: 'Código do autenticador com 6 dígitos.' }]}
         recovery={{ verb: 'Recarregar', when: (c) => c === 'parameters_changed', onSelect: () => client.invalidateQueries({ queryKey: getListPartnerClosingsQueryKey() }) }}
         onConfirm={send}>

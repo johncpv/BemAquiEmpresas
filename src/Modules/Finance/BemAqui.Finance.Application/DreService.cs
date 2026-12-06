@@ -195,6 +195,8 @@ public sealed partial class DreService(
     /// <summary>
     /// Adiantamentos de clientes dos aplicativos parceiros (INT-09b CA 1b): o saldo de abertura anterior à integração, as recargas dos lotes (<c>adiantamento_cliente</c>,
     /// só as linhas vigentes) e o consumo dos fechamentos aceitos (negativo). O consumo baixa o passivo; a receita dele já está nas linhas do fechamento.
+    /// O saldo de abertura não tem centro próprio: usa o do consumo do mesmo contrato (o mais antigo) ou, antes de qualquer consumo, o da recarga mais recente do
+    /// contrato (a mesma regra do consumo no aceite). Assim o filtro por centro de custo não deixa a linha negativa (revisão B4); sem consumo nem recarga, fica sem centro.
     /// </summary>
     internal async Task<PartnerAdvanceLedger> PartnerAdvancesAsync(DateOnly to, CancellationToken ct)
     {
@@ -203,11 +205,29 @@ public sealed partial class DreService(
                             where l.SupersededAt == null && l.Type == SettlementBatchRules.CustomerAdvance && b.Date <= to
                             group l by new { b.Date, l.CostCenterId } into g
                             select new { g.Key.Date, g.Key.CostCenterId, Sum = g.Sum(x => x.Amount) }).ToListAsync(ct);
-        var openings = await db.PartnerAdvanceOpenings.AsNoTracking().Where(o => o.AsOf <= to).Select(o => new { o.AsOf, o.Amount }).ToListAsync(ct);
+        var openings = await db.PartnerAdvanceOpenings.AsNoTracking().Where(o => o.AsOf <= to).Select(o => new { o.AsOf, o.Amount, o.ContractId }).ToListAsync(ct);
+        var centers = new Dictionary<Guid, Guid?>();
+        if (openings.Count > 0)
+        {
+            var ids = openings.Select(o => o.ContractId).Distinct().ToList();
+            var fromConsumption = await db.PartnerClosingEntries.AsNoTracking()
+                .Where(e => e.Kind == PartnerClosingEntryKind.AdvanceConsumption && ids.Contains(e.ContractId))
+                .OrderBy(e => e.Competence).ThenBy(e => e.CreatedAt).Select(e => new { e.ContractId, e.CostCenterId }).ToListAsync(ct);
+            var fromTopups = await (from l in db.SettlementBatchLines.AsNoTracking()
+                                    join b in db.SettlementBatches.AsNoTracking() on l.BatchId equals b.Id
+                                    where l.SupersededAt == null && l.Type == SettlementBatchRules.CustomerAdvance && l.ContractId != null && ids.Contains(l.ContractId.Value)
+                                    orderby b.Date descending, l.CreatedAt descending
+                                    select new { ContractId = l.ContractId!.Value, l.CostCenterId }).ToListAsync(ct);
+            foreach (var c in fromConsumption.Concat(fromTopups))
+            {
+                centers.TryAdd(c.ContractId, c.CostCenterId);
+            }
+        }
+
         var consumed = await db.PartnerClosingEntries.AsNoTracking().Where(e => e.Kind == PartnerClosingEntryKind.AdvanceConsumption && e.Competence <= to)
             .GroupBy(e => new { e.Competence, e.CostCenterId }).Select(g => new { g.Key.Competence, g.Key.CostCenterId, Sum = g.Sum(e => e.Amount) }).ToListAsync(ct);
         return new PartnerAdvanceLedger(
-            [.. topups.Select(t => (t.Date, t.Sum, t.CostCenterId)), .. openings.Select(o => (o.AsOf, o.Amount, (Guid?)null)), .. consumed.Select(c => (c.Competence, c.Sum, c.CostCenterId))]);
+            [.. topups.Select(t => (t.Date, t.Sum, t.CostCenterId)), .. openings.Select(o => (o.AsOf, o.Amount, centers.GetValueOrDefault(o.ContractId))), .. consumed.Select(c => (c.Competence, c.Sum, c.CostCenterId))]);
     }
 
     private static string Month(DateOnly month) => month.ToString("MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);

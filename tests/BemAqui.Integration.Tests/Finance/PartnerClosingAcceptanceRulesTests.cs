@@ -17,10 +17,13 @@ public class PartnerClosingAcceptanceRulesTests
     private static readonly Guid Revenue = Guid.NewGuid();
     private static readonly Guid Center = Guid.NewGuid();
 
-    private static PartnerPeriodClosing Closing(decimal? cashReceived = null, decimal? opening = null, bool ledgerChecked = false) => new()
+    private static PartnerPeriodClosing Closing(decimal? cashReceived = null, decimal? opening = null, bool ledgerChecked = false, decimal? batchReceived = null,
+        decimal adjustments = 0m) => new()
     {
         AppId = Guid.NewGuid(), ClientId = "app", AppName = "Aplicativo", ExternalId = "f-1", Competence = November, BodyHash = "x", ReceivedAt = Now, UpdatedAt = Now,
-        CashReceived = cashReceived, AdvancesOpening = opening, AdvancesLedgerChecked = ledgerChecked, Result = 100m,
+        CashReceived = cashReceived, BatchReceived = batchReceived, CashPassedThrough = cashReceived is null ? null : 0m, BatchPassedThrough = batchReceived is null ? null : 0m,
+        CashFees = cashReceived is null ? null : 0m, BatchFees = batchReceived is null ? null : 0m, AdvancesOpening = opening, AdvancesLedgerChecked = ledgerChecked,
+        Adjustments = adjustments, Result = 100m,
     };
 
     private static PartnerPeriodClosingLine Line(Guid contract, string type, decimal amount, DateOnly? adjusts = null) => new()
@@ -84,26 +87,36 @@ public class PartnerClosingAcceptanceRulesTests
         {
             ["ctr-a"] = Ref(ContractA, ContractState.Active), ["ctr-b"] = Ref(ContractB, ContractState.Cancelled), ["ctr-c"] = Ref(Guid.NewGuid(), ContractState.Active),
         };
-        PartnerClosingAcceptanceRules.InactiveContracts(rows, links).Select(c => (c.ContractExternalId, c.Status)).Should().Equal(
+        PartnerClosingAcceptanceRules.InactiveContracts(rows, links, November).Select(c => (c.ContractExternalId, c.Status)).Should().Equal(
             ("ctr-b", "cancelled"), ("ctr-c", "removed"), ("ctr-d", "removed"));
 
-        links["ctr-b"] = Ref(ContractB, ContractState.Completed);
-        PartnerClosingAcceptanceRules.InactiveContracts([Row(ContractB)], links).Single().Status.Should().Be("completed");
-        PartnerClosingAcceptanceRules.InactiveContracts([Row(ContractA)], links).Should().BeEmpty();
+        PartnerContractRef Done(DateTimeOffset at) => new(ContractB, null, "N", null, ContractState.Completed, November, null, at);
+        links["ctr-b"] = Done(new DateTimeOffset(2026, 10, 15, 12, 0, 0, TimeSpan.Zero));
+        PartnerClosingAcceptanceRules.InactiveContracts([Row(ContractB)], links, November).Single().Status.Should().Be("completed", "concluído antes da competência");
+        links["ctr-b"] = Done(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero));
+        PartnerClosingAcceptanceRules.InactiveContracts([Row(ContractB)], links, November).Should().BeEmpty("revisão B3: concluído durante a competência ainda vale para ela");
+        links["ctr-b"] = Done(new DateTimeOffset(2026, 12, 2, 12, 0, 0, TimeSpan.Zero));
+        PartnerClosingAcceptanceRules.InactiveContracts([Row(ContractB)], links, November).Should().BeEmpty("concluído depois da competência");
+        PartnerClosingAcceptanceRules.InactiveContracts([Row(ContractA)], links, November).Should().BeEmpty();
     }
 
     [Fact]
-    public void Aceite_automatico_so_ligado_sem_aviso_e_com_todos_os_contratos_ativos()
+    public void Aceite_automatico_so_com_conferencia_efetiva_sem_aviso_sem_ajuste_e_com_todos_os_contratos_ativos()
     {
-        PartnerClosingAcceptanceRules.CanAutoAccept(true, Closing(), 0).Should().BeTrue();
-        PartnerClosingAcceptanceRules.CanAutoAccept(false, Closing(), 0).Should().BeFalse();
-        PartnerClosingAcceptanceRules.CanAutoAccept(true, Closing(), 1).Should().BeFalse("contrato inativo exige uma pessoa");
-        PartnerClosingAcceptanceRules.CanAutoAccept(true, Closing(cashReceived: 900m), 0).Should().BeFalse("conferência de caixa sem lote é aviso");
-        PartnerClosingAcceptanceRules.CanAutoAccept(true, Closing(opening: 0m), 0).Should().BeFalse("adiantamentos sem conferir com os lotes é aviso");
-        PartnerClosingAcceptanceRules.CanAutoAccept(true, Closing(opening: 0m, ledgerChecked: true), 0).Should().BeTrue();
-        var decided = Closing();
+        var conferido = Closing(cashReceived: 900m, batchReceived: 900m);
+        PartnerClosingAcceptanceRules.CanAutoAccept(true, conferido, 0, false).Should().BeTrue();
+        PartnerClosingAcceptanceRules.CanAutoAccept(false, conferido, 0, false).Should().BeFalse();
+        PartnerClosingAcceptanceRules.CanAutoAccept(true, conferido, 1, false).Should().BeFalse("contrato inativo exige uma pessoa");
+        PartnerClosingAcceptanceRules.CanAutoAccept(true, Closing(), 0, false).Should().BeFalse("revisão M1: sem cashCheck não há conferência; omitir não aceita sozinho");
+        PartnerClosingAcceptanceRules.CanAutoAccept(true, Closing(cashReceived: 900m), 0, false).Should().BeFalse("conferência de caixa sem lote");
+        PartnerClosingAcceptanceRules.CanAutoAccept(true, Closing(cashReceived: 900m, batchReceived: 850m), 0, false).Should().BeFalse("caixa em trânsito é aviso");
+        PartnerClosingAcceptanceRules.CanAutoAccept(true, conferido, 0, true).Should().BeFalse("linha de ajuste exige uma pessoa");
+        PartnerClosingAcceptanceRules.CanAutoAccept(true, Closing(cashReceived: 900m, batchReceived: 900m, adjustments: -5m), 0, false).Should().BeFalse();
+        PartnerClosingAcceptanceRules.CanAutoAccept(true, Closing(cashReceived: 900m, batchReceived: 900m, opening: 0m), 0, false).Should().BeFalse("adiantamentos sem conferir com os lotes");
+        PartnerClosingAcceptanceRules.CanAutoAccept(true, Closing(cashReceived: 900m, batchReceived: 900m, opening: 0m, ledgerChecked: true), 0, false).Should().BeTrue();
+        var decided = Closing(cashReceived: 900m, batchReceived: 900m);
         decided.Accept(null, true, false, Now);
-        PartnerClosingAcceptanceRules.CanAutoAccept(true, decided, 0).Should().BeFalse();
+        PartnerClosingAcceptanceRules.CanAutoAccept(true, decided, 0, false).Should().BeFalse();
     }
 
     [Fact]

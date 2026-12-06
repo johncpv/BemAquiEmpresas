@@ -105,7 +105,7 @@ public sealed class PartnerClosingDecisionService(
 
         var rows = await db.PartnerPeriodClosingContracts.Where(c => c.ClosingId == id).ToListAsync(cancellationToken);
         var links = await LockContractsAsync(owner, rows, cancellationToken);
-        var inactive = PartnerClosingAcceptanceRules.InactiveContracts(rows, links);
+        var inactive = PartnerClosingAcceptanceRules.InactiveContracts(rows, links, closing.Competence);
         if (inactive.Count > 0 && !input.ConfirmInactiveContracts)
         {
             // Decisão da INT-09b (pendente de confirmação do PO): contrato cancelado ou concluído depois do envio só entra no resultado com a confirmação explícita.
@@ -177,7 +177,8 @@ public sealed class PartnerClosingDecisionService(
         }
 
         var rows = await db.PartnerPeriodClosingContracts.Where(c => c.ClosingId == closing.Id).ToListAsync(ct);
-        if (!PartnerClosingAcceptanceRules.CanAutoAccept(true, closing, PartnerClosingAcceptanceRules.InactiveContracts(rows, links).Count))
+        var hasAdjustments = await db.PartnerPeriodClosingLines.AnyAsync(l => l.ClosingId == closing.Id && l.LineType == PartnerClosingRules.Adjustment, ct);
+        if (!PartnerClosingAcceptanceRules.CanAutoAccept(true, closing, PartnerClosingAcceptanceRules.InactiveContracts(rows, links, closing.Competence).Count, hasAdjustments))
         {
             return false;
         }
@@ -399,6 +400,17 @@ public sealed class PartnerClosingDecisionService(
         {
             return Error.Conflict(PartnerClosingAcceptanceRules.OpeningLockedCode,
                 "Um fechamento aceito já usou o saldo de adiantamentos deste contrato. A correção agora é por ajuste no próximo fechamento.");
+        }
+
+        // Revisão de segurança B1: o fechamento aguardando aceite foi conferido contra o saldo de abertura atual; trocar agora faria o aceite lançar sobre um saldo
+        // que a conferência não viu.
+        if (await (from row in db.PartnerPeriodClosingContracts.AsNoTracking()
+                   join pending in db.PartnerPeriodClosings.AsNoTracking() on row.ClosingId equals pending.Id
+                   where pending.Status == PartnerClosingStatus.AwaitingAcceptance && row.AdvancesOpening != null && row.ContractId == link.ContractId
+                   select row.Id).AnyAsync(cancellationToken))
+        {
+            return Error.Conflict(PartnerClosingAcceptanceRules.OpeningPendingCode,
+                "Há um fechamento aguardando aceite que já usou o saldo de abertura deste contrato. Recuse ou aceite esse fechamento antes de mudar o saldo.");
         }
 
         var now = clock.GetUtcNow();
