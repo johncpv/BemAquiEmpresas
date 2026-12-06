@@ -14,7 +14,7 @@ Conferir, antes de liberar uma revisão, que as regras continuam dando o resulta
 - **Rodar casos de teste** confere todos de uma vez e mostra **Passou** ou **Falhou**. No que falhou, a diferença aparece linha a linha, com a situação em texto: Igual, Quantidade diferente, Falta no calculado, Sobra no calculado ou Pendência diferente.
 - A quantidade é comparada com **4 casas decimais**. Perda %, grupo e explicação não entram na comparação.
 - Uma pendência esperada (por exemplo, "Fora das regras" acima do limite de uma tabela) faz parte do resultado: o caso passa quando a pendência aparece na mesma linha e com o mesmo tipo.
-- **Gravar o resultado atual como esperado** mostra antes a diferença entre o esperado guardado e o calculado agora, e só troca depois de você confirmar. A troca fica no histórico de alterações.
+- **Gravar o resultado atual como esperado** mostra antes a diferença entre o esperado guardado e o calculado agora, e só troca depois de você confirmar. A troca fica no histórico de alterações. Só quem aprova o configurador (ação Aprovar) vê esta ação e **Voltar a cenário**: quem muda a regra não troca sozinho o que a conferência espera.
 - **Voltar a cenário** tira o caso da trava da liberação e mantém as respostas e a lista colada.
 - Se uma pergunta foi removida ou mudou de tipo depois de o caso ser criado, ele falha com "As respostas deste caso não servem mais para as perguntas atuais" e aponta a pergunta.
 

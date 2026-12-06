@@ -27,6 +27,11 @@ public sealed record FabricationMemorialRoutingView(
 
 public sealed partial class FabricationOrderService
 {
+    /// <summary>CFG-E2 (revisão de segurança M-2): a leitura da faixa calcula o configurador; limite por usuário e empresa, mais barato que o do Simular.</summary>
+    public const string MemorialRoutingRateLimitPolicy = "production-memorial-routing";
+
+    public const int MemorialRoutingPerMinute = 30;
+
     /// <summary>
     /// CFG-06 CA 6, 7, 10 e 11: com as etapas copiadas do roteiro escolhido, pede ao Configurador o roteiro pelo memorial validado do item e aplica a decisão
     /// (etapas que entram, horas). Sem memorial, sem regras ou com o módulo desligado, as etapas voltam como vieram. Nunca falha a criação da OS.

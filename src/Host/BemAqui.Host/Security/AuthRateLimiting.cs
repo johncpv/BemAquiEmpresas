@@ -188,6 +188,10 @@ public static class AuthRateLimiting
             o.AddPolicy(BemAqui.Inventory.Application.ItemService.SupplyModeRateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
                 "item-supply-mode|" + TenantKey(http) + "|" + (http.RequestServices.GetService<ICurrentUser>()?.UserId?.ToString() ?? http.Connection.RemoteIpAddress?.ToString() ?? "-"),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = BemAqui.Inventory.Application.ItemService.SupplyModePerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+            // Roteiro pelo memorial na OS (CFG-06; CFG-E2, revisão de segurança M-2): cada leitura calcula o configurador, então 30 por minuto por usuário e empresa.
+            o.AddPolicy(BemAqui.Production.Application.FabricationOrderService.MemorialRoutingRateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
+                "production-memorial-routing|" + TenantKey(http) + "|" + (http.RequestServices.GetService<ICurrentUser>()?.UserId?.ToString() ?? http.Connection.RemoteIpAddress?.ToString() ?? "-"),
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = BemAqui.Production.Application.FabricationOrderService.MemorialRoutingPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
             // Exportação CSV da receita recorrente (REC-01f, revisão de segurança M1): síncrona e com o tenant inteiro, então 10 por minuto por usuário e tenant.
             o.AddPolicy(BemAqui.Commercial.Application.RecurringRevenueService.ExportRateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
                 "revenue-export|" + TenantKey(http) + "|" + (http.RequestServices.GetService<ICurrentUser>()?.UserId?.ToString() ?? http.Connection.RemoteIpAddress?.ToString() ?? "-"),
