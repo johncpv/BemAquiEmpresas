@@ -107188,7 +107188,11 @@
         }
       },
       "PartnerClosingStatus": {
-        "type": "integer"
+        "enum": [
+          "AwaitingAcceptance",
+          "Accepted",
+          "Rejected"
+        ]
       },
       "PartnerClosingSummary": {
         "required": [

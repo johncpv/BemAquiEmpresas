@@ -5,4 +5,11 @@
  * OpenAPI spec version: 1.0.0
  */
 
-export type PartnerClosingStatus = number;
+export type PartnerClosingStatus = typeof PartnerClosingStatus[keyof typeof PartnerClosingStatus];
+
+
+export const PartnerClosingStatus = {
+  AwaitingAcceptance: 'AwaitingAcceptance',
+  Accepted: 'Accepted',
+  Rejected: 'Rejected',
+} as const;
