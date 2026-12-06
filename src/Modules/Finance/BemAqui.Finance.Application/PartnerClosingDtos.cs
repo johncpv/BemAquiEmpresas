@@ -53,7 +53,7 @@ public sealed record PartnerClosingView(
 /// <summary>Uma linha da lista de fechamentos (CA 7): competência, situação e totais por tipo.</summary>
 public sealed record PartnerClosingSummary(
     Guid Id, string ClientId, string AppName, string ExternalId, string Competence, PartnerClosingStatus Status, DateTimeOffset ReceivedAt, int LineCount, int ContractCount,
-    decimal Revenue, decimal TaxDeductions, decimal PassThroughCosts, decimal Fees, decimal Adjustments, decimal Result, int WarningCount);
+    decimal Revenue, decimal TaxDeductions, decimal PassThroughCosts, decimal Fees, decimal Adjustments, decimal Result, int WarningCount, bool AutoAccepted = false);
 
 /// <summary>Tentativa recusada na chegada (CA 2), com os motivos por contrato.</summary>
 public sealed record PartnerClosingRefusalView(Guid Id, string ClientId, string AppName, string ExternalId, string Competence, DateTimeOffset ReceivedAt, int LineCount,
@@ -61,7 +61,9 @@ public sealed record PartnerClosingRefusalView(Guid Id, string ClientId, string 
 
 public sealed record PartnerClosingAppOption(string ClientId, string Name);
 
-public sealed record PartnerClosingsPage(IReadOnlyList<PartnerClosingSummary> Closings, IReadOnlyList<PartnerClosingRefusalView> Refusals, IReadOnlyList<PartnerClosingAppOption> Apps);
+/// <summary>Lista da tela; <c>AutoAccept</c>: o parâmetro "Aceitar sozinho quando não há divergência" (INT-09b CA 3).</summary>
+public sealed record PartnerClosingsPage(
+    IReadOnlyList<PartnerClosingSummary> Closings, IReadOnlyList<PartnerClosingRefusalView> Refusals, IReadOnlyList<PartnerClosingAppOption> Apps, bool AutoAccept = false);
 
 /// <summary>Situação de uma conferência do plano §5.3: <c>Ok</c>, <c>Warning</c> (aviso, sem recusa), <c>Unavailable</c> (ainda sem dado) ou <c>NotSent</c>.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<PartnerClosingCheckState>))]
@@ -86,4 +88,12 @@ public sealed record PartnerClosingContractDetail(
 /// <summary>Detalhe do fechamento (CA 7): totais, conferências, adiantamentos, caixa e as linhas por contrato.</summary>
 public sealed record PartnerClosingDetail(
     PartnerClosingSummary Summary, IReadOnlyList<PartnerClosingCheck> Checks, PartnerAdvancesView? CustomerAdvances, PartnerCashCheckView? CashCheck,
-    IReadOnlyList<PartnerClosingWarning> Warnings, IReadOnlyList<PartnerClosingContractDetail> Contracts);
+    IReadOnlyList<PartnerClosingWarning> Warnings, IReadOnlyList<PartnerClosingContractDetail> Contracts, PartnerClosingDecisionView? Decision = null,
+    IReadOnlyList<PartnerClosingInactiveContract>? InactiveContracts = null);
+
+/// <summary>
+/// Decisão sobre o fechamento (INT-09b): quando, quem (nome do usuário; nulo no aceite automático), "Aceito automaticamente", o motivo da recusa, se o aceite confirmou
+/// contrato não ativo e quantos lançamentos entraram no DRE.
+/// </summary>
+public sealed record PartnerClosingDecisionView(
+    DateTimeOffset DecidedAt, string? DecidedByName, bool AutoAccepted, string? RejectionReason, bool InactiveContractsConfirmed, int Entries);

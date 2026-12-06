@@ -4170,6 +4170,7 @@
     "previous_period_open",
     "closing_pending",
     "advances_mismatch",
-    "contract_has_pending_closing"
+    "contract_has_pending_closing",
+    "advances_opening_missing"
   ]
 }

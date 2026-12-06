@@ -229,6 +229,11 @@ public static class FinanceInfrastructure
         services.TryAddScoped<IPartnerClosings>(sp => sp.GetRequiredService<PartnerClosingService>());
         services.AddAuditableEntity<PartnerPeriodClosing>("finance");
         services.AddAuditableEntity<PartnerClosingRefusal>("finance");
+        // INT-09b: aceite, recusa, aceite automático, trava da competência e saldo de abertura dos adiantamentos.
+        services.TryAddScoped<PartnerClosingDecisionService>();
+        services.TryAddScoped<IPartnerPeriodLocks>(sp => sp.GetRequiredService<PartnerClosingDecisionService>());
+        services.AddAuditableEntity<PartnerClosingEntry>("finance");
+        services.AddAuditableEntity<PartnerAdvanceOpening>("finance");
         services.AddAuditableEntity<OpeningSetup>("finance");
         services.AddAuditableEntity<OpeningBatch>("finance");
         services.AddAuditableEntity<Payable>("finance");

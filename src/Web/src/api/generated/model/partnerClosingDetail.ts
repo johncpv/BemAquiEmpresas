@@ -8,6 +8,8 @@ import type { PartnerAdvancesView } from './partnerAdvancesView';
 import type { PartnerCashCheckView } from './partnerCashCheckView';
 import type { PartnerClosingCheck } from './partnerClosingCheck';
 import type { PartnerClosingContractDetail } from './partnerClosingContractDetail';
+import type { PartnerClosingDecisionView } from './partnerClosingDecisionView';
+import type { PartnerClosingInactiveContract } from './partnerClosingInactiveContract';
 import type { PartnerClosingSummary } from './partnerClosingSummary';
 import type { PartnerClosingWarning } from './partnerClosingWarning';
 
@@ -18,4 +20,7 @@ export interface PartnerClosingDetail {
   cashCheck: null | PartnerCashCheckView;
   warnings: PartnerClosingWarning[];
   contracts: PartnerClosingContractDetail[];
+  decision?: null | PartnerClosingDecisionView;
+  /** @nullable */
+  inactiveContracts?: PartnerClosingInactiveContract[] | null;
 }
