@@ -73,7 +73,15 @@ public static class MarketplacesInfrastructure
         services.TryAddScoped<IChannelAccessInfo, ChannelTokenAccessInfo>();
         services.TryAddScoped<ChannelHealthReader>();
         services.TryAddScoped<UrgentEventNotifier>();
-        services.TryAddScoped<IDeniedResourceMemory, NoDeniedResourceMemory>();
+        // Avisos do canal (MKT-00c2): a leitura do aviso pela rota do host de integrações, um provedor de aviso por canal (dono = módulo do canal), o handler,
+        // o destino do aviso (sem reconsulta até a MKT-01b), a memória curta de recurso negado e a leitura própria da aba Avisos.
+        services.TryAddSingleton<ChannelNoticeReader>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<BemAqui.BuildingBlocks.Webhooks.IWebhookProviderSource, ChannelNoticeProviders>());
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Notices.ChannelNoticeHandler>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Notices.IChannelNoticeSink, BemAqui.Marketplaces.Application.Notices.NoReconsultNoticeSink>();
+        services.TryAddSingleton<BemAqui.Marketplaces.Application.Notices.DeniedResourceStore>();
+        services.TryAddScoped<IDeniedResourceMemory, BemAqui.Marketplaces.Application.Notices.DeniedResourceMemory>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Notices.ChannelNoticeService>();
         services.TryAddScoped<IChannelQueueDispatcher, HangfireChannelQueueDispatcher>();
 
         // Anúncios (MKT-00e1): importar, mostrar e manter em dia. Os executores entram no catálogo da fila pelo tipo de pedido; a primeira importação vem do evento.

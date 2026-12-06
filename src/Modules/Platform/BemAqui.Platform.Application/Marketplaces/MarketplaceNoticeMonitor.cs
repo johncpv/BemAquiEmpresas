@@ -1,0 +1,115 @@
+using System.Collections.Concurrent;
+using System.Diagnostics.Metrics;
+using BemAqui.BuildingBlocks.Observability;
+using Microsoft.Extensions.Options;
+
+namespace BemAqui.Platform.Application.Marketplaces;
+
+/// <summary>Motivos de descarte de aviso de canal (MKT-00c2), lista fixa: viram etiqueta de métrica e texto do alerta, nunca vendedor nem corpo.</summary>
+public static class NoticeDiscardReasons
+{
+    public const string UnknownChannel = "canal_desconhecido";
+    public const string Illegible = "ilegivel";
+    public const string OtherApp = "outro_aplicativo";
+    public const string SellerLimit = "limite_do_vendedor";
+    public const string SourceNotAllowed = "origem_fora_da_lista";
+    public const string UnknownSeller = "vendedor_desconhecido";
+    public const string TenantInactive = "empresa_inativa";
+    public const string InboxFull = "caixa_cheia";
+    public const string MaxAttempts = "max_attempts";
+
+    public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
+    {
+        UnknownChannel, Illegible, OtherApp, SellerLimit, SourceNotAllowed, UnknownSeller, TenantInactive, InboxFull, MaxAttempts,
+    };
+}
+
+/// <summary>Alerta de plataforma dos avisos de canal descartados (CA 18): separado do <c>webhook_rejections</c>, que é por tenant.</summary>
+public static class NoticeAlerts
+{
+    public const string Discards = "marketplace_notice_discards";
+}
+
+/// <summary>
+/// Monitor dos descartes de aviso de canal, na rota e no job de entrega (MKT-00c2 CA 18). O contador <c>marketplace_notice_discarded{channel,reason}</c> sobe a cada
+/// descarte; a partir do limiar configurado na janela, por canal e motivo, sai o alerta de plataforma <see cref="NoticeAlerts.Discards"/> uma vez por janela, com
+/// o canal, o motivo e a contagem, <b>sem corpo nem vendedor</b>. Canal que não tem conector conta como "-" (o código da URL não vira etiqueta nem chave).
+/// </summary>
+public sealed class MarketplaceNoticeMonitor(IAlertSink alerts, IOptions<MarketplacePlatformOptions> options, TimeProvider clock) : IDisposable
+{
+    public const string MeterName = "BemAqui.Marketplaces.Notices";
+    public const int MaxKeys = 500;
+
+    private readonly Meter _meter = new(MeterName);
+    private readonly ConcurrentDictionary<string, Bucket> _buckets = new(StringComparer.Ordinal);
+    private Counter<long>? _counter;
+
+    private sealed class Bucket
+    {
+        public DateTimeOffset Start;
+        public int Count;
+        public bool Alerted;
+    }
+
+    private Counter<long> Counter => _counter ??= _meter.CreateCounter<long>("marketplace_notice_discarded", description: "Avisos de canal descartados por canal e motivo");
+
+    /// <summary>Registra o descarte; devolve verdadeiro quando este descarte disparou o alerta da janela.</summary>
+    public async Task<bool> RecordAsync(string? knownChannel, string reason, CancellationToken cancellationToken = default)
+    {
+        var channel = knownChannel ?? "-";
+        var motive = NoticeDiscardReasons.All.Contains(reason) ? reason : "-";
+        Counter.Add(1, new KeyValuePair<string, object?>("channel", channel), new KeyValuePair<string, object?>("reason", motive));
+        var settings = options.Value.Notices;
+        var window = TimeSpan.FromMinutes(Math.Max(1, settings.DiscardAlertWindowMinutes));
+        var threshold = Math.Max(1, settings.DiscardAlertThreshold);
+        var key = channel + "|" + motive;
+        var now = clock.GetUtcNow();
+        if (!_buckets.ContainsKey(key) && _buckets.Count >= MaxKeys)
+        {
+            Prune(now, window);
+        }
+
+        var bucket = _buckets.GetOrAdd(key, _ => new Bucket { Start = now });
+        bool alert;
+        int count;
+        lock (bucket)
+        {
+            if (now - bucket.Start >= window)
+            {
+                bucket.Start = now;
+                bucket.Count = 0;
+                bucket.Alerted = false;
+            }
+
+            bucket.Count++;
+            count = bucket.Count;
+            alert = bucket.Count >= threshold && !bucket.Alerted;
+            if (alert)
+            {
+                bucket.Alerted = true;
+            }
+        }
+
+        if (alert)
+        {
+            await alerts.RaiseAsync(new Alert(NoticeAlerts.Discards, null,
+                $"{count} avisos do canal {channel} descartados em {window.TotalMinutes:0} minutos ({motive})",
+                "Pode ser aviso falso, vendedor que saiu do sistema ou mudança no formato do canal. Nenhum dado do aviso é guardado."), cancellationToken);
+        }
+
+        return alert;
+    }
+
+    private void Prune(DateTimeOffset now, TimeSpan window)
+    {
+        foreach (var (key, bucket) in _buckets)
+        {
+            if (now - bucket.Start >= window)
+            {
+                _buckets.TryRemove(key, out _);
+            }
+        }
+    }
+
+    public void Dispose() => _meter.Dispose();
+}

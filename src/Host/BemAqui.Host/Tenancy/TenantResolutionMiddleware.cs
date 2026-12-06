@@ -62,11 +62,20 @@ public sealed class TenantResolutionMiddleware(
         // MKT-00c1 CA 3: o host de integrações é o terceiro tipo de host. Com o roteador ligado, nele só existe a volta da autorização
         // (GET /oauth/{canal}/callback) e todo o resto, /health inclusive, responde 404; a volta, em qualquer outro host (ou com o roteador desligado),
         // também. Nada aqui lê o catálogo: o host vem da configuração.
-        var routerHost = marketplaces.Value.RouterHost;
-        if (routerHost is not null && !string.IsNullOrWhiteSpace(context.Request.Host.Host)
-            && string.Equals(TenantDomain.Normalize(context.Request.Host.Host), routerHost, StringComparison.Ordinal))
+        // MKT-00c2: com a recepção de avisos ligada, o mesmo host também tem POST /webhooks/{canal} (outro método chega ao endpoint, que responde 405); a rota
+        // de avisos, em qualquer outro host (o da plataforma inclusive) ou com a recepção desligada, responde 404.
+        var settings = marketplaces.Value;
+        var integrationsHost = settings.ActiveIntegrationsHost;
+        if (integrationsHost is not null && !string.IsNullOrWhiteSpace(context.Request.Host.Host)
+            && string.Equals(TenantDomain.Normalize(context.Request.Host.Host), integrationsHost, StringComparison.Ordinal))
         {
-            if (BemAqui.Host.Marketplaces.ChannelCallbackRouter.IsRouterPath(context.Request.Path) && HttpMethods.IsGet(context.Request.Method))
+            if (settings.RouterHost is not null && BemAqui.Host.Marketplaces.ChannelCallbackRouter.IsRouterPath(context.Request.Path) && HttpMethods.IsGet(context.Request.Method))
+            {
+                await next(context);
+                return;
+            }
+
+            if (settings.NoticesHost is not null && BemAqui.Host.Marketplaces.ChannelNoticeRoute.IsNoticePath(context.Request.Path))
             {
                 await next(context);
                 return;
@@ -76,7 +85,7 @@ public sealed class TenantResolutionMiddleware(
             return;
         }
 
-        if (BemAqui.Host.Marketplaces.ChannelCallbackRouter.IsRouterPath(context.Request.Path))
+        if (BemAqui.Host.Marketplaces.ChannelCallbackRouter.IsRouterPath(context.Request.Path) || BemAqui.Host.Marketplaces.ChannelNoticeRoute.IsNoticePath(context.Request.Path))
         {
             await NotFound(context);
             return;

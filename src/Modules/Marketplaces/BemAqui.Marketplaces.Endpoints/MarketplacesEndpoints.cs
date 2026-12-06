@@ -4,6 +4,7 @@ using BemAqui.BuildingBlocks.Paging;
 using BemAqui.Marketplaces.Application;
 using BemAqui.Marketplaces.Application.Health;
 using BemAqui.Marketplaces.Application.Listings;
+using BemAqui.Marketplaces.Application.Notices;
 using BemAqui.Marketplaces.Application.Queue;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -72,6 +73,15 @@ internal static class MarketplacesEndpoints
             .RequirePermission("marketplaces.view").WithName("GetChannelListing").Produces<ListingDto>();
         accounts.MapPost("/{id:guid}/listings/import", async (Guid id, ListingService service, CancellationToken ct) => (await service.ImportAsync(id, ct)).ToHttpResult())
             .RequirePermission("marketplaces.edit").RequireRateLimiting(MarketplacesImportPolicy.Name).WithName("ImportChannelListings").Produces<ImportRequestedDto>();
+
+        // Avisos da conta (MKT-00c2 CA 20): leitura própria do módulo, sem corpo (não há corpo guardado); "Processar de novo" do aviso parado com
+        // marketplaces.edit. A conta vem do id da URL no banco do tenant: de outra empresa ou inexistente, 404 (IDOR). As rotas de Configurações não mudam.
+        accounts.MapGet("/{id:guid}/notices", async (Guid id, int? page, int? pageSize, ChannelNoticeService service, CancellationToken ct) =>
+                (await service.ListAsync(id, new PageRequest(page ?? 1, pageSize ?? PageRequest.DefaultPageSize), ct)).ToHttpResult())
+            .RequirePermission("marketplaces.view").WithName("ListChannelAccountNotices").Produces<ChannelNoticesPageDto>();
+        accounts.MapPost("/{id:guid}/notices/{noticeId:guid}/reprocess", async (Guid id, Guid noticeId, ChannelNoticeService service, CancellationToken ct) =>
+                (await service.ReprocessAsync(id, noticeId, ct)).ToHttpResult())
+            .RequirePermission("marketplaces.edit").RequireRateLimiting(MarketplacesRetryPolicy.Name).WithName("ReprocessChannelAccountNotice");
 
         // Fila de chamadas (MKT-00d1): o detalhe e "Reenviar" do pedido e "Tentar agora" da conta; a tela é a Saúde da integração (MKT-00d2).
         var requests = api.MapGroup("/marketplaces/sync-requests").WithTags("Canais de venda").RequireModule("marketplaces");

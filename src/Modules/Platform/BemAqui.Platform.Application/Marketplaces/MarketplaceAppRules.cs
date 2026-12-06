@@ -35,6 +35,62 @@ public sealed class MarketplacePlatformOptions
 
     /// <summary>Prazo da saída da empresa (MKT-00b2 CA 19, S-12, premissa de 30 dias): empresa suspensa ou com o módulo desligado por este tempo tem o acesso encerrado.</summary>
     public int ExitGraceDays { get; set; } = 30;
+
+    /// <summary>Recepção dos avisos dos canais pelo host de integrações (MKT-00c2), seção <c>Marketplaces:Notices</c>.</summary>
+    public MarketplaceNoticeOptions Notices { get; set; } = new();
+
+    /// <summary>O host de integrações normalizado para os avisos, ou nulo com a recepção desligada (chave falsa ou host vazio).</summary>
+    public string? NoticesHost =>
+        Notices.Enabled && !string.IsNullOrWhiteSpace(IntegrationsHost) ? IntegrationsHost.Trim().TrimEnd('.').ToLowerInvariant() : null;
+
+    /// <summary>O host de integrações em uso (roteador da volta ou avisos ligados), ou nulo com os dois desligados.</summary>
+    public string? ActiveIntegrationsHost => RouterHost ?? NoticesHost;
+}
+
+/// <summary>
+/// Recepção dos avisos dos canais (MKT-00c2, seção <c>Marketplaces:Notices</c>). Tudo é configuração por ambiente, sem segredo; <b>desligada por padrão</b>,
+/// e só ligada em produção depois da fila própria da MKT-00d1 no ar (docs/infra/host-integracoes.md, S-9).
+/// </summary>
+public sealed class MarketplaceNoticeOptions
+{
+    /// <summary>Liga <c>POST /webhooks/{canal}</c> no host de integrações (variável <c>Marketplaces__Notices__Enabled</c>). Desligada, a rota responde 404 em todo host.</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>
+    /// Tempo mínimo fixo até a resposta, em milissegundos (CA 7, sem oráculo): todo aviso que passa pela forma sai no mesmo tempo. Nunca passa da metade do
+    /// prazo de resposta que o conector declara (a rota usa o menor dos dois).
+    /// </summary>
+    public int MinResponseMilliseconds { get; set; } = 300;
+
+    /// <summary>Avisos por minuto do mesmo endereço de origem (política própria da rota, 429 antes do corpo).</summary>
+    public int PerSourcePerMinute { get; set; } = 600;
+
+    /// <summary>Avisos por minuto do mesmo vendedor, de qualquer origem (CA 9). Acima, descartados com a resposta de sempre. Em memória.</summary>
+    public int PerSellerPerMinute { get; set; } = 120;
+
+    /// <summary>
+    /// Endereços de origem aceitos por canal (CA 10): IP ou faixa (<c>10.0.0.0/8</c>). Canal sem lista, ou com a lista vazia, não tem filtro por endereço.
+    /// Variável <c>Marketplaces__Notices__AllowedSources__{canal}__0</c>. Nunca no código do conector.
+    /// </summary>
+    public Dictionary<string, string[]> AllowedSources { get; set; } = new(StringComparer.Ordinal);
+
+    /// <summary>Descartes do mesmo canal e motivo, na janela, que disparam o alerta de plataforma (CA 18).</summary>
+    public int DiscardAlertThreshold { get; set; } = 50;
+
+    /// <summary>Janela do alerta de descartes, em minutos.</summary>
+    public int DiscardAlertWindowMinutes { get; set; } = 5;
+
+    /// <summary>Linhas lidas da caixa de entrada por rodada do job de entrega (CA 12).</summary>
+    public int DeliveryBatchSize { get; set; } = 50;
+
+    /// <summary>Teto global de linhas pendentes na caixa de entrada (revisão de segurança M2). Acima, o aviso não é gravado (descartado com o motivo <c>caixa_cheia</c>, mesma resposta).</summary>
+    public int MaxPendingInbox { get; set; } = 50_000;
+
+    /// <summary>Tentativas de entrega de uma linha antes de descartá-la com o motivo <c>max_attempts</c> e disparar o alerta (revisão de segurança B1).</summary>
+    public int MaxDeliveryAttempts { get; set; } = 24;
+
+    /// <summary>Dias que a linha entregue ou descartada fica na caixa de entrada antes do expurgo diário (CA 19).</summary>
+    public int RetentionDays { get; set; } = 7;
 }
 
 /// <summary>Dados do catálogo de canais (modelo §3): só o módulo de plataforma mapeia estas tabelas (A-10).</summary>
@@ -49,6 +105,8 @@ public interface IMarketplaceCatalogDb
     DbSet<MarketplaceAppRefusal> MarketplaceAppRefusals { get; }
 
     DbSet<MarketplaceAccountFailure> MarketplaceAccountFailures { get; }
+
+    DbSet<MarketplaceNoticeInboxEntry> MarketplaceNoticeInbox { get; }
 
     /// <summary>Acesso ao catálogo para as escritas atômicas da cota (<c>ON CONFLICT</c>, <c>FOR UPDATE</c>).</summary>
     DatabaseFacade Database { get; }

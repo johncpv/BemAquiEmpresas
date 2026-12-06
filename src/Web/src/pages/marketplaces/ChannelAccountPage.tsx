@@ -19,6 +19,7 @@ import { formatDateTime } from '@/lib/format'
 import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
 import { AccountStatusChip } from './AccountStatusChip'
+import { ChannelAccountNotices } from './ChannelAccountNotices'
 import { ListingsView } from './ChannelListingsPage'
 import { NO_FILTERS } from './listings'
 import {
@@ -33,7 +34,7 @@ const primary = 'inline-flex min-h-11 items-center rounded-md bg-primary px-3 py
 
 /**
  * Canais de venda → conta (MKT-00a CA 19): cabeçalho com o nome, a situação e o vendedor; "Pausar" ou "Retomar" com a confirmação que diz o efeito;
- * abas Parâmetros, Anúncios (MKT-00e1) e Histórico. Sem `marketplaces.edit`, ou com o canal não liberado, tudo fica em leitura.
+ * abas Parâmetros, Anúncios (MKT-00e1), Avisos (MKT-00c2) e Histórico. Sem `marketplaces.edit`, ou com o canal não liberado, tudo fica em leitura.
  */
 export function ChannelAccountPage() {
   const { id } = useParams({ strict: false }) as { id: string }
@@ -78,6 +79,7 @@ export function ChannelAccountPage() {
       <UrlTabs label="Seções da conta" fallback="parametros" tabs={[
         { id: 'parametros', label: 'Parâmetros', keepMounted: true, content: <><Parameters key={`p${account.version}`} account={account} editable={editable} /><EmailNotices key={`e${account.version}`} account={account} editable={editable} /></> },
         { id: 'anuncios', label: 'Anúncios', content: <AccountListings accountId={account.id} /> },
+        { id: 'avisos', label: 'Avisos', content: <ChannelAccountNotices accountId={account.id} /> },
         { id: 'historico', label: 'Histórico', content: <RecordHistory entity="ChannelAccount" id={account.id} /> },
       ]} />
     </>

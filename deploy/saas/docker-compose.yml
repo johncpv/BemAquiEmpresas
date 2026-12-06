@@ -30,6 +30,8 @@ x-api-env: &api-env
   Marketplaces__EnvironmentId: ${MARKETPLACES_ENVIRONMENT_ID:-saas}
   # Roteador da volta da autorização dos canais (MKT-00c1): ligue com MARKETPLACES_CALLBACK_ROUTER_ENABLED=true depois do DNS, do certificado e do vhost (docs/infra/host-integracoes.md).
   Marketplaces__CallbackRouterEnabled: ${MARKETPLACES_CALLBACK_ROUTER_ENABLED:-false}
+  # Recepção dos avisos dos canais (MKT-00c2): ligue com MARKETPLACES_NOTICES_ENABLED=true depois do bloco /webhooks/ no vhost do host de integrações (docs/infra/host-integracoes.md).
+  Marketplaces__Notices__Enabled: ${MARKETPLACES_NOTICES_ENABLED:-false}
   Alerts__PlatformBaseUrl: https://${PLATFORM_HOST}
   # Empresas de teste (INT-12a, docs/operacao/ambiente-de-teste.md): ligar com SANDBOX_ENABLED=true no .env depois do vhost *.sandbox no stack-nginx.
   Platform__Sandbox__Enabled: ${SANDBOX_ENABLED:-false}

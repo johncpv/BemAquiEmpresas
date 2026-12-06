@@ -69,6 +69,12 @@ public sealed partial record WebhookProvider
 /// </summary>
 public sealed class WebhookProviderRegistry
 {
+    /// <summary>
+    /// Os provedores fixos mais os de cada fonte (MKT-00c2: um por canal de venda). Todos passam pela mesma conferência; código repetido derruba a subida.
+    /// </summary>
+    public static WebhookProviderRegistry From(IEnumerable<WebhookProvider> providers, IEnumerable<IWebhookProviderSource> sources) =>
+        new(providers.Concat(sources.SelectMany(s => s.Providers)));
+
     private readonly Dictionary<string, WebhookProvider> _providers = new(StringComparer.Ordinal);
 
     public WebhookProviderRegistry(IEnumerable<WebhookProvider> providers)
@@ -140,4 +146,13 @@ public sealed class WebhookProviderRegistry
             throw new InvalidOperationException("Provedor de webhook repetido: " + provider.Code);
         }
     }
+}
+
+/// <summary>
+/// Fonte de provedores montados na subida a partir de outro registro (MKT-00c2: um provedor por canal de venda, com o módulo do canal como dono). O registro
+/// junta estes aos provedores fixos e confere todos do mesmo jeito: sem validador, sem handler, módulo inválido ou código repetido derrubam a subida.
+/// </summary>
+public interface IWebhookProviderSource
+{
+    IEnumerable<WebhookProvider> Providers { get; }
 }
