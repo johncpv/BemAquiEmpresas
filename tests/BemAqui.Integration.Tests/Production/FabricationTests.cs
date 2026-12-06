@@ -92,7 +92,7 @@ public abstract partial class FabricationTestBase(TenancyFixture tenancy) : IDis
     }
 
     /// <summary>Usuário num grupo do seed (seed_key), num grupo com as ações dadas ("production:view,edit") ou sem grupo.</summary>
-    protected async Task<(Guid Id, HttpClient Client)> ActorAsync(string? seedKey)
+    protected async Task<(Guid Id, HttpClient Client)> ActorAsync(string? seedKey, bool recentTwoFactor = false)
     {
         var (id, stamp) = await tenancy.SeedUserAsync(tenancy.TenantA, "f" + Guid.NewGuid().ToString("N")[..10] + "@teste.com");
         if (seedKey is not null)
@@ -128,7 +128,7 @@ public abstract partial class FabricationTestBase(TenancyFixture tenancy) : IDis
 
         var client = Factory.CreateClient();
         client.DefaultRequestHeaders.Host = Host;
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(tenancy.TenantA.Id, Host, userId: id, stamp: stamp));
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(tenancy.TenantA.Id, Host, userId: id, stamp: stamp, otpAt: recentTwoFactor ? DateTimeOffset.UtcNow : null));
         return (id, client);
     }
 

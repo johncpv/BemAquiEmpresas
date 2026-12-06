@@ -17,6 +17,7 @@ internal static partial class ProductionEndpoints
         MapWorkCenters(production.MapGroup("/work-centers"));
         MapCalendars(production.MapGroup("/calendars"));
         MapFabricationOrders(production.MapGroup("/production-orders"));
+        MapFabricationMemorialRouting(production.MapGroup("/production-orders")); // CFG-06
         MapBoard(production.MapGroup("/board"));
         MapSchedule(production.MapGroup("/schedule"));
         MapPlanningQueue(production.MapGroup("/planning/queue"));

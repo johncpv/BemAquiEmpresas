@@ -9,7 +9,7 @@ namespace BemAqui.Configurator.Application;
 /// Monta a resposta da simulação (CFG-02b CA 6 a 11): produto, especificação, verificações, lista de materiais, pendências, regras que não entraram e o
 /// "Por quê?" encadeado. Só lê o resultado do motor e o documento da revisão; não consulta banco e nunca leva custo.
 /// </summary>
-internal sealed class SimulationBuilder
+internal sealed partial class SimulationBuilder
 {
     private readonly DefinitionDoc _doc;
     private readonly IReadOnlyDictionary<Guid, ItemSummary> _items;

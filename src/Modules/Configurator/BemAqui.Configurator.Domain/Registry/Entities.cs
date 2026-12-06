@@ -57,7 +57,7 @@ public sealed class ConfiguratorRevision : Entity, IAuditable, IConcurrencyVersi
     [NotAudited]
     public DefinitionDoc Definition { get; private set; } = DefinitionDoc.Empty;
 
-    public int SchemaVersion { get; private set; } = DefinitionDoc.CurrentSchemaVersion;
+    public int SchemaVersion { get; private set; } = DefinitionDoc.BaseSchemaVersion;
 
     /// <summary>SHA-256 do conteúdo (definição e tabelas), recalculado a cada gravação do rascunho e fixado na liberação.</summary>
     public string DefinitionHash { get; private set; } = string.Empty;

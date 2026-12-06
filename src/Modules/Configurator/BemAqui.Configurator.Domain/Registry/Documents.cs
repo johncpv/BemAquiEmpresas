@@ -91,10 +91,23 @@ public sealed record ConstantDoc(
 /// <summary>A definição de uma revisão (<c>configurator_revisions.definition</c>). As partes das histórias seguintes entram aqui, de forma aditiva.</summary>
 public sealed record DefinitionDoc(int SchemaVersion, IReadOnlyList<QuestionDoc> Questions, IReadOnlyList<ConstantDoc> Constants)
 {
-    /// <summary>Versão do formato do documento gravada hoje (o leitor aceita as anteriores e grava nesta).</summary>
-    public const int CurrentSchemaVersion = 1;
+    /// <summary>
+    /// Versão mais nova do formato do documento (o leitor aceita de <see cref="BaseSchemaVersion"/> até ela). A 2 (CFG-06) é a 1 com a seção
+    /// <see cref="RoutingRules"/>: o documento sem roteiro continua gravado na 1, para o <c>definition_hash</c> de quem não usa roteiro não mudar.
+    /// </summary>
+    public const int CurrentSchemaVersion = 2;
 
-    public static DefinitionDoc Empty => new(CurrentSchemaVersion, [], []);
+    /// <summary>A primeira versão do formato (CFG-01b a CFG-05).</summary>
+    public const int BaseSchemaVersion = 1;
+
+    public static DefinitionDoc Empty => new(BaseSchemaVersion, [], []);
+
+    /// <summary>A versão com que o documento é gravado: a 2 só quando usa a seção de roteiro (CFG-06).</summary>
+    public static int SchemaVersionFor(DefinitionDoc doc)
+    {
+        ArgumentNullException.ThrowIfNull(doc);
+        return doc.RoutingRules.Count > 0 ? CurrentSchemaVersion : BaseSchemaVersion;
+    }
 
     /// <summary>Cálculos nomeados (CFG-02a): aba Cálculos.</summary>
     public IReadOnlyList<VariableDoc> Variables { get; init; } = [];
@@ -110,6 +123,12 @@ public sealed record DefinitionDoc(int SchemaVersion, IReadOnlyList<QuestionDoc>
 
     /// <summary>Cenários de teste (CFG-02b): respostas com nome e a lista esperada. Fora do <c>definition_hash</c>.</summary>
     public IReadOnlyList<ScenarioDoc> Scenarios { get; init; } = [];
+
+    /// <summary>Regras de roteiro (CFG-06): "Quando entra" e "Horas" por letra de etapa, no máximo uma por letra.</summary>
+    public IReadOnlyList<RoutingRuleDoc> RoutingRules { get; init; } = [];
+
+    /// <summary>O roteiro de referência da aba Roteiro (CFG-06): só apoio de tela; o servidor nunca o consulta.</summary>
+    public RoutingReferenceDoc? RoutingReference { get; init; }
 
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? Extra { get; init; }

@@ -81,6 +81,23 @@ public sealed class CompiledCheck
     public CompiledFormula Formula { get; }
 }
 
+/// <summary>Regra de roteiro conferida (CFG-06): as fórmulas de "Quando entra" e de "Horas", quando existem.</summary>
+public sealed class CompiledRouting
+{
+    internal CompiledRouting(RoutingRuleDef definition, CompiledFormula? condition, CompiledFormula? hours)
+    {
+        Definition = definition;
+        Condition = condition;
+        Hours = hours;
+    }
+
+    public RoutingRuleDef Definition { get; }
+
+    public CompiledFormula? Condition { get; }
+
+    public CompiledFormula? Hours { get; }
+}
+
 /// <summary>Tabela técnica com o índice montado uma vez para a definição (CA 32): dicionário pela chave composta, ou busca binária na faixa.</summary>
 public sealed class CompiledTable
 {
@@ -147,6 +164,9 @@ public sealed class CompiledDefinition
 
     public IReadOnlyList<CompiledCheck> Checks { get; }
 
+    /// <summary>Regras de roteiro (CFG-06), na ordem do documento.</summary>
+    public IReadOnlyList<CompiledRouting> Routing { get; internal set; } = [];
+
     public IReadOnlyDictionary<string, CompiledTable> Tables { get; }
 
     /// <summary>Itens referenciados (<c>ITEM("…")</c> e células de coluna de item), pelo código.</summary>
@@ -179,6 +199,7 @@ internal static class Snapshot
         Calculations = definition.Calculations.ToImmutableArray(),
         Rules = definition.Rules.ToImmutableArray(),
         Checks = definition.Checks.ToImmutableArray(),
+        Routing = definition.Routing.ToImmutableArray(),
     };
 }
 

@@ -405,6 +405,8 @@ import type {
   FabricationCancelInput,
   FabricationContractInput,
   FabricationGenerateInput,
+  FabricationMemorialRoutingInput,
+  FabricationMemorialRoutingView,
   FabricationOrderDetail,
   FabricationOrderPage,
   FabricationRoutingInput,
@@ -65667,6 +65669,184 @@ export function useGetFabricationOrderHistory<TData = Awaited<ReturnType<typeof 
 
 
 
+
+export const getGetFabricationMemorialRoutingUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/production/production-orders/${id}/memorial-routing`
+}
+
+export const getFabricationMemorialRouting = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<FabricationMemorialRoutingView> => {
+
+  return apiFetch<FabricationMemorialRoutingView>(getGetFabricationMemorialRoutingUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetFabricationMemorialRoutingQueryKey = (id: string,) => {
+    return [
+    `/api/v1/production/production-orders/${id}/memorial-routing`
+    ] as const;
+    }
+
+
+export const getGetFabricationMemorialRoutingQueryOptions = <TData = Awaited<ReturnType<typeof getFabricationMemorialRouting>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getFabricationMemorialRouting>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetFabricationMemorialRoutingQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getFabricationMemorialRouting>>> = ({ signal }) => getFabricationMemorialRouting(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getFabricationMemorialRouting>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetFabricationMemorialRoutingQueryResult = NonNullable<Awaited<ReturnType<typeof getFabricationMemorialRouting>>>
+export type GetFabricationMemorialRoutingQueryError = unknown
+
+
+export function useGetFabricationMemorialRouting<TData = Awaited<ReturnType<typeof getFabricationMemorialRouting>>, TError = unknown>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getFabricationMemorialRouting>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getFabricationMemorialRouting>>,
+          TError,
+          Awaited<ReturnType<typeof getFabricationMemorialRouting>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetFabricationMemorialRouting<TData = Awaited<ReturnType<typeof getFabricationMemorialRouting>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getFabricationMemorialRouting>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getFabricationMemorialRouting>>,
+          TError,
+          Awaited<ReturnType<typeof getFabricationMemorialRouting>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetFabricationMemorialRouting<TData = Awaited<ReturnType<typeof getFabricationMemorialRouting>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getFabricationMemorialRouting>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetFabricationMemorialRouting<TData = Awaited<ReturnType<typeof getFabricationMemorialRouting>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getFabricationMemorialRouting>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetFabricationMemorialRoutingQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getApplyFabricationMemorialRoutingUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/production/production-orders/${id}/memorial-routing`
+}
+
+export const applyFabricationMemorialRouting = async (id: string,
+    fabricationMemorialRoutingInput: FabricationMemorialRoutingInput, options?: Parameters<typeof apiFetch>[1]): Promise<FabricationOrderDetail> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<FabricationOrderDetail>(getApplyFabricationMemorialRoutingUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(fabricationMemorialRoutingInput)
+  }
+);}
+
+
+
+
+
+export const getApplyFabricationMemorialRoutingMutationKey = () => ['applyFabricationMemorialRouting'] as const;
+
+export const getApplyFabricationMemorialRoutingMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof applyFabricationMemorialRouting>>, TError,ApplyFabricationMemorialRoutingMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof applyFabricationMemorialRouting>>, TError,ApplyFabricationMemorialRoutingMutationVariables, TContext> => {
+
+const mutationKey = getApplyFabricationMemorialRoutingMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof applyFabricationMemorialRouting>>, ApplyFabricationMemorialRoutingMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  applyFabricationMemorialRouting(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ApplyFabricationMemorialRoutingMutationResult = NonNullable<Awaited<ReturnType<typeof applyFabricationMemorialRouting>>>
+    export type ApplyFabricationMemorialRoutingMutationBody = FabricationMemorialRoutingInput
+    export type ApplyFabricationMemorialRoutingMutationError = unknown
+    export type ApplyFabricationMemorialRoutingMutationVariables = {id: string;data: FabricationMemorialRoutingInput}
+
+    export const useApplyFabricationMemorialRouting = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof applyFabricationMemorialRouting>>, TError,ApplyFabricationMemorialRoutingMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof applyFabricationMemorialRouting>>,
+        TError,
+        ApplyFabricationMemorialRoutingMutationVariables,
+        TContext
+      > => {
+      return useMutation(getApplyFabricationMemorialRoutingMutationOptions(options), queryClient);
+    }
 
 export const getGetProductionBoardUrl = (params?: GetProductionBoardParams,) => {
   const normalizedParams = new URLSearchParams();

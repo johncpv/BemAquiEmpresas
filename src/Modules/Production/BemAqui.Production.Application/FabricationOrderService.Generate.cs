@@ -58,6 +58,7 @@ public sealed partial class FabricationOrderService
             }
 
             await NotifyNoRoutingAsync(order, project, cancellationToken);
+            await FlushMissingRoutingNoticesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }
 
@@ -114,6 +115,7 @@ public sealed partial class FabricationOrderService
             await NotifyNoRoutingAsync(order, project, cancellationToken);
         }
 
+        await FlushMissingRoutingNoticesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return new FabricationBatchResult(created.Count, created.Select(c => c.Order.Number).ToList(), skipped);
     }
@@ -159,6 +161,7 @@ public sealed partial class FabricationOrderService
         var order = await CreateAsync(item, project, ct);
         await db.SaveChangesAsync(ct);
         await NotifyNoRoutingAsync(order, project, ct);
+        await FlushMissingRoutingNoticesAsync(ct);
     }
 
     /// <summary>Monta a OS (número na transação aberta, etapas copiadas do roteiro sugerido); grava no SaveChanges de quem chama.</summary>
@@ -176,8 +179,9 @@ public sealed partial class FabricationOrderService
             order.RoutingTemplateId = routing.Id;
             // CFG-04c: a conferência do memorial validado do item entra na etapa de qualidade (módulo desligado ou item sem memorial: o checklist é o do roteiro).
             var memorial = await contract.ForProjectItemAsync(item.Id, ct);
-            AddSteps(order, routing.Steps.Select(s => new FabricationStepDraft(null, s.Sequence, s.Name, s.Code, s.WorkCenterId, s.StandardHours, s.IsQualityStep, s.RequiresApproval,
-                s.Checklist.OrderBy(c => c.Sequence).Select(c => c.Text).ToList())).ToList(), memorial);
+            // CFG-06: o memorial validado do item pode tirar etapas e mudar horas (sem memorial com regras de roteiro, as etapas são as do roteiro).
+            AddSteps(order, await AdjustByMemorialAsync(order, item.Id, routing.Id, routing.Name, routing.Steps.Select(s => new FabricationStepDraft(null, s.Sequence, s.Name, s.Code,
+                s.WorkCenterId, s.StandardHours, s.IsQualityStep, s.RequiresApproval, s.Checklist.OrderBy(c => c.Sequence).Select(c => c.Text).ToList())).ToList(), ct), memorial);
         }
 
         return order;
