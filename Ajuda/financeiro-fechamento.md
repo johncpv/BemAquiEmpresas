@@ -9,7 +9,7 @@ modulo: finance
 ## Para que serve
 Mostra um fechamento de competência enviado pelo aplicativo parceiro: os totais por tipo, as **conferências** feitas na chegada, os avisos e as **linhas por contrato**, com a conta e o centro de custo que o mapa de contas deu a cada linha.
 
-## Como ler
+## Como usar
 - **Resumo**: receita, deduções, repasses, taxas, ajustes e o **resultado** (receita − deduções − repasses − taxas + ajustes).
 - **Conferências**: cada uma mostra **Confere**, **Aviso** (não recusa), **Sem dado para conferir** (por exemplo, sem lotes de liquidação no mês) ou **Não enviada** (o aplicativo não mandou aquela parte).
 - **Avisos**: **Em trânsito: R$ X** é a diferença entre o que o aplicativo diz que recebeu no mês e a soma dos lotes de liquidação.

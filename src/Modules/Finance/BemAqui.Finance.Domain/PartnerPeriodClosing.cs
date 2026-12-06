@@ -3,6 +3,7 @@ using BemAqui.SharedKernel;
 namespace BemAqui.Finance.Domain;
 
 /// <summary>Situação do fechamento de competência do aplicativo (plano §5.2): chega "Aguardando aceite"; aceitar e recusar são da INT-09b.</summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<PartnerClosingStatus>))]
 public enum PartnerClosingStatus
 {
     AwaitingAcceptance,
