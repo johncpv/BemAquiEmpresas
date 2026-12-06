@@ -44959,6 +44959,169 @@
         }
       }
     },
+    "/api/v1/integration/settlement-batches": {
+      "post": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationPostSettlementBatch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerSettlementBatchBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerSettlementBatchView"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerSettlementBatchView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/integration/settlement-batches/{externalId}": {
+      "get": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationGetSettlementBatch",
+        "parameters": [
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerSettlementBatchView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/finance/settlement-batches": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "operationId": "ListSettlementBatches",
+        "parameters": [
+          {
+            "name": "bankAccountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedListOfSettlementBatchRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/finance/settlement-batches/{id}": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "operationId": "GetSettlementBatch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementBatchDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/sales/sales": {
       "get": {
         "tags": [
@@ -105498,6 +105661,35 @@
           }
         }
       },
+      "PagedListOfSettlementBatchRow": {
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SettlementBatchRow"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "PagedListOfShortageRow": {
         "required": [
           "items",
@@ -107146,6 +107338,264 @@
               "null",
               "string"
             ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerSettlementBatchBody": {
+        "required": [
+          "externalId",
+          "accountKey",
+          "date",
+          "lines",
+          "totals"
+        ],
+        "type": "object",
+        "properties": {
+          "externalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "accountKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "date": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "lines": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PartnerSettlementLineBody"
+            }
+          },
+          "totals": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerSettlementTotals"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerSettlementBatchView": {
+        "required": [
+          "externalId",
+          "accountKey",
+          "date",
+          "status",
+          "revision",
+          "receivedAt",
+          "replacedAt",
+          "totals",
+          "lines"
+        ],
+        "type": "object",
+        "properties": {
+          "externalId": {
+            "type": "string"
+          },
+          "accountKey": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "receivedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "replacedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/PartnerSettlementTotals"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerSettlementLineView"
+            }
+          },
+          "result": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PartnerSettlementLineBody": {
+        "required": [
+          "type",
+          "amount"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "count": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "contractExternalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "category": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "memo": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "receivableExternalIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "counterAccountKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerSettlementLineView": {
+        "required": [
+          "type",
+          "amount",
+          "count",
+          "contractExternalId",
+          "category",
+          "memo",
+          "receivableExternalIds",
+          "counterAccountKey",
+          "reconciled"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "contractExternalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "category": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "memo": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "receivableExternalIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "counterAccountKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reconciled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PartnerSettlementTotals": {
+        "required": [
+          "in",
+          "out",
+          "net",
+          "lines"
+        ],
+        "type": "object",
+        "properties": {
+          "in": {
+            "type": "number",
+            "format": "double"
+          },
+          "out": {
+            "type": "number",
+            "format": "double"
+          },
+          "net": {
+            "type": "number",
+            "format": "double"
+          },
+          "lines": {
+            "type": "integer",
+            "format": "int32"
           }
         },
         "additionalProperties": false
@@ -140316,6 +140766,197 @@
             ]
           }
         }
+      },
+      "SettlementBatchDetail": {
+        "required": [
+          "batch",
+          "lines"
+        ],
+        "type": "object",
+        "properties": {
+          "batch": {
+            "$ref": "#/components/schemas/SettlementBatchRow"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SettlementBatchLineRow"
+            }
+          }
+        }
+      },
+      "SettlementBatchLineRow": {
+        "required": [
+          "id",
+          "sequence",
+          "type",
+          "typeLabel",
+          "amount",
+          "effect",
+          "count",
+          "contractExternalId",
+          "category",
+          "memo",
+          "accountName",
+          "costCenterName",
+          "counterAccountName",
+          "reconciled",
+          "changed"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sequence": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "type": {
+            "type": "string"
+          },
+          "typeLabel": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "effect": {
+            "type": "number",
+            "format": "double"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "contractExternalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "category": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "memo": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "accountName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "costCenterName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "counterAccountName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reconciled": {
+            "type": "boolean"
+          },
+          "changed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SettlementBatchRow": {
+        "required": [
+          "id",
+          "appName",
+          "externalId",
+          "bankAccountId",
+          "bankAccountName",
+          "date",
+          "totalIn",
+          "totalOut",
+          "net",
+          "lineCount",
+          "status",
+          "revision",
+          "receivedAt",
+          "replacedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "appName": {
+            "type": "string"
+          },
+          "externalId": {
+            "type": "string"
+          },
+          "bankAccountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bankAccountName": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "totalIn": {
+            "type": "number",
+            "format": "double"
+          },
+          "totalOut": {
+            "type": "number",
+            "format": "double"
+          },
+          "net": {
+            "type": "number",
+            "format": "double"
+          },
+          "lineCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SettlementBatchStatus"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "receivedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "replacedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "SettlementBatchStatus": {
+        "enum": [
+          "Received",
+          "PartiallyReconciled",
+          "Reconciled"
+        ]
       },
       "SettlementInput": {
         "required": [
