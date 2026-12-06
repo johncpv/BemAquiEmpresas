@@ -63,3 +63,11 @@
 - **Exceção nomeada ao TOTP recente:** no balcão, cancelar venda e NFC-e e dar desconto acima do limite aceitam o PIN do supervisor no aparelho de caixa, com motivo obrigatório e aviso ao Proprietário, tudo auditado ([ADR 0048](0048-aparelho-do-pdv-e-esquema-device.md) §5). Só essas ações; o TOTP recente continua exigido na retaguarda e em todas as demais ações do adendo de 21/10/2026.
 - **Registrar aparelho de caixa** exige o TOTP recente (`RequireRecentTwoFactor`), como as ações sensíveis.
 - **Seed patch `pos-retail-groups`:** o Gerente de loja do seed do Comércio recebe `sales.approve` pelo sistema, fora da regra de delegação, como o `finance-pay-financeiro`. Fora do seed, só um membro do Proprietário concede `sales.approve`, e quem a tem passa a ter 2FA obrigatório no login.
+
+## Adendo de 04/12/2026 (MKT-00b1): 2FA no ato para conectar conta de canal de venda
+- **Iniciar a conexão** de uma conta de canal (`POST /api/v1/marketplaces/oauth/start`, `marketplaces.create`) exige o TOTP recente (`RequireRecentTwoFactor`), além do limite de taxa por usuário e tenant. Conectar dá ao sistema poder de mexer em estoque e preço publicados, por isso entra no rol das ações sensíveis. A conclusão não pede de novo: ela só vale com o `state` de uso único, do mesmo usuário e tenant, e o cookie de início do mesmo navegador.
+- **Plataforma:** salvar o aplicativo do canal e "Liberar vendedor" pedem o 2FA no ato do super admin (`VerifyStepUpAsync`), com motivo obrigatório na liberação.
+
+## Adendo de 05/12/2026 (MKT-00b2): 2FA no ato para reautorizar e desconectar conta de canal
+- **Reautorizar** (`POST /api/v1/marketplaces/accounts/{id}/reauthorize`, `marketplaces.create`) e **Desconectar** (`POST /api/v1/marketplaces/accounts/{id}/disconnect`, `marketplaces.delete`, com o nome da conta digitado) exigem o TOTP recente (`RequireRecentTwoFactor`), como conectar. Reautorizar devolve ao sistema o poder de mexer em estoque e preço; desconectar para as vendas do canal.
+- **Plataforma:** trocar o segredo do aplicativo do canal, concluir a troca e retomar o aplicativo pausado pedem o 2FA no ato do super admin (`VerifyStepUpAsync`), com auditoria do catálogo.

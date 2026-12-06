@@ -25,6 +25,8 @@ Ver tudo o que precisa ser comprado e para quando. As solicitações nascem de t
 - Toda exportação fica registrada na auditoria (quem, quando, formato, quantas linhas e os filtros). Com a lista vazia, **Exportar** fica desabilitado.
 
 ## Perguntas frequentes
+**Por que um item que faltou não apareceu na solicitação?** Se o item está marcado como **Fabricado** (Estoque, Itens, **Como é suprido**), a falta dele não vira compra: aparece em Produção, **Fabricados em falta**. Quando um item passa a Fabricado, a linha automática em aberto sai da solicitação e você recebe o aviso "O item X passou a Fabricado e saiu da solicitação SC-…". Se a linha já estava editada à mão ou cotada, ela continua e o aviso pede que você decida se compra ou cancela a linha.
+
 **Quem abre a solicitação da falta da BOM?** O sistema. Quando a BOM de uma OS é liberada e o estoque não tem tudo livre, nasce uma solicitação por OS com o que falta. Se a falta diminuir (chegou material) ou zerar, a linha em aberto diminui ou é cancelada sozinha, com o motivo "Falta resolvida pelo estoque".
 
 **E o estoque mínimo?** Todo dia às 6h o sistema confere cada item com estoque mínimo: disponível em todos os locais mais o que já está em compra para o estoque geral. Abaixo do mínimo, pede até o mínimo, numa solicitação do dia, e quem compra recebe o aviso "{n} itens abaixo do mínimo.". Quando o item volta ao mínimo, a linha em aberto é cancelada.

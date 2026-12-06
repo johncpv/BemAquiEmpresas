@@ -2,6 +2,7 @@ using BemAqui.BuildingBlocks.Persistence.Auditing;
 using BemAqui.Marketplaces.Application;
 using BemAqui.Marketplaces.Application.Connectors;
 using BemAqui.Marketplaces.Application.Health;
+using BemAqui.Marketplaces.Application.Listings;
 using BemAqui.Marketplaces.Application.Queue;
 using Microsoft.Extensions.Configuration;
 using BemAqui.Marketplaces.Domain;
@@ -24,6 +25,12 @@ public static class MarketplacesInfrastructure
         services.AddHostedService<ConnectorRegistryStartupCheck>();
         services.TryAddScoped<ConnectorResolver>();
         services.TryAddScoped<ChannelAccountService>();
+        // MKT-00b1: autorização da conta (state, PKCE, cookie de início), serviço de tokens e o que a plataforma pede ao módulo.
+        services.TryAddSingleton<BemAqui.Marketplaces.Application.Authorization.OAuthStateCodec>();
+        services.TryAddScoped<ChannelTokenStore>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Authorization.ChannelAuthorizationService>();
+        services.TryAddScoped<BemAqui.BuildingBlocks.Integration.IMarketplaceTenantOps, BemAqui.Marketplaces.Application.Authorization.MarketplaceTenantOps>();
+        services.TryAddSingleton<BemAqui.BuildingBlocks.Integration.IMarketplaceChannelInfo, BemAqui.Marketplaces.Application.Authorization.ConnectorChannelInfo>();
         services.AddAuditableEntity<ChannelAccount>("marketplaces");
 
         // Fila de chamadas ao canal (MKT-00d1): a configuração, o orçamento, o enfileirador, o executor e as varreduras. Sem conector registrado e sem a porta de
@@ -45,13 +52,44 @@ public static class MarketplacesInfrastructure
         services.TryAddScoped<SyncRunner>();
         services.TryAddScoped<ChannelQueueScheduler>();
         services.TryAddScoped<ChannelQueuePurge>();
-        // Saúde da integração (MKT-00d2): a leitura, a porta da validade do acesso (a implementa a MKT-00b2) e o aviso dos eventos urgentes (sino e e-mail agrupado).
-        services.TryAddScoped<IChannelAccessInfo, NoChannelAccessInfo>();
+        // MKT-00b2: a porta de tokens de verdade (renovação atômica com trava com dono), desconectar e a saída da empresa. A configuração da renovação é
+        // conferida na subida: tempo limite da chamada maior que a trava derruba a aplicação (CA 4).
+        var tokenOptions = services.AddOptions<BemAqui.Marketplaces.Application.Authorization.ChannelTokenOptions>();
+        if (configuration is not null)
+        {
+            tokenOptions.Bind(configuration.GetSection(BemAqui.Marketplaces.Application.Authorization.ChannelTokenOptions.Section));
+        }
+
+        tokenOptions.ValidateOnStart();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<Microsoft.Extensions.Options.IValidateOptions<BemAqui.Marketplaces.Application.Authorization.ChannelTokenOptions>,
+            BemAqui.Marketplaces.Application.Authorization.ChannelTokenOptionsValidator>());
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Authorization.ChannelTokenRenewal>();
+        services.TryAddScoped<IChannelTokens>(sp => sp.GetRequiredService<BemAqui.Marketplaces.Application.Authorization.ChannelTokenRenewal>());
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Authorization.ChannelAccountDisconnection>();
+        services.TryAddScoped<BemAqui.BuildingBlocks.Integration.IMarketplaceTenantExit>(sp => sp.GetRequiredService<BemAqui.Marketplaces.Application.Authorization.ChannelAccountDisconnection>());
+        services.TryAddTransient<BemAqui.Marketplaces.Application.Authorization.ChannelTokenRenewalJob>();
+        services.TryAddTransient<BemAqui.Marketplaces.Application.Authorization.ChannelTokenRenewalRecurringJob>();
+        // Saúde da integração (MKT-00d2): a leitura, a validade do acesso (lida do cofre de tokens da MKT-00b2, só a data) e o aviso dos eventos urgentes.
+        services.TryAddScoped<IChannelAccessInfo, ChannelTokenAccessInfo>();
         services.TryAddScoped<ChannelHealthReader>();
         services.TryAddScoped<UrgentEventNotifier>();
-        services.TryAddScoped<IChannelTokens, NoChannelTokens>();
         services.TryAddScoped<IDeniedResourceMemory, NoDeniedResourceMemory>();
         services.TryAddScoped<IChannelQueueDispatcher, HangfireChannelQueueDispatcher>();
+
+        // Anúncios (MKT-00e1): importar, mostrar e manter em dia. Os executores entram no catálogo da fila pelo tipo de pedido; a primeira importação vem do evento.
+        if (configuration is not null)
+        {
+            services.Configure<ListingImportOptions>(configuration.GetSection(ListingImportOptions.Section));
+        }
+        else
+        {
+            services.AddOptions<ListingImportOptions>();
+        }
+
+        services.TryAddScoped<ListingImporter>();
+        services.TryAddScoped<ListingService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, ImportListingsExecutor>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, FetchListingExecutor>());
         return services;
     }
 }

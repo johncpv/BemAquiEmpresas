@@ -3080,6 +3080,255 @@
         }
       }
     },
+    "/api/v1/platform/marketplaces/apps": {
+      "get": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "ListMarketplaceApps",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MarketplaceAppRow"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/marketplaces/apps/{channel}": {
+      "put": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "SaveMarketplaceApp",
+        "parameters": [
+          {
+            "name": "channel",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveMarketplaceAppRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketplaceAppRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/marketplaces/apps/{channel}/secret": {
+      "post": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "RotateMarketplaceAppSecret",
+        "parameters": [
+          {
+            "name": "channel",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RotateMarketplaceAppSecretRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketplaceAppRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/marketplaces/apps/{channel}/secret/complete": {
+      "post": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "CompleteMarketplaceAppSecretRotation",
+        "parameters": [
+          {
+            "name": "channel",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarketplaceAppStepUpRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketplaceAppRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/marketplaces/apps/{channel}/resume": {
+      "post": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "ResumeMarketplaceApp",
+        "parameters": [
+          {
+            "name": "channel",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarketplaceAppStepUpRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketplaceAppRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/marketplaces/sellers": {
+      "get": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "LookupMarketplaceSeller",
+        "parameters": [
+          {
+            "name": "channel",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sellerId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketplaceSellerLookup"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/marketplaces/sellers/release": {
+      "post": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "ReleaseMarketplaceSeller",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseMarketplaceSellerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketplaceSellerReleaseResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "tags": [
@@ -7660,6 +7909,84 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/IntegrationIdentityVerification"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/integration/parties/{externalId}": {
+      "put": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationPutParty",
+        "parameters": [
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerPartyBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerParty"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerParty"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationGetParty",
+        "parameters": [
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerParty"
                 }
               }
             }
@@ -18439,6 +18766,37 @@
         }
       }
     },
+    "/api/v1/projects/{id}/specification": {
+      "get": {
+        "tags": [
+          "Contratos e projetos"
+        ],
+        "operationId": "GetProjectSpecification",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectSpecification"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/pdf": {
       "get": {
         "tags": [
@@ -21645,6 +22003,84 @@
         }
       }
     },
+    "/api/v1/integration/contracts/{externalId}": {
+      "put": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationPutContract",
+        "parameters": [
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerContractBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerContractView"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerContractView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationGetContract",
+        "parameters": [
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerContractView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/integration/customers/{id}/projects": {
       "get": {
         "tags": [
@@ -24271,6 +24707,107 @@
         }
       }
     },
+    "/api/v1/production/production-orders/{id}/component-orders": {
+      "get": {
+        "tags": [
+          "Produ\u00E7\u00E3o"
+        ],
+        "operationId": "ListComponentOrders",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComponentOrdersView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Produ\u00E7\u00E3o"
+        ],
+        "operationId": "GenerateComponentOrders",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ComponentOrderGenerateInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComponentOrderGenerated"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/production/production-orders/{id}/component-orders/preview": {
+      "get": {
+        "tags": [
+          "Produ\u00E7\u00E3o"
+        ],
+        "operationId": "PreviewComponentOrders",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComponentOrderPreview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/production/production-orders/{id}/pdf": {
       "get": {
         "tags": [
@@ -24392,6 +24929,47 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/FabricationRoutingInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FabricationOrderDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/production/production-orders/{id}/contract-checklist": {
+      "post": {
+        "tags": [
+          "Produ\u00E7\u00E3o"
+        ],
+        "operationId": "BringFabricationContractChecklist",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FabricationContractInput"
               }
             }
           },
@@ -25957,6 +26535,26 @@
         "responses": {
           "200": {
             "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/production/make-shortages": {
+      "get": {
+        "tags": [
+          "Produ\u00E7\u00E3o"
+        ],
+        "operationId": "ListMakeShortages",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MakeShortageView"
+                }
+              }
+            }
           }
         }
       }
@@ -28681,6 +29279,13 @@
             }
           },
           {
+            "name": "supplyMode",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/SupplyMode"
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "schema": {
@@ -28790,6 +29395,13 @@
             }
           },
           {
+            "name": "supplyMode",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/SupplyMode"
+            }
+          },
+          {
             "name": "sort",
             "in": "query",
             "schema": {
@@ -28800,6 +29412,66 @@
         "responses": {
           "200": {
             "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/inventory/items/supply-mode/preview": {
+      "post": {
+        "tags": [
+          "Estoque"
+        ],
+        "operationId": "PreviewItemsSupplyMode",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplyModeBatchInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplyModeBatchPreview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/inventory/items/supply-mode": {
+      "post": {
+        "tags": [
+          "Estoque"
+        ],
+        "operationId": "ApplyItemsSupplyMode",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplyModeBatchInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplyModeBatchResult"
+                }
+              }
+            }
           }
         }
       }
@@ -37421,6 +38093,13 @@
               "type": "string",
               "format": "date"
             }
+          },
+          {
+            "name": "costCenters",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -37451,6 +38130,58 @@
             "schema": {
               "type": "string",
               "format": "date"
+            }
+          },
+          {
+            "name": "costCenters",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/finance/dre/compare/export": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "operationId": "ExportDreComparison",
+        "parameters": [
+          {
+            "name": "format",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "costCenters",
+            "in": "query",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -37508,6 +38239,13 @@
           },
           {
             "name": "scenario",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "costCenters",
             "in": "query",
             "schema": {
               "type": "string"
@@ -41672,6 +42410,13 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "costCenters",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -41721,6 +42466,13 @@
           },
           {
             "name": "scenario",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "costCenters",
             "in": "query",
             "schema": {
               "type": "string"
@@ -41793,6 +42545,13 @@
               "type": "string",
               "format": "date"
             }
+          },
+          {
+            "name": "costCenters",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -41802,6 +42561,51 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DreReport"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/finance/dre/compare": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "operationId": "CompareDreByCostCenter",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "costCenters",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DreComparison"
                 }
               }
             }
@@ -41857,6 +42661,13 @@
           },
           {
             "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "costCenters",
             "in": "query",
             "schema": {
               "type": "string"
@@ -42581,6 +43392,47 @@
         }
       }
     },
+    "/api/v1/finance/bank-accounts/{id}/statement-lines/import-csv": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "operationId": "ImportBankStatementCsv",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/StatementOfxForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankStatementImportResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/finance/bank-accounts/{id}/statement-lines/fetch": {
       "post": {
         "tags": [
@@ -43157,6 +44009,47 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ReconcileResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/finance/bank-accounts/{id}/reconciliations/settlement-group": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "operationId": "ReconcileSettlementGroup",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReconcileGroupInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReconcileGroupResult"
                 }
               }
             }
@@ -44055,6 +44948,539 @@
         "responses": {
           "200": {
             "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/connected-apps/partners/{clientId}/account-map": {
+      "get": {
+        "tags": [
+          "Aplicativos conectados"
+        ],
+        "operationId": "GetPartnerAccountMap",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerAccountMapView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/connected-apps/partners/{clientId}/account-map/rules": {
+      "put": {
+        "tags": [
+          "Aplicativos conectados"
+        ],
+        "operationId": "SavePartnerAccountRule",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerMapRuleInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerAccountMapView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/connected-apps/partners/{clientId}/account-map/rules/{ruleId}": {
+      "delete": {
+        "tags": [
+          "Aplicativos conectados"
+        ],
+        "operationId": "DeletePartnerAccountRule",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ruleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerAccountMapView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/connected-apps/partners/{clientId}/account-map/account-keys": {
+      "put": {
+        "tags": [
+          "Aplicativos conectados"
+        ],
+        "operationId": "SavePartnerAccountKey",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerAccountKeyInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerAccountMapView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/connected-apps/partners/{clientId}/account-map/account-keys/{keyId}": {
+      "delete": {
+        "tags": [
+          "Aplicativos conectados"
+        ],
+        "operationId": "DeletePartnerAccountKey",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "keyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerAccountMapView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/connected-apps/partners/{clientId}/account-map/default-cost-center": {
+      "put": {
+        "tags": [
+          "Aplicativos conectados"
+        ],
+        "operationId": "SavePartnerDefaultCostCenter",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerDefaultCostCenterInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerAccountMapView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/connected-apps/partners/{clientId}/account-map/use-suggestion": {
+      "post": {
+        "tags": [
+          "Aplicativos conectados"
+        ],
+        "operationId": "ApplyPartnerAccountSuggestion",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerAccountMapView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/connected-apps/partners/{clientId}/account-map/confirm": {
+      "post": {
+        "tags": [
+          "Aplicativos conectados"
+        ],
+        "operationId": "ConfirmPartnerAccountMap",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerAccountMapView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/integration/settlement-batches": {
+      "post": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationPostSettlementBatch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerSettlementBatchBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerSettlementBatchView"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerSettlementBatchView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/integration/settlement-batches/{externalId}": {
+      "get": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationGetSettlementBatch",
+        "parameters": [
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerSettlementBatchView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/finance/settlement-batches": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "operationId": "ListSettlementBatches",
+        "parameters": [
+          {
+            "name": "bankAccountId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedListOfSettlementBatchRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/finance/settlement-batches/{id}": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "operationId": "GetSettlementBatch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementBatchDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/finance/settlement-batches/{id}/checked-without-statement": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "operationId": "CheckSettlementBatchWithoutStatement",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckWithoutStatementInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementBatchRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/finance/settlement-batches/{id}/checked-without-statement/undo": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "operationId": "UncheckSettlementBatchWithoutStatement",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UncheckWithoutStatementInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementBatchRow"
+                }
+              }
+            }
           }
         }
       }
@@ -54938,6 +56364,26 @@
         }
       }
     },
+    "/api/v1/configurator/formula-reference": {
+      "get": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "GetFormulaReference",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormulaReference"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/configurator/samples": {
       "get": {
         "tags": [
@@ -55534,6 +56980,81 @@
         }
       }
     },
+    "/api/v1/configurator/configurators/{id}/engine-checks": {
+      "get": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "ListConfiguratorEngineChecks",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EngineCheckView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurators/{id}/engine-checks/rerun": {
+      "post": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "RerunConfiguratorEngineCheck",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngineCheckView"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/configurator/configurators/{id}/history": {
       "get": {
         "tags": [
@@ -55574,6 +57095,175 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PagedListOfRelatedAuditEntryDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurators/{id}/revisions/compare": {
+      "get": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "CompareConfiguratorRevisions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionCompareView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurators/{id}/revisions/{revisionId}/analyze": {
+      "post": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "AnalyzeConfiguratorFormula",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "revisionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalyzeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalysisView"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurators/{id}/revisions/{revisionId}/rename-preview": {
+      "post": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "PreviewConfiguratorRename",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "revisionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenamePreviewInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenamePreview"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -55841,6 +57531,263 @@
               "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurators/{id}/revisions/{revisionId}/test-cases/run": {
+      "post": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "RunConfiguratorTestCases",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "revisionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunCasesInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestCaseRunView"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurators/{id}/revisions/{revisionId}/scenarios/{scenarioId}/promote": {
+      "post": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "PromoteConfiguratorTestCase",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "revisionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "scenarioId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromoteCaseInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionView"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurators/{id}/revisions/{revisionId}/test-cases/{scenarioId}/accept-current": {
+      "post": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "AcceptConfiguratorTestCaseResult",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "revisionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "scenarioId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptCaseInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionView"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurators/{id}/revisions/{revisionId}/test-cases/{scenarioId}/demote": {
+      "post": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "DemoteConfiguratorTestCase",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "revisionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "scenarioId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionView"
                 }
               }
             }
@@ -56316,6 +58263,45 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ConfigurationView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurations/{id}/compare": {
+      "get": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "CompareConfiguration",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigurationComparison"
                 }
               }
             }
@@ -56895,6 +58881,152 @@
         }
       }
     },
+    "/api/v1/marketplaces/accounts/{id}/listings": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "ListChannelListings",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "new",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "removed",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingsPageDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/listings/{listingId}": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "GetChannelListing",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "listingId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/listings/import": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "ImportChannelListings",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportRequestedDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/marketplaces/accounts/{id}/sync-now": {
       "post": {
         "tags": [
@@ -56985,6 +59117,154 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/connect/channels": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "ListConnectChannels",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectChannelOption"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/oauth/start": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "StartChannelConnection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectStartRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectStartResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/oauth/complete": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "CompleteChannelConnection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectCompleteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectCompleteResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/reauthorize": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "ReauthorizeChannelAccount",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectStartResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/accounts/{id}/disconnect": {
+      "post": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "DisconnectChannelAccount",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisconnectChannelAccountRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
           }
         }
       }
@@ -58171,6 +60451,22 @@
             "items": {
               "$ref": "#/components/schemas/AcceptanceTermSend"
             }
+          }
+        }
+      },
+      "AcceptCaseInput": {
+        "required": [
+          "version",
+          "signature"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "signature": {
+            "type": "string"
           }
         }
       },
@@ -60151,6 +62447,92 @@
           "version": {
             "type": "integer",
             "format": "uint32"
+          }
+        }
+      },
+      "AnalysisIssue": {
+        "required": [
+          "code",
+          "message",
+          "start",
+          "end"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "start": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "end": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "AnalysisView": {
+        "required": [
+          "isValid",
+          "resultType",
+          "unit",
+          "errors"
+        ],
+        "type": "object",
+        "properties": {
+          "isValid": {
+            "type": "boolean"
+          },
+          "resultType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "unit": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnalysisIssue"
+            }
+          }
+        }
+      },
+      "AnalyzeInput": {
+        "required": [
+          "formula",
+          "expected",
+          "variableId"
+        ],
+        "type": "object",
+        "properties": {
+          "formula": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "expected": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "variableId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -63263,7 +65645,8 @@
       "BankAccountKind": {
         "enum": [
           "Bank",
-          "Cash"
+          "Cash",
+          "Gateway"
         ]
       },
       "BankBalanceDay": {
@@ -64198,7 +66581,8 @@
           "counterpartyMasked",
           "batches",
           "lastFetchAt",
-          "nextFetchAt"
+          "nextFetchAt",
+          "accountKind"
         ],
         "type": "object",
         "properties": {
@@ -64294,6 +66678,9 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "accountKind": {
+            "type": "string"
           }
         }
       },
@@ -65766,6 +68153,19 @@
           "selfInspection": {
             "type": "boolean",
             "default": false
+          },
+          "parentOrderId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "parentOrderNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -66944,6 +69344,8 @@
           "reservationsConnected",
           "shortageCount",
           "inactiveCount",
+          "buyShortageCount",
+          "makeShortageCount",
           "lines"
         ],
         "type": "object",
@@ -66980,6 +69382,14 @@
             "format": "int32"
           },
           "inactiveCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "buyShortageCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "makeShortageCount": {
             "type": "integer",
             "format": "int32"
           },
@@ -67079,6 +69489,9 @@
               "null",
               "string"
             ]
+          },
+          "supplyMode": {
+            "$ref": "#/components/schemas/SupplyMode"
           }
         }
       },
@@ -67224,6 +69637,23 @@
               "null",
               "object"
             ]
+          }
+        }
+      },
+      "CalculationLevel": {
+        "required": [
+          "id",
+          "level"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "level": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -67916,6 +70346,253 @@
           }
         }
       },
+      "CaseExpectationDoc": {
+        "required": [
+          "productItemId",
+          "productPending",
+          "lines",
+          "unidentifiedPending"
+        ],
+        "type": "object",
+        "properties": {
+          "productItemId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "productPending": {
+            "$ref": "#/components/schemas/PendingKind"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CaseLineDoc"
+            }
+          },
+          "unidentifiedPending": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CaseItemView": {
+        "required": [
+          "id",
+          "code",
+          "name",
+          "isActive"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CaseLineDoc": {
+        "required": [
+          "itemId",
+          "quantity",
+          "pending"
+        ],
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "pending": {
+            "$ref": "#/components/schemas/PendingKind"
+          }
+        }
+      },
+      "CaseProductView": {
+        "required": [
+          "item",
+          "pending"
+        ],
+        "type": "object",
+        "properties": {
+          "item": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CaseItemView"
+              }
+            ]
+          },
+          "pending": {
+            "$ref": "#/components/schemas/PendingKind"
+          }
+        }
+      },
+      "CaseResultView": {
+        "required": [
+          "scenarioId",
+          "name",
+          "isTestCase",
+          "preview",
+          "hasPasted",
+          "passed",
+          "message",
+          "questionKey",
+          "signature",
+          "expectedProduct",
+          "calculatedProduct",
+          "expectedUnidentified",
+          "calculatedUnidentified",
+          "equalRows",
+          "differentRows",
+          "rows"
+        ],
+        "type": "object",
+        "properties": {
+          "scenarioId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "isTestCase": {
+            "type": "boolean"
+          },
+          "preview": {
+            "type": "boolean"
+          },
+          "hasPasted": {
+            "type": "boolean"
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "questionKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "signature": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "expectedProduct": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CaseProductView"
+              }
+            ]
+          },
+          "calculatedProduct": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CaseProductView"
+              }
+            ]
+          },
+          "expectedUnidentified": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "calculatedUnidentified": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "equalRows": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "differentRows": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CaseRowView"
+            }
+          }
+        }
+      },
+      "CaseRowView": {
+        "required": [
+          "item",
+          "expectedQuantity",
+          "expectedPending",
+          "calculatedQuantity",
+          "calculatedPending",
+          "difference",
+          "situation"
+        ],
+        "type": "object",
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/CaseItemView"
+          },
+          "expectedQuantity": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "expectedPending": {
+            "$ref": "#/components/schemas/PendingKind"
+          },
+          "calculatedQuantity": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "calculatedPending": {
+            "$ref": "#/components/schemas/PendingKind"
+          },
+          "difference": {
+            "type": "number",
+            "format": "double"
+          },
+          "situation": {
+            "$ref": "#/components/schemas/ComparisonSituation"
+          }
+        }
+      },
       "CashFlowAdjusted": {
         "required": [
           "periods",
@@ -68257,6 +70934,12 @@
               {
                 "$ref": "#/components/schemas/CashFlowAdjusted"
               }
+            ]
+          },
+          "costCenterLabel": {
+            "type": [
+              "null",
+              "string"
             ]
           }
         }
@@ -69477,6 +72160,21 @@
           "version": {
             "type": "integer",
             "format": "uint32"
+          },
+          "accessEndsInDays": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "channelUnavailable": {
+            "type": "boolean",
+            "default": false
+          },
+          "pausedByEnvironment": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -69824,6 +72522,25 @@
           "Failed",
           "Pending"
         ]
+      },
+      "CheckWithoutStatementInput": {
+        "required": [
+          "reason",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
       },
       "ChoiceSpec": {
         "required": [
@@ -70976,6 +73693,99 @@
         },
         "additionalProperties": false
       },
+      "ComparisonChange": {
+        "required": [
+          "kind",
+          "element",
+          "elementId",
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "element": {
+            "type": "string"
+          },
+          "elementId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "ComparisonLine": {
+        "required": [
+          "kind",
+          "itemId",
+          "itemCode",
+          "itemName",
+          "unitCode",
+          "before",
+          "after"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemCode": {
+            "type": "string"
+          },
+          "itemName": {
+            "type": "string"
+          },
+          "unitCode": {
+            "type": "string"
+          },
+          "before": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "after": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "ComparisonSection": {
+        "required": [
+          "key",
+          "title",
+          "changes"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComparisonChange"
+            }
+          }
+        }
+      },
       "ComparisonSituation": {
         "enum": [
           "Equal",
@@ -71284,6 +74094,341 @@
           }
         }
       },
+      "ComponentOrderCandidate": {
+        "required": [
+          "bomLineId",
+          "itemId",
+          "itemCode",
+          "itemName",
+          "unitCode",
+          "required",
+          "covered",
+          "available",
+          "shortage",
+          "inComponentOrders",
+          "existingOrders",
+          "suggested",
+          "maxQuantity",
+          "hasStandardStructure"
+        ],
+        "type": "object",
+        "properties": {
+          "bomLineId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemCode": {
+            "type": "string"
+          },
+          "itemName": {
+            "type": "string"
+          },
+          "unitCode": {
+            "type": "string"
+          },
+          "required": {
+            "type": "number",
+            "format": "double"
+          },
+          "covered": {
+            "type": "number",
+            "format": "double"
+          },
+          "available": {
+            "type": "number",
+            "format": "double"
+          },
+          "shortage": {
+            "type": "number",
+            "format": "double"
+          },
+          "inComponentOrders": {
+            "type": "number",
+            "format": "double"
+          },
+          "existingOrders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComponentOrderRef"
+            }
+          },
+          "suggested": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxQuantity": {
+            "type": "number",
+            "format": "double"
+          },
+          "hasStandardStructure": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ComponentOrderGenerated": {
+        "required": [
+          "count",
+          "orders"
+        ],
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "orders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComponentOrderRef"
+            }
+          }
+        }
+      },
+      "ComponentOrderGenerateInput": {
+        "required": [
+          "lines"
+        ],
+        "type": "object",
+        "properties": {
+          "lines": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ComponentOrderLineInput"
+            }
+          },
+          "complement": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "ComponentOrderLineInput": {
+        "required": [
+          "bomLineId",
+          "quantity"
+        ],
+        "type": "object",
+        "properties": {
+          "bomLineId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "ComponentOrderPreview": {
+        "required": [
+          "orderId",
+          "orderNumber",
+          "bomReleased",
+          "bomRevision",
+          "lines"
+        ],
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "bomReleased": {
+            "type": "boolean"
+          },
+          "bomRevision": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComponentOrderCandidate"
+            }
+          }
+        }
+      },
+      "ComponentOrderRef": {
+        "required": [
+          "id",
+          "number",
+          "quantity",
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number",
+            "format": "double"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "ComponentOrderRow": {
+        "required": [
+          "id",
+          "number",
+          "productId",
+          "productCode",
+          "productName",
+          "quantity",
+          "status",
+          "codes",
+          "currentStepIndex",
+          "currentStepName",
+          "forecastEnd",
+          "noForecastReason",
+          "lateForParent",
+          "seq"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "productId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "productCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "productName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "quantity": {
+            "type": "number",
+            "format": "double"
+          },
+          "status": {
+            "type": "string"
+          },
+          "codes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "currentStepIndex": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "currentStepName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "forecastEnd": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "noForecastReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lateForParent": {
+            "type": "boolean"
+          },
+          "seq": {
+            "type": "integer",
+            "format": "int16"
+          }
+        }
+      },
+      "ComponentOrdersView": {
+        "required": [
+          "orderId",
+          "parentOrderId",
+          "parentOrderNumber",
+          "bomReleased",
+          "fabricatedLines",
+          "orders",
+          "openOrders",
+          "depth"
+        ],
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "parentOrderId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "parentOrderNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "bomReleased": {
+            "type": "boolean"
+          },
+          "fabricatedLines": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "orders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComponentOrderRow"
+            }
+          },
+          "openOrders": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "depth": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "ConcludePrivacyRequestInput": {
         "required": [
           "respondedOn",
@@ -71491,6 +74636,91 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "ConfigurationComparison": {
+        "required": [
+          "id",
+          "againstId",
+          "number",
+          "revision",
+          "againstRevision",
+          "rulesRevision",
+          "againstRulesRevision",
+          "rulesChanged",
+          "answersChanged",
+          "cause",
+          "answers",
+          "specification",
+          "lines",
+          "commercialChanges",
+          "commercialChanged"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "againstId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "againstRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rulesRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "againstRulesRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rulesChanged": {
+            "type": "boolean"
+          },
+          "answersChanged": {
+            "type": "boolean"
+          },
+          "cause": {
+            "type": "string"
+          },
+          "answers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemorialComparisonChange"
+            }
+          },
+          "specification": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemorialComparisonChange"
+            }
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComparisonLine"
+            }
+          },
+          "commercialChanges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemorialComparisonChange"
+            }
+          },
+          "commercialChanged": {
+            "type": "boolean"
           }
         }
       },
@@ -71874,6 +75104,12 @@
             "type": "boolean"
           },
           "whyId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "checkText": {
             "type": [
               "null",
               "string"
@@ -72609,6 +75845,85 @@
           }
         }
       },
+      "ConnectChannelOption": {
+        "required": [
+          "channel",
+          "name",
+          "released",
+          "available"
+        ],
+        "type": "object",
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "released": {
+            "type": "boolean"
+          },
+          "available": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ConnectCompleteRequest": {
+        "required": [
+          "channel",
+          "code",
+          "state"
+        ],
+        "type": "object",
+        "properties": {
+          "channel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "state": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ConnectCompleteResponse": {
+        "required": [
+          "accountId",
+          "channel",
+          "channelName",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "channelName": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reauthorized": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
       "ConnectedAppListItem": {
         "required": [
           "clientId",
@@ -72720,6 +76035,36 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "ConnectStartRequest": {
+        "required": [
+          "channel"
+        ],
+        "type": "object",
+        "properties": {
+          "channel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ConnectStartResponse": {
+        "required": [
+          "authorizationUrl",
+          "expiresAt"
+        ],
+        "type": "object",
+        "properties": {
+          "authorizationUrl": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -72898,7 +76243,10 @@
             "format": "date"
           },
           "revenueAccountId": {
-            "type": "string",
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "uuid"
           },
           "revenueAccount": {
@@ -72908,14 +76256,23 @@
             ]
           },
           "quoteId": {
-            "type": "string",
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "uuid"
           },
           "quoteNumber": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "quoteRevision": {
-            "type": "integer",
+            "type": [
+              "null",
+              "integer"
+            ],
             "format": "int32"
           },
           "projectId": {
@@ -73015,6 +76372,12 @@
             "items": {
               "$ref": "#/components/schemas/TermsBlock"
             }
+          },
+          "externalOrigin": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -73668,6 +77031,12 @@
             "format": "uuid"
           },
           "projectNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "externalOrigin": {
             "type": [
               "null",
               "string"
@@ -75538,6 +78907,20 @@
           }
         }
       },
+      "DisconnectChannelAccountRequest": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "DiscountLine": {
         "required": [
           "receivableId",
@@ -76120,6 +79503,160 @@
           }
         }
       },
+      "DreCompareColumn": {
+        "required": [
+          "key",
+          "costCenterId",
+          "label"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "costCenterId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
+      "DreCompareRow": {
+        "required": [
+          "key",
+          "kind",
+          "label",
+          "group",
+          "accountId",
+          "code",
+          "parentKey",
+          "level",
+          "values",
+          "total",
+          "criticalWhenNegative",
+          "hasChildren"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DreRowKind"
+          },
+          "label": {
+            "type": "string"
+          },
+          "group": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DreGroup"
+              }
+            ]
+          },
+          "accountId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "parentKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "level": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "total": {
+            "type": "number",
+            "format": "double"
+          },
+          "criticalWhenNegative": {
+            "type": "boolean"
+          },
+          "hasChildren": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DreComparison": {
+        "required": [
+          "from",
+          "to",
+          "columns",
+          "rows",
+          "isProvisional",
+          "hasEntries",
+          "costCenterLabel"
+        ],
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DreCompareColumn"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DreCompareRow"
+            }
+          },
+          "isProvisional": {
+            "type": "boolean"
+          },
+          "hasEntries": {
+            "type": "boolean"
+          },
+          "costCenterLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "truncatedRoots": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "DreGroup": {
         "enum": [
           "GrossRevenue",
@@ -76376,6 +79913,12 @@
           "pendingParameters": {
             "type": "integer",
             "format": "int32"
+          },
+          "costCenterLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -77771,6 +81314,97 @@
           }
         }
       },
+      "EngineCheckFailure": {
+        "required": [
+          "scenarioId",
+          "name",
+          "message",
+          "differentRows",
+          "productDiffers"
+        ],
+        "type": "object",
+        "properties": {
+          "scenarioId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "message": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "differentRows": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "productDiffers": {
+            "type": "boolean"
+          }
+        }
+      },
+      "EngineCheckView": {
+        "required": [
+          "id",
+          "configuratorId",
+          "revisionId",
+          "revision",
+          "fromVersion",
+          "toVersion",
+          "passed",
+          "failed",
+          "ranAt",
+          "failures"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "configuratorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "fromVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "toVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "passed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "ranAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "failures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EngineCheckFailure"
+            }
+          }
+        }
+      },
       "EntitySummary": {
         "required": [
           "entity",
@@ -77947,6 +81581,63 @@
               "string"
             ]
           },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
+      },
+      "FabricationContractCheck": {
+        "required": [
+          "id",
+          "text",
+          "differsFromContract"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "text": {
+            "type": "string"
+          },
+          "differsFromContract": {
+            "type": "boolean"
+          }
+        }
+      },
+      "FabricationContractInfo": {
+        "required": [
+          "memorialLabel",
+          "canBring",
+          "notice"
+        ],
+        "type": "object",
+        "properties": {
+          "memorialLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "canBring": {
+            "type": "boolean"
+          },
+          "notice": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "FabricationContractInput": {
+        "required": [
+          "version"
+        ],
+        "type": "object",
+        "properties": {
           "version": {
             "type": "integer",
             "format": "uint32"
@@ -78189,6 +81880,29 @@
           "completedWithoutStock": {
             "type": "boolean",
             "default": false
+          },
+          "contract": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FabricationContractInfo"
+              }
+            ]
+          },
+          "parentOrderId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "parentOrderNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -78323,6 +82037,19 @@
           },
           "risk": {
             "$ref": "#/components/schemas/DeliveryRisk"
+          },
+          "parentOrderId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "parentOrderNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -78547,6 +82274,15 @@
               "null",
               "string"
             ]
+          },
+          "contractChecks": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/FabricationContractCheck"
+            }
           }
         }
       },
@@ -80432,6 +84168,47 @@
         "properties": {
           "email": {
             "type": "string"
+          }
+        }
+      },
+      "FormulaFunctionDoc": {
+        "required": [
+          "name",
+          "signature",
+          "summary",
+          "example",
+          "resultType"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "signature": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "example": {
+            "type": "string"
+          },
+          "resultType": {
+            "type": "string"
+          }
+        }
+      },
+      "FormulaReference": {
+        "required": [
+          "functions"
+        ],
+        "type": "object",
+        "properties": {
+          "functions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FormulaFunctionDoc"
+            }
           }
         }
       },
@@ -83448,6 +87225,17 @@
             "type": "string"
           },
           "message": {
+            "type": "string"
+          }
+        }
+      },
+      "ImportRequestedDto": {
+        "required": [
+          "outcome"
+        ],
+        "type": "object",
+        "properties": {
+          "outcome": {
             "type": "string"
           }
         }
@@ -89309,6 +93097,15 @@
           "isRecurring": {
             "type": "boolean",
             "default": false
+          },
+          "supplyMode": {
+            "$ref": "#/components/schemas/SupplyMode"
+          },
+          "notice": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -89381,6 +93178,16 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "supplyMode": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SupplyMode"
+              }
+            ]
           }
         },
         "additionalProperties": false
@@ -89465,6 +93272,9 @@
           },
           "isActive": {
             "type": "boolean"
+          },
+          "supplyMode": {
+            "$ref": "#/components/schemas/SupplyMode"
           }
         }
       },
@@ -91809,6 +95619,276 @@
           }
         }
       },
+      "ListingAttributeDto": {
+        "required": [
+          "name",
+          "value"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "ListingDto": {
+        "required": [
+          "id",
+          "externalId",
+          "title",
+          "sellerSku",
+          "barcode",
+          "status",
+          "fulfillment",
+          "isCatalog",
+          "hasVariations",
+          "channelPrice",
+          "channelQuantity",
+          "url",
+          "isNew",
+          "removed",
+          "removedAt",
+          "variations"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "externalId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "sellerSku": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "barcode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "fulfillment": {
+            "type": "string"
+          },
+          "isCatalog": {
+            "type": "boolean"
+          },
+          "hasVariations": {
+            "type": "boolean"
+          },
+          "channelPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "channelQuantity": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isNew": {
+            "type": "boolean"
+          },
+          "removed": {
+            "type": "boolean"
+          },
+          "removedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "variations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListingVariationDto"
+            }
+          }
+        }
+      },
+      "ListingsHeader": {
+        "required": [
+          "accountId",
+          "channelName",
+          "accountName",
+          "accountStatus",
+          "channelReleased",
+          "lastImportAt",
+          "importing",
+          "importedSoFar",
+          "newCount",
+          "activeTotal",
+          "createListingUrl",
+          "importBlockedReason"
+        ],
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "channelName": {
+            "type": "string"
+          },
+          "accountName": {
+            "type": "string"
+          },
+          "accountStatus": {
+            "type": "string"
+          },
+          "channelReleased": {
+            "type": "boolean"
+          },
+          "lastImportAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "importing": {
+            "type": "boolean"
+          },
+          "importedSoFar": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "newCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "activeTotal": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "createListingUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "importBlockedReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ListingsPageDto": {
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total",
+          "header"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListingDto"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "header": {
+            "$ref": "#/components/schemas/ListingsHeader"
+          }
+        }
+      },
+      "ListingVariationDto": {
+        "required": [
+          "id",
+          "externalId",
+          "sellerSku",
+          "barcode",
+          "attributes",
+          "channelPrice",
+          "channelQuantity",
+          "removed"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "externalId": {
+            "type": "string"
+          },
+          "sellerSku": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "barcode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "attributes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListingAttributeDto"
+            }
+          },
+          "channelPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "channelQuantity": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "removed": {
+            "type": "boolean"
+          }
+        }
+      },
       "LocationDetail": {
         "required": [
           "id",
@@ -93689,6 +97769,138 @@
           }
         }
       },
+      "MakeShortageOpenOrder": {
+        "required": [
+          "orderId",
+          "orderNumber"
+        ],
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderNumber": {
+            "type": "string"
+          }
+        }
+      },
+      "MakeShortageOrder": {
+        "required": [
+          "orderId",
+          "orderNumber",
+          "shortQty",
+          "neededBy"
+        ],
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "shortQty": {
+            "type": "number",
+            "format": "double"
+          },
+          "neededBy": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "componentOrderId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "componentOrderNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "MakeShortageRow": {
+        "required": [
+          "itemId",
+          "itemCode",
+          "itemName",
+          "unitCode",
+          "shortQty",
+          "nearestDate",
+          "hasOpenFabricationOrder",
+          "openFabricationOrders",
+          "orders"
+        ],
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemCode": {
+            "type": "string"
+          },
+          "itemName": {
+            "type": "string"
+          },
+          "unitCode": {
+            "type": "string"
+          },
+          "shortQty": {
+            "type": "number",
+            "format": "double"
+          },
+          "nearestDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "hasOpenFabricationOrder": {
+            "type": "boolean"
+          },
+          "openFabricationOrders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MakeShortageOpenOrder"
+            }
+          },
+          "orders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MakeShortageOrder"
+            }
+          }
+        }
+      },
+      "MakeShortageView": {
+        "required": [
+          "rows",
+          "withoutOpenOrder"
+        ],
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MakeShortageRow"
+            }
+          },
+          "withoutOpenOrder": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "ManualCancelInput": {
         "required": [
           "version"
@@ -94382,6 +98594,167 @@
           }
         }
       },
+      "MarketplaceAppRow": {
+        "required": [
+          "channel",
+          "channelName",
+          "connectorRegistered",
+          "connectorSupportsPkce",
+          "clientId",
+          "redirectUri",
+          "suggestedRedirectUri",
+          "status",
+          "secretConfigured",
+          "secretUpdatedAt",
+          "pkceExceptionReason",
+          "maxAccessLifetimeSeconds",
+          "maxRefreshLifetimeSeconds",
+          "updatedAt",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "channelName": {
+            "type": "string"
+          },
+          "connectorRegistered": {
+            "type": "boolean"
+          },
+          "connectorSupportsPkce": {
+            "type": "boolean"
+          },
+          "clientId": {
+            "type": "string"
+          },
+          "redirectUri": {
+            "type": "string"
+          },
+          "suggestedRedirectUri": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "secretConfigured": {
+            "type": "boolean"
+          },
+          "secretUpdatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "pkceExceptionReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "maxAccessLifetimeSeconds": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "maxRefreshLifetimeSeconds": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "updatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "pauseReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pausedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "previousSecretUntil": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "MarketplaceAppStepUpRequest": {
+        "required": [
+          "totpCode"
+        ],
+        "type": "object",
+        "properties": {
+          "totpCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "MarketplaceSellerLookup": {
+        "required": [
+          "channel",
+          "sellerId",
+          "tenantKey",
+          "tenantName",
+          "since"
+        ],
+        "type": "object",
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "sellerId": {
+            "type": "string"
+          },
+          "tenantKey": {
+            "type": "string"
+          },
+          "tenantName": {
+            "type": "string"
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "MarketplaceSellerReleaseResult": {
+        "required": [
+          "accountReleased"
+        ],
+        "type": "object",
+        "properties": {
+          "accountReleased": {
+            "type": "boolean"
+          }
+        }
+      },
       "MaterialCost": {
         "required": [
           "unitCost"
@@ -94439,6 +98812,42 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "MemorialComparisonChange": {
+        "required": [
+          "key",
+          "label",
+          "before",
+          "after",
+          "unit"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "before": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "after": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "unit": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -102187,6 +106596,35 @@
           }
         }
       },
+      "PagedListOfSettlementBatchRow": {
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SettlementBatchRow"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "PagedListOfShortageRow": {
         "required": [
           "items",
@@ -102453,6 +106891,200 @@
           "ToConfirm",
           "Confirmed"
         ]
+      },
+      "PartnerAccountKeyInput": {
+        "required": [
+          "accountKey",
+          "bankAccountId"
+        ],
+        "type": "object",
+        "properties": {
+          "accountKey": {
+            "type": "string"
+          },
+          "bankAccountId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "PartnerAccountKeyRow": {
+        "required": [
+          "id",
+          "accountKey",
+          "bankAccountId",
+          "bankAccountLabel",
+          "bankAccountInactive",
+          "pendingSince"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "accountKey": {
+            "type": "string"
+          },
+          "bankAccountId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "bankAccountLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "bankAccountInactive": {
+            "type": "boolean"
+          },
+          "pendingSince": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "PartnerAccountMapView": {
+        "required": [
+          "clientId",
+          "rows",
+          "accountKeys",
+          "defaultCostCenterId",
+          "defaultCostCenterLabel",
+          "hasProposals",
+          "needsConfirmation",
+          "confirmedAt",
+          "doubleCounts"
+        ],
+        "type": "object",
+        "properties": {
+          "clientId": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerMapRow"
+            }
+          },
+          "accountKeys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerAccountKeyRow"
+            }
+          },
+          "defaultCostCenterId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "defaultCostCenterLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "hasProposals": {
+            "type": "boolean"
+          },
+          "needsConfirmation": {
+            "type": "boolean"
+          },
+          "confirmedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "doubleCounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerDoubleCount"
+            }
+          }
+        }
+      },
+      "PartnerAgreementBody": {
+        "required": [
+          "reference"
+        ],
+        "type": "object",
+        "properties": {
+          "reference": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "startsOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "endsOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerAgreementView": {
+        "required": [
+          "reference",
+          "startsOn",
+          "endsOn",
+          "recordedAt",
+          "supersededAt"
+        ],
+        "type": "object",
+        "properties": {
+          "reference": {
+            "type": "string"
+          },
+          "startsOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "endsOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "supersededAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
       },
       "PartnerAppDetail": {
         "required": [
@@ -103194,6 +107826,838 @@
         "properties": {
           "revoked": {
             "type": "boolean"
+          }
+        }
+      },
+      "PartnerContractBody": {
+        "required": [
+          "partyExternalId",
+          "title",
+          "startsOn"
+        ],
+        "type": "object",
+        "properties": {
+          "partyExternalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "startsOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "endsOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "category": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "agreement": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerAgreementBody"
+              }
+            ]
+          },
+          "status": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "subscriptions": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PartnerSubscriptionBody"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerContractView": {
+        "required": [
+          "externalId",
+          "partyExternalId",
+          "number",
+          "title",
+          "status",
+          "startsOn",
+          "endsOn",
+          "category",
+          "agreement",
+          "agreementHistory",
+          "subscriptions"
+        ],
+        "type": "object",
+        "properties": {
+          "externalId": {
+            "type": "string"
+          },
+          "partyExternalId": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "startsOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "endsOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "category": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "agreement": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerAgreementView"
+              }
+            ]
+          },
+          "agreementHistory": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerAgreementView"
+            }
+          },
+          "subscriptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerSubscriptionView"
+            }
+          },
+          "outcome": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PartnerDefaultCostCenterInput": {
+        "required": [
+          "costCenterId"
+        ],
+        "type": "object",
+        "properties": {
+          "costCenterId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "PartnerDoubleCount": {
+        "required": [
+          "category"
+        ],
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PartnerMapPath": {
+        "enum": [
+          "Receivable",
+          "Settlement",
+          "Closing"
+        ]
+      },
+      "PartnerMapRow": {
+        "required": [
+          "id",
+          "path",
+          "lineType",
+          "category",
+          "accountId",
+          "accountLabel",
+          "accountInactive",
+          "costCenterId",
+          "costCenterLabel",
+          "costCenterInactive",
+          "status",
+          "pendingSince"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "path": {
+            "$ref": "#/components/schemas/PartnerMapPath"
+          },
+          "lineType": {
+            "type": "string"
+          },
+          "category": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "accountId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "accountLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "accountInactive": {
+            "type": "boolean"
+          },
+          "costCenterId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "costCenterLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "costCenterInactive": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string"
+          },
+          "pendingSince": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "PartnerMapRuleInput": {
+        "required": [
+          "path",
+          "lineType",
+          "category",
+          "accountId",
+          "costCenterId"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "$ref": "#/components/schemas/PartnerMapPath"
+          },
+          "lineType": {
+            "type": "string"
+          },
+          "category": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "costCenterId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "confirmDoubleCount": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "PartnerParty": {
+        "required": [
+          "externalId",
+          "kind",
+          "name",
+          "document",
+          "canBill",
+          "canInvoice"
+        ],
+        "type": "object",
+        "properties": {
+          "externalId": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PartyKind"
+          },
+          "name": {
+            "type": "string"
+          },
+          "document": {
+            "type": "string"
+          },
+          "canBill": {
+            "type": "boolean"
+          },
+          "canInvoice": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PartnerPartyAddressBody": {
+        "required": [
+          "zipCode",
+          "street",
+          "number",
+          "complement",
+          "district",
+          "city",
+          "state"
+        ],
+        "type": "object",
+        "properties": {
+          "zipCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "street": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "number": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "complement": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "district": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "city": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "state": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerPartyBody": {
+        "required": [
+          "document",
+          "legalName"
+        ],
+        "type": "object",
+        "properties": {
+          "document": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "legalName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "tradeName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "email": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "phone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "address": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerPartyAddressBody"
+              }
+            ]
+          },
+          "municipalRegistration": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerSettlementBatchBody": {
+        "required": [
+          "externalId",
+          "accountKey",
+          "date",
+          "lines",
+          "totals"
+        ],
+        "type": "object",
+        "properties": {
+          "externalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "accountKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "date": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "lines": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PartnerSettlementLineBody"
+            }
+          },
+          "totals": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerSettlementTotals"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerSettlementBatchView": {
+        "required": [
+          "externalId",
+          "accountKey",
+          "date",
+          "status",
+          "revision",
+          "receivedAt",
+          "replacedAt",
+          "totals",
+          "lines"
+        ],
+        "type": "object",
+        "properties": {
+          "externalId": {
+            "type": "string"
+          },
+          "accountKey": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "receivedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "replacedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/PartnerSettlementTotals"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerSettlementLineView"
+            }
+          },
+          "result": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PartnerSettlementLineBody": {
+        "required": [
+          "type",
+          "amount"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "count": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "contractExternalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "category": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "memo": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "receivableExternalIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "counterAccountKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerSettlementLineView": {
+        "required": [
+          "type",
+          "amount",
+          "count",
+          "contractExternalId",
+          "category",
+          "memo",
+          "receivableExternalIds",
+          "counterAccountKey",
+          "reconciled"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "contractExternalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "category": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "memo": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "receivableExternalIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "counterAccountKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reconciled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PartnerSettlementTotals": {
+        "required": [
+          "in",
+          "out",
+          "net",
+          "lines"
+        ],
+        "type": "object",
+        "properties": {
+          "in": {
+            "type": "number",
+            "format": "double"
+          },
+          "out": {
+            "type": "number",
+            "format": "double"
+          },
+          "net": {
+            "type": "number",
+            "format": "double"
+          },
+          "lines": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerSubscriptionBody": {
+        "required": [
+          "externalId",
+          "billingDay"
+        ],
+        "type": "object",
+        "properties": {
+          "externalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "billingDay": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "startsOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "items": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PartnerSubscriptionItemBody"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerSubscriptionItemBody": {
+        "required": [
+          "itemCode",
+          "unitPrice",
+          "quantity"
+        ],
+        "type": "object",
+        "properties": {
+          "itemCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "unitPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "quantity": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerSubscriptionItemView": {
+        "required": [
+          "itemCode",
+          "unitPrice",
+          "quantity"
+        ],
+        "type": "object",
+        "properties": {
+          "itemCode": {
+            "type": "string"
+          },
+          "unitPrice": {
+            "type": "number",
+            "format": "double"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PartnerSubscriptionView": {
+        "required": [
+          "externalId",
+          "billingDay",
+          "startsOn",
+          "status",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "externalId": {
+            "type": "string"
+          },
+          "billingDay": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "startsOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "status": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerSubscriptionItemView"
+            }
           }
         }
       },
@@ -116461,6 +121925,16 @@
           "noCostBudget": {
             "type": "boolean",
             "default": false
+          },
+          "componentOrderCount": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "componentCostInProgress": {
+            "type": "number",
+            "format": "double",
+            "default": 0
           }
         }
       },
@@ -116762,6 +122236,12 @@
               {
                 "$ref": "#/components/schemas/ProjectCurrentStage"
               }
+            ]
+          },
+          "externalOrigin": {
+            "type": [
+              "null",
+              "string"
             ]
           }
         }
@@ -118153,6 +123633,117 @@
           }
         }
       },
+      "ProjectSpecification": {
+        "required": [
+          "items",
+          "amendmentPending",
+          "canRevise",
+          "canCreateAmendment",
+          "contractId"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectSpecificationItem"
+            }
+          },
+          "amendmentPending": {
+            "type": "boolean"
+          },
+          "canRevise": {
+            "type": "boolean"
+          },
+          "canCreateAmendment": {
+            "type": "boolean"
+          },
+          "contractId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "ProjectSpecificationItem": {
+        "required": [
+          "projectItemId",
+          "sequence",
+          "description",
+          "configurationId",
+          "rootId",
+          "number",
+          "revision",
+          "validatedAt",
+          "validatedByName",
+          "commercialChanged",
+          "amendmentPending",
+          "soldRootId",
+          "soldRevision",
+          "sameRoot"
+        ],
+        "type": "object",
+        "properties": {
+          "projectItemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sequence": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "description": {
+            "type": "string"
+          },
+          "configurationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rootId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "validatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "validatedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "commercialChanged": {
+            "type": "boolean"
+          },
+          "amendmentPending": {
+            "type": "boolean"
+          },
+          "soldRootId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "soldRevision": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "sameRoot": {
+            "type": "boolean"
+          }
+        }
+      },
       "ProjectStage": {
         "required": [
           "letters",
@@ -119339,6 +124930,29 @@
           "version": {
             "type": "integer",
             "format": "uint32"
+          }
+        }
+      },
+      "PromoteCaseInput": {
+        "required": [
+          "version",
+          "source",
+          "signature"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "source": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "signature": {
+            "type": "string"
           }
         }
       },
@@ -121940,6 +127554,20 @@
             "format": "date-time"
           },
           "markedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fromContract": {
+            "type": "boolean",
+            "default": false
+          },
+          "differsFromContract": {
+            "type": "boolean",
+            "default": false
+          },
+          "contractMemorial": {
             "type": [
               "null",
               "string"
@@ -126456,6 +132084,65 @@
           "NonContributor"
         ]
       },
+      "ReconcileGroupInput": {
+        "required": [
+          "transactionId",
+          "transactionVersion",
+          "lines"
+        ],
+        "type": "object",
+        "properties": {
+          "transactionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "transactionVersion": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VersionedRef"
+            }
+          },
+          "partial": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "ReconcileGroupResult": {
+        "required": [
+          "reconciliationId",
+          "lines",
+          "amount",
+          "remaining",
+          "complete"
+        ],
+        "type": "object",
+        "properties": {
+          "reconciliationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lines": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "remaining": {
+            "type": "number",
+            "format": "double"
+          },
+          "complete": {
+            "type": "boolean"
+          }
+        }
+      },
       "ReconcileInput": {
         "required": [
           "lines",
@@ -126646,7 +132333,8 @@
           "Suggested",
           "Manual",
           "BankEntry",
-          "Settlement"
+          "Settlement",
+          "SettlementGroup"
         ]
       },
       "ReconciliationView": {
@@ -126664,7 +132352,8 @@
           "reconciledUntil",
           "closedUntil",
           "ofxBankEntryCap",
-          "counterpartyMasked"
+          "counterpartyMasked",
+          "groups"
         ],
         "type": "object",
         "properties": {
@@ -126733,6 +132422,12 @@
           },
           "counterpartyMasked": {
             "type": "boolean"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReconGroup"
+            }
           },
           "selfConfirmMode": {
             "$ref": "#/components/schemas/SelfApprovalMode"
@@ -126814,6 +132509,99 @@
           "selfConfirmed": {
             "type": "boolean",
             "default": false
+          }
+        }
+      },
+      "ReconGroup": {
+        "required": [
+          "transaction",
+          "count",
+          "batchId",
+          "batchExternalId",
+          "appName",
+          "typeLabel",
+          "amount",
+          "alreadyLinked",
+          "remaining",
+          "candidates",
+          "selected",
+          "selectedSum",
+          "selectedCount",
+          "difference",
+          "exact",
+          "blocked",
+          "blockedReason"
+        ],
+        "type": "object",
+        "properties": {
+          "transaction": {
+            "$ref": "#/components/schemas/ReconTransaction"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "batchId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "batchExternalId": {
+            "type": "string"
+          },
+          "appName": {
+            "type": "string"
+          },
+          "typeLabel": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "alreadyLinked": {
+            "type": "number",
+            "format": "double"
+          },
+          "remaining": {
+            "type": "number",
+            "format": "double"
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReconLine"
+            }
+          },
+          "selected": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "selectedSum": {
+            "type": "number",
+            "format": "double"
+          },
+          "selectedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "difference": {
+            "type": "number",
+            "format": "double"
+          },
+          "exact": {
+            "type": "boolean"
+          },
+          "blocked": {
+            "type": "boolean"
+          },
+          "blockedReason": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -127924,6 +133712,33 @@
           }
         }
       },
+      "ReleaseChanges": {
+        "required": [
+          "previousRevision",
+          "added",
+          "removed",
+          "changed"
+        ],
+        "type": "object",
+        "properties": {
+          "previousRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "added": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "removed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "changed": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "ReleaseFinding": {
         "required": [
           "tab",
@@ -127952,6 +133767,42 @@
             ]
           }
         }
+      },
+      "ReleaseMarketplaceSellerRequest": {
+        "required": [
+          "channel",
+          "sellerId",
+          "reason",
+          "totpCode"
+        ],
+        "type": "object",
+        "properties": {
+          "channel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sellerId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "totpCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "ReleasePreview": {
         "required": [
@@ -128011,6 +133862,99 @@
             "items": {
               "type": "string"
             }
+          },
+          "testCases": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "changes": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReleaseChanges"
+              }
+            ]
+          }
+        }
+      },
+      "RenameItem": {
+        "required": [
+          "id",
+          "oldKey",
+          "newKey"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "oldKey": {
+            "type": "string"
+          },
+          "newKey": {
+            "type": "string"
+          }
+        }
+      },
+      "RenamePreview": {
+        "required": [
+          "renames",
+          "formulas",
+          "conflict"
+        ],
+        "type": "object",
+        "properties": {
+          "renames": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RenameItem"
+            }
+          },
+          "formulas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RewrittenFormula"
+            }
+          },
+          "conflict": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "RenamePreviewInput": {
+        "required": [
+          "renames"
+        ],
+        "type": "object",
+        "properties": {
+          "renames": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RenameRequest"
+            }
+          }
+        }
+      },
+      "RenameRequest": {
+        "required": [
+          "id",
+          "newKey"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "newKey": {
+            "type": "string"
           }
         }
       },
@@ -130164,6 +136108,73 @@
           "IsReversal"
         ]
       },
+      "RevisionCompareView": {
+        "required": [
+          "fromRevisionId",
+          "fromRevision",
+          "toRevisionId",
+          "toRevision",
+          "comparison"
+        ],
+        "type": "object",
+        "properties": {
+          "fromRevisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "toRevisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "toRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "comparison": {
+            "$ref": "#/components/schemas/RevisionComparison"
+          }
+        }
+      },
+      "RevisionComparison": {
+        "required": [
+          "sections",
+          "added",
+          "removed",
+          "changed",
+          "truncated"
+        ],
+        "type": "object",
+        "properties": {
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComparisonSection"
+            }
+          },
+          "added": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "removed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "changed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "isEmpty": {
+            "type": "boolean"
+          }
+        }
+      },
       "RevisionHealth": {
         "required": [
           "questions",
@@ -130224,6 +136235,16 @@
             "default": 0
           },
           "checks": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "testCases": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "scenarios": {
             "type": "integer",
             "format": "int32",
             "default": 0
@@ -130388,6 +136409,13 @@
               "null",
               "string"
             ]
+          },
+          "testCasesPassed": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -130402,6 +136430,25 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "RewrittenFormula": {
+        "required": [
+          "where",
+          "before",
+          "after"
+        ],
+        "type": "object",
+        "properties": {
+          "where": {
+            "type": "string"
+          },
+          "before": {
+            "type": "string"
+          },
+          "after": {
+            "type": "string"
           }
         }
       },
@@ -131610,6 +137657,28 @@
           }
         }
       },
+      "RotateMarketplaceAppSecretRequest": {
+        "required": [
+          "secret",
+          "totpCode"
+        ],
+        "type": "object",
+        "properties": {
+          "secret": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "totpCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "RotateOutboundSecretRequest": {
         "required": [
           "immediate"
@@ -132088,6 +138157,15 @@
             "items": {
               "$ref": "#/components/schemas/LineInsight"
             }
+          },
+          "order": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/CalculationLevel"
+            }
           }
         }
       },
@@ -132249,6 +138327,21 @@
             "items": {
               "$ref": "#/components/schemas/RuleKindDescription"
             }
+          }
+        }
+      },
+      "RunCasesInput": {
+        "required": [
+          "scenarioId"
+        ],
+        "type": "object",
+        "properties": {
+          "scenarioId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -135027,6 +141120,77 @@
           }
         }
       },
+      "SaveMarketplaceAppRequest": {
+        "required": [
+          "clientId",
+          "secret",
+          "redirectUri",
+          "status",
+          "pkceExceptionReason",
+          "maxAccessLifetimeSeconds",
+          "maxRefreshLifetimeSeconds",
+          "totpCode",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "clientId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "secret": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "redirectUri": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pkceExceptionReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "maxAccessLifetimeSeconds": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "maxRefreshLifetimeSeconds": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "totpCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        },
+        "additionalProperties": false
+      },
       "SaveModuleReleaseRequest": {
         "required": [
           "modules"
@@ -135093,6 +141257,10 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          "rewriteFormulas": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -135157,6 +141325,33 @@
             "items": {
               "$ref": "#/components/schemas/ExpectedLineDoc"
             }
+          },
+          "isTestCase": {
+            "type": "boolean"
+          },
+          "testExpected": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CaseExpectationDoc"
+              }
+            ]
+          },
+          "checkedBy": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "checkedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -135676,6 +141871,226 @@
             ]
           }
         }
+      },
+      "SettlementBatchDetail": {
+        "required": [
+          "batch",
+          "lines"
+        ],
+        "type": "object",
+        "properties": {
+          "batch": {
+            "$ref": "#/components/schemas/SettlementBatchRow"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SettlementBatchLineRow"
+            }
+          }
+        }
+      },
+      "SettlementBatchLineRow": {
+        "required": [
+          "id",
+          "sequence",
+          "type",
+          "typeLabel",
+          "amount",
+          "effect",
+          "count",
+          "contractExternalId",
+          "category",
+          "memo",
+          "accountName",
+          "costCenterName",
+          "counterAccountName",
+          "reconciled",
+          "changed",
+          "partial"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sequence": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "type": {
+            "type": "string"
+          },
+          "typeLabel": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "effect": {
+            "type": "number",
+            "format": "double"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "contractExternalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "category": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "memo": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "accountName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "costCenterName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "counterAccountName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reconciled": {
+            "type": "boolean"
+          },
+          "changed": {
+            "type": "boolean"
+          },
+          "partial": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SettlementBatchRow": {
+        "required": [
+          "id",
+          "appName",
+          "externalId",
+          "bankAccountId",
+          "bankAccountName",
+          "date",
+          "totalIn",
+          "totalOut",
+          "net",
+          "lineCount",
+          "status",
+          "revision",
+          "receivedAt",
+          "replacedAt",
+          "checkedWithoutStatementAt",
+          "checkedWithoutStatementReason",
+          "gatewayWithoutStatement",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "appName": {
+            "type": "string"
+          },
+          "externalId": {
+            "type": "string"
+          },
+          "bankAccountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bankAccountName": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "totalIn": {
+            "type": "number",
+            "format": "double"
+          },
+          "totalOut": {
+            "type": "number",
+            "format": "double"
+          },
+          "net": {
+            "type": "number",
+            "format": "double"
+          },
+          "lineCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SettlementBatchStatus"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "receivedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "replacedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "checkedWithoutStatementAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "checkedWithoutStatementReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "gatewayWithoutStatement": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
+      },
+      "SettlementBatchStatus": {
+        "enum": [
+          "Received",
+          "PartiallyReconciled",
+          "Reconciled",
+          "CheckedWithoutStatement"
+        ]
       },
       "SettlementInput": {
         "required": [
@@ -136829,6 +143244,20 @@
             "format": "date-time"
           },
           "markedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fromContract": {
+            "type": "boolean",
+            "default": false
+          },
+          "differsFromContract": {
+            "type": "boolean",
+            "default": false
+          },
+          "contractMemorial": {
             "type": [
               "null",
               "string"
@@ -138121,6 +144550,12 @@
             "$ref": "#/components/schemas/PendingKind"
           },
           "whyId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "checkText": {
             "type": [
               "null",
               "string"
@@ -144362,6 +150797,133 @@
           }
         }
       },
+      "SupplyMode": {
+        "enum": [
+          "Buy",
+          "Make"
+        ],
+        "default": "Buy"
+      },
+      "SupplyModeBatchInput": {
+        "required": [
+          "itemIds",
+          "supplyMode"
+        ],
+        "type": "object",
+        "properties": {
+          "itemIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "supplyMode": {
+            "$ref": "#/components/schemas/SupplyMode"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SupplyModeBatchPreview": {
+        "required": [
+          "supplyMode",
+          "total",
+          "willChange",
+          "alreadyThere",
+          "linesLeaving",
+          "linesStaying",
+          "requestNumbers",
+          "lines"
+        ],
+        "type": "object",
+        "properties": {
+          "supplyMode": {
+            "$ref": "#/components/schemas/SupplyMode"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "willChange": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "alreadyThere": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "linesLeaving": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "linesStaying": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "requestNumbers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupplyModeImpactDetail"
+            }
+          }
+        }
+      },
+      "SupplyModeBatchResult": {
+        "required": [
+          "supplyMode",
+          "changed",
+          "unchanged"
+        ],
+        "type": "object",
+        "properties": {
+          "supplyMode": {
+            "$ref": "#/components/schemas/SupplyMode"
+          },
+          "changed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unchanged": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SupplyModeImpactDetail": {
+        "required": [
+          "itemId",
+          "itemCode",
+          "requestId",
+          "requestNumber",
+          "willLeave"
+        ],
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemCode": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "requestNumber": {
+            "type": "string"
+          },
+          "willLeave": {
+            "type": "boolean"
+          }
+        }
+      },
       "SuspendSubscriptionInput": {
         "required": [
           "reason",
@@ -146914,6 +153476,45 @@
           "version": {
             "type": "integer",
             "format": "uint32"
+          }
+        }
+      },
+      "TestCaseRunView": {
+        "required": [
+          "configuratorId",
+          "revisionId",
+          "total",
+          "passed",
+          "failed",
+          "results"
+        ],
+        "type": "object",
+        "properties": {
+          "configuratorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "passed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CaseResultView"
+            }
           }
         }
       },
@@ -149563,6 +156164,18 @@
           }
         }
       },
+      "UncheckWithoutStatementInput": {
+        "required": [
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
+      },
       "UncountedPolicy": {
         "enum": [
           "Zero",
@@ -150740,6 +157353,10 @@
           },
           "declaration": {
             "type": "string"
+          },
+          "amendmentWarning": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -150806,6 +157423,9 @@
             "format": "int32"
           },
           "inSpecification": {
+            "type": "boolean"
+          },
+          "checkOnQuality": {
             "type": "boolean"
           },
           "ruleKind": {

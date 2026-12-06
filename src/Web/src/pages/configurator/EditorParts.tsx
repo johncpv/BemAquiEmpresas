@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils'
 import { HistoryEntries } from '@/pages/engineering/boms/BomRevisions'
 import { type Draft, type WhatChanged, changeText, draftFrom, healthOf, plural, whatChanged } from './configurator'
 import { CONFIGURATOR_DICAS } from './dicas'
+import { countsText } from './revisions'
 import { Field, btn, btnPrimary, input } from './fields'
 
 /** Sair com alteração não salva (CA 27; trocar de aba do mesmo editor muda só a URL e não conta como sair): "Salvar rascunho", "Sair sem salvar" e "Continuar editando"; também avisa ao fechar a aba do navegador. */
@@ -98,7 +99,7 @@ export function Roadmap({ draft, active, onGo, canRelease, onRelease, released, 
 }
 
 /** "Liberar revisão" (CA 28): resumo, erros que impedem e o aviso de responsabilidade completo; o 2FA recente é pedido no ato (diálogo padrão). */
-export function ReleaseDialog({ detail, revision, dirty, open, onOpenChange, onRelease, onGoFinding, scenarioNote }: {
+export function ReleaseDialog({ detail, revision, dirty, open, onOpenChange, onRelease, onGoFinding, scenarioNote, onSeeChanges }: {
   detail: ConfiguratorDetail
   revision: RevisionView
   dirty: boolean
@@ -109,6 +110,8 @@ export function ReleaseDialog({ detail, revision, dirty, open, onOpenChange, onR
   onGoFinding?: (tab: string, id: string | null) => void
   /** "3 de 15 cenários com diferença": só informa, não trava a liberação (CFG-02b CA 20). */
   scenarioNote?: string | null
+  /** "Ver tudo" do resumo "O que muda em relação à revisão anterior": abre a comparação com a revisão liberada hoje (CFG-02d CA 13). */
+  onSeeChanges?: (releasedRevisionId: string) => void
 }) {
   const preview = useGetConfiguratorReleasePreview(detail.id, revision.id, { query: { enabled: open && !dirty, gcTime: 0 } })
   const data = preview.data
@@ -135,6 +138,12 @@ export function ReleaseDialog({ detail, revision, dirty, open, onOpenChange, onR
               <li>{data.constantsEmpty} {data.constantsEmpty === 1 ? 'valor não cadastrado' : 'valores não cadastrados'}</li>
               <li>{data.inactiveItems} {data.inactiveItems === 1 ? 'item inativo' : 'itens inativos'}</li>
             </ul>
+            {data.changes && detail.releasedRevisionId ? (
+              <p role="note" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted px-2 py-1">
+                <span><b className="font-semibold">O que muda em relação à revisão {data.changes.previousRevision}:</b> {countsText(data.changes.added, data.changes.removed, data.changes.changed)}.</span>
+                {onSeeChanges ? <button type="button" className={btn} onClick={() => onSeeChanges(detail.releasedRevisionId!)}>Ver tudo</button> : null}
+              </p>
+            ) : null}
             {scenarioNote ? <p role="note" className="rounded-md border border-border bg-muted px-2 py-1">{scenarioNote}</p> : null}
             {otherProblems.length > 0 ? <ul aria-label="Problemas que impedem a liberação" className="list-disc space-y-0.5 pl-5 text-crit-ink">{otherProblems.map((p) => <li key={p}>{p}</li>)}</ul> : null}
             {(data.findings ?? []).length > 0 ? (

@@ -19,5 +19,6 @@ public sealed class PartiesModule : IModule
     {
         endpoints.MapPartyEndpoints();
         endpoints.MapIntegrationCustomers(); // INT-03: /api/v1/integration/customers
+        endpoints.MapPartnerParties(); // INT-07a: /api/v1/integration/parties (contrato partner-finance-v1)
     }
 }

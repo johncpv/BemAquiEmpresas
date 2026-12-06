@@ -43,9 +43,11 @@ public sealed partial class ProjectMarginService(
 
         var f = computed[0].Figures;
         var nc = await productionCosts.NonConformitiesAsync(id, cancellationToken);
+        // CFG-05b (ADR 0061 §4): "Em conjuntos (em produção)", lido na hora pela Produção, fora do realizado, do comprometido e do projetado.
+        var components = await productionCosts.ComponentsInProgressAsync(id, cancellationToken);
         return new ProjectCostView(
             f.Lines, f.Total, f.Revenue, f.BudgetedMarginPct, f.ProjectedMarginPct, f.BudgetedMargin, f.RealizedMargin, f.RealizedMarginPct, f.ProjectedMargin, f.MarginDeviationPp, f.TaxBasis,
-            f.TaxGuides, nc.Count, nc.EstimatedCost, f.NoCostBudget);
+            f.TaxGuides, nc.Count, nc.EstimatedCost, f.NoCostBudget, components.Orders, components.Amount);
     }
 
     /// <summary>Lista ranqueada (CA 9 e 11): calcula todos os filtrados (agregação no banco) e resolve nomes só da página.</summary>

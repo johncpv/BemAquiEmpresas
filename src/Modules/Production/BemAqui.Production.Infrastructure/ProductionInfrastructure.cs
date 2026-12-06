@@ -45,7 +45,10 @@ public static class ProductionInfrastructure
         services.AddAuditableEntity<InstallationTemplateLine>("production");
 
         // OS de fabricação (PRD-01): serviço, contrato IProductionOrders e uso de roteiro e de centro.
+        services.TryAddScoped<ContractChecklistSource>(); // CFG-04c: só leitura do memorial pelo Configurator.Contracts
         services.TryAddScoped<FabricationOrderService>();
+        services.TryAddScoped<MakeShortageService>(); // CFG-05a
+        services.TryAddScoped<MakeShortageNoticeHandler>();
         // EXP-03: ficha da OS de fabricação em PDF.
         services.TryAddScoped<ProductionOrderDocumentService>();
         services.TryAddScoped<InstallationDocumentService>();
@@ -53,6 +56,8 @@ public static class ProductionInfrastructure
         services.TryAddScoped<ProductionExportService>();
         // Produto acabado na conclusão (PRD-06a2): entrada, séries, lotes e reservas pelos contratos do Inventory, na transação da OS.
         services.TryAddScoped<FinishedGoods>();
+        // CFG-05b: "Gerar OS dos conjuntos" e o bloco "OS dos conjuntos" (ADR 0061).
+        services.TryAddScoped<ComponentOrderService>();
         services.TryAddScoped<IProductionOrders, ProductionOrdersContract>();
         services.TryAddScoped<FabricationUsage>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.Engineering.Contracts.IRoutingTemplateUsageProvider, FabricationUsage>());

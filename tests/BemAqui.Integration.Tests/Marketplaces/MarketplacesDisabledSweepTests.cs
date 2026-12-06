@@ -39,6 +39,8 @@ public class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IClassFixt
         ["ajuda_nao_cita_o_modulo"] = (s, factory, retail) => s.HelpAsync(factory, retail),
         ["registro_de_conectores_nao_resolve_para_o_tenant"] = (s, factory, retail) => s.RegistryDoesNotResolveAsync(factory, retail),
         ["fila_de_chamadas_nao_enfileira_nem_executa"] = (s, factory, retail) => s.ChannelQueueDoesNothingAsync(factory, retail),
+        ["conectar_nao_grava_state_nem_email"] = (s, factory, retail) => s.ConnectDoesNothingAsync(factory, retail),
+        ["anuncios_nao_importam_nem_avisam"] = (s, factory, retail) => s.ListingsDoNothingAsync(factory, retail),
         ["saude_nao_avisa_no_sino_nem_enfileira_email"] = (s, factory, retail) => s.HealthDoesNotNotifyAsync(factory, retail),
     };
 
@@ -59,7 +61,7 @@ public class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IClassFixt
     [Fact]
     public void A_tabela_tem_os_casos_desta_historia()
     {
-        Cases.Should().Contain(["rotas_de_api_respondem_403_module_not_released", "menu_e_permissoes_so_mudam_em_hidden", "ajuda_nao_cita_o_modulo", "registro_de_conectores_nao_resolve_para_o_tenant", "fila_de_chamadas_nao_enfileira_nem_executa", "saude_nao_avisa_no_sino_nem_enfileira_email"]);
+        Cases.Should().Contain(["rotas_de_api_respondem_403_module_not_released", "menu_e_permissoes_so_mudam_em_hidden", "ajuda_nao_cita_o_modulo", "registro_de_conectores_nao_resolve_para_o_tenant", "fila_de_chamadas_nao_enfileira_nem_executa", "conectar_nao_grava_state_nem_email", "saude_nao_avisa_no_sino_nem_enfileira_email"]);
     }
 
     private async Task<Tenant> RetailTenantAsync()
@@ -85,6 +87,26 @@ public class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IClassFixt
         }
     }
 
+    /// <summary>MKT-00b1: com o módulo desligado, iniciar e concluir a conexão respondem 403 mesmo com o 2FA recente; nada de <c>oauth_state</c> nem de e-mail.</summary>
+    private async Task ConnectDoesNothingAsync(Tenant factory, Tenant retail)
+    {
+        foreach (var tenant in new[] { factory, retail })
+        {
+            var (_, client) = await _harness.OwnerAsync(tenant, recentTwoFactor: true);
+            var states = await _harness.WithDbAsync(tenant, db => Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.CountAsync(db.OAuthStates));
+            foreach (var (url, body) in new (string, object)[] { ("/api/v1/marketplaces/oauth/start", new { channel = MarketplacesHarness.TestChannel }), ("/api/v1/marketplaces/oauth/complete", new { channel = MarketplacesHarness.TestChannel, code = "ok:X1", state = "x" }) })
+            {
+                var response = await client.PostAsJsonAsync(url, body);
+                response.StatusCode.Should().Be(HttpStatusCode.Forbidden, url);
+                (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be("module_not_released");
+                response.Headers.Contains("Set-Cookie").Should().BeFalse("sem cookie de início");
+            }
+
+            (await _harness.WithDbAsync(tenant, db => Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.CountAsync(db.OAuthStates))).Should().Be(states);
+            (await _harness.WithDbAsync(tenant, db => Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.CountAsync(db.EmailLogs, m => m.Template.StartsWith("marketplace-")))).Should().Be(0);
+        }
+    }
+
     private sealed class RetailState
     {
         public SemaphoreSlim Gate { get; } = new(1, 1);
@@ -104,6 +126,7 @@ public class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IClassFixt
         var resolver = services.GetRequiredService<ITenantResolver>();
         (await new BemAqui.Marketplaces.Application.Queue.ChannelQueueWakeRecurringJob(directory, jobs, resolver).ExecuteAsync(CancellationToken.None)).Should().Be(0);
         (await new BemAqui.Marketplaces.Application.Queue.ChannelQueuePurgeRecurringJob(directory, jobs, resolver).ExecuteAsync(CancellationToken.None)).Should().Be(0);
+        (await new BemAqui.Marketplaces.Application.Authorization.ChannelTokenRenewalRecurringJob(directory, jobs, resolver).ExecuteAsync(CancellationToken.None)).Should().Be(0, "MKT-00b2: a renovação não é enfileirada sem o módulo");
         jobs.Created.Should().BeEmpty();
 
         foreach (var tenant in new[] { factory, retail })
@@ -126,6 +149,9 @@ public class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IClassFixt
                 .ExecuteAsync(tenant.Id, new BemAqui.Marketplaces.Application.Queue.ChannelQueueArgs(accountId, DateTimeOffset.UtcNow.AddMinutes(5)), CancellationToken.None);
             await Microsoft.Extensions.DependencyInjection.ActivatorUtilities.CreateInstance<BemAqui.Marketplaces.Application.Queue.ChannelQueueWakeJob>(services)
                 .ExecuteAsync(tenant.Id, new BemAqui.Marketplaces.Application.Queue.ChannelQueueWakeArgs(), CancellationToken.None);
+            // MKT-00b2: a renovação enfileirada e depois desligada sai sem decifrar token nem chamar o canal.
+            await Microsoft.Extensions.DependencyInjection.ActivatorUtilities.CreateInstance<BemAqui.Marketplaces.Application.Authorization.ChannelTokenRenewalJob>(services)
+                .ExecuteAsync(tenant.Id, new BemAqui.Marketplaces.Application.Authorization.ChannelTokenRenewalArgs(), CancellationToken.None);
 
             await using var check = await _harness.ScopeAsync(tenant);
             var checkDb = check.ServiceProvider.GetRequiredService<BemAqui.Host.Persistence.TenantDbContext>();
@@ -141,6 +167,49 @@ public class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IClassFixt
 
         await using var catalog = services.CreateAsyncScope();
         (await catalog.ServiceProvider.GetRequiredService<BemAqui.Platform.Infrastructure.Catalog.CatalogDbContext>().MarketplaceAppQuotas.AnyAsync(q => q.Channel == "test")).Should().BeFalse("nenhuma cota foi reservada");
+    }
+
+    /// <summary>
+    /// Anúncios (MKT-00e1 CA 1): a importação diária não enfileira nada para o tenant sem o módulo, o job por tenant que já estava na fila sai sem pedir importação, a conta
+    /// conectada (evento) não gera pedido, a releitura de anúncio pedida por aviso é recusada (403 <c>module_not_released</c>) e nenhum aviso de "anúncio novo" nasce. As
+    /// rotas de anúncios respondem 403 pela varredura de rotas.
+    /// </summary>
+    private async Task ListingsDoNothingAsync(Tenant factory, Tenant retail)
+    {
+        var services = _harness.Factory.Services;
+        var jobs = new BemAqui.Integration.Tests.Messaging.CapturingJobClient();
+        (await new BemAqui.Marketplaces.Application.Listings.ListingImportRecurringJob(
+            services.GetRequiredService<ITenantDirectory>(), jobs, services.GetRequiredService<ITenantResolver>()).ExecuteAsync(CancellationToken.None)).Should().Be(0);
+        jobs.Created.Should().BeEmpty();
+
+        foreach (var tenant in new[] { factory, retail })
+        {
+            Guid accountId;
+            await using (var scope = await _harness.ScopeAsync(tenant))
+            {
+                var db = scope.ServiceProvider.GetRequiredService<BemAqui.Host.Persistence.TenantDbContext>();
+                var account = BemAqui.Marketplaces.Domain.ChannelAccount.Connect("test", "S" + Guid.NewGuid().ToString("N")[..12], "Loja Teste", null, DateTimeOffset.UtcNow).Value;
+                db.ChannelAccounts.Add(account);
+                await db.SaveChangesAsync();
+                accountId = account.Id;
+            }
+
+            await Microsoft.Extensions.DependencyInjection.ActivatorUtilities.CreateInstance<BemAqui.Marketplaces.Application.Listings.ListingImportJob>(services)
+                .ExecuteAsync(tenant.Id, new BemAqui.Marketplaces.Application.Listings.ListingImportArgs(), CancellationToken.None);
+
+            await using var check = await _harness.ScopeAsync(tenant);
+            var consumer = Microsoft.Extensions.DependencyInjection.ActivatorUtilities.CreateInstance<BemAqui.Marketplaces.Application.Listings.ListingImportConsumer>(check.ServiceProvider);
+            await consumer.HandleAsync(new BemAqui.Marketplaces.Contracts.ChannelAccountConnected(accountId, "test"), CancellationToken.None);
+            var listings = check.ServiceProvider.GetRequiredService<BemAqui.Marketplaces.Application.Listings.ListingService>();
+            var fetch = await listings.RequestFetchAsync(accountId, "L1");
+            fetch.IsFailure.Should().BeTrue();
+            fetch.Error!.Code.Should().Be("module_not_released");
+            (await listings.ImportAsync(accountId)).Error!.Code.Should().Be("module_not_released");
+
+            var checkDb = check.ServiceProvider.GetRequiredService<BemAqui.Host.Persistence.TenantDbContext>();
+            (await checkDb.SyncRequests.AsNoTracking().AnyAsync(r => r.AccountId == accountId)).Should().BeFalse("nenhum pedido de importação nasceu");
+            (await checkDb.Listings.AsNoTracking().AnyAsync(l => l.AccountId == accountId)).Should().BeFalse();
+        }
     }
 
     /// <summary>
@@ -179,6 +248,7 @@ public class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IClassFixt
             (await check.ServiceProvider.GetRequiredService<BemAqui.Marketplaces.Application.Health.UrgentEventNotifier>().RunAsync()).Should().Be(0);
         }
     }
+
 
     /// <summary>Toda rota de <c>/api/v1/marketplaces/*</c>, de qualquer verbo, responde 403 <c>module_not_released</c> com a mensagem padrão (a lista vem do próprio mapa de rotas).</summary>
     private async Task AllMarketplacesRoutesAreClosedAsync(Tenant tenant)

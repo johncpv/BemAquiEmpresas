@@ -169,12 +169,25 @@ public static class AuthRateLimiting
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = options.PosPinPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
             // "2FA de novo" (BNK-01a CA 1): 10 códigos a cada 5 min por usuário e tenant (o anti-replay do código já vale; isto corta a
             // força bruta dos 6 dígitos). "Testar conexão" do Inter: 6 por minuto por usuário e rota (chamada externa com mTLS).
+            // "Conectar conta" de canal de venda (MKT-00b1 CA 12): inícios e conclusões por usuário e tenant, com o limite da seção Marketplaces.
+            var marketplaces = configuration.GetSection(BemAqui.Marketplaces.Application.Authorization.MarketplacesOptions.Section)
+                .Get<BemAqui.Marketplaces.Application.Authorization.MarketplacesOptions>() ?? new BemAqui.Marketplaces.Application.Authorization.MarketplacesOptions();
+            o.AddPolicy(BemAqui.Marketplaces.Application.Authorization.ChannelAuthorizationService.StartRateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
+                "mkt-start|" + TenantKey(http) + "|" + (http.RequestServices.GetService<ICurrentUser>()?.UserId?.ToString() ?? http.Connection.RemoteIpAddress?.ToString() ?? "-"),
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = Math.Max(1, marketplaces.ConnectStartsPerMinute), Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+            o.AddPolicy(BemAqui.Marketplaces.Application.Authorization.ChannelAuthorizationService.CompleteRateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
+                "mkt-complete|" + TenantKey(http) + "|" + (http.RequestServices.GetService<ICurrentUser>()?.UserId?.ToString() ?? http.Connection.RemoteIpAddress?.ToString() ?? "-"),
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = Math.Max(1, marketplaces.ConnectCompletesPerMinute), Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
             o.AddPolicy(BemAqui.BuildingBlocks.Web.RecentTwoFactorEndpoints.StepUpRateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
                 "step-up|" + TenantKey(http) + "|" + (http.RequestServices.GetService<ICurrentUser>()?.UserId?.ToString() ?? http.Connection.RemoteIpAddress?.ToString() ?? "-"),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(5), QueueLimit = 0 }));
             o.AddPolicy(BemAqui.Finance.Application.BankIntegrationService.TestRateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
                 "bank-test|" + TenantKey(http) + "|" + (http.GetEndpoint()?.DisplayName ?? "-") + "|" + (http.RequestServices.GetService<ICurrentUser>()?.UserId?.ToString() ?? http.Connection.RemoteIpAddress?.ToString() ?? "-"),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = 6, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+            // "Marcar como fabricado / comprado" em lote (CFG-05a CA 12): prévia e aplicação, por usuário e empresa.
+            o.AddPolicy(BemAqui.Inventory.Application.ItemService.SupplyModeRateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
+                "item-supply-mode|" + TenantKey(http) + "|" + (http.RequestServices.GetService<ICurrentUser>()?.UserId?.ToString() ?? http.Connection.RemoteIpAddress?.ToString() ?? "-"),
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = BemAqui.Inventory.Application.ItemService.SupplyModePerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
             // Exportação CSV da receita recorrente (REC-01f, revisão de segurança M1): síncrona e com o tenant inteiro, então 10 por minuto por usuário e tenant.
             o.AddPolicy(BemAqui.Commercial.Application.RecurringRevenueService.ExportRateLimitPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
                 "revenue-export|" + TenantKey(http) + "|" + (http.RequestServices.GetService<ICurrentUser>()?.UserId?.ToString() ?? http.Connection.RemoteIpAddress?.ToString() ?? "-"),

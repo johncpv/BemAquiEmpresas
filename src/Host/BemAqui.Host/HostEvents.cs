@@ -57,6 +57,8 @@ public static class HostEvents
             .AddEvent<BemAqui.Commercial.Contracts.QuoteLost>()
             .AddEvent<BemAqui.Commercial.Contracts.QuoteExpired>()
             .AddEvent<BemAqui.Commercial.Contracts.QuoteApproved>()
+            // Sem consumidor no ERP: registrado para não ir à dead-letter ("Tipo de evento não registrado").
+            .AddEvent<BemAqui.Commercial.Contracts.QuoteSent>()
             // PRD-01 CA 1 a 4: o equipamento vira OS de fabricação.
             .AddHandler<BemAqui.Commercial.Contracts.ProjectItemCreated, BemAqui.Production.Application.FabricationProjectItemCreatedConsumer>()
             .AddHandler<BemAqui.Commercial.Contracts.ContractSigned, BemAqui.Finance.Application.ContractSignedConsumer>()
@@ -99,6 +101,11 @@ public static class HostEvents
             .AddHandler<BemAqui.Commercial.Contracts.ContractAmended, BemAqui.Production.Application.PlanningContractConsumers>()
             .AddHandler<BemAqui.Commercial.Contracts.ContractCancelled, BemAqui.Production.Application.PlanningContractConsumers>()
             .AddHandler<BemAqui.Production.Contracts.ProjectForecastChanged, BemAqui.Commercial.Application.ProjectForecastConsumer>()
+            // Sem consumidor no ERP: registrados para não ir à dead-letter (revisão liberada do configurador e status da conta do canal).
+            .AddEvent<BemAqui.Configurator.Contracts.ConfiguratorRevisionReleased>()
+            .AddEvent<BemAqui.Marketplaces.Contracts.ChannelAccountStatusChanged>()
+            // MKT-00e1 CA 3: a conta conectada pede a primeira importação de anúncios (só enfileira; a fila chama o canal).
+            .AddHandler<BemAqui.Marketplaces.Contracts.ChannelAccountConnected, BemAqui.Marketplaces.Application.Listings.ListingImportConsumer>()
             // ENG-02 CA 8 e 13 e EST-02 CA 1 e 2: BOM liberada e revisada; o Inventory reconcilia as reservas a partir do IBoms (ADR 0023 §6).
             .AddHandler<BemAqui.Engineering.Contracts.BomReleased, BemAqui.Inventory.Application.ReservationConsumers>()
             .AddHandler<BemAqui.Engineering.Contracts.BomRevised, BemAqui.Inventory.Application.ReservationConsumers>()
@@ -107,6 +114,10 @@ public static class HostEvents
             .AddHandler<BemAqui.Production.Contracts.ProductionOrderCompleted, BemAqui.Inventory.Application.ReservationConsumers>()
             // CMP-01 CA 5 a 8: StockShortageChanged é só aviso; o Purchasing recompõe a SC a partir das faltas abertas (ADR 0023 §6).
             .AddHandler<BemAqui.Inventory.Contracts.StockShortageChanged, BemAqui.Purchasing.Application.StockShortageChangedHandler>()
+            // CFG-05a CA 6: item que muda de "Como é suprido" faz a Compras recompor a falta das OS que o usam e avisar quem compra.
+            .AddHandler<BemAqui.Inventory.Contracts.ItemSupplyModeChanged, BemAqui.Purchasing.Application.ItemSupplyModeChangedHandler>()
+            // CFG-05a CA 9: o PCP é avisado da falta de Fabricado sem OS aberta, uma vez por OS de origem.
+            .AddHandler<BemAqui.Inventory.Contracts.StockShortageChanged, BemAqui.Production.Application.MakeShortageNoticeHandler>()
             // PRD-06a2 CA 10: o estorno da conclusão reconcilia a reserva da OS a partir da BOM liberada vigente.
             .AddHandler<BemAqui.Production.Contracts.ProductionOrderCompletionReversed, BemAqui.Inventory.Application.ReservationConsumers>()
             // PRD-05: decisões de qualidade no outbox para a DSH-03 e o PNL-01.
@@ -121,6 +132,7 @@ public static class HostEvents
             // estorno da conclusão volta o projeto a InProgress e avisa o Financeiro. A PRD-06a2 acrescenta a entrada no estoque.
             .AddHandler<BemAqui.Production.Contracts.ProductionOrderCompleted, BemAqui.Commercial.Application.FabricationCompletionConsumers>()
             .AddHandler<BemAqui.Production.Contracts.ProductionOrderCompletionReversed, BemAqui.Commercial.Application.FabricationCompletionConsumers>()
+            .AddHandler<BemAqui.Production.Contracts.ProductionOrderCancelled, BemAqui.Commercial.Application.ComponentOrderCancelledConsumer>()
             // PRD-03a e PRD-04: apontamento fechado e corrigido viram custo de mão de obra na razão commercial.project_costs (ADR 0025 §2);
             // o que foi fechado antes da PRD-04 entra pela recomposição (D3, LaborCostBackfillJob).
             .AddHandler<BemAqui.Production.Contracts.LaborEntryClosed, BemAqui.Commercial.Application.LaborCostConsumer>()
@@ -131,6 +143,9 @@ public static class HostEvents
             .AddHandler<BemAqui.Inventory.Contracts.StockReturned, BemAqui.Commercial.Application.MaterialCostConsumer>()
             // CFG-03b CA 25 (A-11): o memorial validado só marca o item do orçamento que o aplicou, para a faixa "O memorial mudou depois de aplicado".
             .AddHandler<BemAqui.Configurator.Contracts.ConfigurationValidated, BemAqui.Commercial.Application.ConfigurationValidatedConsumer>()
+            // CFG-04b CA 3 e 7: a revisão validada que muda o que foi vendido avisa o gerente do projeto (sem criar aditivo); a Engenharia avisa a BOM liberada da revisão anterior.
+            .AddHandler<BemAqui.Configurator.Contracts.ConfigurationRevised, BemAqui.Commercial.Application.ConfigurationRevisedConsumer>()
+            .AddHandler<BemAqui.Configurator.Contracts.ConfigurationRevised, BemAqui.Engineering.Application.ConfigurationRevisedBomConsumer>()
             // OS de instalação (COM-06).
             .AddHandler<BemAqui.Production.Contracts.InstallationStarted, BemAqui.Commercial.Application.InstallationConsumers>()
             .AddHandler<BemAqui.Production.Contracts.InstallationAccepted, BemAqui.Commercial.Application.InstallationConsumers>()
@@ -192,6 +207,12 @@ public static class HostEvents
             .AddEvent<BemAqui.HR.Contracts.TimesheetPeriodReopened>()
             // FLH-06: virada e volta da folha calculada, só aviso dentro do HR (sem valor).
             .AddEvent<BemAqui.HR.Contracts.PayrollModeChanged>()
+            // Sem consumidor no ERP: registrados para não ir à dead-letter (licença, férias e tabela de encargos, só aviso).
+            .AddEvent<BemAqui.HR.Contracts.EmployeeLeaveStarted>()
+            .AddEvent<BemAqui.HR.Contracts.EmployeeLeaveEnded>()
+            .AddEvent<BemAqui.HR.Contracts.EmployeeVacationScheduled>()
+            .AddEvent<BemAqui.HR.Contracts.EmployeeVacationCancelled>()
+            .AddEvent<BemAqui.HR.Contracts.PayrollTaxTableActivated>()
             .AddHandler<BemAqui.Finance.Contracts.PaymentOrderPaid, BemAqui.HR.Application.PayrollPaymentConsumers>()
             .AddHandler<BemAqui.Finance.Contracts.PaymentOrderReversed, BemAqui.HR.Application.PayrollPaymentConsumers>()
             // CMP-03a (ADR 0024 §1): eventos do pedido de compra só para aviso e projeção; os títulos previstos nascem na transação da aprovação.

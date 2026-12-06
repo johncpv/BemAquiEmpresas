@@ -16,6 +16,8 @@ import { isTestApp, TEST_CONNECTION_TEXT, useSandbox } from '@/lib/sandbox'
 import { AppLogo } from './AppLogo'
 import { browser, normalizePairing } from './conecta'
 import { IntegrationsNav } from './IntegrationsNav'
+import { PartnerAccountMapTab } from './PartnerAccountMapTab'
+import { useMapAccess } from './partner-account-map'
 import { SentEventsTab } from './OutboundWebhooks'
 import {
   appCardState,
@@ -90,6 +92,7 @@ function Crumbs({ name }: { name?: string }) {
 function PartnerAppBody({ page, returned, gaveUp }: { page: PartnerAppView; returned: boolean; gaveUp: boolean }) {
   const client = useQueryClient()
   const canManage = useCanManagePartners()
+  const mapAccess = useMapAccess()
   const [startError, setStartError] = useState<string>()
   const [pairing, setPairing] = useState('')
   const connection = page.connection ?? null
@@ -269,6 +272,8 @@ function PartnerAppBody({ page, returned, gaveUp }: { page: PartnerAppView; retu
           icon: null,
           content: <SentEventsTab app={{ clientId: page.clientId, name: page.name, receivesEvents: page.receivesEvents, connectAction: active ? undefined : (showConnect ? connectButton : undefined) }} />,
         },
+        // INT-13: o mapa de contas precisa das duas visões, aplicativos parceiros e Financeiro.
+        ...(mapAccess.canView ? [{ id: 'mapa-de-contas', label: 'Mapa de contas', icon: null, content: <PartnerAccountMapTab clientId={page.clientId} name={page.name} /> }] : []),
       ]}
     />
   )

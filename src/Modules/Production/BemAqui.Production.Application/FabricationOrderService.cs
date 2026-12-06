@@ -24,7 +24,7 @@ namespace BemAqui.Production.Application;
 public sealed partial class FabricationOrderService(
     IProductionDb db, IProjects projects, IParties parties, IItems items, IWorkCenters workCenters, IRoutingTemplates routings, INumberSequence numbers,
     IPermissionChecker permissions, ICurrentUser currentUser, IUserDirectory users, INotificationService notifications, IEventPublisher events, TimeProvider clock,
-    ProductionBoardNotifier board, LaborWorkflow labor, IBomGate bom, FinishedGoods goods)
+    ProductionBoardNotifier board, LaborWorkflow labor, IBomGate bom, FinishedGoods goods, ContractChecklistSource contract)
 {
     public const string Link = "/app/producao/os/";
 
@@ -74,6 +74,7 @@ public sealed partial class FabricationOrderService(
         var steps = (await db.ProductionOrderSteps.AsNoTracking().Where(s => ids.Contains(s.OrderId)).OrderBy(s => s.Sequence)
             .Select(s => new { s.OrderId, s.Code, s.Name, s.Status }).ToListAsync(cancellationToken)).ToLookup(s => s.OrderId);
         var context = await ContextAsync(rows, cancellationToken);
+        var parents = await ParentNumbersAsync(rows, cancellationToken);
         // PLN-01b CA 9: risco na lista pela mesma função do Kanban (previsão de entrega do projeto depois da prometida).
         var forecasts = await ProductionBoardService.ForecastsAsync(db, [.. rows.Select(o => o.ProjectId).Distinct()], cancellationToken);
         return new FabricationOrderPage(rows.Select(o =>
@@ -84,10 +85,11 @@ public sealed partial class FabricationOrderService(
             var assessment = ProductionOrderRisk.Evaluate(project?.PromisedDate, forecasts.GetValueOrDefault(o.ProjectId), Today, o.Status);
             return new FabricationOrderSummary(
                 o.Id, o.Number, o.Status, o.ProjectId, project?.Number ?? string.Empty, project?.Name ?? string.Empty, project?.PartyId ?? Guid.Empty,
-                project is null ? string.Empty : context.Parties.GetValueOrDefault(project.PartyId, string.Empty), o.ProjectItemId.GetValueOrDefault(), item?.Description ?? string.Empty,
-                o.ProductId is { } product ? context.Products.GetValueOrDefault(product)?.Name : null, o.Quantity.GetValueOrDefault(), project?.PromisedDate,
+                project is null ? string.Empty : context.Parties.GetValueOrDefault(project.PartyId, string.Empty), o.ProjectItemId.GetValueOrDefault(),
+                Description(o, item, parents), o.ProductId is { } product ? context.Products.GetValueOrDefault(product)?.Name : null, o.Quantity.GetValueOrDefault(), project?.PromisedDate,
                 assessment.DelayDays, mine.Select(s => s.Code ?? string.Empty).ToList(), mine.Select(s => s.Name).ToList(),
-                FabricationRules.CurrentIndex(mine.Select(s => s.Status).ToList()), mine.Count == 0, assessment.Risk);
+                FabricationRules.CurrentIndex(mine.Select(s => s.Status).ToList()), mine.Count == 0, assessment.Risk, o.ParentOrderId,
+                o.ParentOrderId is { } parent ? parents.GetValueOrDefault(parent) : null);
         }).ToList(), page.Page, page.PageSize, total);
     }
 
@@ -109,6 +111,7 @@ public sealed partial class FabricationOrderService(
         var centers = (await workCenters.FindAsync(steps.Where(s => s.WorkCenterId is not null).Select(s => s.WorkCenterId!.Value).Distinct().ToList(), cancellationToken))
             .ToDictionary(c => c.Id);
         var context = await ContextAsync([order], cancellationToken);
+        var parents = await ParentNumbersAsync([order], cancellationToken);
         var project = context.Projects.GetValueOrDefault(order.ProjectId);
         var item = context.Items.GetValueOrDefault(order.ProjectItemId.GetValueOrDefault());
         var product = order.ProductId is { } productId ? context.Products.GetValueOrDefault(productId) : null;
@@ -127,18 +130,63 @@ public sealed partial class FabricationOrderService(
         var views = steps.Select(s => new FabricationStepView(
             s.Id, s.Sequence, s.Code ?? string.Empty, s.Name, s.WorkCenterId, s.WorkCenterId is { } c ? centers.GetValueOrDefault(c)?.Name : null,
             s.WorkCenterId is { } l ? centers.GetValueOrDefault(l)?.Line : null, s.StandardHours.GetValueOrDefault(), s.Status ?? ProductionStepStatus.Waiting, s.IsQualityStep,
-            s.RequiresApproval, checklist[s.Id].Select(x => x.Text).ToList(), LaborRules.Hours(applied.GetValueOrDefault(s.Id)), s.AwaitingApprovalSince is not null,
-            s.SelfApproved, s.SelfInspection, PausedReason(s.Id))).ToList();
+            s.RequiresApproval, checklist[s.Id].Where(x => x.Origin != ChecklistItemOrigin.Contract).Select(x => x.Text).ToList(), LaborRules.Hours(applied.GetValueOrDefault(s.Id)),
+            s.AwaitingApprovalSince is not null, s.SelfApproved, s.SelfInspection, PausedReason(s.Id),
+            checklist[s.Id].Where(x => x.Origin == ChecklistItemOrigin.Contract).Select(x => new FabricationContractCheck(x.Id, x.Text, x.DiffersFromContract)).ToList())).ToList();
+        var contractInfo = await ContractInfoAsync(order, steps, checklist.SelectMany(g => g).Where(c => c.Origin == ChecklistItemOrigin.Contract).ToList(), cancellationToken);
         return new FabricationOrderDetail(
             order.Id, order.Number, order.Status, order.ProjectId, project?.Number ?? string.Empty, project?.Name ?? string.Empty, project?.PartyId ?? Guid.Empty,
             project is null ? string.Empty : context.Parties.GetValueOrDefault(project.PartyId, string.Empty), project?.PromisedDate, order.ProjectItemId.GetValueOrDefault(),
-            item?.Description ?? string.Empty, order.ProductId, product?.Code, product?.Name, order.Quantity.GetValueOrDefault(), order.Priority, order.RoutingTemplateId, routing?.Name,
+            Description(order, item, parents), order.ProductId, product?.Code, product?.Name, order.Quantity.GetValueOrDefault(), order.Priority, order.RoutingTemplateId, routing?.Name,
             views, views.Sum(s => s.StandardHours), FabricationRules.CurrentIndex(steps.Select(s => s.Status).ToList()), FabricationRules.HasStarted(order.Status, steps.Select(s => s.Status)),
             DelayDays(order.Status, project?.PromisedDate), order.CancelReason, order.CancelledAt, order.CreatedAt, order.Version, order.QualityAttempt, order.SelfInspection,
             QualityRules.ReadyToComplete(steps.Select(s => s.Status)) && order.Status is not (ProductionOrderStatus.Completed or ProductionOrderStatus.Cancelled), openNc,
             order.Status == ProductionOrderStatus.Completed ? order.ActualEnd : null, completedBy, blocker, order.CompletionReversedAt, reversedBy, order.CompletionReversalReason,
-            order.EntryMovementId, order.Status == ProductionOrderStatus.Completed && order.CompletedWithoutStock);
+            order.EntryMovementId, order.Status == ProductionOrderStatus.Completed && order.CompletedWithoutStock, contractInfo, order.ParentOrderId,
+            order.ParentOrderId is { } parent ? parents.GetValueOrDefault(parent) : null);
     }
+
+    /// <summary>
+    /// CFG-04c CA 3 e pontos em aberto: o memorial de origem dos itens, a ação "Trazer a conferência do contrato" (só OS não iniciada, com etapa de qualidade e memorial
+    /// com itens) e os avisos (OS iniciada sem a conferência; memorial com revisão mais nova que o checklist). Sem memorial nem itens, nada aparece.
+    /// </summary>
+    private async Task<FabricationContractInfo?> ContractInfoAsync(ProductionOrder order, List<ProductionOrderStep> steps, List<ProductionOrderChecklistItem> rows, CancellationToken ct)
+    {
+        var closed = order.Status is ProductionOrderStatus.Completed or ProductionOrderStatus.Cancelled;
+        var memorial = closed || order.ProjectItemId is null ? null : await contract.ForProjectItemAsync(order.ProjectItemId, ct);
+        if (rows.Count == 0 && memorial is null)
+        {
+            return null;
+        }
+
+        var labels = await contract.LabelsAsync(rows.Select(r => r.ConfigurationId), ct);
+        var label = rows.Select(r => r.ConfigurationId).FirstOrDefault(i => i is not null) is { } first ? labels.GetValueOrDefault(first) : null;
+        var started = FabricationRules.HasStarted(order.Status, steps.Select(s => s.Status));
+        var hasQuality = steps.Any(s => s.IsQualityStep);
+        var canBring = memorial is not null && !started && hasQuality && (rows.Count == 0 || rows.Any(r => r.ConfigurationId != memorial.ConfigurationId));
+        string? notice = null;
+        if (memorial is not null && started && rows.Count == 0)
+        {
+            notice = "A OS já começou: a conferência do contrato não entra mais no checklist.";
+        }
+        else if (memorial is not null && started && rows.Any(r => r.ConfigurationId != memorial.ConfigurationId))
+        {
+            notice = "O memorial tem revisão mais nova que o checklist.";
+        }
+
+        return new FabricationContractInfo(label ?? (memorial is null ? null : $"{memorial.Number} (revisão {memorial.Revision})"), canBring, notice);
+    }
+
+    /// <summary>Números das OS de origem das OS de conjunto (CFG-05b, ADR 0061 §5, linha 1).</summary>
+    private async Task<Dictionary<Guid, string>> ParentNumbersAsync(IReadOnlyCollection<ProductionOrder> orders, CancellationToken ct)
+    {
+        var ids = orders.Where(o => o.ParentOrderId != null).Select(o => o.ParentOrderId!.Value).Distinct().ToList();
+        return ids.Count == 0 ? [] : await db.ProductionOrders.AsNoTracking().Where(o => ids.Contains(o.Id)).ToDictionaryAsync(o => o.Id, o => o.Number, ct);
+    }
+
+    /// <summary>Descrição da OS: a do item de projeto; na OS do conjunto, "Conjunto da OS-…" (o nome do produto vem ao lado).</summary>
+    private static string Description(ProductionOrder order, ProjectItemInfo? item, Dictionary<Guid, string> parents) =>
+        order.ParentOrderId is { } parent ? ComponentOrderRules.ParentLabel(parents.GetValueOrDefault(parent, "OS")) : item?.Description ?? string.Empty;
 
     /// <summary>Projetos, clientes, itens do projeto e produtos das OS, de uma vez por contrato.</summary>
     private async Task<(Dictionary<Guid, ProjectSummary> Projects, Dictionary<Guid, string> Parties, Dictionary<Guid, ProjectItemInfo> Items, Dictionary<Guid, ItemSummary> Products)> ContextAsync(

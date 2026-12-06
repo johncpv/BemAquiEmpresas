@@ -18,7 +18,8 @@ namespace BemAqui.Marketplaces.Application;
 /// e a situação gravada não muda.
 /// </summary>
 public sealed class ChannelAccountService(
-    IMarketplacesDb db, ConnectorResolver connectors, ILocations locations, IPosRegisters stores, IEventPublisher events, ICurrentUser currentUser, TimeProvider clock)
+    IMarketplacesDb db, ConnectorResolver connectors, ILocations locations, IPosRegisters stores, IEventPublisher events, ICurrentUser currentUser, TimeProvider clock,
+    ChannelTokenStore tokens, BemAqui.Platform.Contracts.IMarketplaceDirectory directory, Microsoft.Extensions.Options.IOptions<Authorization.ChannelTokenOptions> tokenOptions)
 {
     public async Task<IReadOnlyList<ChannelAccountSummary>> ListAsync(CancellationToken cancellationToken = default)
     {
@@ -175,9 +176,20 @@ public sealed class ChannelAccountService(
             storeName = (await stores.ListStoresAsync(cancellationToken)).FirstOrDefault(s => s.Id == storeId)?.Name ?? "Loja removida";
         }
 
+        // MKT-00b2: o aviso de vencimento (só a data do token, nunca o token) e o aplicativo do canal pausado pela plataforma.
+        int? endsInDays = null;
+        var now = clock.GetUtcNow();
+        if (a.Status is ChannelAccountStatus.Connected or ChannelAccountStatus.Paused && await tokens.RefreshExpiresAtAsync(a.Id, cancellationToken) is { } until
+            && until - now <= TimeSpan.FromDays(tokenOptions.Value.ExpiryWarningDays))
+        {
+            endsInDays = Authorization.ChannelTokenRenewal.DaysLeft(until, now);
+        }
+
+        var unavailable = a.Status != ChannelAccountStatus.Disconnected && (await directory.AppAsync(a.Channel, cancellationToken))?.Paused == true;
         return new ChannelAccountDetail(
             a.Id, a.Channel, connectors.NameOf(a.Channel), a.DisplayName, a.SellerId, a.Nickname, a.Label, a.Status.ToString(), a.StatusReason, connectors.IsChannelReleased(a.Channel),
-            a.ConnectedAt, a.PausedAt, a.ImportOrdersEnabled, a.PublishStockEnabled, a.PublishPriceEnabled, a.StoreId, storeName, a.StockLocationId, locationName, a.EmailSoldWithoutStock, a.EmailShippingDeadline, a.Version);
+            a.ConnectedAt, a.PausedAt, a.ImportOrdersEnabled, a.PublishStockEnabled, a.PublishPriceEnabled, a.StoreId, storeName, a.StockLocationId, locationName, a.EmailSoldWithoutStock, a.EmailShippingDeadline, a.Version,
+            endsInDays, unavailable, a.IsPausedByEnvironment);
     }
 
     private static Error NotFound() => Error.NotFound(Error.Codes.NotFound, "Conta do canal não encontrada.");

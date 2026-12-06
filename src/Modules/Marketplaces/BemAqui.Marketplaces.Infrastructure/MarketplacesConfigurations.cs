@@ -26,6 +26,7 @@ internal sealed class ChannelAccountConfiguration : IEntityTypeConfiguration<Cha
         b.Property(e => e.Label).HasMaxLength(ChannelValues.LabelMax);
         b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
         b.Property(e => e.StatusReason).HasMaxLength(ChannelValues.StatusReasonMax);
+        b.Property(e => e.OriginEnvironment).HasMaxLength(ChannelAccount.OriginEnvironmentMax);
         b.Property(e => e.EmailSoldWithoutStock).HasDefaultValue(true);
         b.Property(e => e.EmailShippingDeadline).HasDefaultValue(true);
         b.HasIndex(e => new { e.Channel, e.SellerId }).IsUnique().HasFilter("status <> 'Disconnected'").HasDatabaseName(ChannelAccount.SellerIndex);
@@ -91,5 +92,86 @@ internal sealed class HealthEventConfiguration : IEntityTypeConfiguration<Health
         b.HasIndex(e => new { e.AccountId, e.Kind, e.EmailedAt }).HasDatabaseName("ix_health_events_emailed");
         b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => new { e.AccountId, e.Kind, e.Reference }).IsUnique().HasFilter("resolved_at IS NULL").HasDatabaseName(HealthEvent.OpenIndex);
+    }
+}
+
+/// <summary>
+/// <c>marketplaces.oauth_states</c> (modelo §2.1, MKT-00b1): só o SHA-256 do <c>state</c> (único) e do cookie de início, o verificador do PKCE cifrado (coluna
+/// <c>_cipher</c>, registrada na recifragem) e a validade. Índice por criação para o expurgo de 24 horas.
+/// </summary>
+internal sealed class OAuthStateConfiguration : IEntityTypeConfiguration<OAuthState>
+{
+    public void Configure(EntityTypeBuilder<OAuthState> b)
+    {
+        b.ToTable("oauth_states", MarketplacesSchema.Name);
+        b.Property(e => e.StateHash).HasMaxLength(64);
+        b.HasIndex(e => e.StateHash).IsUnique().HasDatabaseName(OAuthState.StateHashIndex);
+        b.Property(e => e.Channel).HasMaxLength(32);
+        b.Property(e => e.PkceVerifierCipher).HasMaxLength(1024);
+        b.Property(e => e.BrowserBindingHash).HasMaxLength(64);
+        b.HasIndex(e => e.CreatedAt);
+    }
+}
+
+/// <summary>
+/// <c>marketplaces.channel_account_tokens</c> (modelo §2.1): uma linha por conta, com o id da conta (o item do propósito do segredo); os dois tokens só
+/// cifrados (colunas <c>_cipher</c>, registradas na recifragem). Fora da auditoria. A linha some ao desconectar; a conta nunca é apagada.
+/// </summary>
+internal sealed class ChannelAccountTokenConfiguration : IEntityTypeConfiguration<ChannelAccountToken>
+{
+    public void Configure(EntityTypeBuilder<ChannelAccountToken> b)
+    {
+        b.ToTable("channel_account_tokens", MarketplacesSchema.Name);
+        b.Property(e => e.AccessCipher).HasMaxLength(8192);
+        b.Property(e => e.RefreshCipher).HasMaxLength(8192);
+        b.Property(e => e.Scopes).HasMaxLength(ChannelAccountToken.ScopesMax);
+        b.Property(e => e.LastErrorCode).HasMaxLength(ChannelValues.ErrorCodeMax);
+        b.Property(e => e.Version).IsRowVersion();
+        b.HasOne<ChannelAccount>().WithOne().HasForeignKey<ChannelAccountToken>(e => e.Id).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+/// <summary>
+/// <c>marketplaces.listings</c> (modelo §2.2, MKT-00e1 CA 2): único por (conta, id no canal); situação e logística são texto conferido no domínio, <b>sem</b>
+/// <c>CHECK</c> fechado (A-10); <b>sem coluna de imagem</b>. Preço e quantidade são os que o canal informou. Nunca apagado: <c>removed_at</c>.
+/// </summary>
+internal sealed class ListingConfiguration : IEntityTypeConfiguration<Listing>
+{
+    public void Configure(EntityTypeBuilder<Listing> b)
+    {
+        b.ToTable("listings", MarketplacesSchema.Name);
+        b.Property(e => e.ExternalId).HasMaxLength(ChannelValues.ExternalIdMax);
+        b.Property(e => e.Title).HasMaxLength(ListingLimits.TitleMax);
+        b.Property(e => e.SellerSku).HasMaxLength(ListingLimits.SkuMax);
+        b.Property(e => e.Barcode).HasMaxLength(ListingLimits.BarcodeMax);
+        b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.Fulfillment).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.ChannelPrice).HasPrecision(18, 2);
+        b.Property(e => e.ChannelQuantity).HasPrecision(18, 4);
+        b.Property(e => e.Permalink).HasMaxLength(ListingLimits.PermalinkMax);
+        b.Property(e => e.ConnectorData).HasColumnType("jsonb");
+        b.Property(e => e.RawHash).HasMaxLength(64);
+        b.HasOne<ChannelAccount>().WithMany().HasForeignKey(e => e.AccountId).OnDelete(DeleteBehavior.Restrict);
+        b.HasMany(e => e.Variations).WithOne().HasForeignKey(v => v.ListingId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.AccountId, e.ExternalId }).IsUnique().HasDatabaseName(Listing.AccountExternalIndex);
+        b.HasIndex(e => new { e.AccountId, e.SellerSku }).HasDatabaseName("ix_listings_account_sku");
+        b.HasIndex(e => new { e.AccountId, e.RemovedAt, e.Title }).HasDatabaseName("ix_listings_account_list");
+    }
+}
+
+/// <summary><c>marketplaces.listing_variations</c> (modelo §2.2): única por (anúncio, id da variação no canal); atributos em <c>jsonb</c>, lidos sempre como texto.</summary>
+internal sealed class ListingVariationConfiguration : IEntityTypeConfiguration<ListingVariation>
+{
+    public void Configure(EntityTypeBuilder<ListingVariation> b)
+    {
+        b.ToTable("listing_variations", MarketplacesSchema.Name);
+        b.Property(e => e.ExternalId).HasMaxLength(ChannelValues.ExternalIdMax);
+        b.Property(e => e.SellerSku).HasMaxLength(ListingLimits.SkuMax);
+        b.Property(e => e.Barcode).HasMaxLength(ListingLimits.BarcodeMax);
+        b.Property(e => e.Attributes).HasColumnType("jsonb");
+        b.Property(e => e.ChannelPrice).HasPrecision(18, 2);
+        b.Property(e => e.ChannelQuantity).HasPrecision(18, 4);
+        b.Property(e => e.ConnectorData).HasColumnType("jsonb");
+        b.HasIndex(e => new { e.ListingId, e.ExternalId }).IsUnique().HasDatabaseName(ListingVariation.ListingExternalIndex);
     }
 }

@@ -11,7 +11,7 @@ export function EditDialog({ title, description, children, onSave, onCancel, sav
     <Dialog.Root open onOpenChange={(o) => !o && onCancel()}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-foreground/30" />
-        <Dialog.Content className="fixed left-1/2 top-[5vh] z-50 max-h-[90vh] w-[min(720px,calc(100vw-32px))] -translate-x-1/2 overflow-y-auto rounded-md border border-border bg-popover p-5 text-popover-foreground shadow-lg">
+        <Dialog.Content onEscapeKeyDown={(e) => { if ((e.target as HTMLElement | null)?.getAttribute?.('aria-expanded') === 'true') e.preventDefault() }} className="fixed left-1/2 top-[5vh] z-50 max-h-[90vh] w-[min(720px,calc(100vw-32px))] -translate-x-1/2 overflow-y-auto rounded-md border border-border bg-popover p-5 text-popover-foreground shadow-lg">
           <Dialog.Title className="text-base font-semibold">{title}</Dialog.Title>
           <Dialog.Description className="mt-1 text-sm text-muted-foreground">{description ?? 'Preencha os campos. Ao salvar, a regra entra no rascunho.'}</Dialog.Description>
           <div className="mt-4 space-y-3">{children}</div>

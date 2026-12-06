@@ -39,7 +39,7 @@ const CASES: { name: string; check: () => void | Promise<void> }[] = [
     name: 'toda tela de /app/canais/* e o cartão das Integrações mostram a tela padrão de não liberado',
     check: async () => {
       const routes = Object.keys(router.routesById).filter((r) => r.startsWith('/app/canais') || r === '/app/configuracoes/integracoes/canais')
-      expect(routes.map(normalizeRoute).sort()).toEqual(expect.arrayContaining(['/app/canais/contas', '/app/canais/contas/$id', '/app/canais/saude', '/app/canais/visao-geral', '/app/configuracoes/integracoes/canais']))
+      expect(routes.map(normalizeRoute).sort()).toEqual(expect.arrayContaining(['/app/canais/contas', '/app/canais/contas/$id', '/app/canais/contas/retorno', '/app/canais/inicio', '/app/canais/saude', '/app/canais/visao-geral', '/app/configuracoes/integracoes/canais']))
       renderWithRouter(() => (
         <NavigationContext.Provider value={navigation}>
           <ModuleGate code="marketplaces"><p>conteúdo da tela</p></ModuleGate>

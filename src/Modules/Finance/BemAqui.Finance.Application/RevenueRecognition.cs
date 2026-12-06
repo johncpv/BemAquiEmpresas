@@ -9,20 +9,20 @@ public enum RevenueBasis
     Invoice,
 }
 
-/// <summary>Receita reconhecida numa conta, num projeto (opcional) e num dia.</summary>
-public sealed record RevenueAmount(Guid AccountId, Guid? ProjectId, DateOnly Date, decimal Amount);
+/// <summary>Receita reconhecida numa conta, num projeto (opcional) e num dia; <see cref="CostCenterId"/> é o do título (FIN-11).</summary>
+public sealed record RevenueAmount(Guid AccountId, Guid? ProjectId, DateOnly Date, decimal Amount, Guid? CostCenterId = null);
 
 /// <summary>
 /// Sinal (CA 5): emitido em <see cref="IssueDate"/> e reconhecido como receita em <see cref="RecognizedOn"/> (nulo: ainda em
 /// "Adiantamentos de clientes"). <see cref="Basis"/> diz qual regra o calculou (o saldo do mês usa a regra que vale no mês).
 /// </summary>
-public sealed record RevenueAdvance(Guid ReceivableId, string Number, Guid PartyId, Guid AccountId, Guid? ProjectId, DateOnly IssueDate, DateOnly? RecognizedOn, decimal Amount, string? Note, RevenueBasis Basis);
+public sealed record RevenueAdvance(Guid ReceivableId, string Number, Guid PartyId, Guid AccountId, Guid? ProjectId, DateOnly IssueDate, DateOnly? RecognizedOn, decimal Amount, string? Note, RevenueBasis Basis, Guid? CostCenterId = null);
 
 /// <summary>Resultado de uma regra: a receita do intervalo (inclusive o sinal reconhecido nele) e os sinais que afetam os adiantamentos.</summary>
 public sealed record RevenueRecognitionResult(IReadOnlyList<RevenueAmount> Amounts, IReadOnlyList<RevenueAdvance> Advances);
 
 /// <summary>Documento que compõe a receita de uma célula do DRE (drill-down, CA 13).</summary>
-public sealed record RevenueDocument(string Kind, Guid DocumentId, string Number, Guid PartyId, Guid AccountId, Guid? ProjectId, DateOnly Date, decimal Amount, string? Note, string Link);
+public sealed record RevenueDocument(string Kind, Guid DocumentId, string Number, Guid PartyId, Guid AccountId, Guid? ProjectId, DateOnly Date, decimal Amount, string? Note, string Link, Guid? CostCenterId = null);
 
 /// <summary>
 /// Ponto de troca da regra da receita (FIN-08 CA 4): esta story entrega a implementação pelo título
@@ -77,11 +77,14 @@ public sealed record RoutedRevenue(IReadOnlyList<RevenueAmount> Amounts, IReadOn
     public bool IsProvisional(DateOnly month) => RevenueRecognitionRouter.IsProvisional(month, EffectiveCutover);
 
     /// <summary>Saldo de "Adiantamentos de clientes" no fim do mês, pela regra que vale no mês.</summary>
-    public decimal AdvanceBalance(DateOnly month)
+    public decimal AdvanceBalance(DateOnly month) => AdvanceBalance(month, null);
+
+    /// <summary>O saldo só dos sinais do centro de custo escolhido (FIN-11); <paramref name="costCenter"/> nulo = todos.</summary>
+    public decimal AdvanceBalance(DateOnly month, Func<Guid?, bool>? costCenter)
     {
         var end = DreBuilder.MonthOf(month).AddMonths(1).AddDays(-1);
         var basis = IsProvisional(month) ? RevenueBasis.Title : RevenueBasis.Invoice;
-        return DownPaymentRule.BalanceAt(end, Advances.Where(a => a.Basis == basis).Select(a => (a.IssueDate, a.RecognizedOn, a.Amount)));
+        return DownPaymentRule.BalanceAt(end, Advances.Where(a => a.Basis == basis && (costCenter is null || costCenter(a.CostCenterId))).Select(a => (a.IssueDate, a.RecognizedOn, a.Amount)));
     }
 }
 

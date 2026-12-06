@@ -57,3 +57,13 @@
 - **FIS-03a** (NF-e) e **FIS-06** (NFS-e) publicam os eventos de nota autorizada e cancelada com os tributos por natureza; o consumidor do Commercial grava `InvoiceTax`/`InvoiceTaxReversal`. **FIS-03b** cobre o estorno no cancelamento.
 - **FIS-02a** cria o parâmetro `fiscal.project_tax_cutover_on` e a lista de tributos no custo (ADR 0042).
 - `docs/03-modelo-dados.md`: `project_costs.source` ganha `InvoiceTax` e `InvoiceTaxReversal`.
+
+## Adendo 06/12/2026 (ADR 0061, CFG-05b): custo da OS do conjunto fabricado
+
+A OS do conjunto (OS de fabricação sem item de projeto, ligada à OS de origem pelo `parent_order_id`) muda o §1 e o §2 assim:
+
+- **Fora da razão até ser cancelada.** Apontamentos (`Labor`) e baixas ou devoluções de material (`StockIssue`/`StockReturn`) de OS de conjunto não cancelada **não** entram na `commercial.project_costs`. O custo dela vai para o estoque na conclusão (entrada `Production` sem projeto, ao custo apurado da OS) e chega ao projeto **uma vez**, pela baixa do conjunto na OS de origem (`StockIssue`, ao custo médio). O movimento `Production` continua fora do custo do projeto (§1).
+- **Cancelamento da OS do conjunto.** O consumidor de `ProductionOrderCancelled` com `ParentOrderId` recompõe, uma vez, os `Labor`, `StockIssue` e `StockReturn` daquela OS na razão do projeto, idempotente por `(source, source_id, seq)`, sem `is_backfill`: o que foi gasto e não virou estoque fica no projeto.
+- **Linha informativa "Em conjuntos (em produção)"** no Projeto 360 e no resumo do projeto (só com `projects.view_cost`): soma, na leitura, o custo apurado das OS de conjunto abertas e a parte ainda não baixada na origem das concluídas. Fora do realizado, do comprometido e do projetado. OS de conjunto cuja OS de origem foi cancelada fica de fora.
+- **Comprometido por saldo** (adendo de 21/10/2026): a baixa de material na OS do conjunto não abate o comprometido do projeto; ele cai quando o conjunto é baixado na origem (pelo valor do conjunto).
+- **Custo congelado na conclusão.** Depois de concluída, a OS do conjunto não aceita correção de apontamento nem devolução ou estorno de material (409 `component_order_completed`): a diferença não chegaria nem ao estoque nem ao projeto. Para corrigir, estorna-se a conclusão antes.

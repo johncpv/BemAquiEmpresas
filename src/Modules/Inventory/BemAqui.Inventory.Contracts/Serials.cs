@@ -22,7 +22,7 @@ public sealed record SerialInfo(
 /// Séries de uma OS concluída (PRD-06a2 CA 4 e 5): o item, a OS, o projeto, o local e o movimento de entrada. <c>SerialNumbers</c> nulo
 /// gera os números pela sequência do item e do ano (D15); preenchido, usa os números editados (um por unidade, únicos no item).
 /// </summary>
-public sealed record SerialCreate(Guid ItemId, int Units, IReadOnlyList<string>? SerialNumbers, Guid ProductionOrderId, Guid ProjectId, Guid LocationId, Guid EntryMovementId);
+public sealed record SerialCreate(Guid ItemId, int Units, IReadOnlyList<string>? SerialNumbers, Guid ProductionOrderId, Guid? ProjectId, Guid LocationId, Guid EntryMovementId);
 
 /// <summary>
 /// Entrada do produto acabado de uma OS (o movimento <c>Production</c>), para a aba Séries, a linha do tempo e o estorno. <c>Leg</c> é a

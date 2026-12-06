@@ -8,3 +8,9 @@ namespace BemAqui.Marketplaces.Contracts;
 /// módulo referencia este projeto; quem precisar saber da conta escuta o evento pelo outbox.
 /// </summary>
 public sealed record ChannelAccountStatusChanged(Guid AccountId, string Channel, string Status) : IIntegrationEvent;
+
+/// <summary>
+/// Uma conta do canal foi conectada (MKT-00b1 CA 13): só o id da conta e o canal, na mesma transação da conta. Nada de apelido, vendedor ou credencial; o
+/// e-mail aos Proprietários sai na mesma transação, pela fila de e-mail.
+/// </summary>
+public sealed record ChannelAccountConnected(Guid AccountId, string Channel) : IIntegrationEvent;

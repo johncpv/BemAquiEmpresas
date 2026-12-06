@@ -50,6 +50,11 @@ internal static partial class FinanceEndpoints
         account.MapPost("/reconciliations/{rid:guid}/undo", async (Guid id, Guid rid, UndoReconciliationInput input, ReconciliationService service, CancellationToken ct) =>
                 (await service.UndoAsync(id, rid, input, ct)).ToHttpResult())
             .RequirePermission("finance.edit").WithName("UndoReconciliation").Produces<ReconcileResult>();
+
+        // INT-14b: várias linhas do extrato com um lançamento resumido do lote de liquidação (completo ou parcial); desfazer é o de cima.
+        account.MapPost("/reconciliations/settlement-group", async (Guid id, ReconcileGroupInput input, ReconciliationService service, CancellationToken ct) =>
+                (await service.ReconcileGroupAsync(id, input, ct)).ToHttpResult())
+            .RequirePermission("finance.edit").WithName("ReconcileSettlementGroup").Produces<ReconcileGroupResult>();
         account.MapPost("/reconciliation/lines/{lineId:guid}/bank-entry", async (Guid id, Guid lineId, LineBankEntryInput input, ReconciliationService service, HttpContext http, TimeProvider clock,
                 CancellationToken ct) =>
             {

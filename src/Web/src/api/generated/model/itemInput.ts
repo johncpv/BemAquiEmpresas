@@ -5,6 +5,7 @@
  * OpenAPI spec version: 1.0.0
  */
 import type { ItemType } from './itemType';
+import type { SupplyMode } from './supplyMode';
 
 export interface ItemInput {
   type: ItemType;
@@ -23,4 +24,5 @@ export interface ItemInput {
   tracksSerial: boolean;
   /** @nullable */
   warrantyMonths: number | null;
+  supplyMode?: null | SupplyMode;
 }

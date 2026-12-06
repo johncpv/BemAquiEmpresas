@@ -3,6 +3,7 @@ using BemAqui.BuildingBlocks.Paging;
 using BemAqui.BuildingBlocks.Persistence.Auditing;
 using BemAqui.BuildingBlocks.Web;
 using BemAqui.Configurator.Application;
+using BemAqui.Configurator.Domain.Engine;
 using BemAqui.Configurator.Domain.Portable;
 using BemAqui.Configurator.Domain.Registry;
 using BemAqui.Configurator.Domain.RuleKinds;
@@ -31,6 +32,14 @@ internal static class ConfiguratorEndpoints
                 return Results.Ok(RuleGeneratorRegistry.Default.Describe());
             })
             .RequirePermission("configurator.view").WithName("ListRuleKinds").Produces<RuleKindsDescription>();
+
+        // CFG-02d CA 3: a lista de funções da linguagem (conteúdo igual para todo tenant, sem dado do tenant), a mesma fonte do editor e da ajuda.
+        configurator.MapGet("/formula-reference", (HttpContext http) =>
+            {
+                http.Response.Headers.CacheControl = "private, max-age=600";
+                return Results.Ok(new FormulaReference(FormulaCatalog.All));
+            })
+            .RequirePermission("configurator.view").WithName("GetFormulaReference").Produces<FormulaReference>();
 
         // CFG-02e CA 12 e 13: exemplos embarcados (conteúdo igual para todo tenant, sem dado do tenant). Só quem cria configurador usa; a prévia lê o arquivo do
         // próprio produto (a chave só escolhe da lista) e passa pelo mesmo caminho da importação, com a mesma cota de taxa.
@@ -114,6 +123,21 @@ internal static class ConfiguratorEndpoints
             .RequirePermission("configurator.delete").WithName("ActivateConfigurator").Produces<ConfiguratorDetail>();
         routes.MapDelete("/{id:guid}", async (Guid id, uint version, ConfiguratorService service, CancellationToken ct) => (await service.DeleteAsync(id, version, ct)).ToHttpResult())
             .RequirePermission("configurator.delete").WithName("DeleteConfigurator");
+        // CFG-02c CA 14 e 15: relatório da conferência na troca de versão do motor (ler: view) e "Rodar de novo" (edit, com a cota do Simular).
+        routes.MapGet("/{id:guid}/engine-checks", async (Guid id, ConfiguratorEngineCheckService service, CancellationToken ct) => (await service.ListAsync(id, ct)).ToHttpResult())
+            .RequirePermission("configurator.view").WithName("ListConfiguratorEngineChecks").Produces<IReadOnlyList<EngineCheckView>>();
+        routes.MapPost("/{id:guid}/engine-checks/rerun", async (Guid id, HttpContext http, ConfiguratorEngineCheckService service, CancellationToken ct) =>
+            {
+                var result = await service.RerunAsync(id, ct);
+                if (result.IsFailure && result.Error!.Code == "calculation_busy")
+                {
+                    http.Response.Headers.RetryAfter = "1";
+                }
+
+                return result.ToHttpResult();
+            })
+            .RequirePermission("configurator.edit").RequireRateLimiting(ConfiguratorSimulatePolicy.Name)
+            .WithName("RerunConfiguratorEngineCheck").Produces<EngineCheckView>().ProducesProblem(StatusCodes.Status429TooManyRequests);
         routes.MapGet("/{id:guid}/history", async (Guid id, int? page, int? pageSize, ConfiguratorService service, AuditHistory history, CancellationToken ct) =>
             {
                 if ((await service.GetAsync(id, ct)).IsFailure)
@@ -126,7 +150,31 @@ internal static class ConfiguratorEndpoints
             })
             .RequirePermission("configurator.view").WithName("GetConfiguratorHistory").Produces<PagedList<RelatedAuditEntryDto>>();
 
+        // CFG-02d CA 10 a 12: comparar duas revisões do mesmo configurador. Só leitura, só conteúdo de regra (nunca custo); outra revisão ou de outro configurador é 404.
+        routes.MapGet("/{id:guid}/revisions/compare", async (Guid id, Guid from, Guid to, ConfiguratorRevisionService service, CancellationToken ct) => (await service.CompareAsync(id, from, to, ct)).ToHttpResult())
+            .RequirePermission("configurator.view").WithName("CompareConfiguratorRevisions").Produces<RevisionCompareView>();
+
         var revisions = routes.MapGroup("/{id:guid}/revisions/{revisionId:guid}");
+        // CFG-02d CA 2: analisa a fórmula em edição (erro com posição e tipo do resultado), sem calcular. Corpo de até 16 KB (413 acima) e cota por usuário (429).
+        revisions.MapPost("/analyze", async (Guid id, Guid revisionId, HttpRequest request, ConfiguratorAnalysisService service, IOptions<JsonOptions> json, CancellationToken ct) =>
+            {
+                var read = await ReadLimitedJsonAsync<AnalyzeInput>(request, json.Value.SerializerOptions, ct, MaxSimulateBodyBytes);
+                return read.Error is { } refused ? refused : (await service.AnalyzeAsync(id, revisionId, read.Body!, ct)).ToHttpResult();
+            })
+            .Accepts<AnalyzeInput>("application/json")
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxSimulateBodyBytes))
+            .RequirePermission("configurator.edit").RequireRateLimiting(ConfiguratorAnalyzePolicy.Name)
+            .WithName("AnalyzeConfiguratorFormula").Produces<AnalysisView>().ProducesProblem(StatusCodes.Status429TooManyRequests);
+        // CFG-02d CA 9: prévia do "Renomear" (fórmulas livres que usam a chave antiga, com o antes e o depois). Não grava nada; a reescrita vai no salvar.
+        revisions.MapPost("/rename-preview", async (Guid id, Guid revisionId, HttpRequest request, ConfiguratorRevisionService service, IOptions<JsonOptions> json, CancellationToken ct) =>
+            {
+                var read = await ReadLimitedJsonAsync<RenamePreviewInput>(request, json.Value.SerializerOptions, ct, MaxSimulateBodyBytes);
+                return read.Error is { } refused ? refused : (await service.PreviewRenameAsync(id, revisionId, read.Body!, ct)).ToHttpResult();
+            })
+            .Accepts<RenamePreviewInput>("application/json")
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxSimulateBodyBytes))
+            .RequirePermission("configurator.edit").RequireRateLimiting(ConfiguratorAnalyzePolicy.Name)
+            .WithName("PreviewConfiguratorRename").Produces<RenamePreview>().ProducesProblem(StatusCodes.Status429TooManyRequests);
         revisions.MapGet(string.Empty, async (Guid id, Guid revisionId, ConfiguratorRevisionService service, CancellationToken ct) => (await service.GetAsync(id, revisionId, ct)).ToHttpResult())
             .RequirePermission("configurator.view").WithName("GetConfiguratorRevision").Produces<RevisionView>();
         // CA 35 e 36: corpo de até 2 MB (413 acima) e limite de taxa por política nomeada (429 com Retry-After).
@@ -175,6 +223,39 @@ internal static class ConfiguratorEndpoints
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxSimulateBodyBytes))
             .RequirePermission("configurator.view").RequireRateLimiting(ConfiguratorSimulatePolicy.Name)
             .WithName("SimulateConfiguratorRevision").Produces<SimulationView>().ProducesProblem(StatusCodes.Status429TooManyRequests);
+        // CFG-02c: casos de teste. "Rodar" (todos ou um cenário) usa a mesma cota do Simular e os semáforos do cálculo; promover, voltar a cenário e gravar o
+        // resultado atual mudam só o rascunho (404 test_case_not_found para cenário de outra revisão ou inexistente). Ninguém aqui vê custo, preço ou saldo.
+        revisions.MapPost("/test-cases/run", async (Guid id, Guid revisionId, HttpRequest request, HttpContext http, ConfiguratorTestCaseService service, IOptions<JsonOptions> json, CancellationToken ct) =>
+            {
+                var read = await ReadLimitedJsonAsync<RunCasesInput>(request, json.Value.SerializerOptions, ct, MaxSimulateBodyBytes);
+                if (read.Error is { } refused)
+                {
+                    return refused;
+                }
+
+                var result = await service.RunAsync(id, revisionId, read.Body!, ct);
+                if (result.IsFailure && result.Error!.Code == "calculation_busy")
+                {
+                    http.Response.Headers.RetryAfter = "1";
+                }
+
+                return result.ToHttpResult();
+            })
+            .Accepts<RunCasesInput>("application/json")
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxSimulateBodyBytes))
+            .RequirePermission("configurator.edit").RequireRateLimiting(ConfiguratorSimulatePolicy.Name)
+            .WithName("RunConfiguratorTestCases").Produces<TestCaseRunView>().ProducesProblem(StatusCodes.Status429TooManyRequests);
+        revisions.MapPost("/scenarios/{scenarioId:guid}/promote", async (Guid id, Guid revisionId, Guid scenarioId, PromoteCaseInput input, ConfiguratorRevisionService service, CancellationToken ct) =>
+                (await service.PromoteTestCaseAsync(id, revisionId, scenarioId, input, ct)).ToHttpResult())
+            .RequirePermission("configurator.edit").RequireRateLimiting(ConfiguratorSimulatePolicy.Name)
+            .WithName("PromoteConfiguratorTestCase").Produces<RevisionView>().ProducesProblem(StatusCodes.Status429TooManyRequests);
+        revisions.MapPost("/test-cases/{scenarioId:guid}/accept-current", async (Guid id, Guid revisionId, Guid scenarioId, AcceptCaseInput input, ConfiguratorRevisionService service, CancellationToken ct) =>
+                (await service.AcceptCurrentResultAsync(id, revisionId, scenarioId, input, ct)).ToHttpResult())
+            .RequirePermission("configurator.edit").RequireRateLimiting(ConfiguratorSimulatePolicy.Name)
+            .WithName("AcceptConfiguratorTestCaseResult").Produces<RevisionView>().ProducesProblem(StatusCodes.Status429TooManyRequests);
+        revisions.MapPost("/test-cases/{scenarioId:guid}/demote", async (Guid id, Guid revisionId, Guid scenarioId, VersionInput input, ConfiguratorRevisionService service, CancellationToken ct) =>
+                (await service.DemoteTestCaseAsync(id, revisionId, scenarioId, input, ct)).ToHttpResult())
+            .RequirePermission("configurator.edit").WithName("DemoteConfiguratorTestCase").Produces<RevisionView>();
         // CFG-02e CA 1 e 2: exportar entrega o segredo industrial do tenant, então pede "approve" e 2FA recente (403 two_factor_required), fica na auditoria com o
         // hash do arquivo e sai como anexo, sem cache e sem farejar o tipo.
         revisions.MapGet("/export", async (Guid id, Guid revisionId, HttpContext http, ConfiguratorRevisionService service, CancellationToken ct) =>
@@ -187,8 +268,16 @@ internal static class ConfiguratorEndpoints
             .RequirePermission("configurator.approve").RequireRecentTwoFactor().RequireRateLimiting(ConfiguratorExportPolicy.Name)
             .WithName("ExportConfiguratorRevision").Produces<byte[]>(StatusCodes.Status200OK, "application/json").ProducesProblem(StatusCodes.Status429TooManyRequests);
         // E-1: liberar pede 2FA recente (antes da chave de idempotência, para a recusa não gastá-la).
-        revisions.MapPost("/release", async (Guid id, Guid revisionId, VersionInput input, ConfiguratorRevisionService service, CancellationToken ct) =>
-                (await service.ReleaseAsync(id, revisionId, input, ct)).ToHttpResult())
+        revisions.MapPost("/release", async (Guid id, Guid revisionId, VersionInput input, HttpContext http, ConfiguratorRevisionService service, CancellationToken ct) =>
+            {
+                var result = await service.ReleaseAsync(id, revisionId, input, ct);
+                if (result.IsFailure && result.Error!.Code == "calculation_busy")
+                {
+                    http.Response.Headers.RetryAfter = "5";
+                }
+
+                return result.ToHttpResult();
+            })
             .RequirePermission("configurator.approve").RequireRecentTwoFactor().WithName("ReleaseConfiguratorRevision").Produces<RevisionView>();
         revisions.MapPost("/revise", async (Guid id, Guid revisionId, VersionInput input, ConfiguratorRevisionService service, CancellationToken ct) =>
                 (await service.ReviseAsync(id, revisionId, input, ct)).ToHttpResult(saved => Results.Created($"{Base}{id}/revisions/{saved.Id}", saved)))

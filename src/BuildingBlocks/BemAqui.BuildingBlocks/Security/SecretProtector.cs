@@ -77,6 +77,9 @@ public sealed class SecretProtector(IDataProtectionProvider provider) : ISecretP
         SecretKind.BlindIndexKey => "blind-index-key",
         SecretKind.OutboundWebhookSecret => "outbound-webhook-secret",
         SecretKind.ConectaConfirmToken => "conecta-confirm-token",
+        SecretKind.MarketplaceToken => "marketplace-token",
+        SecretKind.MarketplaceAppCredentials => "marketplace-app-credentials",
+        SecretKind.MarketplaceRefreshToken => "marketplace-refresh-token",
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Tipo de segredo sem propósito definido."),
     };
 

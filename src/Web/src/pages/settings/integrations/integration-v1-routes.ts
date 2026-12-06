@@ -81,6 +81,30 @@ export const INTEGRATION_V1_ROUTES: readonly IntegrationRoute[] = [
     "operationId": "IntegrationVerifyIdentityChallenge"
   },
   {
+    "method": "PUT",
+    "path": "/api/v1/integration/parties/{externalId}",
+    "scope": "parties.create|parties.edit",
+    "operationId": "IntegrationPutParty"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/integration/parties/{externalId}",
+    "scope": "parties.view",
+    "operationId": "IntegrationGetParty"
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/integration/contracts/{externalId}",
+    "scope": "projects.register_external",
+    "operationId": "IntegrationPutContract"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/integration/contracts/{externalId}",
+    "scope": "projects.view",
+    "operationId": "IntegrationGetContract"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/integration/customers/{id}/projects",
     "scope": "projects.view",
@@ -109,6 +133,18 @@ export const INTEGRATION_V1_ROUTES: readonly IntegrationRoute[] = [
     "path": "/api/v1/integration/charges/{id}/pdf",
     "scope": "finance.view",
     "operationId": "IntegrationDownloadChargePdf"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/integration/settlement-batches",
+    "scope": "finance.create",
+    "operationId": "IntegrationPostSettlementBatch"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/integration/settlement-batches/{externalId}",
+    "scope": "finance.view",
+    "operationId": "IntegrationGetSettlementBatch"
   },
   {
     "method": "POST",

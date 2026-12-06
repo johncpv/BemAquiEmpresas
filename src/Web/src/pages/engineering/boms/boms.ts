@@ -41,7 +41,8 @@ export const BOM_DICAS = {
   substituida: 'Revisão que deixou de valer quando uma revisão mais nova foi liberada. Fica guardada para consulta.',
   primeiraEtapa: 'A primeira etapa da OS começa sem BOM. As seguintes só começam com a BOM liberada.',
   porUnidade: 'Quantidade por unidade do produto × (1 + perda %), na unidade de estoque do componente. É o que a ficha de custo usa e o que a BOM da OS multiplica pela quantidade da OS.',
-  estrutura: 'Modelo do produto acabado: os componentes e as quantidades para fazer uma unidade. A BOM de cada OS pode partir dela, e a ficha de custo pode usá-la no material.',
+  estrutura: 'Modelo do produto acabado ou do conjunto fabricado: os componentes e as quantidades para fazer uma unidade. A BOM de cada OS pode partir dela, e a ficha de custo pode usá-la no material.',
+  fabricado: 'Item que a fábrica faz aqui (no cadastro do item, "Como é suprido": Fabricado), como um conjunto (cabine, quadro, porta). Além do produto acabado, ele também pode ter estrutura padrão, e a ficha de custo do produto soma o conjunto pela estrutura dele.',
 }
 
 /** Linha do editor: valores normalizados em string (DecimalInput) e a unidade escolhida. */

@@ -8,11 +8,14 @@ import { inputClass } from '@/components/form/form-utils'
 import { UnsavedChangesGuard } from '@/components/form/UnsavedChangesGuard'
 import { FormLayout } from '@/components/layout/form-layout'
 import { notifySuccess } from '@/components/ui/messages'
+import { Dica } from '@/help/Dica'
+import { externalOriginText } from '../contracts/contracts'
 
 /** Editar nome, responsável e obra (COM-05 CA 4); data prometida e valor só por aditivo. */
 export function ProjectEditForm({ project, onSaved }: { project: ProjectDetail; onSaved: () => Promise<void> }) {
   const usersList = useListUsers()
   const addresses = useQuery({ queryKey: ['project-addresses', project.partyId], queryFn: () => listQuoteCustomerAddresses(project.partyId) })
+  const external = Boolean(project.externalOrigin)
   const initial = { name: project.name, managerUserId: project.managerUserId ?? '', siteAddressId: project.siteAddressId ?? '' }
   const [draft, setDraft] = useState(initial)
   const [error, setError] = useState<{ message: string; fields: Record<string, string[]> } | null>(null)
@@ -39,7 +42,9 @@ export function ProjectEditForm({ project, onSaved }: { project: ProjectDetail; 
       <UnsavedChangesGuard when={dirty} onSave={save} />
       <FormError message={error && Object.keys(error.fields).length === 0 ? error.message : undefined} />
       <FormSection title="Dados do projeto" grid="form">
-        <Field label="Nome" required size="xl" error={error?.fields.name?.[0]}>{(p) => <input {...p} value={draft.name} maxLength={200} onChange={(e) => setDraft({ ...draft, name: e.target.value })} className={inputClass} />}</Field>
+        {/* INT-07b CA 7: o título do projeto de contrato externo vem do aplicativo parceiro; só leitura, com a Dica. */}
+        <Field label="Nome" required size="xl" error={error?.fields.name?.[0]}>{(p) => <input {...p} value={draft.name} maxLength={200} readOnly={external} onChange={(e) => setDraft({ ...draft, name: e.target.value })} className={inputClass} />}</Field>
+        {external ? <p className="flex items-center text-xs text-muted-foreground">{project.externalOrigin}<Dica nome="Título do contrato externo" texto={externalOriginText(project.externalOrigin)} /></p> : null}
         <Field label="Responsável" size="lg" error={error?.fields.managerUserId?.[0]}>
           {(p) => (
             <select {...p} value={draft.managerUserId} onChange={(e) => setDraft({ ...draft, managerUserId: e.target.value })} className={inputClass}>

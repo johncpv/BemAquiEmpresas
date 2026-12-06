@@ -4,6 +4,7 @@ import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
 import { PageHeading } from '@/shell/PageHeading'
 import { AccountStatusChip } from './AccountStatusChip'
 import { HealthSummary } from './HealthSummary'
+import { ConnectAccountButton } from './ChannelsStartPage'
 import { accountLook, accountTitle, ACCOUNTS_ERROR } from './channels'
 
 /**
@@ -13,7 +14,7 @@ export function ChannelsOverviewPage() {
   const query = useListChannelAccounts()
   return (
     <>
-      <PageHeading title="Canais de venda" description="Conecte a conta que você já tem no marketplace, receba os pedidos aqui e mantenha estoque e preço certos." />
+      <PageHeading title="Canais de venda" actions={<ConnectAccountButton />} description="Conecte a conta que você já tem no marketplace, receba os pedidos aqui e mantenha estoque e preço certos." />
       {query.isPending ? <div className="space-y-2" aria-busy="true"><Skeleton className="h-16" /><Skeleton className="h-16" /></div> : null}
       {query.isError ? <ErrorState title="Não foi possível carregar as contas." message={ACCOUNTS_ERROR} onRetry={() => void query.refetch()} /> : null}
       {query.data && query.data.length === 0 ? (

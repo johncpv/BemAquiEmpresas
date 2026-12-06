@@ -30,8 +30,10 @@ public sealed partial class FabricationOrderService
         }
 
         var blocker = await CompletionBlockerAsync(order, cancellationToken) ?? goods.ProductBlocker(order);
-        var siblings = await Fabrication(db.ProductionOrders.AsNoTracking()).Where(o => o.ProjectId == order.ProjectId).Select(o => new { o.Id, o.Status }).ToListAsync(cancellationToken);
-        var last = CompletionRules.IsLastOrder(order.Id, siblings.Select(o => (o.Id, o.Status)));
+        // CFG-05b (ADR 0061 §5, linha 9): só as OS de item de projeto fazem o projeto "Fabricado"; a OS do conjunto nunca é a última.
+        var siblings = await Fabrication(db.ProductionOrders.AsNoTracking()).Where(o => o.ProjectId == order.ProjectId && o.ParentOrderId == null)
+            .Select(o => new { o.Id, o.Status }).ToListAsync(cancellationToken);
+        var last = order.ParentOrderId is null && CompletionRules.IsLastOrder(order.Id, siblings.Select(o => (o.Id, o.Status)));
         var otherOpen = siblings.Count(o => o.Id != order.Id && o.Status is not (ProductionOrderStatus.Completed or ProductionOrderStatus.Cancelled));
         var project = await projects.FabricationAsync(order.ProjectId, cancellationToken);
         var showAmounts = await permissions.HasPermissionAsync("finance", "view", cancellationToken);
@@ -39,7 +41,7 @@ public sealed partial class FabricationOrderService
             m.Description, showAmounts ? m.Amount : null, showAmounts ? Today.AddDays(m.DaysAfterEvent) : null, showAmounts ? m.ReceivableId : null, m.Released, m.Received)).ToList();
         var stock = await goods.PreviewAsync(order, cancellationToken);
         var reverseBlocker = order.Status != ProductionOrderStatus.Completed ? "Só OS concluída tem a conclusão estornada."
-            : (await goods.ShipmentBlockerAsync(order, cancellationToken))?.Message ?? project?.ReversalBlocker;
+            : (await goods.ShipmentBlockerAsync(order, cancellationToken))?.Message ?? (order.ParentOrderId is null ? project?.ReversalBlocker : null);
         return new OrderCompletionPreview(
             order.Id, order.Number, order.Status, blocker is null, blocker, reverseBlocker is null, reverseBlocker, last, otherOpen, order.ProjectId, project?.Number ?? string.Empty,
             project?.Status ?? string.Empty, project?.FabricatedByOrders == true, showAmounts, milestones, stock.Enabled ? null : CompletionRules.StockNotice, order.Version, stock);
@@ -97,7 +99,8 @@ public sealed partial class FabricationOrderService
         }
 
         events.Publish(new ProductionOrderCompleted(
-            order.Id, order.ProjectId, order.Quantity.GetValueOrDefault(), BusinessTime.Today(clock), posted?.ProductId, posted?.UnitCost ?? 0m, posted?.SerialNumbers, posted?.LocationId));
+            order.Id, order.ProjectId, order.Quantity.GetValueOrDefault(), BusinessTime.Today(clock), posted?.ProductId, posted?.UnitCost ?? 0m, posted?.SerialNumbers, posted?.LocationId,
+            order.ParentOrderId));
         await board.ChangedAsync(order.Id, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -133,7 +136,8 @@ public sealed partial class FabricationOrderService
             return Error.Conflict("production_order_not_completed", "Só OS concluída tem a conclusão estornada.");
         }
 
-        if ((await projects.FabricationAsync(order.ProjectId, cancellationToken))?.ReversalBlocker is { } blocked)
+        // CFG-05b: o estorno do conjunto não mexe no projeto (ele não o fez "Fabricado"), então a regra da parcela não se aplica.
+        if (order.ParentOrderId is null && (await projects.FabricationAsync(order.ProjectId, cancellationToken))?.ReversalBlocker is { } blocked)
         {
             return Error.Conflict("fabrication_reversal_blocked", blocked);
         }
@@ -174,7 +178,7 @@ public sealed partial class FabricationOrderService
         }
 
         order.EntryMovementId = null;
-        events.Publish(new ProductionOrderCompletionReversed(order.Id, order.ProjectId, BusinessTime.Today(clock)));
+        events.Publish(new ProductionOrderCompletionReversed(order.Id, order.ProjectId, BusinessTime.Today(clock), order.ParentOrderId));
         await board.ChangedAsync(order.Id, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -237,7 +241,7 @@ public sealed partial class FabricationOrderService
         order.QualityAttempt++;
         foreach (var item in current)
         {
-            db.ProductionOrderChecklist.Add(new ProductionOrderChecklistItem { OrderId = item.OrderId, StepId = item.StepId, Sequence = item.Sequence, Text = item.Text, Attempt = order.QualityAttempt });
+            db.ProductionOrderChecklist.Add(new ProductionOrderChecklistItem { OrderId = item.OrderId, StepId = item.StepId, Sequence = item.Sequence, Text = item.Text, Attempt = order.QualityAttempt, Origin = item.Origin, ConfigurationId = item.ConfigurationId, DiffersFromContract = item.DiffersFromContract });
         }
 
         step.Attempt = order.QualityAttempt;

@@ -21,12 +21,15 @@ public static class IntegrationApi
     public const string DocumentName = "integration-v1";
     public const string NotFoundMessage = "Não encontrado.";
 
-    /// <summary>Grupo <c>/integration</c> de um módulo: aplicativo, <c>app-api</c> e <c>Cache-Control: no-store</c>.</summary>
-    public static RouteGroupBuilder MapIntegrationGroup(this IEndpointRouteBuilder api)
+    /// <summary>
+    /// Grupo <c>/integration</c> de um módulo: aplicativo, <c>app-api</c> e <c>Cache-Control: no-store</c>. <paramref name="contract"/> é o contrato das rotas do
+    /// grupo (ADR 0058 §22): <c>integration-v1</c> (Conecta) por padrão; as rotas do contrato financeiro dos parceiros pedem <see cref="AppContracts.PartnerFinanceV1"/>.
+    /// </summary>
+    public static RouteGroupBuilder MapIntegrationGroup(this IEndpointRouteBuilder api, string contract = AppContracts.IntegrationV1)
     {
         ArgumentNullException.ThrowIfNull(api);
         var group = api.MapGroup("/integration").WithTags(Tag).RequireRateLimiting(ConnectedAppEndpoints.RateLimitPolicy);
-        group.RequireConnectedApp(AppContracts.IntegrationV1);
+        group.RequireConnectedApp(contract);
         group.AddEndpointFilter(async (context, next) =>
         {
             context.HttpContext.Response.Headers.CacheControl = "no-store";
@@ -65,10 +68,17 @@ public static class IntegrationErrorCodes
         "idempotency_key_required", "idempotency_key_reused", "idempotency_in_progress", "external_id_conflict", "insufficient_stock", "invalid_order_transition",
         "approval_required", "party_exists", "field_change_requires_backoffice", "order_cancel_requires_backoffice", "customer_not_billable", "app_quantity_limit",
         "too_many_open_orders", "price_changed", "concurrency_conflict", "bank_slip_method_missing",
+        // INT-13 e INT-14a (aditivos): mapa de contas e lote de liquidação do aplicativo parceiro.
+        "account_mapping_missing", "unknown_account_key", "totals_mismatch", "date_out_of_window", "period_closed", "personal_data_not_allowed", "settlement_batch_exists",
+        "contract_not_found", "receivable_not_found", "settlement_reconciliation_mixed",
         // INT-04 CA 12 e 13 (aditivos).
         "no_verified_contact", "channel_unavailable", "identity_challenge_expired",
         // ATD-06a CA 3 (aditivo).
         "message_not_sendable",
+        // INT-07a (aditivo): cadastro ligado ao externalId que o ERP inativou, excluiu ou anonimizou.
+        "party_unavailable",
+        // INT-07b (aditivo): contrato externo por externalId.
+        "contract_not_active", "contract_has_open_receivables", "contract_exists_for_party",
     ];
 }
 

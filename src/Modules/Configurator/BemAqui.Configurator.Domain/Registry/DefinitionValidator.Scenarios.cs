@@ -31,6 +31,7 @@ public static partial class DefinitionValidator
         }
 
         var known = context.Existing.Scenarios.Where(s => s.Id is not null).Select(s => s.Id!.Value).ToHashSet();
+        var stored = context.Existing.Scenarios.Where(s => s.Id is not null).ToDictionary(s => s.Id!.Value);
         var seen = new HashSet<Guid>();
         for (var i = 0; i < input.Count; i++)
         {
@@ -46,7 +47,14 @@ public static partial class DefinitionValidator
             var id = ResolveId(bag, path, s.Id, known, seen, context.NewId);
             var name = TextInput.Read(bag, path + ".name", s.Name, ScenarioNameMax, true, "o nome do cenário");
             var notes = TextInput.Read(bag, path + ".notes", s.Notes, ScenarioNotesMax, false, "a observação");
-            result.Add(new ScenarioDoc(id, name ?? string.Empty, notes, ScenarioAnswers(s.Answers ?? [], path, bag), ExpectedLines(s.Expected ?? [], path, bag)));
+            // Caso de teste (CFG-02c): marca, esperado e conferência são do servidor. O que o cliente mandou nesses campos é descartado; o gravado volta.
+            var scenario = new ScenarioDoc(id, name ?? string.Empty, notes, ScenarioAnswers(s.Answers ?? [], path, bag), ExpectedLines(s.Expected ?? [], path, bag));
+            if (stored.TryGetValue(id, out var previous) && previous.IsTestCase)
+            {
+                scenario = scenario with { IsTestCase = true, TestExpected = previous.TestExpected, CheckedBy = previous.CheckedBy, CheckedAt = previous.CheckedAt };
+            }
+
+            result.Add(scenario);
         }
 
         return result;

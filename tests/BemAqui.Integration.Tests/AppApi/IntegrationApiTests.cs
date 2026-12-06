@@ -249,11 +249,17 @@ public sealed class IntegrationApiTests(BillingSlipFixture fixture) : IClassFixt
             ("GET", "/orders/{id:guid}/invoice", "fiscal.view"), ("GET", "/invoices/{id:guid}/danfe", "fiscal.view"), ("GET", "/invoices/{id:guid}", "fiscal.view"),
             ("POST", "/customers/{id:guid}/identity-challenges", "parties.view"), ("POST", "/customers/{id:guid}/identity-challenges/{challengeId:guid}/verify", "parties.view"),
             ("GET", "/customers/{id:guid}/projects", "projects.view"),
+            // INT-14a (contrato partner-finance-v1): lote de liquidação diário da conta do aplicativo.
+            ("POST", "/settlement-batches", "finance.create"), ("GET", "/settlement-batches/{externalId}", "finance.view"),
             // ATD-06a CA 3 a 5 (o SAIR é rota da própria conexão, fora desta tabela).
             ("GET", "/whatsapp-messages/{id:guid}", "conecta.send_whatsapp"), ("GET", "/whatsapp-messages", "conecta.send_whatsapp"),
             ("POST", "/whatsapp-messages/{id:guid}/status", "conecta.send_whatsapp"),
             // ATD-03b CA 1: pedido de orçamento (orçamento em rascunho).
             ("POST", "/quote-requests", "quotes.create"),
+            // INT-07a (contrato partner-finance-v1): cliente pagador por externalId; o PUT aceita criar ou completar.
+            ("PUT", "/parties/{externalId}", "parties.create|parties.edit"), ("GET", "/parties/{externalId}", "parties.view"),
+            // INT-07b (contrato partner-finance-v1): contrato externo por externalId.
+            ("PUT", "/contracts/{externalId}", "projects.register_external"), ("GET", "/contracts/{externalId}", "projects.view"),
         };
         var endpoints = fixture.Factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
             .Where(e => e.RoutePattern.RawText!.StartsWith(Api + "/", StringComparison.Ordinal) && e.Metadata.GetMetadata<ConnectedAppEndpointAttribute>() is { Self: false })
@@ -263,7 +269,7 @@ public sealed class IntegrationApiTests(BillingSlipFixture fixture) : IClassFixt
             .ToList();
 
         endpoints.Should().BeEquivalentTo(expected, "toda rota de negócio da API de integração tem exatamente o escopo da tabela (CA 3)");
-        expected.Select(e => e.Scope).Distinct().Should().OnlyContain(scope => AllScopes.Contains(scope), "só escopos da ADR 0053");
+        expected.SelectMany(e => e.Scope.Split('|')).Distinct().Should().OnlyContain(scope => AllScopes.Contains(scope) || PartnerAppRules.PartnerFinanceV1Scopes.Contains(scope), "só escopos da ADR 0053 e do contrato partner-finance-v1");
     }
 
     // ---------- catálogo ----------

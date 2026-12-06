@@ -116,3 +116,18 @@ internal sealed class IdentityChallengeConfiguration : IEntityTypeConfiguration<
         b.HasOne<Party>().WithMany().HasForeignKey(e => e.PartyId).OnDelete(DeleteBehavior.Cascade);
     }
 }
+
+/// <summary>Ligação <c>externalId</c> ↔ terceiro (INT-07a): única por aplicativo e <c>externalId</c>; o terceiro apagado leva a ligação junto.</summary>
+internal sealed class PartyExternalRefConfiguration : IEntityTypeConfiguration<PartyExternalRef>
+{
+    public void Configure(EntityTypeBuilder<PartyExternalRef> b)
+    {
+        b.ToTable("party_external_refs", PartiesSchema.Name);
+        b.Property(e => e.Id).ValueGeneratedNever();
+        b.Property(e => e.ExternalId).HasMaxLength(PartyExternalRef.MaxExternalIdLength);
+        b.Property(e => e.Origin).HasConversion<string>().HasMaxLength(10);
+        b.HasIndex(e => new { e.AppId, e.ExternalId }).IsUnique().HasDatabaseName("ix_party_external_refs_app_external");
+        b.HasIndex(e => e.PartyId);
+        b.HasOne<Party>().WithMany().HasForeignKey(e => e.PartyId).OnDelete(DeleteBehavior.Cascade);
+    }
+}

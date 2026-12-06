@@ -96,6 +96,7 @@ public static class FinanceInfrastructure
         services.TryAddScoped<IRevenueCutover, FiscalRevenueCutover>();
         services.TryAddScoped<IProjectShipments, NoProjectShipments>();
         services.TryAddScoped<RevenueRecognitionRouter>();
+        services.TryAddScoped<CostCenterFilterReader>();
         services.TryAddScoped<DreService>();
         services.TryAddScoped<IRevenueSummary, RevenueSummaryContract>();
         // Ordens de pagamento (FIN-03a): comprovante só em OP paga, lido com finance.view e gravado com finance.pay.
@@ -146,7 +147,7 @@ public static class FinanceInfrastructure
         services.AddAuditableEntity<BankReconciliation>("finance");
         services.AddAuditableEntity<BankStatementRule>("finance");
         services.AddAuditableEntity<BankReconciliationClosing>("finance");
-        services.AddAttachmentOwner(BemAqui.Finance.Application.Statements.BankStatementImportService.AttachmentOwner, new AttachmentOwnerRules("finance", [AttachmentPolicy.Ofx.ContentType], 5 * 1024 * 1024,
+        services.AddAttachmentOwner(BemAqui.Finance.Application.Statements.BankStatementImportService.AttachmentOwner, new AttachmentOwnerRules("finance", [AttachmentPolicy.Ofx.ContentType, "text/csv"], 5 * 1024 * 1024,
             OwnerExists: async (sp, id, ct) => await sp.GetRequiredService<IFinanceDb>().BankStatementBatches.AnyAsync(b => b.Id == id, ct),
             ReadAction: "view", WriteAction: "edit",
             // O arquivo entra só pela importação (que lê, confere e grava junto com o lote); a rota genérica de anexos recusa.
@@ -209,6 +210,19 @@ public static class FinanceInfrastructure
         services.TryAddScoped<RevenueTargetService>();
         services.TryAddScoped<IRevenueTargets>(sp => sp.GetRequiredService<RevenueTargetService>());
         services.AddAuditableEntity<RevenueTarget>("settings");
+        services.TryAddScoped<PartnerAccountPendingStore>();
+        services.TryAddScoped<PartnerAccountMapService>(); // INT-13
+        services.TryAddScoped<IPartnerAccountMap>(sp => sp.GetRequiredService<PartnerAccountMapService>());
+        services.AddAuditableEntity<PartnerAccountRule>("finance");
+        services.AddAuditableEntity<PartnerAccountKey>("finance");
+        services.AddAuditableEntity<PartnerAccountSettings>("finance");
+        // INT-14a: lote de liquidação do aplicativo. O diretório de contratos é o do Commercial (AddScoped, que prevalece); este None só vale numa composição sem o Commercial.
+        services.TryAddScoped(_ => BemAqui.Commercial.Contracts.IPartnerContractDirectory.None);
+        services.TryAddScoped<BemAqui.Finance.Application.PartnerSettlement.SettlementBatchService>();
+        services.TryAddScoped<BemAqui.Finance.Application.PartnerSettlement.SettlementBatchQueries>();
+        services.TryAddScoped<BemAqui.Finance.Application.PartnerSettlement.SettlementBatchCheckService>();
+        services.AddAuditableEntity<SettlementBatch>("finance");
+        services.AddAuditableEntity<SettlementBatchLine>("finance");
         services.AddAuditableEntity<OpeningSetup>("finance");
         services.AddAuditableEntity<OpeningBatch>("finance");
         services.AddAuditableEntity<Payable>("finance");

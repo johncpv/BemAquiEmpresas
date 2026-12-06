@@ -89,13 +89,16 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
 
     public DateTimeOffset CreatedAt { get; private set; }
 
+    /// <summary>Ambiente em que a conta nasceu (S-6): cópia do banco em outro ambiente não usa o token (MKT-00b2 pausa). Nulo nas contas anteriores à MKT-00b1.</summary>
+    public string? OriginEnvironment { get; private set; }
+
     public uint Version { get; set; }
 
     /// <summary>Nome na lista: "{Canal} — {apelido}" é montado pela tela; aqui o apelido que vale (o do ERP, senão o do canal).</summary>
     public string DisplayName => string.IsNullOrWhiteSpace(Label) ? Nickname : Label;
 
     /// <summary>Conta nova, já conectada (a autorização da MKT-00b1 chama; aqui os valores do canal são conferidos como entrada não confiável).</summary>
-    public static Result<ChannelAccount> Connect(string channel, string sellerId, string nickname, Guid? connectedBy, DateTimeOffset at)
+    public static Result<ChannelAccount> Connect(string channel, string sellerId, string nickname, Guid? connectedBy, DateTimeOffset at, string? originEnvironment = null, Guid? id = null)
     {
         if (!ChannelValues.IsChannelCode(channel))
         {
@@ -107,7 +110,38 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
             return Error.Validation("connector_value_invalid", "O canal devolveu dados da conta fora do esperado. Tente de novo; se continuar, veja a Saúde da integração.");
         }
 
-        return new ChannelAccount { Channel = channel, SellerId = sellerId, Nickname = nickname, ConnectedAt = at, ConnectedBy = connectedBy, CreatedAt = at };
+        // O id pode vir pronto: a autorização reserva o vendedor no índice do catálogo com o id da conta antes de gravá-la no tenant.
+        return new ChannelAccount
+        {
+            Id = id is { } fixedId && fixedId != Guid.Empty ? fixedId : Guid.CreateVersion7(),
+            Channel = channel,
+            SellerId = sellerId,
+            Nickname = nickname,
+            ConnectedAt = at,
+            ConnectedBy = connectedBy,
+            CreatedAt = at,
+            OriginEnvironment = originEnvironment is { Length: > 0 and <= OriginEnvironmentMax } ? originEnvironment : null,
+        };
+    }
+
+    public const int OriginEnvironmentMax = 64;
+
+    /// <summary>
+    /// "Liberar vendedor" da plataforma (MKT-00b1 CA 19): a conta vai a <c>Disconnected</c> sem pessoa da empresa (quem liberou está na auditoria do catálogo).
+    /// Conta já desconectada não muda.
+    /// </summary>
+    public bool ReleaseByPlatform(DateTimeOffset at)
+    {
+        if (Status == ChannelAccountStatus.Disconnected)
+        {
+            return false;
+        }
+
+        Status = ChannelAccountStatus.Disconnected;
+        StatusReason = "Liberada pela plataforma do BemAqui.";
+        DisconnectedAt = at;
+        DisconnectedBy = null;
+        return true;
     }
 
     /// <summary>"Pausar": só de <c>Connected</c>, por pessoa. A pausa guarda quem e quando.</summary>
@@ -131,6 +165,11 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
         if (Status != ChannelAccountStatus.Paused)
         {
             return Refuse("Só uma conta pausada pode ser retomada.");
+        }
+
+        if (IsPausedByEnvironment)
+        {
+            return Error.Conflict("reauthorize_required", "Esta conta foi copiada de outro ambiente. Use \"Reautorizar\" para usá-la aqui.");
         }
 
         Status = ChannelAccountStatus.Connected;
@@ -159,17 +198,76 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
         return Result.Success();
     }
 
-    /// <summary>"Reautorizar" com o mesmo vendedor: de <c>AccessExpired</c> a <c>Connected</c>.</summary>
-    public Result Reauthorize()
+    /// <summary>Motivo da pausa automática de conta copiada de outro ambiente (MKT-00b2 CA 14, S-6): só "Reautorizar" a traz de volta.</summary>
+    public const string EnvironmentPauseReason = "Conta copiada de outro ambiente. Reautorize para usar aqui.";
+
+    /// <summary>Motivo do acesso encerrado pela rotina de saída da empresa (MKT-00b2 CA 19, S-12).</summary>
+    public const string ExitReason = "O acesso foi encerrado porque a empresa ficou suspensa ou o módulo desligado. Reautorize para voltar a usar.";
+
+    /// <summary>Pausada pela proteção de cópia de ambiente (sistema, sem pessoa), e não por pessoa.</summary>
+    public bool IsPausedByEnvironment => Status == ChannelAccountStatus.Paused && PausedBy is null && StatusReason == EnvironmentPauseReason;
+
+    /// <summary>Pode ser reautorizada (CA 16): acesso vencido, conectada ou pausada pela cópia de ambiente.</summary>
+    public bool CanReauthorize => Status is ChannelAccountStatus.AccessExpired or ChannelAccountStatus.Connected || IsPausedByEnvironment;
+
+    /// <summary>
+    /// Conta nascida em outro ambiente (cópia do banco, S-6): pausa automática, registrada como do sistema, antes de qualquer chamada ao canal. Conta desconectada
+    /// ou já pausada por este motivo não muda. Conta sem ambiente de origem (anterior à MKT-00b1) não tem token e não é pausada.
+    /// </summary>
+    public bool PauseIfFromOtherEnvironment(string currentEnvironment, DateTimeOffset at)
     {
-        if (Status != ChannelAccountStatus.AccessExpired)
+        if (OriginEnvironment is null || string.Equals(OriginEnvironment, currentEnvironment, StringComparison.Ordinal) || Status == ChannelAccountStatus.Disconnected
+            || IsPausedByEnvironment)
         {
-            return Refuse("Só uma conta com o acesso vencido pode ser reautorizada.");
+            return false;
+        }
+
+        Status = ChannelAccountStatus.Paused;
+        StatusReason = EnvironmentPauseReason;
+        PausedAt = at;
+        PausedBy = null;
+        return true;
+    }
+
+    /// <summary>
+    /// "Reautorizar" com o mesmo vendedor (CA 16): de <c>AccessExpired</c>, <c>Connected</c> ou pausada pela cópia de ambiente a <c>Connected</c>; o ambiente de
+    /// origem passa a ser o atual. Conta pausada por pessoa é retomada por "Retomar", não por aqui.
+    /// </summary>
+    public Result Reauthorize(string? originEnvironment = null)
+    {
+        if (!CanReauthorize)
+        {
+            return Refuse("Só uma conta conectada, com o acesso vencido ou copiada de outro ambiente pode ser reautorizada.");
         }
 
         Status = ChannelAccountStatus.Connected;
         StatusReason = null;
+        PausedAt = null;
+        PausedBy = null;
+        if (originEnvironment is { Length: > 0 and <= OriginEnvironmentMax })
+        {
+            OriginEnvironment = originEnvironment;
+        }
+
         return Result.Success();
+    }
+
+    /// <summary>
+    /// Saída da empresa (CA 19): o token foi apagado e o vendedor liberado; a conta, conectada ou pausada, passa a "Acesso vencido" (religado o módulo, aparece
+    /// assim). Conta desconectada ou já vencida não muda.
+    /// </summary>
+    public bool EndAccessOnExit()
+    {
+        if (Status is not (ChannelAccountStatus.Connected or ChannelAccountStatus.Paused))
+        {
+            return false;
+        }
+
+        Status = ChannelAccountStatus.AccessExpired;
+        StatusReason = ExitReason;
+        PausedAt = null;
+        PausedBy = null;
+        return true;
     }
 
     /// <summary>"Desconectar": de qualquer situação; final. Conectar de novo cria conta nova.</summary>

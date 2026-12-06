@@ -11,8 +11,9 @@ Lista as contas que a empresa tem nos canais de venda. A conta do canal é a con
 
 ## Como usar
 - Cada linha mostra a conta no formato "Canal — apelido", a situação (sempre com ícone e texto) e a data em que foi conectada.
-- **Conectada**: tudo certo. **Acesso vencido**: a permissão dada ao sistema acabou e a conta precisa ser reautorizada. **Pausada**: uma pessoa pausou. **Desconectada**: a conta foi desligada e fica só no histórico. **Canal não liberado**: o canal ainda não foi liberado para a sua empresa; a conta aparece só para consulta.
+- **Conectada**: tudo certo. **Acesso vencido**: a permissão dada ao sistema acabou e a conta precisa ser reautorizada (abra a conta e clique em **Reautorizar**). **Pausada**: uma pessoa pausou. **Desconectada**: a conta foi desligada e fica só no histórico. **Canal não liberado**: o canal ainda não foi liberado para a sua empresa; a conta aparece só para consulta.
 - Clique no nome da conta para abrir o detalhe.
+- **Conectar conta** (para quem tem a permissão) abre o painel: escolha o canal, leia o "Antes de ir" e autorize no próprio canal.
 - No celular, as contas viram cartões, com a situação no topo.
 
 ## Perguntas frequentes

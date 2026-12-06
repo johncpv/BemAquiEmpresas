@@ -512,6 +512,12 @@ public sealed partial class SubscriptionLifecycleService(
         var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.Database.SqlQuery<int>($"SELECT 1 AS \"Value\" FROM (SELECT pg_advisory_xact_lock({SubscriptionLocks.KeyOf(id)})) AS l").ToListAsync(ct);
         var s = await db.ContractSubscriptions.FirstAsync(x => x.Id == id && x.ContractId == contractId, ct);
+        if (s.ExternalId is not null)
+        {
+            await transaction.DisposeAsync();
+            return ExternalReadOnly();
+        }
+
         if (s.Version != version)
         {
             await transaction.DisposeAsync();
@@ -521,6 +527,10 @@ public sealed partial class SubscriptionLifecycleService(
         db.Entry(s).Property(x => x.Version).OriginalValue = version;
         return (transaction, s);
     }
+
+    /// <summary>Assinatura do aplicativo parceiro (INT-07b): suspender, cancelar e trocar de plano são do aplicativo, não do ERP.</summary>
+    internal static Error ExternalReadOnly() =>
+        Error.Conflict("external_contract_read_only", "Esta assinatura vem de um aplicativo parceiro e não muda no ERP.");
 
     private static Error? ReasonError(string? reason, string ask, string field = "reason")
     {

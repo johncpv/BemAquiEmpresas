@@ -87,8 +87,20 @@ public sealed class ProductionOrder : Entity, IAuditable, IConcurrencyVersioned,
     [PersonalData]
     public string? AcceptedByName { get; set; }
 
-    /// <summary>Item do projeto fabricado (PRD-01): uma OS de fabricação não cancelada por item.</summary>
+    /// <summary>
+    /// Item do projeto fabricado (PRD-01): uma OS de fabricação não cancelada por item. Nulo na instalação e na OS do conjunto (CFG-05b,
+    /// ADR 0061 §1): a OS de fabricação tem exatamente um dos dois, item de projeto ou <see cref="ParentOrderId"/>.
+    /// </summary>
     public Guid? ProjectItemId { get; init; }
+
+    /// <summary>OS de origem da OS do conjunto (CFG-05b, ADR 0061 §1): a OS cuja BOM liberada tem o conjunto fabricado. Nulo na OS de item.</summary>
+    public Guid? ParentOrderId { get; init; }
+
+    /// <summary>Linha da BOM liberada da OS de origem que gerou a OS do conjunto (só o id: a BOM é da Engenharia, ADR 0006).</summary>
+    public Guid? ParentBomLineId { get; init; }
+
+    /// <summary>1 na primeira geração do conjunto para a OS de origem; 2, 3… a cada "Gerar o complemento" (CFG-05b B-4).</summary>
+    public short? ComponentSeq { get; init; }
 
     /// <summary>
     /// Produto (item do estoque) do item do projeto, quando houver. PRD-06a2 CA 1: a conclusão exige o produto; a OS sem ele ganha o item
@@ -256,6 +268,24 @@ public sealed class ProductionOrderChecklistItem : Entity, IAuditable
 
     /// <summary>Tentativa do item (PRD-05 CA 7): o checklist atual da etapa é o da tentativa da etapa (<see cref="ProductionOrderStep.Attempt"/>).</summary>
     public int Attempt { get; set; } = 1;
+
+    /// <summary>De onde o item veio (CFG-04c): roteiro, digitado ou "Conforme contrato" (da especificação do memorial validado). Item existente é do roteiro.</summary>
+    public ChecklistItemOrigin Origin { get; set; } = ChecklistItemOrigin.Routing;
+
+    /// <summary>Memorial de origem do item <see cref="ChecklistItemOrigin.Contract"/> (só id; o número vem pelo contrato do Configurador).</summary>
+    public Guid? ConfigurationId { get; set; }
+
+    /// <summary>Item <see cref="ChecklistItemOrigin.Contract"/> cujo valor difere do que foi vendido: "difere do contrato: aditivo pendente" (S-5).</summary>
+    public bool DiffersFromContract { get; set; }
+}
+
+/// <summary>Origem do item do checklist da OS (CFG-04c).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<ChecklistItemOrigin>))]
+public enum ChecklistItemOrigin
+{
+    Routing,
+    Manual,
+    Contract,
 }
 
 /// <summary>Item do projeto coberto pela OS de instalação (<c>production.production_order_project_items</c>).</summary>

@@ -16,6 +16,7 @@ Ver e ajustar as etapas desta OS antes de a fábrica começar: letra, nome, cent
 - Com material em falta, o cabeçalho mostra o chip **Falta material** com quantos itens faltam. Clique nele para abrir a aba **Material**.
 - Enquanto nenhuma etapa começou, quem edita na produção inclui, remove e reordena etapas, troca o centro e as horas e edita o checklist. Clique em **Salvar etapas**. A primeira etapa fica pronta e as demais aguardando.
 - **Trocar roteiro** substitui as etapas pelas do roteiro escolhido. O diálogo mostra quantas etapas e horas mudam, antes e depois. O roteiro sugerido aparece com a tag **Sugerido**.
+- **Conforme contrato:** quando o item do projeto tem memorial de cálculo validado, a etapa de qualidade traz, depois dos itens do roteiro, os itens de conferência tirados da especificação (por exemplo, "Largura do vão: 2,40 m"), agrupados sob **Conforme contrato** com o número do memorial. Se o memorial foi revisado depois do contrato, o item que mudou leva a marca **difere do contrato: aditivo pendente**. Esses itens não se editam nem se removem aqui: para mudar, revise o memorial antes de a OS começar. A OS criada antes do memorial validado mostra **Trazer a conferência do contrato** (só enquanto nenhuma etapa começou). Itens que passam do limite de 30 por etapa ficam de fora, e quem edita a produção recebe o aviso "N itens da especificação não couberam no checklist da OS". Roteiro sem etapa de qualidade não recebe a conferência; o aviso diz isso. Depois que a OS começa, o checklist não muda; se o memorial ganhar revisão mais nova, a tela avisa "O memorial tem revisão mais nova que o checklist".
 - **Cancelar OS** pede o motivo. A OS que já começou só é cancelada por quem aprova na produção.
 - Depois da primeira etapa iniciada, as etapas ficam só para leitura.
 - **Como a etapa anda:** o operador toca em **Iniciar etapa** no tablet (/fab) e a etapa fica **Em andamento**. Ao **Pausar**, o chip mostra **Pausada: {motivo}** (Falta de material, Máquina parada, Intervalo, Fim do turno ou Outro); ao **Retomar**, volta a **Em andamento**. **Finalizar etapa** conclui e deixa a próxima pronta.
@@ -36,9 +37,54 @@ Ver e ajustar as etapas desta OS antes de a fábrica começar: letra, nome, cent
 - O estorno é recusado se uma série já foi **expedida** no romaneio ("O produto já foi expedido."), se o produto está num romaneio aberto (cancele o romaneio antes) ou se o produto sem série já saiu do estoque.
 - **Concluída antes do controle de estoque:** a OS foi concluída antes de o sistema dar entrada do produto acabado. O produto não entrou no estoque e não tem séries.
 
+## OS dos conjuntos
+Quando a BOM liberada da OS tem itens marcados como **Fabricado** (cabine, porta, quadro), cada um vira uma **OS do conjunto**, com as próprias etapas. A OS que consome os conjuntos é a **OS de origem**. Exemplo, um elevador de 10 paradas para 8 pessoas:
+
+```
+PROJETO PRJ-2026-0042
+└── Item vendido: Elevador 10 paradas, 8 pessoas
+    └── OS DE ORIGEM  OS-0101 · Elevador 10p/8p
+        Etapas: [Pré-montagem] → [Teste] → [Qualidade] → [Expedição]
+        ├── FABRICADOS → OS DOS CONJUNTOS
+        │   ├── OS-0102 · Cabine 8 pessoas ........ 1 un  [Corte chapa] → [Dobra] → [Solda] → [Pintura] → [Montagem]
+        │   │   └── OS-0106 · Porta de cabine ..... 1 un  [Corte] → [Dobra] → [Pintura]   (conjunto do conjunto)
+        │   ├── OS-0103 · Arcada (chassi) ......... 1 un  [Corte viga U] → [Solda] → [Pintura]
+        │   ├── OS-0104 · Porta de pavimento ..... 10 un  [Corte] → [Dobra] → [Pintura]
+        │   └── OS-0105 · Quadro de comando ....... 1 un  [Montagem elétrica] → [Teste]
+        └── COMPRADOS → sugestão de compra / pedido (como hoje)
+            Máquina de tração · Cabos de aço · Guias · Botoeiras
+```
+
+- O bloco **OS dos conjuntos**, acima da faixa de fatos, mostra cada OS do conjunto com o número, o item, a quantidade, a situação, a etapa atual e o fim previsto. Se o conjunto termina depois do início da montagem desta OS, a previsão aparece em âmbar.
+- **Gerar OS dos conjuntos** (quem cria na produção) aparece com a BOM liberada e algum item fabricado nela. A prévia mostra, para cada conjunto, a necessidade da OS, o disponível no estoque, o que falta, as OS do conjunto que já existem e a **quantidade sugerida** (o que falta). Ajuste a quantidade ou deixe em branco o que não quer gerar e clique em **Gerar N OS**.
+- O limite é a necessidade da OS **mais 20%**. Esse limite conta todas as OS do conjunto da linha, abertas e concluídas (só as canceladas ficam de fora): gerou 12 para uma necessidade de 10 e concluiu, não dá para gerar mais. Acima disso, o diálogo avisa e não deixa gerar: revise a BOM da OS de origem. Se o mesmo item fabricado aparece em mais de uma linha, a prévia soma a necessidade e gera uma OS só.
+- Sem nenhum item fabricado na BOM, a prévia mostra "Esta BOM não tem itens fabricados.". Para marcar um item, abra Estoque, Itens, **Como é suprido: Fabricado**.
+- Cada OS do conjunto nasce no mesmo projeto, com o roteiro sugerido para o item (sem roteiro, ela aparece com **Sem roteiro** e o aviso de sempre). A BOM dela começa pela **estrutura padrão** do conjunto, se houver: abra a aba BOM e clique em **Criar pela estrutura padrão**. Nada é liberado sozinho.
+- Depois de gerar, o próximo passo é **Abrir a BOM da OS** gerada.
+- Já existe OS do conjunto aberta para o mesmo item: o sistema recusa e mostra o número. Se a necessidade cresceu (por exemplo, a BOM foi revista), use **Gerar o complemento** para fabricar só a diferença.
+- Na OS do conjunto, o topo mostra **OS do conjunto · Conjunto da OS-…**, com o link para a OS de origem. No Kanban, o cartão mostra o chip **de OS-…**.
+- **Cancelar a OS de origem** não cancela as OS dos conjuntos: o diálogo lista as abertas, e você abre cada uma para cancelar a que não for mais necessária.
+- **Plano:** as OS dos conjuntos andam em paralelo, cada uma nos seus centros. A OS de origem só começa no dia seguinte ao fim previsto dos conjuntos dela. Conjunto sem etapas deixa a origem **Sem previsão: Aguarda a OS do conjunto OS-…**.
+
+```
+Semana:            1         2         3         4         5
+Cabine (0102)      [Corte][Dobra][Solda][Pintura][Mont.]
+  Porta cabine     [Corte][Dobra][Pint]
+Arcada (0103)      [Corte][Solda][Pintura]
+Portas pav (0104)  [Corte........][Dobra.......][Pintura]
+Quadro (0105)           [Mont. elétrica][Teste]
+Compras            ── pedido ──────── chegada ──┐
+OS DE ORIGEM (0101)                              [Pré-montagem][Teste][Qualid.][Expedição]
+```
+
+- **Estoque:** ao concluir a OS do conjunto, ele entra no estoque pelo custo apurado e já fica reservado para a OS de origem. A baixa na OS de origem é pela requisição de material, como qualquer item.
+- **Estornar a conclusão da OS do conjunto:** enquanto o conjunto não foi baixado na OS de origem, o estorno tira a entrada do estoque e a OS de origem volta a esperar o conjunto. Se ele já foi baixado, o sistema recusa com "O conjunto já foi baixado na OS-…": devolva o conjunto ao estoque pela OS de origem antes.
+- **Custo congelado:** depois de concluída, a OS do conjunto não aceita correção de apontamento nem devolução ou estorno de material, porque o custo dela já entrou no estoque com o conjunto. Estorne a conclusão antes de corrigir.
+- **Custo:** as horas e o material da OS do conjunto não entram no projeto direto. O conjunto entra no projeto **uma vez**, quando é baixado na OS de origem, pelo custo que levou ao estoque. Até lá, o Projeto 360 mostra a linha **Em conjuntos (em produção)**. Se a OS do conjunto é cancelada, o que ela já gastou volta para o projeto na hora.
+
 ## Imprimir e exportar
 - **Baixar PDF** e **Imprimir**, no cabeçalho, geram a **ficha da OS** para levar ao chão de fábrica: número, situação, projeto, cliente, produto, quantidade, data prometida, fim previsto, roteiro, o indicador de etapa e o QR da OS.
-- Na seção **Etapas**, cada etapa vem com a letra, o nome, o centro, as horas padrão, o previsto (ou "Sem previsão" e o motivo), a situação, a marca **Qualidade**, o checklist com uma caixa por item (marcada quando a etapa já foi concluída) e o **QR da etapa**, que abre a etapa no app do operador para apontar. No fim, o campo **Visto do supervisor**.
+- Na seção **Etapas**, cada etapa vem com a letra, o nome, o centro, as horas padrão, o previsto (ou "Sem previsão" e o motivo), a situação, a marca **Qualidade**, o checklist com uma caixa por item (marcada quando a etapa já foi concluída; os itens **Conforme contrato** vêm depois dos do roteiro) e o **QR da etapa**, que abre a etapa no app do operador para apontar. No fim, o campo **Visto do supervisor**.
 - A seção **Materiais** traz o que a aba Material mostra: item, necessidade, unidade, reservado, baixado, falta e local. Sem BOM liberada, aparece "BOM ainda não liberada."; com a BOM em rascunho, "BOM em rascunho: materiais a confirmar.".
 - A seção **Desenhos e documentos** lista os anexos (nome, tipo, tamanho e data); os desenhos não vão impressos na ficha.
 - A ficha **nunca** traz custo, custo-hora, preço nem margem, para ninguém. O QR só leva o endereço: abrir continua pedindo login.
@@ -63,5 +109,9 @@ Ver e ajustar as etapas desta OS antes de a fábrica começar: letra, nome, cent
 **Quem só aprova a qualidade conclui a OS?** Não. Concluir e estornar a conclusão são do supervisor, com a ação **Aprovar** da Produção.
 
 **A etapa diz "Iniciada · ninguém trabalhando agora". O que fazer?** Se o trabalho continua, o operador toca em **Iniciar etapa** no tablet. Se a etapa já terminou, quem aprova na produção clica em **Concluir etapa** e informa o motivo. O **Apontar por funcionário** só registra horas: ele não conclui a etapa.
+
+**Por que as horas da OS do conjunto não aparecem nos custos do projeto?** Porque o conjunto entra no projeto quando é baixado na OS de origem, pelo custo que levou ao estoque (horas e material dele). Contar as horas antes faria o projeto pagar o conjunto duas vezes. Enquanto isso, veja a linha **Em conjuntos (em produção)** na aba Custos do projeto.
+
+**A OS do conjunto pode ter os próprios conjuntos?** Pode, até 5 níveis (como a porta de cabine dentro da cabine). Gere pela OS do conjunto, do mesmo jeito.
 
 **Quando a OS sai de Aberta?** No primeiro apontamento da OS, não quando a primeira etapa é concluída. Com alguém trabalhando, ela fica **Em produção**; se o primeiro apontamento já nasceu fechado, fica **Pausada** até alguém iniciar de novo.

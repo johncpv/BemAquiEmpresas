@@ -61,6 +61,7 @@ import { ModulePage, NotFound } from '@/pages/ModulePage'
 import { getPlatformCurrentAdmin } from '@/api/generated/bemaqui'
 import { PlatformLayout } from '@/platform/PlatformLayout'
 import { PlatformConectaPage } from '@/platform/PlatformConectaPage'
+import { PlatformMarketplacesPage } from '@/platform/PlatformMarketplacesPage'
 import { NewPartnerAppPage } from '@/platform/partner-apps/NewPartnerAppPage'
 import { PartnerAppDetailPage } from '@/platform/partner-apps/PartnerAppDetailPage'
 import { PartnerAppsPage } from '@/platform/partner-apps/PartnerAppsPage'
@@ -79,7 +80,10 @@ import { MemorialsPage } from '@/pages/configurator/MemorialsPage'
 import { ChannelAccountPage } from '@/pages/marketplaces/ChannelAccountPage'
 import { ChannelAccountsPage } from '@/pages/marketplaces/ChannelAccountsPage'
 import { ChannelHealthPage } from '@/pages/marketplaces/ChannelHealthPage'
+import { ChannelListingsPage } from '@/pages/marketplaces/ChannelListingsPage'
 import { ChannelsOverviewPage } from '@/pages/marketplaces/ChannelsOverviewPage'
+import { ChannelsStartPage } from '@/pages/marketplaces/ChannelsStartPage'
+import { ConnectReturnPage } from '@/pages/marketplaces/ConnectReturnPage'
 import { IntegrationChannelsPage } from '@/pages/marketplaces/IntegrationChannelsPage'
 import { NewRoutingPage } from '@/pages/engineering/routings/NewRoutingPage'
 import { RoutingPage } from '@/pages/engineering/routings/RoutingPage'
@@ -102,6 +106,7 @@ import { DrePage } from '@/pages/finance/dre/DrePage'
 import { AgingPage } from '@/pages/finance/aging/AgingPage'
 import { StatementPage } from '@/pages/finance/statement/StatementPage'
 import { ReconciliationPage } from '@/pages/finance/reconciliation/ReconciliationPage'
+import { SettlementBatchesPage } from '@/pages/finance/settlements/SettlementBatchesPage'
 import { ComparePage } from '@/pages/quotes/ComparePage'
 import { QuotePage } from '@/pages/quotes/QuotePage'
 import { ApprovalRulesPage } from '@/pages/finance/approvals/ApprovalRulesPage'
@@ -122,6 +127,7 @@ import { KanbanPage } from '@/pages/production/kanban/KanbanPage'
 import { SupervisorPage } from '@/pages/production/supervisor/SupervisorPage'
 import { PlanningPage } from '@/pages/production/planning/PlanningPage'
 import { OpenLaborPage } from '@/pages/production/labor/OpenLaborPage'
+import { MakeShortagesPage } from '@/pages/production/make-shortages/MakeShortagesPage'
 import { FabQueuePage } from '@/pages/shopfloor/FabQueuePage'
 import { FabStepPage } from '@/pages/shopfloor/FabStepPage'
 import { FabQualityQueuePage, FabQualityStepPage } from '@/pages/shopfloor/FabQuality'
@@ -423,6 +429,10 @@ const memorialRoute = createRoute({ getParentRoute: () => appRoute, path: 'confi
 const channelsRootRoute = createRoute({ getParentRoute: () => appRoute, path: 'canais', beforeLoad: () => { throw redirect({ to: '/app/canais/visao-geral' }) } })
 const channelsOverviewRoute = createRoute({ getParentRoute: () => appRoute, path: 'canais/visao-geral', component: gated('marketplaces', ChannelsOverviewPage) })
 const channelAccountsRoute = createRoute({ getParentRoute: () => appRoute, path: 'canais/contas', component: gated('marketplaces', ChannelAccountsPage) })
+// MKT-00b1: a volta do canal cai numa rota de tela (a API nunca é destino de redirecionamento) e os Primeiros passos nascem com o passo 1.
+const channelConnectReturnRoute = createRoute({ getParentRoute: () => appRoute, path: 'canais/contas/retorno', component: gated('marketplaces', ConnectReturnPage) })
+const channelsStartRoute = createRoute({ getParentRoute: () => appRoute, path: 'canais/inicio', component: gated('marketplaces', ChannelsStartPage) })
+const channelListingsRoute = createRoute({ getParentRoute: () => appRoute, path: 'canais/anuncios', component: gated('marketplaces', ChannelListingsPage), validateSearch: (s: Record<string, unknown>): { conta?: string; q?: string; novos?: string; situacao?: string; pagina?: number } => ({ conta: text(s.conta), q: text(s.q), situacao: text(s.situacao), novos: s.novos === 1 || s.novos === '1' ? '1' : undefined, pagina: Number(s.pagina) > 1 ? Math.floor(Number(s.pagina)) : undefined }) })
 const channelAccountRoute = createRoute({ getParentRoute: () => appRoute, path: 'canais/contas/$id', component: gated('marketplaces', ChannelAccountPage), validateSearch: (s: Record<string, unknown>): { aba?: string } => ({ aba: text(s.aba) }) })
 const channelHealthRoute = createRoute({ getParentRoute: () => appRoute, path: 'canais/saude', component: gated('marketplaces', ChannelHealthPage) }) // MKT-00d2
 const integrationChannelsRoute = createRoute({ getParentRoute: () => appRoute, path: 'configuracoes/integracoes/canais', component: gated('marketplaces', IntegrationChannelsPage) })
@@ -448,6 +458,7 @@ const supervisorRoute = createRoute({ getParentRoute: () => appRoute, staticData
 const planningRoute = createRoute({ getParentRoute: () => appRoute, staticData: FULL, path: 'producao/planejamento', component: gated('production', PlanningPage) })
 // Apontamentos abertos há muito tempo (PRD-03a CA 22).
 const openLaborRoute = createRoute({ getParentRoute: () => appRoute, path: 'producao/apontamentos-abertos', component: gated('production', OpenLaborPage) })
+const makeShortagesRoute = createRoute({ getParentRoute: () => appRoute, path: 'producao/fabricados-em-falta', component: gated('production', MakeShortagesPage) })
 // Qualidade e não conformidade (PRD-05): fila e inspeção, lista e detalhe da NC (filtros na URL).
 const qualityRoute = createRoute({ getParentRoute: () => appRoute, path: 'producao/qualidade', component: gated('production', QualityQueuePage) })
 const qualityStepRoute = createRoute({ getParentRoute: () => appRoute, staticData: FORM, path: 'producao/qualidade/$stepId', component: gated('production', QualityStepPage) })
@@ -591,6 +602,8 @@ const stageTemplateRoute = createRoute({ getParentRoute: () => appRoute, staticD
 const statementRoute = createRoute({ getParentRoute: () => appRoute, staticData: FULL, path: 'financeiro/contas/$id/extrato', component: gated('finance', StatementPage) })
 // Conciliação bancária (BNK-03b): ?conta=, ?de= e ?ate=.
 const reconciliationRoute = createRoute({ getParentRoute: () => appRoute, staticData: FULL, path: 'financeiro/conciliacao', component: gated('finance', ReconciliationPage) })
+// Liquidações do aplicativo parceiro (INT-14a): lotes diários por conta e data.
+const settlementBatchesRoute = createRoute({ getParentRoute: () => appRoute, path: 'financeiro/liquidacoes', component: gated('finance', SettlementBatchesPage) })
 // Ordens de pagamento (FIN-03a).
 const paymentOrdersRoute = createRoute({ getParentRoute: () => appRoute, path: 'financeiro/ordens-de-pagamento', component: gated('finance', PaymentOrdersPage) })
 const newPaymentOrderRoute = createRoute({ getParentRoute: () => appRoute, staticData: FORM, path: 'financeiro/ordens-de-pagamento/nova', component: gated('finance', NewPaymentOrderPage) })
@@ -636,6 +649,7 @@ const platformRoute = createRoute({
 const platformIndexRoute = createRoute({ getParentRoute: () => platformRoute, path: '/', beforeLoad: () => { throw redirect({ to: '/plataforma/tenants' }) } })
 const tenantsRoute = createRoute({ getParentRoute: () => platformRoute, path: 'tenants', component: TenantsPage })
 const platformConectaRoute = createRoute({ getParentRoute: () => platformRoute, path: 'conecta', component: PlatformConectaPage })
+const platformMarketplacesRoute = createRoute({ getParentRoute: () => platformRoute, path: 'canais-de-venda', component: PlatformMarketplacesPage })
 const tenantRoute = createRoute({ getParentRoute: () => platformRoute, path: 'tenants/$key', component: TenantDetailPage, validateSearch: (s: Record<string, unknown>): { aba?: string } => ({ aba: text(s.aba) }) })
 const platformPartnerAppsRoute = createRoute({ getParentRoute: () => platformRoute, path: 'aplicativos-parceiros', component: PartnerAppsPage })
 const platformNewPartnerAppRoute = createRoute({ getParentRoute: () => platformRoute, path: 'aplicativos-parceiros/novo', component: NewPartnerAppPage })
@@ -694,12 +708,12 @@ export const routeTree = rootRoute.addChildren([
   tagRoute,
   appRoute.addChildren([appIndexRoute, catalogRootRoute, productsRoute, newProductRoute, importProductsRoute, productRoute, productCategoriesRoute, priceListsRoute, storeRootRoute, storesRoute, nonFiscalSalesRoute, supervisorApprovalsRoute, saleReturnsRoute, posPendingRoute, cashSessionsRoute, salesListRoute, saleDetailRoute, ordersListRoute, newOrderRoute, orderDetailRoute, assetsRootRoute, assetsRoute, newAssetRoute, assetRoute, assetSitesRoute, maintenanceRoute, maintenanceOrderRoute, maintenanceCostRoute, dashboardRoute, accountRoute, accountSecurityRoute, accessRoute, usersRoute, groupsRoute, settingsRoute, companyRoute, numberingRoute, parametersRoute, pricingRootRoute, pricingPolicyRoute, pricingReviewsRoute, securityRoute, projectResultsRoute, projectResultRoute, myPayslipsRoute, myTimeClockRoute,
     aiSettingsRoute, importRunsRoute, importRunRoute, integrationsRoute, integrationEventsRoute, conectaRoute, connectedAppsRoute, partnerAppRoute, whatsAppRoute, interAccountsRoute, interAccountRoute, partiesRootRoute, partiesRoute, newPartyRoute, partyRoute, billingSettingsRoute, termsTemplatesRoute,
-    inventoryRootRoute, balancesRoute, movementsRoute, movementRoute, stockShortfallsRoute, manualPostingsRoute, manualPostingRoute, shortagesRoute, requisitionsRoute, requisitionRoute, locationsRoute, itemsRoute, newItemRoute, itemRoute, unitsRoute, categoriesRoute, warrantyRoute, configuratorRootRoute, configuratorsRoute, configuratorRoute, memorialsRoute, memorialRoute, channelsRootRoute, channelsOverviewRoute, channelAccountsRoute, channelAccountRoute, channelHealthRoute, integrationChannelsRoute, engineeringRootRoute, routingsRoute, newRoutingRoute, routingRoute, bomsRoute, standardBomsRoute, standardBomRoute, productionRootRoute, fabricationOrdersRoute, fabricationOrderRoute, kanbanRoute, openLaborRoute, operatorRoute, workCentersRoute, calendarRoute, installationsRoute, installationRoute, installationTemplateRoute, qualityRoute, qualityStepRoute, nonConformitiesRoute, nonConformityRoute, purchasingRootRoute, purchaseRequestsRoute, newPurchaseRequestRoute, purchaseRequestRoute, purchaseOrdersRoute, newPurchaseOrderRoute, purchaseOrderRoute, editPurchaseOrderRoute, shipmentsRoute, newShipmentRoute, shipmentRoute, traceabilityRoute, adjustmentsRoute, adjustmentRoute, goodsReceiptsRoute, goodsReceiptRoute, newGoodsReceiptRoute, rfqsRoute, newRfqRoute, rfqRoute, inventoryCountsRoute, inventoryCountRoute, capacityRoute, planningRoute, supervisorRoute,
-    financeRootRoute, bankAccountsRoute, paymentTermsRoute, newPaymentTermRoute, paymentTermRoute, paymentMethodsRoute, newPaymentMethodRoute, paymentMethodRoute, chartRoute, costCentersRoute, receivablesRoute, newReceivableRoute, discountsReportRoute, receivableRoute, payablesRoute, newPayableRoute, payableRoute, recurringRoute, approvalRulesRoute, openingRoute, cashFlowRoute, dreRoute, agingRoute, paymentOrdersRoute, newPaymentOrderRoute, paymentOrderRoute, statementRoute, reconciliationRoute, quotesRoute, quoteFunnelRoute, quoteRoute, quoteCompareRoute, contractsRoute, contractRoute, amendmentRoute, projectsRoute, projectMarginsRoute, myHoursRoute, myHoursAliasRoute, stageTemplatesRoute, newStageTemplateRoute, stageTemplateRoute, projectRoute, hrRootRoute, employeesRoute, newEmployeeRoute, employeeRoute, positionsRoute, schedulesRoute, unionsRoute, hrTimeRoute, timeEntriesRoute, timeAdjustmentsRoute, timesheetsRoute, timesheetRoute, kioskScreensRoute, kioskPreviewRoute, payrollRunsRoute, payrollRunRoute, payrollItemsRoute, vacationsRoute, payrollTaxTablesRoute, fiscalIntegrationRoute, fiscalSettingsRoute, fiscalCertificateRoute, privacyRequestsRoute, privacyRequestRoute, privacyRetentionRoute, fiscalRootRoute, taxRulesRoute, newTaxRuleRoute, taxRuleRoute, outgoingInvoicesRoute, outgoingInvoiceRoute, nfseRoute, incomingInvoicesRoute, importIncomingRoute, importPdfRoute, incomingReadingRoute, incomingInvoiceRoute, invoiceReceiptRoute, accountantExportRoute, payrollParallelRoute, subscriptionInvoicesRoute,
+    inventoryRootRoute, balancesRoute, movementsRoute, movementRoute, stockShortfallsRoute, manualPostingsRoute, manualPostingRoute, shortagesRoute, requisitionsRoute, requisitionRoute, locationsRoute, itemsRoute, newItemRoute, itemRoute, unitsRoute, categoriesRoute, warrantyRoute, configuratorRootRoute, configuratorsRoute, configuratorRoute, memorialsRoute, memorialRoute, channelsRootRoute, channelsOverviewRoute, channelAccountsRoute, channelListingsRoute, channelConnectReturnRoute, channelsStartRoute, channelAccountRoute, channelHealthRoute, integrationChannelsRoute, engineeringRootRoute, routingsRoute, newRoutingRoute, routingRoute, bomsRoute, standardBomsRoute, standardBomRoute, productionRootRoute, fabricationOrdersRoute, fabricationOrderRoute, kanbanRoute, openLaborRoute, operatorRoute, workCentersRoute, calendarRoute, installationsRoute, installationRoute, installationTemplateRoute, qualityRoute, qualityStepRoute, nonConformitiesRoute, nonConformityRoute, purchasingRootRoute, purchaseRequestsRoute, newPurchaseRequestRoute, purchaseRequestRoute, purchaseOrdersRoute, newPurchaseOrderRoute, purchaseOrderRoute, editPurchaseOrderRoute, shipmentsRoute, newShipmentRoute, shipmentRoute, traceabilityRoute, adjustmentsRoute, adjustmentRoute, goodsReceiptsRoute, goodsReceiptRoute, newGoodsReceiptRoute, rfqsRoute, newRfqRoute, rfqRoute, inventoryCountsRoute, inventoryCountRoute, capacityRoute, planningRoute, supervisorRoute, makeShortagesRoute,
+    financeRootRoute, bankAccountsRoute, paymentTermsRoute, newPaymentTermRoute, paymentTermRoute, paymentMethodsRoute, newPaymentMethodRoute, paymentMethodRoute, chartRoute, costCentersRoute, receivablesRoute, newReceivableRoute, discountsReportRoute, receivableRoute, payablesRoute, newPayableRoute, payableRoute, recurringRoute, approvalRulesRoute, openingRoute, cashFlowRoute, dreRoute, agingRoute, paymentOrdersRoute, newPaymentOrderRoute, paymentOrderRoute, statementRoute, reconciliationRoute, settlementBatchesRoute, quotesRoute, quoteFunnelRoute, quoteRoute, quoteCompareRoute, contractsRoute, contractRoute, amendmentRoute, projectsRoute, projectMarginsRoute, myHoursRoute, myHoursAliasRoute, stageTemplatesRoute, newStageTemplateRoute, stageTemplateRoute, projectRoute, hrRootRoute, employeesRoute, newEmployeeRoute, employeeRoute, positionsRoute, schedulesRoute, unionsRoute, hrTimeRoute, timeEntriesRoute, timeAdjustmentsRoute, timesheetsRoute, timesheetRoute, kioskScreensRoute, kioskPreviewRoute, payrollRunsRoute, payrollRunRoute, payrollItemsRoute, vacationsRoute, payrollTaxTablesRoute, fiscalIntegrationRoute, fiscalSettingsRoute, fiscalCertificateRoute, privacyRequestsRoute, privacyRequestRoute, privacyRetentionRoute, fiscalRootRoute, taxRulesRoute, newTaxRuleRoute, taxRuleRoute, outgoingInvoicesRoute, outgoingInvoiceRoute, nfseRoute, incomingInvoicesRoute, importIncomingRoute, importPdfRoute, incomingReadingRoute, incomingInvoiceRoute, invoiceReceiptRoute, accountantExportRoute, payrollParallelRoute, subscriptionInvoicesRoute,
     recurringRevenueRoute, ...devRoutes, moduleRoute, moduleTabRoute]),
   platformLoginRoute,
   platformPasswordRoute,
-  platformRoute.addChildren([platformIndexRoute, tenantsRoute, tenantRoute, platformPartnerAppsRoute, platformNewPartnerAppRoute, platformPartnerAppRoute, platformConectaRoute]),
+  platformRoute.addChildren([platformIndexRoute, tenantsRoute, tenantRoute, platformPartnerAppsRoute, platformNewPartnerAppRoute, platformPartnerAppRoute, platformConectaRoute, platformMarketplacesRoute]),
   fabEntryRoute,
   fabRoute.addChildren([fabQueueRoute, fabStepRoute, fabQualityRoute, fabQualityStepRoute, fabTimeClockRoute, fabAssetRoute, fabMaintenanceRoute]),
   countingRoute.addChildren([countingIndexRoute]),

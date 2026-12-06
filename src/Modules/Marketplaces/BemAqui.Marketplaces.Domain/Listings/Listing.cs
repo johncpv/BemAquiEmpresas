@@ -1,0 +1,259 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using BemAqui.SharedKernel;
+
+namespace BemAqui.Marketplaces.Domain;
+
+/// <summary>Atributo de uma variação (cor, tamanho), já limpo.</summary>
+public sealed record ListingProperty(string Name, string Value);
+
+/// <summary>Variação como o ERP guarda, já conferida e cortada (MKT-00e1 CA 6).</summary>
+public sealed record VariationSnapshot(
+    string ExternalId, string? SellerSku, string? Barcode, IReadOnlyList<ListingProperty> Attributes, decimal? ChannelPrice, decimal? ChannelQuantity, string? ConnectorData);
+
+/// <summary>
+/// Anúncio como o ERP guarda, já conferido e cortado. <see cref="Hash"/> é o <c>raw_hash</c>: SHA-256 dos campos que o ERP usa; se o hash do que chegou é igual ao
+/// guardado, nada é gravado (CA 10).
+/// </summary>
+public sealed record ListingSnapshot(
+    string ExternalId, string Title, string? SellerSku, string? Barcode, ListingStatus Status, ListingFulfillment Fulfillment, bool IsCatalog, decimal? ChannelPrice,
+    decimal? ChannelQuantity, string? Permalink, string? ConnectorData, IReadOnlyList<VariationSnapshot> Variations)
+{
+    private const char Separator = '\u001f';
+
+    public string Hash()
+    {
+        var text = new StringBuilder();
+        void Add(string? value) => text.Append(value ?? "\u0000").Append(Separator);
+        string Num(decimal? value) => value?.ToString("0.####", CultureInfo.InvariantCulture) ?? "\u0000";
+        Add(ExternalId);
+        Add(Title);
+        Add(SellerSku);
+        Add(Barcode);
+        Add(Status.ToString());
+        Add(Fulfillment.ToString());
+        Add(IsCatalog ? "1" : "0");
+        Add(Num(ChannelPrice));
+        Add(Num(ChannelQuantity));
+        Add(Permalink);
+        Add(ConnectorData);
+        foreach (var v in Variations.OrderBy(v => v.ExternalId, StringComparer.Ordinal))
+        {
+            Add("v");
+            Add(v.ExternalId);
+            Add(v.SellerSku);
+            Add(v.Barcode);
+            Add(Num(v.ChannelPrice));
+            Add(Num(v.ChannelQuantity));
+            Add(v.ConnectorData);
+            foreach (var a in v.Attributes)
+            {
+                Add(a.Name);
+                Add(a.Value);
+            }
+        }
+
+        return ListingText.Hash(text.ToString());
+    }
+}
+
+/// <summary>
+/// Anúncio da conta no canal (<c>marketplaces.listings</c>, modelo §2.2): o que a conta já tem publicado, importado e mantido em dia. Nunca é apagado: o que some
+/// do canal ganha <see cref="RemovedAt"/> e, se voltar, a marca sai. <b>Sem foto</b>: a política de conteúdo do site bloqueia imagem de fora. O título e o SKU
+/// vêm de fora e nunca são mostrados como HTML. Não é auditado: é cópia do que o canal diz e muda a cada importação.
+/// </summary>
+public sealed class Listing : Entity
+{
+    public const string AccountExternalIndex = "ux_listings_account_external";
+
+    public Guid AccountId { get; private set; }
+
+    /// <summary>Id do anúncio no canal.</summary>
+    public string ExternalId { get; private set; } = string.Empty;
+
+    public string Title { get; private set; } = string.Empty;
+
+    /// <summary>SKU que o lojista pôs no anúncio, no canal.</summary>
+    public string? SellerSku { get; private set; }
+
+    public string? Barcode { get; private set; }
+
+    public ListingStatus Status { get; private set; }
+
+    public ListingFulfillment Fulfillment { get; private set; }
+
+    public bool IsCatalog { get; private set; }
+
+    public bool HasVariations { get; private set; }
+
+    /// <summary>Preço que o canal informou (não o preço do ERP).</summary>
+    public decimal? ChannelPrice { get; private set; }
+
+    /// <summary>Quantidade que o canal informou (não o saldo do ERP).</summary>
+    public decimal? ChannelQuantity { get; private set; }
+
+    /// <summary>"Ver no canal": só <c>https</c> e no endereço do canal (S-11), senão nulo.</summary>
+    public string? Permalink { get; private set; }
+
+    /// <summary>O que só o conector daquele canal entende (objeto JSON, sem dado pessoal).</summary>
+    public string? ConnectorData { get; private set; }
+
+    public string RawHash { get; private set; } = string.Empty;
+
+    /// <summary>Apareceu numa importação depois da primeira e ainda não foi tratado (U-15): chip "Novo".</summary>
+    public bool IsNew { get; private set; }
+
+    public DateTimeOffset FirstSeenAt { get; private set; }
+
+    public DateTimeOffset LastSeenAt { get; private set; }
+
+    public DateTimeOffset ImportedAt { get; private set; }
+
+    public DateTimeOffset? RemovedAt { get; private set; }
+
+    public List<ListingVariation> Variations { get; private set; } = [];
+
+    public static Listing Create(Guid accountId, ListingSnapshot snapshot, string hash, bool isNew, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        var listing = new Listing { AccountId = accountId, ExternalId = snapshot.ExternalId, IsNew = isNew, FirstSeenAt = now };
+        listing.Fill(snapshot, hash, now);
+        return listing;
+    }
+
+    /// <summary>
+    /// Aplica o que o canal informou. Devolve <c>false</c> quando nada mudou (mesmo hash e não estava removido): nada é gravado. Se o anúncio estava removido e
+    /// voltou, a marca sai.
+    /// </summary>
+    public bool Apply(ListingSnapshot snapshot, string hash, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        if (hash == RawHash && RemovedAt is null)
+        {
+            return false;
+        }
+
+        if (hash != RawHash)
+        {
+            Fill(snapshot, hash, now);
+        }
+
+        LastSeenAt = now;
+        RemovedAt = null;
+        return true;
+    }
+
+    public void MarkRemoved(DateTimeOffset now) => RemovedAt ??= now;
+
+    private void Fill(ListingSnapshot s, string hash, DateTimeOffset now)
+    {
+        Title = s.Title;
+        SellerSku = s.SellerSku;
+        Barcode = s.Barcode;
+        Status = s.Status;
+        Fulfillment = s.Fulfillment;
+        IsCatalog = s.IsCatalog;
+        HasVariations = s.Variations.Count > 0;
+        ChannelPrice = s.ChannelPrice;
+        ChannelQuantity = s.ChannelQuantity;
+        Permalink = s.Permalink;
+        ConnectorData = s.ConnectorData;
+        RawHash = hash;
+        LastSeenAt = now;
+        ImportedAt = now;
+        var incoming = s.Variations.ToDictionary(v => v.ExternalId, StringComparer.Ordinal);
+        foreach (var existing in Variations)
+        {
+            if (incoming.Remove(existing.ExternalId, out var data))
+            {
+                existing.Apply(data);
+            }
+            else
+            {
+                existing.MarkRemoved(now);
+            }
+        }
+
+        foreach (var data in incoming.Values)
+        {
+            Variations.Add(ListingVariation.Create(Id, data));
+        }
+    }
+}
+
+/// <summary>Variação de um anúncio (<c>marketplaces.listing_variations</c>, modelo §2.2): uma linha por cor ou tamanho. Nunca apagada.</summary>
+public sealed class ListingVariation : Entity
+{
+    public const string ListingExternalIndex = "ux_listing_variations_listing_external";
+
+    public Guid ListingId { get; private set; }
+
+    public string ExternalId { get; private set; } = string.Empty;
+
+    public string? SellerSku { get; private set; }
+
+    public string? Barcode { get; private set; }
+
+    /// <summary>Atributos como JSON <c>[{ "name", "value" }]</c>, sempre texto lido como texto.</summary>
+    public string Attributes { get; private set; } = "[]";
+
+    public decimal? ChannelPrice { get; private set; }
+
+    public decimal? ChannelQuantity { get; private set; }
+
+    public string? ConnectorData { get; private set; }
+
+    public DateTimeOffset? RemovedAt { get; private set; }
+
+    public static ListingVariation Create(Guid listingId, VariationSnapshot snapshot)
+    {
+        var variation = new ListingVariation { ListingId = listingId, ExternalId = snapshot.ExternalId };
+        variation.Apply(snapshot);
+        return variation;
+    }
+
+    public void Apply(VariationSnapshot s)
+    {
+        SellerSku = s.SellerSku;
+        Barcode = s.Barcode;
+        Attributes = JsonSerializer.Serialize(s.Attributes.Select(a => new { name = a.Name, value = a.Value }));
+        ChannelPrice = s.ChannelPrice;
+        ChannelQuantity = s.ChannelQuantity;
+        ConnectorData = s.ConnectorData;
+        RemovedAt = null;
+    }
+
+    public void MarkRemoved(DateTimeOffset now) => RemovedAt ??= now;
+}
+
+/// <summary>Tipos do cursor de varredura de anúncios (<c>sync_cursors</c>, A-10): cada tipo é uma linha por conta.</summary>
+public static class ListingCursorKinds
+{
+    /// <summary>Última importação completa: <c>LastRunAt</c> é quando terminou.</summary>
+    public const string Completed = "Listings";
+
+    /// <summary>Importação em andamento: <c>LastRunAt</c> é quando começou e <c>Cursor</c> é de onde retomar. Sem linha, não há importação em andamento.</summary>
+    public const string Run = "ListingsRun";
+
+    /// <summary>Marca de importação incompleta (página cortada ou cursor que não anda): ao terminar, nada é marcado como removido.</summary>
+    public const string Incomplete = "ListingsIncomplete";
+}
+
+/// <summary>Tipos de pedido da fila e de evento de saúde desta história.</summary>
+public static class ListingSyncKinds
+{
+    public const string Import = "listings.import";
+    public const string Fetch = "listings.fetch";
+
+    /// <summary>Chave do pedido de importação: um por conta.</summary>
+    public const string ImportKey = "all";
+
+    public const string Subject = "listings";
+
+    /// <summary>Eventos de saúde da importação (referência <c>import</c>): sem dado do canal na mensagem.</summary>
+    public const string HealthRejected = "listing_rejected";
+    public const string HealthForeign = "listing_foreign";
+    public const string HealthCap = "listing_cap";
+    public const string HealthIncomplete = "listing_incomplete";
+}

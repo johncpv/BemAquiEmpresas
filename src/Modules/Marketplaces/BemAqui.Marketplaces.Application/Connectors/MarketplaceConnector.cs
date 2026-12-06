@@ -1,4 +1,5 @@
 using BemAqui.Marketplaces.Domain;
+using BemAqui.SharedKernel;
 
 namespace BemAqui.Marketplaces.Application.Connectors;
 
@@ -16,6 +17,12 @@ public enum ConnectorCapabilities
     ChannelFulfillment = 64,
     RefreshRotates = 128,
     Pkce = 256,
+
+    /// <summary>
+    /// Revogar <b>um token</b> revoga só aquele token (MKT-00b1, achado I-2). Sem esta capability o ERP nunca revoga o token recém-obtido que descarta: em canal
+    /// cujo consentimento é por usuário e aplicativo (Mercado Livre), revogar derruba também a conexão legítima já existente de outra empresa.
+    /// </summary>
+    RevokesByToken = 512,
 }
 
 /// <summary>
@@ -31,7 +38,17 @@ public sealed record ConnectorLimits(
     TimeSpan NoticeAnswerDeadline,
     TimeSpan MissedNoticeWindow,
     int BatchSize,
-    string Source);
+    string Source)
+{
+    /// <summary>
+    /// Teto da validade do acesso que o ERP aceita na resposta do canal (MKT-00b1 CA 17): acima disso a resposta é recusada como fora do esperado. Sobrescrito
+    /// por <c>marketplace_apps.max_access_lifetime_seconds</c>. O padrão é só a rede de segurança genérica; o conector declara o do canal.
+    /// </summary>
+    public TimeSpan MaxAccessLifetime { get; init; } = TimeSpan.FromDays(1);
+
+    /// <summary>Teto da validade da renovação, quando o canal a informa (CA 17); sobrescrito por <c>marketplace_apps.max_refresh_lifetime_seconds</c>.</summary>
+    public TimeSpan MaxRefreshLifetime { get; init; } = TimeSpan.FromDays(400);
+}
 
 /// <summary>A conta como o conector a enxerga: só o id da conta no ERP e o id do vendedor no canal. Nunca credencial.</summary>
 public sealed record ChannelAccountRef(Guid AccountId, string SellerId);
@@ -48,6 +65,36 @@ public interface IChannelAuthenticator
 
 /// <summary>A chamada montada pela fila (MKT-00d1): a conta, os limites do canal e o autenticador. Toda chamada autenticada do conector recebe uma.</summary>
 public sealed record ChannelCall(ChannelAccountRef Account, IChannelAuthenticator Authenticator, ConnectorLimits Limits);
+
+/// <summary>Onde o canal espera a credencial do aplicativo na troca do código: no corpo do formulário (<c>client_id</c> e <c>client_secret</c>) ou em Basic.</summary>
+public enum AppCredentialPlacement
+{
+    FormBody,
+    BasicHeader,
+}
+
+/// <summary>
+/// Aplica a credencial do <b>aplicativo</b> do ERP na requisição de troca do código (MKT-00b1, S-12): o conector monta a requisição sem o segredo e o
+/// autenticador, montado pelo serviço de tokens, acrescenta. O segredo do aplicativo nunca chega ao conector.
+/// </summary>
+public interface IChannelAppAuthenticator
+{
+    ValueTask ApplyAsync(HttpRequestMessage request, AppCredentialPlacement placement, CancellationToken cancellationToken = default);
+}
+
+/// <summary>O aplicativo do ERP no canal como o conector o enxerga: o <c>client_id</c> (público), a URL de retorno do cadastro e o autenticador. Nunca o segredo.</summary>
+public sealed record ChannelApp(string ClientId, Uri RedirectUri, IChannelAppAuthenticator Authenticator);
+
+/// <summary>
+/// O que a troca do código devolve (MKT-00b1), traduzido pelo conector: os tokens como <see cref="Secret"/> (nunca em log nem JSON), as validades que a
+/// <b>resposta</b> traz (o <c>AccessLifetime</c> dos limites é só o valor inicial), os escopos e o vendedor dono do acesso, quando o canal o informa.
+/// Tudo é entrada não confiável: o núcleo confere com <see cref="ConnectorGuard.CheckTokens"/> antes de usar.
+/// </summary>
+public sealed record ChannelTokens(Secret AccessToken, Secret? RefreshToken, TimeSpan? AccessLifetime, TimeSpan? RefreshLifetime, string? Scopes, string? SellerId)
+{
+    /// <summary>Nunca os tokens na representação.</summary>
+    public override string ToString() => "ChannelTokens { seller = " + SellerId + " }";
+}
 
 /// <summary>Dados do vendedor como o conector devolve; o núcleo trata tudo como entrada não confiável (<see cref="ConnectorGuard"/>).</summary>
 public sealed record SellerInfo(string SellerId, string Nickname, string? AccountType);
@@ -115,6 +162,25 @@ public sealed class ConnectorResult<T>
     public static ConnectorResult<T> Fail(ConnectorError error) => new(default, error ?? throw new ArgumentNullException(nameof(error)));
 }
 
+
+/// <summary>Atributo de uma variação como o conector devolve (cor, tamanho). Texto não confiável: o núcleo limpa e corta.</summary>
+public sealed record ListingAttributeData(string Name, string Value);
+
+/// <summary>Variação de um anúncio em tipo neutro (MKT-00e1). Preço e quantidade são os que o canal informou.</summary>
+public sealed record ListingVariationData(
+    string ExternalId, string? SellerSku, string? Barcode, IReadOnlyList<ListingAttributeData> Attributes, decimal? Price, decimal? Quantity, string? ConnectorData = null);
+
+/// <summary>
+/// Anúncio em tipo neutro (MKT-00e1): o conector traduz situação, logística e variações do canal; nenhum nome de canal passa daqui. <c>SellerId</c> é o vendedor dono do
+/// anúncio, conferido em toda leitura (anúncio de outro vendedor nunca entra). Sem foto: a política de conteúdo do site bloqueia imagem de fora.
+/// </summary>
+public sealed record ListingData(
+    string ExternalId, string SellerId, string Title, string? SellerSku, string? Barcode, ListingStatus Status, ListingFulfillment Fulfillment, bool IsCatalog, decimal? Price,
+    decimal? Quantity, string? Permalink, IReadOnlyList<ListingVariationData> Variations, string? ConnectorData = null);
+
+/// <summary>Uma página da lista de anúncios; <c>NextCursor</c> nulo ou vazio é a última.</summary>
+public sealed record ListingPage(IReadOnlyList<ListingData> Items, string? NextCursor);
+
 /// <summary>
 /// Contrato do conector de um canal (ADR 0060 §2), <b>só o núcleo</b> (MKT-00a CA 9): cada grupo de métodos (autorização, avisos, anúncios, pedidos,
 /// repasse) entra na história que o usa, com o conector de teste implementando junto. O conector traduz o canal para tipos neutros; não lê credencial,
@@ -137,6 +203,101 @@ public interface IMarketplaceConnector
 
     /// <summary>O vendedor dono do acesso (MKT-00b1 conecta com isto). A chamada leva o autenticador; o token nunca aparece em assinatura.</summary>
     Task<ConnectorResult<SellerInfo>> GetSellerAsync(ChannelCall call, CancellationToken cancellationToken = default);
+
+    // -- autorização, parte 1 (MKT-00b1)
+
+    /// <summary>Hosts em que a página de autorização do canal pode estar (CA 9): a URL montada fora deles é recusada pelo núcleo.</summary>
+    IReadOnlyCollection<string> AuthorizationHosts { get; }
+
+    /// <summary>
+    /// A URL da página de autorização do canal, com o <c>client_id</c>, a URL de retorno do cadastro (nunca da requisição), o <c>state</c> e, com PKCE, o
+    /// desafio com o método <c>S256</c> (CA 10). Função pura: não chama o canal.
+    /// </summary>
+    Uri BuildAuthorizationUrl(ChannelApp app, string state, string? pkceChallenge);
+
+    /// <summary>
+    /// Troca o código pelos tokens, sempre com o verificador do PKCE quando houver (CA 10). A credencial do aplicativo é aplicada por
+    /// <see cref="ChannelApp.Authenticator"/>. Erros neutros: <c>AppUnauthorized</c> é do aplicativo (S-1); <c>Rejected("not_account_owner", …)</c> quando quem
+    /// autorizou não é o titular da conta (operador ou colaborador).
+    /// </summary>
+    Task<ConnectorResult<ChannelTokens>> ExchangeCodeAsync(ChannelApp app, Secret code, Secret? pkceVerifier, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Revoga o acesso recém-obtido (melhor esforço: o resultado não muda o fluxo). A chamada leva o autenticador com o token a revogar. O núcleo só chama
+    /// quando o conector declara <see cref="ConnectorCapabilities.RevokesByToken"/>.
+    /// </summary>
+    Task RevokeAsync(ChannelApp app, ChannelCall call, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Domínios do canal para links (MKT-00e1, S-11): "Ver no canal" só é guardado se for <c>https</c> e de um host daqui (o próprio domínio ou um subdomínio dele).
+    /// Em minúsculas, sem esquema nem porta. Vazio: nenhum anúncio do canal ganha link.
+    /// </summary>
+    IReadOnlyCollection<string> ChannelHosts => [];
+
+    /// <summary>Endereço onde o lojista cria um anúncio no canal (o ERP não publica anúncio, U-15). Só <c>https</c> e num host de <see cref="ChannelHosts"/>; nulo: a tela não mostra o link.</summary>
+    Uri? CreateListingUrl => null;
+
+    /// <summary>
+    /// Uma página da lista de anúncios da conta, com as variações e sem foto (MKT-00e1). <paramref name="cursor"/> nulo é a primeira página; o cursor devolvido em
+    /// <c>NextCursor</c> volta aqui para a próxima. Só lê: nenhuma chamada altera anúncio, estoque ou preço.
+    /// </summary>
+    Task<ConnectorResult<ListingPage>> ListListingsAsync(ChannelCall call, string? cursor, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectorResult<ListingPage>.Fail(ConnectorError.Rejected("listings_not_supported", "Este canal ainda não importa anúncios.")));
+
+    /// <summary>Um anúncio da conta (releitura por aviso de anúncio alterado). <c>NotFound</c>: o anúncio não existe mais no canal.</summary>
+    Task<ConnectorResult<ListingData>> GetListingAsync(ChannelCall call, string listingId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectorResult<ListingData>.Fail(ConnectorError.Rejected("listings_not_supported", "Este canal ainda não importa anúncios.")));
+
+    // -- autorização, parte 2 (MKT-00b2)
+
+    /// <summary>
+    /// Renova o acesso com o token de renovação (MKT-00b2). Chamada sem conta autenticada: a credencial do aplicativo vem por <see cref="ChannelApp.Authenticator"/>
+    /// e o token de renovação chega como <see cref="Secret"/>, só em memória. Com <see cref="ConnectorCapabilities.RefreshRotates"/>, a resposta traz o token de
+    /// renovação novo e o antigo deixa de valer (o núcleo grava o par novo antes de qualquer uso). Erros neutros: <c>AppUnauthorized</c> para recusa da credencial
+    /// do aplicativo e para todo código que a tabela do canal não diz ser da conta (<see cref="CredentialErrors"/>); <c>Unauthorized</c> só para erro da conta.
+    /// </summary>
+    Task<ConnectorResult<ChannelTokens>> RefreshAsync(ChannelApp app, Secret refreshToken, CancellationToken cancellationToken = default);
+}
+
+/// <summary>De quem é uma recusa de credencial do canal (MKT-00b2, S-1): do aplicativo do ERP, da conta, ou ambígua (tratada como do aplicativo).</summary>
+public enum CredentialErrorClass
+{
+    App,
+    Account,
+    Ambiguous,
+}
+
+/// <summary>
+/// Classificação dos códigos de erro de credencial (MKT-00b2, regra da revisão da MKT-00d1): o conector decide se uma recusa 401/403 é do aplicativo ou da
+/// conta, e o erro errado derruba todas as empresas (ou esconde um problema do aplicativo atrás de uma conta). Cada canal declara a sua tabela (CA 8 da
+/// MKT-000b), com um teste por código; o que a tabela não cobre, e o que ela marca como ambíguo, é tratado como <b>do aplicativo</b> (na dúvida, o erro é do
+/// aplicativo: pausa corroborada, nenhuma conta muda de situação). <see cref="OAuthTokenEndpoint"/> é a tabela genérica do ponto de token do OAuth 2.0
+/// (RFC 6749 §5.2 e RFC 6750 §3.1), ponto de partida de cada conector.
+/// </summary>
+public static class CredentialErrors
+{
+    public static IReadOnlyDictionary<string, CredentialErrorClass> OAuthTokenEndpoint { get; } = new Dictionary<string, CredentialErrorClass>(StringComparer.Ordinal)
+    {
+        // Credencial do aplicativo: segredo ou client_id errado, aplicativo bloqueado ou sem permissão para o fluxo.
+        ["invalid_client"] = CredentialErrorClass.App,
+        ["unauthorized_client"] = CredentialErrorClass.App,
+        ["unauthorized_application"] = CredentialErrorClass.App,
+        ["unsupported_grant_type"] = CredentialErrorClass.App,
+        ["invalid_request"] = CredentialErrorClass.App,
+        ["invalid_scope"] = CredentialErrorClass.App,
+        // Mistura causas da conta (revogado, vencido, já usado) e do aplicativo (redirect_uri, token de outro cliente): só a tabela do canal desfaz.
+        ["invalid_grant"] = CredentialErrorClass.Ambiguous,
+        // Token do portador vencido ou revogado (RFC 6750): da conta.
+        ["invalid_token"] = CredentialErrorClass.Account,
+    };
+
+    /// <summary>A classe do código na tabela; código ausente ou vazio é ambíguo.</summary>
+    public static CredentialErrorClass ClassOf(string? code, IReadOnlyDictionary<string, CredentialErrorClass>? table = null) =>
+        code is { Length: > 0 } && (table ?? OAuthTokenEndpoint).TryGetValue(code, out var found) ? found : CredentialErrorClass.Ambiguous;
+
+    /// <summary>O erro neutro do código: <c>Unauthorized</c> só quando a tabela diz "da conta"; todo o resto é <c>AppUnauthorized</c>.</summary>
+    public static ConnectorError Classify(string? code, IReadOnlyDictionary<string, CredentialErrorClass>? table = null) =>
+        ClassOf(code, table) == CredentialErrorClass.Account ? ConnectorError.Unauthorized() : ConnectorError.AppUnauthorized();
 }
 
 /// <summary>
@@ -170,6 +331,51 @@ public static class ConnectorGuard
 
         var typeOk = seller.AccountType is null || ChannelValues.IsExternalId(seller.AccountType);
         return ChannelValues.IsExternalId(seller.SellerId) && ChannelValues.IsNickname(seller.Nickname) && typeOk ? result : ConnectorResult<SellerInfo>.Fail(Neutral());
+    }
+
+    /// <summary>Teto do tamanho de um token devolvido pelo canal: acima disso a resposta é recusada (nada de guardar texto arbitrário).</summary>
+    public const int TokenMax = 4096;
+
+    /// <summary>Teto do texto de escopos (o mesmo da coluna).</summary>
+    public const int ScopesMax = 500;
+
+    /// <summary>
+    /// Resposta da troca do código (MKT-00b1 CA 17): sem token de renovação, com validade nula, negativa ou acima do teto, com vendedor fora do formato, com
+    /// escopos acima do tamanho ou com token vazio ou enorme é recusada com o erro neutro, e nada é gravado.
+    /// </summary>
+    public static ConnectorResult<ChannelTokens> CheckTokens(ConnectorResult<ChannelTokens>? result, TimeSpan maxAccessLifetime, TimeSpan maxRefreshLifetime) =>
+        CheckTokens(result, maxAccessLifetime, maxRefreshLifetime, requireRefresh: true);
+
+    /// <summary>
+    /// A mesma conferência para a renovação (MKT-00b2): canal que não gira o token de renovação pode não devolver um novo (<paramref name="requireRefresh"/>
+    /// falso), e aí o antigo continua; o que vier é conferido do mesmo jeito.
+    /// </summary>
+    public static ConnectorResult<ChannelTokens> CheckTokens(ConnectorResult<ChannelTokens>? result, TimeSpan maxAccessLifetime, TimeSpan maxRefreshLifetime, bool requireRefresh)
+    {
+        if (result is null)
+        {
+            return ConnectorResult<ChannelTokens>.Fail(Neutral());
+        }
+
+        if (!result.IsSuccess)
+        {
+            return ConnectorResult<ChannelTokens>.Fail(CheckError(result.Error!));
+        }
+
+        if (result.Value is not { } tokens)
+        {
+            return ConnectorResult<ChannelTokens>.Fail(Neutral());
+        }
+
+        var access = tokens.AccessToken?.Reveal();
+        var refresh = tokens.RefreshToken?.Reveal();
+        var ok = access is { Length: > 0 and <= TokenMax }
+            && (refresh is { Length: > 0 and <= TokenMax } || (!requireRefresh && refresh is null))
+            && tokens.AccessLifetime is { } accessLife && accessLife > TimeSpan.Zero && accessLife <= maxAccessLifetime
+            && (tokens.RefreshLifetime is null || (tokens.RefreshLifetime > TimeSpan.Zero && tokens.RefreshLifetime <= maxRefreshLifetime))
+            && (tokens.SellerId is null || ChannelValues.IsExternalId(tokens.SellerId))
+            && (tokens.Scopes is null || (tokens.Scopes.Length <= ScopesMax && !tokens.Scopes.Any(char.IsControl)));
+        return ok ? result : ConnectorResult<ChannelTokens>.Fail(Neutral());
     }
 
     /// <summary>Erro com código ou mensagem fora da forma vira o erro neutro; os demais passam.</summary>

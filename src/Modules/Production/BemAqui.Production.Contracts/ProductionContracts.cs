@@ -134,12 +134,15 @@ public enum ProductionOrderState
 /// OS de fabricação vista pelos outros módulos (PRD-01 CA 21): número, tipo, projeto, item do projeto, produto, quantidade,
 /// situação e etapa atual (nome e letra), sem dado de custo. PRD-06a1 CA 15: a conclusão (quando e quem) e o último estorno da
 /// conclusão (quando, quem e o motivo), para a linha do tempo do projeto. ENG-02 CA 17: a sequência da etapa atual (1..n; null sem
-/// etapa pendente) e se a primeira etapa já está <c>Done</c>, para a lista "OS que vão parar sem BOM".
+/// etapa pendente) e se a primeira etapa já está <c>Done</c>, para a lista "OS que vão parar sem BOM". CFG-05b (ADR 0061 §2): a OS do conjunto
+/// não tem item de projeto (<c>ProjectItemId</c> nulo, de propósito, para nenhum leitor receber <c>Guid.Empty</c> em silêncio) e traz a OS de
+/// origem (<c>ParentOrderId</c> e o número).
 /// </summary>
 public sealed record ProductionOrderInfo(
-    Guid Id, string Number, ProductionOrderKind Type, Guid ProjectId, Guid ProjectItemId, Guid? ProductId, decimal Quantity, ProductionOrderState Status,
+    Guid Id, string Number, ProductionOrderKind Type, Guid ProjectId, Guid? ProjectItemId, Guid? ProductId, decimal Quantity, ProductionOrderState Status,
     string? CurrentStepName, string? CurrentStepCode, DateTimeOffset? CompletedAt = null, Guid? CompletedBy = null, DateTimeOffset? CompletionReversedAt = null,
-    Guid? CompletionReversedBy = null, string? CompletionReversalReason = null, int? CurrentStepSequence = null, bool FirstStepDone = false, int StepCount = 0);
+    Guid? CompletionReversedBy = null, string? CompletionReversalReason = null, int? CurrentStepSequence = null, bool FirstStepDone = false, int StepCount = 0,
+    Guid? ParentOrderId = null, string? ParentOrderNumber = null);
 
 /// <summary>
 /// OS de fabricação para Engineering, Inventory, Purchasing e Commercial (PRD-01 CA 21, ADR 0006): só o tipo Fabrication, sobre a
@@ -184,16 +187,18 @@ public sealed record QualityRejected(Guid NonConformityId, Guid ProductionOrderI
 /// </summary>
 public sealed record ProductionOrderCompleted(
     Guid ProductionOrderId, Guid ProjectId, decimal Quantity, DateOnly CompletedOn, Guid? ProductId = null, decimal UnitCost = 0, IReadOnlyList<string>? SerialNumbers = null,
-    Guid? LocationId = null) : BemAqui.SharedKernel.IIntegrationEvent;
+    Guid? LocationId = null, Guid? ParentOrderId = null) : BemAqui.SharedKernel.IIntegrationEvent;
 
 /// <summary>
 /// Conclusão da OS de fabricação estornada (PRD-06a1 CA 10): a OS voltou a <c>InProgress</c>. O Commercial volta o projeto de
 /// <c>Fabricated</c> a <c>InProgress</c> quando ele foi fabricado pelas OS e avisa o Financeiro; o título a receber não é estornado.
 /// </summary>
-public sealed record ProductionOrderCompletionReversed(Guid ProductionOrderId, Guid ProjectId, DateOnly ReversedOn) : BemAqui.SharedKernel.IIntegrationEvent;
+/// CFG-05b: <c>ParentOrderId</c> preenchido na OS do conjunto, que não mexe no "Projeto fabricado" (ADR 0061 §5, linha 9).
+public sealed record ProductionOrderCompletionReversed(Guid ProductionOrderId, Guid ProjectId, DateOnly ReversedOn, Guid? ParentOrderId = null) : BemAqui.SharedKernel.IIntegrationEvent;
 
 /// <summary>OS de fabricação cancelada (PRD-01 CA 16): a EST-02 reconcilia as reservas pela fonte (ADR 0023 §6).</summary>
-public sealed record ProductionOrderCancelled(Guid ProductionOrderId, Guid ProjectId) : BemAqui.SharedKernel.IIntegrationEvent;
+/// CFG-05b: <c>ParentOrderId</c> preenchido na OS do conjunto; o Commercial recompõe no projeto o custo que tinha deixado para o estoque (ADR 0061 §4).
+public sealed record ProductionOrderCancelled(Guid ProductionOrderId, Guid ProjectId, Guid? ParentOrderId = null) : BemAqui.SharedKernel.IIntegrationEvent;
 
 /// <summary>Origem do custo do apontamento (PRD-04 CA 17): fechamento, correção, recálculo sem custo-hora ou implantação (D3).</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<LaborCostOrigin>))]
@@ -303,7 +308,27 @@ public interface IProjectProductionCosts
     Task<IReadOnlyList<LaborEntryWorkerInfo>> LaborWorkersAsync(IReadOnlyCollection<Guid> laborEntryIds, CancellationToken cancellationToken = default);
 
     Task<ProjectNonConformityCost> NonConformitiesAsync(Guid projectId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// "Em conjuntos (em produção)" (CFG-05b, ADR 0061 §4): o custo apurado (horas + material) das OS de conjunto do projeto que ainda não chegou
+    /// ao projeto: as abertas inteiras e, das concluídas, a parte do conjunto que a OS de origem ainda não baixou. Só informativo, fora do realizado.
+    /// </summary>
+    Task<ProjectComponentCost> ComponentsInProgressAsync(Guid projectId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(new ProjectComponentCost(0, 0m));
+
+    /// <summary>
+    /// Custo atual dos apontamentos fechados de uma OS (CFG-05b, ADR 0061 §4): o Commercial recompõe no projeto as horas da OS do conjunto
+    /// cancelada, pela mesma fonte <c>Labor</c> e com a versão do custo (idempotente pelo <c>seq</c>).
+    /// </summary>
+    Task<IReadOnlyList<LaborCostFact>> LaborCostsForOrderAsync(Guid productionOrderId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<LaborCostFact>>([]);
 }
+
+/// <summary>Apontamento fechado com o custo da versão atual (CFG-05b): id, OS, versão, valor e a data de negócio do fim.</summary>
+public sealed record LaborCostFact(Guid LaborEntryId, Guid ProductionOrderId, Guid StepId, int Version, decimal Amount, DateOnly OccurredOn);
+
+/// <summary>Custo das OS de conjunto ainda fora do projeto (CFG-05b): quantas OS e o valor, só informativo.</summary>
+public sealed record ProjectComponentCost(int Orders, decimal Amount);
 
 /// <summary>Cargo com apontamento fechado marcado "Sem custo-hora" (PRD-04 CA 5): quantos apontamentos esperam o custo-hora.</summary>
 public sealed record LaborCostGap(Guid PositionId, int Entries);

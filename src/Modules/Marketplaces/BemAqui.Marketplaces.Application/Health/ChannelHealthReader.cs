@@ -7,20 +7,21 @@ using Microsoft.Extensions.Options;
 
 namespace BemAqui.Marketplaces.Application.Health;
 
-/// <summary>
-/// Quando o acesso de cada conta vence (MKT-00d2). A porta é do núcleo; quem sabe a validade do acesso é a história da autorização (MKT-00b2), que a implementa.
-/// Sem ela, nenhuma conta tem data conhecida e a Saúde não mostra contagem regressiva (só "Acesso vencido" quando a conta já está assim).
-/// </summary>
+/// <summary>Quando o acesso de cada conta vence (MKT-00d2). A implementação lê o cofre de tokens da MKT-00b2 (só a data da renovação, nunca o token).</summary>
 public interface IChannelAccessInfo
 {
     /// <summary>Instante em que o acesso de cada conta vence; conta sem data conhecida fica de fora. Só ids e instantes: nunca o token.</summary>
     Task<IReadOnlyDictionary<Guid, DateTimeOffset>> ExpiresAtAsync(IReadOnlyCollection<Guid> accountIds, CancellationToken cancellationToken = default);
 }
 
-public sealed class NoChannelAccessInfo : IChannelAccessInfo
+public sealed class ChannelTokenAccessInfo(IMarketplacesDb db) : IChannelAccessInfo
 {
-    public Task<IReadOnlyDictionary<Guid, DateTimeOffset>> ExpiresAtAsync(IReadOnlyCollection<Guid> accountIds, CancellationToken cancellationToken = default) =>
-        Task.FromResult<IReadOnlyDictionary<Guid, DateTimeOffset>>(new Dictionary<Guid, DateTimeOffset>());
+    public async Task<IReadOnlyDictionary<Guid, DateTimeOffset>> ExpiresAtAsync(IReadOnlyCollection<Guid> accountIds, CancellationToken cancellationToken = default)
+    {
+        var ids = accountIds.ToList();
+        return await db.ChannelAccountTokens.AsNoTracking().Where(t => ids.Contains(t.Id) && t.RefreshExpiresAt != null)
+            .ToDictionaryAsync(t => t.Id, t => t.RefreshExpiresAt!.Value, cancellationToken);
+    }
 }
 
 /// <summary>Uma linha do resumo por conta: o chip, o código do motivo e, se couber, um número ou um instante. Nenhum texto do canal; o texto de cada código é fixo no front.</summary>

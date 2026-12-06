@@ -122,8 +122,8 @@ public interface IParties
         Task.FromResult(Result.Failure(Error.NotFound(Error.Codes.NotFound, "Terceiro não encontrado.")));
 }
 
-/// <summary>O que o aplicativo pode completar no cadastro (INT-03 CA 11): e-mail, telefone e o endereço de cobrança.</summary>
-public sealed record PartyContactFill(string? Email, string? Phone, PartyAddressFill? BillingAddress);
+/// <summary>O que o aplicativo pode completar no cadastro (INT-03 CA 11): e-mail, telefone e o endereço de cobrança; a inscrição municipal só no PUT de cliente (INT-07a).</summary>
+public sealed record PartyContactFill(string? Email, string? Phone, PartyAddressFill? BillingAddress, string? MunicipalRegistration = null);
 
 /// <summary>Endereço de cobrança vindo do aplicativo: CEP, rua, número, complemento, bairro, cidade e UF (o código IBGE o ERP completa).</summary>
 public sealed record PartyAddressFill(string ZipCode, string Street, string Number, string? Complement, string District, string City, string State);
@@ -139,4 +139,17 @@ public interface IPartyUsageProvider
 {
     /// <summary>Descrição curta do uso ("código de fornecedor", "orçamentos") ou null se não usa.</summary>
     Task<string?> UsageAsync(Guid partyId, CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// Ligações <c>externalId</c> ↔ cliente do aplicativo parceiro que está na chamada (INT-07a/07b, ADR 0058 §8). O aplicativo vem do token: quem chama nunca informa o
+/// aplicativo, e o cliente de outro aplicativo (ou inativo, excluído, anonimizado ou que não seja só cliente) responde <c>null</c>, igual ao inexistente.
+/// </summary>
+public interface IPartnerPartyLinks
+{
+    /// <summary>Id do cliente que o aplicativo ligou a este <c>externalId</c>; null se não há ligação ou o cadastro não pode mais ser usado pela API.</summary>
+    Task<Guid?> FindPartyIdAsync(string externalId, CancellationToken cancellationToken = default);
+
+    /// <summary>O <c>externalId</c> que o aplicativo da chamada deu a este cliente; null sem ligação.</summary>
+    Task<string?> ExternalIdOfAsync(Guid partyId, CancellationToken cancellationToken = default);
 }

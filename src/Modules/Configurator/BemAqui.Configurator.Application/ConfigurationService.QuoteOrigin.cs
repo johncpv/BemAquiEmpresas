@@ -88,6 +88,7 @@ public sealed partial class ConfigurationService
             return rows.Any(c => c.Status == ConfigurationStatus.Validated) ? ConfigurationRules.Validated() : ConfigurationRules.Closed();
         }
 
+        var previous = suggested.ValidationRequestedAt;
         suggested.RequestValidation(clock.GetUtcNow(), currentUser.UserId);
         try
         {
@@ -98,6 +99,7 @@ public sealed partial class ConfigurationService
             return ConfigurationRules.Stale();
         }
 
+        await notifier.ValidationRequestedAsync(suggested, previous, currentUser.UserId, cancellationToken);
         return Result.Success();
     }
 }
