@@ -28,7 +28,8 @@ public sealed partial class BomService
             return null;
         }
 
-        var memorial = await configurations.ValidatedForProjectItemAsync(order.ProjectItemId, ct);
+        // CFG-05b (ADR 0061 §5, linha 6): a OS do conjunto não tem item de projeto e nunca oferece memorial; a ação é a estrutura padrão do conjunto.
+        var memorial = order.ProjectItemId is { } projectItem ? await configurations.ValidatedForProjectItemAsync(projectItem, ct) : null;
         if (memorial is null)
         {
             return null;
@@ -61,7 +62,7 @@ public sealed partial class BomService
             return Error.Forbidden(Error.Codes.Forbidden, "Criar a BOM pelo memorial pede acesso para ver memoriais de cálculo.");
         }
 
-        var memorial = await configurations.ValidatedForProjectItemAsync(order.ProjectItemId, ct);
+        var memorial = order.ProjectItemId is { } projectItem ? await configurations.ValidatedForProjectItemAsync(projectItem, ct) : null;
         if (memorial is null || memorial.ConfigurationId != configurationId)
         {
             return BomRules.Invalid(field, "Use o memorial validado vigente do item desta OS. Recarregue a tela.");

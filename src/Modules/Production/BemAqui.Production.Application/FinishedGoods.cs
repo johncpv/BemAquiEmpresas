@@ -17,7 +17,7 @@ public sealed record FinishedGoodsPosted(Guid MovementId, Guid ProductId, Guid L
 /// </summary>
 public sealed class FinishedGoods(
     IProductionDb db, IStockMovements stock, IStockSerials serials, IStockTraceability traceability, IStockReservations reservations, ILocations locations, IItems items,
-    TenantContextHolder tenant, IFinishedGoodsStock finishedStock)
+    TenantContextHolder tenant, IFinishedGoodsStock finishedStock, IStockBalances balances)
 {
     public const string InventoryModule = "inventory";
 
@@ -131,9 +131,14 @@ public sealed class FinishedGoods(
         await reservations.ReleaseForOrderAsync(order.Id, ct);
         var last = await serials.EntryAsync(order.Id, ct);
         var lot = product.TracksLot ? await stock.EnsureLotAsync(product.Id, order.Number, cancellationToken: ct) : (Guid?)null;
+        // CFG-05b (ADR 0061 §6): o conjunto entra no estoque geral (sem projeto), com a OS como origem; assim nunca aparece no romaneio como
+        // produto acabado do projeto e o saldo é abatido pela baixa na OS de origem. Reserva dirigida (decisão 7 do PO): a entrada completa
+        // primeiro a falta da OS de origem no item, no próprio lançamento, antes das outras OS (ReservationOriginOrderId).
+        var entryProject = order.ParentOrderId is null ? order.ProjectId : (Guid?)null;
         var posted = await stock.PostAsync(new StockPosting(
             StockMovementType.Production, product.Id, locationId, lot, order.Quantity.GetValueOrDefault(), cost.Unit, StockSources.ProductionOrder, order.Id,
-            CompletionRules.EntryLeg(last?.Leg, last?.Reversed == true), ProjectId: order.ProjectId, ProductionOrderId: order.Id, SourceNumber: order.Number), ct);
+            CompletionRules.EntryLeg(last?.Leg, last?.Reversed == true), ProjectId: entryProject, ProductionOrderId: order.Id, SourceNumber: order.Number,
+            ReservationOriginOrderId: order.ParentOrderId), ct);
         if (posted.IsFailure)
         {
             return posted.Error!;
@@ -142,7 +147,7 @@ public sealed class FinishedGoods(
         IReadOnlyList<string> numbers = [];
         if (units is { } count)
         {
-            var created = await serials.CreateAsync(new SerialCreate(product.Id, count, serialNumbers, order.Id, order.ProjectId, locationId, posted.Value.MovementId), ct);
+            var created = await serials.CreateAsync(new SerialCreate(product.Id, count, serialNumbers, order.Id, entryProject, locationId, posted.Value.MovementId), ct);
             if (created.IsFailure)
             {
                 return created.Error!;
@@ -172,6 +177,17 @@ public sealed class FinishedGoods(
         if (await ShipmentBlockerAsync(order, ct) is { } blocked)
         {
             return Error.Conflict(blocked.Code, blocked.Message);
+        }
+
+        // CFG-05b (ADR 0061 §6): o conjunto concluído foi reservado para a OS de origem; a reserva dirigida ainda não baixada sai para a entrada
+        // poder ser estornada (a falta volta para a origem). Já baixado na origem: ShipmentBlockerAsync recusa com "O conjunto já foi baixado".
+        if (order.ParentOrderId is { } parent && await serials.EntryAsync(order.Id, ct) is { Reversed: false } directed)
+        {
+            var left = await reservations.ReleaseForEntryReversalAsync(parent, directed.ItemId, directed.LocationId, directed.Quantity, ct);
+            if (left > 0 && await ComponentIssuedAsync(parent, directed.ItemId, ct) is { } issued)
+            {
+                return Error.Conflict(ComponentIssuedCode, issued);
+            }
         }
 
         var cancelled = await serials.CancelForOrderAsync(order.Id, ct);
@@ -209,6 +225,12 @@ public sealed class FinishedGoods(
             return (ShippedCode, CompletionRules.ProductShipped);
         }
 
+        // CFG-05b (ADR 0061 §6): o conjunto entra sem projeto e nunca vai ao romaneio; o que bloqueia é já ter sido baixado na OS de origem.
+        if (order.ParentOrderId is { } parent)
+        {
+            return await ComponentBlockerAsync(order, parent, ct);
+        }
+
         var ids = orderSerials.Where(s => s.Status == SerialState.InStock).Select(s => s.Id).ToList();
         if (ids.Count > 0)
         {
@@ -240,6 +262,42 @@ public sealed class FinishedGoods(
 
     public const string ShippedCode = "serial_shipped";
     public const string InShipmentCode = "product_in_shipment";
+    public const string ComponentIssuedCode = "component_issued";
+
+    /// <summary>
+    /// Estorno da conclusão do conjunto (CFG-05b): a entrada só sai se o disponível livre do local mais a reserva da OS de origem no item cobrem a
+    /// quantidade; senão, com material já baixado na origem, 409 <c>component_issued</c> "O conjunto já foi baixado na OS-…".
+    /// </summary>
+    private async Task<(string Code, string Message)?> ComponentBlockerAsync(ProductionOrder order, Guid parent, CancellationToken ct)
+    {
+        if (await serials.EntryAsync(order.Id, ct) is not { Reversed: false } entry)
+        {
+            return null;
+        }
+
+        var free = (await balances.GetAsync([entry.ItemId], entry.LocationId, ct)).Where(b => b.LocationId == entry.LocationId).Sum(b => Math.Max(b.Available, 0m));
+        var reserved = (await reservations.ForOrderAsync(parent, ct))
+            .Where(r => r.ItemId == entry.ItemId && r.LocationId == entry.LocationId && r.Status == ReservationState.Active).Sum(r => r.Reserved);
+        if (free + reserved >= entry.Quantity)
+        {
+            return null;
+        }
+
+        return await ComponentIssuedAsync(parent, entry.ItemId, ct) is { } issued ? (ComponentIssuedCode, issued) : null;
+    }
+
+    /// <summary>"O conjunto já foi baixado na OS-…" quando a OS de origem já baixou o item; null se não baixou.</summary>
+    private async Task<string?> ComponentIssuedAsync(Guid parent, Guid itemId, CancellationToken ct)
+    {
+        var issued = (await reservations.ForOrderAsync(parent, ct)).Where(r => r.ItemId == itemId).Sum(r => r.Issued);
+        if (issued <= 0m)
+        {
+            return null;
+        }
+
+        var number = await db.ProductionOrders.AsNoTracking().Where(o => o.Id == parent).Select(o => o.Number).FirstOrDefaultAsync(ct);
+        return CompletionRules.ComponentIssued(number ?? string.Empty);
+    }
 
     /// <summary>Itens que podem ser o produto da OS (CA 1): produto acabado ou componente ativo, pela busca.</summary>
     public async Task<IReadOnlyList<OrderProductOption>> ProductOptionsAsync(string? term, CancellationToken ct)

@@ -43,20 +43,30 @@ public enum SettlementBatchOutcome
     Unchanged,
 }
 
-/// <summary>Lote na tela Financeiro → Liquidações do aplicativo (CA 8).</summary>
+/// <summary>
+/// Lote na tela Financeiro → Liquidações do aplicativo (CA 8). INT-14b CA 6: <see cref="GatewayWithoutStatement"/> diz que a conta é de gateway e não tem extrato no dia
+/// (o lote pode ser "Conferido sem extrato" por quem aprova); a conferência, com o motivo.
+/// </summary>
 public sealed record SettlementBatchRow(
     Guid Id, string AppName, string ExternalId, Guid BankAccountId, string BankAccountName, DateOnly Date, decimal TotalIn, decimal TotalOut, decimal Net, int LineCount,
-    SettlementBatchStatus Status, int Revision, DateTimeOffset ReceivedAt, DateTimeOffset? ReplacedAt);
+    SettlementBatchStatus Status, int Revision, DateTimeOffset ReceivedAt, DateTimeOffset? ReplacedAt, DateTimeOffset? CheckedWithoutStatementAt, string? CheckedWithoutStatementReason,
+    bool GatewayWithoutStatement, uint Version);
 
 /// <summary>
 /// Linha do lote na tela: tipo, valor, efeito na conta, contrato, categoria, conta do plano e centro de custo, se já foi conciliada e se mudou na última substituição
-/// (<see cref="Changed"/>: voltou a pendente, CA 5).
+/// (<see cref="Changed"/>: voltou a pendente, CA 5). INT-14b: <see cref="Partial"/> quando parte das linhas do extrato já foi ligada ao lançamento (grupo parcial).
 /// </summary>
 public sealed record SettlementBatchLineRow(
     Guid Id, int Sequence, string Type, string TypeLabel, decimal Amount, decimal Effect, int Count, string? ContractExternalId, string? Category, string? Memo,
-    string? AccountName, string? CostCenterName, string? CounterAccountName, bool Reconciled, bool Changed);
+    string? AccountName, string? CostCenterName, string? CounterAccountName, bool Reconciled, bool Changed, bool Partial);
 
 public sealed record SettlementBatchDetail(SettlementBatchRow Batch, IReadOnlyList<SettlementBatchLineRow> Lines);
 
 /// <summary>Saldo de adiantamentos (recargas pré-pagas) por contrato, acumulado dos lotes vigentes (CA 2b; conferido pelo fechamento, INT-09b).</summary>
 public sealed record PartnerAdvanceBalance(string ContractExternalId, decimal Balance);
+
+/// <summary>INT-14b CA 6: "Conferido sem extrato" com o motivo (até 200 caracteres) e a versão do lote que a tela abriu.</summary>
+public sealed record CheckWithoutStatementInput(string? Reason, uint Version);
+
+/// <summary>INT-14b: desfazer a conferência sem extrato, com a versão do lote que a tela abriu.</summary>
+public sealed record UncheckWithoutStatementInput(uint Version);

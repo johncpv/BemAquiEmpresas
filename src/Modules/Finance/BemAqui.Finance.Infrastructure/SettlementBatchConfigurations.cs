@@ -18,6 +18,8 @@ internal sealed class SettlementBatchConfiguration : IEntityTypeConfiguration<Se
         b.Property(e => e.TotalOut).HasPrecision(18, 2);
         b.Property(e => e.Net).HasPrecision(18, 2);
         b.Property(e => e.BodyHash).HasMaxLength(64);
+        b.Property(e => e.CheckedWithoutStatementReason).HasMaxLength(200); // INT-14b CA 6
+        b.Ignore(e => e.IsCheckedWithoutStatement);
         b.HasIndex(e => new { e.AppId, e.ExternalId }).IsUnique().HasDatabaseName("ix_settlement_batches_app_external");
         b.HasIndex(e => new { e.AppId, e.BankAccountId, e.Date }).IsUnique().HasDatabaseName("ix_settlement_batches_app_account_date");
         b.HasIndex(e => new { e.BankAccountId, e.Date });

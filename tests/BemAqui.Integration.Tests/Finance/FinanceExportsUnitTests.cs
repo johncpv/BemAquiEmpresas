@@ -77,7 +77,7 @@ public class FinanceExportsUnitTests
     public void Conciliacao_e_previa_enquanto_o_periodo_nao_fecha(string? closedUntil, bool preview)
     {
         var view = new ReconciliationView(Guid.NewGuid(), "Inter", new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 31), true, [], [], [], [],
-            new ReconTotals(0, 0, 0, null, null, null, null), null, closedUntil is null ? null : DateOnly.Parse(closedUntil, System.Globalization.CultureInfo.InvariantCulture), 0m, false);
+            new ReconTotals(0, 0, 0, null, null, null, null), null, closedUntil is null ? null : DateOnly.Parse(closedUntil, System.Globalization.CultureInfo.InvariantCulture), 0m, false, []);
         FinanceExports.IsPreview(view).Should().Be(preview);
         FinanceExports.ReconciliationSheets(view).Select(s => s.Name).Should().Equal("Sugestões", "Sem par no banco", "No sistema, não no banco", "Resumo");
     }

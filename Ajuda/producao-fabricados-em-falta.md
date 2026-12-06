@@ -14,7 +14,7 @@ Ver o que você fabrica aqui e está faltando nas OS. A falta de item marcado co
 - **Sem OS de fabricação** (chip de atenção) marca o que ninguém mandou fabricar ainda. **Já tem OS** mostra o número da OS aberta: clique para abri-la.
 - Clique no número de uma OS que precisa do item para ver a aba Material dela.
 - A lista não mostra custo e não grava nada: ela só lê a falta do estoque.
-- **Gerar OS do conjunto** fica desabilitado: chega com a próxima melhoria.
+- Em cada OS que precisa do item, **Gerar OS do conjunto** (quem cria na produção) abre essa OS com o diálogo **Gerar OS dos conjuntos** já com o item. Se a OS do conjunto já existe, o link vira **Abrir a OS-…**. Veja a ajuda da OS de fabricação, em **OS dos conjuntos**, com o exemplo do elevador.
 - Quem tem permissão para editar a Produção recebe o aviso "N itens fabricados em falta", uma vez por OS de origem, quando a falta nasce sem OS de fabricação aberta.
 - No celular, a lista vira cartões.
 

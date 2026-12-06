@@ -220,6 +220,7 @@ public static class FinanceInfrastructure
         services.TryAddScoped(_ => BemAqui.Commercial.Contracts.IPartnerContractDirectory.None);
         services.TryAddScoped<BemAqui.Finance.Application.PartnerSettlement.SettlementBatchService>();
         services.TryAddScoped<BemAqui.Finance.Application.PartnerSettlement.SettlementBatchQueries>();
+        services.TryAddScoped<BemAqui.Finance.Application.PartnerSettlement.SettlementBatchCheckService>();
         services.AddAuditableEntity<SettlementBatch>("finance");
         services.AddAuditableEntity<SettlementBatchLine>("finance");
         // INT-09a: fechamento de competência do aplicativo (entrada), conferido com os lotes de liquidação da INT-14a.

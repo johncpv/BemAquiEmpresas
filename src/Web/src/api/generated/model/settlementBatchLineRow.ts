@@ -27,4 +27,5 @@ export interface SettlementBatchLineRow {
   counterAccountName: string | null;
   reconciled: boolean;
   changed: boolean;
+  partial: boolean;
 }

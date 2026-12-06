@@ -11,7 +11,8 @@ namespace BemAqui.Finance.Endpoints;
 /// <summary>
 /// Lote de liquidação diário (INT-14a). Para o aplicativo parceiro (contrato <c>partner-finance-v1</c>): <c>POST /integration/settlement-batches</c> com
 /// <c>finance.create</c> e <c>Idempotency-Key</c> (até 256 KB) e <c>GET /integration/settlement-batches/{externalId}</c> com <c>finance.view</c>; o lote de outro
-/// aplicativo responde 404 igual ao inexistente. Para a pessoa: Financeiro → Liquidações do aplicativo, só leitura com <c>finance.view</c> (CA 8).
+/// aplicativo responde 404 igual ao inexistente. Para a pessoa: Financeiro → Liquidações do aplicativo com <c>finance.view</c> (CA 8) e, na conta de gateway sem
+/// extrato, "Conferido sem extrato" com <c>finance.approve</c> (INT-14b CA 6).
 /// </summary>
 internal static class SettlementBatchEndpoints
 {
@@ -51,6 +52,14 @@ internal static class SettlementBatchEndpoints
             .RequirePermission("finance.view").WithName("ListSettlementBatches").Produces<PagedList<SettlementBatchRow>>();
         screen.MapGet("/{id:guid}", async (Guid id, SettlementBatchQueries queries, CancellationToken ct) => (await queries.GetAsync(id, ct)).ToHttpResult())
             .RequirePermission("finance.view").WithName("GetSettlementBatch").Produces<SettlementBatchDetail>();
+
+        // INT-14b CA 6: conta de gateway sem extrato, conferida por quem aprova, com motivo (auditado).
+        screen.MapPost("/{id:guid}/checked-without-statement", async (Guid id, CheckWithoutStatementInput input, SettlementBatchCheckService service, CancellationToken ct) =>
+                (await service.CheckAsync(id, input, ct)).ToHttpResult())
+            .RequirePermission("finance.approve").WithName("CheckSettlementBatchWithoutStatement").Produces<SettlementBatchRow>();
+        screen.MapPost("/{id:guid}/checked-without-statement/undo", async (Guid id, UncheckWithoutStatementInput input, SettlementBatchCheckService service, CancellationToken ct) =>
+                (await service.UncheckAsync(id, input, ct)).ToHttpResult())
+            .RequirePermission("finance.approve").WithName("UncheckSettlementBatchWithoutStatement").Produces<SettlementBatchRow>();
         return api;
     }
 }

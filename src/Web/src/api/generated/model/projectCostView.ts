@@ -27,4 +27,6 @@ export interface ProjectCostView {
   nonConformityCount: number;
   nonConformityCost: number;
   noCostBudget?: boolean;
+  componentOrderCount?: number;
+  componentCostInProgress?: number;
 }

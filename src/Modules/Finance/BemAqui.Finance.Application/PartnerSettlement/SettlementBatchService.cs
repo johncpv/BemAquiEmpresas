@@ -194,6 +194,9 @@ public sealed class SettlementBatchService(
             batch.ReplacedAt = now;
             batch.ConnectionId = grant.ConnectionId;
             batch.AppName = grant.AppName;
+
+            // INT-14b CA 6: o conteúdo mudou; a conferência sem extrato da versão anterior não vale para esta.
+            batch.UncheckWithoutStatement();
         }
 
         var totals = SettlementBatchRules.Totals(lines.Select(l => (l.Type!, l.Amount)).ToList());
@@ -340,14 +343,15 @@ public sealed class SettlementBatchService(
             .Where(t => t.ReversesTransactionId == null && ((t.BankEntryId != null && entryIds.Contains(t.BankEntryId.Value)) || (t.TransferId != null && transferIds.Contains(t.TransferId.Value))))
             .ToListAsync(ct);
 
-        var reconciledIds = originals.Where(t => t.Reconciled).Select(t => t.Id).ToList();
-        if (reconciledIds.Count == 0)
+        // INT-14b: também o grupo parcial (linhas ligadas a um lançamento que ainda não fechou a soma, sem a marca de conciliado).
+        var originalIds = originals.Select(t => t.Id).ToList();
+        var reconciliationIds = await db.BankReconciliationLinks.AsNoTracking().Where(k => originalIds.Contains(k.TransactionId)).Select(k => k.ReconciliationId).Distinct().ToListAsync(ct);
+        var reconciliations = await db.BankReconciliations.Where(r => reconciliationIds.Contains(r.Id) && r.UndoneAt == null).ToListAsync(ct);
+        if (reconciliations.Count == 0)
         {
             return new ReplacementPlan(entries, transfers, originals, [], [], []);
         }
 
-        var reconciliationIds = await db.BankReconciliationLinks.AsNoTracking().Where(k => reconciledIds.Contains(k.TransactionId)).Select(k => k.ReconciliationId).Distinct().ToListAsync(ct);
-        var reconciliations = await db.BankReconciliations.Where(r => reconciliationIds.Contains(r.Id) && r.UndoneAt == null).ToListAsync(ct);
         var activeIds = reconciliations.Select(r => r.Id).ToList();
         var links = await db.BankReconciliationLinks.AsNoTracking().Where(k => activeIds.Contains(k.ReconciliationId)).ToListAsync(ct);
 
@@ -407,7 +411,10 @@ public sealed class SettlementBatchService(
     {
         var lines = await db.SettlementBatchLines.AsNoTracking().Where(l => l.BatchId == batch.Id && l.Revision == batch.Revision).OrderBy(l => l.Sequence).ToListAsync(ct);
         var reconciled = await ReconciledAsync(db, batch.BankAccountId, lines, ct);
-        var status = SettlementBatchRules.StatusOf(lines.Count, lines.Count(reconciled.Contains));
+        var partial = await PartialAsync(db, batch.BankAccountId, lines, ct);
+
+        // INT-14b: o grupo parcial conta como "partially_reconciled"; a conferência sem extrato (CA 6) é do ERP e não muda o que o aplicativo vê.
+        var status = SettlementBatchRules.StatusOf(lines.Count, lines.Count(reconciled.Contains), partial.Count, false);
         return new PartnerSettlementBatchView(batch.ExternalId, batch.AccountKey, batch.Date, StatusCode(status), batch.Revision, batch.ReceivedAt, batch.ReplacedAt,
             new PartnerSettlementTotals(batch.TotalIn, batch.TotalOut, batch.Net, batch.LineCount),
             lines.Select(l => new PartnerSettlementLineView(l.Type, l.Amount, l.Count, l.ContractExternalId, l.Category, l.Memo, l.ReceivableExternalIds, l.CounterAccountKey, reconciled.Contains(l))).ToList());
@@ -424,6 +431,37 @@ public sealed class SettlementBatchService(
             .Select(t => new { t.BankEntryId, t.TransferId }).ToListAsync(ct);
         var entries = done.Where(d => d.BankEntryId is not null).Select(d => d.BankEntryId!.Value).ToHashSet();
         var transfers = done.Where(d => d.TransferId is not null).Select(d => d.TransferId!.Value).ToHashSet();
+        return lines.Where(l => (l.BankEntryId is { } e && entries.Contains(e)) || (l.TransferId is { } t && transfers.Contains(t))).ToHashSet();
+    }
+
+    /// <summary>
+    /// INT-14b CA 3: linhas cujo lançamento ainda não fechou a soma, mas já tem linhas do extrato ligadas por um grupo parcial ativo ("Parcialmente conciliado").
+    /// </summary>
+    internal static async Task<HashSet<SettlementBatchLine>> PartialAsync(IFinanceDb db, Guid bankAccountId, IReadOnlyCollection<SettlementBatchLine> lines, CancellationToken ct)
+    {
+        var entryIds = lines.Where(l => l.BankEntryId is not null).Select(l => l.BankEntryId!.Value).ToList();
+        var transferIds = lines.Where(l => l.TransferId is not null).Select(l => l.TransferId!.Value).ToList();
+        if (entryIds.Count == 0 && transferIds.Count == 0)
+        {
+            return [];
+        }
+
+        var open = await db.FinancialTransactions.AsNoTracking()
+            .Where(t => !t.Reconciled && t.ReversesTransactionId == null && t.BankAccountId == bankAccountId
+                && ((t.BankEntryId != null && entryIds.Contains(t.BankEntryId.Value)) || (t.TransferId != null && transferIds.Contains(t.TransferId.Value))))
+            .Select(t => new { t.Id, t.BankEntryId, t.TransferId }).ToListAsync(ct);
+        if (open.Count == 0)
+        {
+            return [];
+        }
+
+        var openIds = open.Select(t => t.Id).ToList();
+        var active = (await db.BankReconciliationLinks.AsNoTracking().Where(k => openIds.Contains(k.TransactionId))
+            .Join(db.BankReconciliations.AsNoTracking().Where(r => r.UndoneAt == null), k => k.ReconciliationId, r => r.Id, (k, _) => k.TransactionId)
+            .Distinct().ToListAsync(ct)).ToHashSet();
+        var touched = open.Where(t => active.Contains(t.Id)).ToList();
+        var entries = touched.Where(d => d.BankEntryId is not null).Select(d => d.BankEntryId!.Value).ToHashSet();
+        var transfers = touched.Where(d => d.TransferId is not null).Select(d => d.TransferId!.Value).ToHashSet();
         return lines.Where(l => (l.BankEntryId is { } e && entries.Contains(e)) || (l.TransferId is { } t && transfers.Contains(t))).ToHashSet();
     }
 
