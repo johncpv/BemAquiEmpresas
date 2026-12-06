@@ -12,4 +12,5 @@ export interface PartnerClosingsPage {
   closings: PartnerClosingSummary[];
   refusals: PartnerClosingRefusalView[];
   apps: PartnerClosingAppOption[];
+  autoAccept?: boolean;
 }

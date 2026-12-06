@@ -711,6 +711,7 @@ import type {
   ListOutboundDeliveriesParams,
   ListOutgoingInvoicesParams,
   ListPartiesParams,
+  ListPartnerAdvanceOpeningsParams,
   ListPartnerAppsParams,
   ListPartnerClosingsParams,
   ListPartnerOutboundDeliveriesParams,
@@ -954,6 +955,8 @@ import type {
   PagedListOfWorkCenterDetail,
   PartnerAccountKeyInput,
   PartnerAccountMapView,
+  PartnerAdvanceOpeningInput,
+  PartnerAdvanceOpeningView,
   PartnerAppDetail,
   PartnerAppInput,
   PartnerAppOptions,
@@ -969,8 +972,12 @@ import type {
   PartnerAppTransitionRequest,
   PartnerAppTransitionResult,
   PartnerAppWithdrawResult,
+  PartnerClosingAcceptInput,
+  PartnerClosingAutoAcceptInput,
   PartnerClosingBody,
+  PartnerClosingDecision,
   PartnerClosingDetail,
+  PartnerClosingRejectInput,
   PartnerClosingView,
   PartnerClosingsPage,
   PartnerContractBody,
@@ -114259,6 +114266,438 @@ export function useGetPartnerClosing<TData = Awaited<ReturnType<typeof getPartne
 
 
 
+
+export const getAcceptPartnerClosingUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/finance/partner-closings/${id}/accept`
+}
+
+export const acceptPartnerClosing = async (id: string,
+    partnerClosingAcceptInput: PartnerClosingAcceptInput, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerClosingDecision> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PartnerClosingDecision>(getAcceptPartnerClosingUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(partnerClosingAcceptInput)
+  }
+);}
+
+
+
+
+
+export const getAcceptPartnerClosingMutationKey = () => ['acceptPartnerClosing'] as const;
+
+export const getAcceptPartnerClosingMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof acceptPartnerClosing>>, TError,AcceptPartnerClosingMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof acceptPartnerClosing>>, TError,AcceptPartnerClosingMutationVariables, TContext> => {
+
+const mutationKey = getAcceptPartnerClosingMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof acceptPartnerClosing>>, AcceptPartnerClosingMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  acceptPartnerClosing(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AcceptPartnerClosingMutationResult = NonNullable<Awaited<ReturnType<typeof acceptPartnerClosing>>>
+    export type AcceptPartnerClosingMutationBody = PartnerClosingAcceptInput
+    export type AcceptPartnerClosingMutationError = unknown
+    export type AcceptPartnerClosingMutationVariables = {id: string;data: PartnerClosingAcceptInput}
+
+    export const useAcceptPartnerClosing = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof acceptPartnerClosing>>, TError,AcceptPartnerClosingMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof acceptPartnerClosing>>,
+        TError,
+        AcceptPartnerClosingMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAcceptPartnerClosingMutationOptions(options), queryClient);
+    }
+
+export const getRejectPartnerClosingUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/finance/partner-closings/${id}/reject`
+}
+
+export const rejectPartnerClosing = async (id: string,
+    partnerClosingRejectInput: PartnerClosingRejectInput, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerClosingDecision> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PartnerClosingDecision>(getRejectPartnerClosingUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(partnerClosingRejectInput)
+  }
+);}
+
+
+
+
+
+export const getRejectPartnerClosingMutationKey = () => ['rejectPartnerClosing'] as const;
+
+export const getRejectPartnerClosingMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rejectPartnerClosing>>, TError,RejectPartnerClosingMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof rejectPartnerClosing>>, TError,RejectPartnerClosingMutationVariables, TContext> => {
+
+const mutationKey = getRejectPartnerClosingMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof rejectPartnerClosing>>, RejectPartnerClosingMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  rejectPartnerClosing(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RejectPartnerClosingMutationResult = NonNullable<Awaited<ReturnType<typeof rejectPartnerClosing>>>
+    export type RejectPartnerClosingMutationBody = PartnerClosingRejectInput
+    export type RejectPartnerClosingMutationError = unknown
+    export type RejectPartnerClosingMutationVariables = {id: string;data: PartnerClosingRejectInput}
+
+    export const useRejectPartnerClosing = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rejectPartnerClosing>>, TError,RejectPartnerClosingMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof rejectPartnerClosing>>,
+        TError,
+        RejectPartnerClosingMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRejectPartnerClosingMutationOptions(options), queryClient);
+    }
+
+export const getSetPartnerClosingAutoAcceptUrl = () => {
+
+
+
+
+  return `/api/v1/finance/partner-closings/auto-accept`
+}
+
+export const setPartnerClosingAutoAccept = async (partnerClosingAutoAcceptInput: PartnerClosingAutoAcceptInput, options?: Parameters<typeof apiFetch>[1]): Promise<boolean> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<boolean>(getSetPartnerClosingAutoAcceptUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(partnerClosingAutoAcceptInput)
+  }
+);}
+
+
+
+
+
+export const getSetPartnerClosingAutoAcceptMutationKey = () => ['setPartnerClosingAutoAccept'] as const;
+
+export const getSetPartnerClosingAutoAcceptMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setPartnerClosingAutoAccept>>, TError,SetPartnerClosingAutoAcceptMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setPartnerClosingAutoAccept>>, TError,SetPartnerClosingAutoAcceptMutationVariables, TContext> => {
+
+const mutationKey = getSetPartnerClosingAutoAcceptMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setPartnerClosingAutoAccept>>, SetPartnerClosingAutoAcceptMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  setPartnerClosingAutoAccept(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetPartnerClosingAutoAcceptMutationResult = NonNullable<Awaited<ReturnType<typeof setPartnerClosingAutoAccept>>>
+    export type SetPartnerClosingAutoAcceptMutationBody = PartnerClosingAutoAcceptInput
+    export type SetPartnerClosingAutoAcceptMutationError = unknown
+    export type SetPartnerClosingAutoAcceptMutationVariables = {data: PartnerClosingAutoAcceptInput}
+
+    export const useSetPartnerClosingAutoAccept = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setPartnerClosingAutoAccept>>, TError,SetPartnerClosingAutoAcceptMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setPartnerClosingAutoAccept>>,
+        TError,
+        SetPartnerClosingAutoAcceptMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetPartnerClosingAutoAcceptMutationOptions(options), queryClient);
+    }
+
+export const getListPartnerAdvanceOpeningsUrl = (params?: ListPartnerAdvanceOpeningsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/finance/partner-closings/advance-openings?${stringifiedParams}` : `/api/v1/finance/partner-closings/advance-openings`
+}
+
+export const listPartnerAdvanceOpenings = async (params?: ListPartnerAdvanceOpeningsParams, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerAdvanceOpeningView[]> => {
+
+  return apiFetch<PartnerAdvanceOpeningView[]>(getListPartnerAdvanceOpeningsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListPartnerAdvanceOpeningsQueryKey = (params?: ListPartnerAdvanceOpeningsParams,) => {
+    return [
+    `/api/v1/finance/partner-closings/advance-openings`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListPartnerAdvanceOpeningsQueryOptions = <TData = Awaited<ReturnType<typeof listPartnerAdvanceOpenings>>, TError = unknown>(params?: ListPartnerAdvanceOpeningsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerAdvanceOpenings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListPartnerAdvanceOpeningsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPartnerAdvanceOpenings>>> = ({ signal }) => listPartnerAdvanceOpenings(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPartnerAdvanceOpenings>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListPartnerAdvanceOpeningsQueryResult = NonNullable<Awaited<ReturnType<typeof listPartnerAdvanceOpenings>>>
+export type ListPartnerAdvanceOpeningsQueryError = unknown
+
+
+export function useListPartnerAdvanceOpenings<TData = Awaited<ReturnType<typeof listPartnerAdvanceOpenings>>, TError = unknown>(
+ params: undefined |  ListPartnerAdvanceOpeningsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerAdvanceOpenings>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPartnerAdvanceOpenings>>,
+          TError,
+          Awaited<ReturnType<typeof listPartnerAdvanceOpenings>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListPartnerAdvanceOpenings<TData = Awaited<ReturnType<typeof listPartnerAdvanceOpenings>>, TError = unknown>(
+ params?: ListPartnerAdvanceOpeningsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerAdvanceOpenings>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPartnerAdvanceOpenings>>,
+          TError,
+          Awaited<ReturnType<typeof listPartnerAdvanceOpenings>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListPartnerAdvanceOpenings<TData = Awaited<ReturnType<typeof listPartnerAdvanceOpenings>>, TError = unknown>(
+ params?: ListPartnerAdvanceOpeningsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerAdvanceOpenings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListPartnerAdvanceOpenings<TData = Awaited<ReturnType<typeof listPartnerAdvanceOpenings>>, TError = unknown>(
+ params?: ListPartnerAdvanceOpeningsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerAdvanceOpenings>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListPartnerAdvanceOpeningsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSavePartnerAdvanceOpeningUrl = () => {
+
+
+
+
+  return `/api/v1/finance/partner-closings/advance-openings`
+}
+
+export const savePartnerAdvanceOpening = async (partnerAdvanceOpeningInput: PartnerAdvanceOpeningInput, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerAdvanceOpeningView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PartnerAdvanceOpeningView>(getSavePartnerAdvanceOpeningUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(partnerAdvanceOpeningInput)
+  }
+);}
+
+
+
+
+
+export const getSavePartnerAdvanceOpeningMutationKey = () => ['savePartnerAdvanceOpening'] as const;
+
+export const getSavePartnerAdvanceOpeningMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof savePartnerAdvanceOpening>>, TError,SavePartnerAdvanceOpeningMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof savePartnerAdvanceOpening>>, TError,SavePartnerAdvanceOpeningMutationVariables, TContext> => {
+
+const mutationKey = getSavePartnerAdvanceOpeningMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof savePartnerAdvanceOpening>>, SavePartnerAdvanceOpeningMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  savePartnerAdvanceOpening(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SavePartnerAdvanceOpeningMutationResult = NonNullable<Awaited<ReturnType<typeof savePartnerAdvanceOpening>>>
+    export type SavePartnerAdvanceOpeningMutationBody = PartnerAdvanceOpeningInput
+    export type SavePartnerAdvanceOpeningMutationError = unknown
+    export type SavePartnerAdvanceOpeningMutationVariables = {data: PartnerAdvanceOpeningInput}
+
+    export const useSavePartnerAdvanceOpening = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof savePartnerAdvanceOpening>>, TError,SavePartnerAdvanceOpeningMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof savePartnerAdvanceOpening>>,
+        TError,
+        SavePartnerAdvanceOpeningMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSavePartnerAdvanceOpeningMutationOptions(options), queryClient);
+    }
 
 export const getListSalesUrl = (params: ListSalesParams,) => {
   const normalizedParams = new URLSearchParams();

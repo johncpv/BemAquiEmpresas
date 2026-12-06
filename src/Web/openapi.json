@@ -45615,6 +45615,178 @@
         }
       }
     },
+    "/api/v1/finance/partner-closings/{id}/accept": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "operationId": "AcceptPartnerClosing",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerClosingAcceptInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerClosingDecision"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/finance/partner-closings/{id}/reject": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "operationId": "RejectPartnerClosing",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerClosingRejectInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerClosingDecision"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/finance/partner-closings/auto-accept": {
+      "put": {
+        "tags": [
+          "Financeiro"
+        ],
+        "operationId": "SetPartnerClosingAutoAccept",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerClosingAutoAcceptInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/finance/partner-closings/advance-openings": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "operationId": "ListPartnerAdvanceOpenings",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PartnerAdvanceOpeningView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Financeiro"
+        ],
+        "operationId": "SavePartnerAdvanceOpening",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerAdvanceOpeningInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerAdvanceOpeningView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/sales/sales": {
       "get": {
         "tags": [
@@ -76672,6 +76844,125 @@
           }
         }
       },
+      "ContractResultClosing": {
+        "required": [
+          "closingId",
+          "competence",
+          "appName",
+          "revenue",
+          "taxDeductions",
+          "passThroughCosts",
+          "fees",
+          "adjustments",
+          "result",
+          "adjustsCompetences"
+        ],
+        "type": "object",
+        "properties": {
+          "closingId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "competence": {
+            "type": "string"
+          },
+          "appName": {
+            "type": "string"
+          },
+          "revenue": {
+            "type": "number",
+            "format": "double"
+          },
+          "taxDeductions": {
+            "type": "number",
+            "format": "double"
+          },
+          "passThroughCosts": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "fees": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "adjustments": {
+            "type": "number",
+            "format": "double"
+          },
+          "result": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "adjustsCompetences": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ContractResultClosings": {
+        "required": [
+          "revenue",
+          "taxDeductions",
+          "passThroughCosts",
+          "fees",
+          "adjustments",
+          "result",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "revenue": {
+            "type": "number",
+            "format": "double"
+          },
+          "taxDeductions": {
+            "type": "number",
+            "format": "double"
+          },
+          "passThroughCosts": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "fees": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "adjustments": {
+            "type": "number",
+            "format": "double"
+          },
+          "result": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContractResultClosing"
+            }
+          }
+        }
+      },
       "ContractResultCost": {
         "required": [
           "budgeted",
@@ -76823,6 +77114,16 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "closings": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ContractResultClosings"
+              }
+            ]
           }
         }
       },
@@ -107169,6 +107470,85 @@
           }
         }
       },
+      "PartnerAdvanceOpeningInput": {
+        "required": [
+          "clientId",
+          "contractExternalId",
+          "amount",
+          "competence"
+        ],
+        "type": "object",
+        "properties": {
+          "clientId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "contractExternalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "amount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "competence": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PartnerAdvanceOpeningView": {
+        "required": [
+          "id",
+          "clientId",
+          "contractExternalId",
+          "contractId",
+          "competence",
+          "amount",
+          "informedAt",
+          "locked"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clientId": {
+            "type": "string"
+          },
+          "contractExternalId": {
+            "type": "string"
+          },
+          "contractId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "competence": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "informedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "locked": {
+            "type": "boolean"
+          }
+        }
+      },
       "PartnerAdvancesBody": {
         "required": [
           "opening",
@@ -108139,6 +108519,25 @@
           }
         }
       },
+      "PartnerClosingAcceptInput": {
+        "required": [
+          "result"
+        ],
+        "type": "object",
+        "properties": {
+          "result": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "confirmInactiveContracts": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
       "PartnerClosingAppOption": {
         "required": [
           "clientId",
@@ -108151,6 +108550,31 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "PartnerClosingAutoAcceptInput": {
+        "required": [
+          "enabled",
+          "seen",
+          "code"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "seen": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -108402,6 +108826,70 @@
           }
         }
       },
+      "PartnerClosingDecision": {
+        "required": [
+          "id",
+          "status",
+          "entries",
+          "autoAccepted"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PartnerClosingStatus"
+          },
+          "entries": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "autoAccepted": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PartnerClosingDecisionView": {
+        "required": [
+          "decidedAt",
+          "decidedByName",
+          "autoAccepted",
+          "rejectionReason",
+          "inactiveContractsConfirmed",
+          "entries"
+        ],
+        "type": "object",
+        "properties": {
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "autoAccepted": {
+            "type": "boolean"
+          },
+          "rejectionReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "inactiveContractsConfirmed": {
+            "type": "boolean"
+          },
+          "entries": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "PartnerClosingDetail": {
         "required": [
           "summary",
@@ -108453,6 +108941,44 @@
             "items": {
               "$ref": "#/components/schemas/PartnerClosingContractDetail"
             }
+          },
+          "decision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerClosingDecisionView"
+              }
+            ]
+          },
+          "inactiveContracts": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PartnerClosingInactiveContract"
+            }
+          }
+        }
+      },
+      "PartnerClosingInactiveContract": {
+        "required": [
+          "contractExternalId",
+          "number",
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "contractExternalId": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
           }
         }
       },
@@ -108650,6 +109176,20 @@
           }
         }
       },
+      "PartnerClosingRejectInput": {
+        "required": [
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "PartnerClosingsPage": {
         "required": [
           "closings",
@@ -108675,6 +109215,10 @@
             "items": {
               "$ref": "#/components/schemas/PartnerClosingAppOption"
             }
+          },
+          "autoAccept": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -108764,6 +109308,10 @@
           "warningCount": {
             "type": "integer",
             "format": "int32"
+          },
+          "autoAccepted": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
