@@ -153,6 +153,13 @@ public class ConfiguratorTestCaseLoadTests(TenancyFixture tenancy) : IClassFixtu
 
     private static uint Version(JsonElement e) => e.GetProperty("version").GetUInt32();
 
+    private static HttpRequestMessage Post(string url, object body)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = JsonContent.Create(body) };
+        request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        return request;
+    }
+
     private static double Percentile(List<double> ordered, double p) => ordered[(int)Math.Ceiling(ordered.Count * p) - 1];
 
     [Fact]
@@ -162,7 +169,7 @@ public class ConfiguratorTestCaseLoadTests(TenancyFixture tenancy) : IClassFixtu
         var owner = await OwnerAsync(main);
         var (finished, components) = await SeedItemsAsync(main);
 
-        var created = await owner.PostAsJsonAsync(Api, new { code = "CRG-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant(), name = "Produto de carga", description = (string?)null, responsibilityNotice = (string?)null });
+        var created = await owner.SendAsync(Post(Api, new { code = "CRG-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant(), name = "Produto de carga", description = (string?)null, responsibilityNotice = (string?)null }));
         created.StatusCode.Should().Be(HttpStatusCode.Created, await created.Content.ReadAsStringAsync());
         var detail = await JsonAsync(created);
         var (id, draft) = (detail.GetProperty("id").GetGuid(), detail.GetProperty("draftRevisionId").GetGuid());
@@ -231,7 +238,7 @@ public class ConfiguratorTestCaseLoadTests(TenancyFixture tenancy) : IClassFixtu
 
         // "Rodar todos" pela rota da tela (scenarioId nulo).
         var screen = Stopwatch.StartNew();
-        var runAll = await owner.PostAsJsonAsync($"{revisionUrl}/test-cases/run", new { scenarioId = (Guid?)null });
+        var runAll = await owner.SendAsync(Post($"{revisionUrl}/test-cases/run", new { scenarioId = (Guid?)null }));
         screen.Stop();
         Log($"Rodar todos (rota da tela): {Ms(screen.Elapsed.TotalMilliseconds)} ms.");
         runAll.StatusCode.Should().Be(HttpStatusCode.OK, await runAll.Content.ReadAsStringAsync());
@@ -241,7 +248,7 @@ public class ConfiguratorTestCaseLoadTests(TenancyFixture tenancy) : IClassFixtu
         // Liberar roda os 100 casos de novo com o orçamento de 30 s (sem 429).
         var current = await JsonAsync(await owner.GetAsync(revisionUrl));
         var release = Stopwatch.StartNew();
-        var released = await owner.PostAsJsonAsync($"{revisionUrl}/release", new { version = Version(current) });
+        var released = await owner.SendAsync(Post($"{revisionUrl}/release", new { version = Version(current) }));
         release.Stop();
         Log($"Liberar (100 casos): {Ms(release.Elapsed.TotalMilliseconds)} ms.");
         released.StatusCode.Should().Be(HttpStatusCode.OK, await released.Content.ReadAsStringAsync());
