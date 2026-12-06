@@ -1,10 +1,13 @@
+using BemAqui.Marketplaces.Application.Links;
+
 namespace BemAqui.Marketplaces.Application.Listings;
 
 public sealed record ListingAttributeDto(string Name, string Value);
 
 /// <summary>Variação de um anúncio, como o canal informou. Nenhum campo de imagem: o sistema não mostra foto de anúncio (revisão §7).</summary>
 public sealed record ListingVariationDto(
-    Guid Id, string ExternalId, string? SellerSku, string? Barcode, IReadOnlyList<ListingAttributeDto> Attributes, decimal? ChannelPrice, decimal? ChannelQuantity, bool Removed);
+    Guid Id, string ExternalId, string? SellerSku, string? Barcode, IReadOnlyList<ListingAttributeDto> Attributes, decimal? ChannelPrice, decimal? ChannelQuantity, bool Removed,
+    ListingLinkDto? Link);
 
 /// <summary>
 /// Anúncio da lista (MKT-00e1 CA 15). <c>Url</c> é o "Ver no canal": já conferido (só <c>https</c> e no endereço do canal) e nulo quando não há link válido.
@@ -12,7 +15,8 @@ public sealed record ListingVariationDto(
 /// </summary>
 public sealed record ListingDto(
     Guid Id, string ExternalId, string Title, string? SellerSku, string? Barcode, string Status, string Fulfillment, bool IsCatalog, bool HasVariations, decimal? ChannelPrice,
-    decimal? ChannelQuantity, string? Url, bool IsNew, bool Removed, DateTimeOffset? RemovedAt, IReadOnlyList<ListingVariationDto> Variations);
+    decimal? ChannelQuantity, string? Url, bool IsNew, bool Removed, DateTimeOffset? RemovedAt, IReadOnlyList<ListingVariationDto> Variations, ListingLinkDto? Link,
+    decimal? SoldUnits30d, decimal? SoldAmount30d);
 
 /// <summary>
 /// Cabeçalho da tela de anúncios de uma conta. <c>ImportBlockedReason</c> preenchido = "Importar anúncios de novo" fica indisponível com este motivo (CA 13).
@@ -20,12 +24,12 @@ public sealed record ListingDto(
 /// </summary>
 public sealed record ListingsHeader(
     Guid AccountId, string ChannelName, string AccountName, string AccountStatus, bool ChannelReleased, DateTimeOffset? LastImportAt, bool Importing, int ImportedSoFar,
-    int NewCount, int ActiveTotal, string? CreateListingUrl, string? ImportBlockedReason);
+    int NewCount, int ActiveTotal, string? CreateListingUrl, string? ImportBlockedReason, LinkTabCounts LinkCounts, UnlinkedWeight? UnlinkedWeight, string? LinkReadOnlyReason);
 
 public sealed record ListingsPageDto(IReadOnlyList<ListingDto> Items, int Page, int PageSize, int Total, ListingsHeader Header);
 
 /// <summary>Filtros da lista (feitos no servidor): busca por título ou SKU do anúncio, situação no canal, só os novos e, opcionalmente, os que sumiram do canal.</summary>
-public sealed record ListingFilter(string? Search, string? Status, bool OnlyNew, bool IncludeRemoved);
+public sealed record ListingFilter(string? Search, string? Status, bool OnlyNew, bool IncludeRemoved, string? Tab = null);
 
 /// <summary>"Importar anúncios": <c>Created</c> = pedido novo; <c>Merged</c> = já havia um esperando (um por conta).</summary>
 public sealed record ImportRequestedDto(string Outcome);

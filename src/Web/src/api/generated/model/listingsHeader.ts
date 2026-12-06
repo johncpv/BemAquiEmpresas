@@ -4,6 +4,8 @@
  * BemAqui.Host | v1
  * OpenAPI spec version: 1.0.0
  */
+import type { LinkTabCounts } from './linkTabCounts';
+import type { UnlinkedWeight } from './unlinkedWeight';
 
 export interface ListingsHeader {
   accountId: string;
@@ -21,4 +23,8 @@ export interface ListingsHeader {
   createListingUrl: string | null;
   /** @nullable */
   importBlockedReason: string | null;
+  linkCounts: LinkTabCounts;
+  unlinkedWeight: null | UnlinkedWeight;
+  /** @nullable */
+  linkReadOnlyReason: string | null;
 }

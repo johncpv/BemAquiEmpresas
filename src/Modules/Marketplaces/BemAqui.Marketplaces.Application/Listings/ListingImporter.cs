@@ -22,7 +22,8 @@ public sealed record PageOutcome(bool HasMore, string? NextCursor, int Created, 
 /// <c>sync_cursors</c> (A-10), então uma página que falha permite retomar dali e repetir a página não duplica (gravação por <c>(conta, id no canal)</c>).
 /// </summary>
 public sealed class ListingImporter(
-    IMarketplacesDb db, IChannelHealth health, IUserDirectory users, INotificationService notifications, IOptions<ListingImportOptions> options, TimeProvider clock)
+    IMarketplacesDb db, IChannelHealth health, IUserDirectory users, INotificationService notifications, IOptions<ListingImportOptions> options, TimeProvider clock,
+    Links.LinkSuggester suggester)
 {
     public const string NewListingsNotificationType = "marketplaces.listings_new";
     public const string HealthReference = "import";
@@ -202,6 +203,9 @@ public sealed class ListingImporter(
             var fresh = await db.Listings.CountAsync(l => l.AccountId == accountId && l.IsNew && l.RemovedAt == null && l.FirstSeenAt >= run.StartedAt, cancellationToken);
             await NotifyNewAsync(accountId, fresh, "mkt-listings-new:" + accountId.ToString("N") + ":" + run.StartedAt.UtcTicks, cancellationToken);
         }
+
+        // MKT-00e2 CA 6: as sugestões de vínculo são refeitas a cada importação; vínculo confirmado nunca é tocado.
+        await suggester.RefreshAsync(accountId, null, cancellationToken);
     }
 
     /// <summary>Uma releitura (aviso de anúncio alterado): só aquele anúncio. Igual ao guardado (mesmo hash), nada é gravado. Vendedor diferente ou dado inválido: descartado.</summary>
@@ -237,6 +241,8 @@ public sealed class ListingImporter(
                 await db.SaveChangesAsync(cancellationToken);
             }
 
+            await suggester.RefreshAsync(target.AccountId, [listing.Id], cancellationToken);
+
             return;
         }
 
@@ -254,6 +260,8 @@ public sealed class ListingImporter(
         {
             await NotifyNewAsync(target.AccountId, 1, "mkt-listing-new:" + created.Id.ToString("N"), cancellationToken);
         }
+
+        await suggester.RefreshAsync(target.AccountId, [created.Id], cancellationToken);
     }
 
     /// <summary>O canal diz que o anúncio não existe mais: ganha <c>removed_at</c> e fica guardado.</summary>
@@ -267,6 +275,7 @@ public sealed class ListingImporter(
 
         listing.MarkRemoved(clock.GetUtcNow());
         await db.SaveChangesAsync(cancellationToken);
+        await suggester.RefreshAsync(accountId, [listing.Id], cancellationToken);
     }
 
     private static (int Pages, string? Cursor) ParseRunCursor(string? stored)

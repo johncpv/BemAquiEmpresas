@@ -98,6 +98,24 @@ public static class MarketplacesInfrastructure
         services.TryAddScoped<ListingService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, ImportListingsExecutor>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, FetchListingExecutor>());
+
+        // Vínculos (MKT-00e2): sugestões, lote, vínculo à mão, planilha e o consumidor de ProductChanged (registrado no HostEvents). Sem fonte de venda na M1: a aba
+        // "Sem vínculo" fica em ordem alfabética até a MKT-01c ou a M2 trocar a implementação.
+        if (configuration is not null)
+        {
+            services.Configure<BemAqui.Marketplaces.Application.Links.ListingLinkOptions>(configuration.GetSection(BemAqui.Marketplaces.Application.Links.ListingLinkOptions.Section));
+        }
+        else
+        {
+            services.AddOptions<BemAqui.Marketplaces.Application.Links.ListingLinkOptions>();
+        }
+
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Links.LinkCatalog>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Links.LinkSuggester>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Links.ListingLinkService>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Links.LinkSheetService>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Links.IListingSalesSource, BemAqui.Marketplaces.Application.Links.NoListingSales>();
+        services.AddAuditableEntity<ListingLink>("marketplaces");
         return services;
     }
 }
