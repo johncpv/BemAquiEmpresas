@@ -10,6 +10,10 @@ modulo: configurator
 Escrever a expressão à mão quando nenhuma regra pronta cobre o caso. É o modo avançado: o erro aparece abaixo do campo com a posição, por exemplo "coluna 14: o nome `largra` não existe".
 
 ## Como usar
+- O campo sugere enquanto você digita: chaves de perguntas, constantes e cálculos (com o rótulo, o tipo e a unidade) e as funções. Use as setas para escolher, **Enter** para aceitar e **Esc** para fechar. **Tab** segue para o próximo campo sem aceitar nada.
+- Com o cursor dentro de uma função, o campo mostra a assinatura, o que ela faz e um exemplo.
+- Debaixo do campo aparece o que a fórmula resulta ("Resulta em número, em m") ou o erro com a coluna; o trecho com problema fica sublinhado.
+- **Trocar para fórmula livre** abre o campo já com a fórmula que a regra pronta gerava. **Voltar para a regra pronta** só aparece enquanto o texto não foi alterado.
 - Escolha o tipo **Fórmula livre** em qualquer bloco. Aqui aparecem as **chaves** (os nomes curtos das perguntas, constantes técnicas e cálculos).
 - Separe os argumentos com `;`. Texto vai entre aspas. Número usa vírgula ou ponto.
 - Ao salvar, a regra nova com erro é recusada. Uma regra que já estava gravada e quebrou porque outra parte mudou fica **Com erro** sem travar o salvar, mas bloqueia a liberação.

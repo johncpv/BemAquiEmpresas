@@ -6,12 +6,9 @@
  */
 
 export interface ComparisonChange {
-  key: string;
-  label: string;
+  kind: string;
+  element: string;
   /** @nullable */
-  before: string | null;
-  /** @nullable */
-  after: string | null;
-  /** @nullable */
-  unit: string | null;
+  elementId: string | null;
+  text: string;
 }

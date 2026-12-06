@@ -11,6 +11,7 @@ import { Dica } from '@/help/Dica'
 import { CONFIGURATOR_DICAS } from './dicas'
 import { LIMITS, QUESTION_KIND_LABEL, carry, hasForbiddenChars, newQuestion, suggestKey, uidOf, uniqueKey } from './configurator'
 import { Field, NumberInput, btn, btnPrimary, input } from './fields'
+import { UsedInButton } from './UsedIn'
 
 interface Props {
   questions: QuestionDoc[]
@@ -133,6 +134,7 @@ function QuestionItem({ uid, question: q, index, count, readOnly, open, groupHea
             <StatusChip tone="info">{q.answeredBy === AnsweredBy.Sales ? 'Comercial' : 'Engenharia'}</StatusChip>
             {hasError ? <StatusChip tone="crit">Corrigir</StatusChip> : null}
           </span>
+          <UsedInButton id={q.id} label={q.label} />
           {readOnly ? null : (
             <span className="flex gap-1">
               <button type="button" aria-label={`Mover para cima: ${q.label || index + 1}`} className={btn} disabled={index === 0} onClick={() => onMove(-1)}><ArrowUp aria-hidden="true" className="size-4" /></button>

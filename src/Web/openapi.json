@@ -24847,47 +24847,6 @@
         }
       }
     },
-    "/api/v1/production/production-orders/{id}/contract-checklist": {
-      "post": {
-        "tags": [
-          "Produ\u00E7\u00E3o"
-        ],
-        "operationId": "BringFabricationContractChecklist",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/FabricationContractInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FabricationOrderDetail"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/production/production-orders/{id}/cancel": {
       "post": {
         "tags": [
@@ -55838,6 +55797,26 @@
         }
       }
     },
+    "/api/v1/configurator/formula-reference": {
+      "get": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "GetFormulaReference",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormulaReference"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/configurator/samples": {
       "get": {
         "tags": [
@@ -56549,6 +56528,175 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PagedListOfRelatedAuditEntryDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurators/{id}/revisions/compare": {
+      "get": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "CompareConfiguratorRevisions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionCompareView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurators/{id}/revisions/{revisionId}/analyze": {
+      "post": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "AnalyzeConfiguratorFormula",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "revisionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalyzeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalysisView"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/configurator/configurators/{id}/revisions/{revisionId}/rename-preview": {
+      "post": {
+        "tags": [
+          "Configurador"
+        ],
+        "operationId": "PreviewConfiguratorRename",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "revisionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenamePreviewInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenamePreview"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -61732,6 +61880,92 @@
           "version": {
             "type": "integer",
             "format": "uint32"
+          }
+        }
+      },
+      "AnalysisIssue": {
+        "required": [
+          "code",
+          "message",
+          "start",
+          "end"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "start": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "end": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "AnalysisView": {
+        "required": [
+          "isValid",
+          "resultType",
+          "unit",
+          "errors"
+        ],
+        "type": "object",
+        "properties": {
+          "isValid": {
+            "type": "boolean"
+          },
+          "resultType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "unit": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnalysisIssue"
+            }
+          }
+        }
+      },
+      "AnalyzeInput": {
+        "required": [
+          "formula",
+          "expected",
+          "variableId"
+        ],
+        "type": "object",
+        "properties": {
+          "formula": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "expected": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "variableId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -68826,6 +69060,23 @@
           }
         }
       },
+      "CalculationLevel": {
+        "required": [
+          "id",
+          "level"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "level": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "CalendarDetail": {
         "required": [
           "id",
@@ -72839,37 +73090,28 @@
       },
       "ComparisonChange": {
         "required": [
-          "key",
-          "label",
-          "before",
-          "after",
-          "unit"
+          "kind",
+          "element",
+          "elementId",
+          "text"
         ],
         "type": "object",
         "properties": {
-          "key": {
+          "kind": {
             "type": "string"
           },
-          "label": {
+          "element": {
             "type": "string"
           },
-          "before": {
+          "elementId": {
             "type": [
               "null",
               "string"
-            ]
+            ],
+            "format": "uuid"
           },
-          "after": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "unit": {
-            "type": [
-              "null",
-              "string"
-            ]
+          "text": {
+            "type": "string"
           }
         }
       },
@@ -72914,6 +73156,28 @@
               "number"
             ],
             "format": "double"
+          }
+        }
+      },
+      "ComparisonSection": {
+        "required": [
+          "key",
+          "title",
+          "changes"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComparisonChange"
+            }
           }
         }
       },
@@ -73494,13 +73758,13 @@
           "answers": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ComparisonChange"
+              "$ref": "#/components/schemas/MemorialComparisonChange"
             }
           },
           "specification": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ComparisonChange"
+              "$ref": "#/components/schemas/MemorialComparisonChange"
             }
           },
           "lines": {
@@ -73512,7 +73776,7 @@
           "commercialChanges": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ComparisonChange"
+              "$ref": "#/components/schemas/MemorialComparisonChange"
             }
           },
           "commercialChanged": {
@@ -73900,12 +74164,6 @@
             "type": "boolean"
           },
           "whyId": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "checkText": {
             "type": [
               "null",
               "string"
@@ -80223,63 +80481,6 @@
           }
         }
       },
-      "FabricationContractCheck": {
-        "required": [
-          "id",
-          "text",
-          "differsFromContract"
-        ],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "text": {
-            "type": "string"
-          },
-          "differsFromContract": {
-            "type": "boolean"
-          }
-        }
-      },
-      "FabricationContractInfo": {
-        "required": [
-          "memorialLabel",
-          "canBring",
-          "notice"
-        ],
-        "type": "object",
-        "properties": {
-          "memorialLabel": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "canBring": {
-            "type": "boolean"
-          },
-          "notice": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
-      "FabricationContractInput": {
-        "required": [
-          "version"
-        ],
-        "type": "object",
-        "properties": {
-          "version": {
-            "type": "integer",
-            "format": "uint32"
-          }
-        }
-      },
       "FabricationGenerateInput": {
         "required": [
           "projectItemId"
@@ -80516,16 +80717,6 @@
           "completedWithoutStock": {
             "type": "boolean",
             "default": false
-          },
-          "contract": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/FabricationContractInfo"
-              }
-            ]
           }
         }
       },
@@ -80884,15 +81075,6 @@
               "null",
               "string"
             ]
-          },
-          "contractChecks": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/FabricationContractCheck"
-            }
           }
         }
       },
@@ -82778,6 +82960,47 @@
         "properties": {
           "email": {
             "type": "string"
+          }
+        }
+      },
+      "FormulaFunctionDoc": {
+        "required": [
+          "name",
+          "signature",
+          "summary",
+          "example",
+          "resultType"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "signature": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "example": {
+            "type": "string"
+          },
+          "resultType": {
+            "type": "string"
+          }
+        }
+      },
+      "FormulaReference": {
+        "required": [
+          "functions"
+        ],
+        "type": "object",
+        "properties": {
+          "functions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FormulaFunctionDoc"
+            }
           }
         }
       },
@@ -97362,6 +97585,42 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "MemorialComparisonChange": {
+        "required": [
+          "key",
+          "label",
+          "before",
+          "after",
+          "unit"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "before": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "after": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "unit": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -125775,20 +126034,6 @@
               "null",
               "string"
             ]
-          },
-          "fromContract": {
-            "type": "boolean",
-            "default": false
-          },
-          "differsFromContract": {
-            "type": "boolean",
-            "default": false
-          },
-          "contractMemorial": {
-            "type": [
-              "null",
-              "string"
-            ]
           }
         }
       },
@@ -131769,6 +132014,33 @@
           }
         }
       },
+      "ReleaseChanges": {
+        "required": [
+          "previousRevision",
+          "added",
+          "removed",
+          "changed"
+        ],
+        "type": "object",
+        "properties": {
+          "previousRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "added": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "removed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "changed": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "ReleaseFinding": {
         "required": [
           "tab",
@@ -131897,6 +132169,94 @@
             "type": "integer",
             "format": "int32",
             "default": 0
+          },
+          "changes": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReleaseChanges"
+              }
+            ]
+          }
+        }
+      },
+      "RenameItem": {
+        "required": [
+          "id",
+          "oldKey",
+          "newKey"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "oldKey": {
+            "type": "string"
+          },
+          "newKey": {
+            "type": "string"
+          }
+        }
+      },
+      "RenamePreview": {
+        "required": [
+          "renames",
+          "formulas",
+          "conflict"
+        ],
+        "type": "object",
+        "properties": {
+          "renames": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RenameItem"
+            }
+          },
+          "formulas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RewrittenFormula"
+            }
+          },
+          "conflict": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "RenamePreviewInput": {
+        "required": [
+          "renames"
+        ],
+        "type": "object",
+        "properties": {
+          "renames": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RenameRequest"
+            }
+          }
+        }
+      },
+      "RenameRequest": {
+        "required": [
+          "id",
+          "newKey"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "newKey": {
+            "type": "string"
           }
         }
       },
@@ -134050,6 +134410,73 @@
           "IsReversal"
         ]
       },
+      "RevisionCompareView": {
+        "required": [
+          "fromRevisionId",
+          "fromRevision",
+          "toRevisionId",
+          "toRevision",
+          "comparison"
+        ],
+        "type": "object",
+        "properties": {
+          "fromRevisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "toRevisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "toRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "comparison": {
+            "$ref": "#/components/schemas/RevisionComparison"
+          }
+        }
+      },
+      "RevisionComparison": {
+        "required": [
+          "sections",
+          "added",
+          "removed",
+          "changed",
+          "truncated"
+        ],
+        "type": "object",
+        "properties": {
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComparisonSection"
+            }
+          },
+          "added": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "removed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "changed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "isEmpty": {
+            "type": "boolean"
+          }
+        }
+      },
       "RevisionHealth": {
         "required": [
           "questions",
@@ -134305,6 +134732,25 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "RewrittenFormula": {
+        "required": [
+          "where",
+          "before",
+          "after"
+        ],
+        "type": "object",
+        "properties": {
+          "where": {
+            "type": "string"
+          },
+          "before": {
+            "type": "string"
+          },
+          "after": {
+            "type": "string"
           }
         }
       },
@@ -136012,6 +136458,15 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/LineInsight"
+            }
+          },
+          "order": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/CalculationLevel"
             }
           }
         }
@@ -139104,6 +139559,10 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          "rewriteFormulas": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -140871,20 +141330,6 @@
               "null",
               "string"
             ]
-          },
-          "fromContract": {
-            "type": "boolean",
-            "default": false
-          },
-          "differsFromContract": {
-            "type": "boolean",
-            "default": false
-          },
-          "contractMemorial": {
-            "type": [
-              "null",
-              "string"
-            ]
           }
         }
       },
@@ -142173,12 +142618,6 @@
             "$ref": "#/components/schemas/PendingKind"
           },
           "whyId": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "checkText": {
             "type": [
               "null",
               "string"
@@ -155034,9 +155473,6 @@
             "format": "int32"
           },
           "inSpecification": {
-            "type": "boolean"
-          },
-          "checkOnQuality": {
             "type": "boolean"
           },
           "ruleKind": {

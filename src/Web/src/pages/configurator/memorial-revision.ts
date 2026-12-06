@@ -1,4 +1,4 @@
-import type { ComparisonChange, ComparisonLine, ConfigurationComparison } from '@/api/generated/model'
+import type { MemorialComparisonChange, ComparisonLine, ConfigurationComparison } from '@/api/generated/model'
 
 /** Dicas da revisão depois da visita técnica (CFG-04b). */
 export const REVISION_DICAS = {
@@ -12,13 +12,13 @@ export const AMENDMENT_ACK = 'Sei que esta mudança pede aditivo'
 
 const DESCRIPTION_MAX = 500
 
-const unit = (c: ComparisonChange) => (c.unit ? ` ${c.unit}` : '')
+const unit = (c: MemorialComparisonChange) => (c.unit ? ` ${c.unit}` : '')
 
 /** "Largura: 1000 mm → 1500 mm" (uma mudança comercial). */
-export const changeText = (c: ComparisonChange) => `${c.label}: ${c.before ?? '—'}${c.before ? unit(c) : ''} → ${c.after ?? '—'}${c.after ? unit(c) : ''}`
+export const changeText = (c: MemorialComparisonChange) => `${c.label}: ${c.before ?? '—'}${c.before ? unit(c) : ''} → ${c.after ?? '—'}${c.after ? unit(c) : ''}`
 
 /** Descrição do rascunho do aditivo (CA 8): as mudanças comerciais; o valor e o prazo ficam para a pessoa informar. Cabe nos 500 caracteres do aditivo. */
-export function amendmentDescription(number: string, revision: number, changes: readonly ComparisonChange[]): string {
+export function amendmentDescription(number: string, revision: number, changes: readonly MemorialComparisonChange[]): string {
   const head = `Memorial ${number} rev. ${revision} (medidas da visita técnica) muda o que foi vendido`
   const full = changes.length > 0 ? `${head}: ${changes.map(changeText).join('; ')}.` : `${head}.`
   return full.length <= DESCRIPTION_MAX ? full : `${full.slice(0, DESCRIPTION_MAX - 1).trimEnd()}…`

@@ -1,0 +1,74 @@
+name: OpenAPI (regenerar no branch)
+run-name: OpenAPI ${{ inputs.branch }}
+
+# Regenera src/Web/openapi.json, o contrato da integração (docs/integracoes/openapi-integration-v1.json e a referência das
+# rotas) e o cliente Orval num branch de PR, e grava o commit no próprio branch. Substitui o
+# `BQ_UPDATE_OPENAPI=1 sh scripts/test-docker.sh` local, que disputava o Docker da máquina de desenvolvimento.
+# Uso: sh scripts/openapi-from-ci.sh <branch>. Só à mão (workflow_dispatch: quem tem escrita no repositório) e nunca na main.
+# O push feito com o GITHUB_TOKEN não dispara o CI: quem pediu traz o commit (git pull) e faz o próprio push depois.
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: "Branch do PR (feat/..., fix/..., ci/...)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: openapi-${{ inputs.branch }}
+  cancel-in-progress: false
+
+jobs:
+  regenerate:
+    name: Regenerar OpenAPI e cliente
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Conferir o branch
+        env:
+          BRANCH: ${{ inputs.branch }}
+        run: |
+          case "$BRANCH" in
+            feat/*|fix/*|ci/*) ;;
+            *) echo "Branch não aceito: use feat/, fix/ ou ci/ (nunca a main)."; exit 1 ;;
+          esac
+          if ! printf '%s' "$BRANCH" | grep -qE '^[A-Za-z0-9._/-]+$'; then echo "Nome de branch inválido."; exit 1; fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.branch }}
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          global-json-file: global.json
+      - name: Build
+        run: dotnet build BemAquiEmpresas.slnx -c Release
+      - name: OpenApiDocumentTests com BQ_UPDATE_OPENAPI=1
+        env:
+          BQ_UPDATE_OPENAPI: "1"
+          DOTNET_hostBuilder__reloadConfigOnChange: "false"
+        run: dotnet test --solution BemAquiEmpresas.slnx --no-build -c Release --ignore-exit-code 8 --filter-class "*OpenApiDocumentTests"
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          package_json_file: src/Web/package.json
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: src/Web/pnpm-lock.yaml
+      - name: Cliente da API (Orval)
+        working-directory: src/Web
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm gen:api
+      - name: Gravar no branch
+        env:
+          BRANCH: ${{ inputs.branch }}
+        run: |
+          git add -A src/Web/openapi.json src/Web/src/api/generated docs/integracoes src/Web/src/pages/settings/integrations/integration-v1-routes.ts
+          if git diff --cached --quiet; then echo "Nada mudou."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "OpenAPI e cliente regenerados (workflow openapi.yml)"
+          git push origin "HEAD:$BRANCH"
