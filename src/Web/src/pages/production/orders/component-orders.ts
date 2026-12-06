@@ -39,7 +39,7 @@ export function parseQuantity(text: string): number {
 }
 
 /** Linhas a gerar (só as com quantidade) e o problema de cada uma acima do limite (B-11, o mesmo texto do servidor). */
-export function selection(lines: CandidateLike[], quantities: Record<string, string>) {
+export function selection<T extends CandidateLike>(lines: T[], quantities: Record<string, string>) {
   const chosen = lines.map((l) => ({ line: l, quantity: parseQuantity(quantities[l.bomLineId] ?? '') })).filter((c) => c.quantity > 0)
   const over = chosen.filter((c) => c.quantity > c.line.maxQuantity)
   return { chosen, over }
