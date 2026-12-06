@@ -26,6 +26,26 @@ public enum WebhookCredentialKind
 {
     HmacSecret,
     UrlToken,
+
+    /// <summary>
+    /// Aviso de canal de venda (MKT-00c2, adendo à ADR 0031): a origem não é provada por credencial guardada no tenant, e sim pelo caminho da caixa de
+    /// entrada do catálogo (vendedor conhecido no índice, quatro campos, formato do id). Nenhuma credencial deste tipo existe no tenant.
+    /// </summary>
+    ChannelInbox,
+}
+
+/// <summary>
+/// Validador "vendedor conhecido pela caixa de entrada" (MKT-00c2 CA 17, ADR 0060 §4.4): o aviso do canal chega por <c>POST /webhooks/{canal}</c> no host de
+/// integrações, grava só quatro campos no catálogo e o job de entrega o leva à empresa dona pelo índice de vendedores. Na rota com <c>tenantKey</c> ele
+/// <b>sempre recusa</b>: o provedor de canal não tem credencial no tenant, e o caminho antigo não serve de porta lateral para o aviso de canal.
+/// </summary>
+public sealed class ChannelInboxValidator : IWebhookOriginValidator
+{
+    public static ChannelInboxValidator Instance { get; } = new();
+
+    public WebhookCredentialKind Kind => WebhookCredentialKind.ChannelInbox;
+
+    public WebhookOriginMatch Validate(WebhookRequest request, WebhookKeys keys, DateTimeOffset now) => WebhookOriginMatch.Invalid;
 }
 
 /// <summary>Resultado da validação: recusado, pela credencial atual ou pela anterior (sobreposição de 24 h, CA 7).</summary>

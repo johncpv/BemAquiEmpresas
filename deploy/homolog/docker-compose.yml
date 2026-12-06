@@ -25,6 +25,7 @@ x-api-env: &api-env
   Marketplaces__EnvironmentId: ${MARKETPLACES_ENVIRONMENT_ID:-konebras}
   # Roteador da volta da autorização dos canais (MKT-00c1): desligado na instalação dedicada (D-19).
   Marketplaces__CallbackRouterEnabled: ${MARKETPLACES_CALLBACK_ROUTER_ENABLED:-false}
+  Marketplaces__Notices__Enabled: ${MARKETPLACES_NOTICES_ENABLED:-false}
   Alerts__PlatformBaseUrl: https://${PLATFORM_HOST}
   Alerts__Recipients__0: ${ALERT_RECIPIENT}
   # Só o container stack-nginx é proxy confiável (D19): o nome é resolvido na subida, não a sub-rede inteira da stack_stack.

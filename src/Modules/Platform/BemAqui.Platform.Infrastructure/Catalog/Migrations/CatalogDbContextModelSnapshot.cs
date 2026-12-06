@@ -454,6 +454,81 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                     b.ToTable("marketplace_app_refusals", "catalog");
                 });
 
+            modelBuilder.Entity("BemAqui.Platform.Domain.MarketplaceNoticeInboxEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("channel");
+
+                    b.Property<DateTimeOffset>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_attempt_at");
+
+                    b.Property<DateTimeOffset?>("ProcessedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("processed_at");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTimeOffset>("ReceivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("received_at");
+
+                    b.Property<string>("ResourceId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("resource_id");
+
+                    b.Property<string>("SellerId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("seller_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Topic")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("topic");
+
+                    b.HasKey("Id")
+                        .HasName("pk_marketplace_notice_inbox");
+
+                    b.HasIndex("Status", "NextAttemptAt")
+                        .HasDatabaseName("ix_marketplace_notice_inbox_status_next_attempt_at");
+
+                    b.HasIndex("Status", "ProcessedAt")
+                        .HasDatabaseName("ix_marketplace_notice_inbox_status_processed_at");
+
+                    b.HasIndex("Channel", "SellerId", "Topic", "ResourceId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_marketplace_notice_inbox_pending")
+                        .HasFilter("status = 'Pending'");
+
+                    b.ToTable("marketplace_notice_inbox", "catalog");
+                });
+
             modelBuilder.Entity("BemAqui.Platform.Domain.MarketplaceSellerIndexEntry", b =>
                 {
                     b.Property<Guid>("Id")

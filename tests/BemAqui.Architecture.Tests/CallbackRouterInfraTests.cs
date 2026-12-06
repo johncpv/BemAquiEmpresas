@@ -4,7 +4,7 @@ namespace BemAqui.Architecture.Tests;
 
 /// <summary>
 /// MKT-00c1 CA 9 e 12: o bloco do nginx do host de integrações só leva a volta à API, grava o log no formato que só tem o caminho, e o formato não tem a query
-/// string; o compose de cada ambiente tem a chave do roteador desligada por padrão.
+/// string; o compose de cada ambiente tem a chave do roteador desligada por padrão. MKT-00c2: a rota de avisos (só POST) e a chave da recepção, desligada.
 /// </summary>
 public class CallbackRouterInfraTests
 {
@@ -31,5 +31,6 @@ public class CallbackRouterInfraTests
     [InlineData("homolog")]
     [InlineData("prod")]
     public void Compose_tem_o_roteador_desligado_por_padrao(string environment) =>
-        Read("deploy", environment, "docker-compose.yml").Should().Contain("Marketplaces__CallbackRouterEnabled: ${MARKETPLACES_CALLBACK_ROUTER_ENABLED:-false}");
+        Read("deploy", environment, "docker-compose.yml").Should().Contain("Marketplaces__CallbackRouterEnabled: ${MARKETPLACES_CALLBACK_ROUTER_ENABLED:-false}")
+            .And.Contain("Marketplaces__Notices__Enabled: ${MARKETPLACES_NOTICES_ENABLED:-false}", "a recepção de avisos (MKT-00c2) também nasce desligada");
 }

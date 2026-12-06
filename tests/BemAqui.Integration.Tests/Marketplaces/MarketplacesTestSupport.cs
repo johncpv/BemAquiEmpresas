@@ -236,6 +236,49 @@ internal sealed class TestConnector(string channel, string requiredModule, strin
         Revoked.Add(call.Account.SellerId);
     }
 
+    // ---- MKT-00c2: avisos no formato do canal de teste: {"user_id":"S1","application_id":"cliente-test","topic":"orders","resource":"/orders/123"}.
+
+    /// <summary>Tópicos do canal de teste traduzidos para os neutros.</summary>
+    public static readonly IReadOnlyDictionary<string, string> TestTopics = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["orders"] = BemAqui.Marketplaces.Domain.ChannelNoticeTopics.Order,
+        ["items"] = BemAqui.Marketplaces.Domain.ChannelNoticeTopics.Listing,
+        ["shipments"] = BemAqui.Marketplaces.Domain.ChannelNoticeTopics.Shipment,
+    };
+
+    /// <summary>Lê o aviso do canal de teste; corpo com <c>"boom"</c> faz o conector lançar (o núcleo trata como ilegível).</summary>
+    public ChannelNotice? ParseNotification(ReadOnlyMemory<byte> body)
+    {
+        using var document = System.Text.Json.JsonDocument.Parse(body);
+        var root = document.RootElement;
+        if (root.TryGetProperty("boom", out _))
+        {
+            throw new InvalidOperationException("conector de teste explodiu");
+        }
+
+        var topic = root.GetProperty("topic").GetString();
+        if (topic is null || !TestTopics.TryGetValue(topic, out var neutral))
+        {
+            return null;
+        }
+
+        // O recurso vem como caminho ("/orders/123"): o conector tira o id do fim; o núcleo nunca usa o recurso como endereço.
+        var resource = root.GetProperty("resource").GetString() ?? string.Empty;
+        var prefix = "/" + topic + "/";
+        var id = resource.StartsWith(prefix, StringComparison.Ordinal) ? resource[prefix.Length..] : resource;
+        var user = root.GetProperty("user_id");
+        var seller = user.ValueKind == System.Text.Json.JsonValueKind.Number ? user.GetRawText() : user.GetString()!;
+        var app = root.TryGetProperty("application_id", out var a) ? a.ToString() : null;
+        return new ChannelNotice(seller, app, neutral, id);
+    }
+
+    public IReadOnlyDictionary<string, string> NoticeResourceFormats { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        [BemAqui.Marketplaces.Domain.ChannelNoticeTopics.Order] = "^[0-9]{1,20}$",
+        [BemAqui.Marketplaces.Domain.ChannelNoticeTopics.Listing] = "^ITM[0-9]{1,20}$",
+        [BemAqui.Marketplaces.Domain.ChannelNoticeTopics.Shipment] = "^[0-9]{1,20}$",
+    };
+
     /// <summary>O vendedor do código <c>tipo:vendedor</c> (ou o próprio código).</summary>
     public static string SellerOf(string code) => code.Contains(':', StringComparison.Ordinal) ? code[(code.IndexOf(':', StringComparison.Ordinal) + 1)..] : code;
 }

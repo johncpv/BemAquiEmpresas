@@ -172,6 +172,8 @@ internal sealed class QueueDenied : IDeniedResourceMemory
         Remembered.Enqueue((accountId, key));
         return Task.CompletedTask;
     }
+
+    public Task<bool> IsDeniedAsync(Guid accountId, string kind, string key, CancellationToken cancellationToken = default) => Task.FromResult(false);
 }
 
 /// <summary>

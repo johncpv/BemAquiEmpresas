@@ -91,4 +91,10 @@ public interface IMarketplaceDirectory
 
     /// <summary>O host do tenant sob o domínio da plataforma (onde a conexão começa e termina, premissa da S-5); nulo se o tenant não tem um.</summary>
     Task<string?> PlatformHostAsync(Guid tenantId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Grava um aviso do canal na caixa de entrada do catálogo (MKT-00c2 CA 6 e 11): <b>só</b> canal, vendedor, tópico neutro e id do recurso, já conferidos.
+    /// Não consulta o índice de vendedores nem abre banco de empresa. Verdadeiro para linha nova; falso quando o mesmo aviso já esperava a entrega (uma linha só).
+    /// </summary>
+    Task<bool> EnqueueNoticeAsync(string channel, string sellerId, string topic, string resourceId, DateTimeOffset receivedAt, CancellationToken cancellationToken = default);
 }
