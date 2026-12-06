@@ -126,6 +126,9 @@ public static class ReservationOrigins
 {
     public const string Backfill = "Recomposição";
     public const string Completion = "Conclusão da OS";
+
+    /// <summary>Reserva dirigida do conjunto concluído para a OS de origem (CFG-05b, ADR 0061 §6).</summary>
+    public const string ComponentCompletion = "Conjunto concluído";
     public const string Manual = "Reconciliação";
 
     public static string Entry(string movementNumber) => "Entrada " + movementNumber;

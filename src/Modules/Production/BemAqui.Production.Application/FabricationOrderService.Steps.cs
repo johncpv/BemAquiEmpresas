@@ -256,6 +256,6 @@ public sealed partial class FabricationOrderService
         order.CancelReason = reason;
         order.CancelledAt = clock.GetUtcNow();
         order.CancelledBy = currentUser.UserId;
-        events.Publish(new ProductionOrderCancelled(order.Id, order.ProjectId));
+        events.Publish(new ProductionOrderCancelled(order.Id, order.ProjectId, order.ParentOrderId));
     }
 }

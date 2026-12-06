@@ -51,6 +51,12 @@ public interface IStockReservations
     /// <see cref="IStockMovements.PostAsync"/>. Idempotente: a segunda chamada não muda nada.
     /// </summary>
     Task ReleaseForOrderAsync(Guid productionOrderId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Reserva dirigida (CFG-05b, ADR 0061 §6): logo depois da entrada do conjunto no local, completa primeiro a falta da OS de origem no item com o
+    /// disponível do local e só então as das outras OS (a mesma regra do material novo, com a OS de origem na frente). Na transação do chamador.
+    /// </summary>
+    Task CompleteFromEntryAsync(Guid itemId, Guid locationId, Guid originOrderId, CancellationToken cancellationToken = default) => Task.CompletedTask;
 }
 
 /// <summary>Linha de material da OS como a aba Material mostra (EXP-03 CA 12): item, necessidade, reservado, baixado, falta e locais. Sem custo.</summary>

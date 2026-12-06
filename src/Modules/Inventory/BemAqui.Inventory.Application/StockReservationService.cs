@@ -78,6 +78,20 @@ public sealed class StockReservationService(
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task CompleteFromEntryAsync(Guid itemId, Guid locationId, Guid originOrderId, CancellationToken cancellationToken = default)
+    {
+        RequireTransaction();
+        if (tenant.Resolved?.IsReleased(Module) != true)
+        {
+            return;
+        }
+
+        await LockOrderAsync(originOrderId, cancellationToken);
+        await allocator.LockItemAsync(itemId, cancellationToken);
+        await allocator.CompleteAsync(itemId, locationId, originOrderId, ReservationOrigins.ComponentCompletion, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
     public async Task ReleaseForOrderAsync(Guid productionOrderId, CancellationToken cancellationToken = default)
     {
         RequireTransaction();

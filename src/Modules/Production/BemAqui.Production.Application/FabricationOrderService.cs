@@ -74,6 +74,7 @@ public sealed partial class FabricationOrderService(
         var steps = (await db.ProductionOrderSteps.AsNoTracking().Where(s => ids.Contains(s.OrderId)).OrderBy(s => s.Sequence)
             .Select(s => new { s.OrderId, s.Code, s.Name, s.Status }).ToListAsync(cancellationToken)).ToLookup(s => s.OrderId);
         var context = await ContextAsync(rows, cancellationToken);
+        var parents = await ParentNumbersAsync(rows, cancellationToken);
         // PLN-01b CA 9: risco na lista pela mesma função do Kanban (previsão de entrega do projeto depois da prometida).
         var forecasts = await ProductionBoardService.ForecastsAsync(db, [.. rows.Select(o => o.ProjectId).Distinct()], cancellationToken);
         return new FabricationOrderPage(rows.Select(o =>
@@ -84,10 +85,11 @@ public sealed partial class FabricationOrderService(
             var assessment = ProductionOrderRisk.Evaluate(project?.PromisedDate, forecasts.GetValueOrDefault(o.ProjectId), Today, o.Status);
             return new FabricationOrderSummary(
                 o.Id, o.Number, o.Status, o.ProjectId, project?.Number ?? string.Empty, project?.Name ?? string.Empty, project?.PartyId ?? Guid.Empty,
-                project is null ? string.Empty : context.Parties.GetValueOrDefault(project.PartyId, string.Empty), o.ProjectItemId.GetValueOrDefault(), item?.Description ?? string.Empty,
-                o.ProductId is { } product ? context.Products.GetValueOrDefault(product)?.Name : null, o.Quantity.GetValueOrDefault(), project?.PromisedDate,
+                project is null ? string.Empty : context.Parties.GetValueOrDefault(project.PartyId, string.Empty), o.ProjectItemId.GetValueOrDefault(),
+                Description(o, item, parents), o.ProductId is { } product ? context.Products.GetValueOrDefault(product)?.Name : null, o.Quantity.GetValueOrDefault(), project?.PromisedDate,
                 assessment.DelayDays, mine.Select(s => s.Code ?? string.Empty).ToList(), mine.Select(s => s.Name).ToList(),
-                FabricationRules.CurrentIndex(mine.Select(s => s.Status).ToList()), mine.Count == 0, assessment.Risk);
+                FabricationRules.CurrentIndex(mine.Select(s => s.Status).ToList()), mine.Count == 0, assessment.Risk, o.ParentOrderId,
+                o.ParentOrderId is { } parent ? parents.GetValueOrDefault(parent) : null);
         }).ToList(), page.Page, page.PageSize, total);
     }
 
@@ -109,6 +111,7 @@ public sealed partial class FabricationOrderService(
         var centers = (await workCenters.FindAsync(steps.Where(s => s.WorkCenterId is not null).Select(s => s.WorkCenterId!.Value).Distinct().ToList(), cancellationToken))
             .ToDictionary(c => c.Id);
         var context = await ContextAsync([order], cancellationToken);
+        var parents = await ParentNumbersAsync([order], cancellationToken);
         var project = context.Projects.GetValueOrDefault(order.ProjectId);
         var item = context.Items.GetValueOrDefault(order.ProjectItemId.GetValueOrDefault());
         var product = order.ProductId is { } productId ? context.Products.GetValueOrDefault(productId) : null;
@@ -132,13 +135,25 @@ public sealed partial class FabricationOrderService(
         return new FabricationOrderDetail(
             order.Id, order.Number, order.Status, order.ProjectId, project?.Number ?? string.Empty, project?.Name ?? string.Empty, project?.PartyId ?? Guid.Empty,
             project is null ? string.Empty : context.Parties.GetValueOrDefault(project.PartyId, string.Empty), project?.PromisedDate, order.ProjectItemId.GetValueOrDefault(),
-            item?.Description ?? string.Empty, order.ProductId, product?.Code, product?.Name, order.Quantity.GetValueOrDefault(), order.Priority, order.RoutingTemplateId, routing?.Name,
+            Description(order, item, parents), order.ProductId, product?.Code, product?.Name, order.Quantity.GetValueOrDefault(), order.Priority, order.RoutingTemplateId, routing?.Name,
             views, views.Sum(s => s.StandardHours), FabricationRules.CurrentIndex(steps.Select(s => s.Status).ToList()), FabricationRules.HasStarted(order.Status, steps.Select(s => s.Status)),
             DelayDays(order.Status, project?.PromisedDate), order.CancelReason, order.CancelledAt, order.CreatedAt, order.Version, order.QualityAttempt, order.SelfInspection,
             QualityRules.ReadyToComplete(steps.Select(s => s.Status)) && order.Status is not (ProductionOrderStatus.Completed or ProductionOrderStatus.Cancelled), openNc,
             order.Status == ProductionOrderStatus.Completed ? order.ActualEnd : null, completedBy, blocker, order.CompletionReversedAt, reversedBy, order.CompletionReversalReason,
-            order.EntryMovementId, order.Status == ProductionOrderStatus.Completed && order.CompletedWithoutStock);
+            order.EntryMovementId, order.Status == ProductionOrderStatus.Completed && order.CompletedWithoutStock, order.ParentOrderId,
+            order.ParentOrderId is { } parent ? parents.GetValueOrDefault(parent) : null);
     }
+
+    /// <summary>Números das OS de origem das OS de conjunto (CFG-05b, ADR 0061 §5, linha 1).</summary>
+    private async Task<Dictionary<Guid, string>> ParentNumbersAsync(IReadOnlyCollection<ProductionOrder> orders, CancellationToken ct)
+    {
+        var ids = orders.Where(o => o.ParentOrderId != null).Select(o => o.ParentOrderId!.Value).Distinct().ToList();
+        return ids.Count == 0 ? [] : await db.ProductionOrders.AsNoTracking().Where(o => ids.Contains(o.Id)).ToDictionaryAsync(o => o.Id, o => o.Number, ct);
+    }
+
+    /// <summary>Descrição da OS: a do item de projeto; na OS do conjunto, "Conjunto da OS-…" (o nome do produto vem ao lado).</summary>
+    private static string Description(ProductionOrder order, ProjectItemInfo? item, Dictionary<Guid, string> parents) =>
+        order.ParentOrderId is { } parent ? ComponentOrderRules.ParentLabel(parents.GetValueOrDefault(parent, "OS")) : item?.Description ?? string.Empty;
 
     /// <summary>Projetos, clientes, itens do projeto e produtos das OS, de uma vez por contrato.</summary>
     private async Task<(Dictionary<Guid, ProjectSummary> Projects, Dictionary<Guid, string> Parties, Dictionary<Guid, ProjectItemInfo> Items, Dictionary<Guid, ItemSummary> Products)> ContextAsync(

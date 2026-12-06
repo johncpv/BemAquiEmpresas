@@ -79,11 +79,14 @@ public sealed partial class ProjectService
         }).ToList();
     }
 
-    /// <summary>OS de fabricação não canceladas do projeto (PRD-06a1 CA 9): quantas e quantas ainda não concluíram.</summary>
+    /// <summary>
+    /// OS de fabricação não canceladas do projeto (PRD-06a1 CA 9): quantas e quantas ainda não concluíram. CFG-05b: só as de item de projeto; a OS do
+    /// conjunto não segura o projeto (ADR 0061 §5, linha 9).
+    /// </summary>
     private async Task<(int Total, int Open)> FabricationOrdersAsync(Guid projectId, CancellationToken ct)
     {
         var orders = (await productionOrders.ByProjectAsync(projectId, ct))
-            .Where(o => o.Type == ProductionOrderKind.Fabrication && o.Status != ProductionOrderState.Cancelled).ToList();
+            .Where(o => o.Type == ProductionOrderKind.Fabrication && o.Status != ProductionOrderState.Cancelled && o.ParentOrderId == null).ToList();
         return (orders.Count, orders.Count(o => o.Status != ProductionOrderState.Completed));
     }
 

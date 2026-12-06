@@ -118,6 +118,12 @@ public interface IStockMovements
     /// lançamento, a partir de <paramref name="afterPostedSeq"/>, até <paramref name="take"/> movimentos originais.
     /// </summary>
     Task<IReadOnlyList<ProjectStockMovement>> ProjectMovementsAsync(long afterPostedSeq, int take, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// As mesmas saídas e devoluções com projeto, só as de uma OS (CFG-05b, ADR 0061 §4): o Commercial recompõe no projeto o material da OS do
+    /// conjunto cancelada, que tinha ficado fora dele.
+    /// </summary>
+    Task<IReadOnlyList<ProjectStockMovement>> ProjectMovementsForOrderAsync(Guid productionOrderId, CancellationToken cancellationToken = default);
 }
 
 /// <summary>

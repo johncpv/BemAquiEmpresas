@@ -36,6 +36,49 @@ Ver e ajustar as etapas desta OS antes de a fábrica começar: letra, nome, cent
 - O estorno é recusado se uma série já foi **expedida** no romaneio ("O produto já foi expedido."), se o produto está num romaneio aberto (cancele o romaneio antes) ou se o produto sem série já saiu do estoque.
 - **Concluída antes do controle de estoque:** a OS foi concluída antes de o sistema dar entrada do produto acabado. O produto não entrou no estoque e não tem séries.
 
+## OS dos conjuntos
+Quando a BOM liberada da OS tem itens marcados como **Fabricado** (cabine, porta, quadro), cada um vira uma **OS do conjunto**, com as próprias etapas. A OS que consome os conjuntos é a **OS de origem**. Exemplo, um elevador de 10 paradas para 8 pessoas:
+
+```
+PROJETO PRJ-2026-0042
+└── Item vendido: Elevador 10 paradas, 8 pessoas
+    └── OS DE ORIGEM  OS-0101 · Elevador 10p/8p
+        Etapas: [Pré-montagem] → [Teste] → [Qualidade] → [Expedição]
+        ├── FABRICADOS → OS DOS CONJUNTOS
+        │   ├── OS-0102 · Cabine 8 pessoas ........ 1 un  [Corte chapa] → [Dobra] → [Solda] → [Pintura] → [Montagem]
+        │   │   └── OS-0106 · Porta de cabine ..... 1 un  [Corte] → [Dobra] → [Pintura]   (conjunto do conjunto)
+        │   ├── OS-0103 · Arcada (chassi) ......... 1 un  [Corte viga U] → [Solda] → [Pintura]
+        │   ├── OS-0104 · Porta de pavimento ..... 10 un  [Corte] → [Dobra] → [Pintura]
+        │   └── OS-0105 · Quadro de comando ....... 1 un  [Montagem elétrica] → [Teste]
+        └── COMPRADOS → sugestão de compra / pedido (como hoje)
+            Máquina de tração · Cabos de aço · Guias · Botoeiras
+```
+
+- O bloco **OS dos conjuntos**, acima da faixa de fatos, mostra cada OS do conjunto com o número, o item, a quantidade, a situação, a etapa atual e o fim previsto. Se o conjunto termina depois do início da montagem desta OS, a previsão aparece em âmbar.
+- **Gerar OS dos conjuntos** (quem cria na produção) aparece com a BOM liberada e algum item fabricado nela. A prévia mostra, para cada conjunto, a necessidade da OS, o disponível no estoque, o que falta, as OS do conjunto que já existem e a **quantidade sugerida** (o que falta). Ajuste a quantidade ou deixe em branco o que não quer gerar e clique em **Gerar N OS**.
+- O limite é a necessidade da OS **mais 20%**. Acima disso, o diálogo avisa e não deixa gerar: revise a BOM da OS de origem.
+- Sem nenhum item fabricado na BOM, a prévia mostra "Esta BOM não tem itens fabricados.". Para marcar um item, abra Estoque, Itens, **Como é suprido: Fabricado**.
+- Cada OS do conjunto nasce no mesmo projeto, com o roteiro sugerido para o item (sem roteiro, ela aparece com **Sem roteiro** e o aviso de sempre). A BOM dela começa pela **estrutura padrão** do conjunto, se houver: abra a aba BOM e clique em **Criar pela estrutura padrão**. Nada é liberado sozinho.
+- Depois de gerar, o próximo passo é **Abrir a BOM da OS** gerada.
+- Já existe OS do conjunto aberta para o mesmo item: o sistema recusa e mostra o número. Se a necessidade cresceu (por exemplo, a BOM foi revista), use **Gerar o complemento** para fabricar só a diferença.
+- Na OS do conjunto, o topo mostra **OS do conjunto · Conjunto da OS-…**, com o link para a OS de origem. No Kanban, o cartão mostra o chip **de OS-…**.
+- **Cancelar a OS de origem** não cancela as OS dos conjuntos: o diálogo lista as abertas, e você abre cada uma para cancelar a que não for mais necessária.
+- **Plano:** as OS dos conjuntos andam em paralelo, cada uma nos seus centros. A OS de origem só começa no dia seguinte ao fim previsto dos conjuntos dela. Conjunto sem etapas deixa a origem **Sem previsão: Aguarda a OS do conjunto OS-…**.
+
+```
+Semana:            1         2         3         4         5
+Cabine (0102)      [Corte][Dobra][Solda][Pintura][Mont.]
+  Porta cabine     [Corte][Dobra][Pint]
+Arcada (0103)      [Corte][Solda][Pintura]
+Portas pav (0104)  [Corte........][Dobra.......][Pintura]
+Quadro (0105)           [Mont. elétrica][Teste]
+Compras            ── pedido ──────── chegada ──┐
+OS DE ORIGEM (0101)                              [Pré-montagem][Teste][Qualid.][Expedição]
+```
+
+- **Estoque:** ao concluir a OS do conjunto, ele entra no estoque pelo custo apurado e já fica reservado para a OS de origem. A baixa na OS de origem é pela requisição de material, como qualquer item.
+- **Custo:** as horas e o material da OS do conjunto não entram no projeto direto. O conjunto entra no projeto **uma vez**, quando é baixado na OS de origem, pelo custo que levou ao estoque. Até lá, o Projeto 360 mostra a linha **Em conjuntos (em produção)**. Se a OS do conjunto é cancelada, o que ela já gastou volta para o projeto na hora.
+
 ## Imprimir e exportar
 - **Baixar PDF** e **Imprimir**, no cabeçalho, geram a **ficha da OS** para levar ao chão de fábrica: número, situação, projeto, cliente, produto, quantidade, data prometida, fim previsto, roteiro, o indicador de etapa e o QR da OS.
 - Na seção **Etapas**, cada etapa vem com a letra, o nome, o centro, as horas padrão, o previsto (ou "Sem previsão" e o motivo), a situação, a marca **Qualidade**, o checklist com uma caixa por item (marcada quando a etapa já foi concluída) e o **QR da etapa**, que abre a etapa no app do operador para apontar. No fim, o campo **Visto do supervisor**.
@@ -63,5 +106,9 @@ Ver e ajustar as etapas desta OS antes de a fábrica começar: letra, nome, cent
 **Quem só aprova a qualidade conclui a OS?** Não. Concluir e estornar a conclusão são do supervisor, com a ação **Aprovar** da Produção.
 
 **A etapa diz "Iniciada · ninguém trabalhando agora". O que fazer?** Se o trabalho continua, o operador toca em **Iniciar etapa** no tablet. Se a etapa já terminou, quem aprova na produção clica em **Concluir etapa** e informa o motivo. O **Apontar por funcionário** só registra horas: ele não conclui a etapa.
+
+**Por que as horas da OS do conjunto não aparecem nos custos do projeto?** Porque o conjunto entra no projeto quando é baixado na OS de origem, pelo custo que levou ao estoque (horas e material dele). Contar as horas antes faria o projeto pagar o conjunto duas vezes. Enquanto isso, veja a linha **Em conjuntos (em produção)** na aba Custos do projeto.
+
+**A OS do conjunto pode ter os próprios conjuntos?** Pode, até 5 níveis (como a porta de cabine dentro da cabine). Gere pela OS do conjunto, do mesmo jeito.
 
 **Quando a OS sai de Aberta?** No primeiro apontamento da OS, não quando a primeira etapa é concluída. Com alguém trabalhando, ela fica **Em produção**; se o primeiro apontamento já nasceu fechado, fica **Pausada** até alguém iniciar de novo.

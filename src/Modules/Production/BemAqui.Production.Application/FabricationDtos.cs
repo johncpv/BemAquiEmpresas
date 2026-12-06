@@ -58,13 +58,14 @@ public sealed record FabricationOrderDetail(
     string? RoutingTemplateName, IReadOnlyList<FabricationStepView> Steps, decimal TotalStandardHours, int CurrentStepIndex, bool Started, int? DelayDays, string? CancelReason,
     DateTimeOffset? CancelledAt, DateTimeOffset CreatedAt, uint Version, int QualityAttempt = 1, bool SelfInspection = false, bool ReadyToComplete = false, int OpenNonConformities = 0,
     DateTimeOffset? CompletedAt = null, string? CompletedByName = null, string? CompletionBlocker = null, DateTimeOffset? CompletionReversedAt = null,
-    string? CompletionReversedByName = null, string? CompletionReversalReason = null, Guid? EntryMovementId = null, bool CompletedWithoutStock = false);
+    string? CompletionReversedByName = null, string? CompletionReversalReason = null, Guid? EntryMovementId = null, bool CompletedWithoutStock = false,
+    Guid? ParentOrderId = null, string? ParentOrderNumber = null);
 
 /// <summary>Linha da lista (CA 15): etapa atual pelas letras, prometido com atraso e o chip "Sem roteiro".</summary>
 public sealed record FabricationOrderSummary(
     Guid Id, string Number, ProductionOrderStatus Status, Guid ProjectId, string ProjectNumber, string ProjectName, Guid PartyId, string PartyName, Guid ProjectItemId,
     string ItemDescription, string? ProductName, decimal Quantity, DateOnly? PromisedDate, int? DelayDays, IReadOnlyList<string> Codes, IReadOnlyList<string> StepNames,
-    int CurrentStepIndex, bool NoRouting, DeliveryRisk Risk = DeliveryRisk.None);
+    int CurrentStepIndex, bool NoRouting, DeliveryRisk Risk = DeliveryRisk.None, Guid? ParentOrderId = null, string? ParentOrderNumber = null);
 
 public sealed record FabricationOrderPage(IReadOnlyList<FabricationOrderSummary> Items, int Page, int PageSize, int Total);
 

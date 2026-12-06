@@ -8,8 +8,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BemAqui.Production.Application;
 
-/// <summary>OS que precisa do item em falta: número, quantidade faltando e quando começa (início previsto, ou o fim se só ele existe).</summary>
-public sealed record MakeShortageOrder(Guid OrderId, string OrderNumber, decimal ShortQty, DateOnly? NeededBy);
+/// <summary>
+/// OS que precisa do item em falta: número, quantidade faltando e quando começa (início previsto, ou o fim se só ele existe). CFG-05b: a OS do conjunto
+/// aberta já ligada a esta OS para o item, quando houver (o "Gerar OS do conjunto" vira "Abrir").
+/// </summary>
+public sealed record MakeShortageOrder(Guid OrderId, string OrderNumber, decimal ShortQty, DateOnly? NeededBy, Guid? ComponentOrderId = null, string? ComponentOrderNumber = null);
 
 /// <summary>OS de fabricação aberta do item (já tem quem fabrique).</summary>
 public sealed record MakeShortageOpenOrder(Guid OrderId, string OrderNumber);
@@ -65,7 +68,7 @@ public sealed class MakeShortageService(IProductionDb db, IStockReservations res
         var openMakers = (await db.ProductionOrders.AsNoTracking()
                 .Where(o => o.Type == ProductionOrderType.Fabrication && o.ProductId != null && itemsWithRows.Contains(o.ProductId.Value)
                     && o.Status != ProductionOrderStatus.Completed && o.Status != ProductionOrderStatus.Cancelled)
-                .Select(o => new { ItemId = o.ProductId!.Value, o.Id, o.Number }).ToListAsync(ct))
+                .Select(o => new { ItemId = o.ProductId!.Value, o.Id, o.Number, o.ParentOrderId }).ToListAsync(ct))
             .ToLookup(o => o.ItemId);
         return mine.GroupBy(s => s.ItemId).Select(g =>
             {
@@ -73,7 +76,8 @@ public sealed class MakeShortageService(IProductionDb db, IStockReservations res
                 var orders = g.GroupBy(s => s.ProductionOrderId).Select(o =>
                     {
                         var info = needing.GetValueOrDefault(o.Key);
-                        return new MakeShortageOrder(o.Key, info?.Number ?? "OS", o.Sum(s => s.ShortQty), info?.PlannedStart ?? info?.PlannedEnd);
+                        var component = openMakers[g.Key].Where(m => m.ParentOrderId == o.Key).OrderBy(m => m.Number, StringComparer.Ordinal).FirstOrDefault();
+                        return new MakeShortageOrder(o.Key, info?.Number ?? "OS", o.Sum(s => s.ShortQty), info?.PlannedStart ?? info?.PlannedEnd, component?.Id, component?.Number);
                     })
                     .OrderBy(o => o.NeededBy ?? DateOnly.MaxValue).ThenBy(o => o.OrderNumber, StringComparer.Ordinal).ToList();
                 var open = openMakers[g.Key].OrderBy(o => o.Number, StringComparer.Ordinal).Select(o => new MakeShortageOpenOrder(o.Id, o.Number)).ToList();

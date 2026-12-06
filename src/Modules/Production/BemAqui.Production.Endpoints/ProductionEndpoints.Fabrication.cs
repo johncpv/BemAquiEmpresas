@@ -36,6 +36,15 @@ internal static partial class ProductionEndpoints
             .RequirePermission("production.create").RequireIdempotencyKey().WithName("GenerateFabricationOrders").Produces<FabricationBatchResult>();
         orders.MapGet("/{id:guid}", async (Guid id, FabricationOrderService service, CancellationToken ct) => (await service.GetAsync(id, ct)).ToHttpResult())
             .RequirePermission("production.view").WithName("GetFabricationOrder").Produces<FabricationOrderDetail>();
+        // CFG-05b (ADR 0061): bloco "OS dos conjuntos" com production.view; prévia e geração com production.create. A OS é conferida no tenant (404) e o
+        // item e a necessidade vêm da BOM liberada no servidor (B-11).
+        orders.MapGet("/{id:guid}/component-orders", async (Guid id, ComponentOrderService service, CancellationToken ct) => (await service.ListAsync(id, ct)).ToHttpResult())
+            .RequirePermission("production.view").WithName("ListComponentOrders").Produces<ComponentOrdersView>();
+        orders.MapGet("/{id:guid}/component-orders/preview", async (Guid id, ComponentOrderService service, CancellationToken ct) => (await service.PreviewAsync(id, ct)).ToHttpResult())
+            .RequirePermission("production.create").WithName("PreviewComponentOrders").Produces<ComponentOrderPreview>();
+        orders.MapPost("/{id:guid}/component-orders", async (Guid id, ComponentOrderGenerateInput input, ComponentOrderService service, CancellationToken ct) =>
+                (await service.GenerateAsync(id, input, ct)).ToHttpResult())
+            .RequirePermission("production.create").RequireIdempotencyKey().WithName("GenerateComponentOrders").Produces<ComponentOrderGenerated>();
         // EXP-03 CA 10 a 15: ficha da OS em PDF (etapas, checklist, materiais, desenhos listados, QR por etapa), sem custo, com a permissão da tela.
         orders.MapGet("/{id:guid}/pdf", async (Guid id, HttpContext http, ProductionOrderDocumentService service, CancellationToken ct) =>
             {

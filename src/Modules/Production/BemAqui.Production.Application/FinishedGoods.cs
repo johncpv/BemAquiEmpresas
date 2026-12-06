@@ -131,18 +131,28 @@ public sealed class FinishedGoods(
         await reservations.ReleaseForOrderAsync(order.Id, ct);
         var last = await serials.EntryAsync(order.Id, ct);
         var lot = product.TracksLot ? await stock.EnsureLotAsync(product.Id, order.Number, cancellationToken: ct) : (Guid?)null;
+        // CFG-05b (ADR 0061 §6): o conjunto entra no estoque geral (sem projeto), com a OS como origem; assim nunca aparece no romaneio como
+        // produto acabado do projeto e o saldo é abatido pela baixa na OS de origem.
+        var entryProject = order.ParentOrderId is null ? order.ProjectId : (Guid?)null;
         var posted = await stock.PostAsync(new StockPosting(
             StockMovementType.Production, product.Id, locationId, lot, order.Quantity.GetValueOrDefault(), cost.Unit, StockSources.ProductionOrder, order.Id,
-            CompletionRules.EntryLeg(last?.Leg, last?.Reversed == true), ProjectId: order.ProjectId, ProductionOrderId: order.Id, SourceNumber: order.Number), ct);
+            CompletionRules.EntryLeg(last?.Leg, last?.Reversed == true), ProjectId: entryProject, ProductionOrderId: order.Id, SourceNumber: order.Number), ct);
         if (posted.IsFailure)
         {
             return posted.Error!;
         }
 
+        // CFG-05b (ADR 0061 §6, decisão 7 do PO): reserva dirigida. Na mesma transação, a falta da OS de origem no item é completada primeiro com o
+        // que acabou de entrar no local, antes da reconciliação comum das outras OS.
+        if (order.ParentOrderId is { } parent)
+        {
+            await reservations.CompleteFromEntryAsync(product.Id, locationId, parent, ct);
+        }
+
         IReadOnlyList<string> numbers = [];
         if (units is { } count)
         {
-            var created = await serials.CreateAsync(new SerialCreate(product.Id, count, serialNumbers, order.Id, order.ProjectId, locationId, posted.Value.MovementId), ct);
+            var created = await serials.CreateAsync(new SerialCreate(product.Id, count, serialNumbers, order.Id, entryProject, locationId, posted.Value.MovementId), ct);
             if (created.IsFailure)
             {
                 return created.Error!;
