@@ -27,6 +27,12 @@ public interface IMarketplacesDb
 
     DbSet<ListingVariation> ListingVariations { get; }
 
+    /// <summary>Vínculos de anúncio (ou variação) a produto vendável (MKT-00e2): auditados; só o confirmado e sem pendência vale.</summary>
+    DbSet<ListingLink> ListingLinks { get; }
+
+    /// <summary>Pendências do vínculo (MKT-00e2, A-10): uma linha por pendência, não coluna jsonb.</summary>
+    DbSet<ListingLinkIssue> ListingLinkIssues { get; }
+
     /// <summary>Acesso ao banco do tenant para as escritas atômicas da fila (<c>ON CONFLICT</c>, <c>FOR UPDATE SKIP LOCKED</c>).</summary>
     DatabaseFacade Database { get; }
 
