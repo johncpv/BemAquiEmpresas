@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | **Proposta (aguarda decisão do PO)** (05/12/2026). Rascunho; não desbloqueia a CFG-05b enquanto não for aceita |
+| Status | **Aceita (06/12/2026).** Proposta em 05/12/2026; o PO aprovou as oito recomendações (todas as opções (a) de "Decisões para o PO") depois da explicação pelo exemplo do elevador (seção "Exemplo") |
 | Desbloqueia | [CFG-05b](../stories/CFG-05b-estrutura-de-componente-e-os-dos-conjuntos.md), Parte B ("Gerar OS dos conjuntos"); fecha a pendência **P-36** de [06-pendencias-riscos.md](../06-pendencias-riscos.md) |
 | Contexto de produto | [Plano do configurador](../produto/configurador/00-plano.md) §6 e §9.2 · [Modelo de dados do configurador](../produto/configurador/02-modelo-de-dados.md) §3 · [Revisão](../produto/configurador/05-revisao.md) A-13 · [CFG-05a](../stories/CFG-05a-como-e-suprido-fabricado-comprado.md) ("Como é suprido", já na main) |
 | Altera | ADR 0029 (planejamento finito) §3 e §4, com adendo; ADR 0025 (custo real do projeto) §1 e §2, com adendo |
@@ -99,7 +99,7 @@ Sem a reserva dirigida, a reconciliação comum pode entregar o conjunto recém-
 
 A OS do conjunto é uma OS de fabricação comum, sem item de projeto e com OS pai; o `CHECK` passa a exigir **exatamente um** dos dois. Ela entra no plano com a prioridade do projeto, logo antes da OS que a consome, e a OS de origem não é planejada antes de o conjunto ficar pronto. O custo dela fica no estoque e chega ao projeto uma vez, na baixa; enquanto isso, o Projeto 360 mostra o valor em produção como linha informativa. O conjunto concluído vai para o estoque geral e é reservado primeiro para a OS de origem.
 
-## Decisão (se aceita)
+## Decisão
 
 ### 1. Esquema e migration (Production) — a única parte não aditiva
 
@@ -195,6 +195,38 @@ Migration EF `ComponentOrders` no esquema `production`, aplicada pelo `TenantMig
 | Reserva dirigida tirar material de OS mais prioritária | Ela só usa a quantidade que acabou de entrar pela OS feita para aquela origem; o saldo anterior segue a regra comum |
 | Tenant sem item Fabricado ou sem `configurator` | Nada muda: nenhuma OS tem pai, o plano e o custo seguem iguais (CA B-10) |
 
+## Exemplo (base para a ajuda e o treinamento)
+
+Venda: **elevador 10 paradas, 8 pessoas**. "Fabricar o elevador" é fabricar os conjuntos dele e juntá-los: cada conjunto fabricado vira uma **OS filha**, com as próprias etapas, e a **OS mãe** fica com o que é do elevador inteiro.
+
+```
+PROJETO PRJ-2026-0042
+└── Item vendido: Elevador 10 paradas, 8 pessoas
+    └── OS MÃE  OS-0101 · Elevador 10p/8p
+        Etapas: [Pré-montagem] → [Teste] → [Qualidade] → [Expedição]
+        ├── FABRICADOS → OS FILHAS
+        │   ├── OS-0102 · Cabine 8 pessoas ........ 1 un  [Corte chapa] → [Dobra] → [Solda] → [Pintura] → [Montagem]
+        │   │   └── OS-0106 · Porta de cabine ..... 1 un  [Corte] → [Dobra] → [Pintura]   (filha da filha)
+        │   ├── OS-0103 · Arcada (chassi) ......... 1 un  [Corte viga U] → [Solda] → [Pintura]
+        │   ├── OS-0104 · Porta de pavimento ..... 10 un  [Corte] → [Dobra] → [Pintura]
+        │   └── OS-0105 · Quadro de comando ....... 1 un  [Montagem elétrica] → [Teste]
+        └── COMPRADOS → sugestão de compra / pedido (como hoje)
+            Máquina de tração · Cabos de aço · Guias · Botoeiras
+```
+
+```
+Semana:            1         2         3         4         5
+Cabine (0102)      [Corte][Dobra][Solda][Pintura][Mont.]
+  Porta cabine     [Corte][Dobra][Pint]
+Arcada (0103)      [Corte][Solda][Pintura]
+Portas pav (0104)  [Corte........][Dobra.......][Pintura]
+Quadro (0105)           [Mont. elétrica][Teste]
+Compras            ── pedido ──────── chegada ──┐
+OS MÃE (0101)                                    [Pré-montagem][Teste][Qualid.][Expedição]
+```
+
+As filhas andam em paralelo, cada uma nos seus centros de trabalho; a etapa da mãe que usa os conjuntos só começa quando eles ficam prontos. Na OS mãe, a seção **Conjuntos** mostra o andamento de cada filha. O custo de cada conjunto vai para o estoque e entra no projeto uma vez, quando a mãe o consome; enquanto isso, o Projeto 360 mostra a linha "Em conjuntos (em produção)".
+
 ## Decisões para o PO
 
 1. **Como a OS do conjunto existe no banco?** (a) sem item de projeto, ligada à OS de origem, com o `CHECK` exigindo um dos dois (**recomendada**, 1B); (b) herdando o item de projeto da origem (1A); (c) criando um item no projeto (1C).
@@ -209,4 +241,5 @@ Migration EF `ComponentOrders` no esquema `production`, aplicada pelo `TenantMig
 ## Change Log
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
+| 06/12/2026 | 1.0 | Aceita pelo PO: as oito opções (a). Exemplo do elevador acrescentado, base para a ajuda e o treinamento. | Claude |
 | 05/12/2026 | 0.1 | Rascunho a partir da CFG-05b (A-13), da P-36 e do código em `9298d1e5`. Achados novos do levantamento: romaneio (entrada do conjunto com projeto) e "Projeto fabricado" segurado por conjunto aberto. | Claude |

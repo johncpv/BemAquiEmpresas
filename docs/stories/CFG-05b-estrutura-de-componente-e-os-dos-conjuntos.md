@@ -5,7 +5,7 @@
 | ID | CFG-05b |
 | Título | **Parte A:** estrutura padrão também para item marcado Fabricado (não só Produto acabado). **Parte B:** "Gerar OS dos conjuntos" a partir da BOM liberada, com a OS do conjunto ligada à OS de origem |
 | Tamanho | Parte A: P · Parte B: G |
-| Status | Draft (bloqueada por ADR). A Parte A pode ser codada sozinha; a Parte B só depois da ADR descrita em "ADR exigida antes de codar" |
+| Status | Ready (06/12/2026): ADR 0061 aceita pelo PO; Partes A e B liberadas |
 | Requisitos | [Plano](../produto/configurador/00-plano.md) §1.3 item 7, §6 e §9.2 · [Modelo de dados](../produto/configurador/02-modelo-de-dados.md) §3 · [Revisão](../produto/configurador/05-revisao.md) A-13 · ENG-02 (BOM da OS), ENG-03 (estrutura padrão), PRD-01 (OS de fabricação) · ADR 0029 (planejamento finito) · ADR 0025 (custo do projeto) |
 | Dependências | CFG-05a. Parte B: ADR nova aceita. **Não depende do módulo `configurator`**: é da Engenharia e da Produção, e vale com o configurador desligado ou nunca liberado |
 | Bloqueia | CFG-E2 |
@@ -36,7 +36,7 @@ A revisão de arquitetura (A-13) mostrou que a Parte B **não é só aditiva**. 
 
 Sem a ADR aceita, a Parte B não é estimada como pronta para codar.
 
-**ADR proposta:** [ADR 0061 — OS do conjunto fabricado](../adr/0061-os-do-conjunto-fabricado.md) (Proposta, aguarda decisão do PO em 05/12/2026). Enquanto não for aceita, a Parte B continua bloqueada.
+**ADR proposta:** [ADR 0061 — OS do conjunto fabricado](../adr/0061-os-do-conjunto-fabricado.md) (**Aceita em 06/12/2026**: as oito opções (a)). A Parte B segue a seção "Decisão" da ADR; o exemplo do elevador da ADR é a base da ajuda das telas.
 
 ## Critérios de aceite
 
