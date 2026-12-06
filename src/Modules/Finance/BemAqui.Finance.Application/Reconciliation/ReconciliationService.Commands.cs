@@ -202,6 +202,7 @@ public sealed partial class ReconciliationService
         }
 
         reconciliation.Undo(currentUser.UserId, clock.GetUtcNow(), reason);
+        await RecalculateGroupsAsync(reconciliation.Id, transactions, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         return Result(reconciliation, lines, transactions);
     }
@@ -255,6 +256,12 @@ public sealed partial class ReconciliationService
             return Error.Conflict("transaction_reconciled", "A transação já está conciliada. Recarregue.");
         }
 
+        // INT-14b: o lançamento resumido com grupo parcial só é completado pelo grupo (a soma conta as linhas já ligadas).
+        if ((await LinkedAsync(transactions, ct)).Count > 0)
+        {
+            return Error.Conflict(PartiallyReconciledCode, "Este lançamento resumido já tem parte das linhas do extrato ligada. Complete pelo grupo do lançamento na conciliação.");
+        }
+
         var ordered = lineRefs.Select(r => r.Id).Distinct().Select(id => lines.First(l => l.Id == id)).ToList();
         var orderedTransactions = transactionRefs.Select(r => r.Id).Distinct().Select(id => transactions.First(t => t.Id == id)).ToList();
         return (ordered, orderedTransactions);
@@ -273,7 +280,8 @@ public sealed partial class ReconciliationService
         var open = await db.FinancialTransactions.AsNoTracking()
             .Where(t => t.BankAccountId == accountId && !t.Reconciled && t.Date >= from.AddDays(-3 * window) && t.Date <= to.AddDays(3 * window)).ToListAsync(ct);
         var context = await ContextAsync(open, ct);
-        return ReconciliationSuggester.Suggest(lines.Select(ToSuggestion), open.Select(context.ToSuggestion));
+        var linked = await LinkedAsync(open, ct);
+        return ReconciliationSuggester.Suggest(lines.Select(ToSuggestion), open.Where(t => !linked.ContainsKey(t.Id)).Select(context.ToSuggestion));
     }
 
     /// <summary>Grava a conciliação, os vínculos (o valor do lado "muitos") e marca as linhas e as transações.</summary>

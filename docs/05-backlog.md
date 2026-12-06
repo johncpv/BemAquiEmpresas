@@ -1105,7 +1105,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
   - **Ajuda:** `Ajuda/financeiro-liquidacoes.md`.
   - **Não faz:** conciliar (INT-14b); linha por operação; pagar.
 
-- **INT-14b [ ] Conciliação do lote com o extrato: várias linhas do extrato ↔ um lançamento resumido (M)** — ordem 13 — depende de INT-14a e BNK-03b
+- **INT-14b [ ] Conciliação do lote com o extrato: várias linhas do extrato ↔ um lançamento resumido (M)** — ordem 13 — depende de INT-14a e BNK-03b — `Done (implementada em 06/12/2026; aguarda revisão)` — [story](stories/INT-14b-conciliacao-do-lote-com-o-extrato.md)
   - **Como** financeiro, **quero** ligar de uma vez as 38 saídas do extrato ao lançamento de repasse do dia, **para** conciliar em minutos.
   - **CA:**
     1. Dado um lançamento resumido de R$ X com `count: 38` e 38 linhas do extrato no mesmo dia e sentido somando X, quando abro a conciliação, então o sistema **sugere** o grupo e mostra soma, quantidade e diferença.

@@ -19,6 +19,25 @@ Conferir, lado a lado, o extrato que o banco informou com o que o sistema regist
   - Depósito da maquininha (lojas que vendem): **Baixar recebíveis de cartão**. Um depósito baixa vários recebíveis de cartão de uma maquininha, cada um pelo líquido previsto; se o depósito vier menor, a diferença fica em aberto no último.
   - Outra saída: o sistema **não** cria pagamento. Use **Vincular a uma OP paga** (a transação do pagamento já existe) ou **Abrir OP para regularizar** (o título segue a aprovação e só depois é pago; a linha espera pendente).
 - **No sistema, não no banco** lista o que o sistema registrou e ainda não apareceu no extrato. Há mais de 5 dias, a transação fica em alerta: abra a origem e confira.
+- **Grupos do lote do aplicativo** aparece quando um aplicativo parceiro mandou o lote de liquidação do dia: cada linha do lote vira um **lançamento resumido** (por exemplo, "Repasse a terceiros, 38 movimentos, R$ 3.800,00"), e o banco mostra as 38 saídas uma a uma. O sistema sugere o grupo: as linhas do extrato do **mesmo dia e sentido** cuja soma é o valor do lançamento, com a **soma**, a **quantidade** e a **diferença**.
+  - Marque ou desmarque as linhas: tire do grupo a que não é da operação (um fornecedor pago no mesmo dia, por exemplo). O sistema já tenta deixá-la de fora quando a soma bate sem ela.
+  - **Conciliar o grupo**, com a soma igual, liga todas as linhas ao lançamento de uma vez.
+  - Com a soma diferente, a tela mostra quanto falta e só oferece **Confirmar parcial**: as linhas marcadas ficam conciliadas, o lançamento continua aberto com o que falta e o lote fica **Parcialmente conciliado**. Quando o resto aparecer no extrato, o grupo volta sugerindo só o que falta. Linhas que somam **mais** que o lançamento não são aceitas.
+  - Linha que já está conciliada não aparece em outro grupo.
+  - **Desfazer conciliação** do grupo (em Conciliadas, com motivo) solta todas as linhas de uma vez, sem estornar nada, e a situação do lote volta.
+  - Quem importou o OFX de alguma linha do grupo não confirma o grupo, mesmo com a regra "Quem importou o extrato pode confirmar a conciliação dele?" ligada (ela vale só para uma linha com uma transação). Peça a outra pessoa do Financeiro.
+
+  Exemplo: no dia 04/12 o aplicativo mandou o repasse de R$ 3.800,00 (38 movimentos). No extrato há 38 Pix de R$ 100,00 e um pagamento de R$ 1.234,56 a um fornecedor.
+
+  ```
+  Lançamento resumido: Repasse a terceiros · 38 mov. · -R$ 3.800,00
+  ├── [x] PIX ENVIADO        -R$ 100,00   (38 linhas marcadas)
+  ├── ...
+  └── [ ] PAGTO FORNECEDOR   -R$ 1.234,56 (fica de fora)
+  Soma -R$ 3.800,00 · 38 linhas · diferença R$ 0,00  →  Conciliar o grupo
+  ```
+
+  Se só 37 Pix tivessem caído no dia: soma -R$ 3.700,00, diferença -R$ 100,00 → **Confirmar parcial**; o lote fica "Parcialmente conciliado" até o 38º aparecer.
 - **Desfazer conciliação** solta a linha e as transações, com motivo, sem estornar nada. Um lançamento ou uma baixa feitos pela conciliação só saem pelo estorno no extrato da conta ou no título.
 - **Fechar conciliação** aparece quando a conta está "Conciliada até dd/mm/aaaa": todas as linhas até o dia estão conciliadas ou ignoradas e o saldo do banco no dia é igual ao do sistema.
 
@@ -39,6 +58,10 @@ Conferir, lado a lado, o extrato que o banco informou com o que o sistema regist
 **Sou a única pessoa da empresa. Como concilio o extrato que eu mesmo importei?** O Proprietário pode ligar, em Configurações → Parâmetros → Limites do financeiro, "Quem importou o extrato pode confirmar a conciliação dele?" (**Só o Proprietário** ou **Qualquer aprovador**), com o código do autenticador. Vem desligado. Mesmo ligado, vale só para quem aprova em Caixa e pagamentos e só para casar a linha com uma transação que já existe e que **outra pessoa** lançou, baixou ou pagou (o que você mesmo lançou, baixou ou pagou e também importou precisa de outra pessoa para conferir): o par exato e único (sugestão de confiança alta, sem outro valor igual perto da data), até o valor máximo por par e o valor máximo do dia; na saída, só com o pagamento de uma OP, um lançamento sem OP ou uma transferência; na entrada, só com o recebimento de um título, de um boleto ou de uma liquidação (nunca um estorno). Lançar ou baixar **a partir da linha** continua com outra pessoa: lance pelo Financeiro e depois concilie a linha com a transação. Numa conta sem integração com o banco, o arquivo OFX conta como verificado pelo banco, por isso esses limites são a proteção. Na tela, o Proprietário vê o atalho **Permitir que eu confirme o que importei**.
 
 **O que é o selo "Confirmada por quem importou o extrato"?** A conciliação foi confirmada pela mesma pessoa que importou o arquivo OFX, com a regra ligada. O selo aparece na lista de conciliadas e no histórico, a auditoria guarda quem, quando e a regra, e os outros Proprietários recebem um aviso (num lote grande, um aviso a cada 50 conciliações). Com um único Proprietário, não há a quem avisar: só a auditoria registra. Para conferir de novo, use **Desfazer conciliação**: a linha volta a pendente e, a partir daí, só outra pessoa a confirma. O valor desfeito continua contando no valor máximo do dia.
+
+**O que é um lançamento resumido?** É um lançamento só para tudo o que uma linha do lote do aplicativo resume (por exemplo, os 38 repasses do dia). Ele não é conciliado com uma linha do extrato, e sim com o **grupo** das linhas do dia que somam o valor dele.
+
+**A conta do gateway não tem extrato. Como fecho o lote?** Em Financeiro → Liquidações do aplicativo, quem aprova em Caixa e pagamentos marca o lote como **Conferido sem extrato**, com o motivo. Só vale para conta de gateway sem nenhuma linha de extrato no dia.
 
 **Por que pede aprovação para lançar uma tarifa?** A partir de uma linha de arquivo OFX, valor acima do teto (padrão R$ 500,00, em Configurações → Parâmetros, limites do financeiro) só com quem aprova em Caixa e pagamentos.
 

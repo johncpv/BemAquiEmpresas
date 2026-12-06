@@ -44086,6 +44086,47 @@
         }
       }
     },
+    "/api/v1/finance/bank-accounts/{id}/reconciliations/settlement-group": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "operationId": "ReconcileSettlementGroup",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReconcileGroupInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReconcileGroupResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/finance/bank-accounts/{id}/reconciliation/lines/{lineId}/bank-entry": {
       "post": {
         "tags": [
@@ -45425,6 +45466,88 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SettlementBatchDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/finance/settlement-batches/{id}/checked-without-statement": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "operationId": "CheckSettlementBatchWithoutStatement",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckWithoutStatementInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementBatchRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/finance/settlement-batches/{id}/checked-without-statement/undo": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "operationId": "UncheckSettlementBatchWithoutStatement",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UncheckWithoutStatementInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementBatchRow"
                 }
               }
             }
@@ -72469,6 +72592,25 @@
           "Failed",
           "Pending"
         ]
+      },
+      "CheckWithoutStatementInput": {
+        "required": [
+          "reason",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
       },
       "ChoiceSpec": {
         "required": [
@@ -132176,6 +132318,65 @@
           "NonContributor"
         ]
       },
+      "ReconcileGroupInput": {
+        "required": [
+          "transactionId",
+          "transactionVersion",
+          "lines"
+        ],
+        "type": "object",
+        "properties": {
+          "transactionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "transactionVersion": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VersionedRef"
+            }
+          },
+          "partial": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "ReconcileGroupResult": {
+        "required": [
+          "reconciliationId",
+          "lines",
+          "amount",
+          "remaining",
+          "complete"
+        ],
+        "type": "object",
+        "properties": {
+          "reconciliationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lines": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "remaining": {
+            "type": "number",
+            "format": "double"
+          },
+          "complete": {
+            "type": "boolean"
+          }
+        }
+      },
       "ReconcileInput": {
         "required": [
           "lines",
@@ -132366,7 +132567,8 @@
           "Suggested",
           "Manual",
           "BankEntry",
-          "Settlement"
+          "Settlement",
+          "SettlementGroup"
         ]
       },
       "ReconciliationView": {
@@ -132384,7 +132586,8 @@
           "reconciledUntil",
           "closedUntil",
           "ofxBankEntryCap",
-          "counterpartyMasked"
+          "counterpartyMasked",
+          "groups"
         ],
         "type": "object",
         "properties": {
@@ -132453,6 +132656,12 @@
           },
           "counterpartyMasked": {
             "type": "boolean"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReconGroup"
+            }
           },
           "selfConfirmMode": {
             "$ref": "#/components/schemas/SelfApprovalMode"
@@ -132534,6 +132743,99 @@
           "selfConfirmed": {
             "type": "boolean",
             "default": false
+          }
+        }
+      },
+      "ReconGroup": {
+        "required": [
+          "transaction",
+          "count",
+          "batchId",
+          "batchExternalId",
+          "appName",
+          "typeLabel",
+          "amount",
+          "alreadyLinked",
+          "remaining",
+          "candidates",
+          "selected",
+          "selectedSum",
+          "selectedCount",
+          "difference",
+          "exact",
+          "blocked",
+          "blockedReason"
+        ],
+        "type": "object",
+        "properties": {
+          "transaction": {
+            "$ref": "#/components/schemas/ReconTransaction"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "batchId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "batchExternalId": {
+            "type": "string"
+          },
+          "appName": {
+            "type": "string"
+          },
+          "typeLabel": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "alreadyLinked": {
+            "type": "number",
+            "format": "double"
+          },
+          "remaining": {
+            "type": "number",
+            "format": "double"
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReconLine"
+            }
+          },
+          "selected": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "selectedSum": {
+            "type": "number",
+            "format": "double"
+          },
+          "selectedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "difference": {
+            "type": "number",
+            "format": "double"
+          },
+          "exact": {
+            "type": "boolean"
+          },
+          "blocked": {
+            "type": "boolean"
+          },
+          "blockedReason": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -141916,7 +142218,8 @@
           "costCenterName",
           "counterAccountName",
           "reconciled",
-          "changed"
+          "changed",
+          "partial"
         ],
         "type": "object",
         "properties": {
@@ -141987,6 +142290,9 @@
           },
           "changed": {
             "type": "boolean"
+          },
+          "partial": {
+            "type": "boolean"
           }
         }
       },
@@ -142005,7 +142311,11 @@
           "status",
           "revision",
           "receivedAt",
-          "replacedAt"
+          "replacedAt",
+          "checkedWithoutStatementAt",
+          "checkedWithoutStatementReason",
+          "gatewayWithoutStatement",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -142063,6 +142373,26 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "checkedWithoutStatementAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "checkedWithoutStatementReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "gatewayWithoutStatement": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
           }
         }
       },
@@ -142070,7 +142400,8 @@
         "enum": [
           "Received",
           "PartiallyReconciled",
-          "Reconciled"
+          "Reconciled",
+          "CheckedWithoutStatement"
         ]
       },
       "SettlementInput": {
@@ -156241,6 +156572,18 @@
           "expiresAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "UncheckWithoutStatementInput": {
+        "required": [
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "uint32"
           }
         }
       },

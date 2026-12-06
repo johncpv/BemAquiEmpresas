@@ -74,7 +74,10 @@ public sealed partial class ReconciliationService(
             .Where(t => t.BankAccountId == accountId && !t.Reconciled && t.Date >= start.AddDays(-ReconciliationSuggester.WindowDays) && t.Date <= end.AddDays(ReconciliationSuggester.WindowDays))
             .OrderBy(t => t.Date).ThenBy(t => t.CreatedAt).ToListAsync(cancellationToken);
         var context = await ContextAsync(open, cancellationToken);
-        var suggestions = ReconciliationSuggester.Suggest(pending.Select(ToSuggestion), open.Select(context.ToSuggestion));
+
+        // INT-14b: o lançamento com grupo parcial só continua pelo grupo (o par 1×1 nunca o sugere).
+        var linked = await LinkedAsync(open, cancellationToken);
+        var suggestions = ReconciliationSuggester.Suggest(pending.Select(ToSuggestion), open.Where(t => !linked.ContainsKey(t.Id)).Select(context.ToSuggestion));
         var lineViews = await LineViewsAsync(lines, full, cancellationToken);
         var byId = open.ToDictionary(t => t.Id);
         // FIN-10b CA 11: linha bloqueada (importada por mim) mostra o motivo exato; o par que a regra deixa confirmar fica ativo.
@@ -106,9 +109,12 @@ public sealed partial class ReconciliationService(
         }).ToList();
         var paired = suggestions.Select(s => s.LineId).ToHashSet();
         var suggestedTransactions = suggestions.Select(s => s.TransactionId).ToHashSet();
+        var groups = await GroupsAsync(start, end, open, pending, paired, suggestedTransactions, linked, lineViews, context, cancellationToken);
+        var grouped = groups.SelectMany(g => g.Selected).ToHashSet();
+        var groupedTransactions = groups.Select(g => g.Transaction.Id).ToHashSet();
 
         var rules = await db.BankStatementRules.AsNoTracking().Where(r => r.IsActive).OrderBy(r => r.CreatedAt).ToListAsync(cancellationToken);
-        var unpaired = pending.Where(l => !paired.Contains(l.Id)).ToList();
+        var unpaired = pending.Where(l => !paired.Contains(l.Id) && !grouped.Contains(l.Id)).ToList();
         var actions = await ActionsAsync(unpaired, rules, cancellationToken);
         var repeatedKinds = unpaired.GroupBy(l => (l.Kind, l.Amount < 0)).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
         var bankOnly = unpaired.Select(l =>
@@ -119,7 +125,7 @@ public sealed partial class ReconciliationService(
             return new ReconUnpairedLine(lineViews[l.Id], actions.GetValueOrDefault(l.Id), canEntry, suggestRule);
         }).ToList();
 
-        var systemOnly = open.Where(t => t.Date >= start && t.Date <= end && !suggestedTransactions.Contains(t.Id))
+        var systemOnly = open.Where(t => t.Date >= start && t.Date <= end && !suggestedTransactions.Contains(t.Id) && !groupedTransactions.Contains(t.Id))
             .Select(t =>
             {
                 var days = Math.Max(0, Today.DayNumber - t.Date.DayNumber);
@@ -132,7 +138,7 @@ public sealed partial class ReconciliationService(
         var hasStatement = lines.Count > 0 || await db.BankStatementLines.AnyAsync(l => l.BankAccountId == accountId && l.Status != StatementLineStatus.Undone, cancellationToken);
         var reconciledUntil = await ReconciledUntilAsync(accountId, closedUntil, cancellationToken);
         var limits = await parameters.LimitsAsync(cancellationToken);
-        return new ReconciliationView(account.Id, account.Name, start, end, hasStatement, pairs, bankOnly, systemOnly, done, totals, reconciledUntil, closedUntil, limits.OfxBankEntryCap, !full,
+        return new ReconciliationView(account.Id, account.Name, start, end, hasStatement, pairs, bankOnly, systemOnly, done, totals, reconciledUntil, closedUntil, limits.OfxBankEntryCap, !full, groups,
             limits.ReconciliationSelfConfirm, limits.ReconciliationSelfConfirmCap);
     }
 

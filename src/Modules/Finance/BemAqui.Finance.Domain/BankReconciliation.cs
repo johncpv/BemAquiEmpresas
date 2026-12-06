@@ -15,6 +15,9 @@ public enum ReconciliationKind
     Manual,
     BankEntry,
     Settlement,
+
+    /// <summary>INT-14b: várias linhas do extrato com um lançamento resumido do lote de liquidação (o grupo, completo ou parcial).</summary>
+    SettlementGroup,
 }
 
 /// <summary>Confiança da sugestão (CA 1): Alta ou Média. Linha "não verificada pelo banco" nunca tem Alta.</summary>
@@ -55,6 +58,15 @@ public sealed class BankReconciliation : Entity, IAuditable, IConcurrencyVersion
     /// <summary>FIN-10b: o modo do parâmetro na hora da autoconfirmação (nulo quando não foi autoconfirmada).</summary>
     public SelfApprovalMode? SelfConfirmMode { get; init; }
 
+    /// <summary>
+    /// INT-14b CA 3: grupo confirmado parcial (as linhas somam menos que o lançamento resumido). O lançamento continua não conciliado até outro grupo completar a
+    /// soma; o lote fica "Parcialmente conciliado".
+    /// </summary>
+    public bool Partial { get; private set; }
+
+    /// <summary>INT-14b: quanto faltava para a soma bater depois desta confirmação (lançamento − linhas ligadas); zero no grupo completo, nulo fora do grupo.</summary>
+    public decimal? Difference { get; private set; }
+
     public DateTimeOffset? UndoneAt { get; private set; }
 
     public Guid? UndoneBy { get; private set; }
@@ -64,6 +76,13 @@ public sealed class BankReconciliation : Entity, IAuditable, IConcurrencyVersion
     public uint Version { get; set; }
 
     public bool IsUndone => UndoneAt is not null;
+
+    /// <summary>INT-14b: grava o estado do grupo (parcial e o que falta), na criação e quando outro grupo do mesmo lançamento é desfeito.</summary>
+    public void SetGroupState(bool partial, decimal difference)
+    {
+        Partial = partial;
+        Difference = difference;
+    }
 
     public void Undo(Guid? by, DateTimeOffset at, string reason)
     {
