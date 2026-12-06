@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canCheckWithoutStatement, countLabel, reconciliationSearch, replacedLabel, statusOf } from './settlement-batches'
+import { canCheckWithoutStatement, countLabel, reconciliationSearch, replacedLabel, statementArrived, statusOf } from './settlement-batches'
 
 describe('liquidações do aplicativo', () => {
   it('traduz a situação do lote e cai no neutro quando desconhecida', () => {
@@ -32,5 +32,13 @@ describe('conferido sem extrato (INT-14b)', () => {
     expect(canCheckWithoutStatement({ gatewayWithoutStatement: false, status: 'Received' })).toBe(false)
     expect(canCheckWithoutStatement({ gatewayWithoutStatement: true, status: 'PartiallyReconciled' })).toBe(false)
     expect(canCheckWithoutStatement({ gatewayWithoutStatement: true, status: 'CheckedWithoutStatement' })).toBe(false)
+  })
+})
+
+describe('extrato que chega depois da conferência (INT-14b)', () => {
+  it('avisa quando a conferência deixou de valer', () => {
+    expect(statementArrived({ checkedWithoutStatementAt: '2026-12-10T12:00:00Z', status: 'Received' })).toBe(true)
+    expect(statementArrived({ checkedWithoutStatementAt: '2026-12-10T12:00:00Z', status: 'CheckedWithoutStatement' })).toBe(false)
+    expect(statementArrived({ checkedWithoutStatementAt: null, status: 'Received' })).toBe(false)
   })
 })

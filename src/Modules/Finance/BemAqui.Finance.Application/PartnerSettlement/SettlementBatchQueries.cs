@@ -79,8 +79,14 @@ public sealed class SettlementBatchQueries(IFinanceDb db)
     {
         var reconciled = await SettlementBatchService.ReconciledAsync(db, batch.BankAccountId, lines, ct);
         var partial = await SettlementBatchService.PartialAsync(db, batch.BankAccountId, lines, ct);
-        return (SettlementBatchRules.StatusOf(lines.Count, reconciled.Count, partial.Count, batch.IsCheckedWithoutStatement), reconciled, partial);
+        // A conferência sem extrato só vale enquanto a conta de gateway não tiver extrato no dia: chegou o extrato, o lote volta a "Recebido" (concilie pelo
+        // extrato), para a conferência não esconder uma divergência.
+        var checkedWithout = batch.IsCheckedWithoutStatement && await GatewayWithoutStatementAsync(batch, await KindAsync(batch.BankAccountId, ct), ct);
+        return (SettlementBatchRules.StatusOf(lines.Count, reconciled.Count, partial.Count, checkedWithout), reconciled, partial);
     }
+
+    private Task<BankAccountKind> KindAsync(Guid bankAccountId, CancellationToken ct) =>
+        db.BankAccounts.AsNoTracking().IgnoreQueryFilters().Where(a => a.Id == bankAccountId).Select(a => a.Kind).FirstOrDefaultAsync(ct);
 
     internal Task<List<SettlementBatchLine>> CurrentLinesAsync(SettlementBatch batch, CancellationToken ct) =>
         db.SettlementBatchLines.AsNoTracking().Where(l => l.BatchId == batch.Id && l.Revision == batch.Revision).OrderBy(l => l.Sequence).ToListAsync(ct);

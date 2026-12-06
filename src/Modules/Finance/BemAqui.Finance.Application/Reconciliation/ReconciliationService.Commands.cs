@@ -202,6 +202,7 @@ public sealed partial class ReconciliationService
         }
 
         reconciliation.Undo(currentUser.UserId, clock.GetUtcNow(), reason);
+        await RecalculateGroupsAsync(reconciliation.Id, transactions, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         return Result(reconciliation, lines, transactions);
     }

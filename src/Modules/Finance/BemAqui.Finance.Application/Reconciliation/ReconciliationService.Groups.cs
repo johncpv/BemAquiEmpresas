@@ -192,8 +192,9 @@ public sealed partial class ReconciliationService
         {
             BankAccountId = accountId, Kind = ReconciliationKind.SettlementGroup,
             Reason = Cut($"Grupo do lançamento resumido: {ordered.Count} {(ordered.Count == 1 ? "linha" : "linhas")}{(complete ? string.Empty : " (parcial)")}", 200),
-            CreatedAt = clock.GetUtcNow(), CreatedBy = currentUser.UserId, Partial = !complete, Difference = remaining,
+            CreatedAt = clock.GetUtcNow(), CreatedBy = currentUser.UserId,
         };
+        reconciliation.SetGroupState(!complete, remaining);
         db.BankReconciliations.Add(reconciliation);
         db.BankReconciliationLinks.AddRange(ordered.Select(l => new BankReconciliationLink { ReconciliationId = reconciliation.Id, StatementLineId = l.Id, TransactionId = transaction.Id, Amount = l.Amount }));
         foreach (var line in ordered)
@@ -213,6 +214,34 @@ public sealed partial class ReconciliationService
 
         await db.SaveChangesAsync(cancellationToken);
         return new ReconcileGroupResult(reconciliation.Id, ordered.Count, sum, remaining, complete);
+    }
+
+    /// <summary>
+    /// Depois de desfazer uma conciliação: os grupos que continuam ativos no mesmo lançamento voltam a parcial com o que falta agora (o grupo que completou a soma
+    /// deixa de estar completo quando um grupo anterior é desfeito). Grava no mesmo <c>SaveChanges</c> de quem chama.
+    /// </summary>
+    private async Task RecalculateGroupsAsync(Guid undoneId, IReadOnlyCollection<FinancialTransaction> transactions, CancellationToken ct)
+    {
+        var ids = transactions.Select(t => t.Id).ToList();
+        var links = await db.BankReconciliationLinks.AsNoTracking().Where(k => ids.Contains(k.TransactionId) && k.ReconciliationId != undoneId).ToListAsync(ct);
+        if (links.Count == 0)
+        {
+            return;
+        }
+
+        var reconciliationIds = links.Select(k => k.ReconciliationId).Distinct().ToList();
+        var groups = await db.BankReconciliations
+            .Where(r => reconciliationIds.Contains(r.Id) && r.UndoneAt == null && r.Kind == ReconciliationKind.SettlementGroup).ToListAsync(ct);
+        foreach (var transaction in transactions)
+        {
+            var own = groups.Where(g => links.Any(k => k.ReconciliationId == g.Id && k.TransactionId == transaction.Id)).ToList();
+            var linked = links.Where(k => k.TransactionId == transaction.Id && own.Any(g => g.Id == k.ReconciliationId)).Sum(k => k.Amount);
+            var remaining = transaction.Amount - linked;
+            foreach (var group in own)
+            {
+                group.SetGroupState(remaining != 0, remaining);
+            }
+        }
     }
 
     /// <summary>

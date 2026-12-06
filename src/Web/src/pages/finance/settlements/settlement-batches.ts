@@ -33,3 +33,9 @@ export const DICAS = {
 
 /** INT-14b CA 6: a conferência sem extrato vale para a conta de gateway sem extrato no dia, ainda não conferida e sem conciliação. */
 export const canCheckWithoutStatement = (row: { gatewayWithoutStatement: boolean; status: string }) => row.gatewayWithoutStatement && row.status === 'Received'
+
+/** INT-14b: conferido sem extrato, mas o extrato do dia chegou depois; a conferência deixa de valer e o lote volta a "Recebido". */
+export const STATEMENT_ARRIVED = 'Chegou o extrato do dia: concilie o lote.'
+
+export const statementArrived = (row: { checkedWithoutStatementAt?: string | null; status: string }) =>
+  !!row.checkedWithoutStatementAt && row.status !== 'CheckedWithoutStatement'

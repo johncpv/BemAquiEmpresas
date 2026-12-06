@@ -15,7 +15,7 @@ import { Dica } from '@/help/Dica'
 import { formatDate, formatDateTime } from '@/lib/format'
 import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
-import { canCheckWithoutStatement, countLabel, DICAS, reconciliationSearch, replacedLabel, statusOf } from './settlement-batches'
+import { canCheckWithoutStatement, countLabel, DICAS, reconciliationSearch, replacedLabel, STATEMENT_ARRIVED, statementArrived, statusOf } from './settlement-batches'
 
 /**
  * Financeiro → Liquidações do aplicativo (INT-14a CA 8): os lotes diários que os aplicativos parceiros mandam, por conta e data, com a situação pela conciliação,
@@ -96,6 +96,7 @@ function BatchItem({ row, open, onToggle }: { row: SettlementBatchRow; open: boo
           <p className="font-semibold tabular-nums">{formatDate(row.date)} · {row.bankAccountName}</p>
           <p className="text-xs text-muted-foreground">{row.appName} · {row.externalId} · {row.lineCount === 1 ? '1 linha' : `${row.lineCount} linhas`}</p>
           {replaced ? <p className="mt-1 text-xs text-warn-ink">{replaced}</p> : null}
+          {statementArrived(row) ? <p role="status" className="mt-1 text-xs font-semibold text-warn-ink">{STATEMENT_ARRIVED}</p> : null}
           {row.checkedWithoutStatementAt ? (
             <p className="mt-1 text-xs text-muted-foreground">Conferido sem extrato em {formatDateTime(row.checkedWithoutStatementAt)}: {row.checkedWithoutStatementReason}</p>
           ) : null}

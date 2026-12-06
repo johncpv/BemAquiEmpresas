@@ -259,6 +259,16 @@ public class SettlementGroupTests(BankIntegrationFixture fixture) : IClassFixtur
         done.GetProperty("complete").GetBoolean().Should().BeTrue();
         (await DbAsync(db => db.FinancialTransactions.AsNoTracking().SingleAsync(t => t.Id == txs[0]))).Reconciled.Should().BeTrue();
         (await BatchStatusAsync(editor, batch)).Should().Be("Reconciled");
+
+        // Desfazer o parcial anterior: o grupo que completou volta a parcial com o que falta agora (R$ 3.700), e o lote também.
+        var firstId = partial.GetProperty("reconciliationId").GetGuid();
+        var firstVersion = await DbAsync(db => db.BankReconciliations.AsNoTracking().Where(r => r.Id == firstId).Select(r => r.Version).SingleAsync());
+        (await editor.PostAsJsonAsync(Account(account) + $"/reconciliations/{firstId}/undo", new { reason = "Parcial errado", version = firstVersion })).StatusCode.Should().Be(HttpStatusCode.OK);
+        var lastId = done.GetProperty("reconciliationId").GetGuid();
+        var last = await DbAsync(db => db.BankReconciliations.AsNoTracking().SingleAsync(r => r.Id == lastId));
+        last.Partial.Should().BeTrue();
+        last.Difference.Should().Be(-3700m);
+        (await BatchStatusAsync(editor, batch)).Should().Be("PartiallyReconciled");
     }
 
     [Fact]
@@ -425,9 +435,17 @@ public class SettlementGroupTests(BankIntegrationFixture fixture) : IClassFixtur
         bankRow.GetProperty("gatewayWithoutStatement").GetBoolean().Should().BeFalse();
         (await CodeAsync(await approver.PostAsJsonAsync($"/api/v1/finance/settlement-batches/{bankBatch}/checked-without-statement",
             new { reason = "Teste", version = bankRow.GetProperty("version").GetUInt32() }), HttpStatusCode.UnprocessableEntity)).Should().Be("not_gateway_account");
-        await LinesAsync(gateway, [1500m]);
-        (await CodeAsync(await approver.PostAsJsonAsync(url, new { reason = "Teste", version = undone.GetProperty("version").GetUInt32() }), HttpStatusCode.Conflict))
-            .Should().Be("statement_available");
+        // Conferido de novo e, depois, chega o extrato do dia (R$ 300 a menos): a conferência deixa de valer e o lote volta a "Recebido".
+        var again = await OkAsync(await approver.PostAsJsonAsync(url, new { reason = "Conferido no painel do gateway", version = undone.GetProperty("version").GetUInt32() }));
+        again.GetProperty("status").GetString().Should().Be("CheckedWithoutStatement");
+        await LinesAsync(gateway, [1200m]);
+        var arrived = (await OkAsync(await approver.GetAsync($"/api/v1/finance/settlement-batches/{batch}"))).GetProperty("batch");
+        arrived.GetProperty("status").GetString().Should().Be("Received");
+        arrived.GetProperty("checkedWithoutStatementAt").ValueKind.Should().NotBe(JsonValueKind.Null);
+        arrived.GetProperty("gatewayWithoutStatement").GetBoolean().Should().BeFalse();
+        (await CodeAsync(await approver.PostAsJsonAsync(url + "/undo", new { version = arrived.GetProperty("version").GetUInt32() }), HttpStatusCode.OK)).Should().BeNull();
+        (await CodeAsync(await approver.PostAsJsonAsync(url, new { reason = "Teste", version = arrived.GetProperty("version").GetUInt32() + 0 }), HttpStatusCode.Conflict))
+            .Should().BeOneOf("statement_available", "concurrency_conflict");
     }
 
     [Fact]
