@@ -8,11 +8,13 @@ import { StatusChip } from '@/components/ui/status-chip'
 import { Dica } from '@/help/Dica'
 import { formatDateTime } from '@/lib/format'
 import { PageHeading } from '@/shell/PageHeading'
+import { AutoAcceptToggle, OpeningAction } from './ClosingSettings'
 import { competenceLabel, DICAS, reasonLabel, statusOf } from './partner-closings'
 
 /**
  * Financeiro → Fechamentos do aplicativo (INT-09a CA 7): por competência, a situação, os totais por tipo e o resultado de cada fechamento enviado pelos aplicativos
- * parceiros, e as tentativas recusadas na chegada com o motivo por contrato. Só leitura (finance.view); aceitar e recusar chegam com a INT-09b.
+ * parceiros, e as tentativas recusadas na chegada com o motivo por contrato (finance.view). INT-09b: o aceite automático (só o Proprietário, com o código) e
+ * "Informar saldo de abertura" na recusa por advances_opening_missing; aceitar e recusar ficam no detalhe.
  */
 export function PartnerClosingsPage() {
   const [clientId, setClientId] = useState('')
@@ -51,6 +53,7 @@ export function PartnerClosingsPage() {
           </label>
         </div>
       ) : null}
+      {query.data ? <AutoAcceptToggle enabled={query.data.autoAccept ?? false} /> : null}
       {body}
     </>
   )
@@ -85,6 +88,7 @@ function ClosingsTable({ rows }: { rows: PartnerClosingSummary[] }) {
                 <td className="px-3 py-2">{r.appName}<p className="text-xs text-muted-foreground">Recebido em {formatDateTime(r.receivedAt)}</p></td>
                 <td className="px-3 py-2">
                   <StatusChip tone={statusOf(r.status).tone}>{statusOf(r.status).label}</StatusChip>
+                  {r.autoAccepted ? <p className="mt-1 text-xs text-muted-foreground">Aceito automaticamente</p> : null}
                   {r.warningCount > 0 ? <p className="mt-1 text-xs text-warn-ink">{r.warningCount === 1 ? '1 aviso' : `${r.warningCount} avisos`}</p> : null}
                 </td>
                 <td className="px-3 py-2 text-right"><Money value={r.revenue} /></td>
@@ -134,6 +138,7 @@ function Refusals({ rows }: { rows: PartnerClosingRefusalView[] }) {
                 </li>
               ))}
             </ul>
+            <OpeningAction refusal={r} />
           </li>
         ))}
       </ul>

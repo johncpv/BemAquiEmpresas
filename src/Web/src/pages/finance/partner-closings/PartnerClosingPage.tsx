@@ -7,11 +7,12 @@ import { StatusChip } from '@/components/ui/status-chip'
 import { Dica } from '@/help/Dica'
 import { formatDateTime } from '@/lib/format'
 import { PageHeading } from '@/shell/PageHeading'
+import { ClosingDecision } from './ClosingDecision'
 import { checkOf, competenceLabel, DICAS, statusOf, typeLabel } from './partner-closings'
 
 /**
  * Detalhe do fechamento do aplicativo (INT-09a CA 7): totais por tipo, as conferências do plano §5.3 (soma, contratos, mapa, adiantamentos, caixa × lotes e títulos),
- * os avisos ("Em trânsito: R$ X") e as linhas por contrato com a conta e o centro de custo do mapa na chegada. Só leitura.
+ * os avisos ("Em trânsito: R$ X") e as linhas por contrato com a conta e o centro de custo do mapa na chegada. Aceitar e recusar (INT-09b) em {@link ClosingDecision}.
  */
 export function PartnerClosingPage() {
   const { id } = useParams({ strict: false }) as { id: string }
@@ -23,7 +24,7 @@ export function PartnerClosingPage() {
     body = (
       <ErrorState message="O fechamento não foi encontrado ou o Financeiro está fora do ar. Volte à lista e abra de novo." onRetry={() => query.refetch()} />
     )
-  } else body = <Detail closing={query.data} />
+  } else body = <Detail closing={query.data} onReload={() => query.refetch()} />
 
   return (
     <>
@@ -35,7 +36,7 @@ export function PartnerClosingPage() {
   )
 }
 
-function Detail({ closing }: { closing: PartnerClosingDetail }) {
+function Detail({ closing, onReload }: { closing: PartnerClosingDetail; onReload: () => Promise<unknown> }) {
   const s = closing.summary
   const status = statusOf(s.status)
   return (
@@ -44,6 +45,7 @@ function Detail({ closing }: { closing: PartnerClosingDetail }) {
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <StatusChip tone={status.tone}>{status.label}</StatusChip>
           {s.status === 'AwaitingAcceptance' ? <Dica nome="Aguardando aceite" texto={DICAS.aguardando} /> : null}
+          {s.autoAccepted ? <StatusChip tone="info">Aceito automaticamente</StatusChip> : null}
           <span className="text-xs text-muted-foreground">{s.externalId} · {s.lineCount} linha(s) · {s.contractCount} contrato(s)</span>
         </div>
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
@@ -55,6 +57,8 @@ function Detail({ closing }: { closing: PartnerClosingDetail }) {
           <Total label="Resultado" value={s.result} strong />
         </dl>
       </section>
+
+      <ClosingDecision closing={closing} onReload={onReload} />
 
       {closing.warnings.length === 0 ? null : (
         <section role="status" aria-label="Avisos" className="rounded-md border border-warn-soft bg-warn-soft px-3 py-2 text-sm text-warn-ink">
