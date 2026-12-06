@@ -44,8 +44,6 @@ export async function mockApi(page: Page, overrides: Record<string, Handler> = {
     'GET /api/v1/finance/cost-centers': (r) => json(r, []),
     // Especificação no Projeto 360 (CFG-04b): sem memorial validado, o bloco não aparece.
     'GET /api/v1/projects/*/specification': (r) => json(r, { items: [], amendmentPending: false, canRevise: false, canCreateAmendment: false, contractId: '' }),
-    // OS dos conjuntos no detalhe da OS (CFG-05b): por padrão a OS não tem conjunto nem origem, e o bloco não aparece.
-    'GET /api/v1/production/production-orders/*/component-orders': (r) => json(r, { orderId: '', parentOrderId: null, parentOrderNumber: null, bomReleased: false, fabricatedLines: 0, orders: [], openOrders: 0, depth: 0 }),
     // Termos do documento (COM-10a/10b): seção sem modelo e só leitura, para as telas que ganharam a seção depois do spec.
     'GET /api/v1/quotes/*/terms': (r) => json(r, documentTerms()),
     'GET /api/v1/contracts/*/amendments/*/terms': (r) => json(r, documentTerms()),
