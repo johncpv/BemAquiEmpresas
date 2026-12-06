@@ -1,0 +1,617 @@
+using System.Globalization;
+using BemAqui.BuildingBlocks.Authorization;
+using BemAqui.BuildingBlocks.Identity;
+using BemAqui.BuildingBlocks.Integration;
+using BemAqui.BuildingBlocks.Notifications;
+using BemAqui.BuildingBlocks.Persistence;
+using BemAqui.BuildingBlocks.Persistence.Numbering;
+using BemAqui.BuildingBlocks.Security;
+using BemAqui.BuildingBlocks.Time;
+using BemAqui.Commercial.Contracts;
+using BemAqui.Finance.Contracts;
+using BemAqui.Finance.Domain;
+using BemAqui.Parties.Contracts;
+using BemAqui.SharedKernel;
+using Microsoft.EntityFrameworkCore;
+
+namespace BemAqui.Finance.Application.PartnerReceivables;
+
+/// <summary>
+/// Título a receber pela API dos aplicativos parceiros (INT-08a, ADR 0058, plano 4.3): <c>PUT</c> cria ou altera o título por aplicativo + <c>externalId</c>, com o
+/// cliente e o contrato que o aplicativo já ligou (INT-07a/07b), a conta e o centro do mapa (INT-13, caminho Título) e a origem "Aplicativo". Com
+/// <c>collection: erp</c> o boleto com Pix sai pelo mesmo fluxo da BNK-01b e o título entra na régua (FIN-09); sem conta do Inter conectada, o título nasce e a
+/// cobrança fica "Pendente de configuração", sem erro para o aplicativo. O aplicativo vem sempre da concessão do token, nunca do corpo; o título de outro aplicativo
+/// é invisível (404 igual).
+/// <para>Concorrência: trava compartilhada do aplicativo (espera o aceite do fechamento, INT-09b), trava do <c>externalId</c> (dois envios do mesmo título em fila) e
+/// o <c>xmin</c> do título e da ligação.</para>
+/// </summary>
+public sealed class PartnerReceivableService(
+    IFinanceDb db, ConnectedAppContext app, IPartnerAccountMap map, IPartnerContractDirectory contracts, IPartnerPartyLinks partyLinks, IPartnerPeriodLocks periodLocks,
+    INumberSequence numbers, BillingSlipService billing, BillingSettingsService settings, BillingSlipReactions reactions, ICurrentUser currentUser, TimeProvider clock,
+    IPermissionChecker permissions, INotificationService notifications, IUserDirectory users)
+{
+    /// <summary>Aviso a quem tem <c>finance.edit</c> do cancelamento ou da redução de valor feitos pelo aplicativo (revisão de segurança, M2).</summary>
+    public const string ChangeNotification = "finance.partner_receivable_change";
+
+    /// <summary>Acima de tantos cancelamentos e reduções do aplicativo na mesma hora, um resumo por hora no lugar do aviso de cada título.</summary>
+    public const int HourlyNoticeLimit = 5;
+
+    public const string EditForbiddenMessage = "O aplicativo não tem a permissão finance.edit, necessária para alterar um título que já existe. Peça para reconectar o aplicativo com essa permissão.";
+
+    public const string CreateForbiddenMessage = "O aplicativo não tem a permissão finance.create, necessária para criar o título.";
+
+    public const string AppIndex = "ix_partner_receivables_app_external";
+    public const string PeriodClosedCode = "period_closed";
+    public const string NotEditableCode = "receivable_not_editable";
+    public const string NotCancellableCode = "receivable_not_cancellable";
+    public const string ExternalIdConflictCode = "external_id_conflict";
+    public const string ContractNotFoundCode = "contract_not_found";
+    public const string ContractNotActiveCode = "contract_not_active";
+
+    /// <summary>Cobrança pendente: sem conta do Inter conectada e testada (CA 2).</summary>
+    public const string PendingNoBank = "bank_integration_missing";
+
+    /// <summary>Cobrança pendente: cadastro do cliente sem documento ou endereço de cobrança completo.</summary>
+    public const string PendingPayer = "payer_incomplete";
+
+    /// <summary>Cobrança pendente: o pedido do boleto foi recusado por outra regra (ex.: vencimento fora do prazo do banco).</summary>
+    public const string PendingRefused = "billing_refused";
+
+    public const string CancelPrefix = "Cancelado pelo aplicativo: ";
+
+    private DateOnly Today => BusinessTime.Today(clock);
+
+    /// <summary>Cria, altera ou confirma o título (CA 1, 1b, 2, 3, 6 e 7). Nada grava se qualquer conferência falhar.</summary>
+    public async Task<Result<(PartnerReceivableOutcome Outcome, PartnerReceivableView View)>> UpsertAsync(string externalId, PartnerReceivableBody body,
+        CancellationToken cancellationToken = default)
+    {
+        if (app.Current is not { } grant)
+        {
+            return Error.NotFound(Error.Codes.NotFound, IntegrationApi.NotFoundMessage);
+        }
+
+        if (PartnerReceivableValidation.Validate(externalId, body, Today) is { } invalid)
+        {
+            return invalid;
+        }
+
+        var issueDate = body.IssueDate!.Value;
+        var partyId = await partyLinks.FindPartyIdAsync(body.PartyExternalId!, cancellationToken);
+        if (partyId is null)
+        {
+            return ReceivableService.Invalid("partyExternalId", "Cliente desconhecido. Envie o cliente por PUT /parties/{externalId} antes do título.");
+        }
+
+        PartnerContractRef? contract = null;
+        if (body.ContractExternalId is { } contractExternalId)
+        {
+            var found = await contracts.FindAsync(grant.AppId, [contractExternalId], cancellationToken);
+            // Revisão de segurança (B3): contrato sem cliente conta como não encontrado (nunca liga título a contrato de dono desconhecido).
+            if (!found.TryGetValue(contractExternalId, out contract) || contract.PartyId is not { } owner || owner != partyId)
+            {
+                return Error.Validation(ContractNotFoundCode, "Contrato não encontrado para este cliente: envie o contrato antes do título.",
+                    new Dictionary<string, string[]> { ["contractExternalId"] = ["Envie o contrato deste cliente por PUT /contracts/{externalId} antes do título."] });
+            }
+
+            if (contract.Status != ContractState.Active || contract.StartsOn > issueDate || contract.EndsOn < issueDate)
+            {
+                return Error.Conflict(ContractNotActiveCode, "O contrato não está ativo na data de emissão do título.");
+            }
+        }
+
+        // Categoria: a do título; sem ela, a padrão do contrato (plano 4.3).
+        var category = body.Category ?? contract?.Category;
+        var parts = PartnerReceivableValidation.Parts(body);
+        var resolution = await map.ResolveLinesAsync(grant.ClientId, parts.Select(p => new PartnerLineKey(PartnerMapPath.Receivable, p.Nature, category)).ToList(), cancellationToken);
+        if (resolution.IsFailure)
+        {
+            return resolution.Error!;
+        }
+
+        var resolved = resolution.Value;
+
+        // CA 1b: o repasse a terceiros nunca é receita; a conta dele no mapa precisa ser do grupo Fora da DRE.
+        var passThrough = resolved.Where(r => r.Key.Type == PartnerReceivablePart.PassThrough).Select(r => r.AccountId).ToList();
+        if (passThrough.Count > 0 && await db.Accounts.AsNoTracking().AnyAsync(a => passThrough.Contains(a.Id) && a.DreGroup != DreGroup.OutsideDre, cancellationToken))
+        {
+            return Error.Validation(PartnerAccountMapService.MappingMissingCode,
+                "O repasse a terceiros precisa ir para uma conta do grupo Fora da DRE no mapa de contas do aplicativo (caminho Título).") with
+            {
+                Data = new Dictionary<string, object?> { ["keys"] = new[] { new MissingMapKey("receivable", PartnerReceivablePart.PassThrough, category) } },
+            };
+        }
+
+        var competence = PartnerReceivableValidation.CompetenceOf(body);
+        var hash = PartnerReceivableValidation.BodyHash(externalId, body);
+
+        await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
+        await LockAsync(grant.AppId, externalId, cancellationToken);
+        var partner = await db.PartnerReceivables.FirstOrDefaultAsync(p => p.AppId == grant.AppId && p.ExternalId == externalId, cancellationToken);
+
+        // CA 7 (INT-09b CA 4): competência fechada para o aplicativo; vale também para a do título que já existe.
+        if (await periodLocks.IsClosedAsync(grant.AppId, competence, cancellationToken) || (partner is not null && await periodLocks.IsClosedAsync(grant.AppId, partner.Competence, cancellationToken)))
+        {
+            return Error.Conflict(PeriodClosedCode, $"A competência de {competence:MM/yyyy} já está fechada para o aplicativo (fechamento aceito). O título não pode ser gravado nem alterado.");
+        }
+
+        var now = clock.GetUtcNow();
+        Receivable receivable;
+        PartnerReceivableOutcome outcome;
+        var reducedFrom = (decimal?)null;
+        if (partner is null)
+        {
+            // Revisão de segurança (M2): a rota aceita finance.create ou finance.edit; criar exige finance.create.
+            if (!await permissions.HasPermissionAsync("finance", StandardActions.Create, cancellationToken))
+            {
+                return Error.Forbidden(Error.Codes.Forbidden, CreateForbiddenMessage);
+            }
+
+            outcome = PartnerReceivableOutcome.Created;
+            receivable = new Receivable
+            {
+                Number = await numbers.NextAsync(ReceivableService.DocType, cancellationToken), PartyId = partyId.Value,
+                Description = PartnerReceivableValidation.DescriptionOf(body, grant.AppName, externalId), IssueDate = issueDate, DueDate = body.DueDate, Amount = body.Amount,
+                ProjectId = contract?.ProjectId, Status = ReceivableStatus.Open, Origin = DocumentOrigin.PartnerApp, CreatedAt = now, CreatedBy = currentUser.UserId,
+            };
+            partner = new PartnerReceivable
+            {
+                AppId = grant.AppId, ClientId = grant.ClientId, AppName = grant.AppName, ConnectionId = grant.ConnectionId, ExternalId = externalId, ReceivableId = receivable.Id,
+                PartyExternalId = body.PartyExternalId!, ContractExternalId = body.ContractExternalId, ContractId = contract?.ContractId, Category = category, Competence = competence,
+                Collection = body.Collection!, BodyHash = hash, CreatedAt = now, UpdatedAt = now,
+            };
+            receivable.OriginId = partner.Id;
+            Classify(receivable, resolved);
+            db.Receivables.Add(receivable);
+            db.PartnerReceivables.Add(partner);
+            AddParts(partner, parts, resolved);
+        }
+        else
+        {
+            receivable = await db.Receivables.FirstAsync(r => r.Id == partner.ReceivableId, cancellationToken);
+            if (partner.BodyHash == hash)
+            {
+                outcome = PartnerReceivableOutcome.Unchanged;
+            }
+            else
+            {
+                // Revisão de segurança (M2): alterar título que já existe exige finance.edit (o reenvio igual, não).
+                if (!await permissions.HasPermissionAsync("finance", StandardActions.Edit, cancellationToken))
+                {
+                    return Error.Forbidden(Error.Codes.Forbidden, EditForbiddenMessage);
+                }
+
+                if (await NotEditableAsync(receivable, cancellationToken) is { } locked)
+                {
+                    return locked;
+                }
+
+                var changed = PartnerReceivableValidation.LockedChanges(partner, receivable.IssueDate, body, category);
+                if (changed.Count > 0)
+                {
+                    return Error.Conflict(NotEditableCode,
+                        "Pela API só mudam vencimento, valor, composição e descrição do título. Para mudar o resto, cancele este título e envie outro externalId.") with
+                    {
+                        Data = new Dictionary<string, object?> { ["fields"] = changed },
+                    };
+                }
+
+                outcome = PartnerReceivableOutcome.Updated;
+                if (body.Amount < receivable.Amount)
+                {
+                    reducedFrom = receivable.Amount;
+                    partner.ReducedAt = now;
+                }
+
+                await ApplyChangeAsync(partner, receivable, body, parts, resolved, hash, grant, now, cancellationToken);
+            }
+        }
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex))
+        {
+            return Error.Conflict(ExternalIdConflictCode, "Este título está sendo gravado por outro envio. Tente de novo.");
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Error.Conflict("concurrency_conflict", "Este título mudou durante o envio. Tente de novo.");
+        }
+
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+
+        // Cobrança depois do título gravado (o boleto é pedido pelo job): a falha da cobrança nunca desfaz o título (CA 2). O reenvio igual tenta de novo a
+        // cobrança pendente (ex.: a conta do Inter foi conectada depois).
+        if (reducedFrom is { } previous)
+        {
+            await NotifyChangeAsync(grant, receivable, $"reduziu o valor de {ReceivableService.Money(previous)} para {ReceivableService.Money(receivable.Amount)}",
+                "reduce:" + partner.Id.ToString("N") + ":" + partner.Revision.ToString(CultureInfo.InvariantCulture), now, cancellationToken);
+        }
+
+        try
+        {
+            await EnsureCollectionAsync(partner, cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Revisão de segurança (B2): o título já foi gravado; outro envio (ou o job) mexeu na ligação no meio. Responde com a visão atual, sem 500.
+            var partnerId = partner.Id;
+            db.Entry(partner).State = EntityState.Detached;
+            partner = await db.PartnerReceivables.AsNoTracking().FirstAsync(p => p.Id == partnerId, cancellationToken);
+        }
+
+        return (outcome, await ViewAsync(partner, cancellationToken));
+    }
+
+    /// <summary>Cancela o título e o boleto (CA 4). Já cancelado: devolve o título como está.</summary>
+    public async Task<Result<PartnerReceivableView>> CancelAsync(string externalId, PartnerReceivableCancelBody body, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        if (app.Current is not { } grant || SettlementBatchValidationExternal(externalId))
+        {
+            return Error.NotFound(Error.Codes.NotFound, IntegrationApi.NotFoundMessage);
+        }
+
+        if (PartnerReceivableValidation.Reason(body.Reason) is { } invalid)
+        {
+            return invalid;
+        }
+
+        await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
+        await LockAsync(grant.AppId, externalId, cancellationToken);
+        var partner = await db.PartnerReceivables.FirstOrDefaultAsync(p => p.AppId == grant.AppId && p.ExternalId == externalId, cancellationToken);
+        if (partner is null)
+        {
+            return Error.NotFound(Error.Codes.NotFound, IntegrationApi.NotFoundMessage);
+        }
+
+        var receivable = await db.Receivables.FirstAsync(r => r.Id == partner.ReceivableId, cancellationToken);
+        if (receivable.Status == ReceivableStatus.Cancelled)
+        {
+            return await ViewAsync(partner, cancellationToken);
+        }
+
+        if (await periodLocks.IsClosedAsync(grant.AppId, partner.Competence, cancellationToken))
+        {
+            return Error.Conflict(PeriodClosedCode, $"A competência de {partner.Competence:MM/yyyy} já está fechada para o aplicativo (fechamento aceito). O título não pode ser cancelado.");
+        }
+
+        if (receivable.PaidAmount > 0 || receivable.Status is ReceivableStatus.Paid or ReceivableStatus.PartiallyPaid || await PaidAtBankAsync(receivable.Id, cancellationToken))
+        {
+            return Error.Conflict(NotCancellableCode, "O título já tem pagamento e não pode ser cancelado. O estorno é feito no ERP, por uma pessoa.");
+        }
+
+        var now = clock.GetUtcNow();
+        var reason = CancelPrefix + body.Reason!.Trim();
+        receivable.Status = ReceivableStatus.Cancelled;
+        receivable.CancelReason = reason.Length <= 200 ? reason : reason[..200];
+        receivable.CancelledAt = now;
+        receivable.CancelledBy = currentUser.UserId;
+        partner.ReissuePending = false;
+        partner.CollectionPending = null;
+        partner.UpdatedAt = now;
+        partner.ConnectionId = grant.ConnectionId;
+
+        // BNK-01b CA 17: o boleto aberto é cancelado no Inter (job); o título já está cancelado.
+        await reactions.RequestCancelAsync(receivable, BillingSlipCancelReason.ReceivableCancelled, cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Error.Conflict("concurrency_conflict", "Este título mudou durante o cancelamento. Tente de novo.");
+        }
+
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+
+        await NotifyChangeAsync(grant, receivable, $"cancelou o título de {ReceivableService.Money(receivable.Amount)}", "cancel:" + receivable.Id.ToString("N"), now,
+            cancellationToken);
+        return await ViewAsync(partner, cancellationToken);
+    }
+
+    /// <summary>O título do aplicativo pelo <c>externalId</c>; de outro aplicativo ou inexistente, null (404 igual).</summary>
+    public async Task<PartnerReceivableView?> FindAsync(string externalId, CancellationToken cancellationToken = default)
+    {
+        if (app.Current is not { } grant || SettlementBatchValidationExternal(externalId))
+        {
+            return null;
+        }
+
+        var partner = await db.PartnerReceivables.AsNoTracking().FirstOrDefaultAsync(p => p.AppId == grant.AppId && p.ExternalId == externalId, cancellationToken);
+        return partner is null ? null : await ViewAsync(partner, cancellationToken);
+    }
+
+    /// <summary>O boleto com PDF do título do aplicativo (para o link do <c>GET</c>); de outro aplicativo, sem boleto ou sem PDF, null.</summary>
+    public async Task<(Guid ReceivableId, Guid SlipId, Guid AttachmentId)?> PdfAsync(string externalId, CancellationToken cancellationToken = default)
+    {
+        if (app.Current is not { } grant || SettlementBatchValidationExternal(externalId))
+        {
+            return null;
+        }
+
+        var receivableId = await db.PartnerReceivables.AsNoTracking().Where(p => p.AppId == grant.AppId && p.ExternalId == externalId).Select(p => (Guid?)p.ReceivableId)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (receivableId is null)
+        {
+            return null;
+        }
+
+        var slip = await db.BillingSlips.AsNoTracking().Where(s => s.ReceivableId == receivableId && s.Status == BillingSlipStatus.Issued && s.PdfAttachmentId != null)
+            .OrderByDescending(s => s.RequestedAt).FirstOrDefaultAsync(cancellationToken);
+        if (slip is null)
+        {
+            return null;
+        }
+
+        // Revisão de segurança (M1): o PDF do boleto de valor ou vencimento antigo não sai para o aplicativo.
+        var receivable = await db.Receivables.AsNoTracking().FirstAsync(r => r.Id == receivableId, cancellationToken);
+        return PartnerReceivableRules.SlipOutdated(receivable, slip) ? null : (receivableId.Value, slip.Id, slip.PdfAttachmentId!.Value);
+    }
+
+    /// <summary>
+    /// Pede o boleto do título quando a cobrança é do ERP, o título está em aberto sem pagamento e sem boleto, e esta versão ainda não pediu boleto (CA 1 e 2). Sem conta
+    /// do Inter ou com o cadastro do cliente incompleto, grava o motivo como "Pendente de configuração" e segue. Também chamada quando o banco confirma o
+    /// cancelamento do boleto antigo de um título alterado (CA 3).
+    /// </summary>
+    public async Task EnsureCollectionAsync(PartnerReceivable partner, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(partner);
+        if (partner.Collection != PartnerReceivable.CollectionErp)
+        {
+            return;
+        }
+
+        var receivable = await db.Receivables.FirstAsync(r => r.Id == partner.ReceivableId, cancellationToken);
+        if (partner.ReissuePending)
+        {
+            // Revisão de segurança (M1): a reemissão só espera enquanto o boleto do título está com o cancelamento pendente. Recusado (o boleto antigo continua
+            // ativo), a cobrança fica "Pendente de configuração"; já sem boleto, o novo sai agora.
+            var slip = receivable.BillingSlipId is { } slipId ? await db.BillingSlips.AsNoTracking().FirstOrDefaultAsync(s => s.Id == slipId, cancellationToken) : null;
+            if (slip is { CancelPending: true })
+            {
+                return;
+            }
+
+            var current = await TrackedAsync(partner, cancellationToken);
+            current.ReissuePending = false;
+            partner.ReissuePending = false;
+            if (slip is { HoldsReceivable: true })
+            {
+                current.CollectionPending = PendingRefused;
+                partner.CollectionPending = PendingRefused;
+                await db.SaveChangesAsync(cancellationToken);
+                return;
+            }
+
+            await db.SaveChangesAsync(cancellationToken);
+        }
+
+        var requestId = PartnerReceivableValidation.SlipRequestId(partner.Id, partner.Revision);
+        if (receivable.Status != ReceivableStatus.Open || receivable.PaidAmount > 0 || receivable.BillingSlipId is not null || receivable.DueDate is null
+            || await db.BillingSlips.AsNoTracking().AnyAsync(s => s.ReceivableId == receivable.Id && (s.ClientRequestId == requestId || s.Status == BillingSlipStatus.PaidPendingReview), cancellationToken))
+        {
+            return;
+        }
+
+        string? pending;
+        var account = await BillingAccountAsync(cancellationToken);
+        if (account is null)
+        {
+            pending = PendingNoBank;
+        }
+        else
+        {
+            var defaults = await settings.DefaultsAsync(cancellationToken);
+            var due = BillingSlipRules.SuggestedDueDate(receivable.DueDate, Today);
+            var issued = await billing.IssueAsync(receivable.Id, new BillingSlipInput(account.Value, due, defaults.FinePct, defaults.InterestMonthPct, 0m, null, null, defaults.AutoEmail,
+                receivable.Version), requestId, cancellationToken);
+            pending = issued.IsSuccess ? null : issued.Error!.Code switch
+            {
+                BillingSlipService.MissingIntegrationCode => PendingNoBank,
+                BillingSlipService.PreconditionsCode => PendingPayer,
+                _ => PendingRefused,
+            };
+        }
+
+        var tracked = await TrackedAsync(partner, cancellationToken);
+        if (tracked.CollectionPending != pending)
+        {
+            tracked.CollectionPending = pending;
+            partner.CollectionPending = pending;
+            await db.SaveChangesAsync(cancellationToken);
+        }
+    }
+
+    /// <summary>CA 3: o banco confirmou o cancelamento do boleto antigo do título alterado; sai o boleto novo, com o valor e o vencimento de agora.</summary>
+    public async Task ReissueAsync(Guid receivableId, CancellationToken cancellationToken = default)
+    {
+        var partner = await db.PartnerReceivables.FirstOrDefaultAsync(p => p.ReceivableId == receivableId, cancellationToken);
+        if (partner is not { ReissuePending: true })
+        {
+            return;
+        }
+
+        partner.ReissuePending = false;
+        await db.SaveChangesAsync(cancellationToken);
+        await EnsureCollectionAsync(partner, cancellationToken);
+    }
+
+    /// <summary>
+    /// Revisão de segurança (M1): o banco recusou o cancelamento do boleto antigo, ou ele expirou, com a reemissão pendente. O título sai da reemissão (senão
+    /// ficaria nela para sempre, com o boleto de valor antigo) e a cobrança fica "Pendente de configuração" (<c>billing_refused</c>): a equipe financeira resolve no
+    /// ERP, e o título fica fora da régua até lá.
+    /// </summary>
+    public async Task ReissueStoppedAsync(Guid receivableId, CancellationToken cancellationToken = default)
+    {
+        var partner = await db.PartnerReceivables.FirstOrDefaultAsync(p => p.ReceivableId == receivableId, cancellationToken);
+        if (partner is not { ReissuePending: true })
+        {
+            return;
+        }
+
+        partner.ReissuePending = false;
+        partner.CollectionPending = PendingRefused;
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Revisão de segurança (M2): aviso a quem tem <c>finance.edit</c> de cada cancelamento e redução de valor feitos pelo aplicativo, com o link para o título; acima de
+    /// <see cref="HourlyNoticeLimit"/> na mesma hora (do mesmo aplicativo), um resumo por hora com o link para a lista. Grava já (depois do título gravado).
+    /// </summary>
+    private async Task NotifyChangeAsync(ConnectedAppGrant grant, Receivable receivable, string what, string key, DateTimeOffset now, CancellationToken ct)
+    {
+        var recipients = await users.UsersWithPermissionAsync("finance.edit", ct);
+        if (recipients.Count == 0)
+        {
+            return;
+        }
+
+        var hour = new DateTimeOffset(now.Year, now.Month, now.Day, now.Hour, 0, 0, TimeSpan.Zero);
+        var count = await ChangesSinceAsync(grant.AppId, hour, ct);
+        if (count <= HourlyNoticeLimit)
+        {
+            var title = $"{grant.AppName} {what} · título {receivable.Number}";
+            foreach (var user in recipients)
+            {
+                await notifications.NotifyOnceAsync(user, ChangeNotification, title, "/app/financeiro/receber/" + receivable.Id, "partner-receivable:" + key, ct);
+            }
+
+            return;
+        }
+
+        var summary = $"{grant.AppName}: {count.ToString(CultureInfo.InvariantCulture)} cancelamentos e reduções de valor de títulos nesta hora. Confira.";
+        var hourKey = "partner-receivable-hour:" + grant.AppId.ToString("N") + ":" + BusinessTime.ToBusiness(hour).ToString("yyyyMMddHH", CultureInfo.InvariantCulture);
+        foreach (var user in recipients)
+        {
+            await notifications.NotifyGroupedAsync(user, ChangeNotification, summary, "/app/financeiro/receber", hourKey, ct);
+        }
+    }
+
+    private Task<int> ChangesSinceAsync(Guid appId, DateTimeOffset since, CancellationToken ct) =>
+        CountChangesAsync(db, db.PartnerReceivables.AsNoTracking().Where(p => p.AppId == appId), since, ct);
+
+    /// <summary>
+    /// Cancelamentos feitos pelo aplicativo e reduções de valor dos títulos de <paramref name="partners"/> desde <paramref name="since"/> (aviso por hora e alerta da
+    /// saúde da integração, INT-15). A redução conta uma vez por título (a última).
+    /// </summary>
+    internal static async Task<int> CountChangesAsync(IFinanceDb db, IQueryable<PartnerReceivable> partners, DateTimeOffset since, CancellationToken ct)
+    {
+        var cancelled = await partners.Join(db.Receivables.AsNoTracking(), p => p.ReceivableId, r => r.Id, (p, r) => r)
+            .CountAsync(r => r.CancelledAt >= since && r.CancelReason != null && r.CancelReason.StartsWith(CancelPrefix), ct);
+        var reduced = await partners.CountAsync(p => p.ReducedAt >= since, ct);
+        return cancelled + reduced;
+    }
+
+    private async Task<PartnerReceivable> TrackedAsync(PartnerReceivable partner, CancellationToken ct) =>
+        db.Entry(partner).State == EntityState.Detached ? await db.PartnerReceivables.FirstAsync(p => p.Id == partner.Id, ct) : partner;
+
+    private async Task ApplyChangeAsync(PartnerReceivable partner, Receivable receivable, PartnerReceivableBody body, IReadOnlyList<(string Nature, decimal Amount)> parts,
+        IReadOnlyList<ResolvedPartnerLine> resolved, string hash, ConnectedAppGrant grant, DateTimeOffset now, CancellationToken ct)
+    {
+        var amountChanged = receivable.Amount != body.Amount;
+        var dueChanged = receivable.DueDate != body.DueDate;
+        receivable.Amount = body.Amount;
+        receivable.DueDate = body.DueDate;
+        receivable.Description = PartnerReceivableValidation.DescriptionOf(body, grant.AppName, partner.ExternalId);
+        Classify(receivable, resolved);
+        partner.Revision++;
+        partner.BodyHash = hash;
+        partner.UpdatedAt = now;
+        partner.ConnectionId = grant.ConnectionId;
+        partner.AppName = grant.AppName;
+        AddParts(partner, parts, resolved);
+
+        // CA 3: valor ou vencimento novo com boleto aberto: o boleto antigo é cancelado no Inter e o novo sai na confirmação (ReissueAsync).
+        if ((amountChanged || dueChanged) && receivable.BillingSlipId is not null)
+        {
+            // Revisão de segurança (M1): a reemissão só fica pendente se o cancelamento foi de fato pedido agora (boleto já com cancelamento pendente mantém o estado).
+            if (await reactions.RequestCancelAsync(receivable, amountChanged ? BillingSlipCancelReason.AmountChanged : BillingSlipCancelReason.DueDateChanged, ct))
+            {
+                partner.ReissuePending = partner.Collection == PartnerReceivable.CollectionErp;
+                partner.CollectionPending = null;
+            }
+        }
+    }
+
+    /// <summary>Título já pago, com baixa, cancelado ou com pagamento do banco aguardando conferência: não muda (CA 3).</summary>
+    private async Task<Error?> NotEditableAsync(Receivable receivable, CancellationToken ct)
+    {
+        if (receivable.Status == ReceivableStatus.Cancelled)
+        {
+            return Error.Conflict(NotEditableCode, "O título está cancelado e não muda. Envie outro externalId para um título novo.");
+        }
+
+        return receivable.PaidAmount > 0 || receivable.Status is ReceivableStatus.Paid or ReceivableStatus.PartiallyPaid || await PaidAtBankAsync(receivable.Id, ct)
+            ? Error.Conflict(NotEditableCode, "O título já tem pagamento e não muda pela API.")
+            : null;
+    }
+
+    private Task<bool> PaidAtBankAsync(Guid receivableId, CancellationToken ct) =>
+        db.BillingSlips.AsNoTracking().AnyAsync(s => s.ReceivableId == receivableId && (s.Status == BillingSlipStatus.PaidPendingReview || s.Status == BillingSlipStatus.Paid), ct);
+
+    /// <summary>A conta e o centro do título no ERP: os da receita própria (ou, sem ela, os do repasse). O DRE lê as partes (TitleRevenueRecognition).</summary>
+    private static void Classify(Receivable receivable, IReadOnlyList<ResolvedPartnerLine> resolved)
+    {
+        var main = resolved.FirstOrDefault(r => r.Key.Type == PartnerReceivablePart.OwnRevenue) ?? resolved[0];
+        receivable.AccountId = main.AccountId;
+        receivable.CostCenterId = main.CostCenterId;
+    }
+
+    private void AddParts(PartnerReceivable partner, IReadOnlyList<(string Nature, decimal Amount)> parts, IReadOnlyList<ResolvedPartnerLine> resolved)
+    {
+        foreach (var (nature, amount) in parts)
+        {
+            var target = resolved.First(r => r.Key.Type == nature);
+            db.PartnerReceivableParts.Add(new PartnerReceivablePart
+            {
+                PartnerReceivableId = partner.Id, Revision = partner.Revision, Nature = nature, Amount = amount, AccountId = target.AccountId, CostCenterId = target.CostCenterId,
+            });
+        }
+    }
+
+    /// <summary>Trava compartilhada do aplicativo (não entra no meio de um aceite de fechamento) e a do título (dois envios do mesmo título ficam em fila).</summary>
+    private async Task LockAsync(Guid appId, string externalId, CancellationToken ct)
+    {
+        await PartnerClosingDecisionService.LockAppSharedAsync(db, appId, ct);
+        await AdvisoryLocks.LockAllAsync(db.Database, [appId.ToString("N") + ":receivable:" + externalId], ct);
+    }
+
+    /// <summary>A conta com a integração Inter ativa e testada (a padrão primeiro), como no diálogo "Emitir boleto".</summary>
+    private async Task<Guid?> BillingAccountAsync(CancellationToken ct)
+    {
+        var rows = await db.BankIntegrations.AsNoTracking().Where(i => i.Status == BankIntegrationStatus.Active && i.LastTestOutcome == BankTestOutcome.Ok)
+            .Join(db.BankAccounts.AsNoTracking().Where(a => a.IsActive), i => i.BankAccountId, a => a.Id, (i, a) => new { a.Id, a.Name, a.IsDefault }).ToListAsync(ct);
+        return rows.OrderByDescending(r => r.IsDefault).ThenBy(r => r.Name, StringComparer.CurrentCulture).Select(r => (Guid?)r.Id).FirstOrDefault();
+    }
+
+    private static bool SettlementBatchValidationExternal(string? externalId) => PartnerSettlement.SettlementBatchValidation.ExternalId(externalId, "externalId") is not null;
+
+    private async Task<PartnerReceivableView> ViewAsync(PartnerReceivable partner, CancellationToken ct)
+    {
+        var receivable = await db.Receivables.AsNoTracking().FirstAsync(r => r.Id == partner.ReceivableId, ct);
+        var parts = await db.PartnerReceivableParts.AsNoTracking().Where(p => p.PartnerReceivableId == partner.Id && p.Revision == partner.Revision).OrderBy(p => p.Nature)
+            .Select(p => new PartnerReceivablePartView(p.Nature, p.Amount)).ToListAsync(ct);
+        var slip = await db.BillingSlips.AsNoTracking().Where(s => s.ReceivableId == receivable.Id).OrderByDescending(s => s.RequestedAt).FirstOrDefaultAsync(ct);
+        var paidOn = receivable.PaidAmount > 0
+            ? await db.ReceivableSettlements.AsNoTracking().Where(s => s.ReceivableId == receivable.Id && s.ReversedAt == null).MaxAsync(s => (DateOnly?)s.Date, ct)
+            : null;
+        var outdated = PartnerReceivableRules.SlipOutdated(receivable, slip);
+        var (collectionStatus, message) = PartnerReceivableRules.CollectionOf(partner, receivable, slip?.Status, outdated);
+        var payable = slip is { Status: BillingSlipStatus.Issued } && !outdated;
+        var slipView = slip is null ? null : new PartnerReceivableSlipView(PartnerReceivableRules.SlipStatus(slip.Status), slip.Amount, slip.DueDate,
+            payable ? slip.DigitableLine : null, payable ? slip.PixCopyPaste : null,
+            payable && slip.PdfAttachmentId is not null ?"/api/v1/integration/receivables/" + Uri.EscapeDataString(partner.ExternalId) + "/pdf" : null);
+        return new PartnerReceivableView(partner.ExternalId, receivable.Number, partner.PartyExternalId, partner.ContractExternalId, partner.Category, receivable.Description,
+            PartnerClosingRules.FormatCompetence(partner.Competence), receivable.IssueDate, receivable.DueDate!.Value, receivable.Amount, parts, partner.Collection,
+            PartnerReceivableRules.StatusCode(receivable.Status), receivable.IsOverdue(Today), receivable.PaidAmount, paidOn, collectionStatus, message, slipView, null,
+            partner.Revision, partner.CreatedAt, partner.UpdatedAt, receivable.Status == ReceivableStatus.Cancelled ? receivable.CancelledAt : null);
+    }
+}

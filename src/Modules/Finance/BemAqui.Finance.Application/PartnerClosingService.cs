@@ -171,7 +171,8 @@ public sealed class PartnerClosingService(
         // Fechamento vazio (competência sem movimento: nenhuma linha, totais zerados) é aceito e gravado "Aguardando aceite" com zero. Decisão conservadora: a
         // competência fica registrada e a ordem dos fechamentos segue; recusar obrigaria o aplicativo a inventar linha para um mês parado.
         var cash = body.CashCheck is null ? null : await settlements.MonthCashTotalsAsync(appId, competence, ct);
-        var closing = Build(grant, body, competence, hash, ledger is not null, cash, links, resolved);
+        var titles = await TitlesRevenueAsync(appId, competence, lines.Where(l => l.Type == PartnerClosingRules.Revenue).Select(l => PartnerClosingRules.CategoryOf(l.Category) ?? string.Empty), ct);
+        var closing = Build(grant, body, competence, hash, ledger is not null, cash, links, resolved, titles);
         await db.SaveChangesAsync(ct);
 
         // INT-09b CA 3: com o parâmetro do Proprietário ligado e sem divergência, o aceite acontece aqui, na mesma transação e com as mesmas travas. Senão, quem
@@ -296,7 +297,7 @@ public sealed class PartnerClosingService(
     }
 
     private PartnerPeriodClosing Build(ConnectedAppGrant grant, PartnerClosingBody body, DateOnly competence, string hash, bool ledgerChecked, PartnerMonthCashTotals? cash,
-        IReadOnlyDictionary<string, PartnerContractRef> links, Dictionary<PartnerLineKey, ResolvedPartnerLine> resolved)
+        IReadOnlyDictionary<string, PartnerContractRef> links, Dictionary<PartnerLineKey, ResolvedPartnerLine> resolved, decimal? titlesRevenue)
     {
         var now = clock.GetUtcNow();
         var lines = body.Lines!;
@@ -309,7 +310,7 @@ public sealed class PartnerClosingService(
             Revenue = sums.Revenue, TaxDeductions = sums.TaxDeductions, PassThroughCosts = sums.PassThroughCosts, Fees = sums.Fees, Adjustments = sums.Adjustments, Result = sums.Result,
             AdvancesOpening = advances?.Opening, AdvancesTopups = advances?.Topups, AdvancesConsumed = advances?.Consumed, AdvancesClosing = advances?.Closing,
             AdvancesLedgerChecked = ledgerChecked, CashReceived = body.CashCheck?.Received, CashPassedThrough = body.CashCheck?.PassedThrough, CashFees = body.CashCheck?.Fees,
-            BatchReceived = cash?.Received, BatchPassedThrough = cash?.PassedThrough, BatchFees = cash?.Fees,
+            BatchReceived = cash?.Received, BatchPassedThrough = cash?.PassedThrough, BatchFees = cash?.Fees, TitlesRevenue = titlesRevenue,
         };
         db.PartnerPeriodClosings.Add(closing);
 
@@ -342,6 +343,29 @@ public sealed class PartnerClosingService(
         }
 
         return closing;
+    }
+
+    /// <summary>
+    /// Fechamento × títulos (INT-08a, plano §5.3): receita própria dos títulos do aplicativo na competência (não cancelados, parte vigente) que o mapa mandou para conta
+    /// de resultado, nas categorias das linhas de receita deste fechamento. É a mesma receita entrando duas vezes no DRE (pelo título e pelo fechamento). Null quando o
+    /// aplicativo não tem título na competência.
+    /// </summary>
+    private async Task<decimal?> TitlesRevenueAsync(Guid appId, DateOnly competence, IEnumerable<string> revenueCategories, CancellationToken ct)
+    {
+        if (!await db.PartnerReceivables.AsNoTracking().AnyAsync(p => p.AppId == appId && p.Competence == competence, ct))
+        {
+            return null;
+        }
+
+        var categories = revenueCategories.Distinct(StringComparer.Ordinal).ToList();
+        var rows = await (from p in db.PartnerReceivables.AsNoTracking()
+                          join part in db.PartnerReceivableParts.AsNoTracking() on new { p.Id, p.Revision } equals new { Id = part.PartnerReceivableId, part.Revision }
+                          join r in db.Receivables.AsNoTracking() on p.ReceivableId equals r.Id
+                          join a in db.Accounts.AsNoTracking() on part.AccountId equals a.Id
+                          where p.AppId == appId && p.Competence == competence && r.Status != ReceivableStatus.Cancelled && part.Nature == PartnerReceivablePart.OwnRevenue
+                              && a.DreGroup != DreGroup.OutsideDre
+                          select new { p.Category, part.Amount }).ToListAsync(ct);
+        return rows.Where(x => categories.Contains(x.Category ?? string.Empty, StringComparer.Ordinal)).Sum(x => x.Amount);
     }
 
     /// <summary>Chaves de trava do fechamento: só as dos contratos que existem para o aplicativo (revisão de segurança: externalId inventado não ocupa trava).</summary>
@@ -581,7 +605,14 @@ public sealed class PartnerClosingService(
                 : cashWarnings.Count > 0
                     ? new("cash", "Fechamento × lotes", PartnerClosingCheckState.Warning, string.Join(" · ", cashWarnings.Select(w => w.Message)) + ". Não recusa: caixa e competência têm datas diferentes.")
                     : new("cash", "Fechamento × lotes", PartnerClosingCheckState.Ok, "O caixa informado bate com a soma dos lotes do mês."));
-        checks.Add(new("receivables", "Fechamento × títulos", PartnerClosingCheckState.Unavailable, "Conferência disponível quando o aplicativo enviar títulos a receber."));
+        // INT-08a: receita dos títulos do mês nas mesmas categorias do fechamento (conta em dobro). Aviso, não recusa: o mapa decide onde cada caminho lança.
+        checks.Add(closing.TitlesRevenue switch
+        {
+            null => new("receivables", "Fechamento × títulos", PartnerClosingCheckState.Unavailable, "O aplicativo não enviou títulos a receber nesta competência."),
+            0m => new("receivables", "Fechamento × títulos", PartnerClosingCheckState.Ok, "Nenhum título da competência foi para conta de receita nas categorias de receita do fechamento."),
+            { } amount => new("receivables", "Fechamento × títulos", PartnerClosingCheckState.Warning,
+                $"{amount.ToString("C2", PtBr)} em títulos da competência foram para conta de receita nas mesmas categorias do fechamento: a receita pode estar contada duas vezes. Confira o mapa de contas do aplicativo."),
+        });
         return checks;
     }
 

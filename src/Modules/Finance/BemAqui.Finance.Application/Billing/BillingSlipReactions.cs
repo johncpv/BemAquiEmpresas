@@ -45,15 +45,16 @@ public sealed class BillingSlipReactions(IFinanceDb db, IBillingSlipJobs jobs, I
         return null;
     }
 
-    /// <summary>Pede o cancelamento do boleto aberto do título, se houver (o chamador grava).</summary>
-    public async Task RequestCancelAsync(Receivable receivable, BillingSlipCancelReason reason, CancellationToken cancellationToken = default)
+    /// <summary>Pede o cancelamento do boleto aberto do título, se houver (o chamador grava). Verdadeiro só quando o cancelamento foi pedido agora.</summary>
+    public async Task<bool> RequestCancelAsync(Receivable receivable, BillingSlipCancelReason reason, CancellationToken cancellationToken = default)
     {
         if (await OpenSlipAsync(receivable, cancellationToken) is not { } slip)
         {
-            return;
+            return false;
         }
 
         slip.RequestCancel(reason, currentUser.UserId, clock.GetUtcNow());
         await jobs.EnqueueCancelAsync(slip.Id, cancellationToken);
+        return true;
     }
 }

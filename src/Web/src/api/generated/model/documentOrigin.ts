@@ -24,4 +24,5 @@ export const DocumentOrigin = {
   CardSettlement: 'CardSettlement',
   SalesOrder: 'SalesOrder',
   Subscription: 'Subscription',
+  PartnerApp: 'PartnerApp',
 } as const;

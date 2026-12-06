@@ -86,6 +86,12 @@ public sealed class PartnerPeriodClosing : Entity, IAuditable
 
     public decimal? BatchFees { get; init; }
 
+    /// <summary>
+    /// Fechamento × títulos (INT-08a, plano §5.3), na chegada: receita própria dos títulos do aplicativo na mesma competência que foi para conta de resultado nas
+    /// categorias de receita deste fechamento (possível conta em dobro). Null quando o aplicativo não tinha título na competência.
+    /// </summary>
+    public decimal? TitlesRevenue { get; init; }
+
     public DateTimeOffset UpdatedAt { get; set; }
 
     /// <summary>Quando foi aceito ou recusado (INT-09b); null enquanto aguarda aceite.</summary>

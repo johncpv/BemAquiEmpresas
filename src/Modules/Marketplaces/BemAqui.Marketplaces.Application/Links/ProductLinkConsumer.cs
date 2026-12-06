@@ -54,6 +54,13 @@ public sealed class ProductLinkConsumer(IMarketplacesDb db, ISellableProducts se
             }
         }
 
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (BemAqui.BuildingBlocks.Persistence.DbErrors.IsUniqueViolation(ex, ListingLinkIssue.OpenIndex))
+        {
+            // Dois avisos do mesmo produto ao mesmo tempo (o reenvio do outbox ou outra mudança): o outro já abriu a pendência; nada a refazer aqui.
+        }
     }
 }

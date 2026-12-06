@@ -85,6 +85,10 @@ public interface IFinanceDb
 
     DbSet<SettlementBatchLine> SettlementBatchLines { get; }
 
+    DbSet<PartnerReceivable> PartnerReceivables { get; }
+
+    DbSet<PartnerReceivablePart> PartnerReceivableParts { get; }
+
     DbSet<BankIntegration> BankIntegrations { get; }
 
     DbSet<BankStatementBatch> BankStatementBatches { get; }

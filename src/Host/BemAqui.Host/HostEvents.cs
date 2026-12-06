@@ -29,6 +29,10 @@ public static class HostEvents
             .AddHandler<BemAqui.Finance.Contracts.BillingSlipIssued, BemAqui.Finance.Application.BillingSlipWebhooks>()
             .AddHandler<BemAqui.Finance.Contracts.BillingSlipCancelled, BemAqui.Finance.Application.BillingSlipWebhooks>()
             .AddHandler<BemAqui.Finance.Contracts.BillingSlipPaid, BemAqui.Finance.Application.BillingSlipWebhooks>()
+            // INT-08a CA 3: o boleto antigo do título do aplicativo que mudou foi cancelado no banco; sai o novo.
+            .AddHandler<BemAqui.Finance.Contracts.BillingSlipCancelled, BemAqui.Finance.Application.PartnerReceivables.PartnerReceivableSlipConsumer>()
+            // Revisão de segurança (M1): cancelamento recusado ou boleto expirado tira o título da reemissão pendente.
+            .AddHandler<BemAqui.Finance.Contracts.BillingSlipCancelRefused, BemAqui.Finance.Application.PartnerReceivables.PartnerReceivableSlipConsumer>()
             // INT-09b: fechamento aceito ou recusado vira o aviso period_closing.* só para o aplicativo que enviou.
             .AddHandler<BemAqui.Finance.Contracts.PartnerPeriodClosingAccepted, BemAqui.Finance.Application.PartnerClosingWebhooks>()
             .AddHandler<BemAqui.Finance.Contracts.PartnerPeriodClosingRejected, BemAqui.Finance.Application.PartnerClosingWebhooks>()

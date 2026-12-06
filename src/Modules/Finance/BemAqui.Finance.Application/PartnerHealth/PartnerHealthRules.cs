@@ -31,6 +31,19 @@ public static class PartnerHealthRules
     /// <summary>Prefixo das rotas do lote de liquidação (INT-14a).</summary>
     public const string SettlementRoutePrefix = "/api/v1/integration/settlement-batches";
 
+    /// <summary>Alerta de cancelamentos e reduções de valor de títulos pelo aplicativo num dia (revisão de segurança da INT-08a, M2): a partir de tantos no dia.</summary>
+    public const int MaxDailyChanges = 10;
+
+    /// <summary>... ou a partir deste percentual dos títulos abertos do aplicativo.</summary>
+    public const int MaxDailyChangesPct = 20;
+
+    /// <summary>
+    /// Cancelamentos e reduções de valor do dia passaram do limite? Padrão: 10 no dia ou 20% dos títulos abertos do aplicativo (os cancelados hoje contam na base, para
+    /// o aplicativo que cancela tudo não escapar do percentual). Sem nenhuma mudança, nunca.
+    /// </summary>
+    public static bool TooManyChanges(int changesToday, int openTitles) =>
+        changesToday > 0 && (changesToday >= MaxDailyChanges || changesToday * 100 >= MaxDailyChangesPct * (openTitles + changesToday));
+
     public static int DeadlineOf(int? configured) => configured is { } days ? Math.Clamp(days, MinMissingBatchBusinessDays, MaxMissingBatchBusinessDays) : DefaultMissingBatchBusinessDays;
 
     /// <summary>

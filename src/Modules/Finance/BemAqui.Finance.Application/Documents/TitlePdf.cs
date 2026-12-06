@@ -76,6 +76,7 @@ public static class TitlePdf
         DocumentOrigin.PayrollForecast => "Folha prevista",
         DocumentOrigin.IncomingInvoice => "Nota de entrada",
         DocumentOrigin.Subscription => "Assinatura",
+        DocumentOrigin.PartnerApp => "Aplicativo",
         var other => other.ToString(),
     };
 

@@ -3,9 +3,11 @@ namespace BemAqui.Commercial.Contracts;
 /// <summary>
 /// Contrato externo de um aplicativo parceiro, achado pelo <c>externalId</c> dele (INT-07b): o id e o número legível do contrato, o projeto, a categoria padrão das
 /// linhas, a situação no ERP e a vigência da ligação. Quem consome aplica a própria regra de vigência (o lote, a data do lote; o fechamento, a competência).
+/// <see cref="PartyId"/> (INT-08a): o cliente do contrato, para o título pela API conferir que o contrato é do mesmo cliente.
 /// </summary>
 public sealed record PartnerContractRef(
-    Guid ContractId, string? Category, string Number, Guid? ProjectId, ContractState Status, DateOnly StartsOn, DateOnly? EndsOn, DateTimeOffset? CompletedAt);
+    Guid ContractId, string? Category, string Number, Guid? ProjectId, ContractState Status, DateOnly StartsOn, DateOnly? EndsOn, DateTimeOffset? CompletedAt,
+    Guid? PartyId = null);
 
 /// <summary>
 /// Contratos externos de um aplicativo parceiro por <c>externalId</c> (ADR 0058 §8), para o Finance ligar as linhas do lote de liquidação (INT-14a) e do fechamento
