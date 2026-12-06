@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="pt-BR">
+<body style="margin:0;padding:24px;background:#e9edf1;font-family:Arial,sans-serif;color:#14202b">
+  <table role="presentation" width="100%" style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:10px">
+    <tr><td style="padding:24px">
+      <h1 style="font-size:20px;margin:0 0 16px">{{ headline }}</h1>
+      <p>Conta: <strong>{{ account }}</strong></p>
+      <p>Número no canal: <strong>{{ orders }}</strong>{% if more > 0 %} e mais {{ more }}{% endif %}</p>
+      <p>{{ action }}</p>
+      <p style="margin:24px 0">
+        <a href="{{ link }}" style="background:#2148c0;color:#ffffff;padding:12px 20px;border-radius:6px;text-decoration:none;font-weight:bold">Abrir a Saúde da integração</a>
+      </p>
+      <p style="font-size:13px;color:#5a6774">Este aviso não traz dados do comprador. Você pode desligar este e-mail nos parâmetros da conta, em Avisos por e-mail.</p>
+    </td></tr>
+  </table>
+</body>
+</html>

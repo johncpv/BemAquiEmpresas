@@ -69,6 +69,11 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
 
     public Guid? StockLocationId { get; private set; }
 
+    /// <summary>Avisos por e-mail dos eventos urgentes (MKT-00d2, U-13): ligados por padrão; a pessoa desliga cada tipo nos parâmetros.</summary>
+    public bool EmailSoldWithoutStock { get; private set; } = true;
+
+    public bool EmailShippingDeadline { get; private set; } = true;
+
     public DateTimeOffset ConnectedAt { get; private set; }
 
     public Guid? ConnectedBy { get; private set; }
@@ -301,6 +306,26 @@ public sealed class ChannelAccount : Entity, IAuditable, IConcurrencyVersioned
         return Result.Success();
     }
 
+    /// <summary>"Avisos por e-mail" (MKT-00d2): liga ou desliga cada tipo de evento urgente. Conta desconectada não muda.</summary>
+    public Result SetEmailNotices(bool soldWithoutStock, bool shippingDeadline)
+    {
+        if (Status == ChannelAccountStatus.Disconnected)
+        {
+            return Refuse("Conta desconectada não tem avisos para editar.");
+        }
+
+        EmailSoldWithoutStock = soldWithoutStock;
+        EmailShippingDeadline = shippingDeadline;
+        return Result.Success();
+    }
+
+    /// <summary>A conta quer o e-mail deste tipo de evento urgente? Tipo fora da lista urgente: não.</summary>
+    public bool WantsEmailFor(string kind) => kind switch
+    {
+        HealthKinds.SoldWithoutStock => EmailSoldWithoutStock,
+        HealthKinds.ShippingDeadline => EmailShippingDeadline,
+        _ => false,
+    };
 
     private Result Refuse(string message) => Error.Conflict("invalid_status_transition", message + " Situação atual: " + Status + ".");
 }

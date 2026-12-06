@@ -59171,6 +59171,47 @@
         }
       }
     },
+    "/api/v1/marketplaces/accounts/{id}/email-notices": {
+      "put": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "UpdateChannelAccountEmailNotices",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelAccountEmailNoticesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelAccountDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/marketplaces/accounts/{id}/pause": {
       "post": {
         "tags": [
@@ -59486,6 +59527,98 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SyncRequestDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/health": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "GetChannelHealthSummary",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HealthSummaryItem"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/health/queue": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "GetChannelHealthQueue",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HealthQueueItem"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/health/failures": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "GetChannelHealthFailures",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HealthFailureItem"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplaces/health/access": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "GetChannelHealthAccess",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HealthAccessItem"
+                  }
                 }
               }
             }
@@ -72442,6 +72575,8 @@
           "storeName",
           "stockLocationId",
           "stockLocationName",
+          "emailSoldWithoutStock",
+          "emailShippingDeadline",
           "version"
         ],
         "type": "object",
@@ -72529,6 +72664,12 @@
               "string"
             ]
           },
+          "emailSoldWithoutStock": {
+            "type": "boolean"
+          },
+          "emailShippingDeadline": {
+            "type": "boolean"
+          },
           "version": {
             "type": "integer",
             "format": "uint32"
@@ -72549,6 +72690,27 @@
             "default": false
           }
         }
+      },
+      "ChannelAccountEmailNoticesRequest": {
+        "required": [
+          "soldWithoutStock",
+          "shippingDeadline",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "soldWithoutStock": {
+            "type": "boolean"
+          },
+          "shippingDeadline": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        },
+        "additionalProperties": false
       },
       "ChannelAccountOptions": {
         "required": [
@@ -86811,6 +86973,225 @@
           "memberCount": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "HealthAccessItem": {
+        "required": [
+          "accountId",
+          "channel",
+          "channelName",
+          "name",
+          "status",
+          "channelReleased",
+          "expiresAt",
+          "daysLeft",
+          "appPaused",
+          "appPausedUntil"
+        ],
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "channelName": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "channelReleased": {
+            "type": "boolean"
+          },
+          "expiresAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "daysLeft": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "appPaused": {
+            "type": "boolean"
+          },
+          "appPausedUntil": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "HealthFailureItem": {
+        "required": [
+          "accountId",
+          "channelName",
+          "name",
+          "cause",
+          "count",
+          "lastAt",
+          "requestId"
+        ],
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "channelName": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "cause": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lastAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "requestId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "HealthQueueItem": {
+        "required": [
+          "accountId",
+          "channelName",
+          "name",
+          "pending",
+          "oldestAt",
+          "delayMinutes",
+          "throttledUntil"
+        ],
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "channelName": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pending": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "oldestAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "delayMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "throttledUntil": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "HealthSummaryItem": {
+        "required": [
+          "accountId",
+          "channel",
+          "channelName",
+          "name",
+          "status",
+          "channelReleased",
+          "chip",
+          "reason",
+          "reasonCount",
+          "reasonAt",
+          "importOrdersEnabled",
+          "publishStockEnabled",
+          "publishPriceEnabled"
+        ],
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "channelName": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "channelReleased": {
+            "type": "boolean"
+          },
+          "chip": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "reasonCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "reasonAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "importOrdersEnabled": {
+            "type": "boolean"
+          },
+          "publishStockEnabled": {
+            "type": "boolean"
+          },
+          "publishPriceEnabled": {
+            "type": "boolean"
           }
         }
       },

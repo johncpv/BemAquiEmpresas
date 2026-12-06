@@ -40,6 +40,8 @@ public sealed record ChannelAccountDetail(
     string? StoreName,
     Guid? StockLocationId,
     string? StockLocationName,
+    bool EmailSoldWithoutStock,
+    bool EmailShippingDeadline,
     uint Version,
     int? AccessEndsInDays = null,
     bool ChannelUnavailable = false,
@@ -55,6 +57,9 @@ public sealed record ChannelAccountOptions(IReadOnlyList<NamedChoice> Stores, IR
 
 /// <summary>Parâmetros desta história (CA 15). <c>Label</c> vazio volta ao apelido do canal; <c>Version</c> é a da conta lida pela tela.</summary>
 public sealed record ChannelAccountParametersInput(string? Label, Guid? StoreId, Guid? StockLocationId, uint Version);
+
+/// <summary>"Avisos por e-mail" da conta (MKT-00d2 CA 11): liga ou desliga o e-mail de cada tipo de evento urgente. <c>Version</c> é a da conta lida pela tela.</summary>
+public sealed record ChannelAccountEmailNoticesInput(bool SoldWithoutStock, bool ShippingDeadline, uint Version);
 
 /// <summary>"Pausar" e "Retomar" (CA 16): a versão da conta lida pela tela.</summary>
 public sealed record ChannelAccountVersionInput(uint Version);

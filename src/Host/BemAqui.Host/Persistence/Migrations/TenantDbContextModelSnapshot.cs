@@ -20137,6 +20137,18 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("disconnected_by");
 
+                    b.Property<bool>("EmailShippingDeadline")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("email_shipping_deadline");
+
+                    b.Property<bool>("EmailSoldWithoutStock")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("email_sold_without_stock");
+
                     b.Property<bool>("ImportOrdersEnabled")
                         .HasColumnType("boolean")
                         .HasColumnName("import_orders_enabled");
@@ -20369,6 +20381,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("account_id");
 
+                    b.Property<DateTimeOffset?>("EmailedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("emailed_at");
+
                     b.Property<DateTimeOffset>("FirstAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("first_at");
@@ -20411,6 +20427,9 @@ namespace BemAqui.Host.Persistence.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_health_events");
+
+                    b.HasIndex("AccountId", "Kind", "EmailedAt")
+                        .HasDatabaseName("ix_health_events_emailed");
 
                     b.HasIndex("AccountId", "Kind", "Reference")
                         .IsUnique()

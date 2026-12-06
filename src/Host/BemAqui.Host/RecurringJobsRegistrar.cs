@@ -186,6 +186,9 @@ internal sealed class RecurringJobsRegistrar(IRecurringJobManager recurring, ICo
             BemAqui.Marketplaces.Application.Authorization.ChannelTokenRenewalRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
         recurring.AddOrUpdate<BemAqui.Platform.Application.Marketplaces.MarketplaceExitSweepJob>(BemAqui.Platform.Application.Marketplaces.MarketplaceExitSweepJob.Id, j => j.ExecuteAsync(new BemAqui.Platform.Application.Marketplaces.MarketplaceExitSweepArgs(), CancellationToken.None),
             BemAqui.Platform.Application.Marketplaces.MarketplaceExitSweepJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
+        // Eventos urgentes da saúde (MKT-00d2): a cada 5 minutos, sino e e-mail agrupado, um job por tenant com o módulo liberado.
+        recurring.AddOrUpdate<BemAqui.Marketplaces.Application.Health.UrgentEventRecurringJob>(BemAqui.Marketplaces.Application.Health.UrgentEventRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
+            BemAqui.Marketplaces.Application.Health.UrgentEventRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
         return Task.CompletedTask;
     }
 
