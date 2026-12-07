@@ -209,6 +209,9 @@ public sealed partial class BankIntegrationService(
 
     private static Error NotFound() => Error.NotFound(Error.Codes.NotFound, NotFoundMessage);
 
+    /// <summary>Marcador da credencial da integração Simulada (INT-12b CA 1): não é segredo, só preenche o tipo.</summary>
+    private const string SimulatedNoSecret = "simulated-no-secret";
+
     /// <summary>Abre a credencial gravada (decifrada só agora, para montar o handler, CA 5 e 9). Quem chama descarta.</summary>
     public InterCredentials Open(BankIntegration integration)
     {
@@ -222,7 +225,8 @@ public sealed partial class BankIntegrationService(
                 throw new BemAqui.BuildingBlocks.Sandbox.SandboxRefusedException(BemAqui.BuildingBlocks.Sandbox.SandboxEffects.Bank);
             }
 
-            return new InterCredentials(TenantId, integration.Id, BankEnvironment.Simulated, string.Empty, new Secret(string.Empty),
+            // Marcador fixo (Secret não aceita vazio): não vem do banco nem é decifrado, e nenhum provedor simulado o lê.
+            return new InterCredentials(TenantId, integration.Id, BankEnvironment.Simulated, string.Empty, new Secret(SimulatedNoSecret),
                 () => throw new InvalidOperationException("O banco simulado não tem certificado."), string.Empty, null);
         }
 

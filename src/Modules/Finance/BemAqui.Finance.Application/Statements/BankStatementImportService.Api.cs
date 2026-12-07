@@ -59,12 +59,13 @@ public sealed partial class BankStatementImportService
 
     /// <summary>
     /// Job diário (CA 1, recorrente <c>inter-statement-import</c>): todas as contas com integração ativa. Cada conta é independente: a
-    /// recusa de uma (produção sem a flag, certificado vencido, Inter fora do ar) fica no log e não para as outras.
+    /// recusa de uma (produção sem a flag, certificado vencido, Inter fora do ar) fica no log e não para as outras. A conta do banco simulado
+    /// (INT-12b) fica de fora: o extrato dela entra só pelo próprio caminho (<see cref="ImportSimulatedAsync"/>).
     /// </summary>
     public async Task<int> RunScheduledAsync(CancellationToken cancellationToken = default)
     {
         var accounts = await db.BankAccounts.AsNoTracking()
-            .Where(a => a.IsActive && a.Kind == Contracts.BankAccountKind.Bank && a.Provider != BankProvider.None)
+            .Where(a => a.IsActive && a.Kind == Contracts.BankAccountKind.Bank && a.Provider != BankProvider.None && a.Provider != BankProvider.Simulated)
             .Join(db.BankIntegrations.AsNoTracking().Where(i => i.Status == BankIntegrationStatus.Active), a => a.Id, i => i.BankAccountId, (a, _) => a)
             .ToListAsync(cancellationToken);
         var imported = 0;
