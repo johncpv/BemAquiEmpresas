@@ -843,7 +843,7 @@ Decisões do PO de 30/11 e 01/12/2026 ([plano](integracoes/api-financeira/00-pla
 | M4 — Competência | INT-09a → INT-09b → REC-01g → FIN-11 | Fechamento com trava, assinatura por quantidade, DRE por centro de custo |
 | M5 — Abertura | INT-15 → INT-16 → INT-17 → INT-18 → INT-99 | Saúde, documentação pública, homologação e E2E |
 | Primeiro integrador | SQD-00a (em paralelo desde o M2) → SQD-00b (depois do M5) | Tenant configurado e virada |
-| Bloqueada | FIS-07 | Espera a contadora (P-31 e P-32) |
+| Fora do marco | FIS-07 | NFS-e consolidada; desbloqueada em 07/12/2026 (base configurável no mapa de contas) |
 
 Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo SHA).
 
@@ -1206,10 +1206,10 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
   - **Ajuda:** `Ajuda/financeiro-dre.md` e a do fluxo de caixa atualizadas.
   - **Não faz:** rateio; orçamento por centro de custo.
 
-- **FIS-07 [ ] NFS-e mensal consolidada por cliente, a partir do fechamento (G)** — **BLOQUEADA** até a contadora responder (P-31 e P-32) e até conferir o município no EmissorFiscal — depende de INT-09b e FIS-06
+- **FIS-07 [ ] NFS-e mensal consolidada por cliente, a partir do fechamento (G)** — **DESBLOQUEADA em 07/12/2026** (PO): a base da nota é configurável (marca "entra na base da NFS-e" por categoria no mapa de contas, INT-13); a resposta da contadora a P-31 e P-32 vira configuração, não código. Município do primeiro integrador: São José dos Campos/SP (IBGE 3549904), Emissor Nacional (padrão NACIONAL) via EmissorFiscal; antes da primeira nota real, emissão em produção restrita conferida e registrada no roteiro de operação — depende de INT-09b e FIS-06. Story completa: [FIS-07](stories/FIS-07-nfse-consolidada-do-fechamento.md) (Draft; aguarda revisão de segurança)
   - **Como** financeiro, **quero** emitir uma nota de serviço por cliente e por mês com a receita do fechamento, **para** faturar a operação sem nota por transação.
-  - **Premissa fiscal (a confirmar com a contadora):** receita de marketplace = intermediação; NFS-e mensal, consolidada por cliente, **só sobre a `receita_propria`** (a parte `repasse_terceiros` dos títulos fica fora da base); título é cobrança.
-  - **CA (rascunho; reescrever com a resposta):**
+  - **Premissa fiscal (padrão da marca no mapa; ajustável, a confirmar com a contadora):** receita de marketplace = intermediação; NFS-e mensal, consolidada por cliente, **só sobre a `receita_propria`** (a parte `repasse_terceiros` dos títulos fica fora da base); título é cobrança.
+  - **CA (resumo; valem os 19 da [story](stories/FIS-07-nfse-consolidada-do-fechamento.md)):**
     1. Dado fechamento aceito, quando abro "Notas do mês", então o sistema **sugere** uma nota por cliente com a base (a `receita_propria` do mês: do fechamento e da composição dos títulos, nas categorias marcadas como faturáveis no mapa), mostrando ao lado o `repasse_terceiros` que ficou de fora.
     2. Dado a sugestão, quando alguém com `fiscal.create` confirma, então as notas vão ao emissor; nada é emitido sozinho.
     3. Dado nota autorizada, então sai `invoice.authorized` e a nota fica ligada ao fechamento e ao cliente.
