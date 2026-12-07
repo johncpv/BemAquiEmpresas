@@ -180,7 +180,7 @@ public sealed class FakeInter : IInterHandlerFactory
 
             if (request.RequestUri.AbsolutePath.StartsWith("/" + InterEnvironments.BillingPath, StringComparison.Ordinal))
             {
-                return await fake.Billing.HandleAsync(request, cancellationToken);
+                return await fake.Billing.HandleAsync(request, clientId, cancellationToken);
             }
 
             var response = Json(owner.BalanceStatus,"{\"disponivel\":1500.25,\"pagador\":{\"nome\":\"Maria da Silva\",\"cpf\":\"52998224725\"}}");
