@@ -242,7 +242,8 @@ public sealed partial class SalesOrderTests
     {
         var s = await SetupAsync();
         var (product, item) = await ProductAsync(s.Location, 4);
-        var channel = new SalesOrderActor(SalesOrderOrigin.Marketplace, s.OwnerId, Guid.NewGuid(), "Canal de teste");
+        var channelApp = Guid.NewGuid();
+        var channel = new SalesOrderActor(SalesOrderOrigin.Marketplace, s.OwnerId, channelApp, "Canal de teste");
         Guid orderId;
         await using (var scope = await fixture.ScopeAsync())
         {
@@ -262,13 +263,17 @@ public sealed partial class SalesOrderTests
         await using (var scope = await fixture.ScopeAsync())
         {
             var contract = scope.ServiceProvider.GetRequiredService<ISalesOrderChannelCancellation>();
-            var result = await contract.CancelFromChannelAsync(orderId, "Comprador cancelou no canal", "Canal de teste (sistema)");
+            // B2: outro aplicativo recebe o mesmo 404 de pedido inexistente, e o pedido não muda.
+            (await contract.CancelFromChannelAsync(orderId, Guid.NewGuid(), "Tentativa de outro canal", "Outro canal")).Error!.Type.Should().Be(BemAqui.SharedKernel.ErrorType.NotFound);
+            (await contract.CancelFromChannelAsync(orderId, null, "Tentativa sem aplicativo", "Outro canal")).Error!.Type.Should().Be(BemAqui.SharedKernel.ErrorType.NotFound);
+            (await OrderAsync(orderId)).Status.Should().Be(SalesOrderStatus.Picked);
+            var result = await contract.CancelFromChannelAsync(orderId, channelApp, "Comprador cancelou no canal", "Canal de teste (sistema)");
             result.IsSuccess.Should().BeTrue(result.Error?.Message);
             result.Value.Should().Be(SalesOrderStatus.Cancelled);
 
             // Pedido de pessoa não é cancelado pelo canal.
             var mine = await PaidAsync(s, product, 1);
-            (await contract.CancelFromChannelAsync(Id(mine), "Tentativa do canal", "Canal")).Error!.Type.Should().Be(BemAqui.SharedKernel.ErrorType.Forbidden);
+            (await contract.CancelFromChannelAsync(Id(mine), null, "Tentativa do canal", "Canal")).Error!.Type.Should().Be(BemAqui.SharedKernel.ErrorType.Forbidden);
         }
 
         await DrainAsync();
@@ -277,6 +282,92 @@ public sealed partial class SalesOrderTests
         var sale = await fixture.QueryAsync(db => db.Sales.AsNoTracking().SingleAsync(x => x.SourceId == orderId));
         sale.Status.Should().Be(SaleStatus.Cancelled);
         (await OnHandAsync(item, s.Location)).Should().Be(3m, "o estorno devolve as 2 do canal; a venda de 1 do outro pedido continua");
+    }
+
+    [Fact]
+    public async Task Baixa_com_lote_ou_serie_e_venda_sem_baixa_ainda_impedem_o_separar_com_o_motivo()
+    {
+        var s = await SetupAsync();
+        var (product, _) = await ProductAsync(s.Location, 5);
+
+        // M1: item com lote ou série fica Blocked na baixa; separar pede o lote/série e o botão mostra o motivo.
+        var blocked = await PaidAsync(s, product, 1);
+        var saleId = blocked.GetProperty("saleId").GetGuid();
+        await fixture.QueryAsync(db => db.SaleStockPostings.Where(p => p.SaleId == saleId).ExecuteUpdateAsync(u => u.SetProperty(p => p.Status, SaleStockPostingStatus.Blocked)));
+        var detail = await Ok(await s.Owner.GetAsync($"{Orders}/{Id(blocked)}"));
+        detail.GetProperty("fulfillment").GetProperty("canPick").GetBoolean().Should().BeFalse();
+        detail.GetProperty("fulfillment").GetProperty("pickBlockedReason").GetString().Should().Be($"Informe o lote ou a série na baixa da venda {blocked.GetProperty("number").GetString()}.");
+        var refused = await Ok(await s.Owner.PostAsJsonAsync($"{Orders}/{Id(detail)}/pick", new { version = Version(detail) }), HttpStatusCode.Conflict);
+        refused.GetProperty("code").GetString().Should().Be(SalesOrderService.PickLotRequiredCode);
+        (await OrderAsync(Id(blocked))).Status.Should().Be(SalesOrderStatus.Paid);
+
+        // M1: venda sem nenhuma linha de baixa (o outbox ainda não rodou): aguarde.
+        var waiting = await PaidAsync(s, product, 1);
+        var waitingSale = waiting.GetProperty("saleId").GetGuid();
+        await fixture.QueryAsync(db => db.SaleStockPostings.Where(p => p.SaleId == waitingSale).ExecuteDeleteAsync());
+        var waitingDetail = await Ok(await s.Owner.GetAsync($"{Orders}/{Id(waiting)}"));
+        waitingDetail.GetProperty("fulfillment").GetProperty("canPick").GetBoolean().Should().BeFalse();
+        waitingDetail.GetProperty("fulfillment").GetProperty("pickBlockedReason").GetString().Should().Be(SalesOrderService.PickAwaitingStockMessage);
+        var waitRefused = await Ok(await s.Owner.PostAsJsonAsync($"{Orders}/{Id(waitingDetail)}/pick", new { version = Version(waitingDetail) }), HttpStatusCode.Conflict);
+        waitRefused.GetProperty("code").GetString().Should().Be(SalesOrderService.PickAwaitingStockCode);
+        waitRefused.GetProperty("detail").GetString().Should().Be("Aguarde a baixa de estoque da venda.");
+    }
+
+    [Fact]
+    public async Task Enviar_ou_entregar_no_balcao_contra_cancelar_na_mesma_versao_so_um_vence()
+    {
+        var s = await SetupAsync();
+        var (product, _) = await ProductAsync(s.Location, 8);
+
+        async Task<JsonElement> PickedAsync() => await PickAsync(s.Owner, await PaidAsync(s, product, 1));
+        async Task<HttpResponseMessage> CancelAsync(JsonElement o) =>
+            await s.Owner.PostAsJsonAsync($"{Orders}/{Id(o)}/cancel", new { reason = "Cliente desistiu", version = Version(o), refundedOutside = true });
+
+        // Ship x Cancel.
+        var a = await PickedAsync();
+        var ship = s.Owner.PostAsJsonAsync($"{Orders}/{Id(a)}/ship", new { version = Version(a), shippingMethod = "Carrier" });
+        var cancelA = CancelAsync(a);
+        var resultsA = await Task.WhenAll(ship, cancelA);
+        resultsA.Count(r => r.StatusCode == HttpStatusCode.OK).Should().Be(1, "um vence");
+        resultsA.Count(r => r.StatusCode == HttpStatusCode.Conflict).Should().Be(1, "o outro recebe 409");
+        (await OrderAsync(Id(a))).Status.Should().BeOneOf(SalesOrderStatus.Shipped, SalesOrderStatus.Cancelled);
+
+        // Deliver (balcão) x Cancel.
+        var b = await PickedAsync();
+        var deliver = s.Owner.PostAsJsonAsync($"{Orders}/{Id(b)}/deliver", new { version = Version(b), atCounter = true });
+        var cancelB = CancelAsync(b);
+        var resultsB = await Task.WhenAll(deliver, cancelB);
+        resultsB.Count(r => r.StatusCode == HttpStatusCode.OK).Should().Be(1, "um vence");
+        resultsB.Count(r => r.StatusCode == HttpStatusCode.Conflict).Should().Be(1, "o outro recebe 409");
+        (await OrderAsync(Id(b))).Status.Should().BeOneOf(SalesOrderStatus.Delivered, SalesOrderStatus.Cancelled);
+    }
+
+    [Fact]
+    public async Task Canal_nao_cancela_pedido_enviado()
+    {
+        var s = await SetupAsync();
+        var (product, _) = await ProductAsync(s.Location, 4);
+        var channelApp = Guid.NewGuid();
+        var channel = new SalesOrderActor(SalesOrderOrigin.Marketplace, s.OwnerId, channelApp, "Canal de teste");
+        Guid orderId;
+        await using (var scope = await fixture.ScopeAsync())
+        {
+            var service = scope.ServiceProvider.GetRequiredService<SalesOrderService>();
+            var created = await service.CreateAsync(new SalesOrderInput(s.Customer, [new SalesOrderLineInput(product, 1)], StockLocationId: s.Location, ExternalId: "CNL-" + Guid.NewGuid().ToString("N")[..8]), channel);
+            var confirmed = await service.ConfirmAsync(created.Value.Id, new SalesOrderConfirmInput(created.Value.Version), channel);
+            confirmed.IsSuccess.Should().BeTrue(confirmed.Error?.Message);
+            orderId = confirmed.Value.Id;
+            await Ok(await s.Owner.SendAsync(Post($"{Orders}/{orderId}/payments", new { paymentMethodId = s.Cash, version = confirmed.Value.Version })));
+        }
+
+        await DrainAsync();
+        var picked = await PickAsync(s.Owner, await Ok(await s.Owner.GetAsync($"{Orders}/{orderId}")));
+        await Ok(await s.Owner.PostAsJsonAsync($"{Orders}/{orderId}/ship", new { version = Version(picked), shippingMethod = "Carrier" }));
+
+        await using var fresh = await fixture.ScopeAsync();
+        var result = await fresh.ServiceProvider.GetRequiredService<ISalesOrderChannelCancellation>().CancelFromChannelAsync(orderId, channelApp, "Comprador cancelou no canal", "Canal de teste (sistema)");
+        result.Error!.Type.Should().Be(BemAqui.SharedKernel.ErrorType.Conflict);
+        (await OrderAsync(orderId)).Status.Should().Be(SalesOrderStatus.Shipped);
     }
 
     private sealed class CapturingPublisher : IOutboundWebhookPublisher

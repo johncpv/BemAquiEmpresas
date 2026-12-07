@@ -371,6 +371,7 @@ public sealed partial class SalesOrderService(
         var below = BelowLines(lines, order.OrderDiscount).ToHashSet();
         // VND-02b-1 CA 2: falta da baixa da venda por linha (só pago em diante; antes do pagamento vale o reservado).
         var shortages = order.Status is SalesOrderStatus.Paid or SalesOrderStatus.Picked ? await PickShortagesAsync(order, lines, cancellationToken) : lines.ToDictionary(l => l.Id, _ => 0m);
+        var pickHold = order.Status == SalesOrderStatus.Paid ? await PickHoldAsync(order, cancellationToken) : null;
         var showMinimum = await CanSeeMinimumAsync(cancellationToken);
         var lineViews = lines.Select((l, index) =>
         {
@@ -399,7 +400,7 @@ public sealed partial class SalesOrderService(
             NextStep(order.Status), problems, lineViews, charge,
             transitions.Select(t => new SalesOrderTimelineEntry(t.At, t.FromStatus, t.ToStatus, t.Action, ActorName(t, names), t.Reason)).ToList(), order.Version,
             PriceFloor: PriceFloorView(order, lineViews, names, Involved(transitions.Select(t => (t.Action, t.ActorId, t.At)), order.PriceFloorRequestedBy)),
-            Fulfillment: Fulfillment(order, shortages), SourceAppId: order.SourceAppId);
+            Fulfillment: Fulfillment(order, shortages, pickHold), SourceAppId: order.SourceAppId);
     }
 
     /// <summary>Lista agrupada pelo próximo passo (com a contagem de cada grupo no filtro), mais recente primeiro; até 200 pedidos.</summary>

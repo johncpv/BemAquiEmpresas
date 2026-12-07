@@ -46,7 +46,8 @@ public sealed record IntegrationOrderInvoice(
     Guid Id, InvoiceType Type, string Status, int? Series, long? Number, string? AccessKey, DateOnly? IssuedOn, string DanfeUrl, Guid? PartyId = null, Guid? SalesOrderId = null);
 
 /// <summary>Data de cada estado (a última passagem por ele); null se ainda não passou.</summary>
-public sealed record IntegrationOrderDates(DateTimeOffset CreatedAt, DateTimeOffset? ConfirmedAt, DateTimeOffset? ChargedAt, DateTimeOffset? PaidAt, DateTimeOffset? CancelledAt);
+public sealed record IntegrationOrderDates(DateTimeOffset CreatedAt, DateTimeOffset? ConfirmedAt, DateTimeOffset? ChargedAt, DateTimeOffset? PaidAt, DateTimeOffset? CancelledAt,
+    DateTimeOffset? PickedAt, DateTimeOffset? ShippedAt, DateTimeOffset? DeliveredAt);
 
 /// <summary>
 /// Pedido visto pelo aplicativo (CA 15): número, estado, origem, linhas, total, cobrança (id e estado), nota (id e estado) e as datas de cada estado.
@@ -219,7 +220,8 @@ internal static class IntegrationOrderEndpoints
                 : null,
             d.Charge is { } c ? new IntegrationOrderCharge(c.ReceivableId, c.Status.ToString(), c.Slip?.Status.ToString()) : null,
             invoice is null ? null : Invoice(invoice, d.Id),
-            new IntegrationOrderDates(d.CreatedAt, Last(SalesOrderStatus.Open), Last(SalesOrderStatus.AwaitingPayment), Last(SalesOrderStatus.Paid), Last(SalesOrderStatus.Cancelled)),
+            new IntegrationOrderDates(d.CreatedAt, Last(SalesOrderStatus.Open), Last(SalesOrderStatus.AwaitingPayment), Last(SalesOrderStatus.Paid), Last(SalesOrderStatus.Cancelled),
+                Last(SalesOrderStatus.Picked), Last(SalesOrderStatus.Shipped), Last(SalesOrderStatus.Delivered)),
             d.Version, SalesOrderService.AppSeesPriceFloor(d.Problems));
     }
 

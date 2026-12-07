@@ -94,13 +94,14 @@ Como **dono ou vendedor**, quero **separar o pedido pago, informar o envio e con
 ## Fora de escopo
 - Nota fiscal, `Invoiced`, "Enviar sem nota" como parâmetro e frete (VND-02b-2). Etiqueta e Correios (ECM-04, MKT-01g). Envio parcial. Devolução depois da entrega.
 
-## Decisões (D1 a D6)
+## Decisões (D1 a D7)
 - **D1.** Separar não mexe em estoque; a baixa foi na venda. Corrige `docs/integracoes/marketplaces/04-telas.md` (a ação em lote "Marcar N como separados" não confirma efeito de estoque).
 - **D2.** Cancelar em `Picked` exige `sales.approve`, a mesma regra do `Paid` — **pendente de confirmação do PO (P3).** Recomendação: manter, porque o estorno mexe em caixa e DRE.
 - **D3.** `Picked → Shipped/Delivered` sem nota e sem parâmetro nesta story — **pendente de confirmação do PO (P1).** Recomendação: aceitar; o parâmetro entra com a VND-02b-2.
 - **D4.** "Entregar no balcão" entra aqui, de `Picked` direto a `Delivered` — **pendente de confirmação do PO (P2).** Recomendação: aceitar, é o caso comum do varejo.
 - **D5.** ATD-02 e ATD-05a ganham `picked|shipped|delivered` com esta story; `invoiced` e a 2ª via da nota ficam para depois da VND-02b-2 — **pendente de confirmação do PO (P6).** Recomendação: aceitar; nota registrada nas duas stories.
 - **D6.** Rastreio fora do payload dos eventos e lista de separação sem dado pessoal (decisão de segurança da revisão de 07/12/2026).
+- **D7.** Pedido de origem Marketplace pode ser enviado/entregue sem nota na -1 (P1); a trava "nunca sem nota em Marketplace" entra na -2 — pendente de confirmação do PO.
 
 ## Change Log
 | Data | Versão | Descrição | Autor |

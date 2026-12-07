@@ -13,6 +13,9 @@ namespace BemAqui.Sales.Application;
 public sealed partial class SalesOrderService
 {
     public const string PickShortageCode = "pick_shortage";
+    public const string PickAwaitingStockCode = "pick_awaiting_stock";
+    public const string PickAwaitingStockMessage = "Aguarde a baixa de estoque da venda.";
+    public const string PickLotRequiredCode = "pick_lot_required";
     public const string FulfilledByChannelCode = "order_fulfilled_by_channel";
     public const string FulfilledByChannelMessage = "Este pedido é entregue pelo canal: não há separação aqui.";
     public const int TrackingCodeMaxLength = 60;
@@ -47,6 +50,11 @@ public sealed partial class SalesOrderService
             }
 
             var lines = await db.SalesOrderLines.AsNoTracking().Where(l => l.OrderId == order.Id).OrderBy(l => l.LineNumber).ToListAsync(cancellationToken);
+            if (await PickHoldAsync(order, cancellationToken) is { } hold)
+            {
+                return hold;
+            }
+
             var shortages = await PickShortagesAsync(order, lines, cancellationToken);
             if (shortages.Values.Any(s => s > 0))
             {
@@ -154,7 +162,7 @@ public sealed partial class SalesOrderService
     /// <c>sales.approve</c> e sem a caixa "Já devolvi" (o dinheiro é do canal), só para pedido de origem <c>Marketplace</c>; o autor na linha do tempo é o
     /// canal. Mesma regra de estorno do pago (venda estornada, devolução contra o título se houver). Enviado ou entregue: 409 (é devolução).
     /// </summary>
-    public async Task<Result<SalesOrderDetail>> CancelFromChannelAsync(Guid id, string reason, string channelLabel, CancellationToken cancellationToken = default)
+    internal async Task<Result<SalesOrderDetail>> CancelFromChannelAsync(Guid id, Guid? sourceAppId, string reason, string channelLabel, CancellationToken cancellationToken = default)
     {
         var why = reason?.Trim() ?? string.Empty;
         if (why.Length is < 3 or > 200)
@@ -163,7 +171,7 @@ public sealed partial class SalesOrderService
         }
 
         var order = await db.SalesOrders.FirstOrDefaultAsync(o => o.Id == id, cancellationToken);
-        if (order is null)
+        if (order is null || order.SourceAppId != sourceAppId)
         {
             return NotFound();
         }
@@ -174,7 +182,16 @@ public sealed partial class SalesOrderService
         }
 
         var system = new SalesOrderActor(order.Origin, null);
-        return await CancelCoreAsync(order, why, order.Version, system, Cut(string.IsNullOrWhiteSpace(channelLabel) ? "Canal" : channelLabel.Trim(), 120), cancellationToken);
+        var label = Cut(string.IsNullOrWhiteSpace(channelLabel) ? "Canal" : channelLabel.Trim(), 120);
+        var result = await CancelCoreAsync(order, why, order.Version, system, label, cancellationToken);
+        if (result.IsFailure && result.Error!.Code == Stale().Code)
+        {
+            // O canal não tem tela para "Recarregar": relê o pedido e tenta uma vez de novo (a máquina decide se ainda cabe cancelar).
+            await db.Entry(order).ReloadAsync(cancellationToken);
+            result = await CancelCoreAsync(order, why, order.Version, system, label, cancellationToken);
+        }
+
+        return result;
     }
 
     /// <summary>Lê o pedido para uma transição: 404 (inclusive de outro tenant); fora da máquina, 409 da transição; versão velha, 409 "Recarregar".</summary>
@@ -249,14 +266,36 @@ public sealed partial class SalesOrderService
         return result;
     }
 
+    /// <summary>
+    /// Impedimento de separar que não é falta de saldo: a venda ainda não tem linha de baixa (o outbox não rodou) ou há baixa <c>Blocked</c> (item com lote ou
+    /// série, que pede o lote/série na baixa da venda). Pedido sem venda não tem impedimento aqui.
+    /// </summary>
+    private async Task<Error?> PickHoldAsync(SalesOrder order, CancellationToken ct)
+    {
+        if (order.SaleId is not { } saleId)
+        {
+            return null;
+        }
+
+        var statuses = await db.SaleStockPostings.AsNoTracking().Where(p => p.SaleId == saleId).Select(p => p.Status).Distinct().ToListAsync(ct);
+        if (statuses.Count == 0)
+        {
+            return Error.Conflict(PickAwaitingStockCode, PickAwaitingStockMessage);
+        }
+
+        return statuses.Contains(SaleStockPostingStatus.Blocked)
+            ? Error.Conflict(PickLotRequiredCode, $"Informe o lote ou a série na baixa da venda {order.Number}.")
+            : null;
+    }
+
     /// <summary>Aba Entrega: forma, rastreio, motivo, datas e se "Separar" vale agora (com o motivo quando não vale).</summary>
-    private static SalesOrderFulfillment Fulfillment(SalesOrder order, Dictionary<Guid, decimal> shortages)
+    private static SalesOrderFulfillment Fulfillment(SalesOrder order, Dictionary<Guid, decimal> shortages, Error? hold)
     {
         string? blocked = null;
         if (order.Status == SalesOrderStatus.Paid)
         {
             var shortLines = shortages.Count(s => s.Value > 0);
-            blocked = !SalesOrderRules.CanBePickedHere(order.Origin, FulfilledByChannel(order)) ? FulfilledByChannelMessage : shortLines > 0 ? ShortageReason(shortLines) : null;
+            blocked = !SalesOrderRules.CanBePickedHere(order.Origin, FulfilledByChannel(order)) ? FulfilledByChannelMessage : hold is not null ? hold.Message : shortLines > 0 ? ShortageReason(shortLines) : null;
         }
 
         return new SalesOrderFulfillment(order.ShippingMethod, order.TrackingCode, order.ShippedWithoutInvoiceReason, order.PickedAt, order.ShippedAt, order.DeliveredAt,

@@ -6,6 +6,7 @@ namespace BemAqui.Sales.Contracts;
 /// <summary>
 /// Situação do pedido de venda (VND-02a, 04-fluxos §1.12): rascunho, aberto (estoque reservado), aguardando pagamento (cobrança emitida), pago (virou
 /// venda) e cancelado. VND-02b-1: separado, enviado e entregue (sem nota fiscal; o faturado chega com a VND-02b-2). Valor novo só no fim.
+/// <b>Regra para integradores (API v1):</b> a lista de situações pode crescer; valor desconhecido depois de <c>Paid</c> = pedido em andamento (pago).
 /// </summary>
 [JsonConverter(typeof(JsonStringEnumConverter<SalesOrderStatus>))]
 public enum SalesOrderStatus
@@ -97,9 +98,10 @@ public sealed record OrderDelivered(
 /// <summary>
 /// Cancelamento do pedido pelo <b>caminho de sistema</b> do canal (VND-02b-1 CA 12, MKT-00k1 CA 4): só para o consumidor do canal (nunca exposto em
 /// rota), só para pedido de origem <c>Marketplace</c>; sem <c>sales.approve</c> e sem "Já devolvi" (o dinheiro é do canal), com o canal como autor na
-/// linha do tempo. Enviado ou entregue responde 409 (é devolução). Devolve a situação final.
+/// linha do tempo. <c>sourceAppId</c> tem de ser o do aplicativo do pedido: diferente responde o mesmo 404 de pedido inexistente. Enviado ou entregue responde
+/// 409 (é devolução). Em conflito de versão (outra escrita no meio) relê o pedido e tenta uma vez de novo antes de devolver 409. Devolve a situação final.
 /// </summary>
 public interface ISalesOrderChannelCancellation
 {
-    Task<Result<SalesOrderStatus>> CancelFromChannelAsync(Guid orderId, string reason, string channelLabel, CancellationToken cancellationToken = default);
+    Task<Result<SalesOrderStatus>> CancelFromChannelAsync(Guid orderId, Guid? sourceAppId, string reason, string channelLabel, CancellationToken cancellationToken = default);
 }
