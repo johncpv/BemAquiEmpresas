@@ -17,6 +17,11 @@ export const LINKS_ERROR_TITLE = 'Não foi possível carregar os vínculos'
 export const UNITS_MESSAGE = 'Informe um número inteiro a partir de 1'
 export const NEAR_LABEL = 'Quase igual: confira'
 export const CHANNEL_FULFILLMENT = 'Enviado pelo canal'
+export const CATALOG_LABEL = 'Catálogo'
+export const STOCK_BY_ORIGIN = 'Estoque controlado por origem no canal'
+/** Pendência do vínculo que não bate mais com o anúncio (MKT-01c CA 9 e 11): a ação é "Conferir vínculo", que só desvincula. */
+export const LISTING_CHANGED_KIND = 'ListingChanged'
+export const CHECK_LINK = 'Conferir vínculo'
 export const DESKTOP_ONLY = 'Disponível no computador'
 
 export const LINK_DICAS = {
@@ -24,6 +29,9 @@ export const LINK_DICAS = {
   quantidade: 'Se o anúncio vende uma caixa com 6, informe 6. Sempre um número inteiro.',
   quaseIgual: 'O SKU do anúncio e o código do produto só diferem em maiúsculas, minúsculas ou espaços. Confira antes de marcar: essa sugestão nunca vem marcada.',
   canal: 'O canal guarda e envia este anúncio. O vínculo serve para o pedido e o custo, e o anúncio nunca recebe estoque do sistema.',
+  catalogo: 'Anúncio ligado à ficha de produto do canal, que concorre pela venda na página do produto. Vincule como qualquer outro: o anúncio comum e o de catálogo podem ter o mesmo produto.',
+  origem: 'O canal controla o estoque deste anúncio por origem (depósito), e não pela quantidade do anúncio. O envio de estoque leva isso em conta numa próxima etapa.',
+  mudou: 'O anúncio mudou no canal (uma variação saiu, ou o anúncio ganhou ou perdeu variações) e este vínculo não vale mais. Desvincule e vincule de novo a linha certa.',
 } as const
 
 /** A aba que abre: a da URL ou a primeira com contagem maior que zero (CA 20); sem nada, "Sem vínculo". */

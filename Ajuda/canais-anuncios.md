@@ -18,11 +18,41 @@ Mostra os anúncios que a sua conta já tem publicados no canal de venda. O sist
 ## Como usar
 - Escolha a conta (quando houver mais de uma), busque pelo título, pelo SKU do anúncio ou pelo código do produto vinculado e filtre pela situação ou só pelos novos. As abas Sem vínculo, Sugestão de vínculo, Vinculados e Com erro mostram a contagem; a tela abre na primeira aba que tem anúncio.
 - Cada linha mostra o título, o código no canal, o SKU, a situação (ativo, pausado, encerrado ou em revisão), a quantidade e o preço **que o canal informou**. Os números do canal podem ser diferentes dos do seu estoque e da sua tabela de preço.
-- Anúncio com variações (cor, tamanho) aparece como uma linha-mãe: abra a seta para ver uma linha por variação.
-- **Ver no canal** abre o anúncio no próprio canal, em outra aba. O link só aparece quando é um endereço seguro do canal.
+- Anúncio com variações (cor, tamanho) aparece como uma linha-mãe: abra a seta para ver uma linha por variação. Veja "Variações", abaixo.
+- Quando a importação termina com esta tela aberta, o sistema oferece o próximo passo: **Ver sugestões** (ou **Ver anúncios sem vínculo**, quando não há sugestão).
+- **Abrir no canal** (por exemplo, "Abrir no Mercado Livre") abre o anúncio no próprio canal, em outra aba. O link só aparece quando é um endereço seguro do canal.
 - **Criar anúncio no canal** abre o canal em outra aba. Depois de criar, volte aqui: o anúncio aparece na próxima importação ou em "Importar anúncios de novo".
 - Quando aparecem anúncios novos depois da primeira importação, o sino avisa "1 anúncio novo para vincular" (ou "N anúncios novos para vincular") e o aviso leva a esta tela já filtrada nos novos.
 - No celular, as linhas viram cartões.
+
+## Variações
+A **variação** é cada combinação de cor, tamanho ou outra opção de um anúncio, com SKU, preço e quantidade próprios. Na lista, a linha-mãe mostra o anúncio e, ao abrir a seta, cada variação aparece em texto, só com os valores ("Azul · M"). No celular, cada variação é um cartão dentro do cartão do anúncio.
+
+Exemplo: o anúncio "Camiseta básica" com duas cores e três tamanhos vira seis linhas:
+
+```
+Anúncio "Camiseta básica"
+├── Azul · P   (SKU CAM-AZ-P)
+├── Azul · M   (SKU CAM-AZ-M)
+├── Azul · G   (SKU CAM-AZ-G)
+├── Verde · P  (SKU CAM-VD-P)
+├── Verde · M  (SKU CAM-VD-M)
+└── Verde · G  (SKU CAM-VD-G)
+```
+
+- Cada variação é vinculada separadamente, e a sugestão por SKU também é por variação.
+- **Variação nova no canal** aparece em Sem vínculo (ou em Sugestão de vínculo, se o SKU bater). As variações já vinculadas não mudam.
+- **Variação que saiu do canal** ganha o chip "Saiu do canal". Se ela tinha vínculo, o vínculo vai para **Com erro** com "O anúncio mudou no canal e não bate com o vínculo".
+- **Anúncio que ganhou ou perdeu variações**: o vínculo antigo (do anúncio inteiro ou das variações) não é reaproveitado. Ele vai para **Com erro**, e nada é enviado ao canal por ele.
+- Nesses casos, use **Conferir vínculo**: o painel explica o que mudou e oferece **Desvincular**. Depois, vincule a linha certa.
+
+## Anúncio de catálogo
+O chip **Catálogo** marca o anúncio ligado à ficha de produto do canal, que concorre pela venda na página do produto. Ele é vinculado como qualquer outro. É normal ter o anúncio comum e o de catálogo do mesmo produto: são dois anúncios ligados ao mesmo produto, e o sistema não supõe que o canal junte o estoque dos dois.
+
+## Enviado pelo canal
+O chip **Enviado pelo canal** marca o anúncio cujo estoque fica no depósito do próprio canal (no Mercado Livre, o Full). Ele pode ser vinculado, para o pedido e o custo, mas **nunca recebe estoque do sistema**. Se o canal mudar a logística do anúncio, a próxima releitura atualiza o chip.
+
+Quando o canal controla o estoque do anúncio por origem (depósito), a linha mostra **Estoque controlado por origem no canal**. Por enquanto é só informação: o envio de estoque leva isso em conta numa próxima etapa.
 
 ## Vínculo: qual produto é vendido em cada anúncio
 O **vínculo** liga o anúncio (ou cada variação dele) a um produto do seu cadastro. Só o vínculo **confirmado** vale: é ele que, nas próximas etapas, baixa o estoque, envia estoque e preço ao canal e reconhece o pedido. Sugestão não vale para nada até você confirmar.
@@ -61,7 +91,9 @@ A cada importação o sistema sugere o produto de cada anúncio, nesta ordem:
 Anúncios com vínculo confirmado. **Trocar vínculo** muda o produto ou a quantidade; **Desvincular** devolve o anúncio para Sem vínculo. As duas ficam na auditoria. Se outra pessoa mudou o mesmo vínculo antes, o sistema avisa para recarregar.
 
 ## Aba Com erro
-Vínculo confirmado que deixou de valer, por exemplo "Produto vinculado está inativo" quando o produto foi desativado. Enquanto o erro não é resolvido, o vínculo não vale para estoque, preço nem pedido. Use **Trocar vínculo** ou reative o produto: a pendência fecha sozinha.
+Vínculo confirmado que deixou de valer. Enquanto o erro não é resolvido, o vínculo não vale para estoque, preço nem pedido.
+- "Produto vinculado está inativo": o produto foi desativado. Use **Trocar vínculo** ou reative o produto: a pendência fecha sozinha.
+- "O anúncio mudou no canal e não bate com o vínculo": uma variação saiu do canal, ou o anúncio ganhou ou perdeu variações. Use **Conferir vínculo** e **Desvincular**; depois, vincule a linha certa. Trocar o produto não resolve, porque o vínculo antigo não é reaproveitado.
 
 ## Vincular pela planilha
 1. **Exportar vínculos** baixa uma planilha com uma linha por anúncio ou variação: conta, código e título do anúncio, variação, SKU, código do produto vinculado, quantidade por unidade vendida e situação. A sugestão vem numa coluna à parte, "Produto sugerido (confira e copie)".
@@ -80,7 +112,7 @@ A planilha também serve para levar os vínculos de uma conta desconectada para 
 ## Perguntas frequentes
 **Criei um anúncio no canal e ele não apareceu.** O sistema não publica anúncio: ele importa o que já existe. Use "Importar anúncios de novo" ou espere a importação do dia. Se ainda não aparecer, confira se o anúncio está ativo e se é da mesma conta que você conectou.
 
-**Por que não vejo a foto?** Por segurança, o sistema não carrega imagem de fora. A foto fica no canal: use "Ver no canal" para ver o anúncio inteiro.
+**Por que não vejo a foto?** Por segurança, o sistema não carrega imagem de fora. A foto fica no canal: use "Abrir no canal" para ver o anúncio inteiro.
 
 **Por que a quantidade e o preço são diferentes dos meus?** Aqui aparece o que o canal informou. Enviar estoque e preço para o canal é outra etapa, que só liga depois da conferência.
 

@@ -26,6 +26,11 @@ public static class MercadoLivreLimits
     private const string F1 = "F1 https://developers.mercadolivre.com.br/pt_br/autenticacao-e-autorizacao (atualizada em 29/12/2025)";
     private const string F2 = "F2 https://developers.mercadolivre.com.br/pt_br/produto-receba-notificacoes (atualizada em 03/11/2026)";
     private const string F5 = "F5 https://developers.mercadolivre.com.br/pt_br/itens-e-buscas (atualizada em 31/08/2026)";
+    private const string F8 = "F8 https://developers.mercadolivre.com.br/pt_br/variacoes (atualizada em 29/12/2025)";
+    private const string F9 = "F9 https://developers.mercadolivre.com.br/pt_br/produto-sincronizacao-de-publicacoes (página sem data)";
+    private const string F10F11 = "F10 https://developers.mercadolivre.com.br/pt_br/estoque-distribuido e F11 https://developers.mercadolivre.com.br/pt_br/estoque-multi-origem";
+    private const string F13 = "F13 https://developers.mercadolivre.com.br/pt_br/mercado-envios-2 (atualizada em 06/07/2026)";
+    private const string F16 = "F16 https://developers.mercadolivre.com.br/pt_br/elegibilidade-de-catalogo (página sem data)";
     private const string Erp = "regra do ERP (não é número do canal)";
 
     /// <summary>Validade do acesso: 21600 segundos ("expirará após 6 horas"). O que vale é o <c>expires_in</c> da resposta.</summary>
@@ -98,6 +103,37 @@ public static class MercadoLivreLimits
     /// <summary>Teto do corpo de resposta lido do canal (o resto é descartado e a resposta recusada).</summary>
     public const int MaxResponseBytes = 64 * 1024;
 
+    // ---- anúncios (MKT-01c)
+
+    /// <summary>
+    /// Teto do corpo das leituras de anúncio (o lote traz até <see cref="BatchSize"/> anúncios inteiros, com variações). Regra do ERP: acima disso a resposta é
+    /// recusada e a página tenta de novo.
+    /// </summary>
+    public const int MaxListingResponseBytes = 2 * 1024 * 1024;
+
+    /// <summary>Profundidade máxima do JSON de anúncio (anúncio → variações → atributos, mais o envelope do lote). Regra do ERP, com folga.</summary>
+    public const int ListingJsonDepth = 64;
+
+    /// <summary>Teto do <c>limit</c> da busca de anúncios do vendedor (F5: padrão 50, máximo 100). O conector pede <see cref="BatchSize"/> por página.</summary>
+    public const int SearchPageMax = 100;
+
+    /// <summary>
+    /// Acima de quantos anúncios a paginação comum não alcança e o conector usa a varredura (<c>search_type=scan</c> com <c>scroll_id</c>, F5). A confirmar.
+    /// </summary>
+    public const int ScanThreshold = 1000;
+
+    /// <summary>Validade do <c>scroll_id</c> da varredura (F5: 5 minutos). Vencido, a varredura recomeça do início (repetir anúncio não duplica nada).</summary>
+    public static readonly TimeSpan ScrollLifetime = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// Quantas vezes a varredura recomeça por <c>scroll_id</c> vencido numa mesma importação (revisão de segurança M3). Passou disso, a importação é abandonada com
+    /// evento de saúde. Regra do ERP.
+    /// </summary>
+    public const int ScanMaxRestarts = 2;
+
+    /// <summary>Chamadas por página da lista de anúncios: a busca de ids e o lote de detalhe (M4). Regra do ERP sobre F5.</summary>
+    public const int ListPageCalls = 2;
+
     /// <summary>A tabela de configuração: um item por número usado pelo conector, com a fonte e a data.</summary>
     public static IReadOnlyList<MercadoLivreLimit> Table { get; } =
     [
@@ -107,7 +143,7 @@ public static class MercadoLivreLimits
         new(nameof(ConnectorLimits.MaxRefreshLifetime), "190 dias (6 meses com folga)", Erp + ", sobre " + F1, ReadOn),
         new(nameof(ConnectorLimits.NoticeAnswerDeadline), "500 milissegundos", F2, ReadOn),
         new(nameof(ConnectorLimits.MissedNoticeWindow), "2 dias", F2, ReadOn),
-        new(nameof(ConnectorLimits.BatchSize), "20 por chamada", F5, ReadOn),
+        new(nameof(ConnectorLimits.BatchSize), "20 por chamada (formato antigo, /items?ids=); o lote novo, /items/bulk?ids=, sem tamanho publicado: usa os mesmos 20 (" + ToConfirm + "); também é o tamanho da página da busca", F5 + "; " + ToConfirm, ReadOn),
         new(nameof(ConnectorLimits.CallsPerMinutePerAccount), "60 por minuto (valor inicial prudente)", NotDocumented, ReadOn),
         new(nameof(ConnectorLimits.CallsPerMinutePerApp), "600 por minuto (valor inicial prudente)", NotDocumented, ReadOn),
         new(nameof(Scopes), Scopes, F1, ReadOn),
@@ -126,6 +162,27 @@ public static class MercadoLivreLimits
         new("NoticeResources", "/orders/{id}, /items/MLB{id}, /shipments/{id}, /collections/{id}, /questions/{id} (" + ToConfirm + ")", F2 + "; " + ToConfirm, ReadOn),
         new("NoticeRetries", "8 tentativas em 1 hora; depois o aviso vai para a lista de perdidos (" + ToConfirm + ")", F2 + "; " + ToConfirm, ReadOn),
         new("MissedTopics", "orders_v2, items (com site_id=MLB) e shipments, um por chamada (" + ToConfirm + ")", F2 + "; " + ToConfirm, ReadOn),
+
+        // MKT-01c: anúncios. Formatos e códigos lidos na documentação pública, a confirmar na MKT-000b com usuário de teste.
+        new("ListingSearch", "GET /users/{vendedor}/items/search?limit=…&offset=… (results, paging.total) (" + ToConfirm + ")", F5 + "; " + ToConfirm, ReadOn),
+        new(nameof(SearchPageMax), "100 por página (padrão 50); o conector pede BatchSize", F5, ReadOn),
+        new(nameof(ScanThreshold), "1000 anúncios: acima disso, search_type=scan com scroll_id (" + ToConfirm + ")", F5 + "; " + ToConfirm, ReadOn),
+        new(nameof(ScrollLifetime), "5 minutos; vencido, a varredura recomeça do início", F5, ReadOn),
+        new("ScrollRequest", "com scroll_id não se manda limit nem offset (só search_type=scan e scroll_id); o tamanho da página fica o da primeira chamada da varredura ("
+            + ToConfirm + "); scroll_id vencido = 404 (" + ToConfirm + "); 400 e 403 não recomeçam", F5 + "; " + ToConfirm, ReadOn),
+        new(nameof(ScanMaxRestarts), "2 recomeços por importação; passou disso, a importação é abandonada com evento de saúde", Erp + ", sobre " + F5, ReadOn),
+        new(nameof(ListPageCalls), "2 chamadas por página (busca e lote), descontadas do orçamento da conta e do aplicativo antes de executar", Erp + ", sobre " + F5, ReadOn),
+        new("ListingSearchOrder", "a ordem da busca por deslocamento não é documentada (" + ToConfirm
+            + "): se o total muda no meio da importação, nada é marcado como removido nessa rodada", F5 + "; " + ToConfirm, ReadOn),
+        new("ListingDetail", "GET /items/bulk?ids=… ({ id, status_code, body }) e GET /items/{id} na releitura (" + ToConfirm + ")", F5 + "; " + ToConfirm, ReadOn),
+        new("ListingSku", "atributo SELLER_SKU e, na falta dele, seller_custom_field (" + ToConfirm + ")", F8 + "; " + ToConfirm, ReadOn),
+        new("ListingStatuses", "active → ativo; paused → pausado; closed → encerrado; under_review, inactive e payment_required → em revisão; outro → em revisão com aviso na saúde (" + ToConfirm + ")", F9 + "; " + ToConfirm, ReadOn),
+        new("ListingCatalog", "catalog_listing = true marca o anúncio de catálogo (" + ToConfirm + ")", F16 + "; " + ToConfirm, ReadOn),
+        new("ListingChannelFulfillment", "shipping.logistic_type = fulfillment (Full) → enviado pelo canal (" + ToConfirm + ")", F13 + "; " + ToConfirm, ReadOn),
+        new("ListingStockByOrigin", "etiquetas warehouse_management ou multiwarehouse → estoque por origem (" + ToConfirm + ")", F10F11 + "; " + ToConfirm, ReadOn),
+        new("ListingMaxVariations", "100 por categoria (250 em Moda e outras); o teto de leitura é o da base (Marketplaces:Listings)", F8, ReadOn),
+        new(nameof(MaxListingResponseBytes), "2 MiB por resposta de anúncio", Erp, ReadOn),
+        new(nameof(ListingJsonDepth), "64 níveis", Erp, ReadOn),
     ];
 
     /// <summary>Os limites que o núcleo lê (<see cref="IMarketplaceConnector.Limits"/>).</summary>

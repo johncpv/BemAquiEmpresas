@@ -98047,6 +98047,10 @@
               "number"
             ],
             "format": "double"
+          },
+          "stockByOrigin": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

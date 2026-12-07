@@ -27,15 +27,19 @@ public sealed class ChannelBudget(IMarketplacesDb db)
         return row.WindowStart < window ? new ThrottleSnapshot(0, 0, row.PausedUntil) : new ThrottleSnapshot(row.CallsUsed, row.NoticeCallsUsed, row.PausedUntil);
     }
 
-    /// <summary>Gasta uma chamada da janela. Falso: o limite da conta (ou a fatia de aviso) já foi atingido, nada foi gasto.</summary>
-    public async Task<bool> TryConsumeAsync(Guid accountId, DateTimeOffset window, int limit, int noticeAllowance, bool isNotice, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Gasta <paramref name="cost"/> chamadas da janela de uma vez (a execução que faz mais de uma chamada desconta todas, M4 da MKT-01c). Falso: não cabe no limite
+    /// da conta (ou na fatia de aviso), nada foi gasto.
+    /// </summary>
+    public async Task<bool> TryConsumeAsync(Guid accountId, DateTimeOffset window, int limit, int noticeAllowance, bool isNotice, int cost = 1, CancellationToken cancellationToken = default)
     {
+        cost = Math.Max(1, cost);
         await EnsureAsync(accountId, window, cancellationToken);
         await db.Database.ExecuteSqlAsync(
             $"UPDATE marketplaces.channel_throttle SET window_start = {window}, calls_used = 0, notice_calls_used = 0 WHERE account_id = {accountId} AND window_start < {window}", cancellationToken);
-        var notice = isNotice ? 1 : 0;
+        var notice = isNotice ? cost : 0;
         var rows = await db.Database.ExecuteSqlAsync(
-            $"UPDATE marketplaces.channel_throttle SET calls_used = calls_used + 1, notice_calls_used = notice_calls_used + {notice} WHERE account_id = {accountId} AND window_start = {window} AND calls_used < {limit} AND ({notice} = 0 OR notice_calls_used < {noticeAllowance})",
+            $"UPDATE marketplaces.channel_throttle SET calls_used = calls_used + {cost}, notice_calls_used = notice_calls_used + {notice} WHERE account_id = {accountId} AND window_start = {window} AND calls_used + {cost} <= {limit} AND ({notice} = 0 OR notice_calls_used + {notice} <= {noticeAllowance})",
             cancellationToken);
         return rows == 1;
     }

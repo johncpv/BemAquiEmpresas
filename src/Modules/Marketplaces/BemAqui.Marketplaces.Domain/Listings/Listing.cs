@@ -256,4 +256,10 @@ public static class ListingSyncKinds
     public const string HealthForeign = "listing_foreign";
     public const string HealthCap = "listing_cap";
     public const string HealthIncomplete = "listing_incomplete";
+
+    /// <summary>MKT-01c CA 4: situação do canal que o conector não conhece (referência = o código, em forma de id). Informativo: o anúncio fica em revisão.</summary>
+    public const string HealthUnknownStatus = "listing_status_unknown";
+
+    /// <summary>MKT-01c (moeda e país): anúncio com preço em moeda diferente do real, importado sem preço. Informativo.</summary>
+    public const string HealthCurrency = "listing_currency";
 }
