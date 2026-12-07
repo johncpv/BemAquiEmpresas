@@ -6,6 +6,7 @@
   <ItemGroup Label="Runtime">
     <PackageVersion Include="EFCore.NamingConventions" Version="10.0.1" />
     <PackageVersion Include="Fluid.Core" Version="2.40.0" />
+    <PackageVersion Include="Markdig" Version="1.6.0" />
     <PackageVersion Include="QuestPDF" Version="2026.9.1" />
     <!-- Excel das exportações de lista no servidor (EXP-01, ADR 0045): MIT, sobre o OpenXML SDK (MIT); sem EPPlus (comercial) nem SheetJS (fora do npm). -->
     <PackageVersion Include="ClosedXML" Version="0.105.1" />

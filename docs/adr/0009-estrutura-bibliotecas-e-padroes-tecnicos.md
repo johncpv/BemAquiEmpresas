@@ -118,3 +118,13 @@ Entra na lista de rotas anônimas `GET /oauth/{canal}/callback`, fora de `/api/v
 ## Adendo de 06/12/2026 (MKT-00c2, A-12 da ADR 0060): avisos dos canais de venda
 
 Entra na lista de rotas anônimas `POST /webhooks/{canal}`, fora de `/api/v1` e do OpenAPI, **só no host de integrações** e só com `Marketplaces:Notices:Enabled=true` (padrão desligado; 404 em todo outro host, o da plataforma inclusive; outro método, 405). A origem não é provada por assinatura (o canal não assina): a defesa é o caminho da ADR 0031 (adendo de 06/12/2026): limite por origem e por vendedor, `Content-Type` e 64 KB antes de ler o corpo, só quatro campos conferidos pelo formato do tópico, aplicativo do corpo igual ao nosso, lista de endereços por canal, a mesma resposta 200 sem corpo e o mesmo tempo mínimo para todo aviso, e a empresa achada depois, pelo job, **só pelo índice de vendedores**. A rota não abre banco de empresa, não decifra segredo e não consulta módulo; o aviso nunca é verdade (o módulo só pede a reconsulta com a credencial da conta dona).
+
+## Adendo de 07/12/2026 (INT-16, plano da API financeira §7): documentação pública do integrador
+
+Entram na lista de rotas anônimas `GET /developers` e `GET /developers/{arquivo}`, fora de `/api/v1` e do OpenAPI, **só no host da plataforma** (em host de tenant e no host de integrações, 404). São rotas de leitura de documentação pública: o guia do integrador em HTML, o OpenAPI `partner-finance-v1`, o changelog do contrato e o guia em Markdown.
+
+- Servem só arquivos do repositório embutidos no build (`docs/integracoes/api-financeira`), escolhidos por nome de uma **lista fixa**; nome fora da lista, 404 com texto fixo. Nada vem do banco, do catálogo, do tenant ou da requisição; sem cookie, sem sessão e sem CSRF (só GET).
+- Ficam **fora da allowlist de IP** do painel da plataforma (na app, como `/webhooks/`, e no `stack-nginx`, com `location` própria só para GET e HEAD).
+- O Markdown vira HTML pelo Markdig com **HTML cru desligado**; a página não tem script e usa a CSP padrão da API (o estilo vem de `/developers/estilo.css`). `Cache-Control: public, max-age=300` e `ETag`.
+- Os exemplos do OpenAPI e do guia usam valores fictícios: nenhum dado de empresa, segredo, nome de cliente ou de parceiro real. O teste da documentação (`PartnerFinanceDocumentationTests`) recusa documento válido de CPF ou CNPJ nos exemplos.
+- Nova dependência: **Markdig** (licença BSD-2-Clause), só no Host, só para esta página.

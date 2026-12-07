@@ -4,6 +4,7 @@
     <UserSecretsId>bemaqui-empresas-host</UserSecretsId>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Markdig" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
     <PackageReference Include="Npgsql" />
@@ -40,5 +41,9 @@
   <ItemGroup>
     <!-- Ajuda contextual (FND-14): Ajuda/*.md da raiz, embutidos como Ajuda.<chave>.md. -->
     <EmbeddedResource Include="../../../Ajuda/*.md" LogicalName="Ajuda.%(Filename).md" />
+    <!-- Documentação pública do contrato financeiro dos parceiros (INT-16, adendo à ADR 0009): servida em /developers, sem login e sem dado de tenant. -->
+    <EmbeddedResource Include="../../../docs/integracoes/api-financeira/guia-do-integrador.md" LogicalName="Developers.guia-do-integrador.md" />
+    <EmbeddedResource Include="../../../docs/integracoes/api-financeira/CHANGELOG.md" LogicalName="Developers.CHANGELOG.md" />
+    <EmbeddedResource Include="../../../docs/integracoes/api-financeira/partner-finance-v1.json" LogicalName="Developers.partner-finance-v1.json" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,492 @@
+{
+  "info": {
+    "title": "BemAqui Empresas — API financeira para aplicativos parceiros",
+    "version": "partner-finance-v1",
+    "description": "Contrato partner-finance-v1: o sistema do parceiro manda ao ERP o resumo financeiro da operação dele (cliente pagador, contrato, títulos a receber, lote de liquidação diário e fechamento mensal) e recebe avisos assinados. Autorização OAuth 2.0 (authorization code com PKCE S256, cliente confidencial), token Bearer bqa_ de 15 minutos, escopos por rota (x-scope), erros em ProblemDetails (RFC 9457) com code estável (x-error-codes). Toda escrita leva Idempotency-Key e externalId. A v1 só cresce de forma aditiva; quebra vai para v2. Guia do integrador e changelog em /developers. Todos os exemplos usam valores fictícios."
+  },
+  "server": {
+    "url": "https://{empresa}",
+    "description": "Endereço da empresa que autorizou o aplicativo (o mesmo do ERP dela). Na empresa de teste, o endereço sbx-… entregue pelo BemAqui.",
+    "default": "empresa.example.com"
+  },
+  "scopes": {
+    "parties.view": "Ver clientes (empresas e pessoas pagadoras)",
+    "parties.create": "Cadastrar clientes",
+    "parties.edit": "Ligar a cliente existente e completar o contato",
+    "projects.view": "Ver contratos e projetos do aplicativo",
+    "projects.register_external": "Registrar contratos e projetos do aplicativo",
+    "finance.view": "Ver títulos, lotes, fechamentos e avisos financeiros",
+    "finance.create": "Lançar títulos, lotes de liquidação e fechamentos",
+    "finance.edit": "Alterar e cancelar títulos do aplicativo",
+    "fiscal.view": "Ver notas fiscais",
+    "subscriptions.view": "Ver assinaturas",
+    "subscriptions.edit": "Informar a quantidade do mês das assinaturas"
+  },
+  "errorCodes": [
+    "invalid_token", "insufficient_scope", "app_grantor_inactive", "module_not_released", "validation", "not_found", "rate_limited",
+    "idempotency_key_required", "idempotency_key_reused", "idempotency_in_progress", "external_id_conflict", "concurrency_conflict",
+    "personal_data_not_allowed", "party_unavailable",
+    "contract_not_found", "contract_not_active", "contract_has_open_receivables", "contract_exists_for_party", "contract_has_pending_closing",
+    "receivable_not_found", "receivable_not_editable", "receivable_not_cancellable", "receivable_already_settled", "settlement_amount_mismatch",
+    "account_mapping_missing", "unknown_account_key", "totals_mismatch", "date_out_of_window", "period_closed",
+    "settlement_batch_exists", "settlement_reconciliation_mixed",
+    "closing_rejected", "previous_period_open", "closing_pending", "advances_mismatch", "advances_opening_missing"
+  ],
+  "operations": {
+    "IntegrationPutParty": {
+      "request": {
+        "document": "11.222.333/0001-81",
+        "legalName": "Loja Exemplo Comércio Ltda",
+        "tradeName": "Loja Exemplo",
+        "email": "financeiro@loja.exemplo.com.br",
+        "phone": "+551130000000",
+        "address": { "zipCode": "01001-000", "street": "Rua Exemplo", "number": "100", "complement": "Sala 1", "district": "Centro", "city": "São Paulo", "state": "SP" },
+        "municipalRegistration": "1234567"
+      },
+      "status": "201",
+      "response": {
+        "externalId": "cli_000123",
+        "kind": "PJ",
+        "name": "Loja Exemplo Comércio Ltda",
+        "document": "11.222.333/0001-81",
+        "canBill": true,
+        "canInvoice": true,
+        "status": "created"
+      }
+    },
+    "IntegrationGetParty": {
+      "response": {
+        "externalId": "cli_000123",
+        "kind": "PJ",
+        "name": "Loja Exemplo Comércio Ltda",
+        "document": "11.222.333/0001-81",
+        "canBill": true,
+        "canInvoice": true
+      }
+    },
+    "IntegrationPutContract": {
+      "request": {
+        "partyExternalId": "cli_000123",
+        "title": "Plano marketplace — Loja Exemplo",
+        "startsOn": "2026-11-01",
+        "endsOn": null,
+        "category": "marketplace",
+        "agreement": { "reference": "acordo-2026-11", "startsOn": "2026-11-01", "endsOn": null },
+        "status": "active",
+        "subscriptions": [
+          { "externalId": "ass_000123", "billingDay": 10, "startsOn": "2026-12-01", "items": [ { "itemCode": "USR-ADM", "unitPrice": 49.90, "quantity": 2 } ] }
+        ]
+      },
+      "status": "201",
+      "response": {
+        "externalId": "ctr_cli_000123",
+        "partyExternalId": "cli_000123",
+        "number": "CTR-2026-0007",
+        "title": "Plano marketplace — Loja Exemplo",
+        "status": "active",
+        "startsOn": "2026-11-01",
+        "endsOn": null,
+        "category": "marketplace",
+        "agreement": { "reference": "acordo-2026-11", "startsOn": "2026-11-01", "endsOn": null, "recordedAt": "2026-12-07T13:00:00Z", "supersededAt": null },
+        "agreementHistory": [],
+        "subscriptions": [
+          { "externalId": "ass_000123", "billingDay": 10, "startsOn": "2026-12-01", "status": "active", "items": [ { "itemCode": "USR-ADM", "unitPrice": 49.90, "quantity": 2 } ] }
+        ],
+        "outcome": "created"
+      }
+    },
+    "IntegrationGetContract": {
+      "response": {
+        "externalId": "ctr_cli_000123",
+        "partyExternalId": "cli_000123",
+        "number": "CTR-2026-0007",
+        "title": "Plano marketplace — Loja Exemplo",
+        "status": "active",
+        "startsOn": "2026-11-01",
+        "endsOn": null,
+        "category": "marketplace",
+        "agreement": { "reference": "acordo-2026-11", "startsOn": "2026-11-01", "endsOn": null, "recordedAt": "2026-12-07T13:00:00Z", "supersededAt": null },
+        "agreementHistory": [],
+        "subscriptions": []
+      }
+    },
+    "IntegrationPutReceivable": {
+      "request": {
+        "partyExternalId": "cli_000123",
+        "contractExternalId": "ctr_cli_000123",
+        "category": "marketplace",
+        "description": "Mensalidade de dezembro",
+        "competence": "2026-12",
+        "issueDate": "2026-12-01",
+        "dueDate": "2026-12-10",
+        "amount": 1250.00,
+        "composition": [ { "nature": "receita_propria", "amount": 250.00 }, { "nature": "repasse_terceiros", "amount": 1000.00 } ],
+        "collection": "erp"
+      },
+      "status": "201",
+      "response": {
+        "externalId": "fat_2026_12_000123",
+        "number": "CR-2026-00042",
+        "partyExternalId": "cli_000123",
+        "contractExternalId": "ctr_cli_000123",
+        "category": "marketplace",
+        "description": "Mensalidade de dezembro",
+        "competence": "2026-12",
+        "issueDate": "2026-12-01",
+        "dueDate": "2026-12-10",
+        "amount": 1250.00,
+        "composition": [ { "nature": "receita_propria", "amount": 250.00 }, { "nature": "repasse_terceiros", "amount": 1000.00 } ],
+        "collection": "erp",
+        "status": "open",
+        "overdue": false,
+        "paidAmount": 0.00,
+        "paidOn": null,
+        "collectionStatus": "requested",
+        "collectionMessage": null,
+        "slip": { "status": "requested", "amount": 1250.00, "dueDate": "2026-12-10", "digitableLine": null, "pixCopyPaste": null, "pdfUrl": null },
+        "invoice": null,
+        "revision": 1,
+        "createdAt": "2026-12-01T12:00:00Z",
+        "updatedAt": "2026-12-01T12:00:00Z",
+        "cancelledAt": null,
+        "result": "created"
+      }
+    },
+    "IntegrationGetReceivable": {
+      "response": {
+        "externalId": "fat_2026_12_000123",
+        "number": "CR-2026-00042",
+        "partyExternalId": "cli_000123",
+        "contractExternalId": "ctr_cli_000123",
+        "category": "marketplace",
+        "description": "Mensalidade de dezembro",
+        "competence": "2026-12",
+        "issueDate": "2026-12-01",
+        "dueDate": "2026-12-10",
+        "amount": 1250.00,
+        "composition": [ { "nature": "receita_propria", "amount": 250.00 }, { "nature": "repasse_terceiros", "amount": 1000.00 } ],
+        "collection": "erp",
+        "status": "open",
+        "overdue": false,
+        "paidAmount": 0.00,
+        "paidOn": null,
+        "collectionStatus": "issued",
+        "collectionMessage": null,
+        "slip": {
+          "status": "issued", "amount": 1250.00, "dueDate": "2026-12-10", "digitableLine": "00190.00009 00000.000000 00000.000000 1 00000000125000",
+          "pixCopyPaste": "00020101021226EXEMPLO-FICTICIO", "pdfUrl": "/api/v1/integration/receivables/fat_2026_12_000123/pdf"
+        },
+        "invoice": null,
+        "revision": 1,
+        "createdAt": "2026-12-01T12:00:00Z",
+        "updatedAt": "2026-12-01T12:00:05Z",
+        "cancelledAt": null
+      }
+    },
+    "IntegrationCancelReceivable": {
+      "request": { "reason": "Fatura emitida em duplicidade" },
+      "response": {
+        "externalId": "fat_2026_12_000123",
+        "number": "CR-2026-00042",
+        "partyExternalId": "cli_000123",
+        "contractExternalId": "ctr_cli_000123",
+        "category": "marketplace",
+        "description": "Mensalidade de dezembro",
+        "competence": "2026-12",
+        "issueDate": "2026-12-01",
+        "dueDate": "2026-12-10",
+        "amount": 1250.00,
+        "composition": [ { "nature": "receita_propria", "amount": 250.00 }, { "nature": "repasse_terceiros", "amount": 1000.00 } ],
+        "collection": "erp",
+        "status": "cancelled",
+        "overdue": false,
+        "paidAmount": 0.00,
+        "paidOn": null,
+        "collectionStatus": "cancelled",
+        "collectionMessage": null,
+        "slip": { "status": "cancelled", "amount": 1250.00, "dueDate": "2026-12-10", "digitableLine": null, "pixCopyPaste": null, "pdfUrl": null },
+        "invoice": null,
+        "revision": 2,
+        "createdAt": "2026-12-01T12:00:00Z",
+        "updatedAt": "2026-12-02T09:30:00Z",
+        "cancelledAt": "2026-12-02T09:30:00Z"
+      }
+    },
+    "IntegrationDownloadReceivablePdf": {
+      "note": "Devolve o PDF do boleto com Pix do título (application/pdf). Sem boleto emitido, 404 not_found."
+    },
+    "IntegrationPostSettlementBatch": {
+      "request": {
+        "externalId": "lote_bank_main_2026-12-05",
+        "accountKey": "bank_main",
+        "date": "2026-12-05",
+        "lines": [
+          { "type": "recebimento", "amount": 1250.00, "count": 1, "contractExternalId": "ctr_cli_000123", "category": "marketplace", "receivableExternalIds": [ "fat_2026_12_000123" ] },
+          { "type": "adiantamento_cliente", "amount": 500.00, "count": 3, "contractExternalId": "ctr_cli_000123" },
+          { "type": "repasse_terceiros", "amount": 980.00, "count": 14, "contractExternalId": "ctr_cli_000123", "memo": "Repasses do dia" },
+          { "type": "taxa_gateway", "amount": 12.50, "count": 4 },
+          { "type": "transferencia", "amount": 300.00, "count": 1, "counterAccountKey": "gateway" },
+          { "type": "ajuste", "amount": -2.00, "count": 1, "memo": "Arredondamento" }
+        ],
+        "totals": { "in": 1750.00, "out": 1294.50, "net": 455.50, "lines": 6 }
+      },
+      "status": "201",
+      "response": {
+        "externalId": "lote_bank_main_2026-12-05",
+        "accountKey": "bank_main",
+        "date": "2026-12-05",
+        "status": "received",
+        "revision": 1,
+        "receivedAt": "2026-12-06T03:10:00Z",
+        "replacedAt": null,
+        "totals": { "in": 1750.00, "out": 1294.50, "net": 455.50, "lines": 6 },
+        "lines": [
+          { "type": "recebimento", "amount": 1250.00, "count": 1, "contractExternalId": "ctr_cli_000123", "category": "marketplace", "memo": null, "receivableExternalIds": [ "fat_2026_12_000123" ], "counterAccountKey": null, "reconciled": false },
+          { "type": "adiantamento_cliente", "amount": 500.00, "count": 3, "contractExternalId": "ctr_cli_000123", "category": null, "memo": null, "receivableExternalIds": [], "counterAccountKey": null, "reconciled": false },
+          { "type": "repasse_terceiros", "amount": 980.00, "count": 14, "contractExternalId": "ctr_cli_000123", "category": null, "memo": "Repasses do dia", "receivableExternalIds": [], "counterAccountKey": null, "reconciled": false },
+          { "type": "taxa_gateway", "amount": 12.50, "count": 4, "contractExternalId": null, "category": null, "memo": null, "receivableExternalIds": [], "counterAccountKey": null, "reconciled": false },
+          { "type": "transferencia", "amount": 300.00, "count": 1, "contractExternalId": null, "category": null, "memo": null, "receivableExternalIds": [], "counterAccountKey": "gateway", "reconciled": false },
+          { "type": "ajuste", "amount": -2.00, "count": 1, "contractExternalId": null, "category": null, "memo": "Arredondamento", "receivableExternalIds": [], "counterAccountKey": null, "reconciled": false }
+        ],
+        "result": "created"
+      }
+    },
+    "IntegrationGetSettlementBatch": {
+      "response": {
+        "externalId": "lote_bank_main_2026-12-05",
+        "accountKey": "bank_main",
+        "date": "2026-12-05",
+        "status": "reconciled",
+        "revision": 1,
+        "receivedAt": "2026-12-06T03:10:00Z",
+        "replacedAt": null,
+        "totals": { "in": 1250.00, "out": 0.00, "net": 1250.00, "lines": 1 },
+        "lines": [
+          { "type": "recebimento", "amount": 1250.00, "count": 1, "contractExternalId": "ctr_cli_000123", "category": "marketplace", "memo": null, "receivableExternalIds": [ "fat_2026_12_000123" ], "counterAccountKey": null, "reconciled": true }
+        ]
+      }
+    },
+    "IntegrationPostPeriodClosing": {
+      "request": {
+        "externalId": "fech_2026-11_v1",
+        "competence": "2026-11",
+        "lines": [
+          { "contractExternalId": "ctr_cli_000123", "type": "receita", "amount": 2400.00, "category": "marketplace" },
+          { "contractExternalId": "ctr_cli_000123", "type": "deducao_imposto", "amount": 144.00 },
+          { "contractExternalId": "ctr_cli_000123", "type": "custo_repasse", "amount": 1500.00 },
+          { "contractExternalId": "ctr_cli_000123", "type": "taxa", "amount": 36.00 },
+          { "contractExternalId": "ctr_cli_000123", "type": "ajuste", "amount": -10.00, "memo": "Correção de outubro", "adjustsCompetence": "2026-10" }
+        ],
+        "totals": {
+          "byType": { "receita": 2400.00, "deducao_imposto": 144.00, "custo_repasse": 1500.00, "taxa": 36.00, "ajuste": -10.00 },
+          "contracts": 1,
+          "lines": 5,
+          "result": 710.00,
+          "customerAdvances": {
+            "opening": 300.00, "topups": 500.00, "consumed": 400.00, "closing": 400.00,
+            "byContract": [ { "contractExternalId": "ctr_cli_000123", "opening": 300.00, "topups": 500.00, "consumed": 400.00, "closing": 400.00 } ]
+          }
+        },
+        "cashCheck": { "received": 2250.00, "passedThrough": 1500.00, "fees": 36.00 }
+      },
+      "status": "201",
+      "response": {
+        "externalId": "fech_2026-11_v1",
+        "competence": "2026-11",
+        "status": "awaiting_acceptance",
+        "receivedAt": "2026-12-02T08:00:00Z",
+        "totals": { "byType": { "receita": 2400.00, "deducao_imposto": 144.00, "custo_repasse": 1500.00, "taxa": 36.00, "ajuste": -10.00 }, "contracts": 1, "lines": 5, "result": 710.00 },
+        "customerAdvances": { "opening": 300.00, "topups": 500.00, "consumed": 400.00, "closing": 400.00, "ledgerChecked": true },
+        "cashCheck": { "received": 2250.00, "passedThrough": 1500.00, "fees": 36.00, "batchReceived": 2200.00, "batchPassedThrough": 1500.00, "batchFees": 36.00 },
+        "contracts": [
+          { "contractExternalId": "ctr_cli_000123", "number": "CTR-2026-0007", "byType": { "receita": 2400.00, "deducao_imposto": 144.00, "custo_repasse": 1500.00, "taxa": 36.00, "ajuste": -10.00 }, "result": 710.00, "lines": 5 }
+        ],
+        "warnings": [ { "code": "cash_in_transit", "message": "Recebido no fechamento maior que a soma dos lotes do mês: valor em trânsito.", "amount": 50.00 } ],
+        "outcome": "created"
+      }
+    },
+    "IntegrationGetPeriodClosing": {
+      "response": {
+        "externalId": "fech_2026-11_v1",
+        "competence": "2026-11",
+        "status": "accepted",
+        "receivedAt": "2026-12-02T08:00:00Z",
+        "totals": { "byType": { "receita": 2400.00, "deducao_imposto": 144.00, "custo_repasse": 1500.00, "taxa": 36.00, "ajuste": -10.00 }, "contracts": 1, "lines": 5, "result": 710.00 },
+        "contracts": [
+          { "contractExternalId": "ctr_cli_000123", "number": "CTR-2026-0007", "byType": { "receita": 2400.00, "deducao_imposto": 144.00, "custo_repasse": 1500.00, "taxa": 36.00, "ajuste": -10.00 }, "result": 710.00, "lines": 5 }
+        ],
+        "warnings": []
+      }
+    },
+    "IntegrationListEvents": {
+      "response": {
+        "items": [
+          {
+            "id": "01938a6e-2f00-7c3a-9b1e-000000000001", "type": "receivable.settled", "contract": 1, "occurred_at": "2026-12-10T14:03:22.120Z", "tenant": "empresa-exemplo",
+            "connection_id": "01938a6e-2f00-7c3a-9b1e-0000000000c1",
+            "data": { "id": "01938a6e-2f00-7c3a-9b1e-0000000000a1", "external_id": "fat_2026_12_000123", "number": "CR-2026-00042", "status": "paid", "amount": 1250.00, "due_date": "2026-12-10", "paid_on": "2026-12-10", "party_id": "01938a6e-2f00-7c3a-9b1e-0000000000b1" },
+            "resource": "/api/v1/integration/receivables/fat_2026_12_000123"
+          }
+        ],
+        "nextCursor": "eyJhdCI6IjIwMjYtMTItMTBUMTQ6MDM6MjIuMTIwWiJ9-EXEMPLO",
+        "hasMore": false
+      }
+    },
+    "IntegrationSendSandboxEvent": {
+      "request": { "type": "receivable.issued" },
+      "status": "202",
+      "response": { "eventId": "01938a6e-2f00-7c3a-9b1e-000000000002", "deliveryId": "01938a6e-2f00-7c3a-9b1e-0000000000d2" }
+    },
+    "IntegrationSandboxPayReceivable": {
+      "request": { "amount": 1250.00, "paidOn": "2026-12-07" },
+      "response": {
+        "externalId": "fat_2026_12_000123",
+        "number": "CR-2026-00042",
+        "partyExternalId": "cli_000123",
+        "contractExternalId": "ctr_cli_000123",
+        "category": "marketplace",
+        "description": "Mensalidade de dezembro",
+        "competence": "2026-12",
+        "issueDate": "2026-12-01",
+        "dueDate": "2026-12-10",
+        "amount": 1250.00,
+        "composition": [ { "nature": "receita_propria", "amount": 250.00 }, { "nature": "repasse_terceiros", "amount": 1000.00 } ],
+        "collection": "erp",
+        "status": "paid",
+        "overdue": false,
+        "paidAmount": 1250.00,
+        "paidOn": "2026-12-07",
+        "collectionStatus": "paid",
+        "collectionMessage": null,
+        "slip": { "status": "paid", "amount": 1250.00, "dueDate": "2026-12-10", "digitableLine": null, "pixCopyPaste": "SIMULADO-EXEMPLO", "pdfUrl": "/api/v1/integration/receivables/fat_2026_12_000123/pdf" },
+        "invoice": null,
+        "revision": 1,
+        "createdAt": "2026-12-01T12:00:00Z",
+        "updatedAt": "2026-12-07T10:00:00Z",
+        "cancelledAt": null
+      }
+    },
+    "IntegrationSandboxOverdueReceivable": {
+      "response": {
+        "externalId": "fat_2026_12_000124",
+        "number": "CR-2026-00043",
+        "partyExternalId": "cli_000123",
+        "contractExternalId": "ctr_cli_000123",
+        "category": "marketplace",
+        "description": "Mensalidade de dezembro",
+        "competence": "2026-12",
+        "issueDate": "2026-12-01",
+        "dueDate": "2026-12-06",
+        "amount": 1250.00,
+        "composition": [ { "nature": "receita_propria", "amount": 1250.00 } ],
+        "collection": "none",
+        "status": "open",
+        "overdue": true,
+        "paidAmount": 0.00,
+        "paidOn": null,
+        "collectionStatus": "not_collected",
+        "collectionMessage": null,
+        "slip": null,
+        "invoice": null,
+        "revision": 1,
+        "createdAt": "2026-12-01T12:00:00Z",
+        "updatedAt": "2026-12-07T10:00:00Z",
+        "cancelledAt": null
+      }
+    },
+    "IntegrationSandboxStatementLines": {
+      "request": {
+        "accountKey": "bank_main",
+        "lines": [
+          { "date": "2026-12-05", "amount": 1250.00, "description": "PIX RECEBIDO LOJA EXEMPLO" },
+          { "date": "2026-12-05", "amount": -980.00, "description": "PIX ENVIADO REPASSES" }
+        ]
+      },
+      "response": { "added": 2, "batchId": "01938a6e-2f00-7c3a-9b1e-0000000000e1", "newCount": 2, "duplicateCount": 0, "rejectedCount": 0 }
+    }
+  },
+  "webhooks": {
+    "receivable.issued": {
+      "summary": "Título emitido: cobrança pronta (boleto com Pix do ERP) ou título criado com cobrança do aplicativo. Sai de novo a cada reemissão do boleto e quando uma baixa é estornada.",
+      "example": {
+        "id": "01938a6e-2f00-7c3a-9b1e-000000000010", "type": "receivable.issued", "contract": 1, "occurred_at": "2026-12-01T12:00:05.000Z", "tenant": "empresa-exemplo",
+        "connection_id": "01938a6e-2f00-7c3a-9b1e-0000000000c1",
+        "data": { "id": "01938a6e-2f00-7c3a-9b1e-0000000000a1", "external_id": "fat_2026_12_000123", "number": "CR-2026-00042", "status": "open", "amount": 1250.00, "due_date": "2026-12-10", "party_id": "01938a6e-2f00-7c3a-9b1e-0000000000b1" },
+        "resource": "/api/v1/integration/receivables/fat_2026_12_000123"
+      }
+    },
+    "receivable.settled": {
+      "summary": "Título pago (baixa pelo banco ou manual). Baixa parcial não avisa.",
+      "example": {
+        "id": "01938a6e-2f00-7c3a-9b1e-000000000011", "type": "receivable.settled", "contract": 1, "occurred_at": "2026-12-10T14:03:22.120Z", "tenant": "empresa-exemplo",
+        "connection_id": "01938a6e-2f00-7c3a-9b1e-0000000000c1",
+        "data": { "id": "01938a6e-2f00-7c3a-9b1e-0000000000a1", "external_id": "fat_2026_12_000123", "number": "CR-2026-00042", "status": "paid", "amount": 1250.00, "due_date": "2026-12-10", "paid_on": "2026-12-10", "party_id": "01938a6e-2f00-7c3a-9b1e-0000000000b1" },
+        "resource": "/api/v1/integration/receivables/fat_2026_12_000123"
+      }
+    },
+    "receivable.overdue": {
+      "summary": "Título passou do vencimento sem baixa (rotina diária das 08:00, um aviso por título, vencimento e ciclo). Antes de bloquear alguém, confira o título.",
+      "example": {
+        "id": "01938a6e-2f00-7c3a-9b1e-000000000012", "type": "receivable.overdue", "contract": 1, "occurred_at": "2026-12-11T11:00:00.000Z", "tenant": "empresa-exemplo",
+        "connection_id": "01938a6e-2f00-7c3a-9b1e-0000000000c1",
+        "data": { "id": "01938a6e-2f00-7c3a-9b1e-0000000000a2", "external_id": "fat_2026_12_000124", "number": "CR-2026-00043", "status": "open", "amount": 1250.00, "due_date": "2026-12-10", "party_id": "01938a6e-2f00-7c3a-9b1e-0000000000b1" },
+        "resource": "/api/v1/integration/receivables/fat_2026_12_000124"
+      }
+    },
+    "receivable.cancelled": {
+      "summary": "Título cancelado, pelo aplicativo ou no ERP.",
+      "example": {
+        "id": "01938a6e-2f00-7c3a-9b1e-000000000013", "type": "receivable.cancelled", "contract": 1, "occurred_at": "2026-12-02T09:30:00.000Z", "tenant": "empresa-exemplo",
+        "connection_id": "01938a6e-2f00-7c3a-9b1e-0000000000c1",
+        "data": { "id": "01938a6e-2f00-7c3a-9b1e-0000000000a1", "external_id": "fat_2026_12_000123", "number": "CR-2026-00042", "status": "cancelled", "amount": 1250.00, "due_date": "2026-12-10", "party_id": "01938a6e-2f00-7c3a-9b1e-0000000000b1" },
+        "resource": "/api/v1/integration/receivables/fat_2026_12_000123"
+      }
+    },
+    "invoice.authorized": {
+      "summary": "Nota fiscal autorizada. O resource é a nota no ERP.",
+      "example": {
+        "id": "01938a6e-2f00-7c3a-9b1e-000000000014", "type": "invoice.authorized", "contract": 1, "occurred_at": "2026-12-01T15:00:00.000Z", "tenant": "empresa-exemplo",
+        "connection_id": "01938a6e-2f00-7c3a-9b1e-0000000000c1",
+        "data": { "id": "01938a6e-2f00-7c3a-9b1e-0000000000f1", "type": "nfse", "issued_on": "2026-12-01", "total": 250.00, "party_id": "01938a6e-2f00-7c3a-9b1e-0000000000b1" },
+        "resource": "/api/v1/integration/invoices/01938a6e-2f00-7c3a-9b1e-0000000000f1"
+      }
+    },
+    "period_closing.accepted": {
+      "summary": "Fechamento aceito (por uma pessoa ou pelo aceite automático) e competência travada para o aplicativo.",
+      "example": {
+        "id": "01938a6e-2f00-7c3a-9b1e-000000000015", "type": "period_closing.accepted", "contract": 1, "occurred_at": "2026-12-03T10:00:00.000Z", "tenant": "empresa-exemplo",
+        "connection_id": "01938a6e-2f00-7c3a-9b1e-0000000000c1",
+        "data": { "external_id": "fech_2026-11_v1", "competence": "2026-11", "status": "accepted", "result": 710.00, "automatic": false },
+        "resource": "/api/v1/integration/period-closings/fech_2026-11_v1"
+      }
+    },
+    "period_closing.rejected": {
+      "summary": "Fechamento recusado por uma pessoa, com o motivo. Corrija e mande outro com externalId novo.",
+      "example": {
+        "id": "01938a6e-2f00-7c3a-9b1e-000000000016", "type": "period_closing.rejected", "contract": 1, "occurred_at": "2026-12-03T10:00:00.000Z", "tenant": "empresa-exemplo",
+        "connection_id": "01938a6e-2f00-7c3a-9b1e-0000000000c1",
+        "data": { "external_id": "fech_2026-11_v1", "competence": "2026-11", "status": "rejected", "reason": "Receita do contrato diferente do relatório do mês" },
+        "resource": "/api/v1/integration/period-closings/fech_2026-11_v1"
+      }
+    },
+    "app.disconnected": {
+      "summary": "Conexão encerrada (por qualquer dos lados). Pare de enviar e siga sozinho.",
+      "example": {
+        "id": "01938a6e-2f00-7c3a-9b1e-000000000017", "type": "app.disconnected", "contract": 1, "occurred_at": "2026-12-20T18:00:00.000Z", "tenant": "empresa-exemplo",
+        "connection_id": "01938a6e-2f00-7c3a-9b1e-0000000000c1",
+        "data": { "connection_id": "01938a6e-2f00-7c3a-9b1e-0000000000c1" },
+        "resource": "/api/v1/integration/connection"
+      }
+    },
+    "ping": {
+      "summary": "Aviso de teste (\"Enviar teste\" na tela do aplicativo). No ambiente de teste, o envelope leva \"environment\": \"test\".",
+      "example": {
+        "id": "01938a6e-2f00-7c3a-9b1e-000000000018", "type": "ping", "contract": 1, "occurred_at": "2026-12-07T13:00:00.000Z", "tenant": "sbx-exemplo",
+        "connection_id": "01938a6e-2f00-7c3a-9b1e-0000000000c1",
+        "data": { "connection_id": "01938a6e-2f00-7c3a-9b1e-0000000000c1" },
+        "resource": "/api/v1/integration/connection",
+        "environment": "test"
+      }
+    }
+  }
+}

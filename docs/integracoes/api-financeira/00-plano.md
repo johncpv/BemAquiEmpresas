@@ -315,7 +315,7 @@ Marcação: **NOVO** = não existe hoje · **MUDA** = comportamento existente mu
 | **Finance** | **MUDA** DRE e caixa | Títulos têm centro de custo; DRE e fluxo de caixa não filtram por ele | Filtro e quebra por centro de custo; fonte nova (fechamento) | FIN-11, INT-09b |
 | **Fiscal** | **MUDA** NFS-e | NFS-e só nasce de OS de instalação (FIS-06) | NFS-e mensal consolidada por cliente. **Bloqueada** | FIS-07 |
 | **Web** | **NOVO** Telas | — | Página do aplicativo, mapa de contas, lotes, fechamentos, saúde; ajuda de cada uma | várias |
-| **Docs públicas** | **NOVO** | `integration-v1` é interno | OpenAPI `partner-finance-v1`, guia do integrador, *changelog* | INT-16 |
+| **Docs públicas** | **NOVO** | `integration-v1` é interno | OpenAPI `partner-finance-v1`, guia do integrador, *changelog* (feito em 07/12/2026: `/developers` no host da plataforma; arquivos em `docs/integracoes/api-financeira`) | INT-16 |
 
 **O que o Conecta percebe:** nada. Mesmo contrato, mesmo token, mesma tela. É critério de aceite da INT-06a.
 
@@ -370,7 +370,7 @@ Marcação: **NOVO** = não existe hoje · **MUDA** = comportamento existente mu
 
 ## 9. Benchmark (piso de mercado)
 
-Sem pesquisa nova nesta rodada: é o que se conhece das plataformas. **Conferir nas documentações atuais antes da INT-16.**
+Tabela escrita em 01/12/2026 com o que se conhecia das plataformas; **conferida nas documentações públicas em 07/12/2026 (INT-16)**, resultado logo abaixo da tabela.
 
 | Referência | O que oferece | Como o plano responde |
 |---|---|---|
@@ -384,6 +384,19 @@ Sem pesquisa nova nesta rodada: é o que se conhece das plataformas. **Conferir 
 **Piso que o plano cumpre:** autorização por consentimento com escopos; idempotência; `externalId` com *upsert*; sandbox; webhooks assinados com nova tentativa; documentação OpenAPI pública e versionada; homologação antes de produção; conciliação de liquidação resumida; fechamento de período com trava.
 
 **Onde ficamos acima:** 2FA no consentimento, delegação que nunca passa do que a pessoa tem, mapa de contas em tela (o parceiro não conhece o plano de contas), conferência automática entre lote, fechamento e títulos, e bloqueio de dado pessoal na entrada.
+
+**Conferência de 07/12/2026 (INT-16).** Lida a documentação pública de cada fornecedor; onde a página não abriu ou veio incompleta, o item fica **pendente de conferência**, sem suposição.
+
+| Referência | Confirmado | Pendente de conferência | Novidade em relação à tabela |
+|---|---|---|---|
+| **Omie** | Webhooks; contas a pagar e a receber (developer.omie.com.br) | Nome `app_key`/`app_secret`, programa de parceiros e lançamentos de conta corrente | A API aceita SOAP ou JSON |
+| **Conta Azul** | OAuth 2.0 *authorization code*; vendas e financeiro (pagar, receber, baixas, conciliações, cobranças) | Aprovação do aplicativo antes da produção | Código de 3 min, acesso de 1 h, *refresh* rotativo; **changelog público da API** |
+| **NetSuite** | REST com OAuth 2.0; *upsert* por `externalId` (PUT com `eid:` na URL); fechamento de período trava lançamentos | Sandbox; fechar período pela REST (a página indica só SOAP) | — |
+| **QuickBooks Online** | Webhooks com HMAC-SHA256 no cabeçalho `intuit-signature` | OAuth, sandbox e avaliação antes das chaves de produção (página incompleta); `minorversion` | Formato CloudEvents citado nos avisos |
+| **Stripe** | `Idempotency-Key` (resposta guardada por pelo menos 24 h; parâmetros diferentes dão erro); modo de teste; webhooks assinados com segredo por endpoint e nova tentativa; relatório de conciliação por repasse (resumo e detalhe, também pela API) | Formato literal `t=,v1=` (não aparecia na página lida) | Aviso quando o relatório fica pronto |
+| **Asaas** | Sandbox com conta e chave próprias; webhooks com entrega "pelo menos uma vez" e o `id` como idempotência; extrato (`/v3/financialTransactions`); split | Transferências (o extrato as cita) | Webhook autenticado por token fixo, não por HMAC; fila interrompida após 15 falhas, 14 dias de retenção; **changelog público** |
+
+**O que a conferência mudou no plano:** o changelog público, que Conta Azul e Asaas têm, entrou na INT-16 (`/developers/changelog`, com regra de teste para toda mudança da superfície ganhar uma linha datada). O piso continua cumprido. Fica como ideia para depois, sem story: avisar o parceiro quando a conciliação de um lote termina (a Stripe avisa quando o relatório fica pronto). Nas páginas consultadas, nenhum dos fornecedores mostrava OpenAPI público versionado; o nosso já é.
 
 **Onde ficamos abaixo, de propósito, nesta versão:** portal self-service do desenvolvedor, leitura ampla do financeiro (contas a pagar, extrato), SDKs e *marketplace* de aplicativos. Estão na seção 11.
 

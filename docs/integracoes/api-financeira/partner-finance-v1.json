@@ -1,0 +1,4226 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "BemAqui Empresas — API financeira para aplicativos parceiros",
+    "version": "partner-finance-v1",
+    "description": "Contrato partner-finance-v1: o sistema do parceiro manda ao ERP o resumo financeiro da operação dele (cliente pagador, contrato, títulos a receber, lote de liquidação diário e fechamento mensal) e recebe avisos assinados. Autorização OAuth 2.0 (authorization code com PKCE S256, cliente confidencial), token Bearer bqa_ de 15 minutos, escopos por rota (x-scope), erros em ProblemDetails (RFC 9457) com code estável (x-error-codes). Toda escrita leva Idempotency-Key e externalId. A v1 só cresce de forma aditiva; quebra vai para v2. Guia do integrador e changelog em /developers. Todos os exemplos usam valores fictícios."
+  },
+  "servers": [
+    {
+      "url": "https://{empresa}",
+      "description": "Endereço da empresa que autorizou o aplicativo (o mesmo do ERP dela). Na empresa de teste, o endereço sbx-… entregue pelo BemAqui.",
+      "variables": {
+        "empresa": {
+          "default": "empresa.example.com"
+        }
+      }
+    }
+  ],
+  "security": [
+    {
+      "partnerApp": []
+    }
+  ],
+  "paths": {
+    "/api/v1/integration/sandbox/events": {
+      "post": {
+        "tags": [
+          "Sandbox"
+        ],
+        "operationId": "IntegrationSendSandboxEvent",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SandboxEventRequest"
+              },
+              "example": {
+                "type": "receivable.issued"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SandboxEventResult"
+                },
+                "example": {
+                  "eventId": "01938a6e-2f00-7c3a-9b1e-000000000002",
+                  "deliveryId": "01938a6e-2f00-7c3a-9b1e-0000000000d2"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/integration/events": {
+      "get": {
+        "tags": [
+          "Integração (aplicativos)"
+        ],
+        "operationId": "IntegrationListEvents",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationEventsPage"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": "01938a6e-2f00-7c3a-9b1e-000000000001",
+                      "type": "receivable.settled",
+                      "contract": 1,
+                      "occurred_at": "2026-12-10T14:03:22.120Z",
+                      "tenant": "empresa-exemplo",
+                      "connection_id": "01938a6e-2f00-7c3a-9b1e-0000000000c1",
+                      "data": {
+                        "id": "01938a6e-2f00-7c3a-9b1e-0000000000a1",
+                        "external_id": "fat_2026_12_000123",
+                        "number": "CR-2026-00042",
+                        "status": "paid",
+                        "amount": 1250.00,
+                        "due_date": "2026-12-10",
+                        "paid_on": "2026-12-10",
+                        "party_id": "01938a6e-2f00-7c3a-9b1e-0000000000b1"
+                      },
+                      "resource": "/api/v1/integration/receivables/fat_2026_12_000123"
+                    }
+                  ],
+                  "nextCursor": "eyJhdCI6IjIwMjYtMTItMTBUMTQ6MDM6MjIuMTIwWiJ9-EXEMPLO",
+                  "hasMore": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/integration/parties/{externalId}": {
+      "put": {
+        "tags": [
+          "Integração (aplicativos)"
+        ],
+        "operationId": "IntegrationPutParty",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerPartyBody"
+              },
+              "example": {
+                "document": "11.222.333/0001-81",
+                "legalName": "Loja Exemplo Comércio Ltda",
+                "tradeName": "Loja Exemplo",
+                "email": "financeiro@loja.exemplo.com.br",
+                "phone": "+551130000000",
+                "address": {
+                  "zipCode": "01001-000",
+                  "street": "Rua Exemplo",
+                  "number": "100",
+                  "complement": "Sala 1",
+                  "district": "Centro",
+                  "city": "São Paulo",
+                  "state": "SP"
+                },
+                "municipalRegistration": "1234567"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerParty"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerParty"
+                },
+                "example": {
+                  "externalId": "cli_000123",
+                  "kind": "PJ",
+                  "name": "Loja Exemplo Comércio Ltda",
+                  "document": "11.222.333/0001-81",
+                  "canBill": true,
+                  "canInvoice": true,
+                  "status": "created"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "parties.create|parties.edit"
+      },
+      "get": {
+        "tags": [
+          "Integração (aplicativos)"
+        ],
+        "operationId": "IntegrationGetParty",
+        "parameters": [
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerParty"
+                },
+                "example": {
+                  "externalId": "cli_000123",
+                  "kind": "PJ",
+                  "name": "Loja Exemplo Comércio Ltda",
+                  "document": "11.222.333/0001-81",
+                  "canBill": true,
+                  "canInvoice": true
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "parties.view"
+      }
+    },
+    "/api/v1/integration/contracts/{externalId}": {
+      "put": {
+        "tags": [
+          "Integração (aplicativos)"
+        ],
+        "operationId": "IntegrationPutContract",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerContractBody"
+              },
+              "example": {
+                "partyExternalId": "cli_000123",
+                "title": "Plano marketplace — Loja Exemplo",
+                "startsOn": "2026-11-01",
+                "endsOn": null,
+                "category": "marketplace",
+                "agreement": {
+                  "reference": "acordo-2026-11",
+                  "startsOn": "2026-11-01",
+                  "endsOn": null
+                },
+                "status": "active",
+                "subscriptions": [
+                  {
+                    "externalId": "ass_000123",
+                    "billingDay": 10,
+                    "startsOn": "2026-12-01",
+                    "items": [
+                      {
+                        "itemCode": "USR-ADM",
+                        "unitPrice": 49.90,
+                        "quantity": 2
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerContractView"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerContractView"
+                },
+                "example": {
+                  "externalId": "ctr_cli_000123",
+                  "partyExternalId": "cli_000123",
+                  "number": "CTR-2026-0007",
+                  "title": "Plano marketplace — Loja Exemplo",
+                  "status": "active",
+                  "startsOn": "2026-11-01",
+                  "endsOn": null,
+                  "category": "marketplace",
+                  "agreement": {
+                    "reference": "acordo-2026-11",
+                    "startsOn": "2026-11-01",
+                    "endsOn": null,
+                    "recordedAt": "2026-12-07T13:00:00Z",
+                    "supersededAt": null
+                  },
+                  "agreementHistory": [],
+                  "subscriptions": [
+                    {
+                      "externalId": "ass_000123",
+                      "billingDay": 10,
+                      "startsOn": "2026-12-01",
+                      "status": "active",
+                      "items": [
+                        {
+                          "itemCode": "USR-ADM",
+                          "unitPrice": 49.90,
+                          "quantity": 2
+                        }
+                      ]
+                    }
+                  ],
+                  "outcome": "created"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "projects.register_external"
+      },
+      "get": {
+        "tags": [
+          "Integração (aplicativos)"
+        ],
+        "operationId": "IntegrationGetContract",
+        "parameters": [
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerContractView"
+                },
+                "example": {
+                  "externalId": "ctr_cli_000123",
+                  "partyExternalId": "cli_000123",
+                  "number": "CTR-2026-0007",
+                  "title": "Plano marketplace — Loja Exemplo",
+                  "status": "active",
+                  "startsOn": "2026-11-01",
+                  "endsOn": null,
+                  "category": "marketplace",
+                  "agreement": {
+                    "reference": "acordo-2026-11",
+                    "startsOn": "2026-11-01",
+                    "endsOn": null,
+                    "recordedAt": "2026-12-07T13:00:00Z",
+                    "supersededAt": null
+                  },
+                  "agreementHistory": [],
+                  "subscriptions": []
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "projects.view"
+      }
+    },
+    "/api/v1/integration/settlement-batches": {
+      "post": {
+        "tags": [
+          "Integração (aplicativos)"
+        ],
+        "operationId": "IntegrationPostSettlementBatch",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerSettlementBatchBody"
+              },
+              "example": {
+                "externalId": "lote_bank_main_2026-12-05",
+                "accountKey": "bank_main",
+                "date": "2026-12-05",
+                "lines": [
+                  {
+                    "type": "recebimento",
+                    "amount": 1250.00,
+                    "count": 1,
+                    "contractExternalId": "ctr_cli_000123",
+                    "category": "marketplace",
+                    "receivableExternalIds": [
+                      "fat_2026_12_000123"
+                    ]
+                  },
+                  {
+                    "type": "adiantamento_cliente",
+                    "amount": 500.00,
+                    "count": 3,
+                    "contractExternalId": "ctr_cli_000123"
+                  },
+                  {
+                    "type": "repasse_terceiros",
+                    "amount": 980.00,
+                    "count": 14,
+                    "contractExternalId": "ctr_cli_000123",
+                    "memo": "Repasses do dia"
+                  },
+                  {
+                    "type": "taxa_gateway",
+                    "amount": 12.50,
+                    "count": 4
+                  },
+                  {
+                    "type": "transferencia",
+                    "amount": 300.00,
+                    "count": 1,
+                    "counterAccountKey": "gateway"
+                  },
+                  {
+                    "type": "ajuste",
+                    "amount": -2.00,
+                    "count": 1,
+                    "memo": "Arredondamento"
+                  }
+                ],
+                "totals": {
+                  "in": 1750.00,
+                  "out": 1294.50,
+                  "net": 455.50,
+                  "lines": 6
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerSettlementBatchView"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerSettlementBatchView"
+                },
+                "example": {
+                  "externalId": "lote_bank_main_2026-12-05",
+                  "accountKey": "bank_main",
+                  "date": "2026-12-05",
+                  "status": "received",
+                  "revision": 1,
+                  "receivedAt": "2026-12-06T03:10:00Z",
+                  "replacedAt": null,
+                  "totals": {
+                    "in": 1750.00,
+                    "out": 1294.50,
+                    "net": 455.50,
+                    "lines": 6
+                  },
+                  "lines": [
+                    {
+                      "type": "recebimento",
+                      "amount": 1250.00,
+                      "count": 1,
+                      "contractExternalId": "ctr_cli_000123",
+                      "category": "marketplace",
+                      "memo": null,
+                      "receivableExternalIds": [
+                        "fat_2026_12_000123"
+                      ],
+                      "counterAccountKey": null,
+                      "reconciled": false
+                    },
+                    {
+                      "type": "adiantamento_cliente",
+                      "amount": 500.00,
+                      "count": 3,
+                      "contractExternalId": "ctr_cli_000123",
+                      "category": null,
+                      "memo": null,
+                      "receivableExternalIds": [],
+                      "counterAccountKey": null,
+                      "reconciled": false
+                    },
+                    {
+                      "type": "repasse_terceiros",
+                      "amount": 980.00,
+                      "count": 14,
+                      "contractExternalId": "ctr_cli_000123",
+                      "category": null,
+                      "memo": "Repasses do dia",
+                      "receivableExternalIds": [],
+                      "counterAccountKey": null,
+                      "reconciled": false
+                    },
+                    {
+                      "type": "taxa_gateway",
+                      "amount": 12.50,
+                      "count": 4,
+                      "contractExternalId": null,
+                      "category": null,
+                      "memo": null,
+                      "receivableExternalIds": [],
+                      "counterAccountKey": null,
+                      "reconciled": false
+                    },
+                    {
+                      "type": "transferencia",
+                      "amount": 300.00,
+                      "count": 1,
+                      "contractExternalId": null,
+                      "category": null,
+                      "memo": null,
+                      "receivableExternalIds": [],
+                      "counterAccountKey": "gateway",
+                      "reconciled": false
+                    },
+                    {
+                      "type": "ajuste",
+                      "amount": -2.00,
+                      "count": 1,
+                      "contractExternalId": null,
+                      "category": null,
+                      "memo": "Arredondamento",
+                      "receivableExternalIds": [],
+                      "counterAccountKey": null,
+                      "reconciled": false
+                    }
+                  ],
+                  "result": "created"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "finance.create"
+      }
+    },
+    "/api/v1/integration/settlement-batches/{externalId}": {
+      "get": {
+        "tags": [
+          "Integração (aplicativos)"
+        ],
+        "operationId": "IntegrationGetSettlementBatch",
+        "parameters": [
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerSettlementBatchView"
+                },
+                "example": {
+                  "externalId": "lote_bank_main_2026-12-05",
+                  "accountKey": "bank_main",
+                  "date": "2026-12-05",
+                  "status": "reconciled",
+                  "revision": 1,
+                  "receivedAt": "2026-12-06T03:10:00Z",
+                  "replacedAt": null,
+                  "totals": {
+                    "in": 1250.00,
+                    "out": 0.00,
+                    "net": 1250.00,
+                    "lines": 1
+                  },
+                  "lines": [
+                    {
+                      "type": "recebimento",
+                      "amount": 1250.00,
+                      "count": 1,
+                      "contractExternalId": "ctr_cli_000123",
+                      "category": "marketplace",
+                      "memo": null,
+                      "receivableExternalIds": [
+                        "fat_2026_12_000123"
+                      ],
+                      "counterAccountKey": null,
+                      "reconciled": true
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "finance.view"
+      }
+    },
+    "/api/v1/integration/period-closings": {
+      "post": {
+        "tags": [
+          "Integração (aplicativos)"
+        ],
+        "operationId": "IntegrationPostPeriodClosing",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerClosingBody"
+              },
+              "example": {
+                "externalId": "fech_2026-11_v1",
+                "competence": "2026-11",
+                "lines": [
+                  {
+                    "contractExternalId": "ctr_cli_000123",
+                    "type": "receita",
+                    "amount": 2400.00,
+                    "category": "marketplace"
+                  },
+                  {
+                    "contractExternalId": "ctr_cli_000123",
+                    "type": "deducao_imposto",
+                    "amount": 144.00
+                  },
+                  {
+                    "contractExternalId": "ctr_cli_000123",
+                    "type": "custo_repasse",
+                    "amount": 1500.00
+                  },
+                  {
+                    "contractExternalId": "ctr_cli_000123",
+                    "type": "taxa",
+                    "amount": 36.00
+                  },
+                  {
+                    "contractExternalId": "ctr_cli_000123",
+                    "type": "ajuste",
+                    "amount": -10.00,
+                    "memo": "Correção de outubro",
+                    "adjustsCompetence": "2026-10"
+                  }
+                ],
+                "totals": {
+                  "byType": {
+                    "receita": 2400.00,
+                    "deducao_imposto": 144.00,
+                    "custo_repasse": 1500.00,
+                    "taxa": 36.00,
+                    "ajuste": -10.00
+                  },
+                  "contracts": 1,
+                  "lines": 5,
+                  "result": 710.00,
+                  "customerAdvances": {
+                    "opening": 300.00,
+                    "topups": 500.00,
+                    "consumed": 400.00,
+                    "closing": 400.00,
+                    "byContract": [
+                      {
+                        "contractExternalId": "ctr_cli_000123",
+                        "opening": 300.00,
+                        "topups": 500.00,
+                        "consumed": 400.00,
+                        "closing": 400.00
+                      }
+                    ]
+                  }
+                },
+                "cashCheck": {
+                  "received": 2250.00,
+                  "passedThrough": 1500.00,
+                  "fees": 36.00
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerClosingView"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerClosingView"
+                },
+                "example": {
+                  "externalId": "fech_2026-11_v1",
+                  "competence": "2026-11",
+                  "status": "awaiting_acceptance",
+                  "receivedAt": "2026-12-02T08:00:00Z",
+                  "totals": {
+                    "byType": {
+                      "receita": 2400.00,
+                      "deducao_imposto": 144.00,
+                      "custo_repasse": 1500.00,
+                      "taxa": 36.00,
+                      "ajuste": -10.00
+                    },
+                    "contracts": 1,
+                    "lines": 5,
+                    "result": 710.00
+                  },
+                  "customerAdvances": {
+                    "opening": 300.00,
+                    "topups": 500.00,
+                    "consumed": 400.00,
+                    "closing": 400.00,
+                    "ledgerChecked": true
+                  },
+                  "cashCheck": {
+                    "received": 2250.00,
+                    "passedThrough": 1500.00,
+                    "fees": 36.00,
+                    "batchReceived": 2200.00,
+                    "batchPassedThrough": 1500.00,
+                    "batchFees": 36.00
+                  },
+                  "contracts": [
+                    {
+                      "contractExternalId": "ctr_cli_000123",
+                      "number": "CTR-2026-0007",
+                      "byType": {
+                        "receita": 2400.00,
+                        "deducao_imposto": 144.00,
+                        "custo_repasse": 1500.00,
+                        "taxa": 36.00,
+                        "ajuste": -10.00
+                      },
+                      "result": 710.00,
+                      "lines": 5
+                    }
+                  ],
+                  "warnings": [
+                    {
+                      "code": "cash_in_transit",
+                      "message": "Recebido no fechamento maior que a soma dos lotes do mês: valor em trânsito.",
+                      "amount": 50.00
+                    }
+                  ],
+                  "outcome": "created"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "finance.create"
+      }
+    },
+    "/api/v1/integration/period-closings/{externalId}": {
+      "get": {
+        "tags": [
+          "Integração (aplicativos)"
+        ],
+        "operationId": "IntegrationGetPeriodClosing",
+        "parameters": [
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerClosingView"
+                },
+                "example": {
+                  "externalId": "fech_2026-11_v1",
+                  "competence": "2026-11",
+                  "status": "accepted",
+                  "receivedAt": "2026-12-02T08:00:00Z",
+                  "totals": {
+                    "byType": {
+                      "receita": 2400.00,
+                      "deducao_imposto": 144.00,
+                      "custo_repasse": 1500.00,
+                      "taxa": 36.00,
+                      "ajuste": -10.00
+                    },
+                    "contracts": 1,
+                    "lines": 5,
+                    "result": 710.00
+                  },
+                  "contracts": [
+                    {
+                      "contractExternalId": "ctr_cli_000123",
+                      "number": "CTR-2026-0007",
+                      "byType": {
+                        "receita": 2400.00,
+                        "deducao_imposto": 144.00,
+                        "custo_repasse": 1500.00,
+                        "taxa": 36.00,
+                        "ajuste": -10.00
+                      },
+                      "result": 710.00,
+                      "lines": 5
+                    }
+                  ],
+                  "warnings": []
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "finance.view"
+      }
+    },
+    "/api/v1/integration/receivables/{externalId}": {
+      "put": {
+        "tags": [
+          "Integração (aplicativos)"
+        ],
+        "operationId": "IntegrationPutReceivable",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerReceivableBody"
+              },
+              "example": {
+                "partyExternalId": "cli_000123",
+                "contractExternalId": "ctr_cli_000123",
+                "category": "marketplace",
+                "description": "Mensalidade de dezembro",
+                "competence": "2026-12",
+                "issueDate": "2026-12-01",
+                "dueDate": "2026-12-10",
+                "amount": 1250.00,
+                "composition": [
+                  {
+                    "nature": "receita_propria",
+                    "amount": 250.00
+                  },
+                  {
+                    "nature": "repasse_terceiros",
+                    "amount": 1000.00
+                  }
+                ],
+                "collection": "erp"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerReceivableView"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerReceivableView"
+                },
+                "example": {
+                  "externalId": "fat_2026_12_000123",
+                  "number": "CR-2026-00042",
+                  "partyExternalId": "cli_000123",
+                  "contractExternalId": "ctr_cli_000123",
+                  "category": "marketplace",
+                  "description": "Mensalidade de dezembro",
+                  "competence": "2026-12",
+                  "issueDate": "2026-12-01",
+                  "dueDate": "2026-12-10",
+                  "amount": 1250.00,
+                  "composition": [
+                    {
+                      "nature": "receita_propria",
+                      "amount": 250.00
+                    },
+                    {
+                      "nature": "repasse_terceiros",
+                      "amount": 1000.00
+                    }
+                  ],
+                  "collection": "erp",
+                  "status": "open",
+                  "overdue": false,
+                  "paidAmount": 0.00,
+                  "paidOn": null,
+                  "collectionStatus": "requested",
+                  "collectionMessage": null,
+                  "slip": {
+                    "status": "requested",
+                    "amount": 1250.00,
+                    "dueDate": "2026-12-10",
+                    "digitableLine": null,
+                    "pixCopyPaste": null,
+                    "pdfUrl": null
+                  },
+                  "invoice": null,
+                  "revision": 1,
+                  "createdAt": "2026-12-01T12:00:00Z",
+                  "updatedAt": "2026-12-01T12:00:00Z",
+                  "cancelledAt": null,
+                  "result": "created"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "finance.create|finance.edit"
+      },
+      "get": {
+        "tags": [
+          "Integração (aplicativos)"
+        ],
+        "operationId": "IntegrationGetReceivable",
+        "parameters": [
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerReceivableView"
+                },
+                "example": {
+                  "externalId": "fat_2026_12_000123",
+                  "number": "CR-2026-00042",
+                  "partyExternalId": "cli_000123",
+                  "contractExternalId": "ctr_cli_000123",
+                  "category": "marketplace",
+                  "description": "Mensalidade de dezembro",
+                  "competence": "2026-12",
+                  "issueDate": "2026-12-01",
+                  "dueDate": "2026-12-10",
+                  "amount": 1250.00,
+                  "composition": [
+                    {
+                      "nature": "receita_propria",
+                      "amount": 250.00
+                    },
+                    {
+                      "nature": "repasse_terceiros",
+                      "amount": 1000.00
+                    }
+                  ],
+                  "collection": "erp",
+                  "status": "open",
+                  "overdue": false,
+                  "paidAmount": 0.00,
+                  "paidOn": null,
+                  "collectionStatus": "issued",
+                  "collectionMessage": null,
+                  "slip": {
+                    "status": "issued",
+                    "amount": 1250.00,
+                    "dueDate": "2026-12-10",
+                    "digitableLine": "00190.00009 00000.000000 00000.000000 1 00000000125000",
+                    "pixCopyPaste": "00020101021226EXEMPLO-FICTICIO",
+                    "pdfUrl": "/api/v1/integration/receivables/fat_2026_12_000123/pdf"
+                  },
+                  "invoice": null,
+                  "revision": 1,
+                  "createdAt": "2026-12-01T12:00:00Z",
+                  "updatedAt": "2026-12-01T12:00:05Z",
+                  "cancelledAt": null
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "finance.view"
+      }
+    },
+    "/api/v1/integration/receivables/{externalId}/cancel": {
+      "post": {
+        "tags": [
+          "Integração (aplicativos)"
+        ],
+        "operationId": "IntegrationCancelReceivable",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerReceivableCancelBody"
+              },
+              "example": {
+                "reason": "Fatura emitida em duplicidade"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerReceivableView"
+                },
+                "example": {
+                  "externalId": "fat_2026_12_000123",
+                  "number": "CR-2026-00042",
+                  "partyExternalId": "cli_000123",
+                  "contractExternalId": "ctr_cli_000123",
+                  "category": "marketplace",
+                  "description": "Mensalidade de dezembro",
+                  "competence": "2026-12",
+                  "issueDate": "2026-12-01",
+                  "dueDate": "2026-12-10",
+                  "amount": 1250.00,
+                  "composition": [
+                    {
+                      "nature": "receita_propria",
+                      "amount": 250.00
+                    },
+                    {
+                      "nature": "repasse_terceiros",
+                      "amount": 1000.00
+                    }
+                  ],
+                  "collection": "erp",
+                  "status": "cancelled",
+                  "overdue": false,
+                  "paidAmount": 0.00,
+                  "paidOn": null,
+                  "collectionStatus": "cancelled",
+                  "collectionMessage": null,
+                  "slip": {
+                    "status": "cancelled",
+                    "amount": 1250.00,
+                    "dueDate": "2026-12-10",
+                    "digitableLine": null,
+                    "pixCopyPaste": null,
+                    "pdfUrl": null
+                  },
+                  "invoice": null,
+                  "revision": 2,
+                  "createdAt": "2026-12-01T12:00:00Z",
+                  "updatedAt": "2026-12-02T09:30:00Z",
+                  "cancelledAt": "2026-12-02T09:30:00Z"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "finance.edit"
+      }
+    },
+    "/api/v1/integration/receivables/{externalId}/pdf": {
+      "get": {
+        "tags": [
+          "Integração (aplicativos)"
+        ],
+        "operationId": "IntegrationDownloadReceivablePdf",
+        "parameters": [
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "x-scope": "finance.view",
+        "x-example-note": "Devolve o PDF do boleto com Pix do título (application/pdf). Sem boleto emitido, 404 not_found."
+      }
+    },
+    "/api/v1/integration/sandbox/receivables/{externalId}/pay": {
+      "post": {
+        "tags": [
+          "Sandbox"
+        ],
+        "operationId": "IntegrationSandboxPayReceivable",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SandboxPayBody"
+                  }
+                ]
+              },
+              "example": {
+                "amount": 1250.00,
+                "paidOn": "2026-12-07"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerReceivableView"
+                },
+                "example": {
+                  "externalId": "fat_2026_12_000123",
+                  "number": "CR-2026-00042",
+                  "partyExternalId": "cli_000123",
+                  "contractExternalId": "ctr_cli_000123",
+                  "category": "marketplace",
+                  "description": "Mensalidade de dezembro",
+                  "competence": "2026-12",
+                  "issueDate": "2026-12-01",
+                  "dueDate": "2026-12-10",
+                  "amount": 1250.00,
+                  "composition": [
+                    {
+                      "nature": "receita_propria",
+                      "amount": 250.00
+                    },
+                    {
+                      "nature": "repasse_terceiros",
+                      "amount": 1000.00
+                    }
+                  ],
+                  "collection": "erp",
+                  "status": "paid",
+                  "overdue": false,
+                  "paidAmount": 1250.00,
+                  "paidOn": "2026-12-07",
+                  "collectionStatus": "paid",
+                  "collectionMessage": null,
+                  "slip": {
+                    "status": "paid",
+                    "amount": 1250.00,
+                    "dueDate": "2026-12-10",
+                    "digitableLine": null,
+                    "pixCopyPaste": "SIMULADO-EXEMPLO",
+                    "pdfUrl": "/api/v1/integration/receivables/fat_2026_12_000123/pdf"
+                  },
+                  "invoice": null,
+                  "revision": 1,
+                  "createdAt": "2026-12-01T12:00:00Z",
+                  "updatedAt": "2026-12-07T10:00:00Z",
+                  "cancelledAt": null
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "finance.create"
+      }
+    },
+    "/api/v1/integration/sandbox/receivables/{externalId}/overdue": {
+      "post": {
+        "tags": [
+          "Sandbox"
+        ],
+        "operationId": "IntegrationSandboxOverdueReceivable",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerReceivableView"
+                },
+                "example": {
+                  "externalId": "fat_2026_12_000124",
+                  "number": "CR-2026-00043",
+                  "partyExternalId": "cli_000123",
+                  "contractExternalId": "ctr_cli_000123",
+                  "category": "marketplace",
+                  "description": "Mensalidade de dezembro",
+                  "competence": "2026-12",
+                  "issueDate": "2026-12-01",
+                  "dueDate": "2026-12-06",
+                  "amount": 1250.00,
+                  "composition": [
+                    {
+                      "nature": "receita_propria",
+                      "amount": 1250.00
+                    }
+                  ],
+                  "collection": "none",
+                  "status": "open",
+                  "overdue": true,
+                  "paidAmount": 0.00,
+                  "paidOn": null,
+                  "collectionStatus": "not_collected",
+                  "collectionMessage": null,
+                  "slip": null,
+                  "invoice": null,
+                  "revision": 1,
+                  "createdAt": "2026-12-01T12:00:00Z",
+                  "updatedAt": "2026-12-07T10:00:00Z",
+                  "cancelledAt": null
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "finance.create"
+      }
+    },
+    "/api/v1/integration/sandbox/statement-lines": {
+      "post": {
+        "tags": [
+          "Sandbox"
+        ],
+        "operationId": "IntegrationSandboxStatementLines",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SandboxStatementLinesBody"
+              },
+              "example": {
+                "accountKey": "bank_main",
+                "lines": [
+                  {
+                    "date": "2026-12-05",
+                    "amount": 1250.00,
+                    "description": "PIX RECEBIDO LOJA EXEMPLO"
+                  },
+                  {
+                    "date": "2026-12-05",
+                    "amount": -980.00,
+                    "description": "PIX ENVIADO REPASSES"
+                  }
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SandboxStatementLinesResult"
+                },
+                "example": {
+                  "added": 2,
+                  "batchId": "01938a6e-2f00-7c3a-9b1e-0000000000e1",
+                  "newCount": 2,
+                  "duplicateCount": 0,
+                  "rejectedCount": 0
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "finance.create"
+      }
+    }
+  },
+  "webhooks": {
+    "receivable.issued": {
+      "post": {
+        "operationId": "Webhook_receivable_issued",
+        "summary": "Título emitido: cobrança pronta (boleto com Pix do ERP) ou título criado com cobrança do aplicativo. Sai de novo a cada reemissão do boleto e quando uma baixa é estornada.",
+        "description": "Aviso assinado (HMAC-SHA256 de \"{timestamp}.{corpo}\" com o segredo de avisos da conexão). Veja o guia: validar a assinatura dos avisos.",
+        "parameters": [
+          {
+            "name": "BemAqui-Event-Id",
+            "in": "header",
+            "required": true,
+            "description": "Id do aviso (o mesmo do corpo). Guarde para não processar duas vezes.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Event-Type",
+            "in": "header",
+            "required": true,
+            "description": "Tipo do aviso.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Timestamp",
+            "in": "header",
+            "required": true,
+            "description": "Segundos desde 1970 (UTC), parte da assinatura. Recuse diferença maior que 5 minutos.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Signature",
+            "in": "header",
+            "required": true,
+            "description": "v1=<hex>; na troca de segredo, v1=<nova>,v1=<antiga>.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Connection",
+            "in": "header",
+            "required": true,
+            "description": "Id da conexão, fora da assinatura: use para achar o segredo antes de ler o corpo.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Environment",
+            "in": "header",
+            "required": false,
+            "description": "test ou live, fora da assinatura: só para roteamento e log.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerWebhookEnvelope"
+              },
+              "example": {
+                "id": "01938a6e-2f00-7c3a-9b1e-000000000010",
+                "type": "receivable.issued",
+                "contract": 1,
+                "occurred_at": "2026-12-01T12:00:05.000Z",
+                "tenant": "empresa-exemplo",
+                "connection_id": "01938a6e-2f00-7c3a-9b1e-0000000000c1",
+                "data": {
+                  "id": "01938a6e-2f00-7c3a-9b1e-0000000000a1",
+                  "external_id": "fat_2026_12_000123",
+                  "number": "CR-2026-00042",
+                  "status": "open",
+                  "amount": 1250.00,
+                  "due_date": "2026-12-10",
+                  "party_id": "01938a6e-2f00-7c3a-9b1e-0000000000b1"
+                },
+                "resource": "/api/v1/integration/receivables/fat_2026_12_000123"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Recebido. Responda qualquer 2xx em até 10 segundos; fora disso, o ERP tenta de novo."
+          }
+        }
+      }
+    },
+    "receivable.settled": {
+      "post": {
+        "operationId": "Webhook_receivable_settled",
+        "summary": "Título pago (baixa pelo banco ou manual). Baixa parcial não avisa.",
+        "description": "Aviso assinado (HMAC-SHA256 de \"{timestamp}.{corpo}\" com o segredo de avisos da conexão). Veja o guia: validar a assinatura dos avisos.",
+        "parameters": [
+          {
+            "name": "BemAqui-Event-Id",
+            "in": "header",
+            "required": true,
+            "description": "Id do aviso (o mesmo do corpo). Guarde para não processar duas vezes.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Event-Type",
+            "in": "header",
+            "required": true,
+            "description": "Tipo do aviso.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Timestamp",
+            "in": "header",
+            "required": true,
+            "description": "Segundos desde 1970 (UTC), parte da assinatura. Recuse diferença maior que 5 minutos.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Signature",
+            "in": "header",
+            "required": true,
+            "description": "v1=<hex>; na troca de segredo, v1=<nova>,v1=<antiga>.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Connection",
+            "in": "header",
+            "required": true,
+            "description": "Id da conexão, fora da assinatura: use para achar o segredo antes de ler o corpo.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Environment",
+            "in": "header",
+            "required": false,
+            "description": "test ou live, fora da assinatura: só para roteamento e log.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerWebhookEnvelope"
+              },
+              "example": {
+                "id": "01938a6e-2f00-7c3a-9b1e-000000000011",
+                "type": "receivable.settled",
+                "contract": 1,
+                "occurred_at": "2026-12-10T14:03:22.120Z",
+                "tenant": "empresa-exemplo",
+                "connection_id": "01938a6e-2f00-7c3a-9b1e-0000000000c1",
+                "data": {
+                  "id": "01938a6e-2f00-7c3a-9b1e-0000000000a1",
+                  "external_id": "fat_2026_12_000123",
+                  "number": "CR-2026-00042",
+                  "status": "paid",
+                  "amount": 1250.00,
+                  "due_date": "2026-12-10",
+                  "paid_on": "2026-12-10",
+                  "party_id": "01938a6e-2f00-7c3a-9b1e-0000000000b1"
+                },
+                "resource": "/api/v1/integration/receivables/fat_2026_12_000123"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Recebido. Responda qualquer 2xx em até 10 segundos; fora disso, o ERP tenta de novo."
+          }
+        }
+      }
+    },
+    "receivable.overdue": {
+      "post": {
+        "operationId": "Webhook_receivable_overdue",
+        "summary": "Título passou do vencimento sem baixa (rotina diária das 08:00, um aviso por título, vencimento e ciclo). Antes de bloquear alguém, confira o título.",
+        "description": "Aviso assinado (HMAC-SHA256 de \"{timestamp}.{corpo}\" com o segredo de avisos da conexão). Veja o guia: validar a assinatura dos avisos.",
+        "parameters": [
+          {
+            "name": "BemAqui-Event-Id",
+            "in": "header",
+            "required": true,
+            "description": "Id do aviso (o mesmo do corpo). Guarde para não processar duas vezes.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Event-Type",
+            "in": "header",
+            "required": true,
+            "description": "Tipo do aviso.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Timestamp",
+            "in": "header",
+            "required": true,
+            "description": "Segundos desde 1970 (UTC), parte da assinatura. Recuse diferença maior que 5 minutos.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Signature",
+            "in": "header",
+            "required": true,
+            "description": "v1=<hex>; na troca de segredo, v1=<nova>,v1=<antiga>.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Connection",
+            "in": "header",
+            "required": true,
+            "description": "Id da conexão, fora da assinatura: use para achar o segredo antes de ler o corpo.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Environment",
+            "in": "header",
+            "required": false,
+            "description": "test ou live, fora da assinatura: só para roteamento e log.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerWebhookEnvelope"
+              },
+              "example": {
+                "id": "01938a6e-2f00-7c3a-9b1e-000000000012",
+                "type": "receivable.overdue",
+                "contract": 1,
+                "occurred_at": "2026-12-11T11:00:00.000Z",
+                "tenant": "empresa-exemplo",
+                "connection_id": "01938a6e-2f00-7c3a-9b1e-0000000000c1",
+                "data": {
+                  "id": "01938a6e-2f00-7c3a-9b1e-0000000000a2",
+                  "external_id": "fat_2026_12_000124",
+                  "number": "CR-2026-00043",
+                  "status": "open",
+                  "amount": 1250.00,
+                  "due_date": "2026-12-10",
+                  "party_id": "01938a6e-2f00-7c3a-9b1e-0000000000b1"
+                },
+                "resource": "/api/v1/integration/receivables/fat_2026_12_000124"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Recebido. Responda qualquer 2xx em até 10 segundos; fora disso, o ERP tenta de novo."
+          }
+        }
+      }
+    },
+    "receivable.cancelled": {
+      "post": {
+        "operationId": "Webhook_receivable_cancelled",
+        "summary": "Título cancelado, pelo aplicativo ou no ERP.",
+        "description": "Aviso assinado (HMAC-SHA256 de \"{timestamp}.{corpo}\" com o segredo de avisos da conexão). Veja o guia: validar a assinatura dos avisos.",
+        "parameters": [
+          {
+            "name": "BemAqui-Event-Id",
+            "in": "header",
+            "required": true,
+            "description": "Id do aviso (o mesmo do corpo). Guarde para não processar duas vezes.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Event-Type",
+            "in": "header",
+            "required": true,
+            "description": "Tipo do aviso.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Timestamp",
+            "in": "header",
+            "required": true,
+            "description": "Segundos desde 1970 (UTC), parte da assinatura. Recuse diferença maior que 5 minutos.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Signature",
+            "in": "header",
+            "required": true,
+            "description": "v1=<hex>; na troca de segredo, v1=<nova>,v1=<antiga>.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Connection",
+            "in": "header",
+            "required": true,
+            "description": "Id da conexão, fora da assinatura: use para achar o segredo antes de ler o corpo.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Environment",
+            "in": "header",
+            "required": false,
+            "description": "test ou live, fora da assinatura: só para roteamento e log.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerWebhookEnvelope"
+              },
+              "example": {
+                "id": "01938a6e-2f00-7c3a-9b1e-000000000013",
+                "type": "receivable.cancelled",
+                "contract": 1,
+                "occurred_at": "2026-12-02T09:30:00.000Z",
+                "tenant": "empresa-exemplo",
+                "connection_id": "01938a6e-2f00-7c3a-9b1e-0000000000c1",
+                "data": {
+                  "id": "01938a6e-2f00-7c3a-9b1e-0000000000a1",
+                  "external_id": "fat_2026_12_000123",
+                  "number": "CR-2026-00042",
+                  "status": "cancelled",
+                  "amount": 1250.00,
+                  "due_date": "2026-12-10",
+                  "party_id": "01938a6e-2f00-7c3a-9b1e-0000000000b1"
+                },
+                "resource": "/api/v1/integration/receivables/fat_2026_12_000123"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Recebido. Responda qualquer 2xx em até 10 segundos; fora disso, o ERP tenta de novo."
+          }
+        }
+      }
+    },
+    "invoice.authorized": {
+      "post": {
+        "operationId": "Webhook_invoice_authorized",
+        "summary": "Nota fiscal autorizada. O resource é a nota no ERP.",
+        "description": "Aviso assinado (HMAC-SHA256 de \"{timestamp}.{corpo}\" com o segredo de avisos da conexão). Veja o guia: validar a assinatura dos avisos.",
+        "parameters": [
+          {
+            "name": "BemAqui-Event-Id",
+            "in": "header",
+            "required": true,
+            "description": "Id do aviso (o mesmo do corpo). Guarde para não processar duas vezes.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Event-Type",
+            "in": "header",
+            "required": true,
+            "description": "Tipo do aviso.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Timestamp",
+            "in": "header",
+            "required": true,
+            "description": "Segundos desde 1970 (UTC), parte da assinatura. Recuse diferença maior que 5 minutos.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Signature",
+            "in": "header",
+            "required": true,
+            "description": "v1=<hex>; na troca de segredo, v1=<nova>,v1=<antiga>.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Connection",
+            "in": "header",
+            "required": true,
+            "description": "Id da conexão, fora da assinatura: use para achar o segredo antes de ler o corpo.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Environment",
+            "in": "header",
+            "required": false,
+            "description": "test ou live, fora da assinatura: só para roteamento e log.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerWebhookEnvelope"
+              },
+              "example": {
+                "id": "01938a6e-2f00-7c3a-9b1e-000000000014",
+                "type": "invoice.authorized",
+                "contract": 1,
+                "occurred_at": "2026-12-01T15:00:00.000Z",
+                "tenant": "empresa-exemplo",
+                "connection_id": "01938a6e-2f00-7c3a-9b1e-0000000000c1",
+                "data": {
+                  "id": "01938a6e-2f00-7c3a-9b1e-0000000000f1",
+                  "type": "nfse",
+                  "issued_on": "2026-12-01",
+                  "total": 250.00,
+                  "party_id": "01938a6e-2f00-7c3a-9b1e-0000000000b1"
+                },
+                "resource": "/api/v1/integration/invoices/01938a6e-2f00-7c3a-9b1e-0000000000f1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Recebido. Responda qualquer 2xx em até 10 segundos; fora disso, o ERP tenta de novo."
+          }
+        }
+      }
+    },
+    "period_closing.accepted": {
+      "post": {
+        "operationId": "Webhook_period_closing_accepted",
+        "summary": "Fechamento aceito (por uma pessoa ou pelo aceite automático) e competência travada para o aplicativo.",
+        "description": "Aviso assinado (HMAC-SHA256 de \"{timestamp}.{corpo}\" com o segredo de avisos da conexão). Veja o guia: validar a assinatura dos avisos.",
+        "parameters": [
+          {
+            "name": "BemAqui-Event-Id",
+            "in": "header",
+            "required": true,
+            "description": "Id do aviso (o mesmo do corpo). Guarde para não processar duas vezes.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Event-Type",
+            "in": "header",
+            "required": true,
+            "description": "Tipo do aviso.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Timestamp",
+            "in": "header",
+            "required": true,
+            "description": "Segundos desde 1970 (UTC), parte da assinatura. Recuse diferença maior que 5 minutos.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Signature",
+            "in": "header",
+            "required": true,
+            "description": "v1=<hex>; na troca de segredo, v1=<nova>,v1=<antiga>.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Connection",
+            "in": "header",
+            "required": true,
+            "description": "Id da conexão, fora da assinatura: use para achar o segredo antes de ler o corpo.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Environment",
+            "in": "header",
+            "required": false,
+            "description": "test ou live, fora da assinatura: só para roteamento e log.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerWebhookEnvelope"
+              },
+              "example": {
+                "id": "01938a6e-2f00-7c3a-9b1e-000000000015",
+                "type": "period_closing.accepted",
+                "contract": 1,
+                "occurred_at": "2026-12-03T10:00:00.000Z",
+                "tenant": "empresa-exemplo",
+                "connection_id": "01938a6e-2f00-7c3a-9b1e-0000000000c1",
+                "data": {
+                  "external_id": "fech_2026-11_v1",
+                  "competence": "2026-11",
+                  "status": "accepted",
+                  "result": 710.00,
+                  "automatic": false
+                },
+                "resource": "/api/v1/integration/period-closings/fech_2026-11_v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Recebido. Responda qualquer 2xx em até 10 segundos; fora disso, o ERP tenta de novo."
+          }
+        }
+      }
+    },
+    "period_closing.rejected": {
+      "post": {
+        "operationId": "Webhook_period_closing_rejected",
+        "summary": "Fechamento recusado por uma pessoa, com o motivo. Corrija e mande outro com externalId novo.",
+        "description": "Aviso assinado (HMAC-SHA256 de \"{timestamp}.{corpo}\" com o segredo de avisos da conexão). Veja o guia: validar a assinatura dos avisos.",
+        "parameters": [
+          {
+            "name": "BemAqui-Event-Id",
+            "in": "header",
+            "required": true,
+            "description": "Id do aviso (o mesmo do corpo). Guarde para não processar duas vezes.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Event-Type",
+            "in": "header",
+            "required": true,
+            "description": "Tipo do aviso.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Timestamp",
+            "in": "header",
+            "required": true,
+            "description": "Segundos desde 1970 (UTC), parte da assinatura. Recuse diferença maior que 5 minutos.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Signature",
+            "in": "header",
+            "required": true,
+            "description": "v1=<hex>; na troca de segredo, v1=<nova>,v1=<antiga>.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Connection",
+            "in": "header",
+            "required": true,
+            "description": "Id da conexão, fora da assinatura: use para achar o segredo antes de ler o corpo.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Environment",
+            "in": "header",
+            "required": false,
+            "description": "test ou live, fora da assinatura: só para roteamento e log.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerWebhookEnvelope"
+              },
+              "example": {
+                "id": "01938a6e-2f00-7c3a-9b1e-000000000016",
+                "type": "period_closing.rejected",
+                "contract": 1,
+                "occurred_at": "2026-12-03T10:00:00.000Z",
+                "tenant": "empresa-exemplo",
+                "connection_id": "01938a6e-2f00-7c3a-9b1e-0000000000c1",
+                "data": {
+                  "external_id": "fech_2026-11_v1",
+                  "competence": "2026-11",
+                  "status": "rejected",
+                  "reason": "Receita do contrato diferente do relatório do mês"
+                },
+                "resource": "/api/v1/integration/period-closings/fech_2026-11_v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Recebido. Responda qualquer 2xx em até 10 segundos; fora disso, o ERP tenta de novo."
+          }
+        }
+      }
+    },
+    "app.disconnected": {
+      "post": {
+        "operationId": "Webhook_app_disconnected",
+        "summary": "Conexão encerrada (por qualquer dos lados). Pare de enviar e siga sozinho.",
+        "description": "Aviso assinado (HMAC-SHA256 de \"{timestamp}.{corpo}\" com o segredo de avisos da conexão). Veja o guia: validar a assinatura dos avisos.",
+        "parameters": [
+          {
+            "name": "BemAqui-Event-Id",
+            "in": "header",
+            "required": true,
+            "description": "Id do aviso (o mesmo do corpo). Guarde para não processar duas vezes.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Event-Type",
+            "in": "header",
+            "required": true,
+            "description": "Tipo do aviso.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Timestamp",
+            "in": "header",
+            "required": true,
+            "description": "Segundos desde 1970 (UTC), parte da assinatura. Recuse diferença maior que 5 minutos.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Signature",
+            "in": "header",
+            "required": true,
+            "description": "v1=<hex>; na troca de segredo, v1=<nova>,v1=<antiga>.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Connection",
+            "in": "header",
+            "required": true,
+            "description": "Id da conexão, fora da assinatura: use para achar o segredo antes de ler o corpo.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Environment",
+            "in": "header",
+            "required": false,
+            "description": "test ou live, fora da assinatura: só para roteamento e log.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerWebhookEnvelope"
+              },
+              "example": {
+                "id": "01938a6e-2f00-7c3a-9b1e-000000000017",
+                "type": "app.disconnected",
+                "contract": 1,
+                "occurred_at": "2026-12-20T18:00:00.000Z",
+                "tenant": "empresa-exemplo",
+                "connection_id": "01938a6e-2f00-7c3a-9b1e-0000000000c1",
+                "data": {
+                  "connection_id": "01938a6e-2f00-7c3a-9b1e-0000000000c1"
+                },
+                "resource": "/api/v1/integration/connection"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Recebido. Responda qualquer 2xx em até 10 segundos; fora disso, o ERP tenta de novo."
+          }
+        }
+      }
+    },
+    "ping": {
+      "post": {
+        "operationId": "Webhook_ping",
+        "summary": "Aviso de teste (\"Enviar teste\" na tela do aplicativo). No ambiente de teste, o envelope leva \"environment\": \"test\".",
+        "description": "Aviso assinado (HMAC-SHA256 de \"{timestamp}.{corpo}\" com o segredo de avisos da conexão). Veja o guia: validar a assinatura dos avisos.",
+        "parameters": [
+          {
+            "name": "BemAqui-Event-Id",
+            "in": "header",
+            "required": true,
+            "description": "Id do aviso (o mesmo do corpo). Guarde para não processar duas vezes.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Event-Type",
+            "in": "header",
+            "required": true,
+            "description": "Tipo do aviso.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Timestamp",
+            "in": "header",
+            "required": true,
+            "description": "Segundos desde 1970 (UTC), parte da assinatura. Recuse diferença maior que 5 minutos.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Signature",
+            "in": "header",
+            "required": true,
+            "description": "v1=<hex>; na troca de segredo, v1=<nova>,v1=<antiga>.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Connection",
+            "in": "header",
+            "required": true,
+            "description": "Id da conexão, fora da assinatura: use para achar o segredo antes de ler o corpo.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Environment",
+            "in": "header",
+            "required": false,
+            "description": "test ou live, fora da assinatura: só para roteamento e log.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerWebhookEnvelope"
+              },
+              "example": {
+                "id": "01938a6e-2f00-7c3a-9b1e-000000000018",
+                "type": "ping",
+                "contract": 1,
+                "occurred_at": "2026-12-07T13:00:00.000Z",
+                "tenant": "sbx-exemplo",
+                "connection_id": "01938a6e-2f00-7c3a-9b1e-0000000000c1",
+                "data": {
+                  "connection_id": "01938a6e-2f00-7c3a-9b1e-0000000000c1"
+                },
+                "resource": "/api/v1/integration/connection",
+                "environment": "test"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Recebido. Responda qualquer 2xx em até 10 segundos; fora disso, o ERP tenta de novo."
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "IntegrationEventsPage": {
+        "required": [
+          "items",
+          "nextCursor",
+          "hasMore"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array"
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "hasMore": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PartnerAdvancesBody": {
+        "required": [
+          "opening",
+          "topups",
+          "consumed",
+          "closing"
+        ],
+        "type": "object",
+        "properties": {
+          "opening": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "topups": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "consumed": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "closing": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "byContract": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PartnerContractAdvancesBody"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerAdvancesView": {
+        "required": [
+          "opening",
+          "topups",
+          "consumed",
+          "closing",
+          "ledgerChecked"
+        ],
+        "type": "object",
+        "properties": {
+          "opening": {
+            "type": "number",
+            "format": "double"
+          },
+          "topups": {
+            "type": "number",
+            "format": "double"
+          },
+          "consumed": {
+            "type": "number",
+            "format": "double"
+          },
+          "closing": {
+            "type": "number",
+            "format": "double"
+          },
+          "ledgerChecked": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PartnerAgreementBody": {
+        "required": [
+          "reference"
+        ],
+        "type": "object",
+        "properties": {
+          "reference": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "startsOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "endsOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerAgreementView": {
+        "required": [
+          "reference",
+          "startsOn",
+          "endsOn",
+          "recordedAt",
+          "supersededAt"
+        ],
+        "type": "object",
+        "properties": {
+          "reference": {
+            "type": "string"
+          },
+          "startsOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "endsOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "supersededAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "PartnerCashCheckBody": {
+        "required": [
+          "received",
+          "passedThrough",
+          "fees"
+        ],
+        "type": "object",
+        "properties": {
+          "received": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "passedThrough": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "fees": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerCashCheckView": {
+        "required": [
+          "received",
+          "passedThrough",
+          "fees",
+          "batchReceived",
+          "batchPassedThrough",
+          "batchFees"
+        ],
+        "type": "object",
+        "properties": {
+          "received": {
+            "type": "number",
+            "format": "double"
+          },
+          "passedThrough": {
+            "type": "number",
+            "format": "double"
+          },
+          "fees": {
+            "type": "number",
+            "format": "double"
+          },
+          "batchReceived": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "batchPassedThrough": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "batchFees": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "PartnerClosingBody": {
+        "required": [
+          "externalId",
+          "competence",
+          "lines",
+          "totals"
+        ],
+        "type": "object",
+        "properties": {
+          "externalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "competence": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lines": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PartnerClosingLineBody"
+            }
+          },
+          "totals": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerClosingTotalsBody"
+              }
+            ]
+          },
+          "cashCheck": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerCashCheckBody"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerClosingContractView": {
+        "required": [
+          "contractExternalId",
+          "number",
+          "byType",
+          "result",
+          "lines"
+        ],
+        "type": "object",
+        "properties": {
+          "contractExternalId": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "byType": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "result": {
+            "type": "number",
+            "format": "double"
+          },
+          "lines": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PartnerClosingLineBody": {
+        "required": [
+          "contractExternalId",
+          "type",
+          "amount"
+        ],
+        "type": "object",
+        "properties": {
+          "contractExternalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "amount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "category": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "memo": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "adjustsCompetence": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerClosingTotalsBody": {
+        "required": [
+          "byType",
+          "contracts",
+          "lines",
+          "result"
+        ],
+        "type": "object",
+        "properties": {
+          "byType": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "contracts": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "lines": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "result": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "customerAdvances": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerAdvancesBody"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerClosingTotalsView": {
+        "required": [
+          "byType",
+          "contracts",
+          "lines",
+          "result"
+        ],
+        "type": "object",
+        "properties": {
+          "byType": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "contracts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lines": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "result": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "PartnerClosingView": {
+        "required": [
+          "externalId",
+          "competence",
+          "status",
+          "receivedAt",
+          "totals",
+          "customerAdvances",
+          "cashCheck",
+          "contracts",
+          "warnings"
+        ],
+        "type": "object",
+        "properties": {
+          "externalId": {
+            "type": "string"
+          },
+          "competence": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "receivedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/PartnerClosingTotalsView"
+          },
+          "customerAdvances": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerAdvancesView"
+              }
+            ]
+          },
+          "cashCheck": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerCashCheckView"
+              }
+            ]
+          },
+          "contracts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerClosingContractView"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerClosingWarning"
+            }
+          },
+          "outcome": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PartnerClosingWarning": {
+        "required": [
+          "code",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "amount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "PartnerContractAdvancesBody": {
+        "required": [
+          "contractExternalId",
+          "opening",
+          "topups",
+          "consumed",
+          "closing"
+        ],
+        "type": "object",
+        "properties": {
+          "contractExternalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "opening": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "topups": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "consumed": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "closing": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerContractBody": {
+        "required": [
+          "partyExternalId",
+          "title",
+          "startsOn"
+        ],
+        "type": "object",
+        "properties": {
+          "partyExternalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "startsOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "endsOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "category": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "agreement": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerAgreementBody"
+              }
+            ]
+          },
+          "status": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "subscriptions": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PartnerSubscriptionBody"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerContractView": {
+        "required": [
+          "externalId",
+          "partyExternalId",
+          "number",
+          "title",
+          "status",
+          "startsOn",
+          "endsOn",
+          "category",
+          "agreement",
+          "agreementHistory",
+          "subscriptions"
+        ],
+        "type": "object",
+        "properties": {
+          "externalId": {
+            "type": "string"
+          },
+          "partyExternalId": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "startsOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "endsOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "category": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "agreement": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerAgreementView"
+              }
+            ]
+          },
+          "agreementHistory": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerAgreementView"
+            }
+          },
+          "subscriptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerSubscriptionView"
+            }
+          },
+          "outcome": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PartnerParty": {
+        "required": [
+          "externalId",
+          "kind",
+          "name",
+          "document",
+          "canBill",
+          "canInvoice"
+        ],
+        "type": "object",
+        "properties": {
+          "externalId": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PartyKind"
+          },
+          "name": {
+            "type": "string"
+          },
+          "document": {
+            "type": "string"
+          },
+          "canBill": {
+            "type": "boolean"
+          },
+          "canInvoice": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PartnerPartyAddressBody": {
+        "required": [
+          "zipCode",
+          "street",
+          "number",
+          "complement",
+          "district",
+          "city",
+          "state"
+        ],
+        "type": "object",
+        "properties": {
+          "zipCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "street": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "number": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "complement": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "district": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "city": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "state": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerPartyBody": {
+        "required": [
+          "document",
+          "legalName"
+        ],
+        "type": "object",
+        "properties": {
+          "document": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "legalName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "tradeName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "email": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "phone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "address": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerPartyAddressBody"
+              }
+            ]
+          },
+          "municipalRegistration": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerReceivableBody": {
+        "required": [
+          "partyExternalId",
+          "contractExternalId",
+          "category",
+          "description",
+          "competence",
+          "issueDate",
+          "dueDate",
+          "amount",
+          "composition",
+          "collection"
+        ],
+        "type": "object",
+        "properties": {
+          "partyExternalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "contractExternalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "category": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "competence": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "issueDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "dueDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "composition": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PartnerReceivablePartBody"
+            }
+          },
+          "collection": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "settlement": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerReceivableSettlementBody"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerReceivableCancelBody": {
+        "required": [
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerReceivableInvoiceView": {
+        "required": [
+          "number",
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "PartnerReceivablePartBody": {
+        "required": [
+          "nature",
+          "amount"
+        ],
+        "type": "object",
+        "properties": {
+          "nature": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerReceivablePartView": {
+        "required": [
+          "nature",
+          "amount"
+        ],
+        "type": "object",
+        "properties": {
+          "nature": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "PartnerReceivableSettlementBody": {
+        "required": [
+          "paidOn",
+          "amount",
+          "accountKey",
+          "method"
+        ],
+        "type": "object",
+        "properties": {
+          "paidOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "accountKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "method": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerReceivableSlipView": {
+        "required": [
+          "status",
+          "amount",
+          "dueDate",
+          "digitableLine",
+          "pixCopyPaste",
+          "pdfUrl"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "digitableLine": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pixCopyPaste": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pdfUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PartnerReceivableView": {
+        "required": [
+          "externalId",
+          "number",
+          "partyExternalId",
+          "contractExternalId",
+          "category",
+          "description",
+          "competence",
+          "issueDate",
+          "dueDate",
+          "amount",
+          "composition",
+          "collection",
+          "status",
+          "overdue",
+          "paidAmount",
+          "paidOn",
+          "collectionStatus",
+          "collectionMessage",
+          "slip",
+          "invoice",
+          "revision",
+          "createdAt",
+          "updatedAt",
+          "cancelledAt"
+        ],
+        "type": "object",
+        "properties": {
+          "externalId": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "partyExternalId": {
+            "type": "string"
+          },
+          "contractExternalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "category": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "competence": {
+            "type": "string"
+          },
+          "issueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "composition": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerReceivablePartView"
+            }
+          },
+          "collection": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "paidAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "paidOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "collectionStatus": {
+            "type": "string"
+          },
+          "collectionMessage": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "slip": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerReceivableSlipView"
+              }
+            ]
+          },
+          "invoice": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerReceivableInvoiceView"
+              }
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "cancelledAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "result": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PartnerSettlementBatchBody": {
+        "required": [
+          "externalId",
+          "accountKey",
+          "date",
+          "lines",
+          "totals"
+        ],
+        "type": "object",
+        "properties": {
+          "externalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "accountKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "date": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "lines": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PartnerSettlementLineBody"
+            }
+          },
+          "totals": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerSettlementTotals"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerSettlementBatchView": {
+        "required": [
+          "externalId",
+          "accountKey",
+          "date",
+          "status",
+          "revision",
+          "receivedAt",
+          "replacedAt",
+          "totals",
+          "lines"
+        ],
+        "type": "object",
+        "properties": {
+          "externalId": {
+            "type": "string"
+          },
+          "accountKey": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "receivedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "replacedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/PartnerSettlementTotals"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerSettlementLineView"
+            }
+          },
+          "result": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PartnerSettlementLineBody": {
+        "required": [
+          "type",
+          "amount"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "count": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "contractExternalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "category": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "memo": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "receivableExternalIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "counterAccountKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerSettlementLineView": {
+        "required": [
+          "type",
+          "amount",
+          "count",
+          "contractExternalId",
+          "category",
+          "memo",
+          "receivableExternalIds",
+          "counterAccountKey",
+          "reconciled"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "contractExternalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "category": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "memo": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "receivableExternalIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "counterAccountKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reconciled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PartnerSettlementTotals": {
+        "required": [
+          "in",
+          "out",
+          "net",
+          "lines"
+        ],
+        "type": "object",
+        "properties": {
+          "in": {
+            "type": "number",
+            "format": "double"
+          },
+          "out": {
+            "type": "number",
+            "format": "double"
+          },
+          "net": {
+            "type": "number",
+            "format": "double"
+          },
+          "lines": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerSubscriptionBody": {
+        "required": [
+          "externalId",
+          "billingDay"
+        ],
+        "type": "object",
+        "properties": {
+          "externalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "billingDay": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "startsOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "items": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PartnerSubscriptionItemBody"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerSubscriptionItemBody": {
+        "required": [
+          "itemCode",
+          "unitPrice",
+          "quantity"
+        ],
+        "type": "object",
+        "properties": {
+          "itemCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "unitPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "quantity": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerSubscriptionItemView": {
+        "required": [
+          "itemCode",
+          "unitPrice",
+          "quantity"
+        ],
+        "type": "object",
+        "properties": {
+          "itemCode": {
+            "type": "string"
+          },
+          "unitPrice": {
+            "type": "number",
+            "format": "double"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PartnerSubscriptionView": {
+        "required": [
+          "externalId",
+          "billingDay",
+          "startsOn",
+          "status",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "externalId": {
+            "type": "string"
+          },
+          "billingDay": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "startsOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "status": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerSubscriptionItemView"
+            }
+          }
+        }
+      },
+      "PartyKind": {
+        "enum": [
+          "PF",
+          "PJ",
+          null
+        ]
+      },
+      "SandboxEventRequest": {
+        "required": [
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "SandboxEventResult": {
+        "required": [
+          "eventId",
+          "deliveryId"
+        ],
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "deliveryId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "SandboxPayBody": {
+        "required": [
+          "amount",
+          "paidOn"
+        ],
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "paidOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SandboxStatementLineBody": {
+        "required": [
+          "date",
+          "amount",
+          "description"
+        ],
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "SandboxStatementLinesBody": {
+        "required": [
+          "accountKey",
+          "lines"
+        ],
+        "type": "object",
+        "properties": {
+          "accountKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lines": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/SandboxStatementLineBody"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "SandboxStatementLinesResult": {
+        "required": [
+          "added",
+          "batchId",
+          "newCount",
+          "duplicateCount",
+          "rejectedCount"
+        ],
+        "type": "object",
+        "properties": {
+          "added": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "batchId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "newCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "duplicateCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rejectedCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PartnerWebhookEnvelope": {
+        "type": "object",
+        "description": "Corpo do aviso, em UTF-8, assinado byte a byte. Campo novo pode aparecer (contrato 1 só cresce): ignore o desconhecido.",
+        "required": [
+          "id",
+          "type",
+          "contract",
+          "occurred_at",
+          "tenant",
+          "connection_id",
+          "data",
+          "resource"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Id do aviso; o mesmo em toda nova tentativa."
+          },
+          "type": {
+            "type": "string",
+            "description": "Tipo do aviso (as chaves de webhooks deste documento)."
+          },
+          "contract": {
+            "type": "integer",
+            "description": "Versão do catálogo de avisos (1)."
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "tenant": {
+            "type": "string",
+            "description": "Identificador estável da empresa (slug), não o endereço."
+          },
+          "connection_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "data": {
+            "type": "object",
+            "description": "Só ids, external_id, número, situação, valor e datas. Nunca nome, documento, contato ou endereço.",
+            "additionalProperties": true
+          },
+          "resource": {
+            "type": "string",
+            "description": "Rota para consultar o estado atual (o aviso pode chegar repetido e fora de ordem)."
+          },
+          "environment": {
+            "type": "string",
+            "enum": [
+              "test"
+            ],
+            "description": "Só em empresa de teste; ausente = produção."
+          },
+          "sample": {
+            "type": "boolean",
+            "description": "Só no aviso de exemplo do ambiente de teste (POST /sandbox/events)."
+          }
+        }
+      }
+    },
+    "parameters": {
+      "IdempotencyKey": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": true,
+        "description": "Chave única por escrita, escolhida pelo aplicativo. Repetir a mesma chave com o mesmo corpo devolve a mesma resposta; com outro corpo, 409.",
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "securitySchemes": {
+      "partnerApp": {
+        "type": "oauth2",
+        "description": "Authorization code com PKCE S256, cliente confidencial (client_secret_basic). A conexão começa no ERP (Configurações → Integrações → o aplicativo → Conectar) e o Proprietário confirma com o código do autenticador. Token de acesso bqa_ de 15 minutos; refresh bqr_ rotativo.",
+        "flows": {
+          "authorizationCode": {
+            "authorizationUrl": "/oauth/authorize",
+            "tokenUrl": "/api/v1/oauth/token",
+            "refreshUrl": "/api/v1/oauth/token",
+            "scopes": {
+              "parties.view": "Ver clientes (empresas e pessoas pagadoras)",
+              "parties.create": "Cadastrar clientes",
+              "parties.edit": "Ligar a cliente existente e completar o contato",
+              "projects.view": "Ver contratos e projetos do aplicativo",
+              "projects.register_external": "Registrar contratos e projetos do aplicativo",
+              "finance.view": "Ver títulos, lotes, fechamentos e avisos financeiros",
+              "finance.create": "Lançar títulos, lotes de liquidação e fechamentos",
+              "finance.edit": "Alterar e cancelar títulos do aplicativo",
+              "fiscal.view": "Ver notas fiscais",
+              "subscriptions.view": "Ver assinaturas",
+              "subscriptions.edit": "Informar a quantidade do mês das assinaturas"
+            }
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Integração (aplicativos)"
+    },
+    {
+      "name": "Sandbox"
+    }
+  ],
+  "x-error-codes": [
+    "invalid_token",
+    "insufficient_scope",
+    "app_grantor_inactive",
+    "module_not_released",
+    "validation",
+    "not_found",
+    "rate_limited",
+    "idempotency_key_required",
+    "idempotency_key_reused",
+    "idempotency_in_progress",
+    "external_id_conflict",
+    "concurrency_conflict",
+    "personal_data_not_allowed",
+    "party_unavailable",
+    "contract_not_found",
+    "contract_not_active",
+    "contract_has_open_receivables",
+    "contract_exists_for_party",
+    "contract_has_pending_closing",
+    "receivable_not_found",
+    "receivable_not_editable",
+    "receivable_not_cancellable",
+    "receivable_already_settled",
+    "settlement_amount_mismatch",
+    "account_mapping_missing",
+    "unknown_account_key",
+    "totals_mismatch",
+    "date_out_of_window",
+    "period_closed",
+    "settlement_batch_exists",
+    "settlement_reconciliation_mixed",
+    "closing_rejected",
+    "previous_period_open",
+    "closing_pending",
+    "advances_mismatch",
+    "advances_opening_missing"
+  ],
+  "x-guide": "/developers",
+  "x-changelog": "/developers/changelog"
+}

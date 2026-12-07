@@ -66,6 +66,11 @@ public class EndpointAuthorizationTests(TenancyFixture tenancy) : IClassFixture<
         // acha a dona pelo índice de vendedores ativos); não abre banco de tenant nem guarda o corpo; a mesma resposta 200 sem corpo e o mesmo tempo mínimo
         // para todo aviso; fora do OpenAPI; log só com canal e resultado.
         ["/webhooks/{channel}"] = "avisos dos canais de venda pelo host de integrações, só para a caixa de entrada do catálogo (MKT-00c2, ADR 0060 §5)",
+        // INT-16 (ADR 0009 adendo de 07/12/2026): documentação pública da API financeira dos parceiros. Só GET, só no host da plataforma (404 em host de tenant),
+        // fora da allowlist do painel e do OpenAPI; serve só arquivos do build (guia, changelog e o OpenAPI partner-finance-v1) por nome de lista fixa, sem banco,
+        // sem tenant, sem cookie e sem dado de empresa.
+        ["/developers"] = "guia do integrador da API financeira, público e só leitura (INT-16)",
+        ["/developers/{arquivo}"] = "OpenAPI partner-finance-v1, changelog e guia em Markdown, de lista fixa (INT-16)",
         ["/health/live"] = "healthcheck do Docker",
         ["/health/ready"] = "healthcheck do Docker",
         ["/health"] = "healthcheck do Docker (compatibilidade)",
