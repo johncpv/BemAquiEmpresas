@@ -101,6 +101,13 @@ Não há tela nem rota nova, logo não há ajuda nova nem estado de vazio, carre
 - **Evento de local inteiro acima do limite.** Não está no modelo (02 §6 cita só o evento por posição). Premissa: `StockAvailabilityBulkChanged`, com limite de 200 posições com interessado por local e por transação, configurável.
 - **Não publicar quando o disponível não mudou** (CA 5). Premissa: comparar antes e depois na transação. Se a comparação se mostrar frágil no código do motor, cai para "publica sempre que tocar a posição" e a fila da MKT-00g2 descarta por alvo igual.
 
+## Decisões (revisão da PR #407)
+- **O gancho de antes do commit grava só o outbox.** Com ação registrada, o contexto precisa chegar ao commit sem mudança pendente: se houver, o commit lança `InvalidOperationException` ("há mudanças não salvas antes do commit") em vez de gravar em silêncio o que o chamador não salvou. Depois das ações, só mensagens de outbox novas podem estar pendentes; outra entidade mudada pela ação também lança.
+- **Só com transação.** O `StockAvailabilityNotifier.Touch` e o `IBeforeCommit.Register` exigem transação aberta (mesma regra do `StockLedger`); o caminho "sem transação, no próximo `SaveChanges`" saiu.
+- **Cache de interesse.** `IStockAvailabilityInterestCache.Invalidate()` é chamado **depois do commit** (`IAfterCommit`) da transação que mudou o vínculo. O cache é por processo: com mais de um processo, o atraso máximo é a validade (60 s) e a varredura do interessado (MKT-00g2) cobre a diferença.
+- **Métrica.** `outbox_delivery_seconds` mede **do commit à entrega** (o `OccurredAt` do aviso é gravado logo antes do commit); o tempo da transação do movimento não entra. `AvailabilityDispatchTargetSeconds` é só alvo de comparação: não gera alerta.
+- **Aceitos como observação para a MKT-00g2:** (B2) a consulta de interesse do Marketplaces precisa ser indexada pelo item; (B4) o interessado responde vazio, sem consultar tabela, quando o módulo não está liberado na empresa; (B5) a importação por linha (uma transação por linha) não gera o evento de volume (`StockAvailabilityBulkChanged`), só o aviso por posição.
+
 ## Change Log
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|

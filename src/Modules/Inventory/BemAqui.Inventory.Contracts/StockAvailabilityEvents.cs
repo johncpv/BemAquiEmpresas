@@ -29,6 +29,13 @@ public interface IStockAvailabilityInterest
 /// <summary>
 /// Cache da resposta de interesse por empresa (MKT-00f CA 8): quem implementa <see cref="IStockAvailabilityInterest"/> chama
 /// <see cref="Invalidate"/> quando o próprio conjunto de itens muda (vínculo novo ou desfeito), para a empresa corrente.
+/// <list type="bullet">
+/// <item><b>Depois do commit</b> da transação que mudou o vínculo (num <c>IAfterCommit</c>), nunca antes: invalidado antes, uma transação de
+/// estoque concorrente pode reler o interesse antigo e guardá-lo de novo até a validade.</item>
+/// <item><b>O cache é por processo.</b> A invalidação só limpa o processo que a chama; com mais de um processo, os outros enxergam a mudança em
+/// até a validade (<c>Inventory:AvailabilityInterestCacheSeconds</c>, 60 s). A varredura de conferência do interessado (MKT-00g2) cobre o que
+/// ficar para trás nessa janela.</item>
+/// </list>
 /// </summary>
 public interface IStockAvailabilityInterestCache
 {

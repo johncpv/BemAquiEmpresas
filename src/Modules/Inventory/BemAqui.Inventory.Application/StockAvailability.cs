@@ -22,7 +22,10 @@ public sealed class StockAvailabilityOptions
     /// <summary>CA 9: acima deste número de posições com interessado num local, na mesma transação, sai um <see cref="StockAvailabilityBulkChanged"/>.</summary>
     public int AvailabilityBulkThreshold { get; set; } = 200;
 
-    /// <summary>CA 10: alvo (percentil 95) do movimento à entrega do aviso, em segundos; a calibrar com a medição da MKT-01z.</summary>
+    /// <summary>
+    /// CA 10: só alvo (percentil 95), em segundos, para comparar com a métrica <c>outbox_delivery_seconds</c> (que mede do commit à entrega); não
+    /// gera alerta nem muda o despacho. A calibrar com a medição da MKT-01z.
+    /// </summary>
     public int AvailabilityDispatchTargetSeconds { get; set; } = 10;
 
     /// <summary>CA 8: validade da resposta de interesse em cache, por empresa, em segundos.</summary>
@@ -113,6 +116,7 @@ public sealed partial class StockAvailabilityInterestCache(
     /// <summary>Há algum interessado registrado no processo? Sem nenhum, o Estoque não guarda nem consulta nada.</summary>
     public bool HasInterested => _interests.Length > 0;
 
+    /// <summary>Limpa a empresa corrente <b>neste processo</b>; chamar depois do commit (ver <see cref="IStockAvailabilityInterestCache"/>).</summary>
     public void Invalidate()
     {
         if (tenant.Tenant?.Id is { } id)
@@ -226,8 +230,8 @@ public sealed class StockAvailabilityNotifier(
     IBeforeCommit beforeCommit, IEventPublisher events, StockAvailabilityInterestCache interest, IOptions<StockAvailabilityOptions> options)
 {
     private readonly Dictionary<Guid, Dictionary<(Guid Item, Guid Location), (StockPosition Position, decimal Before)>> _byTransaction = [];
-    private Dictionary<(Guid Item, Guid Location), (StockPosition Position, decimal Before)>? _withoutTransaction;
 
+    /// <summary>Registra a posição que vai mudar. Exige transação aberta (mesma regra do <c>StockLedger</c>): o chamador é dono dela.</summary>
     public void Touch(StockPosition position)
     {
         ArgumentNullException.ThrowIfNull(position);
@@ -236,46 +240,21 @@ public sealed class StockAvailabilityNotifier(
             return;
         }
 
-        var transaction = beforeCommit.CurrentTransactionId;
-        var touched = Pending(transaction);
-        if (touched is null)
+        var transaction = beforeCommit.CurrentTransactionId
+            ?? throw new InvalidOperationException("O aviso de disponível exige transação aberta: o chamador é dono da transação (ADR 0023 §3).");
+        if (!_byTransaction.TryGetValue(transaction, out var touched))
         {
             touched = [];
-            if (transaction is { } id)
-            {
-                _byTransaction[id] = touched;
-            }
-            else
-            {
-                _withoutTransaction = touched;
-            }
-
-            beforeCommit.Register(this, ct => FlushAsync(transaction, ct), () => Forget(transaction));
+            _byTransaction[transaction] = touched;
+            beforeCommit.Register(this, ct => FlushAsync(transaction, ct), () => _byTransaction.Remove(transaction));
         }
 
         touched.TryAdd((position.ItemId, position.LocationId), (position, position.Available));
     }
 
-    private Dictionary<(Guid Item, Guid Location), (StockPosition Position, decimal Before)>? Pending(Guid? transaction) =>
-        transaction is { } id ? _byTransaction.GetValueOrDefault(id) : _withoutTransaction;
-
-    private void Forget(Guid? transaction)
+    private async Task FlushAsync(Guid transaction, CancellationToken ct)
     {
-        if (transaction is { } id)
-        {
-            _byTransaction.Remove(id);
-        }
-        else
-        {
-            _withoutTransaction = null;
-        }
-    }
-
-    private async Task FlushAsync(Guid? transaction, CancellationToken ct)
-    {
-        var touched = Pending(transaction);
-        Forget(transaction);
-        if (touched is null)
+        if (!_byTransaction.Remove(transaction, out var touched))
         {
             return;
         }
