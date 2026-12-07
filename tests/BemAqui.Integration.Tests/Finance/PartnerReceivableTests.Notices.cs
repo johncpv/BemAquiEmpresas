@@ -196,6 +196,7 @@ public partial class PartnerReceivableTests
         (await SendAsync(a.Client, HttpMethod.Put, Base + id, Title(party, contract, 1000m))).StatusCode.Should().Be(HttpStatusCode.Created);
         var receivable = await ReceivableAsync(id);
         await SetDueDateAsync(receivable.Id, Today.AddDays(-3));
+        await DrainAsync(); // publica o issued antes: na mesma rodada do outbox a ordem de created_at entre os dois não é garantida
 
         await RunOverdueAsync();
         await RunOverdueAsync();
