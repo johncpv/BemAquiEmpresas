@@ -104,7 +104,7 @@ public sealed class ListingImporter(
                     continue;
                 }
 
-                if (listing.Apply(snapshot, hash, now))
+                if (ApplyTracked(listing, snapshot, hash, now))
                 {
                     updated++;
                     changed.Add(listing.Id);
@@ -252,7 +252,7 @@ public sealed class ListingImporter(
                 return;
             }
 
-            if (listing.Apply(snapshot, hash, now))
+            if (ApplyTracked(listing, snapshot, hash, now))
             {
                 await db.SaveChangesAsync(cancellationToken);
                 await ReportNotesAsync(target.AccountId, [data!], cancellationToken);
@@ -283,6 +283,26 @@ public sealed class ListingImporter(
         }
 
         await suggester.RefreshAsync(target.AccountId, [created.Id], cancellationToken);
+    }
+
+    /// <summary>
+    /// Aplica o que o canal informou no anúncio rastreado e marca as variações novas como inclusão. A variação nasce com o id (Guid v7) já preenchido; achada só pela
+    /// navegação, o EF a trataria como existente e mandaria UPDATE (0 linhas, DbUpdateConcurrencyException) em vez de INSERT.
+    /// </summary>
+    private bool ApplyTracked(Listing listing, ListingSnapshot snapshot, string hash, DateTimeOffset now)
+    {
+        var known = listing.Variations.Select(v => v.Id).ToHashSet();
+        if (!listing.Apply(snapshot, hash, now))
+        {
+            return false;
+        }
+
+        foreach (var variation in listing.Variations.Where(v => !known.Contains(v.Id)))
+        {
+            db.ListingVariations.Add(variation);
+        }
+
+        return true;
     }
 
     /// <summary>O canal diz que o anúncio não existe mais: ganha <c>removed_at</c> e fica guardado.</summary>

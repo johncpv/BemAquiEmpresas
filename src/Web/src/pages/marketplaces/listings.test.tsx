@@ -244,7 +244,7 @@ describe('Anúncios do canal: variações, catálogo e centro do canal (MKT-01c 
 
   it('chips "Catálogo" e "Enviado pelo canal" com texto e ícone, e o aviso de estoque por origem', async () => {
     mockData([account()], page([listing({ isCatalog: true, fulfillment: 'Channel', stockByOrigin: true })]))
-    const { container } = await renderPage()
+    await renderPage()
     expect(screen.getAllByText('Catálogo').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Enviado pelo canal').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Estoque controlado por origem no canal').length).toBeGreaterThan(0)
