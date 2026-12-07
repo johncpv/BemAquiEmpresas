@@ -14,7 +14,7 @@ Uso da assinatura (aditivo):
 - **Cobrança pelo ERP (opt-in):** campo opcional `billingByErp` em `subscriptions[]` do `PUT /api/v1/integration/contracts/{externalId}` (ausente: nada muda; a assinatura nova nasce `false`); a leitura do contrato e a da assinatura passam a trazer `billingByErp`. Sem o opt-in, o ERP não gera título da assinatura do aplicativo.
 - **Comportamento:** reenviar as mesmas quantidades da competência é idempotente (nada muda); a variação compara com o último mês cobrado ou confirmado; a competência vai até o mês seguinte ao atual; `GET /subscriptions/{externalId}` com código repetido em mais de um contrato responde 422 em `contractExternalId`.
 
-Impressão do contrato: `a-regenerar-pelo-workflow-openapi`
+Impressão do contrato: `ec24c72c054f`
 
 ## 2026-12-07
 
