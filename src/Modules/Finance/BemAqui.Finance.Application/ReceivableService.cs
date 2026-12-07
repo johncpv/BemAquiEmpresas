@@ -192,6 +192,10 @@ public sealed partial class ReceivableService(
         var projectNumbers = projectRows.ToDictionary(p => p.Key, p => p.Value.Number);
         var slipIds = receivables.Where(r => r.BillingSlipId is not null).Select(r => r.BillingSlipId!.Value).ToList();
         var slipStatus = slipIds.Count == 0 ? new Dictionary<Guid, BillingSlipStatus>() : await db.BillingSlips.AsNoTracking().Where(s => slipIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.Status, ct);
+        // INT-18 CA 27: a faixa "Recebimento informado pelo aplicativo aguardando aprovação".
+        var partnerIds = receivables.Where(r => r.Origin == DocumentOrigin.PartnerApp).Select(r => r.Id).ToList();
+        var awaiting = partnerIds.Count == 0 ? [] : (await db.PartnerPendingOperations.AsNoTracking()
+            .Where(o => partnerIds.Contains(o.ReceivableId) && o.Status == PartnerOperationStatuses.Pending).Select(o => o.ReceivableId).Distinct().ToListAsync(ct)).ToHashSet();
         return receivables.Select(r => new ReceivableDetail(
             r.Id, r.Number, r.PartyId, (r.IsFromSales && r.PartyId == Guid.Empty ? NoPartySales : names.GetValueOrDefault(r.PartyId, string.Empty)), r.Description, r.AccountId, accounts.GetValueOrDefault(r.AccountId, string.Empty),
             r.CostCenterId, r.ProjectId, r.Amount, r.PaidAmount, r.Balance, r.Interest, r.Fine, r.Discount, r.IssueDate, r.DueDate, r.Status,
@@ -202,7 +206,7 @@ public sealed partial class ReceivableService(
             // EXE-01b CA 15: o chip "Aguarda: aceite do cliente" segue o tipo do projeto (só "Service" muda o rótulo).
             r.ProjectId is { } kindOf && projectRows.TryGetValue(kindOf, out var head) ? head.ExecutionKind : null,
             // EXE-05a: "Aguarda: conclusão da etapa X".
-            r.TriggerStageCode)).ToList();
+            r.TriggerStageCode, awaiting.Contains(r.Id))).ToList();
     }
 
     private async Task NotifyOwnersAsync(string title, Guid receivableId, CancellationToken ct)

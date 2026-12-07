@@ -17,7 +17,8 @@ public partial class PartnerFinanceDocumentationTests
     /// <summary>Avisos do contrato (ADR 0058 §14), mais o aviso de teste.</summary>
     private static readonly string[] Webhooks =
     [
-        "receivable.issued", "receivable.settled", "receivable.overdue", "receivable.cancelled", "invoice.authorized", "period_closing.accepted", "period_closing.rejected",
+        "receivable.issued", "receivable.settled", "receivable.overdue", "receivable.cancelled", "receivable.operation_rejected", "receivable.operation_not_executed",
+        "invoice.authorized", "period_closing.accepted", "period_closing.rejected",
         "app.disconnected", "ping",
     ];
 

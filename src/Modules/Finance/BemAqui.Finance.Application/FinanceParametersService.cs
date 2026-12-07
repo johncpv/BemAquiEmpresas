@@ -31,6 +31,9 @@ public sealed class FinanceParametersService(IFinanceDb db, IPermissionChecker p
     public const string ReconciliationSelfConfirmDailyCap = "finance.reconciliation_self_confirm_daily_cap";
     public const string PartnerDailySettlements = "finance.partner_daily_settlements";
     public const string PartnerDailySettledAmount = "finance.partner_daily_settled_amount";
+    public const string PartnerLimitDefaultCount = "finance.partner_limit_default_count";
+    public const string PartnerLimitDefaultDailyAmount = "finance.partner_limit_default_daily_amount";
+    public const string PartnerLimitDefaultSingleAmount = "finance.partner_limit_default_single_amount";
 
     /// <summary>FIN-10a CA 17: o modo mudou desde que a tela abriu, ou outra gravação ganhou a corrida.</summary>
     public const string ChangedCode = "parameters_changed";
@@ -61,6 +64,9 @@ public sealed class FinanceParametersService(IFinanceDb db, IPermissionChecker p
         [ReconciliationSelfConfirmDailyCap] = 5000m, // FIN-10b: quanto cada usuário pode autoconfirmar por dia (5 vezes o máximo por par)
         [PartnerDailySettlements] = 10m, // INT-08b (revisão de segurança, M1b): acima disto de baixas do aplicativo no dia, o Proprietário é avisado
         [PartnerDailySettledAmount] = 50_000m, // INT-08b (M1b): acima disto recebido pelo aplicativo no dia, o Proprietário é avisado
+        [PartnerLimitDefaultCount] = 10m, // INT-18 D8: teto inicial do aplicativo novo, baixas por dia
+        [PartnerLimitDefaultDailyAmount] = 20_000m, // INT-18 D8: teto inicial, valor total por dia
+        [PartnerLimitDefaultSingleAmount] = 5_000m, // INT-18 D8: teto inicial, valor máximo de uma baixa
     };
 
     /// <summary>Um parâmetro pela chave, com o padrão quando o tenant ainda não o tem gravado (parâmetros sem campo na tela).</summary>

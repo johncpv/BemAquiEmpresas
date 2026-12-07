@@ -46517,6 +46517,16 @@
                 }
               }
             }
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerReceivableView"
+                }
+              }
+            }
           }
         }
       },
@@ -46585,6 +46595,16 @@
                 }
               }
             }
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerReceivableView"
+                }
+              }
+            }
           }
         }
       }
@@ -46608,6 +46628,249 @@
         "responses": {
           "200": {
             "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/integration/pending-operations/{id}": {
+      "get": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationGetPendingOperation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerPendingOperationView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/connected-apps/partners/{clientId}/limits": {
+      "get": {
+        "tags": [
+          "Aplicativos conectados"
+        ],
+        "operationId": "GetPartnerLimits",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerLimitView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Aplicativos conectados"
+        ],
+        "operationId": "SavePartnerLimits",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerLimitInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerLimitView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/finance/partner-pending-operations": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "operationId": "ListPartnerPendingOperations",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PartnerPendingOperationRow"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/finance/partner-pending-operations/{id}/approve": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "operationId": "ApprovePartnerPendingOperation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerPendingBatchItem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/finance/partner-pending-operations/approve-batch": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "operationId": "ApprovePartnerPendingOperationsBatch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerPendingBatchBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PartnerPendingBatchItem"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/finance/partner-pending-operations/{id}/reject": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "operationId": "RejectPartnerPendingOperation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerPendingRejectBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerPendingBatchItem"
+                }
+              }
+            }
           }
         }
       }
@@ -113115,6 +113378,255 @@
           }
         }
       },
+      "PartnerLimitInput": {
+        "required": [
+          "enabled",
+          "dailyCount",
+          "dailyAmount",
+          "singleAmount"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "dailyCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "dailyAmount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "singleAmount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "PartnerLimitStatsView": {
+        "required": [
+          "days",
+          "averageCount",
+          "maxCount",
+          "p95Count",
+          "averageAmount",
+          "maxAmount",
+          "p95Amount",
+          "p95Single"
+        ],
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "averageCount": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "p95Count": {
+            "type": "number",
+            "format": "double"
+          },
+          "averageAmount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "maxAmount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "p95Amount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "p95Single": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "PartnerLimitSuggestionView": {
+        "required": [
+          "dailyCount",
+          "dailyAmount",
+          "singleAmount"
+        ],
+        "type": "object",
+        "properties": {
+          "dailyCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "dailyAmount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "singleAmount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "PartnerLimitView": {
+        "required": [
+          "clientId",
+          "appName",
+          "exists",
+          "enabled",
+          "dailyCount",
+          "dailyAmount",
+          "singleAmount",
+          "startsOn",
+          "changedAt",
+          "changedByName",
+          "todayCount",
+          "todayAmount",
+          "pendingCount",
+          "stats",
+          "suggestion",
+          "noHistoryMessage",
+          "valuesHidden",
+          "canEdit",
+          "canEditValues",
+          "canLoosen"
+        ],
+        "type": "object",
+        "properties": {
+          "clientId": {
+            "type": "string"
+          },
+          "appName": {
+            "type": "string"
+          },
+          "exists": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "dailyCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "dailyAmount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "singleAmount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "startsOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "changedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "changedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "todayCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "todayAmount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "pendingCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "stats": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerLimitStatsView"
+              }
+            ]
+          },
+          "suggestion": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerLimitSuggestionView"
+              }
+            ]
+          },
+          "noHistoryMessage": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "valuesHidden": {
+            "type": "boolean"
+          },
+          "canEdit": {
+            "type": "boolean"
+          },
+          "canEditValues": {
+            "type": "boolean"
+          },
+          "canLoosen": {
+            "type": "boolean"
+          }
+        }
+      },
       "PartnerMapPath": {
         "enum": [
           "Receivable",
@@ -113390,6 +113902,259 @@
           }
         },
         "additionalProperties": false
+      },
+      "PartnerPendingBatchBody": {
+        "required": [
+          "ids"
+        ],
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "PartnerPendingBatchItem": {
+        "required": [
+          "id",
+          "status",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string"
+          },
+          "message": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PartnerPendingOperationRow": {
+        "required": [
+          "id",
+          "appId",
+          "clientId",
+          "appName",
+          "receivableId",
+          "receivableNumber",
+          "externalId",
+          "kind",
+          "kindLabel",
+          "amount",
+          "reason",
+          "reasonText",
+          "status",
+          "statusLabel",
+          "requestedAt",
+          "decidedAt",
+          "decidedByName",
+          "decisionText",
+          "rejectCode",
+          "note",
+          "notExecutedCode",
+          "remainingCount",
+          "remainingAmount"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "appId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clientId": {
+            "type": "string"
+          },
+          "appName": {
+            "type": "string"
+          },
+          "receivableId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "receivableNumber": {
+            "type": "string"
+          },
+          "externalId": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "kindLabel": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "reasonText": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "statusLabel": {
+            "type": "string"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "decidedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "decisionText": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "rejectCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "notExecutedCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "remainingCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "remainingAmount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "PartnerPendingOperationView": {
+        "required": [
+          "id",
+          "externalId",
+          "kind",
+          "status",
+          "reason",
+          "amount",
+          "requestedAt",
+          "decidedAt",
+          "rejectCode",
+          "notExecutedCode"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "externalId": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "rejectCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "notExecutedCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PartnerPendingRejectBody": {
+        "required": [
+          "code",
+          "note"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
       },
       "PartnerReceivableBody": {
         "required": [
@@ -113768,6 +114533,19 @@
             "format": "date-time"
           },
           "result": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pendingOperationId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "reason": {
             "type": [
               "null",
               "string"
@@ -137551,6 +138329,10 @@
               "null",
               "string"
             ]
+          },
+          "awaitingPartnerApproval": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

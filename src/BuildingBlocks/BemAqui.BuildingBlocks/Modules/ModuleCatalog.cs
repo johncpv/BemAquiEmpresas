@@ -200,8 +200,10 @@ public static partial class ModuleCatalog
             [new("send_whatsapp", "Mandar WhatsApp pelo Conecta", "Mandar WhatsApp pelo Conecta: permitir que o Conecta envie os avisos do ERP (cobrança, pedido) pelo WhatsApp da empresa.")]),
         // INT-06a-2 (ADR 0058 §4): aplicativos parceiros cadastrados pela plataforma. Fora de todos os perfis, liberado por empresa só por exceção manual
         // (ADR 0046), como o conecta; é o RequiredModule de todo aplicativo parceiro. Sem seed patch: o Proprietário o recebe como todo módulo liberado.
+        // INT-18 (ADR 0003): set_limits muda o teto de baixas automáticas do aplicativo; nunca vai a aplicativo (ConnectedAppScopes). Só o Proprietário nasce com ela.
         new(PartnerAppsCode, "Aplicativos parceiros", ModuleAreas.System, 12, 175, "Liga o ERP a aplicativos parceiros homologados pela plataforma, com escopos e avisos próprios.",
-            [StandardActions.View, StandardActions.Edit], []),
+            [StandardActions.View, StandardActions.Edit],
+            [new("set_limits", "Alterar limites de baixa", "Alterar limites de baixa: ligar, desligar e mudar o teto de baixas automáticas do aplicativo (com 2FA).")]),
     ];
 
     /// <summary>Código do módulo dos aplicativos parceiros (ADR 0058 §4): o <c>RequiredModule</c> de todo parceiro vindo do catálogo.</summary>

@@ -154,6 +154,15 @@ function avisoValido(segredo, timestamp, corpoCru, cabecalho) {
 | Texto livre (`description`, `memo`) | até 80 caracteres, sem dado pessoal |
 | Releitura de avisos | até 500 por página (padrão 100), 90 dias |
 | Resposta ao aviso | 2xx em até 10 segundos |
+| Teto de baixas automáticas | por aplicativo, definido pela empresa (padrão: 10 baixas e R$ 20.000,00 por dia, R$ 5.000,00 por baixa) |
+
+### Teto de baixas automáticas (resposta 202)
+
+A empresa define, por aplicativo, quantas baixas e quanto valor o aplicativo pode informar por dia (dia de São Paulo) e o valor máximo de uma baixa. Contam a baixa de título (`settlement`), a criação de título já liquidado, a redução de valor (a diferença) e o cancelamento abaixo da alçada da empresa. O cancelamento acima da alçada sempre espera aprovação. Acima do teto **nada é recusado**:
+
+1. A resposta é **202** com o próprio título (ainda `open`), `result: "pending_approval"`, `pendingOperationId` e `reason`. Não reenvie: o reenvio igual devolve a mesma operação.
+2. Uma pessoa aprova ou recusa no ERP. Aprovada, a operação roda como se tivesse chegado agora e você recebe os avisos de sempre (`receivable.settled`, `receivable.cancelled`). Recusada, chega `receivable.operation_rejected` com o código do motivo; se uma regra não valia mais, `receivable.operation_not_executed`.
+3. Releia quando quiser em `GET /pending-operations/{id}`. O mesmo corpo depois da recusa devolve `result: "rejected"` e não executa; um recebimento diferente no mesmo título vai sempre para aprovação.
 
 ## Erros
 

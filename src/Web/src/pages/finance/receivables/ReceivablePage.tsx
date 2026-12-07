@@ -106,6 +106,14 @@ export function ReceivablePage() {
             </>
           } />
       {shown.length > 0 ? <div className="mb-4"><NextSteps onDismiss={() => setSteps(null)} steps={shown} /></div> : null}
+      {r.awaitingPartnerApproval ? (
+        // INT-18 CA 10: operação do aplicativo acima do teto, na fila de aprovação; o título não muda e a régua fica pausada enquanto espera.
+        <div role="note" className="mb-4 flex flex-wrap items-center gap-2 rounded-md border border-border border-l-4 border-l-warn bg-card px-3 py-2 text-sm">
+          <StatusChip tone="warn">Aguardando aprovação</StatusChip>
+          <span className="flex-1">O aplicativo informou uma operação neste título acima do teto de baixas do dia. Até alguém aprovar, o título não muda e a cobrança fica pausada.</span>
+          <Link to="/app/financeiro/baixas-de-aplicativos" className="font-semibold text-primary hover:underline">Ver a fila</Link>
+        </div>
+      ) : null}
       {r.status === 'Paid' || r.status === 'Cancelled' ? (
         <p role="note" className="mb-4 rounded-md border border-border bg-muted px-3 py-2 text-sm">
           {r.status === 'Paid' ? 'Título pago: para mudar, estorne a baixa na aba Baixas.' : `Título cancelado: ${r.cancelReason ?? ''}`}

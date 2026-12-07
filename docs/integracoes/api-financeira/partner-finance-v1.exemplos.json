@@ -249,6 +249,20 @@
     "IntegrationDownloadReceivablePdf": {
       "note": "Devolve o PDF do boleto com Pix do título (application/pdf). Sem boleto emitido, 404 not_found."
     },
+    "IntegrationGetPendingOperation": {
+      "response": {
+        "id": "01938a6e-2f00-7c3a-9b1e-0000000000d1",
+        "externalId": "fat_2026_12_000125",
+        "kind": "settle",
+        "status": "pending_approval",
+        "reason": "daily_amount",
+        "amount": 6000.00,
+        "requestedAt": "2026-12-07T14:03:22Z",
+        "decidedAt": null,
+        "rejectCode": null,
+        "notExecutedCode": null
+      }
+    },
     "IntegrationPostSettlementBatch": {
       "request": {
         "externalId": "lote_bank_main_2026-12-05",
@@ -474,6 +488,24 @@
         "connection_id": "01938a6e-2f00-7c3a-9b1e-0000000000c1",
         "data": { "id": "01938a6e-2f00-7c3a-9b1e-0000000000a1", "external_id": "fat_2026_12_000123", "number": "CR-2026-00042", "status": "cancelled", "amount": 1250.00, "due_date": "2026-12-10", "party_id": "01938a6e-2f00-7c3a-9b1e-0000000000b1" },
         "resource": "/api/v1/integration/receivables/fat_2026_12_000123"
+      }
+    },
+    "receivable.operation_rejected": {
+      "summary": "A operação que passou do teto de baixas automáticas foi recusada no ERP. O título não mudou; reason traz o código do motivo (not_recognized, duplicate, wrong_amount ou other).",
+      "example": {
+        "id": "01938a6e-2f00-7c3a-9b1e-000000000015", "type": "receivable.operation_rejected", "contract": 1, "occurred_at": "2026-12-07T16:20:00.000Z", "tenant": "empresa-exemplo",
+        "connection_id": "01938a6e-2f00-7c3a-9b1e-0000000000c1",
+        "data": { "pending_operation_id": "01938a6e-2f00-7c3a-9b1e-0000000000d1", "external_id": "fat_2026_12_000125", "result": "rejected", "reason": "duplicate" },
+        "resource": "/api/v1/integration/pending-operations/01938a6e-2f00-7c3a-9b1e-0000000000d1"
+      }
+    },
+    "receivable.operation_not_executed": {
+      "summary": "A operação foi aprovada, mas uma regra não valia mais (ex.: título cancelado, competência fechada, aplicativo sem o escopo) e nada foi executado. reason traz o código do erro.",
+      "example": {
+        "id": "01938a6e-2f00-7c3a-9b1e-000000000016", "type": "receivable.operation_not_executed", "contract": 1, "occurred_at": "2026-12-07T16:25:00.000Z", "tenant": "empresa-exemplo",
+        "connection_id": "01938a6e-2f00-7c3a-9b1e-0000000000c1",
+        "data": { "pending_operation_id": "01938a6e-2f00-7c3a-9b1e-0000000000d2", "external_id": "fat_2026_12_000126", "result": "not_executed", "reason": "receivable_not_editable" },
+        "resource": "/api/v1/integration/pending-operations/01938a6e-2f00-7c3a-9b1e-0000000000d2"
       }
     },
     "invoice.authorized": {

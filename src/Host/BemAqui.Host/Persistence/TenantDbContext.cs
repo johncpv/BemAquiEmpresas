@@ -181,6 +181,12 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
 
     public DbSet<PartnerReceivableOverdueNotice> PartnerReceivableOverdueNotices => Set<PartnerReceivableOverdueNotice>();
 
+    public DbSet<PartnerLimitUsage> PartnerLimitUsage => Set<PartnerLimitUsage>();
+
+    public DbSet<PartnerPendingOperation> PartnerPendingOperations => Set<PartnerPendingOperation>();
+
+    public DbSet<PartnerLimitChange> PartnerLimitChanges => Set<PartnerLimitChange>();
+
     public DbSet<BankIntegration> BankIntegrations => Set<BankIntegration>();
 
     public DbSet<SimulatedBankSlip> SimulatedBankSlips => Set<SimulatedBankSlip>();

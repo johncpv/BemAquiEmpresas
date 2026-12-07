@@ -37,3 +37,24 @@ public sealed record PartnerReceivableNoticeRaised(
     DateOnly? PaidOn,
     Guid PartyId,
     DateTimeOffset OccurredAt) : IIntegrationEvent;
+
+/// <summary>
+/// Avisos da operação do aplicativo que esperou aprovação (INT-18 CA 9 e 29, D12 pendente de confirmação do PO): só a recusa e a "não executada" têm tipo novo; a
+/// aprovada executa e emite os <c>receivable.*</c> de sempre.
+/// </summary>
+public static class PartnerOperationNoticeTypes
+{
+    public const string Rejected = "receivable.operation_rejected";
+
+    public const string NotExecuted = "receivable.operation_not_executed";
+
+    public static readonly IReadOnlyList<string> All = [Rejected, NotExecuted];
+}
+
+/// <summary>
+/// A operação do aplicativo foi recusada por pessoa ou não pôde ser executada na aprovação (INT-18 CA 9): vai só ao aplicativo dono (<paramref name="AppId"/>), com o
+/// <c>pendingOperationId</c>, o <c>externalId</c> do título, o resultado e um código (<c>not_recognized</c>, <c>duplicate</c>, <c>wrong_amount</c>, <c>other</c> na
+/// recusa; o código do erro na não executada). Nunca o nome de quem decidiu nem o motivo livre.
+/// </summary>
+public sealed record PartnerOperationDecided(string Type, Guid AppId, Guid OperationId, string ExternalId, string Result, string? Reason, DateTimeOffset OccurredAt)
+    : IIntegrationEvent;
