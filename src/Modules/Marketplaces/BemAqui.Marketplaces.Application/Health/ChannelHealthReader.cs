@@ -1,3 +1,5 @@
+using BemAqui.BuildingBlocks.Time;
+using BemAqui.BuildingBlocks.Webhooks;
 using BemAqui.Marketplaces.Application.Connectors;
 using BemAqui.Marketplaces.Application.Queue;
 using BemAqui.Marketplaces.Domain;
@@ -55,6 +57,9 @@ public static class FailureCauses
     public const string TooManyNotices = "too_many_notices";
     public const string RequestStopped = "request_stopped";
     public const string RequestRejected = "request_rejected";
+
+    /// <summary>A conferência recuperou avisos que o canal não entregou (MKT-01b CA 13): o próximo passo é "Ver o que foi recuperado" (aba Avisos da conta).</summary>
+    public const string WebhookGap = "webhook_gap";
     public const string Other = "other";
 
     public static string OfEvent(string kind) => kind switch
@@ -62,9 +67,13 @@ public static class FailureCauses
         HealthKinds.CallFailed => ChannelDown,
         HealthKinds.AppRefused => AppRefused,
         HealthKinds.TooManyNotices => TooManyNotices,
+        HealthKinds.WebhookGap => WebhookGap,
         _ => Other,
     };
 }
+
+/// <summary>"Números do dia" de uma conta (MKT-01b CA 13): avisos do canal recebidos hoje (horário de Brasília) e, deles, os recuperados pela conferência.</summary>
+public sealed record HealthNoticesItem(Guid AccountId, string ChannelName, string Name, int Received, int Recovered);
 
 /// <summary>
 /// Leitura da Saúde da integração (MKT-00d2 CA 2 a 5). Só <b>lê</b> as tabelas do módulo (nunca depende de a fila estar de pé) e só devolve tipos, contagens, horários e códigos:
@@ -72,7 +81,8 @@ public static class FailureCauses
 /// conta de outra empresa nem aparece (IDOR). A situação gravada da conta nunca muda por aqui; "Canal não liberado" é só a marca de quando o módulo do canal está desligado.
 /// </summary>
 public sealed class ChannelHealthReader(
-    IMarketplacesDb db, ConnectorResolver connectors, IMarketplaceDirectory directory, IChannelAccessInfo access, IOptions<ChannelQueueOptions> options, TimeProvider clock)
+    IMarketplacesDb db, ConnectorResolver connectors, IMarketplaceDirectory directory, IChannelAccessInfo access, IOptions<ChannelQueueOptions> options, TimeProvider clock,
+    ScopedWebhookEvents events)
 {
     private const int FailureRowsMax = 20;
 
@@ -200,6 +210,28 @@ public sealed class ChannelHealthReader(
         }).ToList();
     }
 
+    /// <summary>
+    /// "Números do dia" (MKT-01b CA 13): por conta, os avisos do canal recebidos desde a meia-noite de Brasília e, deles, os recuperados pela conferência dos
+    /// perdidos. Só contagens, lidas do registro de eventos da empresa; conta com o canal desligado fica de fora.
+    /// </summary>
+    public async Task<IReadOnlyList<HealthNoticesItem>> NoticesTodayAsync(CancellationToken cancellationToken = default)
+    {
+        var rows = (await LoadAsync(cancellationToken)).Where(r => r.Released).ToList();
+        if (rows.Count == 0)
+        {
+            return [];
+        }
+
+        var since = BusinessTime.StartOfDayUtc(BusinessTime.Today(clock));
+        var channels = rows.Select(r => r.Account.Channel).Distinct(StringComparer.Ordinal).ToList();
+        var counts = await events.CountSinceAsync(channels, rows.Select(r => r.Account.Id).ToList(), since, NoticeSyncKinds.MissedExternalIdPrefix, cancellationToken);
+        return rows.Select(r =>
+        {
+            var (received, recovered) = counts.TryGetValue(r.Account.Id, out var c) ? c : (0, 0);
+            return new HealthNoticesItem(r.Account.Id, connectors.NameOf(r.Account.Channel), r.Account.DisplayName, received, recovered);
+        }).ToList();
+    }
+
     /// <summary>Contas que ainda têm integração (as desconectadas ficam de fora), com a marca de "canal liberado" por conta.</summary>
     private async Task<List<Row>> LoadAsync(CancellationToken cancellationToken)
     {
@@ -233,7 +265,8 @@ public sealed class ChannelHealthReader(
     /// <summary>Quantas ocorrências de problema de chamada estão abertas por conta (os eventos urgentes não contam: não são falha da integração).</summary>
     private async Task<Dictionary<Guid, int>> OpenProblemsAsync(List<Guid> ids, CancellationToken cancellationToken)
     {
-        var urgent = HealthKinds.Urgent.ToList();
+        // A conferência que recuperou avisos (MKT-01b) também fica de fora: o que faltava já foi pedido de novo, não é falha.
+        var urgent = HealthKinds.Urgent.Append(HealthKinds.WebhookGap).ToList();
         var rows = await db.HealthEvents.AsNoTracking().Where(h => h.ResolvedAt == null && ids.Contains(h.AccountId) && !urgent.Contains(h.Kind))
             .GroupBy(h => h.AccountId).Select(g => new { g.Key, Count = g.Sum(h => h.Occurrences) }).ToListAsync(cancellationToken);
         return rows.ToDictionary(r => r.Key, r => r.Count);

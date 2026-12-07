@@ -60069,6 +60069,29 @@
         }
       }
     },
+    "/api/v1/marketplaces/health/notices": {
+      "get": {
+        "tags": [
+          "Canais de venda"
+        ],
+        "operationId": "GetChannelHealthNotices",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HealthNoticesItem"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/marketplaces/connect/channels": {
       "get": {
         "tags": [
@@ -88103,6 +88126,36 @@
               "string"
             ],
             "format": "uuid"
+          }
+        }
+      },
+      "HealthNoticesItem": {
+        "required": [
+          "accountId",
+          "channelName",
+          "name",
+          "received",
+          "recovered"
+        ],
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "channelName": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "received": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "recovered": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

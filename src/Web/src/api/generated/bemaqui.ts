@@ -536,6 +536,7 @@ import type {
   GroupSummary,
   HealthAccessItem,
   HealthFailureItem,
+  HealthNoticesItem,
   HealthQueueItem,
   HealthSummaryItem,
   HelpAnswer,
@@ -148606,6 +148607,101 @@ export function useGetChannelHealthAccess<TData = Awaited<ReturnType<typeof getC
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetChannelHealthAccessQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetChannelHealthNoticesUrl = () => {
+
+
+
+
+  return `/api/v1/marketplaces/health/notices`
+}
+
+export const getChannelHealthNotices = async ( options?: Parameters<typeof apiFetch>[1]): Promise<HealthNoticesItem[]> => {
+
+  return apiFetch<HealthNoticesItem[]>(getGetChannelHealthNoticesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetChannelHealthNoticesQueryKey = () => {
+    return [
+    `/api/v1/marketplaces/health/notices`
+    ] as const;
+    }
+
+
+export const getGetChannelHealthNoticesQueryOptions = <TData = Awaited<ReturnType<typeof getChannelHealthNotices>>, TError = unknown>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthNotices>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetChannelHealthNoticesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getChannelHealthNotices>>> = ({ signal }) => getChannelHealthNotices({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthNotices>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetChannelHealthNoticesQueryResult = NonNullable<Awaited<ReturnType<typeof getChannelHealthNotices>>>
+export type GetChannelHealthNoticesQueryError = unknown
+
+
+export function useGetChannelHealthNotices<TData = Awaited<ReturnType<typeof getChannelHealthNotices>>, TError = unknown>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthNotices>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChannelHealthNotices>>,
+          TError,
+          Awaited<ReturnType<typeof getChannelHealthNotices>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChannelHealthNotices<TData = Awaited<ReturnType<typeof getChannelHealthNotices>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthNotices>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChannelHealthNotices>>,
+          TError,
+          Awaited<ReturnType<typeof getChannelHealthNotices>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetChannelHealthNotices<TData = Awaited<ReturnType<typeof getChannelHealthNotices>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthNotices>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetChannelHealthNotices<TData = Awaited<ReturnType<typeof getChannelHealthNotices>>, TError = unknown>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getChannelHealthNotices>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetChannelHealthNoticesQueryOptions(options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

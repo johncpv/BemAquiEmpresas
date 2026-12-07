@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as api from '@/api/generated/bemaqui'
 import * as messages from '@/components/ui/messages'
-import type { ChannelAccountDetail, HealthAccessItem, HealthFailureItem, HealthQueueItem, HealthSummaryItem } from '@/api/generated/model'
+import type { ChannelAccountDetail, HealthAccessItem, HealthFailureItem, HealthNoticesItem, HealthQueueItem, HealthSummaryItem } from '@/api/generated/model'
 import { buildNavigation, type PermissionModule } from '@/navigation/modules'
 import { NavigationContext, type NavigationValue } from '@/navigation/navigation-context'
 import { renderWithRouter } from '@/test-utils'
@@ -21,6 +21,7 @@ vi.mock('@/api/generated/bemaqui', async (original) => ({
   useGetChannelHealthQueue: vi.fn(),
   useGetChannelHealthFailures: vi.fn(),
   useGetChannelHealthAccess: vi.fn(),
+  useGetChannelHealthNotices: vi.fn(),
   useListChannelAccounts: vi.fn(),
   useGetChannelAccount: vi.fn(),
   useChannelAccountOptions: vi.fn(),
@@ -48,6 +49,8 @@ const queueItem = (over: Partial<HealthQueueItem> = {}): HealthQueueItem => ({ a
 const failure = (over: Partial<HealthFailureItem> = {}): HealthFailureItem => ({ accountId: 'acc-1', channelName: 'Canal Teste', name: 'Loja Teste', cause: 'channel_down', count: 2, lastAt: '2026-12-05T12:00:00Z', requestId: null, ...over })
 const accessItem = (over: Partial<HealthAccessItem> = {}): HealthAccessItem => ({ accountId: 'acc-1', channel: 'test', channelName: 'Canal Teste', name: 'Loja Teste', status: 'Connected', channelReleased: true, expiresAt: null, daysLeft: null, appPaused: false, appPausedUntil: null, ...over })
 
+const noticesItem = (over: Partial<HealthNoticesItem> = {}): HealthNoticesItem => ({ accountId: 'acc-1', channelName: 'Canal Teste', name: 'Loja Teste', received: 0, recovered: 0, ...over })
+
 const modules = (actions: string[]): PermissionModule[] => [
   { code: 'marketplaces', name: 'Canais de venda', area: 'Loja', released: true, enabled: true, actions, hidden: false, description: 'Canais de venda.' },
 ]
@@ -57,11 +60,12 @@ const navigationOf = (actions: string[]): NavigationValue => ({
 
 const query = (data: unknown, over: Record<string, unknown> = {}) => ({ isPending: false, isError: false, data, refetch: vi.fn(), ...over }) as never
 
-function setup(blocks: { summary?: unknown; queue?: unknown; failures?: unknown; access?: unknown } = {}) {
+function setup(blocks: { summary?: unknown; queue?: unknown; failures?: unknown; access?: unknown; notices?: unknown } = {}) {
   vi.mocked(api.useGetChannelHealthSummary).mockReturnValue((blocks.summary ?? query([summary()])) as never)
   vi.mocked(api.useGetChannelHealthQueue).mockReturnValue((blocks.queue ?? query([queueItem()])) as never)
   vi.mocked(api.useGetChannelHealthFailures).mockReturnValue((blocks.failures ?? query([])) as never)
   vi.mocked(api.useGetChannelHealthAccess).mockReturnValue((blocks.access ?? query([accessItem()])) as never)
+  vi.mocked(api.useGetChannelHealthNotices).mockReturnValue((blocks.notices ?? query([noticesItem()])) as never)
 }
 
 async function renderPage(ui: () => ReactNode, nav: NavigationValue = navigationOf(['view', 'edit'])) {
@@ -201,6 +205,50 @@ describe('falhas e o próximo passo (CA 6)', () => {
     expect(screen.getByText(/É do nosso lado: suas contas continuam conectadas/)).not.toBeNull()
     expect(within(screen.getByRole('region', { name: 'Falhas' })).queryByRole('button')).toBeNull()
     expect(document.body.textContent).not.toMatch(/token|rate limit|429|dead letter/i)
+  })
+})
+
+describe('números do dia e avisos recuperados (MKT-01b CA 13)', () => {
+  it('mostra os avisos recebidos e os recuperados de cada conta, em uma coluna no celular', async () => {
+    setup({ notices: query([noticesItem({ received: 14, recovered: 3 })]) })
+    await renderPage(() => <ChannelHealthPage />)
+    const block = screen.getByLabelText('Números do dia')
+    expect(within(block).getByText('Avisos recebidos')).not.toBeNull()
+    expect(within(block).getByText('14')).not.toBeNull()
+    expect(within(block).getByText('Recuperados pela conferência')).not.toBeNull()
+    expect(within(block).getByText('3')).not.toBeNull()
+    const grid = block.querySelector('dl')!
+    expect(grid.className).toContain('grid-cols-1')
+    expect(grid.className).toContain('sm:grid-cols-2')
+    expect(block.textContent).not.toMatch(/webhook|tópico|payload/i)
+  })
+
+  it('estados: carregando, vazio e erro com nova tentativa', async () => {
+    setup({ notices: query(undefined, { isPending: true }), summary: query([summary()]) })
+    const loading = await renderPage(() => <ChannelHealthPage />)
+    expect(screen.getByLabelText('Números do dia').querySelector('[aria-busy="true"]')).not.toBeNull()
+    loading.unmount()
+    setup({ notices: query([noticesItem()]) })
+    const empty = await renderPage(() => <ChannelHealthPage />)
+    expect(within(screen.getByLabelText('Números do dia')).getByText('Nenhum aviso recebido ainda.')).not.toBeNull()
+    empty.unmount()
+    const refetch = vi.fn()
+    setup({ notices: query(undefined, { isError: true, refetch }) })
+    await renderPage(() => <ChannelHealthPage />)
+    const block = screen.getByLabelText('Números do dia')
+    expect(within(block).getByText('Não foi possível ler os números do dia')).not.toBeNull()
+    fireEvent.click(within(block).getByRole('button', { name: 'Tentar de novo' }))
+    expect(refetch).toHaveBeenCalled()
+  })
+
+  it('o aviso de avisos recuperados oferece "Ver o que foi recuperado" (aba Avisos da conta), mesmo sem editar', async () => {
+    setup({ failures: query([failure({ cause: 'webhook_gap', count: 1 })]) })
+    await renderPage(() => <ChannelHealthPage />, navigationOf(['view']))
+    const failures = screen.getByRole('region', { name: 'Falhas' })
+    expect(within(failures).getByText(/recuperou avisos que não tinham chegado/)).not.toBeNull()
+    const link = within(failures).getByRole('link', { name: 'Ver o que foi recuperado' })
+    expect(link.getAttribute('href')).toBe('/app/canais/contas/acc-1?aba=avisos')
+    expect(within(failures).queryByText('Peça a quem edita os canais de venda para fazer isto.')).toBeNull()
   })
 })
 

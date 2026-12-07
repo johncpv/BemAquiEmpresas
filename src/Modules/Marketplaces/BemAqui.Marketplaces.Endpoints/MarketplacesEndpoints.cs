@@ -101,6 +101,9 @@ internal static class MarketplacesEndpoints
             .RequirePermission("marketplaces.view").WithName("GetChannelHealthFailures").Produces<IReadOnlyList<HealthFailureItem>>();
         health.MapGet("/access", async (ChannelHealthReader reader, CancellationToken ct) => Results.Ok(await reader.AccessAsync(ct)))
             .RequirePermission("marketplaces.view").WithName("GetChannelHealthAccess").Produces<IReadOnlyList<HealthAccessItem>>();
+        // MKT-01b CA 13: "Números do dia", avisos recebidos e recuperados pela conferência (só contagens).
+        health.MapGet("/notices", async (ChannelHealthReader reader, CancellationToken ct) => Results.Ok(await reader.NoticesTodayAsync(ct)))
+            .RequirePermission("marketplaces.view").WithName("GetChannelHealthNotices").Produces<IReadOnlyList<HealthNoticesItem>>();
         api.MapMarketplacesAuthorizationEndpoints();
         api.MapMarketplacesLinkEndpoints();
         return api;

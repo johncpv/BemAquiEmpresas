@@ -22,6 +22,13 @@ Falhas .......... O canal não respondeu. (2×)          [Tentar agora]
 Acesso à conta .. O acesso à conta vence em 3 dias.
 ```
 
+Números do dia (a Loja Exemplo no Canal A):
+
+```
+Avisos recebidos ............ 14
+Recuperados pela conferência   3   (o canal não tinha conseguido entregar; já foram pedidos de novo)
+```
+
 O que aconteceu ao longo do dia, na linha do tempo:
 
 ```
@@ -45,6 +52,7 @@ O que aconteceu ao longo do dia, na linha do tempo:
 ## Como usar
 - **Fila:** quantas chamadas esperam, desde quando a mais antiga espera e, se o canal pediu para ir devagar, a que horas voltamos ao ritmo normal.
 - **Falhas:** cada falha vem com a causa em texto simples e o próximo passo: **Reautorizar** (o acesso venceu), **Tentar agora** (o canal não respondeu) ou **Reenviar** (uma chamada parou depois de várias tentativas). Quando o problema é do lado do BemAqui, a tela só informa: suas contas continuam conectadas e nada se perde.
+- **Números do dia:** quantos **avisos do canal** chegaram hoje para cada conta e, deles, quantos foram **recuperados pela conferência**. Um aviso do canal é o recado curto que o canal manda quando algo muda na sua conta lá (pedido novo, anúncio alterado). O aviso nunca é verdade sozinho: o sistema sempre confere com o canal antes de mexer em qualquer coisa. A **conferência** busca os avisos que o canal tentou mandar e não conseguiu entregar; o que ela acha é pedido de novo, então nada se perde. Por enquanto ela vem **desligada**: a equipe do BemAqui liga quando o canal confirmar como ela deve funcionar. Enquanto isso, "Recuperados pela conferência" fica em zero, e o que muda na sua conta chega pelos avisos e pela conferência automática de cada assunto (anúncios, pedidos). Sem avisos no dia, o bloco diz "Nenhum aviso recebido ainda.". No celular os números ficam um embaixo do outro.
 - **Acesso à conta:** mostra se o acesso está em dia, quando vence (a contagem aparece quando faltam menos de 7 dias) e, se for o caso, que o canal está temporariamente indisponível no BemAqui.
 - Sem a permissão de editar os canais, os botões não aparecem e a linha diz que é preciso pedir a quem edita.
 - Falhas do dia a dia não enchem o sino: elas chegam juntas, num aviso por conta ("12 chamadas falharam na conta Loja Exemplo"), que abre esta tela.
@@ -57,5 +65,7 @@ Dois avisos não podem esperar você abrir o sistema: **Vendido sem saldo** e **
 **Por que a conta está em "Atenção" se está tudo conectado?** A frase ao lado do chip diz o motivo. Em geral é passageiro: o canal pediu para esperar ou uma chamada falhou e vai ser tentada de novo.
 
 **O canal está "temporariamente indisponível no BemAqui". O que eu faço?** Nada. Não é um problema da sua conta: ela continua conectada e nada se perde. Quando o canal voltar a aceitar o BemAqui, tudo segue sozinho.
+
+**O que é "Ver o que foi recuperado"?** Aparece em Falhas quando a conferência (se estiver ligada) trouxe avisos que o canal não tinha conseguido entregar. Não é um erro seu: o sistema já pediu de novo o que mudou. O botão abre a aba **Avisos** da conta, onde os avisos recuperados aparecem com o assunto e o número. Qualquer pessoa que vê os canais de venda pode abrir.
 
 **Por que não vejo o botão "Tentar agora"?** Só quem tem a permissão de editar os canais de venda pode usá-lo.
