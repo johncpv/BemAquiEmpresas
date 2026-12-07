@@ -241,7 +241,7 @@ export function PickDialog({ order, open, onOpenChange, onDone }: DialogProps) {
 
 /** "Informar envio" (CA 6, 8 e 9): forma (entrega própria, transportadora, correio), rastreio opcional e o motivo opcional de seguir sem nota. */
 export function ShipDialog({ order, open, onOpenChange, onDone }: DialogProps) {
-  const [method, setMethod] = useState<SalesOrderShippingMethod>('OwnDelivery')
+  const [method, setMethod] = useState<NonNullable<SalesOrderShippingMethod>>('OwnDelivery')
   const [tracking, setTracking] = useState('')
   const [reason, setReason] = useState('')
   const trimmed = reason.trim()
@@ -253,7 +253,7 @@ export function ShipDialog({ order, open, onOpenChange, onDone }: DialogProps) {
       onConfirm={async () => onDone(await shipSalesOrder(order.id, { version: order.version, shippingMethod: method, trackingCode: tracking.trim() || null, withoutInvoiceReason: trimmed || null }))}>
       <Field label="Forma de envio" required>
         {(p) => (
-          <select {...p} autoFocus value={method} onChange={(e) => setMethod(e.target.value as SalesOrderShippingMethod)} className={inputClass}>
+          <select {...p} autoFocus value={method} onChange={(e) => setMethod(e.target.value as NonNullable<SalesOrderShippingMethod>)} className={inputClass}>
             {SHIP_METHODS.map((m) => <option key={m} value={m}>{SHIPPING_METHOD[m]}</option>)}
           </select>
         )}
