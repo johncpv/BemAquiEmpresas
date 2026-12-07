@@ -15,6 +15,15 @@ public sealed class FakeCharge
 
     public required JsonObject Body { get; init; }
 
+    /// <summary>
+    /// Conta do Inter (client id) que emitiu a cobrança: o "seu número" é único por conta, como no banco (cada conta começa a sequência do zero).
+    /// Nula (cobrança montada pelo teste) vale para todas as contas.
+    /// </summary>
+    public string? Owner { get; init; }
+
+    /// <summary>Ordem de criação no fake (a mais recente ganha em <see cref="FakeInterBilling.ByReference"/>).</summary>
+    public long Sequence { get; init; }
+
     public string Situation { get; set; } = "EM_PROCESSAMENTO";
 
     /// <summary>Consultas que ainda respondem "em processamento" (emissão assíncrona).</summary>
@@ -83,16 +92,27 @@ public sealed class FakeInterBilling
     public int IssueCalls => _issueCalls;
 
     private int _issueCalls;
+    private long _sequence;
 
-    public FakeCharge? ByReference(string ourReference) => Charges.Values.FirstOrDefault(c => c.OurReference == ourReference);
+    /// <summary>
+    /// Cobrança com este "seu número"; se mais de uma conta usou o mesmo número, a criada por último (a do teste que acabou de emitir).
+    /// </summary>
+    public FakeCharge? ByReference(string ourReference) =>
+        Charges.Values.Where(c => c.OurReference == ourReference).OrderByDescending(c => c.Sequence).FirstOrDefault();
 
-    public async Task<HttpResponseMessage> HandleAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    /// <summary>Visível para a conta <paramref name="owner"/>: emitida por ela ou montada pelo teste sem conta.</summary>
+    private static bool Visible(FakeCharge charge, string? owner) => charge.Owner is null || owner is null || charge.Owner == owner;
+
+    /// <param name="request">Chamada à API de Cobrança.</param>
+    /// <param name="owner">Client id do token: procura, lista e "seu número" duplicado valem só dentro da conta, como no Inter.</param>
+    /// <param name="cancellationToken">Cancelamento.</param>
+    public async Task<HttpResponseMessage> HandleAsync(HttpRequestMessage request, string? owner, CancellationToken cancellationToken)
     {
         var path = request.RequestUri!.AbsolutePath.TrimStart('/')[InterEnvironments.BillingPath.Length..].Trim('/');
         var segments = path.Length == 0 ? [] : path.Split('/');
         if (request.Method == HttpMethod.Post && segments.Length == 0)
         {
-            return await IssueAsync(request, cancellationToken);
+            return await IssueAsync(request, owner, cancellationToken);
         }
 
         if (segments is ["webhook"] && request.Method == HttpMethod.Put)
@@ -121,11 +141,11 @@ public sealed class FakeInterBilling
                 // BNK-02: cobranças pela data da situação no período (conferência diária), numa página.
                 var from = query["dataInicial"]!;
                 var to = query["dataFinal"]!;
-                var changed = Charges.Values.Where(c => string.CompareOrdinal(c.SituationDate, from) >= 0 && string.CompareOrdinal(c.SituationDate, to) <= 0).Select(View).ToArray();
+                var changed = Charges.Values.Where(c => Visible(c, owner) && string.CompareOrdinal(c.SituationDate, from) >= 0 && string.CompareOrdinal(c.SituationDate, to) <= 0).Select(View).ToArray();
                 return Json(HttpStatusCode.OK, new JsonObject { ["totalPaginas"] = 1, ["totalElementos"] = changed.Length, ["cobrancas"] = new JsonArray(changed) }.ToJsonString());
             }
 
-            var found = Charges.Values.Where(c => c.OurReference == query["seuNumero"]).Select(View).ToArray();
+            var found = Charges.Values.Where(c => Visible(c, owner) && c.OurReference == query["seuNumero"]).Select(View).ToArray();
             return Json(HttpStatusCode.OK, new JsonObject { ["totalPaginas"] = 1, ["totalElementos"] = found.Length, ["cobrancas"] = new JsonArray(found) }.ToJsonString());
         }
 
@@ -171,7 +191,7 @@ public sealed class FakeInterBilling
         return Json(HttpStatusCode.NotFound, "{}");
     }
 
-    private async Task<HttpResponseMessage> IssueAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    private async Task<HttpResponseMessage> IssueAsync(HttpRequestMessage request, string? owner, CancellationToken cancellationToken)
     {
         Interlocked.Increment(ref _issueCalls);
         var body = JsonNode.Parse(await request.Content!.ReadAsStringAsync(cancellationToken))!.AsObject();
@@ -192,12 +212,16 @@ public sealed class FakeInterBilling
         }
 
         var reference = body["seuNumero"]!.GetValue<string>();
-        if (ByReference(reference) is not null)
+        if (Charges.Values.Any(c => Visible(c, owner) && c.OurReference == reference))
         {
             return Json(HttpStatusCode.BadRequest, "{\"title\":\"seuNumero já utilizado\",\"violacoes\":[{\"razao\":\"duplicado\",\"propriedade\":\"seuNumero\"}]}");
         }
 
-        var charge = new FakeCharge { Code = Guid.NewGuid().ToString(), OurReference = reference, Body = body, PendingPolls = PollsUntilReady };
+        var charge = new FakeCharge
+        {
+            Code = Guid.NewGuid().ToString(), OurReference = reference, Body = body, PendingPolls = PollsUntilReady, Owner = owner,
+            Sequence = Interlocked.Increment(ref _sequence),
+        };
         Charges[charge.Code] = charge;
         if (TimeoutAfterCreate)
         {
