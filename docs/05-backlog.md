@@ -808,7 +808,7 @@ Decisões do PO de 26/11/2026 ([ADR 0052](adr/0052-integracoes-conecta-e-marketp
   - **M1 — Conectar e vincular:** MKT-00a → 00b1 → 00b2 → 00c1 → 00d1 → 00c2 → 00d2 → 00e1 → 00e2 · MKT-01a → 01b [x] → 01c [x] → 01b2 [ ]
     - **MKT-01b2 [ ] Conferência dos avisos perdidos por aplicativo (P)** — acompanhamento da revisão de segurança da MKT-01b (M1): **uma** conferência de `/missed_feeds` por aplicativo (job de plataforma com o token do dono do aplicativo), roteando cada aviso pelo índice de vendedores para a caixa de entrada, no lugar da conferência por conta (hoje desligada por padrão, `Marketplaces:Queue:MissedNoticesEnabled=false`). Só liga depois de a MKT-000b confirmar, com usuário de teste, quem pode ler `/missed_feeds` ([story da MKT-01b](stories/MKT-01b-avisos-do-mercado-livre-e-reconsulta.md), decisão 9)
   - **M2 — Pedidos e resultado previsto:** MKT-00i1 → 00i2 → 00j1 → 00j2 → 00k1 → 00o → 00l0 → 00l → 00n · MKT-01e → 01i (depende da VND-02b-1)
-  - **M3 — Estoque e preço:** MKT-00f → 00g1 → 00g2 → 00h · MKT-01d
+  - **M3 — Estoque e preço:** MKT-00f [x] → 00g1 → 00g2 → 00h · MKT-01d
   - **M4 — Nota e envio:** MKT-00p → 00k2 · MKT-01f → 01g (depende da VND-02b-2, VND-02b-3 e do DIFAL)
   - **M5 — Repasse:** MKT-00m1 → 00m2 · MKT-01h
   - **M6 — Publicar anúncio (obrigatória, decisão do PO D-05 de 03/12/2026):** épico MKT-06 (CAT de marca, peso, dimensões, descrição e fotos → MKT-06a → 06b → 06c → 06d → 06e → 06f → 06z); histórias detalhadas e revisadas antes de começar; a frente C não fecha sem ela

@@ -23,7 +23,8 @@ public sealed partial class OutboxProcessor(
     TimeProvider clock,
     IOptions<OutboxOptions> options,
     IAlertSink alerts,
-    ILogger<OutboxProcessor> logger)
+    ILogger<OutboxProcessor> logger,
+    OutboxDeliveryMetrics? deliveryMetrics = null)
 {
     /// <summary>Processa até BatchSize mensagens; devolve quantas pegou.</summary>
     public async Task<int> ProcessBatchAsync(TenantInfo tenant, CancellationToken cancellationToken = default)
@@ -43,6 +44,11 @@ public sealed partial class OutboxProcessor(
             if (error is null)
             {
                 message.ProcessedAt = clock.GetUtcNow();
+                if (deliveryMetrics is not null && registry.IsDeliveryMeasured(message.Type))
+                {
+                    deliveryMetrics.Record(message.Type, tenant.Key, message.ProcessedAt.Value - message.OccurredAt);
+                }
+
                 message.Error = null;
                 continue;
             }

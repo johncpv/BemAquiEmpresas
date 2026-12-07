@@ -6,7 +6,7 @@
 | Título | O Estoque passa a avisar, pelo outbox, que o disponível (físico menos reservado) de um item num local mudou: um aviso por item e local por transação, só com os ids, e só para o **item** que tem quem o use |
 | Tamanho | P |
 | Entrega | M3 — Estoque e preço |
-| Status | Ready (revisada em 03/12/2026; aguarda as decisões [PO] de duvidas.md) |
+| Status | Done (implementada em 07/12/2026; aguarda revisão) |
 | Requisitos | [Revisão](../integracoes/marketplaces/05-revisao.md) §2.1 e A-2 · [Plano de marketplaces](../integracoes/marketplaces/00-plano.md) §1.3 (lacuna 7), §2.2 (princípio 3), §5 e §8 · [modelo de dados](../integracoes/marketplaces/02-modelo-de-dados.md) §1, §4, §5.3, §6 e §10 (ponto 5) · [fluxos](../integracoes/marketplaces/03-fluxos.md) §6.2 · [ADR 0060](../adr/0060-marketplaces-base-de-canais.md) §7 · ADR 0023 (motor de estoque) · ADR 0006 (outbox) · stories EST-01a, EST-02, VND-02a, PDV-05 |
 | Dependências | MKT-000 (portão do épico). Nenhuma de código: é do módulo `Inventory` e é testada com um interessado de teste |
 | Bloqueia | MKT-00g2 |
@@ -106,3 +106,4 @@ Não há tela nem rota nova, logo não há ajuda nova nem estado de vazio, carre
 |---|---|---|---|
 | 03/12/2026 | 0.1 | História escrita a partir do plano de marketplaces (marco M2), com o contexto conferido no código. | Claude |
 | 03/12/2026 | 0.2 | Revisão independente (segurança, UX, arquitetura): entrega passa a M3 (pedidos vêm antes de estoque e preço); interesse por item com `WantsAsync(itemIds)` e cache, e critério de latência (A-2); retrato "antes e depois" trocado por um caso na varredura única da MKT-00a (A-13); dependência da MKT-000 e bloqueio da MKT-00g2. | Claude |
+| 07/12/2026 | 1.0 | Implementada: `StockAvailabilityChanged` e `StockAvailabilityBulkChanged` no `Inventory.Contracts`, `IStockAvailabilityInterest` e `IStockAvailabilityInterestCache`; `StockAvailabilityNotifier` chamado pelo ponto único do físico (`StockLedger`) e do reservado (`ReservationAllocator`); publicação juntada logo antes do commit, dentro da transação, por um gancho novo dos BuildingBlocks (`IBeforeCommit`); cache de interesse por empresa (60 s, configuração) com consulta sob savepoint; métrica `outbox_delivery_seconds{type,tenant}` para os tipos marcados. Sem migration, sem endpoint, sem tela. Decisões na PR, pendentes de confirmação do PO. | Claude |
