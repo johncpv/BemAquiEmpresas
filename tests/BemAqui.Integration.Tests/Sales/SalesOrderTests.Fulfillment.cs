@@ -142,7 +142,7 @@ public sealed partial class SalesOrderTests
         delivered.GetProperty("status").GetString().Should().Be("Delivered");
         delivered.GetProperty("fulfillment").GetProperty("shippingMethod").GetString().Should().Be("CounterPickup");
         await DrainAsync();
-        (await fixture.QueryAsync(db => db.OutboxMessages.CountAsync(m => m.Type.Contains("OrderDelivered") && m.Payload.Contains(Id(paid).ToString())))).Should().Be(1);
+        (await fixture.QueryAsync(db => db.OutboxMessages.AsNoTracking().Where(m => m.Type.Contains("OrderDelivered")).ToListAsync())).Count(m => m.Payload.Contains(Id(paid).ToString(), StringComparison.Ordinal)).Should().Be(1);
 
         // Confirmar entrega fora da máquina (pago sem separar).
         var other = await PaidAsync(s, product, 1);
@@ -230,6 +230,8 @@ public sealed partial class SalesOrderTests
         var confirmed = await service.ConfirmAsync(created.Value.Id, new SalesOrderConfirmInput(created.Value.Version), app);
         confirmed.IsSuccess.Should().BeTrue(confirmed.Error?.Message);
         var appPaid = await Ok(await s.Owner.SendAsync(Post($"{Orders}/{confirmed.Value.Id}/payments", new { paymentMethodId = s.Cash, version = confirmed.Value.Version })));
+        await DrainAsync(); // a baixa de estoque da venda sai pelo outbox; separar só depois dela
+        appPaid = await Ok(await s.Owner.GetAsync($"{Orders}/{Id(appPaid)}"));
         var appPicked = await PickAsync(s.Owner, appPaid);
         await using var fresh = await fixture.ScopeAsync(); // o escopo de cima ainda guarda o pedido como estava antes do pagamento
         var byApp = await fresh.ServiceProvider.GetRequiredService<SalesOrderService>().CancelAsync(appPicked.GetProperty("id").GetGuid(), new SalesOrderCancelInput("Cliente desistiu", Version(appPicked), RefundedOutside: true), app);
