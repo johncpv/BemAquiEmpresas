@@ -209,7 +209,7 @@ Conector com: autorização da conta com PKCE; tópicos de aviso, formato do id 
 | # | Dependência | Bloqueia | Situação |
 |---|---|---|---|
 | 1 | **Aplicativo do ERP cadastrado no Mercado Livre e conta de vendedor de teste (D-01)** | **O início.** Sem o aplicativo não há MKT-000, e sem ela as outras 36 histórias seriam escritas sobre suposição | A confirmar com o PO |
-| 2 | **VND-02b em três partes** (era uma história M com 11 critérios): **02b-1** separação, envio e entrega, sem fiscal; **02b-2** nota da venda, inclusive o arquivo da nota e a nota informada por fora; **02b-3** frete na venda e na nota | 02b-1: **M2**. 02b-2 e 02b-3: M4 | Rascunho; dividir e revisar |
+| 2 | **VND-02b em duas partes** (era uma história M com 11 critérios; revisada em 07/12/2026): **02b-1** separação, envio e entrega, sem fiscal; **02b-2** nota da venda, inclusive o arquivo da nota, a nota informada por fora e o frete (a antiga **02b-3**, absorvida: "VND-02b-2 (frete absorvido)") | 02b-1: **M2**. 02b-2: M4 | 02b-1 Ready; 02b-2 Draft revisada |
 | 3 | **DIFAL** na emissão para consumidor final de outro estado | **Portão de entrada do M4.** Enquanto não existe, a saída é o XML do lojista (U-8) | Bloqueado no fiscal; abrir já a frente com a contadora e o EmissorFiscal (D-03) |
 | 4 | Decisão sobre a marcação de nome e endereço do terceiro como dado pessoal (adendo de ADR, S-7) | MKT-00j2 (importação com comprador) | A decidir antes do M2 |
 | 5 | Política de privacidade e termos revisados (INT-00) | Cadastro em Amazon e Magalu | Minuta no ar; falta a revisão jurídica |
@@ -227,7 +227,7 @@ Cada entrega vai para produção sozinha e já serve a quem vende. A ordem foi c
 | **M1 — Conectar e vincular** | MKT-00a, 00b1, 00b2, 00c1, 00c2, 00d1, 00d2, 00e1, 00e2 · MKT-01a, 01b, 01c | Conectar a conta e ligar os anúncios aos produtos | — |
 | **M2 — Pedidos e resultado previsto** | MKT-00i1, 00i2, 00j1, 00j2, 00k1, 00o, 00l0, 00l, 00n · MKT-01e, 01i | Receber os pedidos com reserva e ver quanto sobra em cada um | VND-02b-1 |
 | **M3 — Estoque e preço** | MKT-00f, 00g1, 00g2, 00h · MKT-01d | Parar de vender o que não tem | — |
-| **M4 — Nota e envio** | MKT-00p, 00k2 · MKT-01f, 01g | Emitir a nota, entregá-la ao canal e imprimir a etiqueta | VND-02b-2, VND-02b-3, DIFAL |
+| **M4 — Nota e envio** | MKT-00p, 00k2 · MKT-01f, 01g | Emitir a nota, entregá-la ao canal e imprimir a etiqueta | VND-02b-2 (frete absorvido), DIFAL |
 | **M5 — Repasse** | MKT-00m1, 00m2 · MKT-01h | Conferir e confirmar o repasse; resultado realizado | — |
 | **M6 — Publicar anúncio (obrigatória, D-05)** | Épico MKT-06 (`06-epicos-outros-canais.md`): CAT de marca, peso, dimensões, descrição e fotos · MKT-06a a 06f · 06z | Criar, editar, pausar e encerrar anúncio pelo ERP, um a um e em lote | MKT-01 em produção; histórias detalhadas e revisadas antes de começar |
 | **Fechamento** | MKT-01z | Homologação e implantação | — |
@@ -279,7 +279,7 @@ Tamanhos: P (até 2 dias) e M (3 a 5). Nenhuma história é G. São 27 da base.
 | MKT-01i | Reclamações e devoluções refletidas no pedido | P | M2 | 00k1, 01e |
 | MKT-01d | Estoque e preço no Mercado Livre | P | M3 | 00g2, 00h, 01c |
 | MKT-01f | Nota fiscal enviada ao Mercado Livre | P | M4 | 00p, 01e |
-| MKT-01g | Mercado Envios: etiqueta, modos de envio, prazo de despacho e situação | M | M4 | 01e, 00o, VND-02b-1, VND-02b-3 |
+| MKT-01g | Mercado Envios: etiqueta, modos de envio, prazo de despacho e situação | M | M4 | 01e, 00o, VND-02b-1, VND-02b-2 (frete absorvido) |
 | MKT-01h | Tarifas por pedido e liberações do Mercado Pago | M | M5 | 00l, 00m1, 00m2, 01e |
 | MKT-01z | Homologação com usuários de teste e roteiro de implantação | P | Fechamento | todas |
 

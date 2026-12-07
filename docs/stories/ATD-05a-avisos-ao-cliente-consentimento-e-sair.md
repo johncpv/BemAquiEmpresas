@@ -64,6 +64,8 @@ Como **dono da loja**, quero **que o cliente receba no WhatsApp "pagamento confi
 - **Verbos:** "Salvar avisos" → "Avisos salvos"; "Enviar aviso de teste" → "Aviso de teste enviado"; "Perguntar sobre avisos" → "Pergunta enviada"; "Tentar de novo".
 - **Propositivo:** ao conectar, o próximo passo sugere "Ligue o aviso de pagamento confirmado"; o cartão do pedido mostra "Cliente aceitou avisos" ou "Perguntar sobre avisos".
 
+> **Nota P6 (07/12/2026, VND-02b dividida):** com a VND-02b-1 entram os avisos `picked`, `shipped` e `delivered`; `invoiced` (nota emitida) só depois da VND-02b-2. Pendente de confirmação do PO.
+
 ## Plano de testes
 - **Unidade:** estado relido; montagem com as variáveis permitidas (canário); chave (pedido, situação, telefone). (SAIR, categoria e janela: testes da ATD-07.)
 - **Integração (Conecta, ERP falso, canal falso):** sem consentimento, "Sem resposta" e "Recusou"; aviso com `transactional` desligada (cada origem) não sai; aceite com prova; dentro e fora das 24 h, com e sem mensagem pronta; Evolution não recebe; destino trocado cancela; fora do horário relido ao sair; duplicidade por aviso, reconciliação e job duplo; VOLTAR com aceite, "Recusou", "Sem resposta" com a pergunta separada; dois tenants.
