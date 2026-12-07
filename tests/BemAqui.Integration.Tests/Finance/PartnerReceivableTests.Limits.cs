@@ -41,6 +41,10 @@ public partial class PartnerReceivableTests
     private Task<PartnerLimitUsage?> UsageAsync(string clientId) =>
         QueryAsync(db => db.PartnerLimitUsage.AsNoTracking().FirstOrDefaultAsync(u => u.ClientId == clientId && u.Day == Today));
 
+    /// <summary>Payloads do outbox de um tipo de evento (o tipo filtra no SQL; o texto, em memória, porque o payload é jsonb).</summary>
+    private async Task<List<string>> OutboxPayloadsAsync(string eventType)
+        => await QueryAsync(db => db.OutboxMessages.AsNoTracking().Where(m => m.Type.EndsWith(eventType)).Select(m => m.Payload).ToListAsync());
+
     private Task<PartnerPendingOperation> OperationAsync(Guid id) => QueryAsync(db => db.PartnerPendingOperations.AsNoTracking().SingleAsync(o => o.Id == id));
 
     /// <summary>Pessoa de um grupo só com as ações pedidas (<c>modulo.acao</c>), com 2FA recente.</summary>
@@ -288,7 +292,8 @@ public partial class PartnerReceivableTests
         operation.Status.Should().Be(PartnerOperationStatuses.Approved);
         operation.DecisionText.Should().StartWith($"Aplicativo Parceiro {clientId}, aprovado por ", "CA 24: auditoria com o aplicativo e o aprovador");
         (await UsageAsync(clientId)).Should().BeNull("CA 14: a operação aprovada não conta no teto");
-        (await QueryAsync(db => db.OutboxMessages.CountAsync(m => m.Payload.Contains(receivable.Id.ToString()) && m.Payload.Contains(PartnerReceivableNoticeTypes.Settled))))
+        (await OutboxPayloadsAsync("PartnerReceivableNoticeRaised"))
+            .Count(p => p.Contains(receivable.Id.ToString(), StringComparison.Ordinal) && p.Contains(PartnerReceivableNoticeTypes.Settled, StringComparison.Ordinal))
             .Should().BeGreaterThan(0, "CA 29: o receivable.settled de sempre");
         (await CollectionReasonAsync(receivable.Id)).Should().NotBe(CollectionEligibility.AwaitingAppReason);
 
@@ -317,7 +322,8 @@ public partial class PartnerReceivableTests
         result.GetProperty("message").GetString().Should().NotBeNullOrWhiteSpace();
         (await OperationAsync(first)).NotExecutedCode.Should().Be(PartnerReceivableService.NotEditableCode);
         (await QueryAsync(db => db.ReceivableSettlements.CountAsync(s => s.ReceivableId == receivable.Id))).Should().Be(0);
-        (await QueryAsync(db => db.OutboxMessages.CountAsync(m => m.Payload.Contains(first.ToString()) && m.Payload.Contains(PartnerOperationNoticeTypes.NotExecuted))))
+        (await OutboxPayloadsAsync("PartnerOperationDecided"))
+            .Count(p => p.Contains(first.ToString(), StringComparison.Ordinal) && p.Contains(PartnerOperationNoticeTypes.NotExecuted, StringComparison.Ordinal))
             .Should().Be(1, "CA 9: aviso de não executada ao parceiro");
 
         // CA 24: a conexão foi revogada depois do pedido: não executa, nada muda.
@@ -355,9 +361,9 @@ public partial class PartnerReceivableTests
         var read = await BodyAsync(await app.GetAsync(PendingRoute + operationId), HttpStatusCode.OK);
         (read.GetProperty("status").GetString(), read.GetProperty("rejectCode").GetString()).Should().Be(("rejected", "duplicate"));
         read.GetRawText().Should().NotContain("lançado à mão", "CA 9: o texto livre fica interno");
-        var notice = await QueryAsync(db => db.OutboxMessages.AsNoTracking().SingleAsync(m => m.Payload.Contains(operationId.ToString())
-            && m.Payload.Contains(PartnerOperationNoticeTypes.Rejected)));
-        notice.Payload.Should().NotContain("lançado à mão");
+        var notice = (await OutboxPayloadsAsync("PartnerOperationDecided"))
+            .Single(p => p.Contains(operationId.ToString(), StringComparison.Ordinal) && p.Contains(PartnerOperationNoticeTypes.Rejected, StringComparison.Ordinal));
+        notice.Should().NotContain("lançado à mão");
 
         // CA 23: o mesmo corpo depois da recusa devolve a recusa, sem executar; recebimento diferente vai sempre para aprovação.
         var again = await BodyAsync(await SendAsync(app, HttpMethod.Put, Base + id, body), HttpStatusCode.OK);
