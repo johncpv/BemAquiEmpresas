@@ -841,7 +841,7 @@ Decisões do PO de 30/11 e 01/12/2026 ([plano](integracoes/api-financeira/00-pla
 | M2 — Cadastro e cobrança | INT-13 → INT-07a → INT-07b → INT-08a → INT-10 → INT-08b | Cliente, contrato e título pela API; boleto com Pix; avisos e releitura |
 | M3 — Caixa | BNK-04 → INT-14a → INT-14b | Lote diário conciliado com o extrato |
 | M4 — Competência | INT-09a → INT-09b → REC-01g → FIN-11 | Fechamento com trava, assinatura por quantidade, DRE por centro de custo |
-| M5 — Abertura | INT-15 → INT-16 → INT-17 → INT-99 | Saúde, documentação pública, homologação e E2E |
+| M5 — Abertura | INT-15 → INT-16 → INT-17 → INT-18 → INT-99 | Saúde, documentação pública, homologação e E2E |
 | Primeiro integrador | SQD-00a (em paralelo desde o M2) → SQD-00b (depois do M5) | Tenant configurado e virada |
 | Bloqueada | FIS-07 | Espera a contadora (P-31 e P-32) |
 
@@ -971,6 +971,15 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
   - **Não faz:** portal com login, SDK, console de teste.
   - **Feito (07/12/2026):** `/developers` e `/developers/{arquivo}` no host da plataforma (adendo à ADR 0009, rotas anônimas no `EndpointAuthorizationTests`); OpenAPI derivado do `integration-v1` pelas rotas que declaram `partner-finance-v1` mais `partner-finance-v1.exemplos.json` (`OpenApiDocumentTests` e `PartnerFinanceDocumentationTests`); guia, changelog com impressão do contrato e benchmark conferido em `docs/integracoes/api-financeira`.
 
+- **INT-18 [ ] Teto de baixas automáticas por aplicativo: aguardando aprovação acima do limite (G)** — ordem 20b — depende de INT-08b, INT-10 e INT-15 — `Ready (revisada 07/12/2026)` — [story](stories/INT-18-teto-de-baixas-automaticas.md)
+  - **Como** Proprietário, **quero** limitar quanto cada aplicativo parceiro baixa sozinho por dia, **para** um aplicativo comprometido ou com defeito não esvaziar a cobrança nem criar caixa fictício.
+  - **CA (resumo; os 21 CA estão na story):** seção "Limites de baixa automática" por aplicativo (3 limites: baixas por dia, valor por dia, valor máximo de uma baixa), vale para baixa de título e título já liquidado (INT-08b) e cancelamento acima da alçada do tenant (INT-08a); estatística de 3 meses (média, maior dia, p95) e sugestão de 2 x p95; acima do teto nada é recusado: 202 `pending_approval`, aprovação individual ou em lote com `finance.approve`, aviso ao parceiro; aviso propositivo com 80% do teto em 5 dias do mês; app novo nasce ligado; dia de São Paulo; contador transacional que impede furar o teto em corrida [Segurança].
+  - **Escopos e permissões:** ação nova `partner_apps.set_limits` (2FA, auditoria antes/depois, aviso aos Proprietários); aprovar: `finance.approve`.
+  - **Auditoria:** limite alterado, operação pendente criada, aprovada, recusada e não executada.
+  - **Ajuda:** `Ajuda/configuracoes-integracoes-limites-de-baixa.md`, `Ajuda/financeiro-aprovacoes-baixas-de-aplicativos.md`.
+  - **Não faz:** recusa automática; limite por conta ou usuário; aprendizado automático do teto.
+  - **Pendente de confirmação do PO:** valores iniciais do app novo (D8), nomes dos avisos (D12), expiração da operação aguardando (D9), segregação de quem alterou o limite (D13).
+
 ### Épico B — Contrato financeiro v1
 
 **Feature B1 — Mapa de contas**
@@ -1078,7 +1087,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
 
 **Feature B4 — Liquidação e conciliação**
 
-- **BNK-04 [ ] Conta de gateway: tipo de conta, saldo, extrato por arquivo e transferência para o banco (P)** — ordem 11 — sem dependência
+- **BNK-04 [x] Conta de gateway: tipo de conta, saldo, extrato por arquivo e transferência para o banco (P)** — ordem 11 — sem dependência — `Done` — [story](stories/BNK-04-conta-de-gateway.md)
   - **Como** financeiro, **quero** cadastrar a conta do gateway de pagamento como conta financeira, **para** ver o saldo parado lá e conciliar o que ele repassa.
   - **CA:**
     1. Dado o cadastro de contas, quando escolho o tipo "Conta de pagamento (gateway)", então a conta entra no saldo, no fluxo de caixa e na conciliação.
@@ -1087,7 +1096,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
     4. Dado a conta de gateway, então não há integração de cobrança nem de pagamento nela.
   - **Escopos e permissões:** as do cadastro de contas (`finance.edit`).
   - **Auditoria:** a do cadastro.
-  - **Ajuda:** `Ajuda/financeiro-contas-bancarias.md` atualizada.
+  - **Ajuda:** `Ajuda/financeiro-contas.md` e `Ajuda/financeiro-contas-extrato-banco.md` atualizadas (a tela das contas bancárias fica em `/app/financeiro/contas`).
   - **Não faz:** API de gateway nenhum; split.
 
 - **INT-14a [x] Lote de liquidação diário (entrada): linhas tipadas viram lançamentos resumidos (M)** — ordem 12 — depende de INT-13 e BNK-04 — `Done (implementada em 05/12/2026; aguarda revisão)` — [story](stories/INT-14a-lote-de-liquidacao-diario.md)
