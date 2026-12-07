@@ -115607,6 +115607,457 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getSavePartnerHealthSettingsMutationOptions(options), queryClient);
     }
 
+export const getIntegrationPutReceivableUrl = (externalId: string,) => {
+
+
+
+
+  return `/api/v1/integration/receivables/${externalId}`
+}
+
+export const integrationPutReceivable = async (externalId: string,
+    partnerReceivableBody: PartnerReceivableBody, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerReceivableView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PartnerReceivableView>(getIntegrationPutReceivableUrl(externalId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(partnerReceivableBody)
+  }
+);}
+
+
+
+
+
+export const getIntegrationPutReceivableMutationKey = () => ['integrationPutReceivable'] as const;
+
+export const getIntegrationPutReceivableMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof integrationPutReceivable>>, TError,IntegrationPutReceivableMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof integrationPutReceivable>>, TError,IntegrationPutReceivableMutationVariables, TContext> => {
+
+const mutationKey = getIntegrationPutReceivableMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof integrationPutReceivable>>, IntegrationPutReceivableMutationVariables> = (props) => {
+          const {externalId,data} = props ?? {};
+
+          return  integrationPutReceivable(externalId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type IntegrationPutReceivableMutationResult = NonNullable<Awaited<ReturnType<typeof integrationPutReceivable>>>
+    export type IntegrationPutReceivableMutationBody = PartnerReceivableBody
+    export type IntegrationPutReceivableMutationError = unknown
+    export type IntegrationPutReceivableMutationVariables = {externalId: string;data: PartnerReceivableBody}
+
+    export const useIntegrationPutReceivable = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof integrationPutReceivable>>, TError,IntegrationPutReceivableMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof integrationPutReceivable>>,
+        TError,
+        IntegrationPutReceivableMutationVariables,
+        TContext
+      > => {
+      return useMutation(getIntegrationPutReceivableMutationOptions(options), queryClient);
+    }
+
+export const getIntegrationGetReceivableUrl = (externalId: string,) => {
+
+
+
+
+  return `/api/v1/integration/receivables/${externalId}`
+}
+
+export const integrationGetReceivable = async (externalId: string, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerReceivableView> => {
+
+  return apiFetch<PartnerReceivableView>(getIntegrationGetReceivableUrl(externalId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getIntegrationGetReceivableQueryKey = (externalId: string,) => {
+    return [
+    `/api/v1/integration/receivables/${externalId}`
+    ] as const;
+    }
+
+
+export const getIntegrationGetReceivableQueryOptions = <TData = Awaited<ReturnType<typeof integrationGetReceivable>>, TError = unknown>(externalId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetReceivable>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getIntegrationGetReceivableQueryKey(externalId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof integrationGetReceivable>>> = ({ signal }) => integrationGetReceivable(externalId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: externalId !== null && externalId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof integrationGetReceivable>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type IntegrationGetReceivableQueryResult = NonNullable<Awaited<ReturnType<typeof integrationGetReceivable>>>
+export type IntegrationGetReceivableQueryError = unknown
+
+
+export function useIntegrationGetReceivable<TData = Awaited<ReturnType<typeof integrationGetReceivable>>, TError = unknown>(
+ externalId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetReceivable>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof integrationGetReceivable>>,
+          TError,
+          Awaited<ReturnType<typeof integrationGetReceivable>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useIntegrationGetReceivable<TData = Awaited<ReturnType<typeof integrationGetReceivable>>, TError = unknown>(
+ externalId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetReceivable>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof integrationGetReceivable>>,
+          TError,
+          Awaited<ReturnType<typeof integrationGetReceivable>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useIntegrationGetReceivable<TData = Awaited<ReturnType<typeof integrationGetReceivable>>, TError = unknown>(
+ externalId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetReceivable>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useIntegrationGetReceivable<TData = Awaited<ReturnType<typeof integrationGetReceivable>>, TError = unknown>(
+ externalId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetReceivable>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getIntegrationGetReceivableQueryOptions(externalId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getIntegrationCancelReceivableUrl = (externalId: string,) => {
+
+
+
+
+  return `/api/v1/integration/receivables/${externalId}/cancel`
+}
+
+export const integrationCancelReceivable = async (externalId: string,
+    partnerReceivableCancelBody: PartnerReceivableCancelBody, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerReceivableView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PartnerReceivableView>(getIntegrationCancelReceivableUrl(externalId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(partnerReceivableCancelBody)
+  }
+);}
+
+
+
+
+
+export const getIntegrationCancelReceivableMutationKey = () => ['integrationCancelReceivable'] as const;
+
+export const getIntegrationCancelReceivableMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof integrationCancelReceivable>>, TError,IntegrationCancelReceivableMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof integrationCancelReceivable>>, TError,IntegrationCancelReceivableMutationVariables, TContext> => {
+
+const mutationKey = getIntegrationCancelReceivableMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof integrationCancelReceivable>>, IntegrationCancelReceivableMutationVariables> = (props) => {
+          const {externalId,data} = props ?? {};
+
+          return  integrationCancelReceivable(externalId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type IntegrationCancelReceivableMutationResult = NonNullable<Awaited<ReturnType<typeof integrationCancelReceivable>>>
+    export type IntegrationCancelReceivableMutationBody = PartnerReceivableCancelBody
+    export type IntegrationCancelReceivableMutationError = unknown
+    export type IntegrationCancelReceivableMutationVariables = {externalId: string;data: PartnerReceivableCancelBody}
+
+    export const useIntegrationCancelReceivable = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof integrationCancelReceivable>>, TError,IntegrationCancelReceivableMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof integrationCancelReceivable>>,
+        TError,
+        IntegrationCancelReceivableMutationVariables,
+        TContext
+      > => {
+      return useMutation(getIntegrationCancelReceivableMutationOptions(options), queryClient);
+    }
+
+export const getIntegrationDownloadReceivablePdfUrl = (externalId: string,) => {
+
+
+
+
+  return `/api/v1/integration/receivables/${externalId}/pdf`
+}
+
+export const integrationDownloadReceivablePdf = async (externalId: string, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getIntegrationDownloadReceivablePdfUrl(externalId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getIntegrationDownloadReceivablePdfQueryKey = (externalId: string,) => {
+    return [
+    `/api/v1/integration/receivables/${externalId}/pdf`
+    ] as const;
+    }
+
+
+export const getIntegrationDownloadReceivablePdfQueryOptions = <TData = Awaited<ReturnType<typeof integrationDownloadReceivablePdf>>, TError = unknown>(externalId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationDownloadReceivablePdf>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getIntegrationDownloadReceivablePdfQueryKey(externalId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof integrationDownloadReceivablePdf>>> = ({ signal }) => integrationDownloadReceivablePdf(externalId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: externalId !== null && externalId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof integrationDownloadReceivablePdf>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type IntegrationDownloadReceivablePdfQueryResult = NonNullable<Awaited<ReturnType<typeof integrationDownloadReceivablePdf>>>
+export type IntegrationDownloadReceivablePdfQueryError = unknown
+
+
+export function useIntegrationDownloadReceivablePdf<TData = Awaited<ReturnType<typeof integrationDownloadReceivablePdf>>, TError = unknown>(
+ externalId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationDownloadReceivablePdf>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof integrationDownloadReceivablePdf>>,
+          TError,
+          Awaited<ReturnType<typeof integrationDownloadReceivablePdf>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useIntegrationDownloadReceivablePdf<TData = Awaited<ReturnType<typeof integrationDownloadReceivablePdf>>, TError = unknown>(
+ externalId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationDownloadReceivablePdf>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof integrationDownloadReceivablePdf>>,
+          TError,
+          Awaited<ReturnType<typeof integrationDownloadReceivablePdf>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useIntegrationDownloadReceivablePdf<TData = Awaited<ReturnType<typeof integrationDownloadReceivablePdf>>, TError = unknown>(
+ externalId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationDownloadReceivablePdf>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useIntegrationDownloadReceivablePdf<TData = Awaited<ReturnType<typeof integrationDownloadReceivablePdf>>, TError = unknown>(
+ externalId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationDownloadReceivablePdf>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getIntegrationDownloadReceivablePdfQueryOptions(externalId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getIntegrationGetPendingOperationUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/integration/pending-operations/${id}`
+}
+
+export const integrationGetPendingOperation = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerPendingOperationView> => {
+
+  return apiFetch<PartnerPendingOperationView>(getIntegrationGetPendingOperationUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getIntegrationGetPendingOperationQueryKey = (id: string,) => {
+    return [
+    `/api/v1/integration/pending-operations/${id}`
+    ] as const;
+    }
+
+
+export const getIntegrationGetPendingOperationQueryOptions = <TData = Awaited<ReturnType<typeof integrationGetPendingOperation>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetPendingOperation>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getIntegrationGetPendingOperationQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof integrationGetPendingOperation>>> = ({ signal }) => integrationGetPendingOperation(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof integrationGetPendingOperation>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type IntegrationGetPendingOperationQueryResult = NonNullable<Awaited<ReturnType<typeof integrationGetPendingOperation>>>
+export type IntegrationGetPendingOperationQueryError = unknown
+
+
+export function useIntegrationGetPendingOperation<TData = Awaited<ReturnType<typeof integrationGetPendingOperation>>, TError = unknown>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetPendingOperation>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof integrationGetPendingOperation>>,
+          TError,
+          Awaited<ReturnType<typeof integrationGetPendingOperation>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useIntegrationGetPendingOperation<TData = Awaited<ReturnType<typeof integrationGetPendingOperation>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetPendingOperation>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof integrationGetPendingOperation>>,
+          TError,
+          Awaited<ReturnType<typeof integrationGetPendingOperation>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useIntegrationGetPendingOperation<TData = Awaited<ReturnType<typeof integrationGetPendingOperation>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetPendingOperation>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useIntegrationGetPendingOperation<TData = Awaited<ReturnType<typeof integrationGetPendingOperation>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetPendingOperation>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getIntegrationGetPendingOperationQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export const getGetPartnerLimitsUrl = (clientId: string,) => {
 
 
@@ -116119,457 +116570,6 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getRejectPartnerPendingOperationMutationOptions(options), queryClient);
     }
-
-export const getIntegrationPutReceivableUrl = (externalId: string,) => {
-
-
-
-
-  return `/api/v1/integration/receivables/${externalId}`
-}
-
-export const integrationPutReceivable = async (externalId: string,
-    partnerReceivableBody: PartnerReceivableBody, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerReceivableView> => {
-
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<PartnerReceivableView>(getIntegrationPutReceivableUrl(externalId),
-  {
-    ...options,
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(partnerReceivableBody)
-  }
-);}
-
-
-
-
-
-export const getIntegrationPutReceivableMutationKey = () => ['integrationPutReceivable'] as const;
-
-export const getIntegrationPutReceivableMutationOptions = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof integrationPutReceivable>>, TError,IntegrationPutReceivableMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof integrationPutReceivable>>, TError,IntegrationPutReceivableMutationVariables, TContext> => {
-
-const mutationKey = getIntegrationPutReceivableMutationKey();
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof integrationPutReceivable>>, IntegrationPutReceivableMutationVariables> = (props) => {
-          const {externalId,data} = props ?? {};
-
-          return  integrationPutReceivable(externalId,data,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type IntegrationPutReceivableMutationResult = NonNullable<Awaited<ReturnType<typeof integrationPutReceivable>>>
-    export type IntegrationPutReceivableMutationBody = PartnerReceivableBody
-    export type IntegrationPutReceivableMutationError = unknown
-    export type IntegrationPutReceivableMutationVariables = {externalId: string;data: PartnerReceivableBody}
-
-    export const useIntegrationPutReceivable = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof integrationPutReceivable>>, TError,IntegrationPutReceivableMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof integrationPutReceivable>>,
-        TError,
-        IntegrationPutReceivableMutationVariables,
-        TContext
-      > => {
-      return useMutation(getIntegrationPutReceivableMutationOptions(options), queryClient);
-    }
-
-export const getIntegrationGetReceivableUrl = (externalId: string,) => {
-
-
-
-
-  return `/api/v1/integration/receivables/${externalId}`
-}
-
-export const integrationGetReceivable = async (externalId: string, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerReceivableView> => {
-
-  return apiFetch<PartnerReceivableView>(getIntegrationGetReceivableUrl(externalId),
-  {
-    ...options,
-    method: 'GET'
-
-
-  }
-);}
-
-
-
-
-
-export const getIntegrationGetReceivableQueryKey = (externalId: string,) => {
-    return [
-    `/api/v1/integration/receivables/${externalId}`
-    ] as const;
-    }
-
-
-export const getIntegrationGetReceivableQueryOptions = <TData = Awaited<ReturnType<typeof integrationGetReceivable>>, TError = unknown>(externalId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetReceivable>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
-) => {
-
-const {query: queryOptions, request: requestOptions} = options ?? {};
-
-  const queryKey =  queryOptions?.queryKey ?? getIntegrationGetReceivableQueryKey(externalId);
-
-
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof integrationGetReceivable>>> = ({ signal }) => integrationGetReceivable(externalId, { signal, ...requestOptions });
-
-
-
-
-
-   return  { queryKey, queryFn, enabled: externalId !== null && externalId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof integrationGetReceivable>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type IntegrationGetReceivableQueryResult = NonNullable<Awaited<ReturnType<typeof integrationGetReceivable>>>
-export type IntegrationGetReceivableQueryError = unknown
-
-
-export function useIntegrationGetReceivable<TData = Awaited<ReturnType<typeof integrationGetReceivable>>, TError = unknown>(
- externalId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetReceivable>>, TError, TData>> & Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof integrationGetReceivable>>,
-          TError,
-          Awaited<ReturnType<typeof integrationGetReceivable>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useIntegrationGetReceivable<TData = Awaited<ReturnType<typeof integrationGetReceivable>>, TError = unknown>(
- externalId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetReceivable>>, TError, TData>> & Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof integrationGetReceivable>>,
-          TError,
-          Awaited<ReturnType<typeof integrationGetReceivable>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useIntegrationGetReceivable<TData = Awaited<ReturnType<typeof integrationGetReceivable>>, TError = unknown>(
- externalId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetReceivable>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-
-export function useIntegrationGetReceivable<TData = Awaited<ReturnType<typeof integrationGetReceivable>>, TError = unknown>(
- externalId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetReceivable>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-
-  const queryOptions = getIntegrationGetReceivableQueryOptions(externalId,options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-
-  return withQueryKey(query, queryOptions.queryKey);
-}
-
-
-
-
-
-
-
-export const getIntegrationCancelReceivableUrl = (externalId: string,) => {
-
-
-
-
-  return `/api/v1/integration/receivables/${externalId}/cancel`
-}
-
-export const integrationCancelReceivable = async (externalId: string,
-    partnerReceivableCancelBody: PartnerReceivableCancelBody, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerReceivableView> => {
-
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return apiFetch<PartnerReceivableView>(getIntegrationCancelReceivableUrl(externalId),
-  {
-    ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(partnerReceivableCancelBody)
-  }
-);}
-
-
-
-
-
-export const getIntegrationCancelReceivableMutationKey = () => ['integrationCancelReceivable'] as const;
-
-export const getIntegrationCancelReceivableMutationOptions = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof integrationCancelReceivable>>, TError,IntegrationCancelReceivableMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof integrationCancelReceivable>>, TError,IntegrationCancelReceivableMutationVariables, TContext> => {
-
-const mutationKey = getIntegrationCancelReceivableMutationKey();
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof integrationCancelReceivable>>, IntegrationCancelReceivableMutationVariables> = (props) => {
-          const {externalId,data} = props ?? {};
-
-          return  integrationCancelReceivable(externalId,data,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type IntegrationCancelReceivableMutationResult = NonNullable<Awaited<ReturnType<typeof integrationCancelReceivable>>>
-    export type IntegrationCancelReceivableMutationBody = PartnerReceivableCancelBody
-    export type IntegrationCancelReceivableMutationError = unknown
-    export type IntegrationCancelReceivableMutationVariables = {externalId: string;data: PartnerReceivableCancelBody}
-
-    export const useIntegrationCancelReceivable = <TError = unknown,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof integrationCancelReceivable>>, TError,IntegrationCancelReceivableMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof integrationCancelReceivable>>,
-        TError,
-        IntegrationCancelReceivableMutationVariables,
-        TContext
-      > => {
-      return useMutation(getIntegrationCancelReceivableMutationOptions(options), queryClient);
-    }
-
-export const getIntegrationDownloadReceivablePdfUrl = (externalId: string,) => {
-
-
-
-
-  return `/api/v1/integration/receivables/${externalId}/pdf`
-}
-
-export const integrationDownloadReceivablePdf = async (externalId: string, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
-
-  return apiFetch<void>(getIntegrationDownloadReceivablePdfUrl(externalId),
-  {
-    ...options,
-    method: 'GET'
-
-
-  }
-);}
-
-
-
-
-
-export const getIntegrationDownloadReceivablePdfQueryKey = (externalId: string,) => {
-    return [
-    `/api/v1/integration/receivables/${externalId}/pdf`
-    ] as const;
-    }
-
-
-export const getIntegrationDownloadReceivablePdfQueryOptions = <TData = Awaited<ReturnType<typeof integrationDownloadReceivablePdf>>, TError = unknown>(externalId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationDownloadReceivablePdf>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
-) => {
-
-const {query: queryOptions, request: requestOptions} = options ?? {};
-
-  const queryKey =  queryOptions?.queryKey ?? getIntegrationDownloadReceivablePdfQueryKey(externalId);
-
-
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof integrationDownloadReceivablePdf>>> = ({ signal }) => integrationDownloadReceivablePdf(externalId, { signal, ...requestOptions });
-
-
-
-
-
-   return  { queryKey, queryFn, enabled: externalId !== null && externalId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof integrationDownloadReceivablePdf>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type IntegrationDownloadReceivablePdfQueryResult = NonNullable<Awaited<ReturnType<typeof integrationDownloadReceivablePdf>>>
-export type IntegrationDownloadReceivablePdfQueryError = unknown
-
-
-export function useIntegrationDownloadReceivablePdf<TData = Awaited<ReturnType<typeof integrationDownloadReceivablePdf>>, TError = unknown>(
- externalId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationDownloadReceivablePdf>>, TError, TData>> & Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof integrationDownloadReceivablePdf>>,
-          TError,
-          Awaited<ReturnType<typeof integrationDownloadReceivablePdf>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useIntegrationDownloadReceivablePdf<TData = Awaited<ReturnType<typeof integrationDownloadReceivablePdf>>, TError = unknown>(
- externalId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationDownloadReceivablePdf>>, TError, TData>> & Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof integrationDownloadReceivablePdf>>,
-          TError,
-          Awaited<ReturnType<typeof integrationDownloadReceivablePdf>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useIntegrationDownloadReceivablePdf<TData = Awaited<ReturnType<typeof integrationDownloadReceivablePdf>>, TError = unknown>(
- externalId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationDownloadReceivablePdf>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-
-export function useIntegrationDownloadReceivablePdf<TData = Awaited<ReturnType<typeof integrationDownloadReceivablePdf>>, TError = unknown>(
- externalId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationDownloadReceivablePdf>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-
-  const queryOptions = getIntegrationDownloadReceivablePdfQueryOptions(externalId,options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-
-  return withQueryKey(query, queryOptions.queryKey);
-}
-
-
-
-
-
-
-
-export const getIntegrationGetPendingOperationUrl = (id: string,) => {
-
-
-
-
-  return `/api/v1/integration/pending-operations/${id}`
-}
-
-export const integrationGetPendingOperation = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerPendingOperationView> => {
-
-  return apiFetch<PartnerPendingOperationView>(getIntegrationGetPendingOperationUrl(id),
-  {
-    ...options,
-    method: 'GET'
-
-
-  }
-);}
-
-
-
-
-
-export const getIntegrationGetPendingOperationQueryKey = (id: string,) => {
-    return [
-    `/api/v1/integration/pending-operations/${id}`
-    ] as const;
-    }
-
-
-export const getIntegrationGetPendingOperationQueryOptions = <TData = Awaited<ReturnType<typeof integrationGetPendingOperation>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetPendingOperation>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
-) => {
-
-const {query: queryOptions, request: requestOptions} = options ?? {};
-
-  const queryKey =  queryOptions?.queryKey ?? getIntegrationGetPendingOperationQueryKey(id);
-
-
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof integrationGetPendingOperation>>> = ({ signal }) => integrationGetPendingOperation(id, { signal, ...requestOptions });
-
-
-
-
-
-   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof integrationGetPendingOperation>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type IntegrationGetPendingOperationQueryResult = NonNullable<Awaited<ReturnType<typeof integrationGetPendingOperation>>>
-export type IntegrationGetPendingOperationQueryError = unknown
-
-
-export function useIntegrationGetPendingOperation<TData = Awaited<ReturnType<typeof integrationGetPendingOperation>>, TError = unknown>(
- id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetPendingOperation>>, TError, TData>> & Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof integrationGetPendingOperation>>,
-          TError,
-          Awaited<ReturnType<typeof integrationGetPendingOperation>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useIntegrationGetPendingOperation<TData = Awaited<ReturnType<typeof integrationGetPendingOperation>>, TError = unknown>(
- id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetPendingOperation>>, TError, TData>> & Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof integrationGetPendingOperation>>,
-          TError,
-          Awaited<ReturnType<typeof integrationGetPendingOperation>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useIntegrationGetPendingOperation<TData = Awaited<ReturnType<typeof integrationGetPendingOperation>>, TError = unknown>(
- id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetPendingOperation>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-
-export function useIntegrationGetPendingOperation<TData = Awaited<ReturnType<typeof integrationGetPendingOperation>>, TError = unknown>(
- id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetPendingOperation>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-
-  const queryOptions = getIntegrationGetPendingOperationQueryOptions(id,options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-
-  return withQueryKey(query, queryOptions.queryKey);
-}
-
-
-
-
-
-
 
 export const getIntegrationSandboxPayReceivableUrl = (externalId: string,) => {
 

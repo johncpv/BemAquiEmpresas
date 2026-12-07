@@ -46188,6 +46188,198 @@
         }
       }
     },
+    "/api/v1/integration/receivables/{externalId}": {
+      "put": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationPutReceivable",
+        "parameters": [
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerReceivableBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerReceivableView"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerReceivableView"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerReceivableView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationGetReceivable",
+        "parameters": [
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerReceivableView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/integration/receivables/{externalId}/cancel": {
+      "post": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationCancelReceivable",
+        "parameters": [
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerReceivableCancelBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerReceivableView"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerReceivableView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/integration/receivables/{externalId}/pdf": {
+      "get": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationDownloadReceivablePdf",
+        "parameters": [
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/integration/pending-operations/{id}": {
+      "get": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationGetPendingOperation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerPendingOperationView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/connected-apps/partners/{clientId}/limits": {
       "get": {
         "tags": [
@@ -46393,178 +46585,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PartnerPendingBatchItem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/integration/receivables/{externalId}": {
-      "put": {
-        "tags": [
-          "Integra\u00E7\u00E3o (aplicativos)"
-        ],
-        "operationId": "IntegrationPutReceivable",
-        "parameters": [
-          {
-            "name": "externalId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PartnerReceivableBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PartnerReceivableView"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PartnerReceivableView"
-                }
-              }
-            }
-          }
-        }
-      },
-      "get": {
-        "tags": [
-          "Integra\u00E7\u00E3o (aplicativos)"
-        ],
-        "operationId": "IntegrationGetReceivable",
-        "parameters": [
-          {
-            "name": "externalId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PartnerReceivableView"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/integration/receivables/{externalId}/cancel": {
-      "post": {
-        "tags": [
-          "Integra\u00E7\u00E3o (aplicativos)"
-        ],
-        "operationId": "IntegrationCancelReceivable",
-        "parameters": [
-          {
-            "name": "externalId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PartnerReceivableCancelBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PartnerReceivableView"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/integration/receivables/{externalId}/pdf": {
-      "get": {
-        "tags": [
-          "Integra\u00E7\u00E3o (aplicativos)"
-        ],
-        "operationId": "IntegrationDownloadReceivablePdf",
-        "parameters": [
-          {
-            "name": "externalId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/v1/integration/pending-operations/{id}": {
-      "get": {
-        "tags": [
-          "Integra\u00E7\u00E3o (aplicativos)"
-        ],
-        "operationId": "IntegrationGetPendingOperation",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PartnerPendingOperationView"
                 }
               }
             }
@@ -112798,6 +112818,125 @@
           }
         }
       },
+      "PartnerLimitInput": {
+        "required": [
+          "enabled",
+          "dailyCount",
+          "dailyAmount",
+          "singleAmount"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "dailyCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "dailyAmount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "singleAmount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "PartnerLimitStatsView": {
+        "required": [
+          "days",
+          "averageCount",
+          "maxCount",
+          "p95Count",
+          "averageAmount",
+          "maxAmount",
+          "p95Amount",
+          "p95Single"
+        ],
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "averageCount": {
+            "type": "number",
+            "format": "double"
+          },
+          "maxCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "p95Count": {
+            "type": "number",
+            "format": "double"
+          },
+          "averageAmount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "maxAmount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "p95Amount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "p95Single": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "PartnerLimitSuggestionView": {
+        "required": [
+          "dailyCount",
+          "dailyAmount",
+          "singleAmount"
+        ],
+        "type": "object",
+        "properties": {
+          "dailyCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "dailyAmount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "singleAmount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
       "PartnerLimitView": {
         "required": [
           "clientId",
@@ -112925,125 +113064,6 @@
           },
           "canLoosen": {
             "type": "boolean"
-          }
-        }
-      },
-      "PartnerLimitSuggestionView": {
-        "required": [
-          "dailyCount",
-          "dailyAmount",
-          "singleAmount"
-        ],
-        "type": "object",
-        "properties": {
-          "dailyCount": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "dailyAmount": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "singleAmount": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          }
-        }
-      },
-      "PartnerLimitStatsView": {
-        "required": [
-          "days",
-          "averageCount",
-          "maxCount",
-          "p95Count",
-          "averageAmount",
-          "maxAmount",
-          "p95Amount",
-          "p95Single"
-        ],
-        "type": "object",
-        "properties": {
-          "days": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "averageCount": {
-            "type": "number",
-            "format": "double"
-          },
-          "maxCount": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "p95Count": {
-            "type": "number",
-            "format": "double"
-          },
-          "averageAmount": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "maxAmount": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "p95Amount": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "p95Single": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          }
-        }
-      },
-      "PartnerLimitInput": {
-        "required": [
-          "enabled",
-          "dailyCount",
-          "dailyAmount",
-          "singleAmount"
-        ],
-        "type": "object",
-        "properties": {
-          "enabled": {
-            "type": "boolean"
-          },
-          "dailyCount": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "dailyAmount": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "singleAmount": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
           }
         }
       },
@@ -113323,39 +113343,29 @@
         },
         "additionalProperties": false
       },
-      "PartnerPendingRejectBody": {
+      "PartnerPendingBatchBody": {
         "required": [
-          "code",
-          "note"
+          "ids"
         ],
         "type": "object",
         "properties": {
-          "code": {
+          "ids": {
             "type": [
               "null",
-              "string"
-            ]
-          },
-          "note": {
-            "type": [
-              "null",
-              "string"
-            ]
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         }
       },
-      "PartnerPendingOperationView": {
+      "PartnerPendingBatchItem": {
         "required": [
           "id",
-          "externalId",
-          "kind",
           "status",
-          "reason",
-          "amount",
-          "requestedAt",
-          "decidedAt",
-          "rejectCode",
-          "notExecutedCode"
+          "message"
         ],
         "type": "object",
         "properties": {
@@ -113363,40 +113373,10 @@
             "type": "string",
             "format": "uuid"
           },
-          "externalId": {
-            "type": "string"
-          },
-          "kind": {
-            "type": "string"
-          },
           "status": {
             "type": "string"
           },
-          "reason": {
-            "type": "string"
-          },
-          "amount": {
-            "type": "number",
-            "format": "double"
-          },
-          "requestedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "decidedAt": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          },
-          "rejectCode": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "notExecutedCode": {
+          "message": {
             "type": [
               "null",
               "string"
@@ -113535,11 +113515,18 @@
           }
         }
       },
-      "PartnerPendingBatchItem": {
+      "PartnerPendingOperationView": {
         "required": [
           "id",
+          "externalId",
+          "kind",
           "status",
-          "message"
+          "reason",
+          "amount",
+          "requestedAt",
+          "decidedAt",
+          "rejectCode",
+          "notExecutedCode"
         ],
         "type": "object",
         "properties": {
@@ -113547,10 +113534,40 @@
             "type": "string",
             "format": "uuid"
           },
+          "externalId": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
           "status": {
             "type": "string"
           },
-          "message": {
+          "reason": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "rejectCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "notExecutedCode": {
             "type": [
               "null",
               "string"
@@ -113558,21 +113575,24 @@
           }
         }
       },
-      "PartnerPendingBatchBody": {
+      "PartnerPendingRejectBody": {
         "required": [
-          "ids"
+          "code",
+          "note"
         ],
         "type": "object",
         "properties": {
-          "ids": {
+          "code": {
             "type": [
               "null",
-              "array"
-            ],
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            }
+              "string"
+            ]
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -113953,6 +113973,19 @@
             "format": "date-time"
           },
           "result": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pendingOperationId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "reason": {
             "type": [
               "null",
               "string"
@@ -137562,7 +137595,8 @@
             ]
           },
           "awaitingPartnerApproval": {
-            "type": "boolean"
+            "type": "boolean",
+            "default": false
           }
         }
       },

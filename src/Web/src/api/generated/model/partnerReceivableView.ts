@@ -40,4 +40,8 @@ export interface PartnerReceivableView {
   cancelledAt: string | null;
   /** @nullable */
   result?: string | null;
+  /** @nullable */
+  pendingOperationId?: string | null;
+  /** @nullable */
+  reason?: string | null;
 }
