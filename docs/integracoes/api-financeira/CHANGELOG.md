@@ -6,6 +6,8 @@ Regra do repositório: toda mudança na superfície do contrato (rota, escopo, p
 
 ## 2026-12-07
 
+Correção (LGPD): os avisos `invoice.*` deixaram de ser entregues a todo aplicativo com o escopo `fiscal.view`. Nota sem aplicativo dono não gera aviso para aplicativo nenhum; o aviso volta quando a nota passar a ser ligada ao aplicativo de origem (FIS-07). Sem mudança no formato dos avisos nem na impressão do contrato.
+
 Primeira publicação do contrato (INT-16), com o que já estava em produção:
 
 - **Cliente pagador:** `PUT` e `GET /api/v1/integration/parties/{externalId}` (INT-07a).
