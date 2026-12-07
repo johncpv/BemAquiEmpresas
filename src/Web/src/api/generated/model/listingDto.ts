@@ -35,4 +35,5 @@ export interface ListingDto {
   soldUnits30d: number | null;
   /** @nullable */
   soldAmount30d: number | null;
+  stockByOrigin?: boolean;
 }

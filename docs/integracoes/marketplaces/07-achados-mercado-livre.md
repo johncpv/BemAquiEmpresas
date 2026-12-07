@@ -117,6 +117,9 @@ Observações da F2: `payments` e `messages` não se aplicam a imóveis, serviç
 | Etiquetas e consulta de envios em lote | no máximo 50 `shipment_ids` por chamada; acima disso, 400 | envios por chamada | F13 | 04/12/2026 |
 | Listar anúncios do vendedor | `GET /users/{id}/items/search`: padrão 50, máximo 100 por página (`limit`) | itens por página | F5 | 04/12/2026 |
 | Listas com mais de 1000 anúncios | `search_type=scan` com `scroll_id` (expira em 5 minutos), repetindo o mesmo `scroll_id`; acaba quando devolve nulo; não se mistura `scroll_id` com `offset` e `limit` | regra | F5, F3 | 04/12/2026 |
+| Resposta ao `scroll_id` vencido | não documentado — conferir na MKT-000b com usuário de teste; o conector trata só 404 como vencido (400 e 403 falham) e recomeça no máximo 2 vezes por importação (regra do ERP) | — | F5 | 07/12/2026 |
+| Tamanho da página nas chamadas com `scroll_id` | não documentado — conferir na MKT-000b com usuário de teste; o conector manda `limit` só na primeira chamada da varredura e espera o mesmo tamanho nas seguintes (página maior é recusada) | — | F5 | 07/12/2026 |
+| Ordem da busca por `offset` | não documentado — conferir na MKT-000b com usuário de teste; sem ordem garantida, se `paging.total` muda no meio da importação nada é marcado como removido nessa rodada (regra do ERP) | — | F5 | 07/12/2026 |
 | Paginação de reclamações | `offset + limit` deve ser menor que 10000; `order_id` e `pack_id` não vão juntos | regra | F7 | 04/12/2026 |
 | Paginação de pedidos | O exemplo usa `limit` 50 e `offset` 0; máximo: não documentado — conferir na MKT-000b com usuário de teste | — | F18 | 04/12/2026 |
 | Paginação de avisos perdidos | Padrão 10; `limit` e `offset` | por página | F2 | 04/12/2026 |

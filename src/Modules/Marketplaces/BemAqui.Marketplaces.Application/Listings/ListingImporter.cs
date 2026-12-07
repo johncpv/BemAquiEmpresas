@@ -23,7 +23,7 @@ public sealed record PageOutcome(bool HasMore, string? NextCursor, int Created, 
 /// </summary>
 public sealed class ListingImporter(
     IMarketplacesDb db, IChannelHealth health, IUserDirectory users, INotificationService notifications, IOptions<ListingImportOptions> options, TimeProvider clock,
-    Links.LinkSuggester suggester)
+    Links.LinkSuggester suggester, Links.ListingLinkIntegrity integrity)
 {
     public const string NewListingsNotificationType = "marketplaces.listings_new";
     public const string HealthReference = "import";
@@ -90,6 +90,8 @@ public sealed class ListingImporter(
         var updated = 0;
         var capped = false;
         var unchanged = new List<Guid>();
+        var changed = new List<Guid>();
+        var written = new HashSet<string>(StringComparer.Ordinal);
         foreach (var snapshot in sanitized.Accepted)
         {
             var hash = snapshot.Hash();
@@ -102,9 +104,11 @@ public sealed class ListingImporter(
                     continue;
                 }
 
-                if (listing.Apply(snapshot, hash, now))
+                if (ApplyTracked(listing, snapshot, hash, now))
                 {
                     updated++;
+                    changed.Add(listing.Id);
+                    written.Add(snapshot.ExternalId);
                     room -= wasRemoved ? 1 : 0;
                 }
                 else
@@ -119,6 +123,7 @@ public sealed class ListingImporter(
             else
             {
                 db.Listings.Add(Listing.Create(target.AccountId, snapshot, hash, hadCompleted, now));
+                written.Add(snapshot.ExternalId);
                 created++;
                 room--;
             }
@@ -134,7 +139,8 @@ public sealed class ListingImporter(
         var maxPages = (int)Math.Ceiling(settings.MaxListingsPerAccount / (double)Math.Max(1, target.PageLimit)) + PageMargin;
         var looping = next is not null && pages > maxPages;
         var stuck = (next is not null && string.Equals(next, run.Cursor, StringComparison.Ordinal)) || looping;
-        var incomplete = sanitized.Truncated || sanitized.ItemsCapped || sanitized.Invalid > 0 || stuck || capped;
+        // Lista instável (B1): o conector viu a lista mudar no meio da paginação por deslocamento; algum anúncio pode ter sido pulado, então nada é marcado como removido.
+        var incomplete = sanitized.Truncated || sanitized.ItemsCapped || sanitized.Invalid > 0 || stuck || capped || page.Unstable;
         if (incomplete)
         {
             await MarkIncompleteAsync(target.AccountId, now, cancellationToken, save: false);
@@ -148,7 +154,17 @@ public sealed class ListingImporter(
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        // Confere TODOS os anúncios aceitos da página, não só os que mudaram: se a conferência falhou depois de gravar o anúncio, a repetição vê o hash igual e a
+        // pendência ainda assim abre. Idempotente (a pendência aberta não duplica).
+        await integrity.CheckAsync(changed.Concat(unchanged).ToList(), cancellationToken);
         await ReportAsync(target.AccountId, sanitized, capped, stuck, settings.MaxListingsPerAccount, cancellationToken);
+        if (page.Unstable)
+        {
+            await health.RecordAsync(
+                target.AccountId, ListingSyncKinds.HealthIncomplete, HealthReference, HealthSeverity.Warning,
+                "A lista de anúncios mudou no canal durante a importação: nenhum anúncio foi marcado como removido nesta rodada. A próxima importação confere de novo.", cancellationToken);
+        }
+        await ReportNotesAsync(target.AccountId, page.Items.Where(i => i is not null && written.Contains(i.ExternalId) && i.SellerId == target.SellerId), cancellationToken);
         if (finished)
         {
             await CompleteAsync(target.AccountId, run, hadCompleted, capped, cancellationToken);
@@ -236,10 +252,14 @@ public sealed class ListingImporter(
                 return;
             }
 
-            if (listing.Apply(snapshot, hash, now))
+            if (ApplyTracked(listing, snapshot, hash, now))
             {
                 await db.SaveChangesAsync(cancellationToken);
+                await ReportNotesAsync(target.AccountId, [data!], cancellationToken);
             }
+
+            // Sempre, mesmo com o hash igual: se a conferência falhou depois da gravação anterior, a releitura repetida ainda abre a pendência (idempotente).
+            await integrity.CheckAsync([listing.Id], cancellationToken);
 
             await suggester.RefreshAsync(target.AccountId, [listing.Id], cancellationToken);
 
@@ -256,12 +276,33 @@ public sealed class ListingImporter(
         var created = Listing.Create(target.AccountId, snapshot, hash, hadCompleted, now);
         db.Listings.Add(created);
         await db.SaveChangesAsync(cancellationToken);
+        await ReportNotesAsync(target.AccountId, [data!], cancellationToken);
         if (hadCompleted)
         {
             await NotifyNewAsync(target.AccountId, 1, "mkt-listing-new:" + created.Id.ToString("N"), cancellationToken);
         }
 
         await suggester.RefreshAsync(target.AccountId, [created.Id], cancellationToken);
+    }
+
+    /// <summary>
+    /// Aplica o que o canal informou no anúncio rastreado e marca as variações novas como inclusão. A variação nasce com o id (Guid v7) já preenchido; achada só pela
+    /// navegação, o EF a trataria como existente e mandaria UPDATE (0 linhas, DbUpdateConcurrencyException) em vez de INSERT.
+    /// </summary>
+    private bool ApplyTracked(Listing listing, ListingSnapshot snapshot, string hash, DateTimeOffset now)
+    {
+        var known = listing.Variations.Select(v => v.Id).ToHashSet();
+        if (!listing.Apply(snapshot, hash, now))
+        {
+            return false;
+        }
+
+        foreach (var variation in listing.Variations.Where(v => !known.Contains(v.Id)))
+        {
+            db.ListingVariations.Add(variation);
+        }
+
+        return true;
     }
 
     /// <summary>O canal diz que o anúncio não existe mais: ganha <c>removed_at</c> e fica guardado.</summary>
@@ -276,6 +317,16 @@ public sealed class ListingImporter(
         listing.MarkRemoved(clock.GetUtcNow());
         await db.SaveChangesAsync(cancellationToken);
         await suggester.RefreshAsync(accountId, [listing.Id], cancellationToken);
+    }
+
+    /// <summary>
+    /// Abandona a importação em andamento (a varredura do canal venceu vezes demais, M3): o cursor de retomada sai, para a próxima importação recomeçar do início;
+    /// nada é marcado como removido e fica o evento de saúde.
+    /// </summary>
+    public async Task AbandonRunAsync(Guid accountId, CancellationToken cancellationToken = default)
+    {
+        await db.SyncCursors.Where(c => c.AccountId == accountId && (c.Kind == ListingCursorKinds.Run || c.Kind == ListingCursorKinds.Incomplete)).ExecuteDeleteAsync(cancellationToken);
+        await health.RecordAsync(accountId, ListingSyncKinds.HealthIncomplete, HealthReference, HealthSeverity.Warning, ListingErrorCodes.ScanRestartsExceededMessage, cancellationToken);
     }
 
     private static (int Pages, string? Cursor) ParseRunCursor(string? stored)
@@ -329,6 +380,41 @@ public sealed class ListingImporter(
         if (capped)
         {
             await health.RecordAsync(accountId, ListingSyncKinds.HealthCap, HealthReference, HealthSeverity.Warning, CapMessage(cap), cancellationToken);
+        }
+    }
+
+    /// <summary>Teto de códigos distintos de situação desconhecida registrados por página (o canal é entrada não confiável: não abre um evento por valor inventado).</summary>
+    private const int UnknownStatusCodesMax = 5;
+
+    /// <summary>
+    /// As observações do conector sobre os anúncios gravados (MKT-01c CA 4 e moeda): eventos de saúde <b>informativos</b>. Situação desconhecida: um evento por
+    /// código (só o código com forma de id vai à mensagem). Moeda fora do real: um evento com a contagem. Nada muda no que foi gravado.
+    /// </summary>
+    private async Task ReportNotesAsync(Guid accountId, IEnumerable<ListingData> items, CancellationToken cancellationToken)
+    {
+        var notes = items.SelectMany(i => i.Notes ?? []).Where(n => n is not null).ToList();
+        if (notes.Count == 0)
+        {
+            return;
+        }
+
+        var codes = notes.Where(n => n.Kind == ListingNoteKinds.UnknownStatus)
+            .Select(n => n.Code is { Length: <= 40 } code && ChannelValues.IsExternalId(code) ? code : "desconhecido").Distinct(StringComparer.Ordinal).Take(UnknownStatusCodesMax);
+        foreach (var code in codes)
+        {
+            await health.RecordAsync(
+                accountId, ListingSyncKinds.HealthUnknownStatus, code, HealthSeverity.Info,
+                "O canal informou uma situação de anúncio que o sistema não conhece (código " + code + "): o anúncio ficou como \"Em revisão\" e não recebe nada até a situação ser conhecida.",
+                cancellationToken);
+        }
+
+        var currency = notes.Count(n => n.Kind == ListingNoteKinds.CurrencyNotSupported);
+        if (currency > 0)
+        {
+            await health.RecordAsync(
+                accountId, ListingSyncKinds.HealthCurrency, HealthReference, HealthSeverity.Info,
+                currency == 1 ? "1 anúncio com preço em moeda diferente do real foi importado sem preço." : currency + " anúncios com preço em moeda diferente do real foram importados sem preço.",
+                cancellationToken);
         }
     }
 

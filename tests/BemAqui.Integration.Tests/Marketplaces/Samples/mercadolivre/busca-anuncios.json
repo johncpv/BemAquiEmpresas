@@ -1,0 +1,17 @@
+{
+  "seller_id": "123456789",
+  "query": null,
+  "paging": {
+    "limit": 20,
+    "offset": 0,
+    "total": 2
+  },
+  "results": [
+    "MLB1000000001",
+    "MLB1000000002"
+  ],
+  "orders": [
+    { "id": "stop_time_asc", "name": "Order by stop time asc" }
+  ],
+  "available_orders": []
+}

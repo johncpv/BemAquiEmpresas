@@ -198,7 +198,7 @@ public sealed class ListingService(
         l.Variations.OrderBy(v => v.ExternalId, StringComparer.Ordinal).Select(v => new ListingVariationDto(
             v.Id, v.ExternalId, v.SellerSku, v.Barcode, ReadAttributes(v.Attributes), v.ChannelPrice, v.ChannelQuantity, v.RemovedAt is not null,
             links.GetValueOrDefault((l.Id, v.Id)))).ToList(),
-        l.HasVariations ? null : links.GetValueOrDefault((l.Id, null)), sold?.Units, sold?.Amount);
+        links.GetValueOrDefault((l.Id, null)), sold?.Units, sold?.Amount, ListingConnectorDataKeys.IsStockByOrigin(l.ConnectorData));
 
     private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
 

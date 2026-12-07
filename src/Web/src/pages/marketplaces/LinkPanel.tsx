@@ -8,7 +8,8 @@ import { SidePanel } from '@/components/ui/side-panel'
 import { StatusChip } from '@/components/ui/status-chip'
 import { Dica } from '@/help/Dica'
 import { CopyCodeAction } from './CopyCodeAction'
-import { CHANNEL_FULFILLMENT, LINK_DICAS, unitsError } from './links'
+import { CHANNEL_FULFILLMENT, CHECK_LINK, LINK_DICAS, LISTING_CHANGED_KIND, unitsError } from './links'
+import { variationLabel } from './listings'
 
 const input = 'min-h-11 w-full rounded-md border border-input bg-card px-3 py-2 text-sm'
 const primary = 'inline-flex min-h-11 items-center rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-60'
@@ -33,15 +34,33 @@ export function LinkPanel({ accountId, target, channelName, onOpenChange, onDone
   onDone: (message: string) => void
 }) {
   const existing = target ? (target.variation ? target.variation.link : target.listing.link) ?? null : null
+  const changed = existing?.issueKind === LISTING_CHANGED_KIND
   return (
-    <SidePanel open={!!target} onOpenChange={onOpenChange} title={existing ? 'Trocar vínculo' : 'Vincular'}
-      description={target ? `${target.listing.title}${target.variation ? ` · ${variationText(target.variation)}` : ''}` : undefined} initialFocus="first-field">
-      {target ? <LinkForm key={`${target.listing.id}:${target.variation?.id ?? ''}`} accountId={accountId} target={target} existing={existing} channelName={channelName} onDone={onDone} /> : null}
+    <SidePanel open={!!target} onOpenChange={onOpenChange} title={changed ? CHECK_LINK : existing ? 'Trocar vínculo' : 'Vincular'}
+      description={target ? `${target.listing.title}${target.variation ? ` · ${variationLabel(target.variation)}` : ''}` : undefined} initialFocus="first-field">
+      {target && existing && changed ? <ChangedLink accountId={accountId} existing={existing} onDone={onDone} /> : null}
+      {target && !changed ? <LinkForm key={`${target.listing.id}:${target.variation?.id ?? ''}`} accountId={accountId} target={target} existing={existing} channelName={channelName} onDone={onDone} /> : null}
     </SidePanel>
   )
 }
 
-const variationText = (v: ListingVariationDto) => v.attributes.map((a) => `${a.name}: ${a.value}`).join(' · ') || v.externalId
+/**
+ * "Conferir vínculo" (MKT-01c CA 9 e 11): o anúncio mudou no canal e o vínculo não bate mais. O vínculo antigo nunca é reaproveitado: a única ação é desvincular
+ * (com confirmação); depois, a linha certa aparece em Sem vínculo ou em Sugestão de vínculo.
+ */
+function ChangedLink({ accountId, existing, onDone }: { accountId: string; existing: ListingLinkDto; onDone: (message: string) => void }) {
+  return (
+    <div className="space-y-4" data-panel-body>
+      <p className="text-sm"><StatusChip tone="crit">{existing.issue}</StatusChip></p>
+      <p className="text-sm">Vinculado a <b className="tabular-nums">{existing.productCode}</b> · {existing.productName}.</p>
+      <p className="text-sm text-muted-foreground">{LINK_DICAS.mudou}</p>
+      <ConfirmDialog verb="Desvincular" done="Desvinculado" title="Desvincular este anúncio?"
+        description="O vínculo antigo sai e a mudança fica na auditoria. Depois, vincule a linha certa."
+        onConfirm={async () => { await unlinkChannelListing(accountId, existing.id, { version: existing.version }); onDone('Anúncio desvinculado') }}
+        trigger={<button type="button" className={primary}>Desvincular</button>} />
+    </div>
+  )
+}
 
 function LinkForm({ accountId, target, existing, channelName, onDone }: { accountId: string; target: LinkTarget; existing: ListingLinkDto | null; channelName: string; onDone: (message: string) => void }) {
   const [term, setTerm] = useState('')

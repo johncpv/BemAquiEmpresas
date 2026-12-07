@@ -11,12 +11,14 @@ public sealed record ListingVariationDto(
 
 /// <summary>
 /// Anúncio da lista (MKT-00e1 CA 15). <c>Url</c> é o "Ver no canal": já conferido (só <c>https</c> e no endereço do canal) e nulo quando não há link válido.
-/// Preço e quantidade são os que o canal informou. O texto é sempre mostrado como texto, nunca como HTML.
+/// Preço e quantidade são os que o canal informou. O texto é sempre mostrado como texto, nunca como HTML. <c>Link</c> é o vínculo do anúncio inteiro: no anúncio com
+/// variações ele só aparece quando sobrou de antes (o anúncio ganhou variações) e está "Com erro" (MKT-01c CA 11). <c>StockByOrigin</c>: o estoque é controlado por
+/// origem no canal (MKT-01c CA 14), só para mostrar.
 /// </summary>
 public sealed record ListingDto(
     Guid Id, string ExternalId, string Title, string? SellerSku, string? Barcode, string Status, string Fulfillment, bool IsCatalog, bool HasVariations, decimal? ChannelPrice,
     decimal? ChannelQuantity, string? Url, bool IsNew, bool Removed, DateTimeOffset? RemovedAt, IReadOnlyList<ListingVariationDto> Variations, ListingLinkDto? Link,
-    decimal? SoldUnits30d, decimal? SoldAmount30d);
+    decimal? SoldUnits30d, decimal? SoldAmount30d, bool StockByOrigin = false);
 
 /// <summary>
 /// Cabeçalho da tela de anúncios de uma conta. <c>ImportBlockedReason</c> preenchido = "Importar anúncios de novo" fica indisponível com este motivo (CA 13).

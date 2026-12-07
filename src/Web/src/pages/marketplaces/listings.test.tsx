@@ -9,7 +9,7 @@ import { NavigationContext, type NavigationValue } from '@/navigation/navigation
 import { renderWithRouter } from '@/test-utils'
 import { ThemeProvider } from '@/theme/ThemeProvider'
 import { ChannelListingsPage } from './ChannelListingsPage'
-import { listingLook, safeChannelUrl } from './listings'
+import { listingLook, nextAfterImport, safeChannelUrl, variationLabel } from './listings'
 
 vi.mock('@/api/generated/bemaqui', async (original) => ({
   ...(await original<typeof import('@/api/generated/bemaqui')>()),
@@ -30,7 +30,7 @@ const account = (over: Partial<ChannelAccountSummary> = {}): ChannelAccountSumma
 })
 const listing = (over: Partial<ListingDto> = {}): ListingDto => ({
   id: 'l-1', externalId: 'L1', title: 'Mesa de jantar', sellerSku: 'SKU-1', barcode: null, status: 'Active', fulfillment: 'Seller', isCatalog: false, hasVariations: false,
-  channelPrice: 1234.5, channelQuantity: 3, url: 'https://produto.canal.example.com/L1', isNew: false, removed: false, removedAt: null, variations: [], link: null, soldUnits30d: null, soldAmount30d: null, ...over,
+  channelPrice: 1234.5, channelQuantity: 3, url: 'https://produto.canal.example.com/L1', isNew: false, removed: false, removedAt: null, variations: [], link: null, soldUnits30d: null, soldAmount30d: null, stockByOrigin: false, ...over,
 })
 const page = (items: ListingDto[], header: Partial<ListingsPageDto['header']> = {}): ListingsPageDto => ({
   items, page: 1, pageSize: 20, total: items.length,
@@ -83,7 +83,7 @@ describe('regras de tela (MKT-00e1 CA 7)', () => {
 })
 
 describe('Anúncios (MKT-00e1 CA 15 e 16)', () => {
-  it('lista título, SKU, situação, quantidade, preço e "Ver no canal" sem foto', async () => {
+  it('lista título, SKU, situação, quantidade, preço e "Abrir no canal" sem foto', async () => {
     mockData([account()], page([listing()]))
     const { container } = await renderPage()
     expect(screen.getAllByText('Mesa de jantar').length).toBeGreaterThan(0)
@@ -91,7 +91,7 @@ describe('Anúncios (MKT-00e1 CA 15 e 16)', () => {
     expect(screen.getAllByText('Ativo').length).toBeGreaterThan(0)
     expect(container.textContent).toContain('R$')
     expect(container.textContent).toContain('1.234,50')
-    const link = screen.getAllByRole('link', { name: /Ver no Canal Teste/ })[0]
+    const link = screen.getAllByRole('link', { name: /Abrir no Canal Teste/ })[0]
     expect(link.getAttribute('target')).toBe('_blank')
     expect(link.getAttribute('rel')).toBe('noopener noreferrer')
     expect(container.querySelector('img')).toBeNull()
@@ -101,7 +101,7 @@ describe('Anúncios (MKT-00e1 CA 15 e 16)', () => {
   it('endereço que não é https ou veio de fora do formato não vira link', async () => {
     mockData([account()], page([listing({ url: 'javascript:alert(1)' }), listing({ id: 'l-2', externalId: 'L2', url: 'http://produto.canal.example.com/L2' }), listing({ id: 'l-3', externalId: 'L3', url: null })]))
     await renderPage()
-    expect(screen.queryAllByRole('link', { name: /Ver no/ })).toHaveLength(0)
+    expect(screen.queryAllByRole('link', { name: /Abrir no/ })).toHaveLength(0)
   })
 
   it('o título com marcação aparece como texto e nunca como HTML', async () => {
@@ -119,13 +119,13 @@ describe('Anúncios (MKT-00e1 CA 15 e 16)', () => {
     ]
     mockData([account()], page([listing({ hasVariations: true, variations })]))
     await renderPage()
-    expect(screen.queryByText('Variação: Cor: Azul')).toBeNull()
+    expect(screen.queryByText('Azul')).toBeNull()
     const toggle = screen.getAllByRole('button', { name: /variações de Mesa de jantar/ })[0]
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
     fireEvent.click(toggle)
     expect(toggle.getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getByText('Variação: Cor: Azul')).toBeTruthy()
-    expect(screen.getByText('Variação: Cor: Verde')).toBeTruthy()
+    expect(screen.getByText('Azul')).toBeTruthy()
+    expect(screen.getByText('Verde')).toBeTruthy()
   })
 
   it('anúncio novo leva o chip "Novo"', async () => {
@@ -222,5 +222,66 @@ describe('Criar anúncio no canal e importar (MKT-00e1 CA 12, 13 e 3)', () => {
     await renderPage()
     expect(within(document.body).getAllByRole('button', { name: /^Importar anúncios/ }).length).toBeGreaterThan(0)
     expect(screen.getByText('Nenhuma importação ainda.')).toBeTruthy()
+  })
+})
+
+describe('Anúncios do canal: variações, catálogo e centro do canal (MKT-01c CA 9, 11 a 14, 19 e 20)', () => {
+  const changedLink = {
+    id: 'k-9', productId: 'p-9', productCode: 'MESA-01', productName: 'Mesa de jantar', productActive: true, isKit: false, unitsPerSale: 1, status: 'Confirmed', source: 'Manual',
+    reason: null, issueKind: 'ListingChanged', issue: 'O anúncio mudou no canal e não bate com o vínculo', version: 3, kitComponents: [],
+  }
+
+  it('a variação em texto mostra só os valores ("Azul · M") e, sem atributos, o código', () => {
+    expect(variationLabel({ externalId: 'V1', attributes: [{ name: 'Cor', value: 'Azul' }, { name: 'Tamanho', value: 'M' }] })).toBe('Azul · M')
+    expect(variationLabel({ externalId: 'V1', attributes: [] })).toBe('V1')
+  })
+
+  it('o próximo passo depois da importação é "Ver sugestões", ou "Ver anúncios sem vínculo" sem sugestão', () => {
+    expect(nextAfterImport({ suggested: 3, unlinked: 5 })?.label).toBe('Ver sugestões')
+    expect(nextAfterImport({ suggested: 0, unlinked: 5 })?.label).toBe('Ver anúncios sem vínculo')
+    expect(nextAfterImport({ suggested: 0, unlinked: 0 })).toBeNull()
+  })
+
+  it('chips "Catálogo" e "Enviado pelo canal" com texto e ícone, e o aviso de estoque por origem', async () => {
+    mockData([account()], page([listing({ isCatalog: true, fulfillment: 'Channel', stockByOrigin: true })]))
+    await renderPage()
+    expect(screen.getAllByText('Catálogo').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Enviado pelo canal').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Estoque controlado por origem no canal').length).toBeGreaterThan(0)
+    const chip = screen.getAllByText('Catálogo')[0].closest('[data-tone]')!
+    expect(chip.querySelector('svg')).not.toBeNull()
+  })
+
+  it('variação que saiu do canal com vínculo aparece em "Com erro" com "Conferir vínculo"; as outras seguem', async () => {
+    const variations = [
+      { id: 'v-1', externalId: 'V1', sellerSku: 'VSKU-1', barcode: null, attributes: [{ name: 'Cor', value: 'Azul' }], channelPrice: 10, channelQuantity: 2, removed: true, link: changedLink },
+      { id: 'v-2', externalId: 'V2', sellerSku: 'VSKU-2', barcode: null, attributes: [{ name: 'Cor', value: 'Verde' }], channelPrice: 12, channelQuantity: 5, removed: false, link: null },
+      { id: 'v-3', externalId: 'V3', sellerSku: 'VSKU-3', barcode: null, attributes: [{ name: 'Cor', value: 'Preto' }], channelPrice: 12, channelQuantity: 5, removed: true, link: null },
+    ]
+    mockData([account()], page([listing({ hasVariations: true, variations })]))
+    await renderPage()
+    fireEvent.click(screen.getAllByRole('button', { name: /variações de Mesa de jantar/ })[0])
+    expect(screen.getAllByText('Saiu do canal').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('O anúncio mudou no canal e não bate com o vínculo').length).toBeGreaterThan(0)
+    expect(screen.getAllByRole('button', { name: /Conferir vínculo de Mesa de jantar \(Azul\)/ }).length).toBeGreaterThan(0)
+    expect(screen.queryByText('Preto')).toBeNull()
+  })
+
+  it('o vínculo do anúncio inteiro que sobrou depois das variações aparece na linha-mãe com "Conferir vínculo"', async () => {
+    const variations = [{ id: 'v-1', externalId: 'V1', sellerSku: null, barcode: null, attributes: [{ name: 'Cor', value: 'Azul' }], channelPrice: 10, channelQuantity: 2, removed: false, link: null }]
+    mockData([account()], page([listing({ hasVariations: true, variations, link: changedLink })]))
+    await renderPage()
+    expect(screen.getAllByRole('button', { name: 'Conferir vínculo de Mesa de jantar' }).length).toBeGreaterThan(0)
+  })
+
+  it('a 400 px cada variação é um cartão dentro do cartão do anúncio', async () => {
+    const variations = [
+      { id: 'v-1', externalId: 'V1', sellerSku: 'VSKU-1', barcode: null, attributes: [{ name: 'Cor', value: 'Azul' }, { name: 'Tamanho', value: 'M' }], channelPrice: 10, channelQuantity: 2, removed: false, link: null },
+    ]
+    mockData([account()], page([listing({ hasVariations: true, variations })]))
+    await renderPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar 1 variação' }))
+    const cards = screen.getByRole('list', { name: 'Variações de Mesa de jantar' })
+    expect(within(cards).getByText('Azul · M').closest('li')?.className).toContain('rounded-md')
   })
 })

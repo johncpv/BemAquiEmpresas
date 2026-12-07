@@ -115,6 +115,7 @@ public static class MarketplacesInfrastructure
 
         services.TryAddScoped<BemAqui.Marketplaces.Application.Links.LinkCatalog>();
         services.TryAddScoped<BemAqui.Marketplaces.Application.Links.LinkSuggester>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Links.ListingLinkIntegrity>();
         services.TryAddScoped<BemAqui.Marketplaces.Application.Links.ListingLinkService>();
         services.TryAddScoped<BemAqui.Marketplaces.Application.Links.LinkSheetService>();
         services.TryAddScoped<BemAqui.Marketplaces.Application.Links.IListingSalesSource, BemAqui.Marketplaces.Application.Links.NoListingSales>();

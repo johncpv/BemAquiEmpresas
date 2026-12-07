@@ -6,7 +6,7 @@
 | Título | O conector do Mercado Livre lista e relê os anúncios da conta e os entrega à base nos tipos neutros: situação, SKU, variações com os atributos, anúncio de catálogo e anúncio atendido pelo centro do canal |
 | Tamanho | M |
 | Marco | M1 — Conectar e vincular |
-| Status | Draft (a revisar) |
+| Status | Done (implementada em 07/12/2026; aguarda revisão) |
 | Requisitos | [Plano](../integracoes/marketplaces/00-plano.md) §5 (Anúncios e vínculos) e §6 · [benchmark](../integracoes/marketplaces/01-benchmark.md) §3 (itens 4 e 5), §4 (Estoque, Preço, Limite de taxa) e §6 (anúncios de catálogo sem fonte) · [modelo de dados](../integracoes/marketplaces/02-modelo-de-dados.md) §2.2 e §5.1 (anúncios) · [fluxos](../integracoes/marketplaces/03-fluxos.md) §5 · [telas](../integracoes/marketplaces/04-telas.md) §5 · [ADR 0060](../adr/0060-marketplaces-base-de-canais.md) §2 e §7.5 · MKT-00e, MKT-01a |
 | Dependências | MKT-00e, MKT-01a |
 | Bloqueia | MKT-01d |
@@ -119,3 +119,4 @@ Como **dono de uma empresa que vende no Mercado Livre**, quero **ver no sistema 
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
 | 03/12/2026 | 0.1 | História escrita a partir do plano de marketplaces (marco M1), com o contexto conferido no código. | Claude |
+| 07/12/2026 | 1.0 | Implementada: leitura dos anúncios do Mercado Livre (busca por página e varredura acima de 1.000, detalhe em lote, anúncio avulso), variações, catálogo, envio pelo canal e estoque por origem, anúncio de outro vendedor descartado, vínculo que deixou de valer vira pendência "O anúncio mudou no canal", tela e ajuda. Decisões na PR, pendentes de confirmação do PO. | Claude |

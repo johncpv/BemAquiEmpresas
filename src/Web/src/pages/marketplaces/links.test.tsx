@@ -43,7 +43,7 @@ const link = (over: Partial<ListingLinkDto> = {}): ListingLinkDto => ({
 })
 const listing = (over: Partial<ListingDto> = {}): ListingDto => ({
   id: 'l-1', externalId: 'L1', title: 'Mesa de jantar', sellerSku: 'SKU-1', barcode: null, status: 'Active', fulfillment: 'Seller', isCatalog: false, hasVariations: false,
-  channelPrice: 100, channelQuantity: 3, url: null, isNew: false, removed: false, removedAt: null, variations: [], link: null, soldUnits30d: null, soldAmount30d: null, ...over,
+  channelPrice: 100, channelQuantity: 3, url: null, isNew: false, removed: false, removedAt: null, variations: [], link: null, soldUnits30d: null, soldAmount30d: null, stockByOrigin: false, ...over,
 })
 const counts = (unlinked = 0, suggested = 0, linked = 0, withIssue = 0) => ({ unlinked, suggested, linked, withIssue })
 const page = (items: ListingDto[], header: Partial<ListingsPageDto['header']> = {}): ListingsPageDto => ({

@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
-import { ChevronDown, ChevronRight, ExternalLink } from 'lucide-react'
+import { BookOpen, ChevronDown, ChevronRight, ExternalLink, Truck, Warehouse } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { getListChannelListingsQueryKey, importChannelListings, useListChannelAccounts, useListChannelListings } from '@/api/generated/bemaqui'
 import type { ChannelAccountSummary, LinkTabCounts, ListingDto, ListingLinkDto, ListingsHeader, ListingsPageDto, ListingVariationDto } from '@/api/generated/model'
@@ -18,10 +18,12 @@ import { LinkBatchPanel } from './LinkBatchPanel'
 import { LinkPanel, type LinkTarget } from './LinkPanel'
 import { LinkSheetPanel } from './LinkSheetPanel'
 import {
-  CHANNEL_FULFILLMENT, DESKTOP_ONLY, initialTab, LINK_DICAS, LINK_TABS, LINKS_ERROR_TITLE, NEAR_LABEL, nextPendingTab, weightPhrase, type LinkTab,
+  CATALOG_LABEL, CHANNEL_FULFILLMENT, CHECK_LINK, DESKTOP_ONLY, initialTab, LINK_DICAS, LINK_TABS, LINKS_ERROR_TITLE, LISTING_CHANGED_KIND, NEAR_LABEL, nextPendingTab, STOCK_BY_ORIGIN,
+  weightPhrase, type LinkTab,
 } from './links'
 import {
-  CREATE_HINT, EMPTY_LISTINGS_HINT, EMPTY_LISTINGS_TITLE, EMPTY_NO_ACCOUNT, LISTING_DICAS, LISTINGS_ERROR, listingLook, NO_PHOTO_HINT, PAGE_SIZE, safeChannelUrl, STATUS_FILTERS,
+  CREATE_HINT, EMPTY_LISTINGS_HINT, EMPTY_LISTINGS_TITLE, EMPTY_NO_ACCOUNT, LISTING_DICAS, LISTINGS_ERROR, listingLook, nextAfterImport, NO_PHOTO_HINT, PAGE_SIZE, safeChannelUrl,
+  STATUS_FILTERS, variationLabel,
 } from './listings'
 
 const secondary = 'inline-flex min-h-11 items-center rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold disabled:opacity-60'
@@ -113,8 +115,17 @@ export function ListingsView({ accountId, filters, onFilters }: { accountId: str
   // Sem aba escolhida, a primeira resposta decide a aba (ajuste de estado durante a renderização, sem efeito).
   if (!filters.tab && !auto && !filtered && counts) setAuto(initialTab(counts))
 
+  // MKT-01c CA 20: a importação que estava rodando terminou nesta tela — oferece o próximo passo (ajuste de estado durante a renderização, sem efeito).
+  const [wasImporting, setWasImporting] = useState(false)
+  const [justImported, setJustImported] = useState(false)
+  const importingNow = query.data?.header.importing ?? false
+  if (query.data && importingNow !== wasImporting) {
+    setWasImporting(importingNow)
+    if (wasImporting && !importingNow) setJustImported(true)
+  }
+
   const refresh = () => client.invalidateQueries({ queryKey: getListChannelListingsQueryKey(accountId).slice(0, 1) })
-  const chooseTab = (next: LinkTab) => { setPanel(null); setJustLinked(false); onFilters({ ...filters, tab: next, page: 1 }) }
+  const chooseTab = (next: LinkTab) => { setPanel(null); setJustLinked(false); setJustImported(false); onFilters({ ...filters, tab: next, page: 1 }) }
 
   const importNow = async () => {
     setImporting(true)
@@ -144,6 +155,7 @@ export function ListingsView({ accountId, filters, onFilters }: { accountId: str
   const createUrl = safeChannelUrl(header.createListingUrl)
   const total = header.linkCounts.unlinked + header.linkCounts.suggested + header.linkCounts.linked + header.linkCounts.withIssue
   const weight = weightPhrase(header.unlinkedWeight)
+  const afterImport = justImported ? nextAfterImport(header.linkCounts) : null
   const closePanel = (open: boolean) => { if (!open) setPanel(null) }
   const done = async (message: string) => {
     setPanel(null)
@@ -164,6 +176,12 @@ export function ListingsView({ accountId, filters, onFilters }: { accountId: str
       {blocked && canEdit ? <p className="text-sm text-muted-foreground">{blocked}</p> : null}
       {createUrl ? <p className="text-xs text-muted-foreground">{CREATE_HINT}</p> : null}
       {header.importing ? <p role="status" className="rounded-md border border-border bg-card px-3 py-2 text-sm">Importando os anúncios… <span className="tabular-nums">{header.importedSoFar}</span> até agora</p> : null}
+      {afterImport ? (
+        <div role="status" className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm">
+          <span>Importação concluída. Próximo passo:</span>
+          <button type="button" className={linkButton} onClick={() => chooseTab(afterImport.tab)}>{afterImport.label}</button>
+        </div>
+      ) : null}
       {total > 0 ? <LinkTabs counts={header.linkCounts} current={tab} onChoose={chooseTab} /> : null}
       {weight ? <p className="text-sm font-semibold">{weight}</p> : null}
       {readOnly && total > 0 ? <p className="text-sm text-muted-foreground">Vínculos só para consulta. {readOnly}</p> : null}
@@ -302,10 +320,23 @@ function Situation({ status }: { status: string }) {
   return <StatusChip tone={tone}><Icon aria-hidden="true" className="size-3.5" />{label}</StatusChip>
 }
 
-function ViewInChannel({ url, channelName }: { url: string | null | undefined; channelName: string }) {
+/** "Abrir no {canal}" (MKT-01c CA 19): só endereço https já conferido pelo servidor, em outra aba e sem repassar a origem (noreferrer). */
+function OpenInChannel({ url, channelName }: { url: string | null | undefined; channelName: string }) {
   const safe = safeChannelUrl(url)
   if (!safe) return null
-  return <a href={safe} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">Ver no {channelName}<ExternalLink aria-hidden="true" className="size-3" /></a>
+  return <a href={safe} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">Abrir no {channelName}<ExternalLink aria-hidden="true" className="size-3" /></a>
+}
+
+/** Chips do anúncio (MKT-01c CA 12 a 14): "Catálogo" e "Enviado pelo canal", sempre com texto e ícone, e o aviso de estoque por origem. */
+function ListingMarks({ listing }: { listing: ListingDto }) {
+  if (!listing.isCatalog && listing.fulfillment !== 'Channel' && !listing.stockByOrigin) return null
+  return (
+    <div className="flex flex-wrap items-center gap-1">
+      {listing.isCatalog ? <span className="inline-flex items-center"><StatusChip tone="info"><BookOpen aria-hidden="true" className="size-3.5" />{CATALOG_LABEL}</StatusChip><Dica nome={CATALOG_LABEL} texto={LINK_DICAS.catalogo} /></span> : null}
+      {listing.fulfillment === 'Channel' ? <span className="inline-flex items-center"><StatusChip tone="info"><Truck aria-hidden="true" className="size-3.5" />{CHANNEL_FULFILLMENT}</StatusChip><Dica nome={CHANNEL_FULFILLMENT} texto={LINK_DICAS.canal} /></span> : null}
+      {listing.stockByOrigin ? <span className="inline-flex items-center text-xs text-muted-foreground"><Warehouse aria-hidden="true" className="mr-1 size-3.5" />{STOCK_BY_ORIGIN}<Dica nome={STOCK_BY_ORIGIN} texto={LINK_DICAS.origem} /></span> : null}
+    </div>
+  )
 }
 
 function Title({ listing, channelName }: { listing: ListingDto; channelName: string }) {
@@ -313,18 +344,23 @@ function Title({ listing, channelName }: { listing: ListingDto; channelName: str
     <div className="space-y-0.5">
       <p className="font-semibold">{listing.title}{listing.isNew ? <StatusChip tone="info" className="ml-2">Novo</StatusChip> : null}</p>
       <p className="text-xs text-muted-foreground"><span className="tabular-nums">{listing.externalId}</span></p>
-      <ViewInChannel url={listing.url} channelName={channelName} />
-      {listing.fulfillment === 'Channel' ? <span className="inline-flex items-center"><StatusChip tone="info">{CHANNEL_FULFILLMENT}</StatusChip><Dica nome={CHANNEL_FULFILLMENT} texto={LINK_DICAS.canal} /></span> : null}
+      <OpenInChannel url={listing.url} channelName={channelName} />
+      <ListingMarks listing={listing} />
     </div>
   )
 }
 
-/** O vínculo da linha (CA 5, 12 e 18): produto e quantidade, chip "Kit", sugestão com o motivo ("Quase igual: confira") ou a pendência, e a ação. */
+/**
+ * O vínculo da linha (CA 5, 12 e 18): produto e quantidade, chip "Kit", sugestão com o motivo ("Quase igual: confira") ou a pendência, e a ação. Vínculo que não bate
+ * mais com o anúncio (MKT-01c CA 9 e 11) mostra a pendência e a ação "Conferir vínculo".
+ */
 function LinkCell({ link, title, canLink, onLink }: { link: ListingLinkDto | null | undefined; title: string; canLink: boolean; onLink: () => void }) {
   if (!link) {
     return <div className="space-y-1"><span className="text-muted-foreground">Sem vínculo</span>{canLink ? <button type="button" className={`${linkButton} block`} aria-label={`Vincular ${title}`} onClick={onLink}>Vincular</button> : null}</div>
   }
   const suggested = link.status === 'Suggested'
+  const changed = link.issueKind === LISTING_CHANGED_KIND
+  const action = changed ? CHECK_LINK : suggested ? 'Vincular' : 'Trocar vínculo'
   return (
     <div className="space-y-1">
       <p><b className="tabular-nums">{link.productCode}</b> {link.productName}{link.unitsPerSale > 1 ? <span className="text-muted-foreground"> · <span className="tabular-nums">{link.unitsPerSale}</span> por venda</span> : null}</p>
@@ -336,16 +372,23 @@ function LinkCell({ link, title, canLink, onLink }: { link: ListingLinkDto | nul
           : <StatusChip tone="info">Sugestão: {link.reason}</StatusChip>) : null}
       </div>
       {canLink ? (
-        <button type="button" className={linkButton} aria-label={`${suggested ? 'Vincular' : 'Trocar vínculo de'} ${title}`} onClick={onLink}>{suggested ? 'Vincular' : 'Trocar vínculo'}</button>
+        <button type="button" className={linkButton} aria-label={`${changed ? CHECK_LINK + ' de' : suggested ? 'Vincular' : 'Trocar vínculo de'} ${title}`} onClick={onLink}>{action}</button>
       ) : null}
     </div>
   )
 }
 
-/** Anúncio com variações: linha-mãe recolhível e uma linha por variação, cada uma com o seu vínculo (CA 12). O título é sempre texto: React nunca o interpreta como HTML. */
+/** As variações que a tela mostra: as ativas e a que saiu do canal mas ainda tem vínculo (para "Conferir vínculo", MKT-01c CA 9). */
+const shownVariations = (listing: ListingDto) => listing.variations.filter((v) => !v.removed || !!v.link)
+
+/**
+ * Anúncio com variações: linha-mãe recolhível e uma linha por variação, cada uma com o seu vínculo (CA 12; MKT-01c CA 19). O título é sempre texto: React nunca o
+ * interpreta como HTML. O vínculo do anúncio inteiro que sobrou de antes das variações aparece na linha-mãe, com a pendência (MKT-01c CA 11).
+ */
 function ListingRows({ listing, channelName, sales, canLink, onLink }: { listing: ListingDto; channelName: string; sales: boolean } & RowProps) {
   const [open, setOpen] = useState(false)
-  const variations = listing.variations.filter((v) => !v.removed)
+  const variations = shownVariations(listing)
+  const active = variations.filter((v) => !v.removed).length
   return (
     <>
       <tr className="border-b border-border align-top">
@@ -358,43 +401,49 @@ function ListingRows({ listing, channelName, sales, canLink, onLink }: { listing
             ) : null}
             <div className="min-w-0">
               <Title listing={listing} channelName={channelName} />
-              {listing.hasVariations ? <p className="text-xs text-muted-foreground">{variations.length} {variations.length === 1 ? 'variação' : 'variações'}<Dica nome="Variação" texto={LISTING_DICAS.variacao} /></p> : null}
+              {listing.hasVariations ? <p className="text-xs text-muted-foreground">{active} {active === 1 ? 'variação' : 'variações'}<Dica nome="Variação" texto={LISTING_DICAS.variacao} /></p> : null}
             </div>
           </div>
         </td>
         <td className="py-2 pr-3">{listing.sellerSku ?? '—'}</td>
         <td className="py-2 pr-3"><Situation status={listing.status} /></td>
         <td className="py-2 pr-3">
-          {listing.hasVariations ? <span className="text-xs text-muted-foreground">Por variação</span> : <LinkCell link={listing.link} title={listing.title} canLink={canLink} onLink={() => onLink({ listing })} />}
+          {listing.hasVariations && !listing.link ? <span className="text-xs text-muted-foreground">Por variação</span> : <LinkCell link={listing.link} title={listing.title} canLink={canLink} onLink={() => onLink({ listing })} />}
         </td>
         {sales ? <td className="py-2 pr-3 text-right tabular-nums">{quantity(listing.soldUnits30d)}</td> : null}
         <td className="py-2 pr-3 text-right tabular-nums">{listing.hasVariations ? '' : quantity(listing.channelQuantity)}</td>
         <td className="py-2 text-right tabular-nums">{listing.hasVariations ? '' : money(listing.channelPrice)}</td>
       </tr>
-      {open ? variations.map((v) => (
+      {open || (!listing.hasVariations && variations.length > 0) ? variations.map((v) => (
         <tr key={v.id} className="border-b border-border bg-muted/40 align-top">
           <td className="py-2 pl-9 pr-3 text-sm"><VariationName variation={v} /></td>
           <td className="py-2 pr-3">{v.sellerSku ?? '—'}</td>
           <td className="py-2 pr-3" />
           <td className="py-2 pr-3"><LinkCell link={v.link} title={`${listing.title} (${variationLabel(v)})`} canLink={canLink} onLink={() => onLink({ listing, variation: v })} /></td>
           {sales ? <td className="py-2 pr-3" /> : null}
-          <td className="py-2 pr-3 text-right tabular-nums">{quantity(v.channelQuantity)}</td>
-          <td className="py-2 text-right tabular-nums">{money(v.channelPrice)}</td>
+          <td className="py-2 pr-3 text-right tabular-nums">{v.removed ? '' : quantity(v.channelQuantity)}</td>
+          <td className="py-2 text-right tabular-nums">{v.removed ? '' : money(v.channelPrice)}</td>
         </tr>
       )) : null}
     </>
   )
 }
 
-const variationLabel = (v: ListingVariationDto) => v.attributes.map((a) => `${a.name}: ${a.value}`).join(' · ') || v.externalId
-
+/** A variação em texto ("Azul · M"); a que saiu do canal ganha o chip "Saiu do canal". */
 function VariationName({ variation }: { variation: ListingVariationDto }) {
-  return <span>Variação: {variationLabel(variation)}</span>
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1">
+      <span className="sr-only">Variação: </span>{variationLabel(variation)}
+      {variation.removed ? <StatusChip tone="neutral">Saiu do canal</StatusChip> : null}
+    </span>
+  )
 }
 
 function ListingCard({ listing, channelName, canLink, onLink }: { listing: ListingDto; channelName: string } & RowProps) {
   const [open, setOpen] = useState(false)
-  const variations = listing.variations.filter((v) => !v.removed)
+  const variations = shownVariations(listing)
+  const active = variations.filter((v) => !v.removed).length
+  const showVariations = listing.hasVariations ? open : variations.length > 0
   return (
     <li className="space-y-2 rounded-md border border-border bg-card p-3">
       <div className="flex items-center justify-between gap-2"><Situation status={listing.status} /></div>
@@ -405,24 +454,22 @@ function ListingCard({ listing, channelName, canLink, onLink }: { listing: Listi
         <div><dt className="text-xs text-muted-foreground">Preço</dt><dd className="tabular-nums">{listing.hasVariations ? '' : money(listing.channelPrice)}</dd></div>
       </dl>
       {listing.soldUnits30d !== null && listing.soldUnits30d !== undefined ? <p className="text-xs text-muted-foreground">Vendidos em 30 dias: <span className="tabular-nums">{quantity(listing.soldUnits30d)}</span></p> : null}
-      {listing.hasVariations ? null : <div className="text-sm"><LinkCell link={listing.link} title={listing.title} canLink={canLink} onLink={() => onLink({ listing })} /></div>}
+      {listing.hasVariations && !listing.link ? null : <div className="text-sm"><LinkCell link={listing.link} title={listing.title} canLink={canLink} onLink={() => onLink({ listing })} /></div>}
       {listing.hasVariations ? (
-        <>
-          <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="text-sm font-semibold text-primary">
-            {open ? 'Recolher variações' : `Mostrar ${variations.length} ${variations.length === 1 ? 'variação' : 'variações'}`}
-          </button>
-          {open ? (
-            <ul className="space-y-2 border-l-2 border-border pl-3">
-              {variations.map((v) => (
-                <li key={v.id} className="space-y-1 text-sm">
-                  <VariationName variation={v} />
-                  <span className="block text-xs text-muted-foreground">SKU {v.sellerSku ?? '—'} · <span className="tabular-nums">{quantity(v.channelQuantity)}</span> · <span className="tabular-nums">{money(v.channelPrice)}</span></span>
-                  <LinkCell link={v.link} title={`${listing.title} (${variationLabel(v)})`} canLink={canLink} onLink={() => onLink({ listing, variation: v })} />
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </>
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="min-h-11 text-sm font-semibold text-primary">
+          {open ? 'Recolher variações' : `Mostrar ${active} ${active === 1 ? 'variação' : 'variações'}`}
+        </button>
+      ) : null}
+      {showVariations ? (
+        <ul aria-label={`Variações de ${listing.title}`} className="space-y-2">
+          {variations.map((v) => (
+            <li key={v.id} className="space-y-1 rounded-md border border-border bg-muted/40 p-2 text-sm">
+              <VariationName variation={v} />
+              <span className="block text-xs text-muted-foreground">SKU {v.sellerSku ?? '—'}{v.removed ? null : <> · <span className="tabular-nums">{quantity(v.channelQuantity)}</span> · <span className="tabular-nums">{money(v.channelPrice)}</span></>}</span>
+              <LinkCell link={v.link} title={`${listing.title} (${variationLabel(v)})`} canLink={canLink} onLink={() => onLink({ listing, variation: v })} />
+            </li>
+          ))}
+        </ul>
       ) : null}
     </li>
   )
