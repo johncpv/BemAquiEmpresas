@@ -39,13 +39,131 @@ public sealed class MercadoLivreConnector(IHttpClientFactory httpClients) : IMar
 
     /// <summary>
     /// PKCE e renovação de uso único (F1). Sem <c>RevokesByToken</c>: no Mercado Livre o consentimento é por usuário e aplicativo, e revogar o token descartado
-    /// derrubaria uma conexão legítima já existente (achado I-2 da MKT-00b1). Guarda os avisos que não conseguiu entregar por 2 dias (F2, MKT-01b).
+    /// derrubaria uma conexão legítima já existente (achado I-2 da MKT-00b1). Guarda os avisos que não conseguiu entregar por 2 dias (F2, MKT-01b). Anúncio com
+    /// variações e anúncio no centro do canal (Full) (MKT-01c).
     /// </summary>
-    public ConnectorCapabilities Capabilities => ConnectorCapabilities.Pkce | ConnectorCapabilities.RefreshRotates | ConnectorCapabilities.MissedNotifications;
+    public ConnectorCapabilities Capabilities => ConnectorCapabilities.Pkce | ConnectorCapabilities.RefreshRotates | ConnectorCapabilities.MissedNotifications
+        | ConnectorCapabilities.Variations | ConnectorCapabilities.ChannelFulfillment;
 
     public ConnectorLimits Limits => MercadoLivreLimits.Defaults;
 
     public IReadOnlyCollection<string> AuthorizationHosts { get; } = [AuthorizationHost];
+
+    /// <summary>Domínio dos anúncios no Brasil (MKT-01c CA 15 e 19): "Abrir no Mercado Livre" só para endereço <c>https</c> dele ou de um subdomínio.</summary>
+    public const string ListingHost = "mercadolivre.com.br";
+
+    public IReadOnlyCollection<string> ChannelHosts { get; } = [ListingHost];
+
+    // ---- anúncios (MKT-01c)
+
+    /// <summary>
+    /// Uma página dos anúncios da conta (CA 2 e 3): a busca de ids do vendedor (<c>/users/{vendedor}/items/search</c>) e o detalhe em lote (<c>/items/bulk</c>),
+    /// duas chamadas por página. Até <see cref="MercadoLivreLimits.ScanThreshold"/> anúncios, paginação comum; acima disso, a primeira chamada só descobre o
+    /// tamanho e devolve a página vazia com o cursor da varredura (<c>search_type=scan</c>), para não repetir nem perder anúncio. A varredura cujo
+    /// <c>scroll_id</c> venceu (recusa 4xx) recomeça do início: repetir é inofensivo, perder não. Só lê.
+    /// </summary>
+    public async Task<ConnectorResult<ListingPage>> ListListingsAsync(ChannelCall call, string? cursor, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+        if (!IsNumericId(call.Account.SellerId) || MercadoLivreListings.ParseCursor(cursor) is not { } position)
+        {
+            return ConnectorResult<ListingPage>.Fail(ConnectorError.Rejected(ConnectorGuard.InvalidValueCode, ConnectorGuard.InvalidValueMessage));
+        }
+
+        var pageSize = Math.Clamp(call.Limits.BatchSize, 1, MercadoLivreLimits.SearchPageMax);
+        var limit = "limit=" + pageSize.ToString(CultureInfo.InvariantCulture);
+        var query = position.Scan
+            ? "search_type=scan&" + limit + (position.Scroll.Length > 0 ? "&scroll_id=" + Uri.EscapeDataString(position.Scroll) : string.Empty)
+            : limit + "&offset=" + position.Offset.ToString(CultureInfo.InvariantCulture);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://" + ApiHost + "/users/" + call.Account.SellerId + "/items/search?" + query);
+        await call.Authenticator.ApplyAsync(request, cancellationToken);
+        var search = await SendAsync(request, body => MercadoLivreListings.ReadSearch(body, pageSize) is { } page
+            ? ConnectorResult<MercadoLivreListings.SearchPage>.Ok(page)
+            : ConnectorResult<MercadoLivreListings.SearchPage>.Fail(ConnectorError.Rejected(ConnectorGuard.InvalidValueCode, ConnectorGuard.InvalidValueMessage)),
+            MercadoLivreErrors.FromApiResponse, cancellationToken, MercadoLivreLimits.MaxListingResponseBytes);
+        if (!search.IsSuccess)
+        {
+            if (position.Scan && position.Scroll.Length > 0 && search.Error is ConnectorError.NotFoundError or ConnectorError.RejectedError { Code: "channel_request_refused" })
+            {
+                // scroll_id vencido (5 minutos, F5) ou recusado: recomeça a varredura do início.
+                return ConnectorResult<ListingPage>.Ok(new ListingPage([], MercadoLivreListings.ScanCursor(position.ScanPage + 1, string.Empty)));
+            }
+
+            return ConnectorResult<ListingPage>.Fail(search.Error!);
+        }
+
+        var found = search.Value;
+        if (!position.Scan && position.Offset == 0 && found.Total > MercadoLivreLimits.ScanThreshold)
+        {
+            return ConnectorResult<ListingPage>.Ok(new ListingPage([], MercadoLivreListings.ScanCursor(0, string.Empty)));
+        }
+
+        string? next;
+        if (position.Scan)
+        {
+            next = found.Ids.Count == 0 || found.Scroll is null ? null : MercadoLivreListings.ScanCursor(position.ScanPage + 1, found.Scroll);
+        }
+        else
+        {
+            var after = position.Offset + found.Ids.Count;
+            next = found.Ids.Count == 0 || found.Total is not { } total || after >= total ? null
+                : after >= MercadoLivreLimits.ScanThreshold ? MercadoLivreListings.ScanCursor(0, string.Empty) // a lista cresceu no meio: segue pela varredura
+                : MercadoLivreListings.OffsetCursor(after);
+        }
+
+        if (found.Ids.Count == 0)
+        {
+            return ConnectorResult<ListingPage>.Ok(new ListingPage([], next));
+        }
+
+        var ids = found.Ids.OfType<string>().Distinct(StringComparer.Ordinal).ToList();
+        IReadOnlyList<ListingData> details = [];
+        if (ids.Count > 0)
+        {
+            var bulk = await DetailsAsync(call, ids, cancellationToken);
+            if (!bulk.IsSuccess)
+            {
+                return ConnectorResult<ListingPage>.Fail(bulk.Error!);
+            }
+
+            details = bulk.Value;
+        }
+
+        // Id fora do formato na busca vira item recusado (conta na saúde e deixa a importação incompleta); nunca some calado.
+        var items = details.Concat(found.Ids.Where(id => id is null).Select(_ => MercadoLivreListings.Refused)).ToList();
+        return ConnectorResult<ListingPage>.Ok(new ListingPage(items, next));
+    }
+
+    /// <summary>
+    /// Relê um anúncio (CA 6): <c>GET /items/{id}</c>, com o id conferido antes de sair. "Não existe" é <c>NotFound</c> (a base marca como removido); "muitas
+    /// chamadas" e "não autorizado" são os erros neutros da fila. A resposta de outro vendedor volta como está: a base a descarta (CA 16).
+    /// </summary>
+    public async Task<ConnectorResult<ListingData>> GetListingAsync(ChannelCall call, string listingId, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+        if (!MercadoLivreListings.IsListingId(listingId))
+        {
+            return ConnectorResult<ListingData>.Fail(ConnectorError.Rejected(ConnectorGuard.InvalidValueCode, ConnectorGuard.InvalidValueMessage));
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://" + ApiHost + "/items/" + listingId);
+        await call.Authenticator.ApplyAsync(request, cancellationToken);
+        return await SendAsync(request, body => MercadoLivreListings.ReadSingle(body) is { } data
+            ? ConnectorResult<ListingData>.Ok(data)
+            : ConnectorResult<ListingData>.Fail(ConnectorError.Rejected(ConnectorGuard.InvalidValueCode, ConnectorGuard.InvalidValueMessage)),
+            MercadoLivreErrors.FromApiResponse, cancellationToken, MercadoLivreLimits.MaxListingResponseBytes);
+    }
+
+    /// <summary>O detalhe dos ids da página num lote só (ids já conferidos no formato do canal).</summary>
+    private async Task<ConnectorResult<IReadOnlyList<ListingData>>> DetailsAsync(ChannelCall call, IReadOnlyList<string> ids, CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://" + ApiHost + "/items/bulk?ids=" + string.Join(',', ids));
+        await call.Authenticator.ApplyAsync(request, cancellationToken);
+        return await SendAsync(request, body => MercadoLivreListings.ReadBulk(body, ids) is { } list
+            ? ConnectorResult<IReadOnlyList<ListingData>>.Ok(list)
+            : ConnectorResult<IReadOnlyList<ListingData>>.Fail(ConnectorError.Rejected(ConnectorGuard.InvalidValueCode, ConnectorGuard.InvalidValueMessage)),
+            MercadoLivreErrors.FromApiResponse, cancellationToken, MercadoLivreLimits.MaxListingResponseBytes);
+    }
 
     /// <summary>
     /// URL da página de autorização (F1): <c>client_id</c> e URL de retorno do cadastro, o <c>state</c> da base, o desafio <c>S256</c> e os escopos da tabela.
@@ -179,7 +297,8 @@ public sealed class MercadoLivreConnector(IHttpClientFactory httpClients) : IMar
     /// Envia e traduz. Host fora da lista: recusa sem sair. Redirecionamento: nunca seguido (o handler não segue) e tratado como passageiro. Tempo limite:
     /// <see cref="MercadoLivreLimits.CallTimeout"/>, separado do cancelamento de quem chamou. Falha de rede ou tempo esgotado: <c>Transient</c>.
     /// </summary>
-    private async Task<ConnectorResult<T>> SendAsync<T>(HttpRequestMessage request, Func<byte[], ConnectorResult<T>> read, ErrorMap errors, CancellationToken cancellationToken)
+    private async Task<ConnectorResult<T>> SendAsync<T>(
+        HttpRequestMessage request, Func<byte[], ConnectorResult<T>> read, ErrorMap errors, CancellationToken cancellationToken, int maxBytes = MercadoLivreLimits.MaxResponseBytes)
     {
         if (!IsAllowedApiUri(request.RequestUri))
         {
@@ -192,7 +311,7 @@ public sealed class MercadoLivreConnector(IHttpClientFactory httpClients) : IMar
         {
             var client = httpClients.CreateClient(ChannelConnectors.HttpClientName);
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
-            var body = await ReadBodyAsync(response, timeout.Token);
+            var body = await ReadBodyAsync(response, maxBytes, timeout.Token);
             if (body is null)
             {
                 return ConnectorResult<T>.Fail(ConnectorError.Rejected(ConnectorGuard.InvalidValueCode, ConnectorGuard.InvalidValueMessage));
@@ -217,9 +336,9 @@ public sealed class MercadoLivreConnector(IHttpClientFactory httpClients) : IMar
     private delegate ConnectorError ErrorMap(HttpStatusCode status, ReadOnlySpan<byte> body, TimeSpan? retryAfter);
 
     /// <summary>Lê o corpo até o teto; acima dele, nulo (a resposta é recusada sem ler o resto).</summary>
-    private static async Task<byte[]?> ReadBodyAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    private static async Task<byte[]?> ReadBodyAsync(HttpResponseMessage response, int maxBytes, CancellationToken cancellationToken)
     {
-        if (response.Content.Headers.ContentLength is > MercadoLivreLimits.MaxResponseBytes)
+        if (response.Content.Headers.ContentLength > maxBytes)
         {
             return null;
         }
@@ -230,7 +349,7 @@ public sealed class MercadoLivreConnector(IHttpClientFactory httpClients) : IMar
         int read;
         while ((read = await stream.ReadAsync(chunk, cancellationToken)) > 0)
         {
-            if (buffer.Length + read > MercadoLivreLimits.MaxResponseBytes)
+            if (buffer.Length + read > maxBytes)
             {
                 return null;
             }

@@ -24,6 +24,8 @@ public sealed class ListingLinkService(
     public const string HasVariationsMessage = "Este anúncio tem variações: vincule cada variação.";
     public const string ProductUnavailableMessage = "Produto não encontrado ou não pode ser vendido. Escolha um produto ativo.";
     public const string ProductInactiveMessage = "Produto inativo. Escolha um produto ativo.";
+    public const string ListingChangedCode = "listing_changed_in_channel";
+    public const string ListingChangedMessage = "O anúncio mudou no canal e este vínculo não vale mais. Desvincule e vincule de novo.";
 
     private ListingLinkOptions Settings => options.Value;
 
@@ -121,6 +123,12 @@ public sealed class ListingLinkService(
         if (link.Version != version)
         {
             return Error.Conflict(BemAqui.BuildingBlocks.Web.ConcurrencyExceptionHandler.Code, "O vínculo mudou desde que você abriu. Recarregue.");
+        }
+
+        // MKT-01c CA 9 e 11: o vínculo que não bate mais com o anúncio nunca é reaproveitado (trocar o produto fecharia a pendência sem resolver nada).
+        if (await db.ListingLinkIssues.AnyAsync(i => i.LinkId == link.Id && i.Kind == ListingLinkIssueKinds.ListingChanged && i.ResolvedAt == null, cancellationToken))
+        {
+            return Error.Conflict(ListingChangedCode, ListingChangedMessage);
         }
 
         var units = ListingLinkRules.ParseUnits(unitsPerSale, Settings.MaxUnitsPerSale);

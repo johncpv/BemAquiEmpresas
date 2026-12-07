@@ -229,14 +229,29 @@ public static class ListingLinkIssueKinds
     /// <summary>O produto vinculado foi desativado ou excluído no Catálogo.</summary>
     public const string ProductInactive = "ProductInactive";
 
-    private static readonly HashSet<string> Known = new(StringComparer.Ordinal) { ProductInactive };
+    /// <summary>
+    /// O anúncio mudou no canal e o vínculo não bate mais com ele (MKT-01c CA 9 e 11): a variação vinculada sumiu, ou o anúncio ganhou ou perdeu variações. O
+    /// vínculo antigo nunca é reaproveitado: só sai desvinculando (e vinculando de novo).
+    /// </summary>
+    public const string ListingChanged = "ListingChanged";
+
+    public const string ListingChangedMessage = "O anúncio mudou no canal e não bate com o vínculo";
+
+    private static readonly HashSet<string> Known = new(StringComparer.Ordinal) { ProductInactive, ListingChanged };
 
     public static bool IsKnown(string? kind) => kind is not null && Known.Contains(kind);
+
+    /// <summary>
+    /// O vínculo confirmado ainda bate com o anúncio? Anúncio com variações só se vincula por variação ativa; anúncio sem variações, só inteiro (MKT-01c CA 9 e 11).
+    /// </summary>
+    public static bool Matches(bool listingHasVariations, Guid? linkVariationId, bool variationRemoved) =>
+        listingHasVariations ? linkVariationId is not null && !variationRemoved : linkVariationId is null;
 
     /// <summary>Motivo legível na tela.</summary>
     public static string Describe(string kind) => kind switch
     {
         ProductInactive => "Produto vinculado está inativo",
+        ListingChanged => ListingChangedMessage,
         _ => "Vínculo com pendência",
     };
 }

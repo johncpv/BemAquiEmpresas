@@ -1,13 +1,13 @@
 import { CircleCheck, CircleX, CirclePause, SearchCheck, type LucideIcon } from 'lucide-react'
 import type { StatusTone } from '@/components/ui/status-chip'
 
-/** Textos da tela de anúncios (MKT-00e1). Diz-se Anúncio, Variação, "Ver no {canal}" e "Importar anúncios": nunca "listing", "item" nem o código do canal. */
+/** Textos da tela de anúncios (MKT-00e1). Diz-se Anúncio, Variação, "Abrir no {canal}" e "Importar anúncios": nunca "listing", "item" nem o código do canal. */
 export const LISTINGS_ERROR = 'Tente de novo; se continuar, veja a Saúde da integração.'
 export const EMPTY_NO_ACCOUNT = 'Conecte uma conta para ver os anúncios.'
 export const EMPTY_LISTINGS_TITLE = 'Nenhum anúncio encontrado nesta conta.'
 export const EMPTY_LISTINGS_HINT = 'Confira se a conta tem anúncios ativos no canal.'
 export const CREATE_HINT = "Depois de criar, volte aqui: o anúncio aparece na próxima importação ou em 'Importar anúncios de novo'."
-export const NO_PHOTO_HINT = 'O sistema não mostra a foto do anúncio: a imagem fica no canal. Use "Ver no canal" para ver o anúncio inteiro.'
+export const NO_PHOTO_HINT = 'O sistema não mostra a foto do anúncio: a imagem fica no canal. Use "Abrir no canal" para ver o anúncio inteiro.'
 
 export const LISTING_DICAS = {
   anuncio: 'O que a sua conta já tem publicado no canal. O sistema só importa e mostra: quem cria e edita o anúncio continua sendo você, no canal.',
@@ -55,3 +55,15 @@ export function safeChannelUrl(url: string | null | undefined): string | null {
 export const PAGE_SIZE = 20
 
 export const NO_FILTERS = { q: '', novos: false, status: '', page: 1 }
+
+/** Variação em texto, só com os valores dos atributos ("Azul · M", MKT-01c CA 19); sem atributos, o código da variação no canal. */
+export function variationLabel(v: { attributes: { name: string; value: string }[]; externalId: string }): string {
+  return v.attributes.map((a) => a.value).filter((value) => value.length > 0).join(' · ') || v.externalId
+}
+
+/** Próximo passo depois de uma importação (MKT-01c CA 20): "Ver sugestões" quando há sugestão, senão "Ver anúncios sem vínculo"; nada a fazer, nulo. */
+export function nextAfterImport(counts: { suggested: number; unlinked: number }): { tab: 'suggested' | 'unlinked'; label: string } | null {
+  if (counts.suggested > 0) return { tab: 'suggested', label: 'Ver sugestões' }
+  if (counts.unlinked > 0) return { tab: 'unlinked', label: 'Ver anúncios sem vínculo' }
+  return null
+}

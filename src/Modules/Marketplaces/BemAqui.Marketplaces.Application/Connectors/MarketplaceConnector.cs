@@ -186,10 +186,58 @@ public sealed record ListingVariationData(
 /// <summary>
 /// Anúncio em tipo neutro (MKT-00e1): o conector traduz situação, logística e variações do canal; nenhum nome de canal passa daqui. <c>SellerId</c> é o vendedor dono do
 /// anúncio, conferido em toda leitura (anúncio de outro vendedor nunca entra). Sem foto: a política de conteúdo do site bloqueia imagem de fora.
+/// <c>Notes</c> (MKT-01c) são as observações neutras do conector sobre o anúncio (situação desconhecida, moeda fora do real): a base as transforma em evento de
+/// saúde informativo; nunca mudam o que é gravado.
 /// </summary>
 public sealed record ListingData(
     string ExternalId, string SellerId, string Title, string? SellerSku, string? Barcode, ListingStatus Status, ListingFulfillment Fulfillment, bool IsCatalog, decimal? Price,
-    decimal? Quantity, string? Permalink, IReadOnlyList<ListingVariationData> Variations, string? ConnectorData = null);
+    decimal? Quantity, string? Permalink, IReadOnlyList<ListingVariationData> Variations, string? ConnectorData = null, IReadOnlyList<ListingNote>? Notes = null);
+
+/// <summary>
+/// Observação neutra do conector sobre um anúncio (MKT-01c CA 4 e 15). <see cref="Code"/> é o código do canal que motivou a observação (por exemplo, a situação
+/// desconhecida), entrada não confiável: só vai à mensagem de saúde se tiver a forma de id.
+/// </summary>
+public sealed record ListingNote(string Kind, string? Code = null);
+
+/// <summary>Tipos de <see cref="ListingNote"/>.</summary>
+public static class ListingNoteKinds
+{
+    /// <summary>Situação que o conector não conhece: o anúncio vem como <c>UnderReview</c> (não recebe nada).</summary>
+    public const string UnknownStatus = "unknown_status";
+
+    /// <summary>Preço em moeda diferente do real: o anúncio (ou a variação) vem sem preço.</summary>
+    public const string CurrencyNotSupported = "currency_not_supported";
+}
+
+/// <summary>
+/// Chaves neutras dos dados próprios do conector no anúncio (<c>listings.connector_data</c>, MKT-01c CA 14) que a base lê só para mostrar. O resto do objeto é do
+/// conector e a base não o interpreta.
+/// </summary>
+public static class ListingConnectorDataKeys
+{
+    /// <summary><c>true</c>: o estoque do anúncio é controlado por origem no canal (o campo de quantidade do anúncio não manda). A MKT-01d escolhe o caminho de envio.</summary>
+    public const string StockByOrigin = "stock_by_origin";
+
+    /// <summary>Lê a marca de estoque por origem do objeto guardado (já conferido pela base); qualquer desvio é <c>false</c>.</summary>
+    public static bool IsStockByOrigin(string? connectorData)
+    {
+        if (string.IsNullOrEmpty(connectorData))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(connectorData);
+            return document.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
+                && document.RootElement.TryGetProperty(StockByOrigin, out var value) && value.ValueKind == System.Text.Json.JsonValueKind.True;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return false;
+        }
+    }
+}
 
 /// <summary>Uma página da lista de anúncios; <c>NextCursor</c> nulo ou vazio é a última.</summary>
 public sealed record ListingPage(IReadOnlyList<ListingData> Items, string? NextCursor);

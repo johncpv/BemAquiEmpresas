@@ -55,6 +55,110 @@ internal sealed class FakeMercadoLivre
     /// <summary>Revisão de segurança M2: o canal recusa a lista de perdidos com o token do vendedor (403).</summary>
     public bool MissedRefused { get; set; }
 
+    /// <summary>MKT-01c: anúncios montados por vendedor, na ordem da busca (cada item é o JSON do anúncio, com ids fictícios).</summary>
+    public ConcurrentDictionary<string, List<JsonObject>> Listings { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>MKT-01c: deslocamento máximo aceito na paginação comum (acima disso, 400, como o canal faz com listas grandes).</summary>
+    public int MaxOffset { get; set; } = 1000;
+
+    /// <summary>Um anúncio montado (F5, F8): sem variações, à venda pelo vendedor, com SKU no atributo, ids fictícios.</summary>
+    public static JsonObject Item(string id, string seller, string title = "Mesa de exemplo", decimal price = 100m, int quantity = 3, string? sku = null) => new()
+    {
+        ["id"] = id,
+        ["site_id"] = "MLB",
+        ["title"] = title,
+        ["seller_id"] = long.Parse(seller, System.Globalization.CultureInfo.InvariantCulture),
+        ["price"] = price,
+        ["currency_id"] = "BRL",
+        ["available_quantity"] = quantity,
+        ["status"] = "active",
+        ["permalink"] = "https://produto.mercadolivre.com.br/" + id[..3] + "-" + id[3..] + "-exemplo-_JM",
+        ["catalog_listing"] = false,
+        ["shipping"] = new JsonObject { ["mode"] = "me2", ["logistic_type"] = "drop_off" },
+        ["tags"] = new JsonArray("good_quality_thumbnail"),
+        ["attributes"] = new JsonArray(new JsonObject { ["id"] = "SELLER_SKU", ["name"] = "SKU", ["value_name"] = sku ?? "SKU-" + id }),
+        ["variations"] = new JsonArray(),
+    };
+
+    /// <summary>Uma variação montada (F8): id numérico, cor e tamanho, SKU no atributo.</summary>
+    public static JsonObject Variation(long id, string color, string size, string sku, decimal price = 59.9m, int quantity = 10) => new()
+    {
+        ["id"] = id,
+        ["price"] = price,
+        ["available_quantity"] = quantity,
+        ["attribute_combinations"] = new JsonArray(
+            new JsonObject { ["id"] = "COLOR", ["name"] = "Cor", ["value_name"] = color },
+            new JsonObject { ["id"] = "SIZE", ["name"] = "Tamanho", ["value_name"] = size }),
+        ["attributes"] = new JsonArray(new JsonObject { ["id"] = "SELLER_SKU", ["name"] = "SKU", ["value_name"] = sku }),
+    };
+
+    /// <summary>Id fictício de anúncio do Brasil.</summary>
+    public static string NewListingId() => "MLB" + Random.Shared.NextInt64(1_000_000_000, 9_999_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private JsonObject? FindListing(string id) =>
+        Listings.Values.SelectMany(l => { lock (l) { return l.ToList(); } }).FirstOrDefault(i => (string?)i["id"] == id);
+
+    /// <summary>Busca de anúncios do vendedor (F5): paginação comum até <see cref="MaxOffset"/> e varredura com <c>scroll_id</c>.</summary>
+    private HttpResponseMessage SearchListings(string seller, Uri uri)
+    {
+        var query = Form(uri.Query.TrimStart('?'));
+        List<string> ids;
+        var list = Listings.GetValueOrDefault(seller) ?? [];
+        lock (list)
+        {
+            ids = list.Select(i => (string)i["id"]!).ToList();
+        }
+
+        var limit = int.Parse(query.GetValueOrDefault("limit") ?? "50", System.Globalization.CultureInfo.InvariantCulture);
+        if (limit > 100)
+        {
+            return Json(HttpStatusCode.BadRequest, """{"message":"invalid limit","error":"bad_request","status":400,"cause":[]}""");
+        }
+
+        if (query.GetValueOrDefault("search_type") == "scan")
+        {
+            var scroll = query.GetValueOrDefault("scroll_id");
+            var from = scroll is null ? 0 : int.Parse(scroll["ESCROLL-".Length..], System.Globalization.CultureInfo.InvariantCulture);
+            var slice = ids.Skip(from).Take(limit).ToList();
+            var next = from + slice.Count;
+            var scrollId = slice.Count == 0 ? null : "ESCROLL-" + next.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return Json(HttpStatusCode.OK, new JsonObject
+            {
+                ["seller_id"] = seller,
+                ["results"] = new JsonArray(slice.Select(i => (JsonNode)JsonValue.Create(i)!).ToArray()),
+                ["paging"] = new JsonObject { ["total"] = ids.Count, ["limit"] = limit },
+                ["scroll_id"] = scrollId,
+            }.ToJsonString());
+        }
+
+        var offset = int.Parse(query.GetValueOrDefault("offset") ?? "0", System.Globalization.CultureInfo.InvariantCulture);
+        if (offset >= MaxOffset)
+        {
+            return Json(HttpStatusCode.BadRequest, """{"message":"offset too large, use scan","error":"bad_request","status":400,"cause":[]}""");
+        }
+
+        return Json(HttpStatusCode.OK, new JsonObject
+        {
+            ["seller_id"] = seller,
+            ["results"] = new JsonArray(ids.Skip(offset).Take(limit).Select(i => (JsonNode)JsonValue.Create(i)!).ToArray()),
+            ["paging"] = new JsonObject { ["total"] = ids.Count, ["offset"] = offset, ["limit"] = limit },
+        }.ToJsonString());
+    }
+
+    /// <summary>Detalhe em lote (F5, <c>/items/bulk</c>): <c>{ id, status_code, body }</c> por id; o que não existe volta 404 no item.</summary>
+    private HttpResponseMessage BulkListings(Uri uri)
+    {
+        var ids = (Form(uri.Query.TrimStart('?')).GetValueOrDefault("ids") ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries);
+        var entries = ids.Select(id => FindListing(id) is { } item
+            ? new JsonObject { ["id"] = id, ["status_code"] = 200, ["body"] = item.DeepClone() }
+            : new JsonObject { ["id"] = id, ["status_code"] = 404, ["body"] = new JsonObject { ["message"] = "not found" } });
+        return Json(HttpStatusCode.OK, new JsonArray(entries.Select(e => (JsonNode)e).ToArray()).ToJsonString());
+    }
+
+    /// <summary>Um anúncio (<c>/items/{id}</c>): o JSON montado ou 404.</summary>
+    private HttpResponseMessage SingleListing(string id) =>
+        FindListing(id) is { } item ? Json(HttpStatusCode.OK, item.ToJsonString()) : Json(HttpStatusCode.NotFound, """{"message":"Item not found","error":"not_found","status":404,"cause":[]}""");
+
     /// <summary>Um aviso no formato do canal (F2), com ids fictícios.</summary>
     public static string Notice(string topic, string resource, string seller, string? app = "1234567890", string sent = "2026-12-06T12:00:00.000Z") =>
         new JsonObject
@@ -125,6 +229,21 @@ internal sealed class FakeMercadoLivre
         if (request.Method == HttpMethod.Get && path == "/missed_feeds")
         {
             return MissedFeeds(request.RequestUri!);
+        }
+
+        if (request.Method == HttpMethod.Get && path.StartsWith("/users/", StringComparison.Ordinal) && path.EndsWith("/items/search", StringComparison.Ordinal))
+        {
+            return SearchListings(path.Split('/')[2], request.RequestUri!);
+        }
+
+        if (request.Method == HttpMethod.Get && path == "/items/bulk")
+        {
+            return BulkListings(request.RequestUri!);
+        }
+
+        if (request.Method == HttpMethod.Get && path.StartsWith("/items/", StringComparison.Ordinal))
+        {
+            return SingleListing(path["/items/".Length..]);
         }
 
         if (request.Method == HttpMethod.Delete && path.StartsWith("/users/", StringComparison.Ordinal))
