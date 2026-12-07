@@ -316,7 +316,7 @@ Sem o módulo de canais, nada disso aparece. **Não existe "Marcar como despacha
 
 **Ações em lote.**
 
-1. **"Marcar 9 como separados"** (`sales.edit`): confirma o efeito de estoque da VND-02b-1 e segue.
+1. **"Marcar 9 como separados"** (`sales.edit`): confirma a separação e segue. **Separar não mexe em estoque** (a baixa foi na venda, ao pagar); a confirmação só avisa quantos pedidos serão separados e que a lista de separação pode ser impressa (VND-02b-1).
 2. **"Emitir todas (12)"** (`fiscal.create`): **uma** confirmação, com o efeito fiscal: "Serão emitidas 12 notas fiscais de saída, no valor total de R$ 3.480,00. Isso não pode ser desfeito; só pode ser cancelado dentro do prazo da SEFAZ." Linhas que **não podem** entrar vêm separadas, com o motivo e a saída ("Pedido 2000012 sem endereço", "Venda para outro estado a pessoa física: o sistema ainda não emite. **Enviar o XML da nota emitida por fora**", U-8).
 3. Resultado em `aria-live="polite"`, na tela: "10 notas emitidas. 2 com problema: ver", e cada falha com o que fazer. As autorizadas vão ao canal sozinhas e passam por "Aguardando o canal aceitar a nota".
 4. **"Imprimir 10 etiquetas"** (`marketplaces.ship`): **sem confirmação**, porque etiqueta não tem efeito fiscal, financeiro nem de estoque. Abre o diálogo de impressão com o formato (**PDF 10 × 15 por padrão**; a escolha fica guardada **por usuário** e troca ali mesmo, U-11). A etiqueta pode ser impressa de novo.

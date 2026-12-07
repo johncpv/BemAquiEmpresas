@@ -65,6 +65,8 @@ Como **atendente do Conecta**, quero **ver na conversa os pedidos, as cobranças
 - **Verbos:** "Confirmar identidade" → "Identidade confirmada"; "Mandar 2ª via" → "2ª via enviada"; "Mandar DANFE" → "DANFE enviado"; "Desfazer identificação" → "Identificação desfeita".
 - **Propositivo:** vencido primeiro, com a ação à vista; cliente não encontrado oferece o cadastro já com nome e telefone.
 
+> **Nota P6 (07/12/2026, VND-02b dividida):** com a VND-02b-1 o painel ganha os estados `picked`, `shipped` e `delivered` do pedido; `invoiced`, a nota do pedido e a 2ª via ("Mandar DANFE") só valem depois da VND-02b-2. Pendente de confirmação do PO.
+
 ## Plano de testes
 - **Unidade:** decisão da identificação (um, vários, `phoneSetByApp`, nenhum); HMAC do telefone; reconferência; corte em 20; idempotência da 2ª via; montagem do histórico da IA sem mensagem sensível (canário).
 - **Integração (Conecta, ERP falso):** telefone com vários clientes; código certo, errado, vencido e `no_verified_contact` com liberação do supervisor; cliente só da conversa vê só os pedidos da conversa; mesmo CPF digitado por outra pessoa não vê cobranças; telefone mudado no meio cancela a 2ª via; `contact_sync` não altera contato identificado; PDF com link curto apagado; SignalR só para quem vê a conversa; `erp_access_log` sem `UPDATE`/`DELETE`; dois tenants.

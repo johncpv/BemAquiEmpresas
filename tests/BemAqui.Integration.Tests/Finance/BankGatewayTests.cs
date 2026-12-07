@@ -14,7 +14,7 @@ namespace BemAqui.Integration.Tests.Finance;
 /// BNK-04, integração: conta de gateway entra no saldo e no extrato (CA 1), extrato por CSV no modelo e por OFX sem conferir banco (CA 2),
 /// transferência para o banco em par de lançamentos (CA 3) e recusa de Banco Inter, boleto e dados bancários (CA 4).
 /// </summary>
-public class BankGatewayTests(BankIntegrationFixture fixture) : IClassFixture<BankIntegrationFixture>
+public partial class BankGatewayTests(BankIntegrationFixture fixture) : IClassFixture<BankIntegrationFixture>
 {
     /// <summary>Data de negócio em Brasília (UTC-3, sem horário de verão): entre 21h e 0h a data UTC já é o dia seguinte e a API recusa "data futura".</summary>
     private static DateTime Hoje => DateTime.UtcNow.AddHours(-3);
