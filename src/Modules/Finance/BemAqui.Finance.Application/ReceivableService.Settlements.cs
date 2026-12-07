@@ -169,9 +169,13 @@ public sealed partial class ReceivableService
             return stale;
         }
 
-        if (settlement.Source == SettlementSource.Bank && !bankReversal)
+        // INT-08b CA 4: a baixa informada pelo aplicativo parceiro segue a regra da baixa do banco (finance.approve e o 2FA de novo).
+        var requiresApproval = settlement.Source is SettlementSource.Bank or SettlementSource.PartnerApp;
+        if (requiresApproval && !bankReversal)
         {
-            return Error.Forbidden(BankSettlementRequiresApproval, "Este pagamento foi confirmado pelo Inter: o estorno pede quem aprova em Caixa e pagamentos e o código do 2FA.");
+            return Error.Forbidden(BankSettlementRequiresApproval, settlement.Source == SettlementSource.Bank
+                ? "Este pagamento foi confirmado pelo Inter: o estorno pede quem aprova em Caixa e pagamentos e o código do 2FA."
+                : "Este recebimento foi informado pelo aplicativo: o estorno pede quem aprova em Caixa e pagamentos e o código do 2FA.");
         }
 
         if (settlement.Source == SettlementSource.Pos)
@@ -179,7 +183,7 @@ public sealed partial class ReceivableService
             return Error.Conflict("settlement_from_cash_closing", "Esta baixa vem do fechamento do caixa. Para desfazer, reabra o caixa.");
         }
 
-        if (settlement.Source != SettlementSource.Bank && bankReversal)
+        if (!requiresApproval && bankReversal)
         {
             return Error.Conflict("settlement_not_from_bank", "Esta baixa não veio do banco: use o estorno comum.");
         }
@@ -216,9 +220,10 @@ public sealed partial class ReceivableService
             settlement.ReversalTransactionId = inverse.Id;
         }
 
+        var wasPaid = receivable.Status == ReceivableStatus.Paid; // INT-10: só o estorno que reabre título quitado avisa issued
         await RecalculateAsync(receivable, null, cancellationToken);
         await NotifyOwnersAsync($"Baixa de {receivable.Number} estornada por {await WhoAsync(cancellationToken)}: {settlement.ReversalReason}", receivable.Id, cancellationToken);
-        await PublishAsync(receivable, settlement, true, cancellationToken);
+        await PublishAsync(receivable, settlement, true, cancellationToken, wasPaid);
         await db.SaveChangesAsync(cancellationToken);
         return (await DetailsAsync([receivable], cancellationToken))[0];
     }
@@ -254,11 +259,12 @@ public sealed partial class ReceivableService
         receivable.Recalculate(all);
     }
 
-    private async Task PublishAsync(Receivable receivable, ReceivableSettlement settlement, bool reversal, CancellationToken ct)
+    private async Task PublishAsync(Receivable receivable, ReceivableSettlement settlement, bool reversal, CancellationToken ct, bool wasPaid = false)
     {
         events.Publish(new ReceivableSettled(receivable.Id, settlement.Id, receivable.PartyId, receivable.ProjectId, receivable.DueDate, settlement.Date, settlement.Principal, reversal));
-        // INT-10 CA 1 e 6: título de aplicativo quitado (banco ou manual) avisa settled; estorno avisa issued de novo, com a situação aberta.
-        if (PartnerReceivables.PartnerReceivableNoticeRules.AfterSettlement(receivable.Status, reversal) is { } notice)
+        // INT-10 CA 1 e 6: título de aplicativo quitado (banco ou manual) avisa settled; estorno que reabre título quitado avisa issued de novo, com a situação
+        // aberta. Estorno de baixa parcial (o título já estava aberto) não avisa nada.
+        if (PartnerReceivables.PartnerReceivableNoticeRules.AfterSettlement(receivable.Status, reversal, wasPaid) is { } notice)
         {
             await partnerNotices.RaiseAsync(receivable, notice, settlement.Date, ct);
         }

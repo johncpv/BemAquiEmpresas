@@ -63,6 +63,9 @@ public sealed class PartnerReceivable : Entity, IAuditable, IConcurrencyVersione
     /// <summary>Valor ou vencimento mudou com boleto aberto (CA 3): o boleto antigo foi mandado cancelar e o novo sai quando o banco confirmar o cancelamento.</summary>
     public bool ReissuePending { get; set; }
 
+    /// <summary>Forma do recebimento informada pelo aplicativo no título já liquidado (INT-08b, <c>settlement.method</c>): só trilha; nula sem recebimento ou sem forma.</summary>
+    public string? SettlementMethod { get; set; }
+
     /// <summary>Última redução de valor feita pelo aplicativo (revisão de segurança, M2): conta no aviso por hora e no alerta diário da saúde da integração.</summary>
     public DateTimeOffset? ReducedAt { get; set; }
 

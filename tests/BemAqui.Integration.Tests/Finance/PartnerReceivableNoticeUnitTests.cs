@@ -13,13 +13,22 @@ public class PartnerReceivableNoticeUnitTests
     private static readonly DateOnly Today = new(2026, 12, 6);
 
     [Theory]
-    [InlineData(ReceivableStatus.Paid, false, PartnerReceivableNoticeTypes.Settled)]
-    [InlineData(ReceivableStatus.PartiallyPaid, false, null)]
-    [InlineData(ReceivableStatus.Open, true, PartnerReceivableNoticeTypes.Issued)]
-    [InlineData(ReceivableStatus.PartiallyPaid, true, PartnerReceivableNoticeTypes.Issued)]
-    [InlineData(ReceivableStatus.Cancelled, true, null)]
-    public void Aviso_depois_da_baixa(ReceivableStatus status, bool reversal, string? expected) =>
-        PartnerReceivableNoticeRules.AfterSettlement(status, reversal).Should().Be(expected);
+    [InlineData(ReceivableStatus.Paid, false, false, PartnerReceivableNoticeTypes.Settled)]
+    [InlineData(ReceivableStatus.PartiallyPaid, false, false, null)]
+    [InlineData(ReceivableStatus.Open, true, true, PartnerReceivableNoticeTypes.Issued)]
+    [InlineData(ReceivableStatus.PartiallyPaid, true, true, PartnerReceivableNoticeTypes.Issued)]
+    [InlineData(ReceivableStatus.PartiallyPaid, true, false, null)] // estorno de baixa parcial: o título já estava aberto para o aplicativo
+    [InlineData(ReceivableStatus.Open, true, false, null)]
+    [InlineData(ReceivableStatus.Cancelled, true, true, null)]
+    public void Aviso_depois_da_baixa(ReceivableStatus status, bool reversal, bool wasPaid, string? expected) =>
+        PartnerReceivableNoticeRules.AfterSettlement(status, reversal, wasPaid).Should().Be(expected);
+
+    [Theory]
+    [InlineData(100, 100, true)]
+    [InlineData(40, 100, false)]
+    [InlineData(60, 60, true)]
+    public void So_o_estorno_da_baixa_que_quitou_abre_ciclo_novo_do_vencido(decimal principal, decimal balanceBefore, bool expected) =>
+        PartnerReceivableNoticeRules.ReopensCycle(principal, balanceBefore).Should().Be(expected);
 
     [Fact]
     public void Vencido_e_aberto_ou_parcial_com_vencimento_antes_de_hoje()

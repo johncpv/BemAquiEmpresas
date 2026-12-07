@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BemAqui.Host.Persistence.Migrations
 {
     [DbContext(typeof(TenantDbContext))]
-    [Migration("20261207010950_PartnerReceivableNoticesInt10")]
+    [Migration("20261207020210_PartnerReceivableNoticesInt10")]
     partial class PartnerReceivableNoticesInt10
     {
         /// <inheritdoc />
@@ -1580,6 +1580,10 @@ namespace BemAqui.Host.Persistence.Migrations
 
                     b.HasIndex("OccurredAt")
                         .HasDatabaseName("ix_outbound_webhook_events_occurred_at");
+
+                    b.HasIndex("CreatedAt", "Id")
+                        .HasDatabaseName("ix_outbound_webhook_events_feed")
+                        .HasFilter("data IS NOT NULL");
 
                     b.ToTable("outbound_webhook_events", "shared");
                 });
@@ -9809,6 +9813,11 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.Property<int>("Revision")
                         .HasColumnType("integer")
                         .HasColumnName("revision");
+
+                    b.Property<string>("SettlementMethod")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("settlement_method");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")

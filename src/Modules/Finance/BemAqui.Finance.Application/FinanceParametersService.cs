@@ -29,6 +29,8 @@ public sealed class FinanceParametersService(IFinanceDb db, IPermissionChecker p
     public const string ReconciliationSelfConfirm = "finance.reconciliation_self_confirm";
     public const string ReconciliationSelfConfirmCap = "finance.reconciliation_self_confirm_cap";
     public const string ReconciliationSelfConfirmDailyCap = "finance.reconciliation_self_confirm_daily_cap";
+    public const string PartnerDailySettlements = "finance.partner_daily_settlements";
+    public const string PartnerDailySettledAmount = "finance.partner_daily_settled_amount";
 
     /// <summary>FIN-10a CA 17: o modo mudou desde que a tela abriu, ou outra gravação ganhou a corrida.</summary>
     public const string ChangedCode = "parameters_changed";
@@ -57,7 +59,17 @@ public sealed class FinanceParametersService(IFinanceDb db, IPermissionChecker p
         [ReconciliationSelfConfirm] = 0m, // FIN-10b CA 1: desligado em todos os tenants (opt-in do Proprietário, com o código do autenticador)
         [ReconciliationSelfConfirmCap] = 1000m, // FIN-10b: valor máximo do par que quem importou pode confirmar (até R$ 10.000,00)
         [ReconciliationSelfConfirmDailyCap] = 5000m, // FIN-10b: quanto cada usuário pode autoconfirmar por dia (5 vezes o máximo por par)
+        [PartnerDailySettlements] = 10m, // INT-08b (revisão de segurança, M1b): acima disto de baixas do aplicativo no dia, o Proprietário é avisado
+        [PartnerDailySettledAmount] = 50_000m, // INT-08b (M1b): acima disto recebido pelo aplicativo no dia, o Proprietário é avisado
     };
+
+    /// <summary>Um parâmetro pela chave, com o padrão quando o tenant ainda não o tem gravado (parâmetros sem campo na tela).</summary>
+    public static async Task<decimal> ValueAsync(IFinanceDb db, string key, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        var stored = await db.FinanceParameters.AsNoTracking().Where(p => p.Key == key).Select(p => (decimal?)p.Value).FirstOrDefaultAsync(cancellationToken);
+        return stored ?? Defaults[key];
+    }
 
     public async Task<FinanceLimits> LimitsAsync(CancellationToken cancellationToken = default)
     {

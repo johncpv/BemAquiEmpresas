@@ -20,6 +20,7 @@ internal sealed class PartnerReceivableConfiguration : IEntityTypeConfiguration<
         b.Property(e => e.Collection).HasMaxLength(8);
         b.Property(e => e.BodyHash).HasMaxLength(64);
         b.Property(e => e.CollectionPending).HasMaxLength(40);
+        b.Property(e => e.SettlementMethod).HasMaxLength(20);
         b.HasIndex(e => new { e.AppId, e.ExternalId }).IsUnique().HasDatabaseName(PartnerReceivableService.AppIndex);
         b.HasIndex(e => e.ReceivableId).IsUnique();
         b.HasIndex(e => new { e.AppId, e.Competence }); // fechamento × títulos (INT-09a/INT-15)

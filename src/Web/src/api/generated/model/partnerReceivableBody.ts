@@ -5,6 +5,7 @@
  * OpenAPI spec version: 1.0.0
  */
 import type { PartnerReceivablePartBody } from './partnerReceivablePartBody';
+import type { PartnerReceivableSettlementBody } from './partnerReceivableSettlementBody';
 
 export interface PartnerReceivableBody {
   /** @nullable */
@@ -26,4 +27,5 @@ export interface PartnerReceivableBody {
   composition: PartnerReceivablePartBody[] | null;
   /** @nullable */
   collection: string | null;
+  settlement?: null | PartnerReceivableSettlementBody;
 }

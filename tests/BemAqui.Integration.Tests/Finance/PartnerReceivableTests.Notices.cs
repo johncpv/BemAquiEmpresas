@@ -244,6 +244,59 @@ public partial class PartnerReceivableTests
             .Should().Equal(0, 1, 1);
     }
 
+    /// <summary>CA 1 (INT-08b + INT-10): o título criado já liquidado pela API avisa issued e settled, nessa ordem, com a cobrança do aplicativo e com a do ERP.</summary>
+    [Theory]
+    [InlineData("none")]
+    [InlineData("erp")]
+    public async Task Titulo_criado_ja_liquidado_avisa_issued_e_settled(string collection)
+    {
+        var a = await NoticeAppAsync();
+        var (party, contract) = await PartyAndContractAsync(a.Client);
+        await AccountKeyAsync(a.ClientId, await PersonAsync());
+        var id = NewId("fat");
+        var created = await SendAsync(a.Client, HttpMethod.Put, Base + id, Title(party, contract, 1000m, collection: collection, settlement: Paid()));
+        created.StatusCode.Should().Be(HttpStatusCode.Created, await created.Content.ReadAsStringAsync());
+        await DrainAsync();
+
+        var receivable = await ReceivableAsync(id);
+        var rows = await NoticesAsync(receivable.Id);
+        rows.Select(r => r.Type).Should().Equal(PartnerReceivableNoticeTypes.Issued, PartnerReceivableNoticeTypes.Settled);
+        rows.Should().AllSatisfy(r => r.Subscriptions.Should().Equal([a.SubscriptionId]));
+        (DataOf(rows[1]).GetProperty("status").GetString(), DataOf(rows[1]).GetProperty("paid_on").GetString()).Should().Be(("paid", Iso(Today)));
+    }
+
+    /// <summary>Estorno de baixa parcial: o título já estava aberto para o aplicativo, então não avisa issued de novo nem abre outro ciclo do vencido.</summary>
+    [Fact]
+    public async Task Estorno_de_baixa_parcial_nao_avisa_issued_nem_abre_ciclo_do_vencido()
+    {
+        var a = await NoticeAppAsync();
+        var (party, contract) = await PartyAndContractAsync(a.Client);
+        var id = NewId("fat");
+        (await SendAsync(a.Client, HttpMethod.Put, Base + id, Title(party, contract, 1000m))).StatusCode.Should().Be(HttpStatusCode.Created);
+        var receivable = await ReceivableAsync(id);
+        await SetDueDateAsync(receivable.Id, Today.AddDays(-3));
+        await RunOverdueAsync();
+
+        var person = await PersonAsync();
+        var bank = await BankAsync(person);
+        var partial = await person.PostAsJsonAsync($"/api/v1/finance/receivables/{receivable.Id}/settlements", new
+        {
+            bankAccountId = bank, date = Iso(Today), principal = 400m, interest = 0m, fine = 0m, discount = 0m, backdateReason = (string?)null,
+            version = await VersionAsync(person, receivable.Id),
+        });
+        partial.StatusCode.Should().Be(HttpStatusCode.OK, await partial.Content.ReadAsStringAsync());
+        var settlement = (await BodyAsync(await person.GetAsync($"/api/v1/finance/receivables/{receivable.Id}/settlements"), HttpStatusCode.OK))[0].GetProperty("id").GetGuid();
+        var reversed = await person.PostAsJsonAsync($"/api/v1/finance/receivables/{receivable.Id}/settlements/{settlement}/reverse",
+            new { reason = "Lançada na conta errada", version = await VersionAsync(person, receivable.Id) });
+        reversed.StatusCode.Should().Be(HttpStatusCode.OK, await reversed.Content.ReadAsStringAsync());
+        await RunOverdueAsync();
+        await DrainAsync();
+
+        (await NoticesAsync(receivable.Id)).Select(r => r.Type).Should().Equal(PartnerReceivableNoticeTypes.Issued, PartnerReceivableNoticeTypes.Overdue);
+        (await QueryAsync(db => db.PartnerReceivableOverdueNotices.AsNoTracking().Where(n => n.ReceivableId == receivable.Id).Select(n => n.Cycle).ToListAsync()))
+            .Should().Equal(0);
+    }
+
     /// <summary>CA 5 e 8: conexão sem <c>finance.view</c> (cria título, mas não vê cobranças): a entrega fica <c>Skipped</c> com o motivo e a releitura não traz o aviso.</summary>
     [Fact]
     public async Task Conexao_sem_finance_view_pula_a_entrega_e_nao_rele_o_aviso()

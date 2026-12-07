@@ -41,6 +41,9 @@ public sealed class OutboundEventFeed(
 {
     public const int DefaultLimit = 100;
     public const int MaxLimit = 500;
+
+    /// <summary>Índice parcial da releitura: <c>(created_at, id) WHERE data IS NOT NULL</c>, o mesmo filtro e a mesma ordem da consulta.</summary>
+    public const string FeedIndex = "ix_outbound_webhook_events_feed";
     public const string InvalidCursorMessage = "Cursor inválido. Use o nextCursor de uma resposta anterior ou leia sem since.";
 
     public async Task<Result<IntegrationEventsPage>> ReadAsync(string? since, int? limit, CancellationToken cancellationToken = default)
@@ -91,7 +94,8 @@ public sealed class OutboundEventFeed(
                 && db.OutboundDeliveries.Any(d => d.EventId == e.Id && ids.Contains(d.SubscriptionId)));
         if (after is { } cursor)
         {
-            query = query.Where(e => e.CreatedAt > cursor.At || (e.CreatedAt == cursor.At && e.Id.CompareTo(cursor.Id) > 0));
+            // Comparação de linha (created_at, id) > (cursor): casa com o índice ix_outbound_webhook_events_feed (revisão de segurança, M).
+            query = query.Where(e => EF.Functions.GreaterThan(ValueTuple.Create(e.CreatedAt, e.Id), ValueTuple.Create(cursor.At, cursor.Id)));
         }
 
         var rows = await query.OrderBy(e => e.CreatedAt).ThenBy(e => e.Id).Take(take + 1)

@@ -66,13 +66,19 @@ public static class PartnerReceivableNoticeRules
     }
 
     /// <summary>
-    /// Depois de uma baixa (CA 1 e 6): quitou, <c>receivable.settled</c>; estorno, <c>receivable.issued</c> de novo com a situação aberta; baixa parcial, nenhum
-    /// (o título segue aberto e o aviso de quitação vem com a última parte).
+    /// Depois de uma baixa (CA 1 e 6): quitou, <c>receivable.settled</c>; estorno que reabre o título quitado (<paramref name="wasPaid"/>), <c>receivable.issued</c> de
+    /// novo com a situação aberta; baixa parcial ou estorno de baixa parcial (o título já estava aberto para o aplicativo), nenhum.
     /// </summary>
-    public static string? AfterSettlement(ReceivableStatus status, bool reversal) =>
-        reversal ? (status is ReceivableStatus.Open or ReceivableStatus.PartiallyPaid ? PartnerReceivableNoticeTypes.Issued : null)
+    public static string? AfterSettlement(ReceivableStatus status, bool reversal, bool wasPaid) =>
+        reversal ? (wasPaid && status is ReceivableStatus.Open or ReceivableStatus.PartiallyPaid ? PartnerReceivableNoticeTypes.Issued : null)
         : status == ReceivableStatus.Paid ? PartnerReceivableNoticeTypes.Settled
         : null;
+
+    /// <summary>
+    /// Estorno que conta no ciclo do aviso de vencido (CA 2): só o da baixa que quitou o título (o principal cobriu o saldo de antes), o mesmo que reabre o título
+    /// e avisa <c>receivable.issued</c>. Estorno de baixa parcial não abre ciclo novo.
+    /// </summary>
+    public static bool ReopensCycle(decimal principal, decimal balanceBefore) => principal >= balanceBefore;
 
     /// <summary>Vencido sem quitação (CA 2): aberto ou com baixa parcial, com vencimento antes de hoje.</summary>
     public static bool IsOverdue(ReceivableStatus status, DateOnly? dueDate, DateOnly today) =>
@@ -103,7 +109,7 @@ public sealed class PartnerReceivableOverdueNotices(IFinanceDb db, PartnerReceiv
                              select new
                              {
                                  r.Id, PartnerId = p.Id, DueDate = r.DueDate!.Value,
-                                 Cycle = db.ReceivableSettlements.Count(s => s.ReceivableId == r.Id && s.ReversedAt != null),
+                                 Cycle = db.ReceivableSettlements.Count(s => s.ReceivableId == r.Id && s.ReversedAt != null && s.Principal >= s.BalanceBefore), // ReopensCycle
                              })
                 .Where(x => !db.PartnerReceivableOverdueNotices.Any(n => n.PartnerReceivableId == x.PartnerId && n.DueDate == x.DueDate && n.Cycle == x.Cycle))
                 .OrderBy(x => x.Id).Take(BatchSize).ToListAsync(cancellationToken);

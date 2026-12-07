@@ -1560,6 +1560,7 @@ export * from './partnerReceivableCancelBody';
 export * from './partnerReceivableInvoiceView';
 export * from './partnerReceivablePartBody';
 export * from './partnerReceivablePartView';
+export * from './partnerReceivableSettlementBody';
 export * from './partnerReceivableSlipView';
 export * from './partnerReceivableView';
 export * from './partnerSettlementBatchBody';

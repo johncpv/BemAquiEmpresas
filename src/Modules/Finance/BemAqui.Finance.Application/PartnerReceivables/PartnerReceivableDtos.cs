@@ -10,12 +10,20 @@ public sealed record PartnerReceivablePartBody(string? Nature, decimal Amount);
 /// Título a receber do aplicativo parceiro (<c>PUT /integration/receivables/{externalId}</c>, INT-08a, plano 4.3). Cliente obrigatório (já enviado por
 /// <c>PUT /parties</c>); contrato opcional (já enviado por <c>PUT /contracts</c>). <c>Competence</c> em <c>AAAA-MM</c> (sem ela, o mês da emissão).
 /// <c>Collection</c>: <c>erp</c> (o ERP emite boleto com Pix e aplica a régua) ou <c>none</c> (só o título). <c>Description</c> até 80 caracteres, sem dado pessoal.
-/// Campo desconhecido é recusado; título já liquidado (<c>settlement</c>) não é aceito por esta versão da rota.
+/// Campo desconhecido é recusado. <c>Settlement</c> (INT-08b): o recebimento já aconteceu fora do ERP e o título nasce (ou fica) baixado na conta da <c>accountKey</c>.
 /// </summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record PartnerReceivableBody(
     string? PartyExternalId, string? ContractExternalId, string? Category, string? Description, string? Competence, DateOnly? IssueDate, DateOnly? DueDate, decimal Amount,
-    IReadOnlyList<PartnerReceivablePartBody>? Composition, string? Collection);
+    IReadOnlyList<PartnerReceivablePartBody>? Composition, string? Collection, PartnerReceivableSettlementBody? Settlement = null);
+
+/// <summary>
+/// Recebimento que já aconteceu fora do ERP (INT-08b): data paga (até hoje e a partir da emissão), valor (igual ao do título: baixa parcial fica fora), a chave da conta
+/// financeira no mapa do aplicativo (INT-13) e, opcional, a forma (<c>pix</c>, <c>boleto</c>, <c>cartao</c>, <c>transferencia</c>, <c>dinheiro</c> ou <c>outro</c>).
+/// Sem juros, multa nem desconto pela API.
+/// </summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record PartnerReceivableSettlementBody(DateOnly? PaidOn, decimal Amount, string? AccountKey, string? Method);
 
 /// <summary>Cancelamento do título pelo aplicativo (<c>POST …/cancel</c>, CA 4): motivo obrigatório, até 200 caracteres, sem dado pessoal.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]

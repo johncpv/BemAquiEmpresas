@@ -1578,6 +1578,10 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.HasIndex("OccurredAt")
                         .HasDatabaseName("ix_outbound_webhook_events_occurred_at");
 
+                    b.HasIndex("CreatedAt", "Id")
+                        .HasDatabaseName("ix_outbound_webhook_events_feed")
+                        .HasFilter("data IS NOT NULL");
+
                     b.ToTable("outbound_webhook_events", "shared");
                 });
 
@@ -9806,6 +9810,11 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.Property<int>("Revision")
                         .HasColumnType("integer")
                         .HasColumnName("revision");
+
+                    b.Property<string>("SettlementMethod")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("settlement_method");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")

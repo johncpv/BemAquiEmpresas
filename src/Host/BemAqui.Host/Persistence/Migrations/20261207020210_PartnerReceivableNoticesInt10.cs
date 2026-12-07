@@ -29,6 +29,13 @@ namespace BemAqui.Host.Persistence.Migrations
                 });
 
             migrationBuilder.CreateIndex(
+                name: "ix_outbound_webhook_events_feed",
+                schema: "shared",
+                table: "outbound_webhook_events",
+                columns: new[] { "created_at", "id" },
+                filter: "data IS NOT NULL");
+
+            migrationBuilder.CreateIndex(
                 name: "ix_partner_receivable_overdue_notices_receivable_id",
                 schema: "finance",
                 table: "partner_receivable_overdue_notices",
@@ -48,6 +55,11 @@ namespace BemAqui.Host.Persistence.Migrations
             migrationBuilder.DropTable(
                 name: "partner_receivable_overdue_notices",
                 schema: "finance");
+
+            migrationBuilder.DropIndex(
+                name: "ix_outbound_webhook_events_feed",
+                schema: "shared",
+                table: "outbound_webhook_events");
         }
     }
 }
