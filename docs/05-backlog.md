@@ -1087,7 +1087,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
 
 **Feature B4 — Liquidação e conciliação**
 
-- **BNK-04 [ ] Conta de gateway: tipo de conta, saldo, extrato por arquivo e transferência para o banco (P)** — ordem 11 — sem dependência
+- **BNK-04 [x] Conta de gateway: tipo de conta, saldo, extrato por arquivo e transferência para o banco (P)** — ordem 11 — sem dependência — `Done` — [story](stories/BNK-04-conta-de-gateway.md)
   - **Como** financeiro, **quero** cadastrar a conta do gateway de pagamento como conta financeira, **para** ver o saldo parado lá e conciliar o que ele repassa.
   - **CA:**
     1. Dado o cadastro de contas, quando escolho o tipo "Conta de pagamento (gateway)", então a conta entra no saldo, no fluxo de caixa e na conciliação.
@@ -1096,7 +1096,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
     4. Dado a conta de gateway, então não há integração de cobrança nem de pagamento nela.
   - **Escopos e permissões:** as do cadastro de contas (`finance.edit`).
   - **Auditoria:** a do cadastro.
-  - **Ajuda:** `Ajuda/financeiro-contas-bancarias.md` atualizada.
+  - **Ajuda:** `Ajuda/financeiro-contas.md` e `Ajuda/financeiro-contas-extrato-banco.md` atualizadas (a tela das contas bancárias fica em `/app/financeiro/contas`).
   - **Não faz:** API de gateway nenhum; split.
 
 - **INT-14a [x] Lote de liquidação diário (entrada): linhas tipadas viram lançamentos resumidos (M)** — ordem 12 — depende de INT-13 e BNK-04 — `Done (implementada em 05/12/2026; aguarda revisão)` — [story](stories/INT-14a-lote-de-liquidacao-diario.md)
