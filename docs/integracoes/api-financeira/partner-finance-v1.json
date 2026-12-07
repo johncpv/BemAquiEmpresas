@@ -291,7 +291,8 @@
                         "unitPrice": 49.90,
                         "quantity": 2
                       }
-                    ]
+                    ],
+                    "billingByErp": true
                   }
                 ]
               }
@@ -346,7 +347,8 @@
                           "unitPrice": 49.90,
                           "quantity": 2
                         }
-                      ]
+                      ],
+                      "billingByErp": true
                     }
                   ],
                   "outcome": "created"
@@ -404,6 +406,184 @@
           }
         },
         "x-scope": "projects.view"
+      }
+    },
+    "/api/v1/integration/subscriptions/{externalId}/usage": {
+      "post": {
+        "tags": [
+          "Integração (aplicativos)"
+        ],
+        "operationId": "IntegrationPostSubscriptionUsage",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerUsageBody"
+              },
+              "example": {
+                "competence": "2027-01",
+                "items": [
+                  {
+                    "itemCode": "USR-ADM",
+                    "quantity": 3
+                  },
+                  {
+                    "itemCode": "USR-OPE",
+                    "quantity": 5
+                  }
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerUsageView"
+                },
+                "example": {
+                  "competence": "2027-01",
+                  "status": "reported",
+                  "amount": 249.2,
+                  "billed": false,
+                  "items": [
+                    {
+                      "itemCode": "USR-ADM",
+                      "quantity": 3,
+                      "unitPrice": 49.9,
+                      "amount": 149.7
+                    },
+                    {
+                      "itemCode": "USR-OPE",
+                      "quantity": 5,
+                      "unitPrice": 19.9,
+                      "amount": 99.5
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "subscriptions.edit"
+      }
+    },
+    "/api/v1/integration/subscriptions/{externalId}": {
+      "get": {
+        "tags": [
+          "Integração (aplicativos)"
+        ],
+        "operationId": "IntegrationGetSubscription",
+        "parameters": [
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "contractExternalId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerSubscriptionDetailView"
+                },
+                "example": {
+                  "externalId": "ass_cli_000123",
+                  "contractExternalId": "ctr_cli_000123",
+                  "billingDay": 10,
+                  "startsOn": "2026-12-01",
+                  "status": "active",
+                  "monthlyAmount": 199.3,
+                  "items": [
+                    {
+                      "itemCode": "USR-ADM",
+                      "unitPrice": 49.9,
+                      "quantity": 2
+                    },
+                    {
+                      "itemCode": "USR-OPE",
+                      "unitPrice": 19.9,
+                      "quantity": 5
+                    }
+                  ],
+                  "usage": [
+                    {
+                      "competence": "2026-12",
+                      "status": "reported",
+                      "amount": 199.3,
+                      "billed": true,
+                      "items": [
+                        {
+                          "itemCode": "USR-ADM",
+                          "quantity": 2,
+                          "unitPrice": 49.9,
+                          "amount": 99.8
+                        },
+                        {
+                          "itemCode": "USR-OPE",
+                          "quantity": 5,
+                          "unitPrice": 19.9,
+                          "amount": 99.5
+                        }
+                      ]
+                    },
+                    {
+                      "competence": "2027-01",
+                      "status": "pending_confirmation",
+                      "amount": 448.5,
+                      "billed": false,
+                      "items": [
+                        {
+                          "itemCode": "USR-ADM",
+                          "quantity": 7,
+                          "unitPrice": 49.9,
+                          "amount": 349.3
+                        },
+                        {
+                          "itemCode": "USR-OPE",
+                          "quantity": 5,
+                          "unitPrice": 19.9,
+                          "amount": 99.5
+                        }
+                      ]
+                    }
+                  ],
+                  "billingByErp": true
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "subscriptions.view"
       }
     },
     "/api/v1/integration/settlement-batches": {
@@ -3837,9 +4017,70 @@
             "items": {
               "$ref": "#/components/schemas/PartnerSubscriptionItemBody"
             }
+          },
+          "billingByErp": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         },
         "additionalProperties": false
+      },
+      "PartnerSubscriptionDetailView": {
+        "required": [
+          "externalId",
+          "contractExternalId",
+          "billingDay",
+          "startsOn",
+          "status",
+          "monthlyAmount",
+          "items",
+          "usage",
+          "billingByErp"
+        ],
+        "type": "object",
+        "properties": {
+          "externalId": {
+            "type": "string"
+          },
+          "contractExternalId": {
+            "type": "string"
+          },
+          "billingDay": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "startsOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "status": {
+            "type": "string"
+          },
+          "monthlyAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerSubscriptionItemView"
+            }
+          },
+          "usage": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerUsageView"
+            }
+          },
+          "billingByErp": {
+            "type": "boolean"
+          }
+        }
       },
       "PartnerSubscriptionItemBody": {
         "required": [
@@ -3899,7 +4140,8 @@
           "billingDay",
           "startsOn",
           "status",
-          "items"
+          "items",
+          "billingByErp"
         ],
         "type": "object",
         "properties": {
@@ -3924,6 +4166,120 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PartnerSubscriptionItemView"
+            }
+          },
+          "billingByErp": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PartnerUsageBody": {
+        "required": [
+          "competence",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "competence": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "items": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PartnerUsageItemBody"
+            }
+          },
+          "contractExternalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerUsageItemBody": {
+        "required": [
+          "itemCode",
+          "quantity"
+        ],
+        "type": "object",
+        "properties": {
+          "itemCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "quantity": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerUsageItemView": {
+        "required": [
+          "itemCode",
+          "quantity",
+          "unitPrice",
+          "amount"
+        ],
+        "type": "object",
+        "properties": {
+          "itemCode": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unitPrice": {
+            "type": "number",
+            "format": "double"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "PartnerUsageView": {
+        "required": [
+          "competence",
+          "status",
+          "amount",
+          "billed",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "competence": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "billed": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerUsageItemView"
             }
           }
         }
@@ -4219,7 +4575,10 @@
     "previous_period_open",
     "closing_pending",
     "advances_mismatch",
-    "advances_opening_missing"
+    "advances_opening_missing",
+    "usage_period_billed",
+    "subscription_not_active",
+    "usage_period_locked"
   ],
   "x-guide": "/developers",
   "x-changelog": "/developers/changelog"

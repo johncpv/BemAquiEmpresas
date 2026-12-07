@@ -146,6 +146,8 @@ import type {
   BillingBatchPreview,
   BillingBatchPreviewInput,
   BillingBatchResult,
+  BillingByErpInput,
+  BillingByErpResult,
   BillingSettingConfirmInput,
   BillingSettingsInput,
   BillingSettingsView,
@@ -255,6 +257,7 @@ import type {
   ConfirmFiscalSettingsRequest,
   ConfirmRetentionRuleInput,
   ConfirmTwoFactorRequest,
+  ConfirmUsageInput,
   ConfirmWithChallengeRequest,
   ConnectChannelOption,
   ConnectCompleteRequest,
@@ -590,6 +593,7 @@ import type {
   IntegrationDownloadChargePdfParams,
   IntegrationEventsPage,
   IntegrationGetChargeParams,
+  IntegrationGetSubscriptionParams,
   IntegrationIdentityChallenge,
   IntegrationIdentityChallengeInput,
   IntegrationIdentityVerification,
@@ -843,6 +847,7 @@ import type {
   ManualPostingDetail,
   ManualPostingInput,
   ManualPostingLineView,
+  ManualUsageInput,
   MarginOverview,
   MarketplaceAppRow,
   MarketplaceAppStepUpRequest,
@@ -1016,6 +1021,9 @@ import type {
   PartnerReceivableView,
   PartnerSettlementBatchBody,
   PartnerSettlementBatchView,
+  PartnerSubscriptionDetailView,
+  PartnerUsageBody,
+  PartnerUsageView,
   PartyAddressInfo,
   PartyCollectionView,
   PartyContactInfo,
@@ -1570,6 +1578,7 @@ import type {
   SubscriptionNoticeInput,
   SubscriptionSettings,
   SubscriptionSettingsInput,
+  SubscriptionUsageOverview,
   SuggestAccountParams,
   SuggestAssetPlacementParams,
   SuggestCostCenterParams,
@@ -1677,6 +1686,7 @@ import type {
   UploadPartnerAppLogoBody,
   UploadPartyLogoBody,
   UploadProductPhotoBody,
+  UsageActionResult,
   UserInvited,
   UserLinkInput,
   UserRow,
@@ -55734,6 +55744,368 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getRejectSubscriptionChangeMutationOptions(options), queryClient);
     }
 
+export const getGetSubscriptionUsageUrl = (id: string,
+    subscriptionId: string,) => {
+
+
+
+
+  return `/api/v1/contracts/${id}/subscriptions/${subscriptionId}/usage`
+}
+
+export const getSubscriptionUsage = async (id: string,
+    subscriptionId: string, options?: Parameters<typeof apiFetch>[1]): Promise<SubscriptionUsageOverview> => {
+
+  return apiFetch<SubscriptionUsageOverview>(getGetSubscriptionUsageUrl(id,subscriptionId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetSubscriptionUsageQueryKey = (id: string,
+    subscriptionId: string,) => {
+    return [
+    `/api/v1/contracts/${id}/subscriptions/${subscriptionId}/usage`
+    ] as const;
+    }
+
+
+export const getGetSubscriptionUsageQueryOptions = <TData = Awaited<ReturnType<typeof getSubscriptionUsage>>, TError = unknown>(id: string,
+    subscriptionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSubscriptionUsage>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetSubscriptionUsageQueryKey(id,subscriptionId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSubscriptionUsage>>> = ({ signal }) => getSubscriptionUsage(id,subscriptionId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined && subscriptionId !== null && subscriptionId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getSubscriptionUsage>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetSubscriptionUsageQueryResult = NonNullable<Awaited<ReturnType<typeof getSubscriptionUsage>>>
+export type GetSubscriptionUsageQueryError = unknown
+
+
+export function useGetSubscriptionUsage<TData = Awaited<ReturnType<typeof getSubscriptionUsage>>, TError = unknown>(
+ id: string,
+    subscriptionId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSubscriptionUsage>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSubscriptionUsage>>,
+          TError,
+          Awaited<ReturnType<typeof getSubscriptionUsage>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetSubscriptionUsage<TData = Awaited<ReturnType<typeof getSubscriptionUsage>>, TError = unknown>(
+ id: string,
+    subscriptionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSubscriptionUsage>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSubscriptionUsage>>,
+          TError,
+          Awaited<ReturnType<typeof getSubscriptionUsage>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetSubscriptionUsage<TData = Awaited<ReturnType<typeof getSubscriptionUsage>>, TError = unknown>(
+ id: string,
+    subscriptionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSubscriptionUsage>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetSubscriptionUsage<TData = Awaited<ReturnType<typeof getSubscriptionUsage>>, TError = unknown>(
+ id: string,
+    subscriptionId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSubscriptionUsage>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetSubscriptionUsageQueryOptions(id,subscriptionId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getReportSubscriptionUsageUrl = (id: string,
+    subscriptionId: string,
+    competence: string,) => {
+
+
+
+
+  return `/api/v1/contracts/${id}/subscriptions/${subscriptionId}/usage/${competence}`
+}
+
+export const reportSubscriptionUsage = async (id: string,
+    subscriptionId: string,
+    competence: string,
+    manualUsageInput: ManualUsageInput, options?: Parameters<typeof apiFetch>[1]): Promise<UsageActionResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<UsageActionResult>(getReportSubscriptionUsageUrl(id,subscriptionId,competence),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(manualUsageInput)
+  }
+);}
+
+
+
+
+
+export const getReportSubscriptionUsageMutationKey = () => ['reportSubscriptionUsage'] as const;
+
+export const getReportSubscriptionUsageMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reportSubscriptionUsage>>, TError,ReportSubscriptionUsageMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reportSubscriptionUsage>>, TError,ReportSubscriptionUsageMutationVariables, TContext> => {
+
+const mutationKey = getReportSubscriptionUsageMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reportSubscriptionUsage>>, ReportSubscriptionUsageMutationVariables> = (props) => {
+          const {id,subscriptionId,competence,data} = props ?? {};
+
+          return  reportSubscriptionUsage(id,subscriptionId,competence,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReportSubscriptionUsageMutationResult = NonNullable<Awaited<ReturnType<typeof reportSubscriptionUsage>>>
+    export type ReportSubscriptionUsageMutationBody = ManualUsageInput
+    export type ReportSubscriptionUsageMutationError = unknown
+    export type ReportSubscriptionUsageMutationVariables = {id: string;subscriptionId: string;competence: string;data: ManualUsageInput}
+
+    export const useReportSubscriptionUsage = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reportSubscriptionUsage>>, TError,ReportSubscriptionUsageMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof reportSubscriptionUsage>>,
+        TError,
+        ReportSubscriptionUsageMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReportSubscriptionUsageMutationOptions(options), queryClient);
+    }
+
+export const getConfirmSubscriptionUsageUrl = (id: string,
+    subscriptionId: string,
+    competence: string,) => {
+
+
+
+
+  return `/api/v1/contracts/${id}/subscriptions/${subscriptionId}/usage/${competence}/confirm`
+}
+
+export const confirmSubscriptionUsage = async (id: string,
+    subscriptionId: string,
+    competence: string,
+    confirmUsageInput: ConfirmUsageInput, options?: Parameters<typeof apiFetch>[1]): Promise<UsageActionResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<UsageActionResult>(getConfirmSubscriptionUsageUrl(id,subscriptionId,competence),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(confirmUsageInput)
+  }
+);}
+
+
+
+
+
+export const getConfirmSubscriptionUsageMutationKey = () => ['confirmSubscriptionUsage'] as const;
+
+export const getConfirmSubscriptionUsageMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmSubscriptionUsage>>, TError,ConfirmSubscriptionUsageMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof confirmSubscriptionUsage>>, TError,ConfirmSubscriptionUsageMutationVariables, TContext> => {
+
+const mutationKey = getConfirmSubscriptionUsageMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof confirmSubscriptionUsage>>, ConfirmSubscriptionUsageMutationVariables> = (props) => {
+          const {id,subscriptionId,competence,data} = props ?? {};
+
+          return  confirmSubscriptionUsage(id,subscriptionId,competence,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ConfirmSubscriptionUsageMutationResult = NonNullable<Awaited<ReturnType<typeof confirmSubscriptionUsage>>>
+    export type ConfirmSubscriptionUsageMutationBody = ConfirmUsageInput
+    export type ConfirmSubscriptionUsageMutationError = unknown
+    export type ConfirmSubscriptionUsageMutationVariables = {id: string;subscriptionId: string;competence: string;data: ConfirmUsageInput}
+
+    export const useConfirmSubscriptionUsage = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmSubscriptionUsage>>, TError,ConfirmSubscriptionUsageMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof confirmSubscriptionUsage>>,
+        TError,
+        ConfirmSubscriptionUsageMutationVariables,
+        TContext
+      > => {
+      return useMutation(getConfirmSubscriptionUsageMutationOptions(options), queryClient);
+    }
+
+export const getSetSubscriptionBillingByErpUrl = (id: string,
+    subscriptionId: string,) => {
+
+
+
+
+  return `/api/v1/contracts/${id}/subscriptions/${subscriptionId}/billing-by-erp`
+}
+
+export const setSubscriptionBillingByErp = async (id: string,
+    subscriptionId: string,
+    billingByErpInput: BillingByErpInput, options?: Parameters<typeof apiFetch>[1]): Promise<BillingByErpResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<BillingByErpResult>(getSetSubscriptionBillingByErpUrl(id,subscriptionId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(billingByErpInput)
+  }
+);}
+
+
+
+
+
+export const getSetSubscriptionBillingByErpMutationKey = () => ['setSubscriptionBillingByErp'] as const;
+
+export const getSetSubscriptionBillingByErpMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setSubscriptionBillingByErp>>, TError,SetSubscriptionBillingByErpMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setSubscriptionBillingByErp>>, TError,SetSubscriptionBillingByErpMutationVariables, TContext> => {
+
+const mutationKey = getSetSubscriptionBillingByErpMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setSubscriptionBillingByErp>>, SetSubscriptionBillingByErpMutationVariables> = (props) => {
+          const {id,subscriptionId,data} = props ?? {};
+
+          return  setSubscriptionBillingByErp(id,subscriptionId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetSubscriptionBillingByErpMutationResult = NonNullable<Awaited<ReturnType<typeof setSubscriptionBillingByErp>>>
+    export type SetSubscriptionBillingByErpMutationBody = BillingByErpInput
+    export type SetSubscriptionBillingByErpMutationError = unknown
+    export type SetSubscriptionBillingByErpMutationVariables = {id: string;subscriptionId: string;data: BillingByErpInput}
+
+    export const useSetSubscriptionBillingByErp = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setSubscriptionBillingByErp>>, TError,SetSubscriptionBillingByErpMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setSubscriptionBillingByErp>>,
+        TError,
+        SetSubscriptionBillingByErpMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetSubscriptionBillingByErpMutationOptions(options), queryClient);
+    }
+
 export const getGetRecurringRevenueUrl = (params?: GetRecurringRevenueParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -58129,6 +58501,199 @@ export function useIntegrationGetContract<TData = Awaited<ReturnType<typeof inte
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getIntegrationGetContractQueryOptions(externalId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getIntegrationPostSubscriptionUsageUrl = (externalId: string,) => {
+
+
+
+
+  return `/api/v1/integration/subscriptions/${externalId}/usage`
+}
+
+export const integrationPostSubscriptionUsage = async (externalId: string,
+    partnerUsageBody: PartnerUsageBody, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerUsageView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PartnerUsageView>(getIntegrationPostSubscriptionUsageUrl(externalId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(partnerUsageBody)
+  }
+);}
+
+
+
+
+
+export const getIntegrationPostSubscriptionUsageMutationKey = () => ['integrationPostSubscriptionUsage'] as const;
+
+export const getIntegrationPostSubscriptionUsageMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof integrationPostSubscriptionUsage>>, TError,IntegrationPostSubscriptionUsageMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof integrationPostSubscriptionUsage>>, TError,IntegrationPostSubscriptionUsageMutationVariables, TContext> => {
+
+const mutationKey = getIntegrationPostSubscriptionUsageMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof integrationPostSubscriptionUsage>>, IntegrationPostSubscriptionUsageMutationVariables> = (props) => {
+          const {externalId,data} = props ?? {};
+
+          return  integrationPostSubscriptionUsage(externalId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type IntegrationPostSubscriptionUsageMutationResult = NonNullable<Awaited<ReturnType<typeof integrationPostSubscriptionUsage>>>
+    export type IntegrationPostSubscriptionUsageMutationBody = PartnerUsageBody
+    export type IntegrationPostSubscriptionUsageMutationError = unknown
+    export type IntegrationPostSubscriptionUsageMutationVariables = {externalId: string;data: PartnerUsageBody}
+
+    export const useIntegrationPostSubscriptionUsage = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof integrationPostSubscriptionUsage>>, TError,IntegrationPostSubscriptionUsageMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof integrationPostSubscriptionUsage>>,
+        TError,
+        IntegrationPostSubscriptionUsageMutationVariables,
+        TContext
+      > => {
+      return useMutation(getIntegrationPostSubscriptionUsageMutationOptions(options), queryClient);
+    }
+
+export const getIntegrationGetSubscriptionUrl = (externalId: string,
+    params?: IntegrationGetSubscriptionParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/integration/subscriptions/${externalId}?${stringifiedParams}` : `/api/v1/integration/subscriptions/${externalId}`
+}
+
+export const integrationGetSubscription = async (externalId: string,
+    params?: IntegrationGetSubscriptionParams, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerSubscriptionDetailView> => {
+
+  return apiFetch<PartnerSubscriptionDetailView>(getIntegrationGetSubscriptionUrl(externalId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getIntegrationGetSubscriptionQueryKey = (externalId: string,
+    params?: IntegrationGetSubscriptionParams,) => {
+    return [
+    `/api/v1/integration/subscriptions/${externalId}`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getIntegrationGetSubscriptionQueryOptions = <TData = Awaited<ReturnType<typeof integrationGetSubscription>>, TError = unknown>(externalId: string,
+    params?: IntegrationGetSubscriptionParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetSubscription>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getIntegrationGetSubscriptionQueryKey(externalId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof integrationGetSubscription>>> = ({ signal }) => integrationGetSubscription(externalId,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: externalId !== null && externalId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof integrationGetSubscription>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type IntegrationGetSubscriptionQueryResult = NonNullable<Awaited<ReturnType<typeof integrationGetSubscription>>>
+export type IntegrationGetSubscriptionQueryError = unknown
+
+
+export function useIntegrationGetSubscription<TData = Awaited<ReturnType<typeof integrationGetSubscription>>, TError = unknown>(
+ externalId: string,
+    params: undefined |  IntegrationGetSubscriptionParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetSubscription>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof integrationGetSubscription>>,
+          TError,
+          Awaited<ReturnType<typeof integrationGetSubscription>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useIntegrationGetSubscription<TData = Awaited<ReturnType<typeof integrationGetSubscription>>, TError = unknown>(
+ externalId: string,
+    params?: IntegrationGetSubscriptionParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetSubscription>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof integrationGetSubscription>>,
+          TError,
+          Awaited<ReturnType<typeof integrationGetSubscription>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useIntegrationGetSubscription<TData = Awaited<ReturnType<typeof integrationGetSubscription>>, TError = unknown>(
+ externalId: string,
+    params?: IntegrationGetSubscriptionParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetSubscription>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useIntegrationGetSubscription<TData = Awaited<ReturnType<typeof integrationGetSubscription>>, TError = unknown>(
+ externalId: string,
+    params?: IntegrationGetSubscriptionParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetSubscription>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getIntegrationGetSubscriptionQueryOptions(externalId,params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

@@ -35,13 +35,22 @@ public static class SubscriptionTexts
         };
     }
 
+    /// <summary>
+    /// REC-01g CA 7: "3 × R$ 49,90 = R$ 149,70 por mês" quando a quantidade não é 1; com quantidade 1 (ou sem ela), "R$ 149,70 por mês", como antes.
+    /// </summary>
+    public static string MonthlyText(decimal monthly, decimal? quantity, decimal? unitPrice) =>
+        quantity is { } q && unitPrice is { } price && q != 1m
+            ? $"{q.ToString("0.####", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))} × {Money(price)} = {Money(monthly)} por mês"
+            : Money(monthly) + " por mês";
+
     /// <summary>Cláusulas do bloco "Assinatura" do PDF (CA 11), uma por linha, na ordem do contrato.</summary>
-    public static IReadOnlyList<(string Label, string Text)> Clauses(SubscriptionTerms terms, ExecutionKind kind = ExecutionKind.Service, string? stageName = null)
+    public static IReadOnlyList<(string Label, string Text)> Clauses(SubscriptionTerms terms, ExecutionKind kind = ExecutionKind.Service, string? stageName = null,
+        decimal? quantity = null, decimal? unitPrice = null)
     {
         ArgumentNullException.ThrowIfNull(terms);
         return
         [
-            ("Mensalidade", Money(terms.MonthlyAmount) + " por mês"),
+            ("Mensalidade", MonthlyText(terms.MonthlyAmount, quantity, unitPrice)),
             ("Vencimento", $"todo dia {terms.DueDay}"),
             ("Início", StartRule(terms, kind, stageName).Replace("Começa ", string.Empty, StringComparison.Ordinal)),
             ("Fidelidade", terms.FidelityMonths == 0 ? "sem fidelidade" : terms.FidelityMonths == 1 ? "1 mês" : $"{terms.FidelityMonths} meses"),

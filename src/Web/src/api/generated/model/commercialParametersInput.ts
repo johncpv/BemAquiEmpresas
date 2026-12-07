@@ -22,4 +22,6 @@ export interface CommercialParametersInput {
   timeRetroactiveDays?: number | null;
   /** @nullable */
   configurationGate?: string | null;
+  /** @nullable */
+  subscriptionUsageVariationPct?: number | null;
 }

@@ -581,9 +581,9 @@ public class PartnerAppTests(TenancyFixture tenancy) : IClassFixture<TenancyFixt
             .Select(a => a.Policy).OfType<string>().Where(p => p.StartsWith(BemAqui.BuildingBlocks.Web.ModuleEndpoints.PermissionPolicyPrefix, StringComparison.Ordinal))
             .SelectMany(p => p[BemAqui.BuildingBlocks.Web.ModuleEndpoints.PermissionPolicyPrefix.Length..].Split('|')).ToHashSet(StringComparer.Ordinal);
         // INT-07a/07b/09a: `parties.*`, `projects.*`, `finance.view` e `finance.create` têm rota. Cada história seguinte tira da lista os escopos que passa a exigir; a lista nunca cresce.
-        string[] withoutRoutesYet = ["finance.edit", "fiscal.view", "subscriptions.view", "subscriptions.edit"];
+        string[] withoutRoutesYet = ["finance.edit", "fiscal.view"];
         PartnerAppRules.PartnerFinanceV1Scopes.Where(s => !required.Contains(s) && !withoutRoutesYet.Contains(s)).Should().BeEmpty("escopo de parceiro sem rota que o exija");
-        required.Should().Contain(["parties.view", "parties.create", "parties.edit", "projects.view", "projects.register_external", "finance.view", "finance.create"]);
+        required.Should().Contain(["parties.view", "parties.create", "parties.edit", "projects.view", "projects.register_external", "finance.view", "finance.create", "subscriptions.view", "subscriptions.edit"]);
         routes.Should().NotContain(e => e.Metadata.GetMetadata<BemAqui.BuildingBlocks.Web.FirstPartyOnlyMetadata>() != null, "rota de parceiro não é só da primeira parte");
     }
 

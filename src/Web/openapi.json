@@ -21383,6 +21383,212 @@
         }
       }
     },
+    "/api/v1/contracts/{id}/subscriptions/{subscriptionId}/usage": {
+      "get": {
+        "tags": [
+          "Assinaturas"
+        ],
+        "operationId": "GetSubscriptionUsage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "subscriptionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionUsageOverview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contracts/{id}/subscriptions/{subscriptionId}/usage/{competence}": {
+      "put": {
+        "tags": [
+          "Assinaturas"
+        ],
+        "operationId": "ReportSubscriptionUsage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "subscriptionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "competence",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualUsageInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageActionResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contracts/{id}/subscriptions/{subscriptionId}/usage/{competence}/confirm": {
+      "post": {
+        "tags": [
+          "Assinaturas"
+        ],
+        "operationId": "ConfirmSubscriptionUsage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "subscriptionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "competence",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmUsageInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageActionResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/contracts/{id}/subscriptions/{subscriptionId}/billing-by-erp": {
+      "put": {
+        "tags": [
+          "Assinaturas"
+        ],
+        "operationId": "SetSubscriptionBillingByErp",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "subscriptionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BillingByErpInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingByErpResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/subscriptions/revenue": {
       "get": {
         "tags": [
@@ -22315,6 +22521,83 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PartnerContractView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/integration/subscriptions/{externalId}/usage": {
+      "post": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationPostSubscriptionUsage",
+        "parameters": [
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerUsageBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerUsageView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/integration/subscriptions/{externalId}": {
+      "get": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationGetSubscription",
+        "parameters": [
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "contractExternalId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerSubscriptionDetailView"
                 }
               }
             }
@@ -68962,6 +69245,45 @@
           }
         }
       },
+      "BillingByErpInput": {
+        "required": [
+          "enabled",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
+      },
+      "BillingByErpResult": {
+        "required": [
+          "billingByErp",
+          "billingFrom",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "billingByErp": {
+            "type": "boolean"
+          },
+          "billingFrom": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
       "BillingItemView": {
         "required": [
           "projectItemId",
@@ -75339,6 +75661,13 @@
               "null",
               "string"
             ]
+          },
+          "subscriptionUsageVariationPct": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -75390,6 +75719,11 @@
               "null",
               "string"
             ]
+          },
+          "subscriptionUsageVariationPct": {
+            "type": "integer",
+            "format": "int32",
+            "default": 30
           }
         }
       },
@@ -77776,6 +78110,18 @@
           }
         }
       },
+      "ConfirmUsageInput": {
+        "required": [
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
+      },
       "ConfirmWithChallengeRequest": {
         "required": [
           "challenge",
@@ -79060,6 +79406,15 @@
                 "$ref": "#/components/schemas/SubscriptionLifecycleView"
               }
             ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubscriptionItemView"
+            }
+          },
+          "byUsage": {
+            "type": "boolean"
           }
         }
       },
@@ -101245,6 +101600,40 @@
           }
         }
       },
+      "ManualUsageInput": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ManualUsageItemInput"
+            }
+          }
+        }
+      },
+      "ManualUsageItemInput": {
+        "required": [
+          "subscriptionItemId",
+          "quantity"
+        ],
+        "type": "object",
+        "properties": {
+          "subscriptionItemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
       "MarginOverview": {
         "required": [
           "year",
@@ -113679,9 +114068,70 @@
             "items": {
               "$ref": "#/components/schemas/PartnerSubscriptionItemBody"
             }
+          },
+          "billingByErp": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         },
         "additionalProperties": false
+      },
+      "PartnerSubscriptionDetailView": {
+        "required": [
+          "externalId",
+          "contractExternalId",
+          "billingDay",
+          "startsOn",
+          "status",
+          "monthlyAmount",
+          "items",
+          "usage",
+          "billingByErp"
+        ],
+        "type": "object",
+        "properties": {
+          "externalId": {
+            "type": "string"
+          },
+          "contractExternalId": {
+            "type": "string"
+          },
+          "billingDay": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "startsOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "status": {
+            "type": "string"
+          },
+          "monthlyAmount": {
+            "type": "number",
+            "format": "double"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerSubscriptionItemView"
+            }
+          },
+          "usage": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerUsageView"
+            }
+          },
+          "billingByErp": {
+            "type": "boolean"
+          }
+        }
       },
       "PartnerSubscriptionItemBody": {
         "required": [
@@ -113741,7 +114191,8 @@
           "billingDay",
           "startsOn",
           "status",
-          "items"
+          "items",
+          "billingByErp"
         ],
         "type": "object",
         "properties": {
@@ -113766,6 +114217,120 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PartnerSubscriptionItemView"
+            }
+          },
+          "billingByErp": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PartnerUsageBody": {
+        "required": [
+          "competence",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "competence": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "items": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PartnerUsageItemBody"
+            }
+          },
+          "contractExternalId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerUsageItemBody": {
+        "required": [
+          "itemCode",
+          "quantity"
+        ],
+        "type": "object",
+        "properties": {
+          "itemCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "quantity": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerUsageItemView": {
+        "required": [
+          "itemCode",
+          "quantity",
+          "unitPrice",
+          "amount"
+        ],
+        "type": "object",
+        "properties": {
+          "itemCode": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unitPrice": {
+            "type": "number",
+            "format": "double"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "PartnerUsageView": {
+        "required": [
+          "competence",
+          "status",
+          "amount",
+          "billed",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "competence": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "billed": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerUsageItemView"
             }
           }
         }
@@ -154850,6 +155415,45 @@
           "Unlinked"
         ]
       },
+      "SubscriptionItemView": {
+        "required": [
+          "id",
+          "itemId",
+          "description",
+          "quantity",
+          "unitPrice",
+          "amount"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "description": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number",
+            "format": "double"
+          },
+          "unitPrice": {
+            "type": "number",
+            "format": "double"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
       "SubscriptionLifecycleView": {
         "required": [
           "currentAmount",
@@ -155362,6 +155966,184 @@
           "noticeDays": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "SubscriptionUsageLineView": {
+        "required": [
+          "subscriptionItemId",
+          "description",
+          "quantity",
+          "unitPrice",
+          "amount"
+        ],
+        "type": "object",
+        "properties": {
+          "subscriptionItemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number",
+            "format": "double"
+          },
+          "unitPrice": {
+            "type": "number",
+            "format": "double"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "SubscriptionUsageOverview": {
+        "required": [
+          "items",
+          "byUsage",
+          "variationLimitPct",
+          "nextCompetence",
+          "periods"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubscriptionItemView"
+            }
+          },
+          "byUsage": {
+            "type": "boolean"
+          },
+          "variationLimitPct": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "nextCompetence": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "periods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubscriptionUsageView"
+            }
+          },
+          "billingByErp": {
+            "type": "boolean"
+          },
+          "billingFrom": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "subscriptionVersion": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
+      },
+      "SubscriptionUsageView": {
+        "required": [
+          "id",
+          "competence",
+          "status",
+          "source",
+          "reportedAt",
+          "amount",
+          "previousAmount",
+          "variationPct",
+          "billed",
+          "confirmedAt",
+          "lines",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "competence": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UsageStatus"
+              }
+            ]
+          },
+          "source": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UsageSource"
+              }
+            ]
+          },
+          "reportedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "previousAmount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "variationPct": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "billed": {
+            "type": "boolean"
+          },
+          "confirmedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubscriptionUsageLineView"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
           }
         }
       },
@@ -162466,6 +163248,21 @@
           }
         }
       },
+      "UsageActionResult": {
+        "required": [
+          "usage",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "usage": {
+            "$ref": "#/components/schemas/SubscriptionUsageView"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
       "UsageRef": {
         "required": [
           "kind",
@@ -162485,6 +163282,21 @@
             "type": "string"
           }
         }
+      },
+      "UsageSource": {
+        "enum": [
+          "App",
+          "Manual",
+          null
+        ]
+      },
+      "UsageStatus": {
+        "enum": [
+          "Reported",
+          "PendingConfirmation",
+          "Confirmed",
+          null
+        ]
       },
       "UserInvited": {
         "required": [
