@@ -139,7 +139,8 @@ public sealed class ListingImporter(
         var maxPages = (int)Math.Ceiling(settings.MaxListingsPerAccount / (double)Math.Max(1, target.PageLimit)) + PageMargin;
         var looping = next is not null && pages > maxPages;
         var stuck = (next is not null && string.Equals(next, run.Cursor, StringComparison.Ordinal)) || looping;
-        var incomplete = sanitized.Truncated || sanitized.ItemsCapped || sanitized.Invalid > 0 || stuck || capped;
+        // Lista instável (B1): o conector viu a lista mudar no meio da paginação por deslocamento; algum anúncio pode ter sido pulado, então nada é marcado como removido.
+        var incomplete = sanitized.Truncated || sanitized.ItemsCapped || sanitized.Invalid > 0 || stuck || capped || page.Unstable;
         if (incomplete)
         {
             await MarkIncompleteAsync(target.AccountId, now, cancellationToken, save: false);
@@ -153,8 +154,16 @@ public sealed class ListingImporter(
         }
 
         await db.SaveChangesAsync(cancellationToken);
-        await integrity.CheckAsync(changed, cancellationToken);
+        // Confere TODOS os anúncios aceitos da página, não só os que mudaram: se a conferência falhou depois de gravar o anúncio, a repetição vê o hash igual e a
+        // pendência ainda assim abre. Idempotente (a pendência aberta não duplica).
+        await integrity.CheckAsync(changed.Concat(unchanged).ToList(), cancellationToken);
         await ReportAsync(target.AccountId, sanitized, capped, stuck, settings.MaxListingsPerAccount, cancellationToken);
+        if (page.Unstable)
+        {
+            await health.RecordAsync(
+                target.AccountId, ListingSyncKinds.HealthIncomplete, HealthReference, HealthSeverity.Warning,
+                "A lista de anúncios mudou no canal durante a importação: nenhum anúncio foi marcado como removido nesta rodada. A próxima importação confere de novo.", cancellationToken);
+        }
         await ReportNotesAsync(target.AccountId, page.Items.Where(i => i is not null && written.Contains(i.ExternalId) && i.SellerId == target.SellerId), cancellationToken);
         if (finished)
         {
@@ -246,9 +255,11 @@ public sealed class ListingImporter(
             if (listing.Apply(snapshot, hash, now))
             {
                 await db.SaveChangesAsync(cancellationToken);
-                await integrity.CheckAsync([listing.Id], cancellationToken);
                 await ReportNotesAsync(target.AccountId, [data!], cancellationToken);
             }
+
+            // Sempre, mesmo com o hash igual: se a conferência falhou depois da gravação anterior, a releitura repetida ainda abre a pendência (idempotente).
+            await integrity.CheckAsync([listing.Id], cancellationToken);
 
             await suggester.RefreshAsync(target.AccountId, [listing.Id], cancellationToken);
 
@@ -286,6 +297,16 @@ public sealed class ListingImporter(
         listing.MarkRemoved(clock.GetUtcNow());
         await db.SaveChangesAsync(cancellationToken);
         await suggester.RefreshAsync(accountId, [listing.Id], cancellationToken);
+    }
+
+    /// <summary>
+    /// Abandona a importação em andamento (a varredura do canal venceu vezes demais, M3): o cursor de retomada sai, para a próxima importação recomeçar do início;
+    /// nada é marcado como removido e fica o evento de saúde.
+    /// </summary>
+    public async Task AbandonRunAsync(Guid accountId, CancellationToken cancellationToken = default)
+    {
+        await db.SyncCursors.Where(c => c.AccountId == accountId && (c.Kind == ListingCursorKinds.Run || c.Kind == ListingCursorKinds.Incomplete)).ExecuteDeleteAsync(cancellationToken);
+        await health.RecordAsync(accountId, ListingSyncKinds.HealthIncomplete, HealthReference, HealthSeverity.Warning, ListingErrorCodes.ScanRestartsExceededMessage, cancellationToken);
     }
 
     private static (int Pages, string? Cursor) ParseRunCursor(string? stored)

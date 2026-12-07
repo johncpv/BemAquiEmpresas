@@ -261,14 +261,119 @@ public class MercadoLivreListingRulesTests
         calls.Count(c => c.Contains("search_type=scan", StringComparison.Ordinal)).Should().BeGreaterThan(1);
     }
 
+    // ---- revisão de segurança M3: só 404 é scroll vencido, sem limit junto do scroll_id, e no máximo dois recomeços
+
     [Fact]
-    public async Task Varredura_com_scroll_vencido_recomeca_do_inicio()
+    public async Task Varredura_com_scroll_vencido_recomeca_do_inicio_contando_os_recomecos_e_para_depois_de_dois()
     {
-        var connector = Connector(new ScriptedHandler(_ => FakeMercadoLivre.Json(HttpStatusCode.BadRequest, """{"message":"scroll expired","error":"bad_request","status":400,"cause":[]}""")));
+        var handler = new ScriptedHandler(_ => FakeMercadoLivre.Json(HttpStatusCode.NotFound, """{"message":"scroll expired","error":"not_found","status":404,"cause":[]}"""));
+        var connector = Connector(handler);
+
+        var first = await connector.ListListingsAsync(Call(), MercadoLivreListings.ScanCursor(7, "ESCROLL-140"));
+        first.IsSuccess.Should().BeTrue();
+        first.Value.Items.Should().BeEmpty();
+        first.Value.NextCursor.Should().Be(MercadoLivreListings.ScanCursor(8, string.Empty, 1));
+        handler.Last!.RequestUri!.Query.Should().Contain("scroll_id=").And.NotContain("limit=", "scroll_id não se mistura com limit (F5)").And.NotContain("offset=");
+
+        var second = await connector.ListListingsAsync(Call(), MercadoLivreListings.ScanCursor(3, "ESCROLL-60", 1));
+        second.Value.NextCursor.Should().Be(MercadoLivreListings.ScanCursor(4, string.Empty, 2));
+
+        var third = await connector.ListListingsAsync(Call(), MercadoLivreListings.ScanCursor(3, "ESCROLL-60", MercadoLivreLimits.ScanMaxRestarts));
+        third.IsSuccess.Should().BeFalse("depois de dois recomeços a importação falha, com evento de saúde, em vez de recomeçar sem fim");
+        third.Error.Should().BeOfType<ConnectorError.RejectedError>().Which.Code.Should().Be(ListingErrorCodes.ScanRestartsExceeded);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    public async Task Varredura_recusada_com_400_ou_403_falha_e_nao_recomeca(HttpStatusCode status)
+    {
+        var connector = Connector(new ScriptedHandler(_ => FakeMercadoLivre.Json(status, """{"message":"refused","error":"bad_request","status":400,"cause":[]}""")));
         var page = await connector.ListListingsAsync(Call(), MercadoLivreListings.ScanCursor(7, "ESCROLL-140"));
-        page.IsSuccess.Should().BeTrue();
-        page.Value.Items.Should().BeEmpty();
-        page.Value.NextCursor.Should().Be(MercadoLivreListings.ScanCursor(8, string.Empty));
+        page.IsSuccess.Should().BeFalse("recusa de verdade não é scroll vencido");
+        page.Error.Should().BeOfType<ConnectorError.RejectedError>().Which.Code.Should().Be("channel_request_refused");
+    }
+
+    [Theory]
+    [InlineData("s:1.3:ESCROLL-1")]
+    [InlineData("s:1.x:ESCROLL-1")]
+    [InlineData("o:20:abc")]
+    [InlineData("o:20:1:2")]
+    public async Task Cursor_com_recomecos_ou_total_fora_da_forma_nem_sai(string cursor)
+    {
+        var handler = new ScriptedHandler(_ => throw new InvalidOperationException("não chama"));
+        var page = await Connector(handler).ListListingsAsync(Call(), cursor);
+        page.Error.Should().BeOfType<ConnectorError.RejectedError>();
+        handler.Calls.Should().Be(0);
+    }
+
+    // ---- revisão de segurança B1: paginação por deslocamento sem ordem garantida
+
+    [Fact]
+    public async Task Total_que_muda_no_meio_da_paginacao_por_deslocamento_marca_a_pagina_como_instavel()
+    {
+        var total = 45;
+        var handler = new ScriptedHandler(r =>
+        {
+            if (r.RequestUri!.AbsolutePath.EndsWith("/items/search", StringComparison.Ordinal))
+            {
+                var offset = r.RequestUri.Query.Contains("offset=0", StringComparison.Ordinal) ? 0 : 20;
+                var ids = Enumerable.Range(offset, 20).Select(i => "\"MLB" + (3_000_000_000L + i).ToString(System.Globalization.CultureInfo.InvariantCulture) + "\"");
+                return FakeMercadoLivre.Json(HttpStatusCode.OK, "{\"results\":[" + string.Join(',', ids) + "],\"paging\":{\"total\":" + total + ",\"offset\":" + offset + ",\"limit\":20}}");
+            }
+
+            return FakeMercadoLivre.Json(HttpStatusCode.OK, "[]");
+        });
+        var connector = Connector(handler);
+
+        var first = await connector.ListListingsAsync(Call(), null);
+        first.Value.Unstable.Should().BeFalse();
+        first.Value.NextCursor.Should().Be(MercadoLivreListings.OffsetCursor(20, 45), "o total da primeira página vai no cursor");
+
+        var same = await connector.ListListingsAsync(Call(), first.Value.NextCursor);
+        same.Value.Unstable.Should().BeFalse("o total não mudou");
+
+        total = 44; // um anúncio sumiu no meio: a página seguinte pode ter pulado alguém
+        var changed = await connector.ListListingsAsync(Call(), first.Value.NextCursor);
+        changed.Value.Unstable.Should().BeTrue("com o total diferente, nada pode ser marcado como removido nesta rodada");
+    }
+
+    // ---- revisão de segurança M4: o custo da página é declarado
+
+    [Fact]
+    public void Pagina_da_lista_declara_duas_chamadas_e_o_executor_repassa_a_fila()
+    {
+        var connector = Connector(new ScriptedHandler(_ => throw new InvalidOperationException("não chama")));
+        connector.ListListingsCalls.Should().Be(2, "a busca e o lote");
+        ((BemAqui.Marketplaces.Application.Queue.ISyncExecutor)new ImportListingsExecutor(null!, null!, null!)).CallCost(connector).Should().Be(2);
+    }
+
+    // ---- revisão de segurança B2: título cortado antes da regex e moeda ausente
+
+    [Fact]
+    public void Titulo_enorme_e_cortado_antes_de_limpar_a_marcacao()
+    {
+        var raw = new string('a', 100_000) + "<b>fim</b>";
+        var cleaned = MercadoLivreListings.CleanTitle(raw)!;
+        cleaned.Length.Should().BeLessThanOrEqualTo(MercadoLivreListings.RawTitleMax);
+        MercadoLivreListings.CleanTitle("<i>Mesa</i> boa").Should().Be("Mesa boa");
+    }
+
+    [Fact]
+    public void Sem_currency_id_nao_e_moeda_estrangeira_e_o_preco_fica_no_site_do_brasil()
+    {
+        var item = FakeMercadoLivre.Item("MLB1000000028", Seller);
+        item.Remove("currency_id");
+        var data = Read(item);
+        data.Notes.Should().BeNull("ausência de moeda não abre evento");
+        data.Price.Should().NotBeNull("anúncio do site do Brasil mantém o preço");
+
+        var other = FakeMercadoLivre.Item("MLB1000000029", Seller);
+        other.Remove("currency_id");
+        other["site_id"] = "MLA";
+        var unknown = Read(other);
+        unknown.Notes.Should().BeNull();
+        unknown.Price.Should().BeNull("site fora do Brasil sem moeda: preço desconhecido, sem alarme");
     }
 
     [Theory]

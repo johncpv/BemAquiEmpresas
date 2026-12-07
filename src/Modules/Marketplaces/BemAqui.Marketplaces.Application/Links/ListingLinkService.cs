@@ -131,6 +131,21 @@ public sealed class ListingLinkService(
             return Error.Conflict(ListingChangedCode, ListingChangedMessage);
         }
 
+        // Corrida com a importação: a pendência pode ainda não ter sido gravada. Confere o vínculo contra o estado atual do anúncio e da variação; se não bate, recusa.
+        var linkVariationId = link.VariationId;
+        var target = await db.Listings.AsNoTracking().Where(l => l.Id == link.ListingId && l.AccountId == accountId)
+            .Select(l => new
+            {
+                l.HasVariations,
+                l.RemovedAt,
+                VariationRemoved = linkVariationId != null && !l.Variations.Any(v => v.Id == linkVariationId && v.RemovedAt == null),
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (target is null || target.RemovedAt is not null || !ListingLinkIssueKinds.Matches(target.HasVariations, linkVariationId, target.VariationRemoved))
+        {
+            return Error.Conflict(ListingChangedCode, ListingChangedMessage);
+        }
+
         var units = ListingLinkRules.ParseUnits(unitsPerSale, Settings.MaxUnitsPerSale);
         if (units.IsFailure)
         {
@@ -150,7 +165,8 @@ public sealed class ListingLinkService(
 
         var now = clock.GetUtcNow();
         link.SetConfirmed(productId, units.Value, ListingLinkSource.Manual, me, now);
-        await ResolveIssuesAsync([link.Id], now, cancellationToken);
+        // Trocar o produto só resolve "produto inativo". "O anúncio mudou no canal" (inclusive a aberta pela importação depois da conferência acima) só sai desvinculando.
+        await ResolveIssuesAsync([link.Id], now, cancellationToken, ListingLinkIssueKinds.ProductInactive);
         db.Entry(link).Property(k => k.Version).OriginalValue = version;
         await db.SaveChangesAsync(cancellationToken);
         return await ToDtoAsync(link, cancellationToken);
@@ -523,7 +539,7 @@ public sealed class ListingLinkService(
             outcome.Links.Add(created);
         }
 
-        await ResolveIssuesAsync(outcome.Swapped.Select(s => s.Link.Id).ToList(), now, cancellationToken);
+        await ResolveIssuesAsync(outcome.Swapped.Select(s => s.Link.Id).ToList(), now, cancellationToken, ListingLinkIssueKinds.ProductInactive);
         return outcome with { Same = same };
     }
 
@@ -600,15 +616,24 @@ public sealed class ListingLinkService(
     private async Task<Dictionary<Guid, string>> TitlesAsync(Guid accountId, IReadOnlyCollection<Guid> listingIds, CancellationToken cancellationToken) =>
         await db.Listings.AsNoTracking().Where(l => l.AccountId == accountId && listingIds.Contains(l.Id)).ToDictionaryAsync(l => l.Id, l => l.Title, cancellationToken);
 
-    /// <summary>Fecha as pendências abertas dos vínculos (o produto foi trocado, o vínculo saiu ou voltou a ser sugestão).</summary>
-    private async Task ResolveIssuesAsync(List<Guid> linkIds, DateTimeOffset now, CancellationToken cancellationToken)
+    /// <summary>
+    /// Fecha as pendências abertas dos vínculos: todas quando o vínculo saiu ou voltou a ser sugestão; só as do tipo <paramref name="onlyKind"/> quando o produto foi
+    /// trocado (trocar o produto não resolve "O anúncio mudou no canal", que só sai desvinculando).
+    /// </summary>
+    private async Task ResolveIssuesAsync(List<Guid> linkIds, DateTimeOffset now, CancellationToken cancellationToken, string? onlyKind = null)
     {
         if (linkIds.Count == 0)
         {
             return;
         }
 
-        foreach (var issue in await db.ListingLinkIssues.Where(i => linkIds.Contains(i.LinkId) && i.ResolvedAt == null).ToListAsync(cancellationToken))
+        var open = db.ListingLinkIssues.Where(i => linkIds.Contains(i.LinkId) && i.ResolvedAt == null);
+        if (onlyKind is not null)
+        {
+            open = open.Where(i => i.Kind == onlyKind);
+        }
+
+        foreach (var issue in await open.ToListAsync(cancellationToken))
         {
             issue.Resolve(now);
         }

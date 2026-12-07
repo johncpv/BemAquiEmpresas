@@ -60,6 +60,12 @@ public interface ISyncExecutor
     /// </summary>
     IReadOnlyCollection<string> Subjects => [Kind];
 
+    /// <summary>
+    /// Quantas chamadas ao canal uma execução gasta, no máximo (revisão de segurança M4 da MKT-01c). A fila desconta esse número do orçamento da conta e do
+    /// aplicativo <b>antes</b> de executar; gastar menos é inofensivo, gastar mais não. Padrão: uma.
+    /// </summary>
+    int CallCost(IMarketplaceConnector connector) => 1;
+
     Task<SyncExecution> ExecuteAsync(SyncContext context, CancellationToken cancellationToken);
 }
 

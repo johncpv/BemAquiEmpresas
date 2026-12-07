@@ -239,8 +239,21 @@ public static class ListingConnectorDataKeys
     }
 }
 
-/// <summary>Uma página da lista de anúncios; <c>NextCursor</c> nulo ou vazio é a última.</summary>
-public sealed record ListingPage(IReadOnlyList<ListingData> Items, string? NextCursor);
+/// <summary>
+/// Uma página da lista de anúncios; <c>NextCursor</c> nulo ou vazio é a última. <see cref="Unstable"/>: o conector percebeu que a lista mudou no meio da importação
+/// (ex.: o total mudou numa paginação por deslocamento sem ordem garantida), então algum anúncio pode ter sido pulado: a importação fica incompleta e nada é
+/// marcado como removido nesta rodada.
+/// </summary>
+public sealed record ListingPage(IReadOnlyList<ListingData> Items, string? NextCursor, bool Unstable = false);
+
+/// <summary>Códigos neutros da importação de anúncios que a base trata de forma própria.</summary>
+public static class ListingErrorCodes
+{
+    /// <summary>A varredura da lista grande do canal venceu e recomeçou vezes demais: a importação em andamento é abandonada (sem marcar removidos).</summary>
+    public const string ScanRestartsExceeded = "listing_scan_restarts_exceeded";
+
+    public const string ScanRestartsExceededMessage = "A leitura da lista de anúncios do canal venceu várias vezes seguidas: a importação foi interrompida e recomeça na próxima vez.";
+}
 
 /// <summary>
 /// Contrato do conector de um canal (ADR 0060 §2), <b>só o núcleo</b> (MKT-00a CA 9): cada grupo de métodos (autorização, avisos, anúncios, pedidos,
@@ -304,6 +317,9 @@ public interface IMarketplaceConnector
     /// </summary>
     Task<ConnectorResult<ListingPage>> ListListingsAsync(ChannelCall call, string? cursor, CancellationToken cancellationToken = default) =>
         Task.FromResult(ConnectorResult<ListingPage>.Fail(ConnectorError.Rejected("listings_not_supported", "Este canal ainda não importa anúncios.")));
+
+    /// <summary>Quantas chamadas ao canal uma página de <see cref="ListListingsAsync"/> faz, no máximo (a fila desconta isso do orçamento antes). Padrão: uma.</summary>
+    int ListListingsCalls => 1;
 
     /// <summary>Um anúncio da conta (releitura por aviso de anúncio alterado). <c>NotFound</c>: o anúncio não existe mais no canal.</summary>
     Task<ConnectorResult<ListingData>> GetListingAsync(ChannelCall call, string listingId, CancellationToken cancellationToken = default) =>

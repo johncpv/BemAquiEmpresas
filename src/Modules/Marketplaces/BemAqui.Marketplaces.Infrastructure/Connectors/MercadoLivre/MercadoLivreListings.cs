@@ -63,9 +63,16 @@ public static partial class MercadoLivreListings
     /// <summary>Teto do <c>scroll_id</c> guardado no cursor (o cursor da base vai até 380).</summary>
     public const int ScrollMax = 340;
 
-    /// <summary>Posição na lista: deslocamento (paginação comum) ou varredura com o número da página e o <c>scroll_id</c> (vazio = começar).</summary>
-    public sealed record Position(bool Scan, int Offset, int ScanPage, string Scroll);
+    /// <summary>
+    /// Posição na lista: deslocamento (paginação comum, com o total visto na primeira página, B1) ou varredura com o número da página, quantas vezes ela já
+    /// recomeçou por <c>scroll_id</c> vencido (M3) e o <c>scroll_id</c> (vazio = começar).
+    /// </summary>
+    public sealed record Position(bool Scan, int Offset, int ScanPage, string Scroll, long? Total = null, int Restarts = 0);
 
+    /// <summary>
+    /// Lê o cursor: <c>o:{deslocamento}</c> ou <c>o:{deslocamento}:{total}</c>; <c>s:{página}:{scroll}</c> ou <c>s:{página}.{recomeços}:{scroll}</c>. Fora da forma:
+    /// nulo (a chamada nem sai).
+    /// </summary>
     public static Position? ParseCursor(string? cursor)
     {
         if (string.IsNullOrEmpty(cursor))
@@ -75,33 +82,57 @@ public static partial class MercadoLivreListings
 
         if (cursor.StartsWith(OffsetPrefix, StringComparison.Ordinal))
         {
-            var text = cursor[OffsetPrefix.Length..];
-            return text.Length is > 0 and <= 7 && text.All(char.IsAsciiDigit) && int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var offset)
-                && offset <= MercadoLivreLimits.ScanThreshold
-                ? new Position(false, offset, 0, string.Empty)
-                : null;
+            var parts = cursor[OffsetPrefix.Length..].Split(':');
+            if (parts.Length > 2 || Digits(parts[0], 7) is not { } offset || offset > MercadoLivreLimits.ScanThreshold)
+            {
+                return null;
+            }
+
+            if (parts.Length == 1)
+            {
+                return new Position(false, (int)offset, 0, string.Empty);
+            }
+
+            return Digits(parts[1], 9) is { } total ? new Position(false, (int)offset, 0, string.Empty, total) : null;
         }
 
         if (cursor.StartsWith(ScanPrefix, StringComparison.Ordinal))
         {
             var rest = cursor[ScanPrefix.Length..];
             var colon = rest.IndexOf(':', StringComparison.Ordinal);
-            if (colon <= 0 || colon > 6 || !rest[..colon].All(char.IsAsciiDigit)
-                || !int.TryParse(rest.AsSpan(0, colon), NumberStyles.None, CultureInfo.InvariantCulture, out var page))
+            if (colon <= 0 || colon > 9)
+            {
+                return null;
+            }
+
+            var head = rest[..colon].Split('.');
+            if (head.Length > 2 || Digits(head[0], 6) is not { } page)
+            {
+                return null;
+            }
+
+            var restarts = 0L;
+            if (head.Length == 2 && (Digits(head[1], 2) is not { } r || (restarts = r) > MercadoLivreLimits.ScanMaxRestarts))
             {
                 return null;
             }
 
             var scroll = rest[(colon + 1)..];
-            return scroll.Length == 0 || IsScroll(scroll) ? new Position(true, 0, page, scroll) : null;
+            return scroll.Length == 0 || IsScroll(scroll) ? new Position(true, 0, (int)page, scroll, null, (int)restarts) : null;
         }
 
         return null;
     }
 
-    public static string OffsetCursor(int offset) => OffsetPrefix + offset.ToString(CultureInfo.InvariantCulture);
+    /// <summary>Número só de dígitos, de 1 até <paramref name="max"/> caracteres; senão nulo.</summary>
+    private static long? Digits(string text, int max) =>
+        text.Length > 0 && text.Length <= max && text.All(char.IsAsciiDigit) && long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : null;
 
-    public static string ScanCursor(int page, string scroll) => ScanPrefix + page.ToString(CultureInfo.InvariantCulture) + ":" + scroll;
+    public static string OffsetCursor(int offset, long? total = null) =>
+        OffsetPrefix + offset.ToString(CultureInfo.InvariantCulture) + (total is { } t ? ":" + t.ToString(CultureInfo.InvariantCulture) : string.Empty);
+
+    public static string ScanCursor(int page, string scroll, int restarts = 0) =>
+        ScanPrefix + page.ToString(CultureInfo.InvariantCulture) + (restarts > 0 ? "." + restarts.ToString(CultureInfo.InvariantCulture) : string.Empty) + ":" + scroll;
 
     /// <summary><c>scroll_id</c> aceito: texto visível sem espaço, até o teto (o formato não é publicado).</summary>
     public static bool IsScroll(string? value) => value is { Length: > 0 and <= ScrollMax } && value.All(c => c is > ' ' and < '\u007f');
@@ -248,7 +279,13 @@ public static partial class MercadoLivreListings
             notes.Add(new ListingNote(ListingNoteKinds.UnknownStatus, statusCode));
         }
 
-        var brl = string.Equals(Text(item, "currency_id"), Currency, StringComparison.Ordinal);
+        // Moeda: currency_id presente e diferente do real é moeda estrangeira (preço nulo, com a observação). Ausente não é moeda estrangeira: não abre evento;
+        // o preço só é mantido se o site do anúncio for o do Brasil (site_id, ou o prefixo do id quando o site_id falta), senão fica nulo sem alarme.
+        var currency = Text(item, "currency_id");
+        var site = Text(item, "site_id");
+        var brazil = site is null ? id.StartsWith(MercadoLivreLimits.BrazilSite, StringComparison.Ordinal) : string.Equals(site, MercadoLivreLimits.BrazilSite, StringComparison.Ordinal);
+        var foreign = currency is not null && !string.Equals(currency, Currency, StringComparison.Ordinal);
+        var brl = currency is null ? brazil : !foreign;
         if (!Amount(item, "price", out var price) || !Amount(item, "available_quantity", out var quantity, integer: true))
         {
             return Refused;
@@ -257,7 +294,10 @@ public static partial class MercadoLivreListings
         if (!brl && price is not null)
         {
             price = null;
-            notes.Add(new ListingNote(ListingNoteKinds.CurrencyNotSupported));
+            if (foreign)
+            {
+                notes.Add(new ListingNote(ListingNoteKinds.CurrencyNotSupported));
+            }
         }
 
         var variations = new List<ListingVariationData>();
@@ -369,8 +409,15 @@ public static partial class MercadoLivreListings
         return data.Count == 0 ? null : data.ToJsonString();
     }
 
-    /// <summary>Tira a marcação HTML do título (o resto do saneamento, caractere de controle e tamanho, é da base).</summary>
-    public static string? CleanTitle(string? title) => title is null ? null : Tag().Replace(title, string.Empty).Trim();
+    /// <summary>Quanto do título bruto entra na limpeza: o tamanho da coluna com folga para a marcação HTML que sai (a regex nunca roda num texto enorme).</summary>
+    public const int RawTitleMax = ListingLimits.TitleMax * 4;
+
+    /// <summary>
+    /// Corta o título bruto em <see cref="RawTitleMax"/> <b>antes</b> da regex e tira a marcação HTML (o resto do saneamento, caractere de controle e tamanho
+    /// final, é da base).
+    /// </summary>
+    public static string? CleanTitle(string? title) =>
+        title is null ? null : Tag().Replace(title.Length > RawTitleMax ? title[..RawTitleMax] : title, string.Empty).Trim();
 
     private static string? Text(JsonElement element, string name) =>
         element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;

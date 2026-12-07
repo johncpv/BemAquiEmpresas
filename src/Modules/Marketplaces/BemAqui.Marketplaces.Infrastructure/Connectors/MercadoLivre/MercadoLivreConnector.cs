@@ -60,7 +60,7 @@ public sealed class MercadoLivreConnector(IHttpClientFactory httpClients) : IMar
     /// Uma página dos anúncios da conta (CA 2 e 3): a busca de ids do vendedor (<c>/users/{vendedor}/items/search</c>) e o detalhe em lote (<c>/items/bulk</c>),
     /// duas chamadas por página. Até <see cref="MercadoLivreLimits.ScanThreshold"/> anúncios, paginação comum; acima disso, a primeira chamada só descobre o
     /// tamanho e devolve a página vazia com o cursor da varredura (<c>search_type=scan</c>), para não repetir nem perder anúncio. A varredura cujo
-    /// <c>scroll_id</c> venceu (recusa 4xx) recomeça do início: repetir é inofensivo, perder não. Só lê.
+    /// <c>scroll_id</c> venceu (404) recomeça do início, até <see cref="MercadoLivreLimits.ScanMaxRestarts"/> vezes: repetir é inofensivo, perder não. Só lê.
     /// </summary>
     public async Task<ConnectorResult<ListingPage>> ListListingsAsync(ChannelCall call, string? cursor, CancellationToken cancellationToken = default)
     {
@@ -72,8 +72,9 @@ public sealed class MercadoLivreConnector(IHttpClientFactory httpClients) : IMar
 
         var pageSize = Math.Clamp(call.Limits.BatchSize, 1, MercadoLivreLimits.SearchPageMax);
         var limit = "limit=" + pageSize.ToString(CultureInfo.InvariantCulture);
+        // Com scroll_id não vai limit nem offset (F5: não se misturam); o tamanho da página fica o da primeira chamada da varredura.
         var query = position.Scan
-            ? "search_type=scan&" + limit + (position.Scroll.Length > 0 ? "&scroll_id=" + Uri.EscapeDataString(position.Scroll) : string.Empty)
+            ? "search_type=scan&" + (position.Scroll.Length > 0 ? "scroll_id=" + Uri.EscapeDataString(position.Scroll) : limit)
             : limit + "&offset=" + position.Offset.ToString(CultureInfo.InvariantCulture);
         using var request = new HttpRequestMessage(HttpMethod.Get, "https://" + ApiHost + "/users/" + call.Account.SellerId + "/items/search?" + query);
         await call.Authenticator.ApplyAsync(request, cancellationToken);
@@ -83,10 +84,15 @@ public sealed class MercadoLivreConnector(IHttpClientFactory httpClients) : IMar
             MercadoLivreErrors.FromApiResponse, cancellationToken, MercadoLivreLimits.MaxListingResponseBytes);
         if (!search.IsSuccess)
         {
-            if (position.Scan && position.Scroll.Length > 0 && search.Error is ConnectorError.NotFoundError or ConnectorError.RejectedError { Code: "channel_request_refused" })
+            if (position.Scan && position.Scroll.Length > 0 && search.Error is ConnectorError.NotFoundError)
             {
-                // scroll_id vencido (5 minutos, F5) ou recusado: recomeça a varredura do início.
-                return ConnectorResult<ListingPage>.Ok(new ListingPage([], MercadoLivreListings.ScanCursor(position.ScanPage + 1, string.Empty)));
+                // Só o 404 é scroll_id vencido (5 minutos, F5; a confirmar). 400 e 403 são recusa de verdade e falham. Recomeça do início, com limite de recomeços.
+                if (position.Restarts >= MercadoLivreLimits.ScanMaxRestarts)
+                {
+                    return ConnectorResult<ListingPage>.Fail(ConnectorError.Rejected(ListingErrorCodes.ScanRestartsExceeded, ListingErrorCodes.ScanRestartsExceededMessage));
+                }
+
+                return ConnectorResult<ListingPage>.Ok(new ListingPage([], MercadoLivreListings.ScanCursor(position.ScanPage + 1, string.Empty, position.Restarts + 1)));
             }
 
             return ConnectorResult<ListingPage>.Fail(search.Error!);
@@ -98,22 +104,26 @@ public sealed class MercadoLivreConnector(IHttpClientFactory httpClients) : IMar
             return ConnectorResult<ListingPage>.Ok(new ListingPage([], MercadoLivreListings.ScanCursor(0, string.Empty)));
         }
 
+        // B1: a paginação por deslocamento não tem ordem garantida documentada. Se o total mudou desde a primeira página, algum anúncio pode ter sido pulado: a
+        // página avisa a base (lista instável), que não marca nada como removido nesta rodada.
+        var unstable = !position.Scan && position.Offset > 0 && (position.Total is null || found.Total != position.Total);
         string? next;
         if (position.Scan)
         {
-            next = found.Ids.Count == 0 || found.Scroll is null ? null : MercadoLivreListings.ScanCursor(position.ScanPage + 1, found.Scroll);
+            next = found.Ids.Count == 0 || found.Scroll is null ? null : MercadoLivreListings.ScanCursor(position.ScanPage + 1, found.Scroll, position.Restarts);
         }
         else
         {
             var after = position.Offset + found.Ids.Count;
+            var firstTotal = position.Offset == 0 ? found.Total : position.Total;
             next = found.Ids.Count == 0 || found.Total is not { } total || after >= total ? null
                 : after >= MercadoLivreLimits.ScanThreshold ? MercadoLivreListings.ScanCursor(0, string.Empty) // a lista cresceu no meio: segue pela varredura
-                : MercadoLivreListings.OffsetCursor(after);
+                : MercadoLivreListings.OffsetCursor(after, firstTotal);
         }
 
         if (found.Ids.Count == 0)
         {
-            return ConnectorResult<ListingPage>.Ok(new ListingPage([], next));
+            return ConnectorResult<ListingPage>.Ok(new ListingPage([], next, unstable));
         }
 
         var ids = found.Ids.OfType<string>().Distinct(StringComparer.Ordinal).ToList();
@@ -131,8 +141,11 @@ public sealed class MercadoLivreConnector(IHttpClientFactory httpClients) : IMar
 
         // Id fora do formato na busca vira item recusado (conta na saúde e deixa a importação incompleta); nunca some calado.
         var items = details.Concat(found.Ids.Where(id => id is null).Select(_ => MercadoLivreListings.Refused)).ToList();
-        return ConnectorResult<ListingPage>.Ok(new ListingPage(items, next));
+        return ConnectorResult<ListingPage>.Ok(new ListingPage(items, next, unstable));
     }
+
+    /// <summary>Uma página faz até duas chamadas (a busca e o lote): a fila desconta as duas do orçamento antes de executar (M4).</summary>
+    public int ListListingsCalls => MercadoLivreLimits.ListPageCalls;
 
     /// <summary>
     /// Relê um anúncio (CA 6): <c>GET /items/{id}</c>, com o id conferido antes de sair. "Não existe" é <c>NotFound</c> (a base marca como removido); "muitas

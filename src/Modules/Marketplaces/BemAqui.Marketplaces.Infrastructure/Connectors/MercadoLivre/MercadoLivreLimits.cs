@@ -125,6 +125,15 @@ public static class MercadoLivreLimits
     /// <summary>Validade do <c>scroll_id</c> da varredura (F5: 5 minutos). Vencido, a varredura recomeça do início (repetir anúncio não duplica nada).</summary>
     public static readonly TimeSpan ScrollLifetime = TimeSpan.FromMinutes(5);
 
+    /// <summary>
+    /// Quantas vezes a varredura recomeça por <c>scroll_id</c> vencido numa mesma importação (revisão de segurança M3). Passou disso, a importação é abandonada com
+    /// evento de saúde. Regra do ERP.
+    /// </summary>
+    public const int ScanMaxRestarts = 2;
+
+    /// <summary>Chamadas por página da lista de anúncios: a busca de ids e o lote de detalhe (M4). Regra do ERP sobre F5.</summary>
+    public const int ListPageCalls = 2;
+
     /// <summary>A tabela de configuração: um item por número usado pelo conector, com a fonte e a data.</summary>
     public static IReadOnlyList<MercadoLivreLimit> Table { get; } =
     [
@@ -159,6 +168,12 @@ public static class MercadoLivreLimits
         new(nameof(SearchPageMax), "100 por página (padrão 50); o conector pede BatchSize", F5, ReadOn),
         new(nameof(ScanThreshold), "1000 anúncios: acima disso, search_type=scan com scroll_id (" + ToConfirm + ")", F5 + "; " + ToConfirm, ReadOn),
         new(nameof(ScrollLifetime), "5 minutos; vencido, a varredura recomeça do início", F5, ReadOn),
+        new("ScrollRequest", "com scroll_id não se manda limit nem offset (só search_type=scan e scroll_id); o tamanho da página fica o da primeira chamada da varredura ("
+            + ToConfirm + "); scroll_id vencido = 404 (" + ToConfirm + "); 400 e 403 não recomeçam", F5 + "; " + ToConfirm, ReadOn),
+        new(nameof(ScanMaxRestarts), "2 recomeços por importação; passou disso, a importação é abandonada com evento de saúde", Erp + ", sobre " + F5, ReadOn),
+        new(nameof(ListPageCalls), "2 chamadas por página (busca e lote), descontadas do orçamento da conta e do aplicativo antes de executar", Erp + ", sobre " + F5, ReadOn),
+        new("ListingSearchOrder", "a ordem da busca por deslocamento não é documentada (" + ToConfirm
+            + "): se o total muda no meio da importação, nada é marcado como removido nessa rodada", F5 + "; " + ToConfirm, ReadOn),
         new("ListingDetail", "GET /items/bulk?ids=… ({ id, status_code, body }) e GET /items/{id} na releitura (" + ToConfirm + ")", F5 + "; " + ToConfirm, ReadOn),
         new("ListingSku", "atributo SELLER_SKU e, na falta dele, seller_custom_field (" + ToConfirm + ")", F8 + "; " + ToConfirm, ReadOn),
         new("ListingStatuses", "active → ativo; paused → pausado; closed → encerrado; under_review, inactive e payment_required → em revisão; outro → em revisão com aviso na saúde (" + ToConfirm + ")", F9 + "; " + ToConfirm, ReadOn),

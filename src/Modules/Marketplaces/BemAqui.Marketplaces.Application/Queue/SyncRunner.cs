@@ -142,7 +142,27 @@ public sealed partial class SyncRunner(
                 break;
             }
 
-            var step = await ExecuteOneAsync(request, account, connector, limits, window, noticeAllowance, cancellationToken);
+            // Custo real da execução (M4): o executor declara quantas chamadas ela faz; a cota do aplicativo segurada tem de cobrir tudo antes de executar.
+            var cost = CostOf(request, connector, limits);
+            if (limits.CallsPerMinutePerApp is { } appCap && hold.Left < cost)
+            {
+                if (hold.Left > 0 && hold.Window != window)
+                {
+                    await directory.ReleaseQuotaAsync(account.Channel, hold.Left, hold.Window, now, CancellationToken.None);
+                    hold.Left = 0;
+                }
+
+                hold.Window = window;
+                hold.Left += await directory.ReserveQuotaAsync(account.Channel, appCap, cost - hold.Left, window, now, cancellationToken);
+                if (hold.Left < cost)
+                {
+                    // O aplicativo não tem cota para a execução inteira nesta janela: o pedido espera a próxima, sem contar tentativa.
+                    await DeferAsync(request, SyncPolicy.NextWindow(now), false, null, cancellationToken);
+                    break;
+                }
+            }
+
+            var step = await ExecuteOneAsync(request, account, connector, limits, window, noticeAllowance, cost, cancellationToken);
             if (step.Consumed)
             {
                 executed++;
@@ -231,7 +251,8 @@ public sealed partial class SyncRunner(
     private sealed record Step(bool Consumed, bool Stop, int Calls = 0, bool ZeroQuota = false);
 
     private async Task<Step> ExecuteOneAsync(
-        SyncRequest request, ChannelAccount account, IMarketplaceConnector connector, ConnectorLimits limits, DateTimeOffset window, int noticeAllowance, CancellationToken cancellationToken)
+        SyncRequest request, ChannelAccount account, IMarketplaceConnector connector, ConnectorLimits limits, DateTimeOffset window, int noticeAllowance, int cost,
+        CancellationToken cancellationToken)
     {
         var settings = options.Value;
         var executor = kinds.Executor(request.Kind);
@@ -256,13 +277,13 @@ public sealed partial class SyncRunner(
                 return new Step(calls > 0, true, calls);
             }
 
-            if (!await budget.TryConsumeAsync(account.Id, window, limits.CallsPerMinutePerAccount, noticeAllowance, isNotice, cancellationToken))
+            if (!await budget.TryConsumeAsync(account.Id, window, limits.CallsPerMinutePerAccount, noticeAllowance, isNotice, cost, cancellationToken))
             {
                 await DeferAsync(request, SyncPolicy.NextWindow(clock.GetUtcNow()), false, null, cancellationToken);
                 return new Step(calls > 0, true, calls);
             }
 
-            calls++;
+            calls += cost;
             var call = new ChannelCall(new ChannelAccountRef(account.Id, account.SellerId), authenticator, limits);
             var context = new SyncContext(request.Id, request.Kind, request.Key, payload, request.Origin, call, connector);
             SyncExecution result;
@@ -403,6 +424,10 @@ public sealed partial class SyncRunner(
             }
         }
     }
+
+    /// <summary>Chamadas que a execução do pedido gasta (o executor declara; de 1 até o limite da conta por janela, senão nunca caberia).</summary>
+    private int CostOf(SyncRequest request, IMarketplaceConnector connector, ConnectorLimits limits) =>
+        Math.Clamp(kinds.Executor(request.Kind)?.CallCost(connector) ?? 1, 1, Math.Max(1, limits.CallsPerMinutePerAccount));
 
     private int AppLimitOf(string channel) => registry.Find(channel)?.Limits.CallsPerMinutePerApp ?? 0;
 

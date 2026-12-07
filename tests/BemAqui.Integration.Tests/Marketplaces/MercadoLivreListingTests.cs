@@ -309,6 +309,90 @@ public class MercadoLivreListingTests(TenancyFixture tenancy) : IClassFixture<Te
         (await OpenIssuesAsync(A, wholeLink)).Should().HaveCount(1);
     }
 
+    // ---- revisão de segurança M1: a conferência dos vínculos roda de novo mesmo com o hash igual
+
+    [Fact]
+    public async Task Pendencia_perdida_depois_da_gravacao_abre_na_repeticao_mesmo_com_o_hash_igual()
+    {
+        var (account, seller, items) = await AccountAsync(A);
+        var id = FakeMercadoLivre.NewListingId();
+        lock (items)
+        {
+            items.Add(WithVariations(id, seller, FakeMercadoLivre.Variation(60_000_000_001, "Azul", "P", "M1-AZ-P"), FakeMercadoLivre.Variation(60_000_000_002, "Azul", "M", "M1-AZ-M")));
+        }
+
+        await ImportAsync(A, account);
+        var listing = await ListingAsync(A, account, id);
+        var link = await ConfirmAsync(A, account, listing.Id, listing.Variations.Single(v => v.ExternalId == "60000000001").Id);
+        lock (items)
+        {
+            items[items.FindIndex(i => (string?)i["id"] == id)] = WithVariations(id, seller, FakeMercadoLivre.Variation(60_000_000_002, "Azul", "M", "M1-AZ-M"));
+        }
+
+        await FetchAsync(A, account, id);
+        (await OpenIssuesAsync(A, link)).Should().Equal(ListingLinkIssueKinds.ListingChanged);
+
+        // Simula a conferência que falhou depois de gravar o anúncio: o anúncio já está no hash novo e a pendência não existe.
+        await WithDbAsync(A, db => db.ListingLinkIssues.Where(i => i.LinkId == link).ExecuteDeleteAsync());
+        await FetchAsync(A, account, id);
+        (await OpenIssuesAsync(A, link)).Should().Equal([ListingLinkIssueKinds.ListingChanged], "a releitura repetida confere de novo");
+
+        await WithDbAsync(A, db => db.ListingLinkIssues.Where(i => i.LinkId == link).ExecuteDeleteAsync());
+        await ImportAsync(A, account);
+        (await OpenIssuesAsync(A, link)).Should().Equal([ListingLinkIssueKinds.ListingChanged], "a importação confere todos os anúncios aceitos da página");
+    }
+
+    // ---- revisão de segurança M2: "Trocar vínculo" confere o vínculo contra o anúncio atual
+
+    [Fact]
+    public async Task Trocar_vinculo_de_variacao_que_sumiu_sem_pendencia_ainda_e_recusado()
+    {
+        var (account, seller, items) = await AccountAsync(A);
+        var id = FakeMercadoLivre.NewListingId();
+        lock (items)
+        {
+            items.Add(WithVariations(id, seller, FakeMercadoLivre.Variation(61_000_000_001, "Azul", "P", "M2-AZ-P"), FakeMercadoLivre.Variation(61_000_000_002, "Azul", "M", "M2-AZ-M")));
+        }
+
+        await ImportAsync(A, account);
+        var listing = await ListingAsync(A, account, id);
+        var variationId = listing.Variations.Single(v => v.ExternalId == "61000000001").Id;
+        var linkId = await ConfirmAsync(A, account, listing.Id, variationId);
+
+        // A importação gravou a variação como removida, mas a pendência ainda não foi aberta (corrida).
+        await WithDbAsync(A, async db =>
+        {
+            var variation = await db.Set<ListingVariation>().SingleAsync(v => v.Id == variationId);
+            variation.MarkRemoved(DateTimeOffset.UtcNow);
+            return await db.SaveChangesAsync();
+        });
+
+        await using var scope = await ScopeAsync(A);
+        var link = await scope.ServiceProvider.GetRequiredService<TenantDbContext>().ListingLinks.AsNoTracking().SingleAsync(k => k.Id == linkId);
+        var change = await scope.ServiceProvider.GetRequiredService<ListingLinkService>().ChangeAsync(account, linkId, Guid.NewGuid(), "1", link.Version);
+        change.IsFailure.Should().BeTrue();
+        change.Error!.Code.Should().Be(ListingLinkService.ListingChangedCode);
+    }
+
+    // ---- revisão de segurança M4: a página gasta do orçamento o que ela chama
+
+    [Fact]
+    public async Task Cada_pagina_desconta_as_duas_chamadas_do_orcamento_da_conta()
+    {
+        var (account, seller, items) = await AccountAsync(A);
+        lock (items)
+        {
+            items.AddRange(Enumerable.Range(0, 45).Select(_ => FakeMercadoLivre.Item(FakeMercadoLivre.NewListingId(), seller)));
+        }
+
+        await ImportAsync(A, account);
+        var searches = Fake.Calls.Count(c => c.Uri.AbsolutePath == "/users/" + seller + "/items/search");
+        searches.Should().Be(3);
+        var used = await WithDbAsync(A, db => db.ChannelThrottles.AsNoTracking().Where(t => t.AccountId == account).Select(t => t.CallsUsed).SingleAsync());
+        used.Should().BePositive();
+        (used % MercadoLivreLimits.ListPageCalls).Should().Be(0, "cada página desconta a busca e o lote juntos (a janela pode virar no meio)");
+    }
+
     // ---- CA 12 a 14: catálogo, centro do canal e estoque por origem
 
     [Fact]

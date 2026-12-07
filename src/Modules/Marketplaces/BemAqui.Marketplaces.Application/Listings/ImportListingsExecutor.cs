@@ -21,6 +21,9 @@ public sealed class ImportListingsExecutor(ListingImporter importer, IMarketplac
 
     public IReadOnlyCollection<string> Subjects => [ListingSyncKinds.Import, ListingSyncKinds.Subject];
 
+    /// <summary>Uma página pode fazer mais de uma chamada (ex.: a busca e o lote de detalhe): o custo é o que o conector declara.</summary>
+    public int CallCost(IMarketplaceConnector connector) => Math.Max(1, connector?.ListListingsCalls ?? 1);
+
     public async Task<SyncExecution> ExecuteAsync(SyncContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -39,6 +42,12 @@ public sealed class ImportListingsExecutor(ListingImporter importer, IMarketplac
 
         if (!result.IsSuccess)
         {
+            if (result.Error is ConnectorError.RejectedError { Code: ListingErrorCodes.ScanRestartsExceeded })
+            {
+                // A varredura venceu vezes demais (M3): a importação em andamento é abandonada (a próxima recomeça do início) e o pedido falha com o evento de saúde.
+                await importer.AbandonRunAsync(accountId, cancellationToken);
+            }
+
             return SyncExecution.Fail(result.Error!);
         }
 

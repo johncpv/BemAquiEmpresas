@@ -117,11 +117,23 @@ internal sealed class FakeMercadoLivre
 
         if (query.GetValueOrDefault("search_type") == "scan")
         {
+            // F5: scroll_id não se mistura com limit nem offset; o tamanho da página fica o da primeira chamada (guardado no próprio scroll_id falso).
             var scroll = query.GetValueOrDefault("scroll_id");
-            var from = scroll is null ? 0 : int.Parse(scroll["ESCROLL-".Length..], System.Globalization.CultureInfo.InvariantCulture);
+            if (scroll is not null && (query.ContainsKey("limit") || query.ContainsKey("offset")))
+            {
+                return Json(HttpStatusCode.BadRequest, """{"message":"scroll_id with limit/offset","error":"bad_request","status":400,"cause":[]}""");
+            }
+
+            var parts = scroll is null ? null : scroll["ESCROLL-".Length..].Split('-');
+            var from = parts is null ? 0 : int.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture);
+            if (parts is { Length: 2 })
+            {
+                limit = int.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture);
+            }
+
             var slice = ids.Skip(from).Take(limit).ToList();
             var next = from + slice.Count;
-            var scrollId = slice.Count == 0 ? null : "ESCROLL-" + next.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var scrollId = slice.Count == 0 ? null : "ESCROLL-" + next.ToString(System.Globalization.CultureInfo.InvariantCulture) + "-" + limit.ToString(System.Globalization.CultureInfo.InvariantCulture);
             return Json(HttpStatusCode.OK, new JsonObject
             {
                 ["seller_id"] = seller,
