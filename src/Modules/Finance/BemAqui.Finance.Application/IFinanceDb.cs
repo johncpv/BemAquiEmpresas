@@ -136,6 +136,9 @@ public interface IFinanceDb
     /// <summary>Cobranças das competências das assinaturas (REC-01b).</summary>
     DbSet<SubscriptionInvoice> SubscriptionInvoices { get; }
 
+    /// <summary>REC-01g: linhas do título da assinatura por uso (uma por item).</summary>
+    DbSet<SubscriptionInvoiceLine> SubscriptionInvoiceLines { get; }
+
     /// <summary>Para trocar a conta padrão em dois passos numa transação (o índice único parcial é checado a cada comando).</summary>
     DatabaseFacade Database { get; }
 

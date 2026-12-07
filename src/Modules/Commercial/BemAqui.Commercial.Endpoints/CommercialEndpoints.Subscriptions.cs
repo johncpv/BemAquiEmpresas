@@ -94,5 +94,21 @@ internal static partial class CommercialEndpoints
         contracts.MapPost("/changes/{changeId:guid}/reject", async (Guid id, Guid changeId, RejectPlanChangeInput input, SubscriptionLifecycleService service,
                 CancellationToken ct) => (await service.RejectChangeAsync(id, changeId, input, ct)).ToHttpResult())
             .RequirePermission("subscriptions.edit").RequireIdempotencyKey().WithName("RejectSubscriptionChange").Produces<PlanChangeResult>();
+
+        // REC-01g: itens e uso por competência. Ver com subscriptions.view; informar à mão com subscriptions.edit e Idempotency-Key; confirmar a variação acima
+        // do limite com subscriptions.approve, 2FA recente e Idempotency-Key. Toda rota confere o contrato e a assinatura (outro = 404).
+        contracts.MapGet("/{subscriptionId:guid}/usage", async (Guid id, Guid subscriptionId, SubscriptionUsageService service, CancellationToken ct) =>
+                (await service.OverviewAsync(id, subscriptionId, ct)).ToHttpResult())
+            .RequirePermission("subscriptions.view").WithName("GetSubscriptionUsage").Produces<SubscriptionUsageOverview>();
+        contracts.MapPut("/{subscriptionId:guid}/usage/{competence}", async (Guid id, Guid subscriptionId, string competence, ManualUsageInput input, SubscriptionUsageService service,
+                CancellationToken ct) => (await service.ReportManuallyAsync(id, subscriptionId, competence, input, ct)).ToHttpResult())
+            .RequirePermission("subscriptions.edit").RequireIdempotencyKey().WithName("ReportSubscriptionUsage").Produces<UsageActionResult>();
+        contracts.MapPost("/{subscriptionId:guid}/usage/{competence}/confirm", async (Guid id, Guid subscriptionId, string competence, ConfirmUsageInput input,
+                SubscriptionUsageService service, CancellationToken ct) => (await service.ConfirmAsync(id, subscriptionId, competence, input, ct)).ToHttpResult())
+            .RequirePermission("subscriptions.approve").RequireRecentTwoFactor().RequireIdempotencyKey().WithName("ConfirmSubscriptionUsage").Produces<UsageActionResult>();
+        // Revisão A1: a cobrança pelo ERP da assinatura do aplicativo é opt-in; o financeiro liga ou desliga com subscriptions.edit (a assinatura é auditada).
+        contracts.MapPut("/{subscriptionId:guid}/billing-by-erp", async (Guid id, Guid subscriptionId, BillingByErpInput input, SubscriptionUsageService service,
+                CancellationToken ct) => (await service.SetBillingByErpAsync(id, subscriptionId, input, ct)).ToHttpResult())
+            .RequirePermission("subscriptions.edit").WithName("SetSubscriptionBillingByErp").Produces<BillingByErpResult>();
     }
 }

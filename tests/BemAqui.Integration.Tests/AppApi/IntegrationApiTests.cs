@@ -260,6 +260,7 @@ public sealed class IntegrationApiTests(BillingSlipFixture fixture) : IClassFixt
             ("PUT", "/parties/{externalId}", "parties.create|parties.edit"), ("GET", "/parties/{externalId}", "parties.view"),
             // INT-07b (contrato partner-finance-v1): contrato externo por externalId.
             ("PUT", "/contracts/{externalId}", "projects.register_external"), ("GET", "/contracts/{externalId}", "projects.view"),
+            ("POST", "/subscriptions/{externalId}/usage", "subscriptions.edit"), ("GET", "/subscriptions/{externalId}", "subscriptions.view"),
             // INT-09a (contrato partner-finance-v1): fechamento de competência.
             ("POST", "/period-closings", "finance.create"), ("GET", "/period-closings/{externalId}", "finance.view"),
             // INT-08a (contrato partner-finance-v1): título a receber; o PUT cria (finance.create) ou altera (finance.edit), o serviço decide.

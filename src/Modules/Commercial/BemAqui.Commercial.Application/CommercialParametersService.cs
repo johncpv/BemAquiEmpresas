@@ -84,7 +84,9 @@ public sealed class CommercialParametersService(
             await AcceptanceSegregationAsync(cancellationToken), await StageSelfApprovalAsync(cancellationToken), policy is not null, await StageRiskDaysAsync(cancellationToken),
             ProjectTimeRules.RetroactiveDays(await db.CommercialParameters.AsNoTracking().Where(p => p.Key == ProjectTimeService.RetroactiveDaysKey).Select(p => p.Value).FirstOrDefaultAsync(cancellationToken)),
             // CFG-03b CA 29: só com o módulo liberado; sem ele, nulo (a resposta é a de antes).
-            ConfiguratorReleased ? QuoteConfigurationGateModes.ModeText(await db.CommercialParameters.AsNoTracking().Where(p => p.Key == QuoteConfigurationGateModes.Key).Select(p => p.TextValue).FirstOrDefaultAsync(cancellationToken)) : null);
+            ConfiguratorReleased ? QuoteConfigurationGateModes.ModeText(await db.CommercialParameters.AsNoTracking().Where(p => p.Key == QuoteConfigurationGateModes.Key).Select(p => p.TextValue).FirstOrDefaultAsync(cancellationToken)) : null,
+            // REC-01g CA 5: limite da variação da quantidade da assinatura que pede confirmação.
+            await SubscriptionUsageService.VariationLimitAsync(db, cancellationToken));
     }
 
     private bool ConfiguratorReleased => tenant.Resolved?.IsReleased("configurator") == true;
@@ -137,6 +139,11 @@ public sealed class CommercialParametersService(
             }
         }
 
+        if (input.SubscriptionUsageVariationPct is < 0 or > SubscriptionUsageRules.MaxVariationPct)
+        {
+            return QuoteService.Invalid("subscriptionUsageVariationPct", "Informe de 0% a 1.000%.");
+        }
+
         if (input.StageSelfApprovalMode is { } asked && !Enum.IsDefined(asked))
         {
             return QuoteService.Invalid("stageSelfApprovalMode", "Escolha uma das opções.");
@@ -171,6 +178,11 @@ public sealed class CommercialParametersService(
         if (input.TimeRetroactiveDays is { } retroactiveDays)
         {
             await SetAsync(ProjectTimeService.RetroactiveDaysKey, retroactiveDays, cancellationToken);
+        }
+
+        if (input.SubscriptionUsageVariationPct is { } variation)
+        {
+            await SetAsync(SubscriptionUsageService.VariationKey, variation, cancellationToken);
         }
 
         if (input.ConfigurationGate is { } chosenGate)

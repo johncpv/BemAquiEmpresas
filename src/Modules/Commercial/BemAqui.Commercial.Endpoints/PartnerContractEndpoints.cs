@@ -18,7 +18,7 @@ public sealed record PartnerAgreementBody(string? Reference, DateOnly? StartsOn 
 public sealed record PartnerSubscriptionItemBody(string? ItemCode, decimal? UnitPrice, int? Quantity);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record PartnerSubscriptionBody(string? ExternalId, int? BillingDay, DateOnly? StartsOn = null, List<PartnerSubscriptionItemBody>? Items = null);
+public sealed record PartnerSubscriptionBody(string? ExternalId, int? BillingDay, DateOnly? StartsOn = null, List<PartnerSubscriptionItemBody>? Items = null, bool? BillingByErp = null);
 
 /// <summary>
 /// Contrato externo (INT-07b CA 1 e 3). Só estes campos existem: não há orçamento, marco, etapa, hora nem aditivo, e campo desconhecido é recusado. <c>Status</c>:
@@ -55,7 +55,7 @@ internal static class PartnerContractEndpoints
             body?.PartyExternalId, body?.Title, body?.StartsOn, body?.EndsOn, body?.Category,
             body?.Agreement is { } a ? new PartnerAgreementInput(a.Reference, a.StartsOn, a.EndsOn) : null, body?.Status,
             body?.Subscriptions?.Select(s => new PartnerSubscriptionInput(s?.ExternalId, s?.BillingDay, s?.StartsOn,
-                s?.Items?.Select(i => new PartnerSubscriptionItemInput(i?.ItemCode, i?.UnitPrice, i?.Quantity)).ToList())).ToList());
+                s?.Items?.Select(i => new PartnerSubscriptionItemInput(i?.ItemCode, i?.UnitPrice, i?.Quantity)).ToList(), s?.BillingByErp)).ToList());
         var result = await service.UpsertAsync(externalId, input, ct);
         if (result.IsFailure)
         {

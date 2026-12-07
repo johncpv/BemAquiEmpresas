@@ -30,6 +30,10 @@ public static class HostEvents
             .AddHandler<BemAqui.Sales.Contracts.OrderConfirmed, BemAqui.Sales.Application.SalesOrderWebhooks>()
             .AddHandler<BemAqui.Sales.Contracts.OrderPaid, BemAqui.Sales.Application.SalesOrderWebhooks>()
             .AddHandler<BemAqui.Sales.Contracts.OrderCancelled, BemAqui.Sales.Application.SalesOrderWebhooks>()
+            // VND-02b-1 CA 14: separado, enviado e entregue (sem dado pessoal e sem rastreio).
+            .AddHandler<BemAqui.Sales.Contracts.OrderPicked, BemAqui.Sales.Application.SalesOrderWebhooks>()
+            .AddHandler<BemAqui.Sales.Contracts.OrderShipped, BemAqui.Sales.Application.SalesOrderWebhooks>()
+            .AddHandler<BemAqui.Sales.Contracts.OrderDelivered, BemAqui.Sales.Application.SalesOrderWebhooks>()
             .AddHandler<BemAqui.Finance.Contracts.BillingSlipIssued, BemAqui.Finance.Application.BillingSlipWebhooks>()
             .AddHandler<BemAqui.Finance.Contracts.BillingSlipCancelled, BemAqui.Finance.Application.BillingSlipWebhooks>()
             .AddHandler<BemAqui.Finance.Contracts.BillingSlipPaid, BemAqui.Finance.Application.BillingSlipWebhooks>()
@@ -215,6 +219,9 @@ public static class HostEvents
             .AddEvent<BemAqui.Sales.Contracts.OrderConfirmed>()
             .AddEvent<BemAqui.Sales.Contracts.OrderPaid>()
             .AddEvent<BemAqui.Sales.Contracts.OrderCancelled>()
+            .AddEvent<BemAqui.Sales.Contracts.OrderPicked>()
+            .AddEvent<BemAqui.Sales.Contracts.OrderShipped>()
+            .AddEvent<BemAqui.Sales.Contracts.OrderDelivered>()
             // RH-02c (ADR 0036 §4): o fechamento cria os títulos na própria transação; os eventos da folha são só aviso e projeção, e a folha
             // fica paga (ou volta a fechada no estorno) pela fonte, no consumidor da OP.
             .AddEvent<BemAqui.HR.Contracts.PayrollClosed>()

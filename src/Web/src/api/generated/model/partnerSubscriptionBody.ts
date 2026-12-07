@@ -15,4 +15,6 @@ export interface PartnerSubscriptionBody {
   startsOn?: string | null;
   /** @nullable */
   items?: PartnerSubscriptionItemBody[] | null;
+  /** @nullable */
+  billingByErp?: boolean | null;
 }

@@ -22,6 +22,18 @@ public enum SalesOrderAction
 
     /// <summary>"Devolver o valor" do pago depois de cancelado (CA 19).</summary>
     Refund,
+
+    /// <summary>VND-02b-1: "Separar" (pago → separado).</summary>
+    Pick,
+
+    /// <summary>VND-02b-1: "Informar envio" (separado → enviado).</summary>
+    Ship,
+
+    /// <summary>VND-02b-1: "Confirmar entrega" (enviado → entregue).</summary>
+    Deliver,
+
+    /// <summary>VND-02b-1: "Entregar no balcão" (separado → entregue, P2).</summary>
+    DeliverAtCounter,
 }
 
 /// <summary>
@@ -57,13 +69,34 @@ public static class SalesOrderRules
         (SalesOrderStatus.AwaitingPayment, SalesOrderAction.ChargeLapsed) => SalesOrderStatus.Open,
         (SalesOrderStatus.Open or SalesOrderStatus.AwaitingPayment, SalesOrderAction.Pay) => SalesOrderStatus.Paid,
         (SalesOrderStatus.Draft or SalesOrderStatus.Open or SalesOrderStatus.AwaitingPayment, SalesOrderAction.Cancel) => SalesOrderStatus.Cancelled,
-        (SalesOrderStatus.Paid, SalesOrderAction.CancelPaid) => SalesOrderStatus.Cancelled,
+        (SalesOrderStatus.Paid or SalesOrderStatus.Picked, SalesOrderAction.CancelPaid) => SalesOrderStatus.Cancelled,
+        (SalesOrderStatus.Paid, SalesOrderAction.Pick) => SalesOrderStatus.Picked,
+        (SalesOrderStatus.Picked, SalesOrderAction.Ship) => SalesOrderStatus.Shipped,
+        (SalesOrderStatus.Shipped, SalesOrderAction.Deliver) => SalesOrderStatus.Delivered,
+        (SalesOrderStatus.Picked, SalesOrderAction.DeliverAtCounter) => SalesOrderStatus.Delivered,
         (SalesOrderStatus.Cancelled, SalesOrderAction.Reopen) => SalesOrderStatus.Paid,
         (SalesOrderStatus.Cancelled, SalesOrderAction.Refund) => SalesOrderStatus.Cancelled,
         _ => null,
     };
 
     public static bool Can(SalesOrderStatus from, SalesOrderAction action) => Target(from, action) is not null;
+
+    /// <summary>
+    /// VND-02b-1 CA 10 e 11: "pago em diante" ainda cancelável (pago ou separado): o cancelamento estorna a venda e exige <c>sales.approve</c> e "Já devolvi
+    /// o valor ao cliente" (fora o caminho de sistema do canal, CA 12).
+    /// </summary>
+    public static bool CancelsWithRefund(SalesOrderStatus status) => status is SalesOrderStatus.Paid or SalesOrderStatus.Picked;
+
+    /// <summary>VND-02b-1 CA 11: enviado ou entregue não cancela; é devolução (fora de escopo, P3).</summary>
+    public static bool AlreadyShipped(SalesOrderStatus status) => status is SalesOrderStatus.Shipped or SalesOrderStatus.Delivered;
+
+    public const string AlreadyShippedMessage = "Este pedido já foi enviado: faça a devolução.";
+
+    /// <summary>
+    /// VND-02b-1 CA 5 (gancho): pedido entregue pelo centro do canal (venda sem baixa, MKT-00i2) não é separado aqui. Quem diz se o pedido é "entregue
+    /// pelo canal" é a MKT-00i2; até lá, <paramref name="fulfilledByChannel"/> é sempre falso e todo pedido pago pode ser separado.
+    /// </summary>
+    public static bool CanBePickedHere(SalesOrderOrigin origin, bool fulfilledByChannel) => !(origin == SalesOrderOrigin.Marketplace && fulfilledByChannel);
 
     public static string StatusLabel(SalesOrderStatus status) => status switch
     {
@@ -72,6 +105,9 @@ public static class SalesOrderRules
         SalesOrderStatus.AwaitingPayment => "aguardando pagamento",
         SalesOrderStatus.Paid => "pago",
         SalesOrderStatus.Cancelled => "cancelado",
+        SalesOrderStatus.Picked => "separado",
+        SalesOrderStatus.Shipped => "enviado",
+        SalesOrderStatus.Delivered => "entregue",
         _ => status.ToString(),
     };
 
@@ -86,6 +122,10 @@ public static class SalesOrderRules
         SalesOrderAction.CancelPaid => "ser cancelado com estorno da venda",
         SalesOrderAction.Reopen => "ser reaberto",
         SalesOrderAction.Refund => "ter o valor devolvido",
+        SalesOrderAction.Pick => "ser separado",
+        SalesOrderAction.Ship => "ter o envio informado",
+        SalesOrderAction.Deliver => "ter a entrega confirmada",
+        SalesOrderAction.DeliverAtCounter => "ser entregue no balcão",
         _ => action.ToString(),
     };
 

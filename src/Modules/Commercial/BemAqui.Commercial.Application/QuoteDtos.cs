@@ -86,7 +86,7 @@ public sealed record LaborWorkCenterOption(Guid Id, string Name);
 public sealed record CommercialParametersView(
     decimal? DefaultPct, string PricingMode, int ValidityDays = 15, bool AcceptanceSegregation = false,
     BemAqui.Finance.Contracts.SelfApprovalMode StageSelfApprovalMode = BemAqui.Finance.Contracts.SelfApprovalMode.OwnerOnly, bool PricingManaged = false, int StageRiskDays = 2,
-    int TimeRetroactiveDays = 7, string? ConfigurationGate = null);
+    int TimeRetroactiveDays = 7, string? ConfigurationGate = null, int SubscriptionUsageVariationPct = SubscriptionUsageRules.DefaultVariationPct);
 
 /// <summary>
 /// EXE-01a CA 14: <c>AcceptanceSegregation</c> nulo mantém o valor atual. EXE-03b CA 5: <c>StageSelfApprovalMode</c> nulo mantém; trocar exige o
@@ -95,7 +95,7 @@ public sealed record CommercialParametersView(
 public sealed record CommercialParametersInput(
     decimal? DefaultPct, int ValidityDays = 15, bool? AcceptanceSegregation = null, BemAqui.Finance.Contracts.SelfApprovalMode? StageSelfApprovalMode = null,
     BemAqui.Finance.Contracts.SelfApprovalMode? StageSelfApprovalModeSeen = null, string? Code = null, int? StageRiskDays = null,
-    int? TimeRetroactiveDays = null, string? ConfigurationGate = null);
+    int? TimeRetroactiveDays = null, string? ConfigurationGate = null, int? SubscriptionUsageVariationPct = null);
 
 public sealed record QuoteTermOption(Guid Id, string Name);
 

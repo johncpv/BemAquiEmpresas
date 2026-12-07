@@ -26,6 +26,10 @@ internal sealed class SalesOrderConfiguration : IEntityTypeConfiguration<SalesOr
         b.Property(e => e.ExternalHash).HasMaxLength(64);
         b.Property(e => e.Note).HasMaxLength(500);
         b.Property(e => e.CancelReason).HasMaxLength(200);
+        // VND-02b-1: entrega (colunas anuláveis, migration aditiva).
+        b.Property(e => e.ShippingMethod).HasConversion<string>().HasMaxLength(20);
+        b.Property(e => e.TrackingCode).HasMaxLength(60);
+        b.Property(e => e.ShippedWithoutInvoiceReason).HasMaxLength(200);
         foreach (var money in new[] { nameof(SalesOrder.Subtotal), nameof(SalesOrder.DiscountTotal), nameof(SalesOrder.OrderDiscount), nameof(SalesOrder.Total) })
         {
             b.Property(money).HasPrecision(18, 2);

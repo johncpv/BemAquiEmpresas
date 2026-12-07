@@ -1,3 +1,4 @@
+using BemAqui.BuildingBlocks.Attachments;
 using BemAqui.BuildingBlocks.Authorization;
 using BemAqui.BuildingBlocks.Identity;
 using BemAqui.BuildingBlocks.Terms;
@@ -77,10 +78,32 @@ internal static class SalesOrderEndpoints
         orders.MapPost("/{id:guid}/payments", async (Guid id, SalesOrderPaymentInput input, ICurrentUser user, SalesOrderService service, CancellationToken ct) =>
                 (await service.RegisterPaymentAsync(id, input, SalesOrderActor.Person(user.UserId), ct)).ToHttpResult())
             .RequirePermission("sales.approve").RequireIdempotencyKey().WithName("RegisterSalesOrderPayment").Produces<SalesOrderDetail>();
-        // Antes do pagamento, sales.edit; o pedido pago só com sales.approve (conferido no serviço).
+        // Antes do pagamento, sales.edit; pago ou separado só com sales.approve (conferido no serviço); enviado ou entregue, 409 (devolução).
         orders.MapPost("/{id:guid}/cancel", async (Guid id, SalesOrderCancelInput input, ICurrentUser user, SalesOrderService service, CancellationToken ct) =>
                 (await service.CancelAsync(id, input, SalesOrderActor.Person(user.UserId), ct)).ToHttpResult())
             .RequirePermission("sales.edit").WithName("CancelSalesOrder").Produces<SalesOrderDetail>();
+        // VND-02b-1: separar, informar envio e entregar (sales.edit); a lista de separação (sales.view) sem dado pessoal do cliente.
+        orders.MapPost("/{id:guid}/pick", async (Guid id, SalesOrderPickInput input, ICurrentUser user, SalesOrderService service, CancellationToken ct) =>
+                (await service.PickAsync(id, input, SalesOrderActor.Person(user.UserId), ct)).ToHttpResult())
+            .RequirePermission("sales.edit").WithName("PickSalesOrder").Produces<SalesOrderDetail>();
+        orders.MapPost("/{id:guid}/ship", async (Guid id, SalesOrderShipInput input, ICurrentUser user, SalesOrderService service, CancellationToken ct) =>
+                (await service.ShipAsync(id, input, SalesOrderActor.Person(user.UserId), ct)).ToHttpResult())
+            .RequirePermission("sales.edit").WithName("ShipSalesOrder").Produces<SalesOrderDetail>();
+        orders.MapPost("/{id:guid}/deliver", async (Guid id, SalesOrderDeliverInput input, ICurrentUser user, SalesOrderService service, CancellationToken ct) =>
+                (await service.DeliverAsync(id, input, SalesOrderActor.Person(user.UserId), ct)).ToHttpResult())
+            .RequirePermission("sales.edit").WithName("DeliverSalesOrder").Produces<SalesOrderDetail>();
+        orders.MapGet("/{id:guid}/picking-list.pdf", async (Guid id, HttpContext http, SalesOrderPickingListService service, CancellationToken ct) =>
+            {
+                var file = await service.PdfAsync(id, ct);
+                if (file.IsFailure)
+                {
+                    return file.Error!.ToProblem();
+                }
+
+                AttachmentEndpoints.ApplyDownloadHeaders(http.Response);
+                return Results.File(file.Value.Content, "application/pdf", file.Value.FileName);
+            })
+            .RequirePermission("sales.view").WithName("DownloadSalesOrderPickingList").Produces(StatusCodes.Status200OK, contentType: "application/pdf");
         orders.MapPost("/{id:guid}/reopen", async (Guid id, SalesOrderVersionInput input, ICurrentUser user, SalesOrderService service, CancellationToken ct) =>
                 (await service.ReopenAsync(id, input, SalesOrderActor.Person(user.UserId), ct)).ToHttpResult())
             .RequirePermission("sales.approve").WithName("ReopenSalesOrder").Produces<SalesOrderDetail>();

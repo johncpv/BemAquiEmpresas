@@ -120,6 +120,22 @@ public sealed class SalesOrder : Entity, IAuditable, IConcurrencyVersioned, ITer
 
     public DateTimeOffset? CancelledAt { get; private set; }
 
+    /// <summary>VND-02b-1: quando o pedido foi separado (só registro; separar não mexe em estoque).</summary>
+    public DateTimeOffset? PickedAt { get; private set; }
+
+    public DateTimeOffset? ShippedAt { get; private set; }
+
+    public DateTimeOffset? DeliveredAt { get; private set; }
+
+    /// <summary>Forma de entrega (VND-02b-1 CA 6 e 7); <see cref="SalesOrderShippingMethod.CounterPickup"/> na entrega no balcão.</summary>
+    public SalesOrderShippingMethod? ShippingMethod { get; private set; }
+
+    /// <summary>Código de rastreio (opcional). Nunca vai no payload dos eventos (CA 9): lê-se pela API do pedido com <c>sales.view</c>.</summary>
+    public string? TrackingCode { get; private set; }
+
+    /// <summary>Motivo opcional de enviar ou entregar sem nota fiscal (CA 8, P1: sem parâmetro nesta etapa).</summary>
+    public string? ShippedWithoutInvoiceReason { get; private set; }
+
     /// <summary>Modelo de termos escolhido (COM-10b); nulo = texto sem modelo ou nenhum texto. O texto é a cópia do documento.</summary>
     public Guid? TermsTemplateId { get; set; }
 
@@ -185,6 +201,37 @@ public sealed class SalesOrder : Entity, IAuditable, IConcurrencyVersioned, ITer
         PaidAt = now;
         HoldUntil = null;
         PaidAfterCancel = false;
+    }
+
+    /// <summary>"Separado" (VND-02b-1 CA 1): só registra; o estoque já saiu na venda.</summary>
+    public void Pick(DateTimeOffset now)
+    {
+        Move(SalesOrderStatus.Picked, now);
+        PickedAt = now;
+    }
+
+    /// <summary>"Informar envio" (CA 6 e 8): a forma, o rastreio opcional e o motivo opcional de seguir sem nota.</summary>
+    public void Ship(SalesOrderShippingMethod method, string? trackingCode, string? withoutInvoiceReason, DateTimeOffset now)
+    {
+        Move(SalesOrderStatus.Shipped, now);
+        ShippingMethod = method;
+        TrackingCode = trackingCode;
+        ShippedWithoutInvoiceReason = withoutInvoiceReason ?? ShippedWithoutInvoiceReason;
+        ShippedAt = now;
+    }
+
+    /// <summary>"Confirmar entrega" (do enviado) ou "Entregar no balcão" (do separado: a forma vira retirada no balcão).</summary>
+    public void Deliver(bool atCounter, string? withoutInvoiceReason, DateTimeOffset now)
+    {
+        Move(SalesOrderStatus.Delivered, now);
+        if (atCounter)
+        {
+            ShippingMethod = SalesOrderShippingMethod.CounterPickup;
+            TrackingCode = null;
+        }
+
+        ShippedWithoutInvoiceReason = withoutInvoiceReason ?? ShippedWithoutInvoiceReason;
+        DeliveredAt = now;
     }
 
     public void Cancel(string reason, DateTimeOffset now)

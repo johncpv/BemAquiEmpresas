@@ -19,11 +19,12 @@ import { SubscriptionAdjustments } from './SubscriptionAdjustments'
 import { SubscriptionLifecycle } from './SubscriptionLifecycle'
 import { adjustmentMonth } from './subscription-adjustments'
 import { SubscriptionMigrationPanel } from './SubscriptionMigrationPanel'
+import { SubscriptionUsage } from './SubscriptionUsage'
 import { useCanMigrateSubscription } from './use-can-migrate'
 
 /**
  * Aba "Assinatura" do contrato (REC-01a CA 10): a situação e a regra de início. REC-01c: "Transformar em assinatura" e a migrada. REC-01e: trocar plano,
- * suspender, retomar, cancelar com multa e o histórico, no cartão de cada assinatura.
+ * suspender, retomar, cancelar com multa e o histórico, no cartão de cada assinatura. REC-01g: itens (quantidade × preço) e a quantidade por mês da assinatura por uso.
  */
 export function ContractSubscriptionsTab({ contractId, active = false, external = false }: { contractId: string; active?: boolean; external?: boolean }) {
   const canView = useCan('subscriptions.view')
@@ -100,6 +101,7 @@ function SubscriptionCard({ s, contractId, onChanged, external }: { s: ContractS
         <div><dt className="flex items-center text-xs text-muted-foreground">Multa de rescisão<Dica nome="Multa de rescisão" texto={SUBSCRIPTION_DICAS.multa} /></dt><dd className="tabular-nums">{s.earlyCancelFeePct ? `${s.earlyCancelFeePct}%` : 'Sem multa'}</dd></div>
         <div><dt className="text-xs text-muted-foreground">Aviso prévio</dt><dd className="tabular-nums">{s.noticeDays} dias</dd></div>
       </dl>
+      <SubscriptionUsage contractId={contractId} subscriptionId={s.id} onChanged={onChanged} />
       {migrated && s.status === 'Active' ? <MigratedActions s={s} contractId={contractId} onChanged={onChanged} /> : null}
       {external ? <p className="mt-2 text-sm text-muted-foreground">Esta assinatura vem de um aplicativo parceiro: suspender, cancelar e trocar de plano são feitos no aplicativo.</p> : <SubscriptionLifecycle s={s} contractId={contractId} onChanged={onChanged} />}
     </li>
