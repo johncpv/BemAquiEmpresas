@@ -226,6 +226,10 @@ public static class FinanceInfrastructure
         // INT-08a: título a receber pela API do aplicativo (boleto com Pix e régua do ERP) e a reemissão do boleto quando o título muda.
         services.TryAddScoped<BemAqui.Finance.Application.PartnerReceivables.PartnerReceivableService>();
         services.TryAddScoped<BemAqui.Finance.Application.PartnerReceivables.PartnerReceivableSlipConsumer>();
+        // INT-10: avisos receivable.* (outbox na transação da mudança), a rotina diária do vencido e o tradutor para o catálogo de avisos.
+        services.TryAddScoped<BemAqui.Finance.Application.PartnerReceivables.PartnerReceivableNotices>();
+        services.TryAddScoped<BemAqui.Finance.Application.PartnerReceivables.PartnerReceivableOverdueNotices>();
+        services.TryAddScoped<BemAqui.Finance.Application.PartnerReceivables.PartnerReceivableWebhooks>();
         services.AddAuditableEntity<PartnerReceivable>("finance");
         services.AddAuditableEntity<PartnerReceivablePart>("finance");
         // INT-09a: fechamento de competência do aplicativo (entrada), conferido com os lotes de liquidação da INT-14a.

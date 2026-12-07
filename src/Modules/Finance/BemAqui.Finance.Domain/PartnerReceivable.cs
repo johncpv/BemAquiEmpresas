@@ -98,3 +98,21 @@ public sealed class PartnerReceivablePart : Entity, IAuditable
 
     public Guid? CostCenterId { get; init; }
 }
+
+/// <summary>
+/// Marca do aviso <c>receivable.overdue</c> já publicado (<c>finance.partner_receivable_overdue_notices</c>, INT-10 CA 2): única por título, vencimento e ciclo. O
+/// ciclo é o número de baixas estornadas do título; assim a baixa estornada e o novo vencimento permitem outro aviso, e a rotina diária rodando duas vezes (ou em
+/// paralelo) não repete o aviso (a segunda gravação esbarra na chave única).
+/// </summary>
+public sealed class PartnerReceivableOverdueNotice : Entity
+{
+    public Guid PartnerReceivableId { get; init; }
+
+    public Guid ReceivableId { get; init; }
+
+    public DateOnly DueDate { get; init; }
+
+    public int Cycle { get; init; }
+
+    public DateTimeOffset CreatedAt { get; init; }
+}

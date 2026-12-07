@@ -64,6 +64,7 @@ public partial class PartnerReceivableTests(TenancyFixture tenancy) : IClassFixt
         b.UseSetting("Integrations:PartnerApps:StaleGrace", "00:00:00");
         b.UseSetting("Inter:HandlerDisposeDelay", "00:00:00");
         b.UseSetting("Inter:BillingPollDelay", "00:00:00");
+        b.UseSetting("Integrations:OutboundWebhooks:EventsReadLag", "00:00:00"); // INT-10: releitura sem o atraso de segurança
         b.ConfigureTestServices(s =>
         {
             s.RemoveAll<IInterHandlerFactory>();
@@ -104,12 +105,13 @@ public partial class PartnerReceivableTests(TenancyFixture tenancy) : IClassFixt
 
     private static string NewId(string prefix) => prefix + "-" + Guid.NewGuid().ToString("N")[..8];
 
-    private async Task AddPartnerAsync(string clientId)
+    private async Task AddPartnerAsync(string clientId, string[]? events = null, string? webhookUrl = null)
     {
         var app = new PartnerApp
         {
             ClientId = clientId, Name = "Parceiro " + clientId, StartUrl = "https://" + clientId + ".test/iniciar", RedirectUris = ["https://" + clientId + ".test/cb"],
-            AllowedScopes = [.. AllScopes], EventTypes = [], Status = PartnerAppStatus.Homologated, CreatedAt = DateTimeOffset.UtcNow, WebhookUrl = string.Empty, UpdatedAt = DateTimeOffset.UtcNow,
+            AllowedScopes = [.. AllScopes], EventTypes = [.. events ?? []], Status = PartnerAppStatus.Homologated, CreatedAt = DateTimeOffset.UtcNow, WebhookUrl = webhookUrl ?? string.Empty,
+            UpdatedAt = DateTimeOffset.UtcNow,
         };
         await using (var scope = Factory.Services.CreateAsyncScope())
         {
@@ -154,8 +156,15 @@ public partial class PartnerReceivableTests(TenancyFixture tenancy) : IClassFixt
     /// <summary>Aplicativo conectado com os escopos pedidos e o mapa do caminho Título: receita própria em conta de receita e repasse em conta Fora da DRE.</summary>
     private async Task<(HttpClient Client, Accounts Accounts)> AppAsync(string clientId, params string[] scopes)
     {
+        var (client, accounts, _) = await ConnectAppAsync(clientId, scopes, null, null);
+        return (client, accounts);
+    }
+
+    /// <summary>Como <see cref="AppAsync"/>, com os tipos de aviso e o endereço de avisos do cadastro do aplicativo (INT-10); devolve também a conexão.</summary>
+    private async Task<(HttpClient Client, Accounts Accounts, Guid ConnectionId)> ConnectAppAsync(string clientId, string[] scopes, string[]? events, string? webhookUrl)
+    {
         await SetModulesAsync();
-        await AddPartnerAsync(clientId);
+        await AddPartnerAsync(clientId, events, webhookUrl);
         var (grantor, _) = await OwnerAsync();
         var token = AppClaims.AccessPrefix + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
         var now = DateTimeOffset.UtcNow;
@@ -185,7 +194,7 @@ public partial class PartnerReceivableTests(TenancyFixture tenancy) : IClassFixt
         var client = Factory.CreateClient();
         client.DefaultRequestHeaders.Host = HostA;
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        return (client, new Accounts(revenue.Id, outside.Id));
+        return (client, new Accounts(revenue.Id, outside.Id), connection.Id);
     }
 
     private static Task<HttpResponseMessage> SendAsync(HttpClient client, HttpMethod method, string url, object body, string? key = null)

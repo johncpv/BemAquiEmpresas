@@ -225,6 +225,7 @@ builder.Services.AddDeviceAuthentication();
     api.MapWebhookSettingsEndpoints();
     api.MapOutboundWebhookEndpoints();
     api.MapSandboxSampleEventEndpoints(); // INT-12a CA 29: 404 fora de empresa de teste (middleware)
+    api.MapOutboundEventFeedEndpoints(); // INT-10: releitura de avisos pelo aplicativo
     api.MapWhatsAppEndpoints();
     BemAqui.BuildingBlocks.Terms.TermsTemplateEndpoints.MapTermsTemplateEndpoints(api); // COM-10a
     api.MapModuleEndpoints();

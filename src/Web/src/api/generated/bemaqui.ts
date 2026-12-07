@@ -587,12 +587,14 @@ import type {
   IntegrationCustomerInput,
   IntegrationCustomerPatch,
   IntegrationDownloadChargePdfParams,
+  IntegrationEventsPage,
   IntegrationGetChargeParams,
   IntegrationIdentityChallenge,
   IntegrationIdentityChallengeInput,
   IntegrationIdentityVerification,
   IntegrationIdentityVerifyInput,
   IntegrationInvoice,
+  IntegrationListEventsParams,
   IntegrationListProductsParams,
   IntegrationListWhatsAppMessagesParams,
   IntegrationOrder,
@@ -4777,6 +4779,108 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getIntegrationSendSandboxEventMutationOptions(options), queryClient);
     }
+
+export const getIntegrationListEventsUrl = (params?: IntegrationListEventsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/integration/events?${stringifiedParams}` : `/api/v1/integration/events`
+}
+
+export const integrationListEvents = async (params?: IntegrationListEventsParams, options?: Parameters<typeof apiFetch>[1]): Promise<IntegrationEventsPage> => {
+
+  return apiFetch<IntegrationEventsPage>(getIntegrationListEventsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getIntegrationListEventsQueryKey = (params?: IntegrationListEventsParams,) => {
+    return [
+    `/api/v1/integration/events`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getIntegrationListEventsQueryOptions = <TData = Awaited<ReturnType<typeof integrationListEvents>>, TError = unknown>(params?: IntegrationListEventsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationListEvents>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getIntegrationListEventsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof integrationListEvents>>> = ({ signal }) => integrationListEvents(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof integrationListEvents>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type IntegrationListEventsQueryResult = NonNullable<Awaited<ReturnType<typeof integrationListEvents>>>
+export type IntegrationListEventsQueryError = unknown
+
+
+export function useIntegrationListEvents<TData = Awaited<ReturnType<typeof integrationListEvents>>, TError = unknown>(
+ params: undefined |  IntegrationListEventsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationListEvents>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof integrationListEvents>>,
+          TError,
+          Awaited<ReturnType<typeof integrationListEvents>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useIntegrationListEvents<TData = Awaited<ReturnType<typeof integrationListEvents>>, TError = unknown>(
+ params?: IntegrationListEventsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationListEvents>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof integrationListEvents>>,
+          TError,
+          Awaited<ReturnType<typeof integrationListEvents>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useIntegrationListEvents<TData = Awaited<ReturnType<typeof integrationListEvents>>, TError = unknown>(
+ params?: IntegrationListEventsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationListEvents>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useIntegrationListEvents<TData = Awaited<ReturnType<typeof integrationListEvents>>, TError = unknown>(
+ params?: IntegrationListEventsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationListEvents>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getIntegrationListEventsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getIntegrationGetWhatsAppMessageUrl = (id: string,) => {
 

@@ -32,6 +32,10 @@ public static class OutboundWebhookCatalog
     private const string InvoiceResource = "/api/v1/integration/invoices/{0}";
     private const string ConnectionResource = "/api/v1/integration/connection";
     private const string PeriodClosingResource = "/api/v1/integration/period-closings/{0}";
+    private const string ReceivableResource = "/api/v1/integration/receivables/{0}";
+
+    /// <summary>INT-10 CA 3: o <c>data</c> dos avisos de título; o <c>id</c> é o do título no ERP (o <c>receivable_id</c> dos <c>billing_slip.*</c>).</summary>
+    private static readonly string[] ReceivableFields = ["id", "external_id", "number", "status", "amount", "due_date", "paid_on", "party_id"];
 
     public static readonly IReadOnlyList<OutboundEventType> All =
     [
@@ -54,6 +58,11 @@ public static class OutboundWebhookCatalog
         new("period_closing.accepted", "finance.view", "finance", PeriodClosingResource, ["external_id", "competence", "status", "result", "automatic"], "Fechamento aceito",
             "external_id"),
         new("period_closing.rejected", "finance.view", "finance", PeriodClosingResource, ["external_id", "competence", "status", "reason"], "Fechamento recusado", "external_id"),
+        // INT-10: título de aplicativo, só para o aplicativo dono; o resource é o GET pelo externalId do aplicativo.
+        Receivable("receivable.issued", "Título emitido"),
+        Receivable("receivable.settled", "Título pago"),
+        Receivable("receivable.overdue", "Título vencido"),
+        Receivable("receivable.cancelled", "Título cancelado"),
         // INT-04 CA 7 (ADR 0053 §5): o ERP avisa "há mensagem"; o Conecta lê o destino na rota protegida pelo mesmo escopo (ATD-06a). Sem telefone,
         // nome ou variáveis no aviso.
         new(WhatsAppMessageRequested, "conecta.send_whatsapp", Modules.ModuleCatalog.ConectaCode, WhatsAppResource, ["id", "template", "not_after"], "Mensagem de WhatsApp pedida"),
@@ -69,6 +78,8 @@ public static class OutboundWebhookCatalog
     ];
 
     private static OutboundEventType Order(string type, string label) => new(type, "sales.view", "sales", OrderResource, OrderFields, label);
+
+    private static OutboundEventType Receivable(string type, string label) => new(type, "finance.view", "finance", ReceivableResource, ReceivableFields, label, "external_id");
 
     public static OutboundEventType? Find(string type) => All.FirstOrDefault(t => string.Equals(t.Type, type, StringComparison.Ordinal));
 

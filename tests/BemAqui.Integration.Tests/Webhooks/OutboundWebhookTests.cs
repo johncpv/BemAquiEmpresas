@@ -206,7 +206,7 @@ public class OutboundWebhookTests(TenancyFixture tenancy) : IClassFixture<Tenanc
         var subscription = await DbAsync(db => db.OutboundSubscriptions.AsNoTracking().SingleAsync(s => s.Id == connected.SubscriptionId));
         subscription.Url.Should().Be(Url);
         subscription.Events.Should().BeEquivalentTo("billing_slip.issued", "billing_slip.cancelled", "billing_slip.paid", "period_closing.accepted", "period_closing.rejected",
-            "app.disconnected");
+            "receivable.issued", "receivable.settled", "receivable.overdue", "receivable.cancelled", "app.disconnected");
         subscription.SecretCipher.Should().NotContain(connected.Secret, "o segredo fica cifrado");
 
         await using (var scope = await ScopeAsync())
