@@ -75,11 +75,13 @@ public static class MarketplacesInfrastructure
         services.TryAddScoped<ChannelHealthReader>();
         services.TryAddScoped<UrgentEventNotifier>();
         // Avisos do canal (MKT-00c2): a leitura do aviso pela rota do host de integrações, um provedor de aviso por canal (dono = módulo do canal), o handler,
-        // o destino do aviso (sem reconsulta até a MKT-01b), a memória curta de recurso negado e a leitura própria da aba Avisos.
+        // o destino do aviso (MKT-01b: o tópico vira pedido de reconsulta na fila), a memória curta de recurso negado e a leitura própria da aba Avisos.
         services.TryAddSingleton<ChannelNoticeReader>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<BemAqui.BuildingBlocks.Webhooks.IWebhookProviderSource, ChannelNoticeProviders>());
         services.TryAddScoped<BemAqui.Marketplaces.Application.Notices.ChannelNoticeHandler>();
-        services.TryAddScoped<BemAqui.Marketplaces.Application.Notices.IChannelNoticeSink, BemAqui.Marketplaces.Application.Notices.NoReconsultNoticeSink>();
+        services.TryAddScoped<BemAqui.Marketplaces.Application.Notices.IChannelNoticeSink, BemAqui.Marketplaces.Application.Notices.QueueNoticeSink>();
+        // MKT-01b: a conferência dos avisos perdidos é um tipo de pedido da fila (uma página por execução); o recorrente só enfileira.
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISyncExecutor, BemAqui.Marketplaces.Application.Notices.MissedNoticesExecutor>());
         services.TryAddSingleton<BemAqui.Marketplaces.Application.Notices.DeniedResourceStore>();
         services.TryAddScoped<IDeniedResourceMemory, BemAqui.Marketplaces.Application.Notices.DeniedResourceMemory>();
         services.TryAddScoped<BemAqui.Marketplaces.Application.Notices.ChannelNoticeService>();

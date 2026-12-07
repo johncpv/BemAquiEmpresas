@@ -3,9 +3,9 @@ import { Link } from '@tanstack/react-router'
 import { useState, type ReactNode } from 'react'
 import {
   getGetChannelHealthFailuresQueryKey, getGetChannelHealthQueueQueryKey, getGetChannelHealthSummaryQueryKey, resendSyncRequest, syncChannelAccountNow,
-  useGetChannelHealthAccess, useGetChannelHealthFailures, useGetChannelHealthQueue,
+  useGetChannelHealthAccess, useGetChannelHealthFailures, useGetChannelHealthNotices, useGetChannelHealthQueue,
 } from '@/api/generated/bemaqui'
-import type { HealthAccessItem, HealthFailureItem, HealthQueueItem } from '@/api/generated/model'
+import type { HealthAccessItem, HealthFailureItem, HealthNoticesItem, HealthQueueItem } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
 import { notifyError, notifySuccess } from '@/components/ui/messages'
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
@@ -14,7 +14,7 @@ import { formatDateTime } from '@/lib/format'
 import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
 import { HealthSummary } from './HealthSummary'
-import { ACTION_DONE, ACTION_LABEL, APP_PAUSED_TEXT, failureLook, HEALTH_DICAS, HEALTH_ERROR, type FailureAction } from './health'
+import { ACTION_DONE, ACTION_LABEL, APP_PAUSED_TEXT, failureLook, HEALTH_DICAS, HEALTH_ERROR, NOTICES_TODAY, type FailureAction } from './health'
 
 const secondary = 'inline-flex min-h-11 items-center rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold disabled:opacity-60'
 
@@ -34,7 +34,7 @@ function Loading() {
 
 /**
  * Canais de venda → Saúde da integração (MKT-00d2 CA 2 a 6): em uma linha por conta, a ligação com o canal está funcionando? Depois, três blocos que leem as tabelas
- * (a tela abre mesmo com a fila parada): Fila, Falhas e Acesso à conta. Cada bloco busca os seus dados; o texto de cada causa é fixo aqui.
+ * (a tela abre mesmo com a fila parada): Fila, Falhas, Acesso à conta e Números do dia (MKT-01b). Cada bloco busca os seus dados; o texto de cada causa é fixo aqui.
  */
 export function ChannelHealthPage() {
   return (
@@ -45,6 +45,7 @@ export function ChannelHealthPage() {
         <QueueBlock />
         <FailuresBlock />
         <AccessBlock />
+        <NoticesBlock />
       </div>
     </>
   )
@@ -106,6 +107,10 @@ function FailureRow({ item }: { item: HealthFailureItem }) {
 function FailureButton({ action, item, canEdit }: { action: Exclude<FailureAction, 'none'>; item: HealthFailureItem; canEdit: boolean }) {
   const client = useQueryClient()
   const [busy, setBusy] = useState(false)
+  if (action === 'view-recovered') {
+    // Só leitura: abre a aba Avisos da conta, onde os avisos recuperados aparecem com o assunto e o número (MKT-01b CA 13).
+    return <Link to="/app/canais/contas/$id" params={{ id: item.accountId }} search={{ aba: 'avisos' }} className={secondary}>{ACTION_LABEL[action]}</Link>
+  }
   if (!canEdit) return <p className="text-xs text-muted-foreground">Peça a quem edita os canais de venda para fazer isto.</p>
   if (action === 'reauthorize') {
     return <Link to="/app/canais/contas/$id" params={{ id: item.accountId }} className={secondary}>{ACTION_LABEL[action]}</Link>
@@ -156,6 +161,32 @@ function AccessRow({ item }: { item: HealthAccessItem }) {
       {item.channelReleased && item.appPaused ? <p className="text-muted-foreground">{APP_PAUSED_TEXT(item.channelName)}</p> : null}
       {item.channelReleased && item.status === 'AccessExpired' && canEdit
         ? <Link to="/app/canais/contas/$id" params={{ id: item.accountId }} className={secondary}>Reautorizar</Link> : null}
+    </li>
+  )
+}
+
+/** Números do dia (MKT-01b CA 13): por conta, os avisos do canal recebidos hoje e os recuperados pela conferência. A 400 px, os dois números ficam em uma coluna. */
+function NoticesBlock() {
+  const query = useGetChannelHealthNotices()
+  const total = query.data?.reduce((sum, n) => sum + n.received, 0) ?? 0
+  return (
+    <Block title={NOTICES_TODAY.title} dica={<Dica nome="Aviso do canal" texto={HEALTH_DICAS.avisos} />}>
+      {query.isPending ? <Loading /> : null}
+      {query.isError ? <ErrorState title={NOTICES_TODAY.error} message={HEALTH_ERROR} onRetry={() => void query.refetch()} /> : null}
+      {query.data && total === 0 ? <EmptyState title={NOTICES_TODAY.empty} description={NOTICES_TODAY.emptyHint} /> : null}
+      {query.data && total > 0 ? <ul className="space-y-3">{query.data.map((n) => <NoticesRow key={n.accountId} item={n} />)}</ul> : null}
+    </Block>
+  )
+}
+
+function NoticesRow({ item }: { item: HealthNoticesItem }) {
+  return (
+    <li className="space-y-1 text-sm">
+      <p className="font-semibold">{item.channelName} — {item.name}</p>
+      <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <div><dt className="text-muted-foreground">{NOTICES_TODAY.received}</dt><dd className="text-lg font-semibold tabular-nums">{item.received}</dd></div>
+        <div><dt className="text-muted-foreground">{NOTICES_TODAY.recovered}</dt><dd className="text-lg font-semibold tabular-nums">{item.recovered}</dd></div>
+      </dl>
     </li>
   )
 }

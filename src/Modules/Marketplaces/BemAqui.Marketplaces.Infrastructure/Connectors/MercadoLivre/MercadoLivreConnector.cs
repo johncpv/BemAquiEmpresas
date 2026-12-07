@@ -39,9 +39,9 @@ public sealed class MercadoLivreConnector(IHttpClientFactory httpClients) : IMar
 
     /// <summary>
     /// PKCE e renovação de uso único (F1). Sem <c>RevokesByToken</c>: no Mercado Livre o consentimento é por usuário e aplicativo, e revogar o token descartado
-    /// derrubaria uma conexão legítima já existente (achado I-2 da MKT-00b1).
+    /// derrubaria uma conexão legítima já existente (achado I-2 da MKT-00b1). Guarda os avisos que não conseguiu entregar por 2 dias (F2, MKT-01b).
     /// </summary>
-    public ConnectorCapabilities Capabilities => ConnectorCapabilities.Pkce | ConnectorCapabilities.RefreshRotates;
+    public ConnectorCapabilities Capabilities => ConnectorCapabilities.Pkce | ConnectorCapabilities.RefreshRotates | ConnectorCapabilities.MissedNotifications;
 
     public ConnectorLimits Limits => MercadoLivreLimits.Defaults;
 
@@ -128,6 +128,42 @@ public sealed class MercadoLivreConnector(IHttpClientFactory httpClients) : IMar
             "https://" + ApiHost + "/users/" + call.Account.SellerId + "/applications/" + Uri.EscapeDataString(app.ClientId));
         await call.Authenticator.ApplyAsync(request, cancellationToken);
         _ = await SendAsync(request, static _ => ConnectorResult<bool>.Ok(true), MercadoLivreErrors.FromApiResponse, cancellationToken);
+    }
+
+    // ---- avisos (MKT-01b)
+
+    /// <summary>Lê o aviso do canal (CA 2 e 3): só vendedor, aplicativo, tópico neutro, id do recurso e instante de envio. Função pura.</summary>
+    public ChannelNotice? ParseNotification(ReadOnlyMemory<byte> body) => MercadoLivreNotices.Parse(body);
+
+    /// <summary>Formato do id do recurso por tópico neutro (conferido pelo núcleo e na subida pelo registro).</summary>
+    public IReadOnlyDictionary<string, string> NoticeResourceFormats => MercadoLivreNotices.ResourceFormats;
+
+    /// <summary>
+    /// Uma página dos avisos perdidos (CA 9): <c>GET /missed_feeds?app_id=…&amp;topic=…&amp;limit=…&amp;offset=…</c>, um tópico por chamada, com o site do Brasil
+    /// para <c>items</c> (sem ele, 400). O cursor é do conector ("tópico:deslocamento"); fora da forma, a chamada nem sai. A lista é do aplicativo inteiro: o
+    /// núcleo descarta o que não é do vendedor da conta.
+    /// </summary>
+    public async Task<ConnectorResult<MissedNoticePage>> ListMissedNoticesAsync(ChannelCall call, string appId, string? cursor, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+        if (!IsNumericId(appId) || MercadoLivreNotices.ParseCursor(cursor) is not { } position)
+        {
+            return ConnectorResult<MissedNoticePage>.Fail(ConnectorError.Rejected(ConnectorGuard.InvalidValueCode, ConnectorGuard.InvalidValueMessage));
+        }
+
+        var pageSize = Math.Clamp(call.Limits.MissedNoticePageSize, 1, 50);
+        var topic = MercadoLivreNotices.MissedTopics[position.Topic];
+        var query = "app_id=" + appId + "&topic=" + Uri.EscapeDataString(topic) + "&limit=" + pageSize.ToString(CultureInfo.InvariantCulture)
+            + "&offset=" + position.Offset.ToString(CultureInfo.InvariantCulture) + (topic == "items" ? "&site_id=" + MercadoLivreLimits.BrazilSite : string.Empty);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://" + ApiHost + "/missed_feeds?" + query);
+        await call.Authenticator.ApplyAsync(request, cancellationToken);
+        return await SendAsync(request, body =>
+        {
+            var notices = MercadoLivreNotices.ReadMissed(body, out var read);
+            return notices is null
+                ? ConnectorResult<MissedNoticePage>.Fail(ConnectorError.Rejected(ConnectorGuard.InvalidValueCode, ConnectorGuard.InvalidValueMessage))
+                : ConnectorResult<MissedNoticePage>.Ok(new MissedNoticePage(notices, MercadoLivreNotices.NextCursor(position.Topic, position.Offset, read, pageSize)));
+        }, MercadoLivreErrors.FromApiResponse, cancellationToken);
     }
 
     // ---- HTTP
