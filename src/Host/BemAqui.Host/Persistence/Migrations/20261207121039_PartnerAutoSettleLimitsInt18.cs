@@ -178,9 +178,9 @@ namespace BemAqui.Host.Persistence.Migrations
             // INT-18 CA 31 (P3): aplicativos já conectados ou que já mandaram título ganham a linha do teto ligada, sem valores, valendo só 15 dias depois do
             // aviso no CHANGELOG do contrato; no primeiro uso depois disso, os valores nascem com o maior entre o padrão do tenant (D8) e 2 × p95 do histórico.
             migrationBuilder.Sql("""
-                UPDATE finance.partner_account_settings SET limit_starts_on = CURRENT_DATE + 15 WHERE limit_daily_count IS NULL;
+                UPDATE finance.partner_account_settings SET limit_starts_on = (now() AT TIME ZONE 'America/Sao_Paulo')::date + 15 WHERE limit_daily_count IS NULL;
                 INSERT INTO finance.partner_account_settings (id, client_id, limit_enabled, limit_starts_on, updated_at)
-                SELECT gen_random_uuid(), c.client_id, TRUE, CURRENT_DATE + 15, now()
+                SELECT gen_random_uuid(), c.client_id, TRUE, (now() AT TIME ZONE 'America/Sao_Paulo')::date + 15, now()
                 FROM (
                     SELECT DISTINCT client_id FROM finance.partner_receivables
                     UNION

@@ -72,6 +72,13 @@ public sealed partial class PartnerReceivableService
             .OrderByDescending(o => o.RequestedAt).FirstOrDefaultAsync(ct);
     }
 
+    /// <summary>
+    /// Revisão de segurança (M1): existe alguma operação recusada deste tipo no título? Então a nova do mesmo tipo (outro corpo, valor ou teto livre) vai sempre para
+    /// aprovação (<c>after_rejection</c>): uma recusa não se contorna reenviando de outro jeito. Reenvio com <c>externalId</c> novo é risco aceito (INT-18, story).
+    /// </summary>
+    private Task<bool> RejectedBeforeAsync(PartnerReceivable partner, string kind, CancellationToken ct) =>
+        db.PartnerPendingOperations.AsNoTracking().AnyAsync(o => o.PartnerReceivableId == partner.Id && o.Kind == kind && o.Status == PartnerOperationStatuses.Rejected, ct);
+
     private static string CancelHash(PartnerReceivableCancelBody body) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes("cancel:" + body.Reason!.Trim())));
 
@@ -151,12 +158,15 @@ public sealed partial class PartnerReceivableService
 
         var suggestion = await limits.SuggestionAsync(grant.ClientId, ct);
         var trend = PartnerLimitRules.Trend(await limits.MonthlyAveragesAsync(grant.ClientId, today, ct));
-        var title = $"O aplicativo {grant.AppName} passou de 80% do teto de baixas em {days.ToString(CultureInfo.InvariantCulture)} dias deste mês. {trend}"
+        var basic = $"O aplicativo {grant.AppName} passou de 80% do teto de baixas em {days.ToString(CultureInfo.InvariantCulture)} dias deste mês. {trend}";
+        var withMoney = basic
             + (suggestion is null ? string.Empty : $" Sugestão de teto: {PartnerLimitRules.Describe(new PartnerLimitValues(true, suggestion.DailyCount, suggestion.DailyAmount, suggestion.SingleAmount))}.");
+        // Revisão de segurança (B1): quem não vê o Financeiro recebe só as quantidades, sem R$.
+        var seeMoney = new HashSet<Guid>(await users.UsersWithPermissionAsync("finance.view", ct));
         var key = "partner-limit-near:" + grant.ClientId + ":" + today.ToString("yyyyMM", CultureInfo.InvariantCulture);
         foreach (var user in await users.UsersWithPermissionAsync("partner_apps.set_limits", ct))
         {
-            await notifications.NotifyOnceAsync(user, LimitNearNotification, title, LimitsLink(grant.ClientId) + "&sugestao=1", key, ct);
+            await notifications.NotifyOnceAsync(user, LimitNearNotification, seeMoney.Contains(user) ? withMoney : basic, LimitsLink(grant.ClientId) + "&sugestao=1", key, ct);
         }
     }
 
@@ -168,18 +178,22 @@ public sealed partial class PartnerReceivableService
             return;
         }
 
+        // Revisão de segurança (B1): o aviso sem R$ vai a quem não vê o Financeiro.
+        var seeMoney = new HashSet<Guid>(await users.UsersWithPermissionAsync("finance.view", ct));
+
         var today = BusinessTime.Today(clock);
         var since = BusinessTime.StartOfDayUtc(today);
         var count = await db.PartnerPendingOperations.AsNoTracking().CountAsync(o => o.AppId == grant.AppId && o.RequestedAt >= since, ct);
         if (count <= 1)
         {
             var number = await db.Receivables.AsNoTracking().Where(r => r.Id == operation.ReceivableId).Select(r => r.Number).FirstOrDefaultAsync(ct);
-            var title = $"{grant.AppName}: {PartnerOperationTexts.Kind(operation.Kind)} de {ReceivableService.Money(operation.Amount)} no título {number} aguarda aprovação "
-                + $"({PartnerLimitRules.ReasonText(operation.Reason).ToLowerInvariant()}).";
+            var reasonText = PartnerLimitRules.ReasonText(operation.Reason).ToLowerInvariant();
+            var title = $"{grant.AppName}: {PartnerOperationTexts.Kind(operation.Kind)} de {ReceivableService.Money(operation.Amount)} no título {number} aguarda aprovação ({reasonText}).";
+            var plain = $"{grant.AppName}: {PartnerOperationTexts.Kind(operation.Kind)} no título {number} aguarda aprovação ({reasonText}).";
             var key = "partner-pending-day:" + grant.AppId.ToString("N") + ":" + today.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
             foreach (var user in recipients)
             {
-                await notifications.NotifyOnceAsync(user, PendingNotification, title, QueueLink, key, ct);
+                await notifications.NotifyOnceAsync(user, PendingNotification, seeMoney.Contains(user) ? title : plain, QueueLink, key, ct);
             }
 
             return;

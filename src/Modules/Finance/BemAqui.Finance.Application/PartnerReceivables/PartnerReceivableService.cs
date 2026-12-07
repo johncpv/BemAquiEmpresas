@@ -281,7 +281,7 @@ public sealed partial class PartnerReceivableService(
                 }
 
                 // INT-18 CA 2, 7, 22, 23 e 26: a baixa e a redução (a diferença) contam no teto; acima dele, ou com o título já aguardando outra operação, ou com um
-                // recebimento diferente depois de uma recusa, a operação espera uma pessoa e o título não muda.
+                // nova tentativa do mesmo tipo depois de uma recusa, a operação espera uma pessoa e o título não muda.
                 if (executing is null)
                 {
                     var kind = body.Settlement is not null ? PartnerOperationKinds.Settle : body.Amount < receivable.Amount ? PartnerOperationKinds.Reduce : null;
@@ -296,9 +296,7 @@ public sealed partial class PartnerReceivableService(
                     if (kind is not null)
                     {
                         string? reason = waiting.Count > 0 ? PartnerOperationReasons.TitlePending : null;
-                        if (reason is null && kind == PartnerOperationKinds.Settle && await db.PartnerPendingOperations.AsNoTracking()
-                                .AnyAsync(o => o.PartnerReceivableId == partner.Id && o.Kind == PartnerOperationKinds.Settle && o.Status == PartnerOperationStatuses.Rejected,
-                                    cancellationToken))
+                        if (reason is null && await RejectedBeforeAsync(partner, kind, cancellationToken))
                         {
                             reason = PartnerOperationReasons.AfterRejection;
                         }
@@ -473,6 +471,10 @@ public sealed partial class PartnerReceivableService(
                 .AnyAsync(o => o.PartnerReceivableId == partner.Id && o.Status == PartnerOperationStatuses.Pending, cancellationToken)
                 ? PartnerOperationReasons.TitlePending
                 : null;
+            if (waitReason is null && await RejectedBeforeAsync(partner, PartnerOperationKinds.Cancel, cancellationToken))
+            {
+                waitReason = PartnerOperationReasons.AfterRejection; // revisão de segurança (M1): depois de uma recusa, o mesmo tipo sempre espera uma pessoa
+            }
             if (waitReason is null && receivable.Amount > await FinanceParametersService.ValueAsync(db, FinanceParametersService.CancelAmount, cancellationToken))
             {
                 waitReason = PartnerOperationReasons.ApprovalThreshold;

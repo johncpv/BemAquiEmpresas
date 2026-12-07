@@ -89,17 +89,21 @@ public static class PartnerLimitRules
 
     public static decimal RoundUp100(decimal value) => Math.Ceiling(value / 100m) * 100m;
 
+    /// <summary>Revisão de segurança (B2): o teto inicial vindo do histórico nunca passa de 5 × o padrão do tenant (histórico inflado não abre o teto).</summary>
+    public const int InitialCapFactor = 5;
+
     /// <summary>
     /// O teto com que o aplicativo nasce (CA 6 e 31, P2 e P3): os padrões do tenant; com histórico de 30 dias ou mais (aplicativo já conectado), o maior entre o padrão e
-    /// a sugestão, limite a limite.
+    /// a sugestão, limite a limite, nunca acima de 5 × o padrão (B2).
     /// </summary>
     public static PartnerLimitValues Initial(PartnerLimitValues defaults, PartnerLimitSuggestion? suggestion)
     {
         ArgumentNullException.ThrowIfNull(defaults);
         return suggestion is null
             ? defaults
-            : new PartnerLimitValues(true, Math.Max(defaults.DailyCount, suggestion.DailyCount), Math.Max(defaults.DailyAmount, suggestion.DailyAmount),
-                Math.Max(defaults.SingleAmount, suggestion.SingleAmount));
+            : new PartnerLimitValues(true, Math.Min(Math.Max(defaults.DailyCount, suggestion.DailyCount), defaults.DailyCount * InitialCapFactor),
+                Math.Min(Math.Max(defaults.DailyAmount, suggestion.DailyAmount), defaults.DailyAmount * InitialCapFactor),
+                Math.Min(Math.Max(defaults.SingleAmount, suggestion.SingleAmount), defaults.SingleAmount * InitialCapFactor));
     }
 
     /// <summary>
@@ -214,7 +218,7 @@ public static class PartnerLimitRules
         PartnerOperationReasons.SingleAmount => "Passou do valor máximo de uma baixa",
         PartnerOperationReasons.ApprovalThreshold => "Cancelamento acima da alçada",
         PartnerOperationReasons.TitlePending => "O título já tinha outra operação aguardando",
-        PartnerOperationReasons.AfterRejection => "Recebimento diferente depois de uma recusa",
+        PartnerOperationReasons.AfterRejection => "Nova tentativa depois de uma recusa",
         _ => reason,
     };
 

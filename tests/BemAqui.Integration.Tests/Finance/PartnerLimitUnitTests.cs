@@ -43,6 +43,7 @@ public class PartnerLimitUnitTests
 
         PartnerLimitRules.Initial(Limits, null).Should().Be(Limits, "sem histórico, os padrões do tenant (D8)");
         PartnerLimitRules.Initial(Limits, new PartnerLimitSuggestion(40, 8_000m, 9_000m)).Should().Be(new PartnerLimitValues(true, 40, 20_000m, 9_000m), "o maior, limite a limite (P3)");
+        PartnerLimitRules.Initial(Limits, new PartnerLimitSuggestion(4_000, 900_000m, 900_000m)).Should().Be(new PartnerLimitValues(true, 50, 100_000m, 25_000m), "B2: no máximo 5 × o padrão");
     }
 
     [Fact]

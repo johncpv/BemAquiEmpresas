@@ -61,7 +61,11 @@ public sealed class PartnerLimitService(
         }
 
         var seeValues = await permissions.HasPermissionAsync("finance", StandardActions.View, cancellationToken);
-        var settings = await db.PartnerAccountSettings.FirstOrDefaultAsync(s => s.ClientId == clientId, cancellationToken);
+
+        // Revisão de segurança (M2): a linha fica travada (FOR UPDATE) até a gravação, para o "antes" e o "afrouxar" serem calculados sobre o valor que de fato será trocado.
+        await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
+        var locked = await db.PartnerAccountSettings.FromSql($"SELECT * FROM finance.partner_account_settings WHERE client_id = {clientId} FOR UPDATE").ToListAsync(cancellationToken);
+        var settings = locked.FirstOrDefault();
         var before = await CurrentAsync(settings, clientId, cancellationToken);
         if (!seeValues && (input.DailyAmount is { } a && a != before.DailyAmount || input.SingleAmount is { } s && s != before.SingleAmount))
         {
@@ -114,9 +118,14 @@ public sealed class PartnerLimitService(
         {
             await db.SaveChangesAsync(cancellationToken);
         }
-        catch (DbUpdateException ex) when (BemAqui.BuildingBlocks.Persistence.DbErrors.IsUniqueViolation(ex))
+        catch (Exception ex) when (ex is DbUpdateConcurrencyException || ex is DbUpdateException dbEx && BemAqui.BuildingBlocks.Persistence.DbErrors.IsUniqueViolation(dbEx))
         {
             return Error.Conflict("concurrency_conflict", "Outra pessoa mudou o teto ao mesmo tempo. Recarregue e tente de novo.");
+        }
+
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
         }
 
         return await ViewAsync(clientId, definition.Name, cancellationToken);

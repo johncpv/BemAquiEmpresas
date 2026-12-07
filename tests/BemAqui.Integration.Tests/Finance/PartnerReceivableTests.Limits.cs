@@ -473,4 +473,47 @@ public partial class PartnerReceivableTests
         (await PartnerClosingDecisionService.PendingOperationsAsync(db, partner.AppId, partner.Competence, CancellationToken.None)).Should().Be(1, "CA 28");
         PartnerClosingDecisionService.PendingOperationsMessage(1).Should().StartWith("1 operação do aplicativo aguardando aprovação");
     }
+
+    [Fact]
+    public async Task Depois_de_uma_recusa_reducao_e_cancelamento_de_outro_corpo_vao_sempre_para_aprovacao_mesmo_com_teto_livre()
+    {
+        // Revisão de segurança (M1): a recusa não se contorna mudando o corpo (valor da redução, texto do cancelamento) com o teto folgado.
+        var (app, clientId, party, contract, person, _) = await LimitedAppAsync(10, 20_000m, 50m);
+        var reduced = NewId("fat");
+        (await SendAsync(app, HttpMethod.Put, Base + reduced, Title(party, contract, 800m))).StatusCode.Should().Be(HttpStatusCode.Created);
+        var first = await PendingAsync(await SendAsync(app, HttpMethod.Put, Base + reduced, Title(party, contract, 700m)), PartnerOperationReasons.SingleAmount);
+        (await SendAsync(person, HttpMethod.Post, $"{Queue}/{first}/reject", new { code = "other", note = "Conferir com o cliente" })).StatusCode.Should().Be(HttpStatusCode.OK);
+        await LimitsAsync(clientId, 10, 20_000m, 5_000m);
+        await PendingAsync(await SendAsync(app, HttpMethod.Put, Base + reduced, Title(party, contract, 600m)), PartnerOperationReasons.AfterRejection);
+        (await ReceivableAsync(reduced)).Amount.Should().Be(800m, "o título não mudou");
+
+        var cancelled = NewId("fat");
+        (await SendAsync(app, HttpMethod.Put, Base + cancelled, Title(party, contract, 300m))).StatusCode.Should().Be(HttpStatusCode.Created);
+        await LimitsAsync(clientId, 10, 20_000m, 100m);
+        var cancelOp = await PendingAsync(await SendAsync(app, HttpMethod.Post, Base + cancelled + "/cancel", new { reason = "Duplicada" }), PartnerOperationReasons.SingleAmount);
+        (await SendAsync(person, HttpMethod.Post, $"{Queue}/{cancelOp}/reject", new { code = "other", note = "Conferir com o cliente" })).StatusCode.Should().Be(HttpStatusCode.OK);
+        await LimitsAsync(clientId, 10, 20_000m, 5_000m);
+        await PendingAsync(await SendAsync(app, HttpMethod.Post, Base + cancelled + "/cancel", new { reason = "Desistência do cliente" }), PartnerOperationReasons.AfterRejection);
+        (await ReceivableAsync(cancelled)).Status.Should().Be(ReceivableStatus.Open);
+    }
+
+    [Fact]
+    public async Task Duas_gravacoes_do_teto_ao_mesmo_tempo_nao_se_atropelam_e_cada_uma_registra_o_antes_certo()
+    {
+        // Revisão de segurança (M2): a linha é travada; a segunda gravação enxerga o resultado da primeira como "antes".
+        var (_, clientId, _, _, person, _) = await LimitedAppAsync(10, 20_000m, 5_000m);
+        var other = await PersonAsync();
+        var responses = await Task.WhenAll(
+            SendAsync(person, HttpMethod.Put, LimitsRoute(clientId), new { enabled = true, dailyCount = 20, dailyAmount = 20_000m, singleAmount = 5_000m }),
+            SendAsync(other, HttpMethod.Put, LimitsRoute(clientId), new { enabled = true, dailyCount = 30, dailyAmount = 20_000m, singleAmount = 5_000m }));
+        responses.Should().OnlyContain(r => r.StatusCode == HttpStatusCode.OK || r.StatusCode == HttpStatusCode.Conflict);
+        responses.Count(r => r.StatusCode == HttpStatusCode.OK).Should().BeGreaterThan(0);
+        var changes = await QueryAsync(db => db.PartnerLimitChanges.AsNoTracking().Where(x => x.ClientId == clientId).Select(x => x.Summary).ToListAsync());
+        changes.Count.Should().Be(responses.Count(r => r.StatusCode == HttpStatusCode.OK));
+        changes.Count(x => x.Contains("de 10 baixas")).Should().Be(1, "só a primeira parte do valor original");
+        if (changes.Count == 2)
+        {
+            changes.Single(x => !x.Contains("de 10 baixas")).Should().MatchRegex("de (20|30) baixas para (30|20) baixas");
+        }
+    }
 }

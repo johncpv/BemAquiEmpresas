@@ -123,3 +123,13 @@ Como **Proprietário**, quero **limitar quanto cada aplicativo parceiro baixa so
 | B4 | Reserva na mesma transação; 20 paralelos com falha no meio | CA 13 |
 | B5 | Aviso de 80% com tendência | CA 19 |
 | P1 a P5 | Decisões pendentes de confirmação do PO, com a recomendação adotada | Tabela de decisões |
+
+## Segunda revisão de segurança (07/12/2026)
+| Achado | Resumo | Situação |
+|---|---|---|
+| M1 | Depois de uma recusa, qualquer nova operação do mesmo tipo (baixa, redução ou cancelamento) no título vai para aprovação com `after_rejection`, seja qual for o corpo e o teto | Corrigido |
+| M1 (risco aceito) | Reenvio da mesma operação com `externalId` novo (outro título) não é ligado à recusa anterior; o teto e a alçada continuam valendo | Aceito |
+| M2 | Gravar o teto trava a linha (`FOR UPDATE`) antes de calcular o "antes" e o "afrouxar"; conflito vira 409 em português | Corrigido |
+| B1 | Avisos de 80% e de operação aguardando saem sem R$ para quem não tem `finance.view` | Corrigido |
+| B2 | Teto inicial vindo do histórico limitado a 5 × o padrão do tenant (o p95 só do histórico anterior à migration ficou fora; o teto 5× cobre) | Corrigido em parte |
+| B3 | Migration usa a data de São Paulo (`(now() AT TIME ZONE 'America/Sao_Paulo')::date + 15`) | Corrigido |
