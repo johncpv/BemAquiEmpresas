@@ -89,6 +89,7 @@ public partial class SandboxTests
     private WebApplicationFactory<Program> EgressHost => tenancy.Shared("sandbox-egress", b => b
         .UseSetting("Platform:Sandbox:Enabled", "true")
         .UseSetting("Platform:Sandbox:HostSuffix", Suffix)
+        .UseSetting("Platform:Sandbox:MaxTenants", "200") // a classe cria mais de 20 empresas de teste no mesmo catálogo; o teto padrão (P8) segue 20
         .ConfigureTestServices(s =>
         {
             var traps = tenancy.State<SandboxEgressTraps>();

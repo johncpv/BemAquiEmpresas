@@ -53,7 +53,9 @@ public partial class SandboxTests
         new NfseService("7.02", "07.02.01", "070201", "114032100", "INSTALACAO DE EXEMPLO", "3550308", total, total, 5m, Math.Round(total * 0.05m, 2), false, total));
 
     private static async Task<List<string>> OutboxTypesAsync(IServiceProvider sp, Guid invoiceId) =>
-        await sp.GetRequiredService<BemAquiDbContext>().OutboxMessages.AsNoTracking().Where(m => m.Payload.Contains(invoiceId.ToString())).Select(m => m.Type).ToListAsync();
+        // Payload é jsonb (LIKE não se aplica): filtra em memória, o banco da empresa de teste é pequeno.
+        (await sp.GetRequiredService<BemAquiDbContext>().OutboxMessages.AsNoTracking().Select(m => new { m.Type, m.Payload }).ToListAsync())
+            .Where(m => m.Payload.Contains(invoiceId.ToString(), StringComparison.OrdinalIgnoreCase)).Select(m => m.Type).ToList();
 
     [Fact]
     public async Task Emissor_simulado_emite_e_cancela_NFe_e_emite_NFSe_sem_chamar_o_Emissor()

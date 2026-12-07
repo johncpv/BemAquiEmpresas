@@ -55,11 +55,21 @@ public partial class SandboxTests
         var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
         var now = DateTimeOffset.UtcNow;
         var today = BusinessTime.Today(TimeProvider.System);
-        var party = new Party { Kind = PartyKind.PJ, Document = BemAqui.BuildingBlocks.Sandbox.SandboxDocuments.CustomerCnpjs[0], LegalName = "Cliente Exemplo Pagador Ltda", CreatedAt = now };
-        party.Roles.Add(new PartyRole { PartyId = party.Id, Role = PartyRoleKind.Customer });
-        party.Addresses.Add(new PartyAddress { PartyId = party.Id, Kind = AddressKind.Billing, ZipCode = "01001000", Street = "Rua de Exemplo", Number = "100", District = "Centro",
-            City = "São Paulo", IbgeCode = "3550308", State = "SP", IsDefault = true });
-        db.Parties.Add(party);
+        // O pacote de exemplo já gravou o cliente com este CNPJ (documento único): reaproveita e garante o endereço de cobrança.
+        var document = BemAqui.BuildingBlocks.Sandbox.SandboxDocuments.CustomerCnpjs[0];
+        var party = await db.Parties.Include(p => p.Addresses).FirstOrDefaultAsync(p => p.Document == document);
+        if (party is null)
+        {
+            party = new Party { Kind = PartyKind.PJ, Document = document, LegalName = "Cliente Exemplo Pagador Ltda", CreatedAt = now };
+            party.Roles.Add(new PartyRole { PartyId = party.Id, Role = PartyRoleKind.Customer });
+            db.Parties.Add(party);
+        }
+
+        if (party.Addresses.All(a => a.Kind != AddressKind.Billing))
+        {
+            db.Add(new PartyAddress { PartyId = party.Id, Kind = AddressKind.Billing, ZipCode = "01001000", Street = "Rua de Exemplo", Number = "100", District = "Centro",
+                City = "São Paulo", IbgeCode = "3550308", State = "SP", IsDefault = party.Addresses.Count == 0 });
+        }
         var revenue = await db.Accounts.AsNoTracking().Where(a => a.Type == AccountType.Revenue).Select(a => (Guid?)a.Id).FirstOrDefaultAsync();
         if (revenue is null)
         {

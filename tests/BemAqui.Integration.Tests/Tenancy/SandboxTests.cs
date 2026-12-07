@@ -43,6 +43,7 @@ public partial class SandboxTests(TenancyFixture tenancy) : IClassFixture<Tenanc
     private WebApplicationFactory<Program> Sandboxed => tenancy.Shared("sandbox", b => b
         .UseSetting("Platform:Sandbox:Enabled", "true")
         .UseSetting("Platform:Sandbox:HostSuffix", Suffix)
+        .UseSetting("Platform:Sandbox:MaxTenants", "200") // a classe cria mais de 20 empresas de teste no mesmo catálogo; o teto padrão (P8) segue 20
         .ConfigureTestServices(s => s.AddWebhookProvider(BemAqui.Integration.Tests.Webhooks.WebhookFixture.Token))); // M8: um provedor com rotação na tela
 
     private static string NewKey() => "sbx-" + Guid.NewGuid().ToString("N")[..10];
