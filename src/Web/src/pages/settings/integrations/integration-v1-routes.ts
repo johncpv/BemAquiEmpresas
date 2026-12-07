@@ -16,6 +16,12 @@ export const INTEGRATION_V1_ROUTES: readonly IntegrationRoute[] = [
   },
   {
     "method": "GET",
+    "path": "/api/v1/integration/events",
+    "scope": null,
+    "operationId": "IntegrationListEvents"
+  },
+  {
+    "method": "GET",
     "path": "/api/v1/integration/whatsapp-messages/{id}",
     "scope": "conecta.send_whatsapp",
     "operationId": "IntegrationGetWhatsAppMessage"
