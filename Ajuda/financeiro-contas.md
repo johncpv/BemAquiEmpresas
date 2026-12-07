@@ -21,7 +21,7 @@ Cadastrar as contas bancárias, os caixas e as contas de pagamento (gateway) da 
 ## Conta de pagamento (gateway)
 - Entra no saldo, no fluxo de caixa e na conciliação como qualquer outra conta.
 - O extrato entra por **arquivo**: na aba **Extrato do banco** da conta, use **Importar OFX** ou **Importar CSV**. No CSV, baixe o **modelo** e preencha as colunas `data;descricao;valor;id` (valor com sinal, id opcional).
-- Quando o gateway repassa ao banco, use **Transferir** no extrato da conta: sai de uma conta e entra na outra, sem passar pela DRE.
+- Quando o gateway repassa ao banco, use **Transferir** no extrato da conta: sai de uma conta e entra na outra, sem passar pela DRE. Depois, na conciliação de cada conta, concilie a linha do extrato com o seu lado da transferência (a saída no gateway, a entrada no banco), sem lançar de novo: o saldo consolidado não muda.
 - Ela **não tem** banco, agência, conta, integração com o Banco Inter, boleto nem pagamento pelo sistema. O sistema recusa essas configurações.
 
 ## Perguntas frequentes
