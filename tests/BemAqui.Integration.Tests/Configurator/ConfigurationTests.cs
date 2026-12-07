@@ -248,7 +248,8 @@ public partial class ConfigurationTests(TenancyFixture tenancy) : IClassFixture<
         var b = await BuildReleasedAsync(owner, main);
 
         async Task<(int Memorials, int Audit, int Outbox, long Numbers)> Snapshot() => await WithDbAsync(main, async db =>
-            (await db.Configurations.CountAsync(), await db.AuditEntries.CountAsync(), await db.OutboxMessages.CountAsync(),
+            // Auditoria só das entidades do configurador: o banco do tenant é compartilhado com o resto da suíte, e um consumidor de outro módulo grava auditoria a qualquer momento.
+            (await db.Configurations.CountAsync(), await db.AuditEntries.CountAsync(a => a.Entity.StartsWith("Configur")), await db.OutboxMessages.CountAsync(),
                 await db.NumberSequences.Where(n => n.DocType == "CFG").SumAsync(n => (long?)n.LastValue) ?? 0));
 
         var before = await Snapshot();

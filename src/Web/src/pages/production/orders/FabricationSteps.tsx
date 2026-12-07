@@ -26,6 +26,19 @@ function StepForecastLine({ forecast }: { forecast?: StepForecastInfo }) {
   )
 }
 
+/** Itens "Conforme contrato" da etapa (CFG-04c CA 4), sob o título com o número do memorial; sem itens, nada aparece. */
+function ContractChecks({ order: o, step: s }: { order: FabricationOrderDetail; step: FabricationStepView }) {
+  if (!s.contractChecks || s.contractChecks.length === 0) return null
+  return (
+    <div>
+      <ContractHeading memorial={o.contract?.memorialLabel ?? null} />
+      <ul aria-label={`Conforme contrato da etapa ${s.name}`} className="mt-1 list-disc pl-5">
+        {s.contractChecks.map((c) => <li key={c.id}>{c.text}{c.differsFromContract ? <ContractDiffers /> : null}</li>)}
+      </ul>
+    </div>
+  )
+}
+
 /** Chip da etapa: "Pausada: {motivo}" com a pausa aberta; "Iniciada · ninguém trabalhando agora" com a dica de como seguir. */
 function StepStatus({ step }: { step: FabricationStepView }) {
   const chip = stepChip(step)
@@ -73,6 +86,13 @@ export function FabricationSteps({ order: o, onSaved, forecast }: { order: Fabri
         ) : null}
         <RoutingEditor initial={initial} centers={options} suggestions={[]} productTypes={[]} canEdit stepsOnly={{ saveLabel: 'Salvar etapas' }}
           onSubmit={submit} onReload={onSaved} />
+        {/* CFG-04c CA 4: na OS não iniciada o editor mexe só nos itens do roteiro; os "Conforme contrato" (do memorial) ficam visíveis abaixo, só leitura. */}
+        {o.steps.filter((s) => s.contractChecks && s.contractChecks.length > 0).map((s) => (
+          <section key={s.id} aria-label={`Etapa ${s.code} · ${s.name}`} className="rounded-md border border-border bg-card p-3 text-sm">
+            <p className="font-semibold">{s.code} · {s.name}</p>
+            <ContractChecks order={o} step={s} />
+          </section>
+        ))}
       </div>
     )
   }
@@ -100,14 +120,7 @@ export function FabricationSteps({ order: o, onSaved, forecast }: { order: Fabri
             </p>
             <StepForecastLine forecast={stepForecast(forecast, s.id)} />
             {s.checklist.length > 0 ? <ul aria-label={`Checklist da etapa ${s.name}`} className="mt-2 list-disc pl-5">{s.checklist.map((t, n) => <li key={n}>{t}</li>)}</ul> : null}
-            {s.contractChecks && s.contractChecks.length > 0 ? (
-              <div>
-                <ContractHeading memorial={o.contract?.memorialLabel ?? null} />
-                <ul aria-label={`Conforme contrato da etapa ${s.name}`} className="mt-1 list-disc pl-5">
-                  {s.contractChecks.map((c) => <li key={c.id}>{c.text}{c.differsFromContract ? <ContractDiffers /> : null}</li>)}
-                </ul>
-              </div>
-            ) : null}
+            <ContractChecks order={o} step={s} />
             {canConcludeStep(o, s.id, canApprove) ? (
               <button type="button" aria-label={`${stepActionLabel(s)} da ${o.number}`} onClick={() => setConcluding(s.id)}
                 className="mt-2 rounded-md border border-border px-3 py-2 text-sm font-semibold">Concluir etapa</button>

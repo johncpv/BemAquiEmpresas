@@ -2,7 +2,7 @@ import { Link, useParams, useRouter } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import {
-  adjustConfigurationLine, cancelConfiguration, defineConfigurationProduct, getGetConfigurationQueryKey, getListConfigurationsQueryKey, recalculateConfiguration,
+  adjustConfigurationLine, cancelConfiguration, defineConfigurationProduct, getCompareConfigurationQueryKey, getGetConfigurationQueryKey, getListConfigurationsQueryKey, recalculateConfiguration,
   requestConfigurationValidation, reviseConfiguration, searchConfiguratorItems, useGetConfiguration, useGetConfigurationHistory,
 } from '@/api/generated/bemaqui'
 import type { ConfigurationLineView, ConfigurationView, SimWhy } from '@/api/generated/model'
@@ -47,6 +47,8 @@ export function MemorialPage() {
   const refresh = async () => {
     await client.invalidateQueries({ queryKey: getGetConfigurationQueryKey(id) })
     await client.invalidateQueries({ queryKey: getListConfigurationsQueryKey() })
+    // CFG-04b: "O que mudou" (vendido e revisão anterior) acompanha o recálculo e o ajuste; sem isto a comparação ficava a de antes.
+    await client.invalidateQueries({ queryKey: getCompareConfigurationQueryKey(id) })
   }
 
   if (query.isPending) return <div className="space-y-3"><Skeleton className="h-10" /><Skeleton className="h-32" /><Skeleton className="h-64" /></div>

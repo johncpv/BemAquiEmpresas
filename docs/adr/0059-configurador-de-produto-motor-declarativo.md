@@ -4,7 +4,8 @@
 |---|---|
 | Status | **Aceita** (PO, 02/12/2026), depois da revisão independente de segurança, UX e arquitetura feita no mesmo dia e aplicada aqui ([05-revisao.md](../produto/configurador/05-revisao.md)) |
 | Contexto de produto | [Plano do configurador](../produto/configurador/00-plano.md) |
-| Relacionadas | ADR 0003 (ações), 0006 (módulos só por contratos), 0008 (2FA, adendo de 21/10/2026), 0023 §7 (campo novo em evento), 0046 (perfis e módulo oculto), 0055 (precificação) |
+| Relacionadas | ADR 0003 (ações), 0006 (módulos só por contratos), 0008 (2FA, adendo de 21/10/2026), 0023 §7 (campo novo em evento), 0046 (perfis e módulo oculto), 0055 (precificação), 0061 (OS do conjunto fabricado) |
+| Atualizada | 06/12/2026, no fechamento da Entrega 2 ([CFG-E2](../stories/CFG-E2-fechamento-da-entrega-2.md)): §7.3 e §7.5 passam a valer; §10 registra o que entrou |
 
 ## Contexto
 
@@ -83,14 +84,14 @@ A **árvore não é persistida**: deriva-se ao carregar, com cache em memória d
 
 1. O configurador tem revisões `Draft` → `Released` → `Superseded`, como a estrutura padrão. Liberada nunca muda.
 2. **Entrega 1:** liberar exige zero erro estático, itens ativos, a regra do produto, ao menos uma regra de material e 2FA no ato. A conferência é por **cenários** salvos no Simular, com a lista esperada colada para comparar.
-3. **Entrega 2:** cenário promovido a **caso de teste** trava a liberação quando falha.
+3. **Entrega 2:** cenário promovido a **caso de teste** trava a liberação quando falha. **Vale desde 06/12/2026** (CFG-02c, fechada na CFG-E2): liberar roda de novo, no servidor, todos os casos de teste da revisão e recusa sem nenhum caso (`test_cases_missing`) ou com algum falhando (`test_cases_failing`). Para a próxima liberação de um configurador já liberado, o tenant promove os cenários a casos de teste antes (roteiro de implantação).
 4. Cada memorial guarda a revisão do configurador e a versão do motor. Memorial validado é imutável; mudar é criar revisão. Memorial em sugestão calculado com revisão já substituída pede recálculo antes de validar.
-5. **`engine_version`.** A semântica da versão 1 fica congelada. Mudança de semântica sobe a versão e nunca recalcula memorial gravado. Os casos de teste dos tenants não rodam no CI (não há dado de tenant lá): um job por tenant, disparado no deploy, roda os casos e relata diferenças (CFG-02c).
+5. **`engine_version`.** A semântica da versão 1 fica congelada. Mudança de semântica sobe a versão e nunca recalcula memorial gravado. Os casos de teste dos tenants não rodam no CI (não há dado de tenant lá): um job por tenant, disparado no deploy, roda os casos e relata diferenças (CFG-02c). **Vale desde 06/12/2026**: `ConfiguratorEngineCheckJob`, com `tenantId`, idempotente por versão, relatório em `engine_checks`.
 
 ### 8. Acesso e 2FA
 
 1. Ações do módulo: `configurator.view/create/edit/approve/delete` e a específica `configurator.configure` (responder às perguntas e calcular, sem mexer nas regras). Configurar pelo orçamento exige também `quotes.edit` e só alcança as perguntas marcadas para o Comercial.
-2. **2FA no ato** (`RequireRecentTwoFactor`) em liberar revisão, em validar memorial e em exportar o configurador, **já na Entrega 1**. Este item é adendo à lista da ADR 0008. O 2FA do login não basta: a regra só é avaliada no login, e quem recebe a permissão com a sessão aberta agiria sem nunca ter feito 2FA. A liberação da BOM da OS e da estrutura padrão não muda nesta ADR.
+2. **2FA no ato** (`RequireRecentTwoFactor`) em liberar revisão, em validar memorial e em exportar o configurador, **já na Entrega 1** (vale desde 04/12/2026, CFG-E1). Este item é adendo à lista da ADR 0008, também valendo desde a Entrega 1. O 2FA do login não basta: a regra só é avaliada no login, e quem recebe a permissão com a sessão aberta agiria sem nunca ter feito 2FA. A liberação da BOM da OS e da estrutura padrão não muda nesta ADR.
 3. **"Por quê?" só com `configurator.view`.** Quem tem só `configure` vê produto, especificação, problemas e preço; explicação, cálculos intermediários e constantes não saem do servidor.
 4. **Lista de materiais do painel do orçamento só com `quotes.view_cost`.** Sem ela, o vendedor não vê itens nem quantidades. Custo sempre fora para quem não tem `quotes.view_cost` ou `projects.view_cost`; a explicação nunca leva custo.
 5. **Exportar** exige `configurator.approve` e 2FA no ato, e é auditado: o arquivo é segredo industrial do tenant.
@@ -106,13 +107,15 @@ Decisão do PO em 02/12/2026, ajustada pela revisão independente.
 - **Entrega 1 (6 a 8 semanas):** o módulo, o motor definitivo, os geradores das regras prontas, o configurador com dados técnicos, o Simular com cenários, importar e exportar com o exemplo, o memorial com validação e 2FA no ato, "Configurar" no orçamento com a trava, a especificação no PDF e no contrato e a BOM em rascunho.
 - **Entrega 2 (3 a 4 semanas):** casos de teste com trava na liberação, editor avançado e comparação de revisões, fila na Minha pauta e avisos, revisão pós-visita com aviso de aditivo, checklist de Qualidade, fabricado × comprado, OS dos conjuntos e roteiro pela configuração.
 
+**Fechamento da Entrega 2 (06/12/2026, CFG-E2):** entraram todas as histórias previstas: CFG-02c, CFG-02d, CFG-03c, CFG-04b, CFG-04c, CFG-05a, CFG-05b (Partes A e B, com a [ADR 0061](0061-os-do-conjunto-fabricado.md) aceita em 06/12/2026) e CFG-06. Nenhuma ficou para depois. O roteiro de implantação está em [configurador-implantacao.md](../operacao/configurador-implantacao.md).
+
 O motor, os contratos e o modelo de dados da Entrega 1 são os finais: a Entrega 2 só acrescenta. A OS dos conjuntos (CFG-05b) não é só aditiva (a OS de fabricação exige item de projeto e o planejamento trata a OS sem ele de outro modo) e pede **ADR própria** antes de codar.
 
 ## Consequências
 
 - **Positivas.** A digitação dupla some em três pontos (especificação, lista, checklist). A regra fica versionada, conferida e explicável. A superfície de ataque do motor é pequena e inteiramente nossa. O que o cliente recebe e o que a fábrica produz saem do mesmo memorial validado. Tenant sem o módulo liberado não percebe mudança.
 - **Negativas.** Um analisador, um interpretador e os geradores a manter. O primeiro configurador é trabalho de engenharia (cerca de 47 cálculos e 43 regras no piloto), mitigado pelas regras prontas, pelo exemplo e pela importação. Sem resolvedor de restrições, o usuário recebe a mensagem do bloqueio em vez de ver as opções se fecharem sozinhas. A validação com 2FA no ato e a trava antes de enviar põem um passo da Engenharia antes de todo orçamento configurado sair.
-- **Migração.** Só aditiva na Entrega 1: tabelas novas no schema `configurator`, colunas anuláveis em `quote_items`, `project_items`, `boms` e `bom_lines`, o registro profissional no cadastro do usuário e o parâmetro da trava no Comercial. Na Entrega 2, `items.supply_mode` (padrão `Buy` para todos) e, com ADR própria, a OS do conjunto.
+- **Migração.** Só aditiva na Entrega 1: tabelas novas no schema `configurator`, colunas anuláveis em `quote_items`, `project_items`, `boms` e `bom_lines`, o registro profissional no cadastro do usuário e o parâmetro da trava no Comercial. Na Entrega 2, `items.supply_mode` (padrão `Buy` para todos), `engine_checks`, `engine_check_state` e `configurator_revisions.test_cases_passed` (CFG-02c), a origem do checklist da OS (CFG-04c), as colunas do roteiro pelo memorial na OS (CFG-06) e, com a ADR 0061, a OS do conjunto (única parte não aditiva: a troca do CHECK da OS de fabricação).
 
 ## Pontos em aberto
 
