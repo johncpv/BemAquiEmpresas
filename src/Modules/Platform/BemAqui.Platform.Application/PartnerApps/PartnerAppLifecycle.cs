@@ -32,7 +32,7 @@ public static class PartnerAppLifecycle
     [
         new(PartnerAppStatus.Draft, PartnerAppStatus.Testing, "Liberar para teste", false, false, null),
         new(PartnerAppStatus.Testing, PartnerAppStatus.Certifying, "Enviar para homologação", false, false, null),
-        new(PartnerAppStatus.Certifying, PartnerAppStatus.Homologated, "Homologar", true, true, ActionHomologate),
+        new(PartnerAppStatus.Certifying, PartnerAppStatus.Homologated, "Promover a Homologado", true, true, ActionHomologate),
         new(PartnerAppStatus.Certifying, PartnerAppStatus.Testing, "Voltar para teste", false, true, null),
         new(PartnerAppStatus.Testing, PartnerAppStatus.Draft, "Voltar para rascunho", true, true, ActionToDraft),
         new(PartnerAppStatus.Certifying, PartnerAppStatus.Draft, "Voltar para rascunho", true, true, ActionToDraft),

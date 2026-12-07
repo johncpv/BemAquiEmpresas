@@ -13,7 +13,7 @@ Cadastrar os aplicativos de parceiros que podem conectar às empresas deste ambi
 1. **Cadastrar** o aplicativo em **Novo aplicativo**. Ele nasce em **Rascunho**, sem credencial e sem empresa.
 2. **Liberar para teste** e gerar a **credencial de teste**.
 3. **Enviar para homologação** quando o parceiro terminar a integração.
-4. **Homologar**, com o 2FA e uma observação do que foi conferido.
+4. Conferir o checklist na aba **Homologação** e **Promover a Homologado**, com o 2FA e uma observação do que foi conferido.
 5. Gerar a **credencial de produção** e entregar o segredo ao parceiro por um canal combinado.
 6. **Liberar para empresa**: o aplicativo passa a aparecer em Configurações → Integrações → Aplicativos dela.
 

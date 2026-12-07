@@ -48,7 +48,7 @@ public static class IdempotencyFilter
                 http.RequestAborted);
             if (inserted == 0)
             {
-                return await ReplayAsync(db, key, scope, hash, http.RequestAborted);
+                return await ReplayAsync(db, key, scope, hash, clock, http.RequestAborted);
             }
 
             object? result;
@@ -79,7 +79,7 @@ public static class IdempotencyFilter
         });
     }
 
-    private static async Task<object?> ReplayAsync(BemAquiDbContext db, Guid key, string scope, string hash, CancellationToken ct)
+    private static async Task<object?> ReplayAsync(BemAquiDbContext db, Guid key, string scope, string hash, TimeProvider clock, CancellationToken ct)
     {
         var record = await db.IdempotencyRecords.AsNoTracking().FirstOrDefaultAsync(r => r.Key == key, ct);
         if (record is null)
@@ -95,6 +95,13 @@ public static class IdempotencyFilter
         if (record.StatusCode is not { } status)
         {
             return Error.Conflict("idempotency_in_progress", "O mesmo envio ainda está em andamento. Aguarde e atualize a tela.").ToProblem();
+        }
+
+        if (scope.Contains(" app:", StringComparison.Ordinal))
+        {
+            // INT-17 (checklist de homologação, item 3): o reenvio do aplicativo fica marcado; só a hora, nada do corpo.
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE shared.idempotency_records SET replayed_at = {clock.GetUtcNow()} WHERE key = {key}",
+                CancellationToken.None);
         }
 
         return record.Response is null ? Results.StatusCode(status) : Results.Content(record.Response, "application/json", Encoding.UTF8, status);

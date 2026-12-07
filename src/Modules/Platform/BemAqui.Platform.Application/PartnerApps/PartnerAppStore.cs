@@ -29,6 +29,9 @@ public interface IPartnerAppsDb
     DbSet<PartnerAppSecret> PartnerAppSecrets { get; }
 
     DbSet<TenantPartnerApp> TenantPartnerApps { get; }
+
+    /// <summary>Itens manuais do checklist de homologação (INT-17 CA 3).</summary>
+    DbSet<PartnerAppChecklistMark> PartnerAppChecklistMarks { get; }
 }
 
 /// <summary>Leitura do catálogo para a foto em memória. Os testes trocam por um repositório falso (catálogo fora do ar, CA 3).</summary>

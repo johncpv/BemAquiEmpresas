@@ -923,7 +923,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
   - **Auditoria:** zerar pedido, concluído e falho; cota estourada.
   - **Não faz:** limpeza seletiva; dados de teste em tenant real.
 
-- **INT-17 [ ] Homologação: checklist conferido pelo sistema e promoção a produção (P)** — ordem 20 — depende de INT-12b, INT-15 e de todas as rotas do Épico B
+- **INT-17 [x] Homologação: checklist conferido pelo sistema e promoção a produção (P)** — ordem 20 — depende de INT-12b, INT-15 e de todas as rotas do Épico B — `Done (PR aberto em 07/12/2026)`
   - **Como** operador da plataforma, **quero** ver quais itens do checklist o parceiro já cumpriu no sandbox, **para** liberar produção com evidência e não por conversa.
   - **CA:**
     1. Dado um aplicativo Em homologação, quando abro o checklist, então cada item do plano §8 aparece como Cumprido, Pendente ou Manual, com a evidência (data e chamada).
@@ -935,6 +935,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
   - **Auditoria:** item manual marcado, promoção e volta a "Em teste".
   - **Ajuda:** `Ajuda/plataforma-homologacao-de-parceiro.md`.
   - **Não faz:** teste de carga do parceiro, revisão de código do parceiro.
+  - **Decisões tomadas sem o PO (opção conservadora):** evidência só das empresas de teste liberadas ao aplicativo, dos últimos 30 dias (retenção de tokens, idempotência e recusas), lida na hora e nunca gravada; passo cujo escopo o aplicativo não tem e passos de aviso sem URL de avisos "não se aplicam"; item 7 é Manual com `subscriptions.edit` até a rota de uso (REC-01g) existir; 8b pede a falha de entrega simulada (sistema) e a marca do super admin; item 2 = renovação depois de o acesso vencer; item 8 = aviso entregue com 2xx em até 10 s (a assinatura não é observável); 429 gravado nas recusas só em empresa de teste (`Retry-After` na mensagem); reenvio idempotente marcado em `shared.idempotency_records.replayed_at`; marcas manuais continuam na volta para Em teste; marcar e desmarcar sem 2FA (o 2FA fica na promoção). Migrations aditivas: `IdempotencyReplayInt17` (tenant) e `PartnerChecklistInt17` (catálogo).
 
 **Feature A3 — Operação e documentação**
 

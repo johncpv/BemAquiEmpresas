@@ -242,6 +242,9 @@ public static class FinanceInfrastructure
         services.TryAddScoped<PartnerClosingService>();
         // INT-15: saúde da integração por aplicativo e o lote que falta na Minha pauta (finance.view).
         services.TryAddScoped<BemAqui.Finance.Application.PartnerHealth.PartnerHealthService>();
+        // INT-17: evidência do checklist de homologação (títulos, lotes e fechamentos), lida pela plataforma no banco da empresa de teste.
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Integration.IPartnerEvidenceSource,
+            BemAqui.Finance.Application.PartnerHealth.PartnerFinanceEvidence>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Agenda.IAgendaSource, BemAqui.Finance.Application.PartnerHealth.PartnerBatchAgendaSource>());
         services.TryAddScoped<IPartnerClosings>(sp => sp.GetRequiredService<PartnerClosingService>());
         services.AddAuditableEntity<PartnerPeriodClosing>("finance");

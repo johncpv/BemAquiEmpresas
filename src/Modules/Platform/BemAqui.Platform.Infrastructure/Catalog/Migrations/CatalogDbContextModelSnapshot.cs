@@ -722,6 +722,47 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                     b.ToTable("partner_apps", "catalog");
                 });
 
+            modelBuilder.Entity("BemAqui.Platform.Domain.PartnerAppChecklistMark", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Item")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("item");
+
+                    b.Property<DateTimeOffset>("MarkedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("marked_at");
+
+                    b.Property<Guid>("MarkedByAdminId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("marked_by_admin_id");
+
+                    b.Property<string>("Note")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("note");
+
+                    b.Property<Guid>("PartnerAppId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("partner_app_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_partner_app_checklist_marks");
+
+                    b.HasIndex("PartnerAppId", "Item")
+                        .IsUnique()
+                        .HasDatabaseName("ix_partner_app_checklist_marks_partner_app_id_item");
+
+                    b.ToTable("partner_app_checklist_marks", "catalog");
+                });
+
             modelBuilder.Entity("BemAqui.Platform.Domain.PartnerAppSecret", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1486,6 +1527,16 @@ namespace BemAqui.Platform.Infrastructure.Catalog.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_marketplace_seller_index_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("BemAqui.Platform.Domain.PartnerAppChecklistMark", b =>
+                {
+                    b.HasOne("BemAqui.Platform.Domain.PartnerApp", null)
+                        .WithMany()
+                        .HasForeignKey("PartnerAppId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_partner_app_checklist_marks_partner_apps_partner_app_id");
                 });
 
             modelBuilder.Entity("BemAqui.Platform.Domain.PartnerAppSecret", b =>

@@ -193,6 +193,31 @@ public static partial class PartnerApiRefusalRecorder
         }
     }
 
+    /// <summary>
+    /// 429 do limite de taxa da API (INT-17, item 9 do checklist): gravado só em <b>empresa de teste</b> e só para aplicativo parceiro, com o <c>Retry-After</c> na
+    /// mensagem, para a homologação conferir que o aplicativo esperou. Em empresa real nada muda (INT-15 D6). Nunca muda a resposta.
+    /// </summary>
+    public static async Task TryRecordRateLimitedAsync(HttpContext http, int retryAfterSeconds)
+    {
+        ArgumentNullException.ThrowIfNull(http);
+        if (http.RequestServices.GetService<Tenancy.TenantContextHolder>()?.Resolved?.IsSandbox != true
+            || http.RequestServices.GetService<ConnectedAppContext>()?.Current is not { IsFirstParty: false } grant)
+        {
+            return;
+        }
+
+        var route = (http.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? string.Empty;
+        try
+        {
+            await http.RequestServices.GetRequiredService<PartnerApiRefusalStore>().RecordAsync(grant.ClientId, grant.AppId, http.Request.Method, route,
+                StatusCodes.Status429TooManyRequests, "rate_limited", SharedPartnerEvidenceSource.RateLimitMessage(retryAfterSeconds), CancellationToken.None);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            LogFailed(http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(nameof(PartnerApiRefusalRecorder)), ex.GetType().Name);
+        }
+    }
+
     [LoggerMessage(Level = LogLevel.Warning, Message = "Não foi possível gravar a recusa do aplicativo parceiro ({ExceptionType}).")]
     private static partial void LogFailed(ILogger logger, string exceptionType);
 }

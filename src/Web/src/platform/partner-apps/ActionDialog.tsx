@@ -28,7 +28,7 @@ interface ActionDialogProps {
   destructive?: boolean
   /** Pede o código do autenticador (CA 14). */
   totp: boolean
-  /** "reason": motivo obrigatório; "note": observação obrigatória (Homologar). Até 300 caracteres. */
+  /** "reason": motivo obrigatório; "note": observação obrigatória (Promover a Homologado, item do checklist). Até 300 caracteres. */
   reason?: 'none' | 'reason' | 'note'
   trigger?: ReactNode
   open?: boolean
