@@ -181,7 +181,7 @@ public static class ExportServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(configuration);
         services.Configure<ExportOptions>(configuration.GetSection(ExportOptions.Section));
         services.TryAddSingleton(TimeProvider.System);
-        services.TryAddSingleton<IPdfRenderer, QuestPdfRenderer>();
+        services.TryAddScoped<IPdfRenderer, QuestPdfRenderer>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ITabularExporter, XlsxTabularExporter>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ITabularExporter, PdfTabularExporter>());
         services.TryAddScoped<PdfFrameFactory>();

@@ -28,4 +28,7 @@ Ligar cada conta do Banco Inter ao sistema, uma vez, para emitir boletos e ler o
 **Posso ligar mais de uma conta do Inter?** Pode. Cada conta tem o seu client id, o seu client secret e o seu certificado.
 
 ## No ambiente de teste
-Numa empresa de teste, a integração com o banco fica **Indisponível no ambiente de teste**: nenhuma credencial ou certificado é aceito e nenhum boleto é emitido.
+Numa empresa de teste, esta tela mostra o cartão **Banco simulado**: a conta "Banco simulado" (banco 999) emite boleto, recebe pagamento e traz extrato aqui dentro, sem banco. Nenhuma credencial ou certificado é aceito.
+- O boleto simulado não tem código de barras nem QR Code; a linha digitável tem dígitos inválidos e, no lugar do Pix, vem um texto `SIMULADO-…`. O PDF traz a marca "AMBIENTE DE TESTE". Não pode ser pago.
+- O aplicativo parceiro simula o pagamento e o vencimento de um título e a chegada de linhas no extrato pelas rotas de simulação da API de integração. O título é baixado como se o aviso do banco tivesse chegado.
+- Para forçar erro: valor terminado em **,91** faz o banco recusar a emissão; **,92** deixa o banco indisponível (a emissão pede nova tentativa).

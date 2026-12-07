@@ -183,6 +183,10 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
 
     public DbSet<BankIntegration> BankIntegrations => Set<BankIntegration>();
 
+    public DbSet<SimulatedBankSlip> SimulatedBankSlips => Set<SimulatedBankSlip>();
+
+    public DbSet<SimulatedStatementLine> SimulatedStatementLines => Set<SimulatedStatementLine>();
+
     public DbSet<BankStatementBatch> BankStatementBatches => Set<BankStatementBatch>();
 
     public DbSet<BankStatementLine> BankStatementLines => Set<BankStatementLine>();

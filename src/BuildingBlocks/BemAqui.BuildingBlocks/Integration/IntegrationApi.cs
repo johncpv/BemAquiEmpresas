@@ -89,6 +89,8 @@ public static class IntegrationErrorCodes
         "receivable_not_editable", "receivable_not_cancellable",
         // INT-08b (aditivo): título já liquidado com valor diferente do título (baixa parcial fica fora).
         "settlement_amount_mismatch",
+        // INT-12b (aditivo): pagamento simulado de título já baixado (código previsto no plano da API financeira).
+        "receivable_already_settled",
     ];
 }
 

@@ -56,12 +56,18 @@ public interface ISandboxAccountRecipients
 public interface ISandboxSeedPackage
 {
     /// <summary>Versão do pacote inteiro (todos os módulos sobem juntos).</summary>
-    public const int Version = 1;
+    public const int Version = 2; // INT-12b: banco simulado e emissor simulado
 
     int Order { get; }
 
     /// <summary>Grava o pacote no escopo do tenant (idempotente) e devolve o resumo para o log da etapa.</summary>
     Task<string> SeedAsync(IServiceProvider services, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Atualização da empresa de teste já existente (revisão B1 da INT-12b): roda no <c>migrate</c>, só em empresa de teste, depois dos seeders. Idempotente e sem
+    /// desfazer o que o usuário de teste mudou; devolve nulo quando não há nada a fazer. Padrão: nada (o pacote do módulo só vale para a empresa nova).
+    /// </summary>
+    Task<string?> UpgradeAsync(IServiceProvider services, CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);
 }
 
 /// <summary>Regras do convite em empresa de teste (CA 14), puras.</summary>

@@ -226,7 +226,8 @@ public sealed class BillingSlip : Entity, IAuditable, IConcurrencyVersioned
         Barcode = Cut(data.Barcode, 60);
         DigitableLine = Cut(data.DigitableLine, 60);
         PixCopyPaste = Cut(data.PixCopyPaste, 500);
-        QrCode = Cut(data.PixCopyPaste, 500);
+        // INT-12b CA 3 (revisão M1): o texto SIMULADO-… do banco simulado não é Pix; o boleto simulado sai sem QR Code.
+        QrCode = data.PixCopyPaste is { } pix && pix.StartsWith(SimulatedBankRules.PixPrefix, StringComparison.Ordinal) ? null : Cut(data.PixCopyPaste, 500);
         PdfAttachmentId = pdfAttachmentId;
         ProviderPayload = payload;
         FailureReason = null;

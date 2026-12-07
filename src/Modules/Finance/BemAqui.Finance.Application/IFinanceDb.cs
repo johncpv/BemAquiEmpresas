@@ -93,6 +93,11 @@ public interface IFinanceDb
 
     DbSet<BankIntegration> BankIntegrations { get; }
 
+    /// <summary>Banco simulado da empresa de teste (INT-12b CA 2): vazia em empresa real.</summary>
+    DbSet<SimulatedBankSlip> SimulatedBankSlips { get; }
+
+    DbSet<SimulatedStatementLine> SimulatedStatementLines { get; }
+
     DbSet<BankStatementBatch> BankStatementBatches { get; }
 
     DbSet<BankStatementLine> BankStatementLines { get; }

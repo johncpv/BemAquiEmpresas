@@ -42,13 +42,30 @@ public sealed partial class BankStatementImportService
     }
 
     /// <summary>
+    /// Extrato do banco simulado (INT-12b CA 11): importa pelo mesmo caminho do extrato por API (sem o intervalo do "Buscar agora"), desde a data mais antiga das
+    /// linhas novas. Só em empresa de teste.
+    /// </summary>
+    public async Task<Result<BankStatementImportResult>> ImportSimulatedAsync(Guid accountId, DateOnly earliest, CancellationToken cancellationToken = default)
+    {
+        BemAqui.BuildingBlocks.Sandbox.SandboxGuard.Require(integrations.Tenant);
+        var account = await AccountAsync(accountId, cancellationToken);
+        if (account is not { Provider: BankProvider.Simulated })
+        {
+            return NotFound();
+        }
+
+        return await ImportApiAsync(account, StatementTrigger.Manual, cancellationToken, earliest);
+    }
+
+    /// <summary>
     /// Job diário (CA 1, recorrente <c>inter-statement-import</c>): todas as contas com integração ativa. Cada conta é independente: a
-    /// recusa de uma (produção sem a flag, certificado vencido, Inter fora do ar) fica no log e não para as outras.
+    /// recusa de uma (produção sem a flag, certificado vencido, Inter fora do ar) fica no log e não para as outras. A conta do banco simulado
+    /// (INT-12b) fica de fora: o extrato dela entra só pelo próprio caminho (<see cref="ImportSimulatedAsync"/>).
     /// </summary>
     public async Task<int> RunScheduledAsync(CancellationToken cancellationToken = default)
     {
         var accounts = await db.BankAccounts.AsNoTracking()
-            .Where(a => a.IsActive && a.Kind == Contracts.BankAccountKind.Bank && a.Provider != BankProvider.None)
+            .Where(a => a.IsActive && a.Kind == Contracts.BankAccountKind.Bank && a.Provider != BankProvider.None && a.Provider != BankProvider.Simulated)
             .Join(db.BankIntegrations.AsNoTracking().Where(i => i.Status == BankIntegrationStatus.Active), a => a.Id, i => i.BankAccountId, (a, _) => a)
             .ToListAsync(cancellationToken);
         var imported = 0;
@@ -68,7 +85,7 @@ public sealed partial class BankStatementImportService
     /// Busca desde a última linha da API (menos os dias de sobreposição; nunca antes da data de corte da FIN-00), em janelas, e grava
     /// as linhas novas e o saldo do banco dos últimos dias fechados e de hoje (CA 1 a 3). Nada é gravado se o banco recusar o extrato.
     /// </summary>
-    private async Task<Result<BankStatementImportResult>> ImportApiAsync(BankAccount account, StatementTrigger trigger, CancellationToken ct)
+    private async Task<Result<BankStatementImportResult>> ImportApiAsync(BankAccount account, StatementTrigger trigger, CancellationToken ct, DateOnly? fromAtMost = null)
     {
         var started = Stopwatch.GetTimestamp();
         var allowed = await integrations.EffectsAllowedAsync(account.Id, ct);
@@ -89,6 +106,11 @@ public sealed partial class BankStatementImportService
         var lastLine = await db.BankStatementLines.AsNoTracking().Where(l => l.BankAccountId == account.Id && l.Source == StatementSource.Api && l.Status != StatementLineStatus.Undone)
             .MaxAsync(l => (DateOnly?)l.Date, ct);
         var from = lastLine is { } last ? last.AddDays(-Settings.OverlapDays) : today.AddDays(-Settings.InitialDays);
+        if (fromAtMost is { } earliest && earliest < from)
+        {
+            from = earliest;
+        }
+
         if (cutover is { } cut && from < cut)
         {
             from = cut;

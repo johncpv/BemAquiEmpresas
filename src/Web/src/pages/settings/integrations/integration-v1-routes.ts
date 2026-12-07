@@ -190,6 +190,24 @@ export const INTEGRATION_V1_ROUTES: readonly IntegrationRoute[] = [
   },
   {
     "method": "POST",
+    "path": "/api/v1/integration/sandbox/receivables/{externalId}/pay",
+    "scope": "finance.create",
+    "operationId": "IntegrationSandboxPayReceivable"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/integration/sandbox/receivables/{externalId}/overdue",
+    "scope": "finance.create",
+    "operationId": "IntegrationSandboxOverdueReceivable"
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/integration/sandbox/statement-lines",
+    "scope": "finance.create",
+    "operationId": "IntegrationSandboxStatementLines"
+  },
+  {
+    "method": "POST",
     "path": "/api/v1/integration/orders",
     "scope": "sales.create",
     "operationId": "IntegrationCreateOrder"

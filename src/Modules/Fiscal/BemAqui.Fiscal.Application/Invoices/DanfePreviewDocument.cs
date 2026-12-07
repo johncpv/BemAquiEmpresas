@@ -23,7 +23,7 @@ public sealed record DanfePreviewModel(
 /// (EXP-05 CA 21), com a marca padrão (<see cref="PdfMarks"/>: faixa "Prévia, sem valor fiscal" e marca d'água em cada página) e só as cores
 /// do <see cref="PdfTheme"/>. Os textos livres vão como texto do PDF (o QuestPDF não interpreta marcação): nada é montado como HTML (CA 4).
 /// </summary>
-public sealed class DanfePreviewDocument(DanfePreviewModel model) : IDocument
+public sealed class DanfePreviewDocument(DanfePreviewModel model) : IFiscalPdfDocument
 {
     public const string Band = "Prévia, sem valor fiscal";
 

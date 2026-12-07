@@ -105,7 +105,7 @@ public sealed partial class BillingSlipService(
             .Join(db.BankAccounts.AsNoTracking().Where(a => a.IsActive), i => i.BankAccountId, a => a.Id, (i, a) => new { a.Id, a.Name, a.IsDefault, i.Environment })
             .ToListAsync(ct);
         return rows.OrderByDescending(r => r.IsDefault).ThenBy(r => r.Name, StringComparer.CurrentCulture)
-            .Select((r, index) => new BillingAccountOption(r.Id, r.Name, r.Environment == BankEnvironment.Sandbox, index == 0)).ToList();
+            .Select((r, index) => new BillingAccountOption(r.Id, r.Name, r.Environment != BankEnvironment.Production, index == 0)).ToList();
     }
 
     /// <summary>
@@ -164,7 +164,7 @@ public sealed partial class BillingSlipService(
     internal async Task<BillingSlipView> ViewAsync(BillingSlip slip, CancellationToken ct)
     {
         var account = await db.BankAccounts.IgnoreQueryFilters().AsNoTracking().Where(a => a.Id == slip.BankAccountId).Select(a => a.Name).FirstOrDefaultAsync(ct);
-        var sandbox = await db.BankIntegrations.AsNoTracking().Where(i => i.BankAccountId == slip.BankAccountId).Select(i => i.Environment == BankEnvironment.Sandbox).FirstOrDefaultAsync(ct);
+        var sandbox = await db.BankIntegrations.AsNoTracking().Where(i => i.BankAccountId == slip.BankAccountId).Select(i => i.Environment != BankEnvironment.Production).FirstOrDefaultAsync(ct);
         var emails = (await emailLogs.ForAsync(AttachmentOwner, slip.Id, ct)).Select(l => new BillingSlipEmailView(l.Id, EmailAddresses.Mask(l.To), l.Status, l.CreatedAt, l.SentAt, l.Error)).ToList();
         async Task<string?> Name(Guid? id) => id is { } u ? await users.DisplayNameAsync(u, ct) : null;
         return new BillingSlipView(slip.Id, slip.ReceivableId, slip.BankAccountId, account ?? string.Empty, sandbox, slip.Status, slip.OurReference, slip.OurNumber, slip.Amount, slip.DueDate,

@@ -76,22 +76,50 @@ public sealed partial class BankIntegrationService(
     /// </summary>
     public async Task<Result<BankIntegration>> EffectsAllowedAsync(Guid bankAccountId, CancellationToken cancellationToken = default)
     {
-        // INT-12a CA 11: primeira conferência; empresa de teste (ou sem tenant resolvido) nunca chega ao banco.
-        if (SandboxRefusal(BemAqui.BuildingBlocks.Sandbox.SandboxErrors.BankMessage) is { } sandboxRefused)
+        // INT-12a CA 11 e INT-12b CA 1: sem tenant resolvido, nada chega ao banco (falha fechada). Na empresa de teste, só a integração Simulada passa
+        // (o Inter continua barrado); em empresa real, a Simulada é tratada como desligada (BankEffectGuard).
+        if (tenant.Resolved is not { } resolved)
         {
-            return sandboxRefused;
+            return BemAqui.BuildingBlocks.Sandbox.SandboxErrors.LiveOnly(BemAqui.BuildingBlocks.Sandbox.SandboxErrors.BankMessage);
         }
 
         var integration = await db.BankIntegrations.AsNoTracking().FirstOrDefaultAsync(i => i.BankAccountId == bankAccountId, cancellationToken);
         if (integration is null)
         {
-            return await NotInterAsync(bankAccountId, cancellationToken);
+            return resolved.IsSandbox
+                ? BemAqui.BuildingBlocks.Sandbox.SandboxErrors.LiveOnly(BemAqui.BuildingBlocks.Sandbox.SandboxErrors.BankMessage)
+                : await NotInterAsync(bankAccountId, cancellationToken);
         }
 
-        return BankEffectGuard.Check(integration, ProductionAllowed, clock.GetUtcNow()) is { } refused ? refused : integration;
+        return BankEffectGuard.Check(integration, ProductionAllowed, clock.GetUtcNow(), resolved.IsSandbox) is { } refused ? refused : integration;
+    }
+
+    /// <summary>
+    /// Caminho próprio da integração Simulada (INT-12b CA 1), sem exigir o banco 077: a conta do banco simulado da empresa de teste, ativa, com a
+    /// integração. Null fora de empresa de teste (falha fechada) ou sem a conta.
+    /// </summary>
+    public async Task<(BankAccount Account, BankIntegration Integration)?> SimulatedAccountAsync(Guid bankAccountId, CancellationToken cancellationToken = default)
+    {
+        if (tenant.Resolved is not { IsSandbox: true })
+        {
+            return null;
+        }
+
+        var account = await db.BankAccounts.AsNoTracking()
+            .FirstOrDefaultAsync(a => a.Id == bankAccountId && a.Kind == BankAccountKind.Bank && a.IsActive && a.Provider == BankProvider.Simulated, cancellationToken);
+        if (account is null)
+        {
+            return null;
+        }
+
+        var integration = await db.BankIntegrations.AsNoTracking().FirstOrDefaultAsync(i => i.BankAccountId == account.Id, cancellationToken);
+        return integration is { IsSimulated: true, IsActive: true } ? (account, integration) : null;
     }
 
     private bool ProductionAllowed => tenant.Resolved?.BankProductionAllowed == true;
+
+    /// <summary>O tenant do escopo (para a guarda das rotinas do banco simulado).</summary>
+    public TenantContextHolder Tenant => tenant;
 
     /// <summary>
     /// Banco barrado no ambiente de teste (INT-12a CA 11 e 12): 409 <c>live_only</c> em empresa de teste e sem tenant resolvido (falha fechada). Antes de ler
@@ -181,9 +209,27 @@ public sealed partial class BankIntegrationService(
 
     private static Error NotFound() => Error.NotFound(Error.Codes.NotFound, NotFoundMessage);
 
+    /// <summary>Marcador da credencial da integração Simulada (INT-12b CA 1): não é segredo, só preenche o tipo.</summary>
+    private const string SimulatedNoSecret = "simulated-no-secret";
+
     /// <summary>Abre a credencial gravada (decifrada só agora, para montar o handler, CA 5 e 9). Quem chama descarta.</summary>
     public InterCredentials Open(BankIntegration integration)
     {
+        ArgumentNullException.ThrowIfNull(integration);
+
+        // INT-12b CA 1: a Simulada não tem credencial e nada é decifrado; só existe em empresa de teste (falha fechada).
+        if (integration.IsSimulated)
+        {
+            if (tenant.Resolved is not { IsSandbox: true })
+            {
+                throw new BemAqui.BuildingBlocks.Sandbox.SandboxRefusedException(BemAqui.BuildingBlocks.Sandbox.SandboxEffects.Bank);
+            }
+
+            // Marcador fixo (Secret não aceita vazio): não vem do banco nem é decifrado, e nenhum provedor simulado o lê.
+            return new InterCredentials(TenantId, integration.Id, BankEnvironment.Simulated, string.Empty, new Secret(SimulatedNoSecret),
+                () => throw new InvalidOperationException("O banco simulado não tem certificado."), string.Empty, null);
+        }
+
         if (BemAqui.BuildingBlocks.Sandbox.SandboxEffects.RefusesBarred(tenant.Resolved))
         {
             throw new BemAqui.BuildingBlocks.Sandbox.SandboxRefusedException(BemAqui.BuildingBlocks.Sandbox.SandboxEffects.Bank);
@@ -208,9 +254,26 @@ public static class BankEffectGuard
     public const string Expired = "bank_integration_expired";
     public const string Inactive = "bank_integration_inactive";
 
-    public static Error? Check(BankIntegration integration, bool productionAllowed, DateTimeOffset now)
+    public static Error? Check(BankIntegration integration, bool productionAllowed, DateTimeOffset now) => Check(integration, productionAllowed, now, sandboxTenant: false);
+
+    /// <summary>
+    /// INT-12b CA 1: a integração Simulada é permitida se e só se a empresa é de teste (sem olhar <c>bank_production_allowed</c>); em empresa real é tratada
+    /// como desligada. O Inter (Sandbox ou Produção) continua barrado em empresa de teste (INT-12a CA 11).
+    /// </summary>
+    public static Error? Check(BankIntegration integration, bool productionAllowed, DateTimeOffset now, bool sandboxTenant)
     {
         ArgumentNullException.ThrowIfNull(integration);
+        if (integration.IsSimulated)
+        {
+            var simulatedOk = sandboxTenant && integration.IsActive && integration.Provider == BankProvider.Simulated && integration.Environment == BankEnvironment.Simulated;
+            return simulatedOk ? null : Error.Conflict(Inactive, "A integração bancária está desligada nesta conta.");
+        }
+
+        if (sandboxTenant)
+        {
+            return BemAqui.BuildingBlocks.Sandbox.SandboxErrors.LiveOnly(BemAqui.BuildingBlocks.Sandbox.SandboxErrors.BankMessage);
+        }
+
         if (!integration.IsActive)
         {
             return Error.Conflict(Inactive, "A integração com o Inter está desligada nesta conta. Configure em Configurações → Integrações → Banco Inter.");

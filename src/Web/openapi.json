@@ -46213,6 +46213,112 @@
         }
       }
     },
+    "/api/v1/integration/sandbox/receivables/{externalId}/pay": {
+      "post": {
+        "tags": [
+          "Sandbox"
+        ],
+        "operationId": "IntegrationSandboxPayReceivable",
+        "parameters": [
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SandboxPayBody"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerReceivableView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/integration/sandbox/receivables/{externalId}/overdue": {
+      "post": {
+        "tags": [
+          "Sandbox"
+        ],
+        "operationId": "IntegrationSandboxOverdueReceivable",
+        "parameters": [
+          {
+            "name": "externalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerReceivableView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/integration/sandbox/statement-lines": {
+      "post": {
+        "tags": [
+          "Sandbox"
+        ],
+        "operationId": "IntegrationSandboxStatementLines",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SandboxStatementLinesBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SandboxStatementLinesResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/sales/sales": {
       "get": {
         "tags": [
@@ -145586,6 +145692,115 @@
           "approvedAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "SandboxPayBody": {
+        "required": [
+          "amount",
+          "paidOn"
+        ],
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "paidOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SandboxStatementLineBody": {
+        "required": [
+          "date",
+          "amount",
+          "description"
+        ],
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "SandboxStatementLinesBody": {
+        "required": [
+          "accountKey",
+          "lines"
+        ],
+        "type": "object",
+        "properties": {
+          "accountKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lines": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/SandboxStatementLineBody"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "SandboxStatementLinesResult": {
+        "required": [
+          "added",
+          "batchId",
+          "newCount",
+          "duplicateCount",
+          "rejectedCount"
+        ],
+        "type": "object",
+        "properties": {
+          "added": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "batchId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "newCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "duplicateCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rejectedCount": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
