@@ -122,7 +122,7 @@ public partial class PlatformAuthTests
         await OkAsync(await MoveAsync(client, id, "Homologated", "Checklist cumprido.", await FreshCodeAsync(admin)));
         (await DetailAsync(client, id)).GetProperty("status").GetString().Should().Be("Homologated");
         (await CatalogQueryAsync(db => db.AuditEntries.Where(a => a.EntityId == appId && a.Action == "PartnerAppHomologated").Select(a => a.Changes).SingleAsync()))
-            .Should().Contain("\"item\":\"8b\"").And.Contain("sbx-exemplo");
+            .Should().Contain("\"item\": \"8b\"").And.Contain("sbx-exemplo");
         (await OkAsync(await client.PostAsJsonAsync($"{PartnerApps}/{id}/credentials/production/generate", new { totpCode = await FreshCodeAsync(admin) })))
             .GetProperty("secret").GetString().Should().StartWith("bqa_live_");
 
