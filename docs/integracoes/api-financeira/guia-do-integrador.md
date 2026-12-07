@@ -45,7 +45,7 @@ O endereço base é o da **empresa** que autorizou o seu aplicativo: `https://<e
 | `projects.view`, `projects.register_external` | Ver e registrar contratos do aplicativo |
 | `finance.view`, `finance.create`, `finance.edit` | Ver; lançar títulos, lotes e fechamentos; alterar e cancelar títulos do aplicativo; reler avisos |
 | `fiscal.view` | Ver notas fiscais |
-| `subscriptions.view`, `subscriptions.edit` | Ver assinaturas e informar a quantidade do mês (rota de uso ainda não publicada) |
+| `subscriptions.view`, `subscriptions.edit` | Ver a assinatura (`GET /subscriptions/{externalId}`) e informar a quantidade do mês (`POST /subscriptions/{externalId}/usage`) |
 
 ## Idempotência e externalId
 
@@ -87,11 +87,13 @@ Cada efeito entra por **um** caminho. Nada é contado duas vezes.
 | Caixa | Lote de liquidação (por conta e por dia) | Saldo, fluxo de caixa e conciliação com o extrato |
 | Resultado | Fechamento de competência (por mês) | DRE e resultado do contrato |
 | Cobrança | Título a receber | Contas a receber, boleto com Pix, inadimplência |
+| Mensalidade por uso | Uso da assinatura (por mês calendário) | Título único da assinatura no mês, uma linha por item |
 
 - **Recebimento:** ou pelo `settlement` do título (o título nasce já liquidado), ou por uma linha `recebimento` do lote que cita o título em `receivableExternalIds`. Nunca pelos dois: o segundo recebe `409 receivable_already_settled`.
 - **`recebimento`** entra no lote da **data em que o dinheiro fica disponível na conta** (cartão parcelado cai em várias datas), não na data da venda.
 - **`adiantamento_cliente`** (recarga pré-paga) não é receita: entra como passivo, por contrato. O consumo do mês sai no fechamento (`totals.customerAdvances`), e o ERP confere `opening + topups − consumed = closing` com o que acumulou dos lotes (`advances_mismatch`).
 - **`repasse_terceiros`** é o total pago a terceiros no dia, **sem nome, CPF ou chave de ninguém**. Prestador terceiro nunca é enviado, nem como cliente.
+- **Assinatura por uso:** a assinatura do contrato tem um ou mais itens com quantidade. No mês, mande `POST /subscriptions/{externalId}/usage` com `competence` (`AAAA-MM`, mês calendário) e a quantidade de cada `itemCode` (item que não está na assinatura: `422`). Reenviar antes de o título sair **substitui** a quantidade; depois, `409 usage_period_billed` (a diferença vai no mês seguinte). Sem envio no mês, vale a última quantidade. Variação acima do limite da empresa (padrão 30%) fica `pending_confirmation` e só vira título depois que uma pessoa confirmar. O ERP gera **um** título por assinatura e mês: **não** mande a mesma mensalidade também como título a receber.
 - O **fechamento** é validado inteiro: qualquer erro, `422 closing_rejected` com os motivos por contrato, e nada é gravado. Válido, ele fica "Aguardando aceite" até uma pessoa aceitar (ou o aceite automático, se a empresa ligou). Aceito, **a competência trava** para o aplicativo: nova escrita nela é `409 period_closed`; correção vai como `ajuste` no fechamento seguinte, com `adjustsCompetence`.
 
 ## Validar a assinatura dos avisos
@@ -174,6 +176,8 @@ Toda recusa é ProblemDetails (RFC 9457) com `code` estável e mensagem em portu
 | `party_unavailable` | O cliente foi inativado, excluído ou anonimizado no ERP |
 | `contract_not_found` | Contrato não enviado (ou de outro aplicativo) |
 | `contract_not_active` | Contrato encerrado ou cancelado |
+| `subscription_not_active` | A assinatura está suspensa, encerrada ou cancelada: não recebe uso |
+| `usage_period_billed` | O título da competência já saiu: mande a quantidade no mês seguinte |
 | `contract_has_open_receivables` | Não dá para encerrar o contrato com título em aberto |
 | `contract_exists_for_party` | Já há contrato do aplicativo para esse cliente pagador: use o mesmo `externalId` |
 | `contract_has_pending_closing` | Há fechamento aguardando aceite com linha do contrato |

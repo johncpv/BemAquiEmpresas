@@ -42,3 +42,22 @@ internal sealed class SubscriptionInvoiceConfiguration : IEntityTypeConfiguratio
         b.HasIndex(e => e.Status).HasFilter("status = 'BillingPending'").HasDatabaseName("ix_subscription_invoices_pending");
     }
 }
+
+/// <summary>REC-01g: linhas do título da assinatura por uso, uma por (cobrança, posição); FK para a cobrança do próprio Finance; <c>item_id</c> sem FK.</summary>
+internal sealed class SubscriptionInvoiceLineConfiguration : IEntityTypeConfiguration<SubscriptionInvoiceLine>
+{
+    public void Configure(EntityTypeBuilder<SubscriptionInvoiceLine> b)
+    {
+        b.ToTable("subscription_invoice_lines", FinanceSchema.Name, t =>
+        {
+            t.HasCheckConstraint("ck_subscription_invoice_lines_quantity", "quantity >= 0");
+            t.HasCheckConstraint("ck_subscription_invoice_lines_amount", "amount >= 0");
+        });
+        b.Property(e => e.Description).HasMaxLength(300);
+        b.Property(e => e.Quantity).HasPrecision(18, 4);
+        b.Property(e => e.UnitPrice).HasPrecision(18, 2);
+        b.Property(e => e.Amount).HasPrecision(18, 2);
+        b.HasOne<SubscriptionInvoice>().WithMany().HasForeignKey(e => e.InvoiceId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(e => new { e.InvoiceId, e.Position }).IsUnique();
+    }
+}

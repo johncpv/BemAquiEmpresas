@@ -376,7 +376,9 @@ public sealed class PartnerContractService(
         }
 
         var existing = await db.ContractSubscriptions.Where(s => s.ContractId == contract.Id && s.ExternalId != null).ToListAsync(ct);
-        if (SubscriptionChanged(input.Subscriptions, resolved.Value, existing) is { } changed)
+        var live = existing.Where(e => e.MergedIntoId == null).ToList();
+        var existingItems = await ItemsOfAsync(live.Select(e => e.Id).ToList(), ct);
+        if (SubscriptionChanged(input.Subscriptions, resolved.Value, live, existingItems) is { } changed)
         {
             return changed;
         }
@@ -497,7 +499,8 @@ public sealed class PartnerContractService(
     /// <summary>
     /// Assinaturas já gravadas não mudam por esta rota (a quantidade do mês é da REC-01g): reenviar igual não faz nada, diferente é 409. Assinatura nova entra.
     /// </summary>
-    private static Error? SubscriptionChanged(IReadOnlyList<PartnerSubscriptionInput>? incoming, Dictionary<string, ItemSummary> resolved, List<ContractSubscription> existing)
+    private static Error? SubscriptionChanged(IReadOnlyList<PartnerSubscriptionInput>? incoming, Dictionary<string, ItemSummary> resolved, List<ContractSubscription> existing,
+        ILookup<Guid, SubscriptionItem> existingItems)
     {
         foreach (var s in incoming ?? [])
         {
@@ -507,7 +510,10 @@ public sealed class PartnerContractService(
                 continue;
             }
 
-            var sameItems = s.Items!.Count == rows.Count && s.Items.All(i => rows.Any(r => r.ItemId == resolved[i.ItemCode!.Trim()].Id && r.ExternalUnitPrice == i.UnitPrice && r.ExternalQuantity == i.Quantity));
+            // REC-01g: uma assinatura por código, com os itens em subscription_items (a quantidade contratada; a do mês é do uso).
+            var items = existingItems[rows[0].Id].ToList();
+            var sameItems = s.Items!.Count == items.Count
+                && s.Items.All(i => items.Any(r => r.ItemId == resolved[i.ItemCode!.Trim()].Id && r.UnitPrice == i.UnitPrice && r.Quantity == i.Quantity));
             var begin = s.StartsOn ?? rows[0].StartDate;
             if (!sameItems || rows.Any(r => r.DueDay != s.BillingDay || (s.StartsOn is not null && r.StartDate != begin)))
             {
@@ -530,23 +536,37 @@ public sealed class PartnerContractService(
             }
 
             var startsOn = s.StartsOn ?? contractStart;
-            foreach (var item in s.Items!)
+            // REC-01g: uma assinatura por código, com um item por items[] (antes, uma linha por item); a mensalidade é a soma de quantidade × preço.
+            var lines = s.Items!.Select(item => (Summary: resolved[item.ItemCode!.Trim()], UnitPrice: item.UnitPrice!.Value, Quantity: item.Quantity!.Value)).ToList();
+            var amount = lines.Sum(l => SubscriptionUsageRules.Money(l.UnitPrice * l.Quantity));
+            // Por mês calendário, sem fidelidade, multa nem carência; reajuste e aviso prévio ficam para o aditivo no ERP.
+            var terms = SubscriptionTerms.Defaults(amount, s.BillingDay!.Value) with
             {
-                var itemSummary = resolved[item.ItemCode!.Trim()];
-                var amount = decimal.Round(item.UnitPrice!.Value * item.Quantity!.Value, 2, MidpointRounding.AwayFromZero);
-                // Por mês calendário, sem fidelidade, multa nem carência; reajuste e aviso prévio ficam para o aditivo no ERP.
-                var terms = SubscriptionTerms.Defaults(amount, s.BillingDay!.Value) with
-                {
-                    StartMode = SubscriptionStartMode.Date, StartDate = startsOn, FidelityMonths = 0, EarlyCancelFeePct = null, AdjustmentIndex = AdjustmentIndex.None, NoticeDays = 0,
-                };
-                var name = itemSummary.Name.Length > 300 ? itemSummary.Name[..300] : itemSummary.Name;
-                var row = ContractSubscription.From(contract.Id, partyId, itemSummary.Id, null, name, terms, now, s.ExternalId, item.UnitPrice, item.Quantity);
-                if (startsOn <= today && row.Activate(startsOn))
-                {
-                    events.Publish(new SubscriptionActivated(row.Id, contract.Id, partyId, startsOn));
-                }
+                StartMode = SubscriptionStartMode.Date, StartDate = startsOn, FidelityMonths = 0, EarlyCancelFeePct = null, AdjustmentIndex = AdjustmentIndex.None, NoticeDays = 0,
+            };
+            var name = string.Join(" + ", lines.Select(l => l.Summary.Name.Trim()));
+            name = name.Length > SubscriptionItem.MaxDescriptionLength ? name[..SubscriptionItem.MaxDescriptionLength] : name;
+            var row = ContractSubscription.From(contract.Id, partyId, lines[0].Summary.Id, null, name, terms, now, s.ExternalId);
+            // Sem retroativo (REC-01g): início no passado cobra a partir da primeira competência com vencimento a 3 dias ou mais.
+            if (SubscriptionUsageRules.BackdatedFloor(startsOn, today, s.BillingDay!.Value, 3) is { } floor)
+            {
+                row.RaiseBillingFloor(floor);
+            }
 
-                db.ContractSubscriptions.Add(row);
+            if (startsOn <= today && row.Activate(startsOn))
+            {
+                events.Publish(new SubscriptionActivated(row.Id, contract.Id, partyId, startsOn));
+            }
+
+            db.ContractSubscriptions.Add(row);
+            for (var i = 0; i < lines.Count; i++)
+            {
+                var description = lines[i].Summary.Name.Trim();
+                db.SubscriptionItems.Add(new SubscriptionItem
+                {
+                    SubscriptionId = row.Id, ItemId = lines[i].Summary.Id, Description = description.Length > SubscriptionItem.MaxDescriptionLength ? description[..SubscriptionItem.MaxDescriptionLength] : description,
+                    UnitPrice = lines[i].UnitPrice, Quantity = lines[i].Quantity, Position = i + 1, CreatedAt = now,
+                });
             }
         }
     }
@@ -557,16 +577,26 @@ public sealed class PartnerContractService(
         var title = await db.Projects.AsNoTracking().Where(p => p.ContractId == link.ContractId).Select(p => p.Name).FirstAsync(ct);
         var agreements = await db.ContractExternalAgreements.AsNoTracking().Where(a => a.RefId == link.Id).OrderByDescending(a => a.Sequence).Take(MaxAgreementHistoryInView)
             .Select(a => new PartnerAgreementView(a.Reference, a.StartsOn, a.EndsOn, a.RecordedAt, a.SupersededAt)).ToListAsync(ct);
-        var rows = await db.ContractSubscriptions.AsNoTracking().Where(s => s.ContractId == link.ContractId && s.ExternalId != null).OrderBy(s => s.CreatedAt).ThenBy(s => s.Id).ToListAsync(ct);
-        var codes = (await items.FindAsync(rows.Where(r => r.ItemId != null).Select(r => r.ItemId!.Value).Distinct().ToList(), ct)).ToDictionary(i => i.Id, i => i.Code);
-        var subscriptions = rows.GroupBy(r => r.ExternalId!).Select(g => new PartnerSubscriptionView(
-            g.Key, g.First().DueDay, g.First().StartDate, StatusOf(g.First().Status),
-            g.Select(r => new PartnerSubscriptionItemView(r.ItemId is { } id ? codes.GetValueOrDefault(id, string.Empty) : string.Empty, r.ExternalUnitPrice ?? r.MonthlyAmount, r.ExternalQuantity ?? 1)).ToList())).ToList();
+        var rows = await db.ContractSubscriptions.AsNoTracking().Where(s => s.ContractId == link.ContractId && s.ExternalId != null && s.MergedIntoId == null)
+            .OrderBy(s => s.CreatedAt).ThenBy(s => s.Id).ToListAsync(ct);
+        var subscriptionItems = await ItemsOfAsync(rows.Select(r => r.Id).ToList(), ct);
+        var itemIds = subscriptionItems.SelectMany(g => g).Where(i => i.ItemId != null).Select(i => i.ItemId!.Value).Distinct().ToList();
+        var codes = itemIds.Count == 0 ? [] : (await items.FindAsync(itemIds, ct)).ToDictionary(i => i.Id, i => i.Code);
+        var subscriptions = rows.Select(r => new PartnerSubscriptionView(
+            r.ExternalId!, r.DueDay, r.StartDate, StatusOf(r.Status),
+            subscriptionItems[r.Id].Select(i => new PartnerSubscriptionItemView(i.ItemId is { } id ? codes.GetValueOrDefault(id, string.Empty) : string.Empty, i.UnitPrice, (int)i.Quantity)).ToList()))
+            .ToList();
         var party = await partyLinks.ExternalIdOfAsync(link.PartyId, ct) ?? string.Empty;
         var status = contract.Status switch { ContractStatus.Completed => "ended", ContractStatus.Cancelled => "cancelled", _ => "active" };
         return new PartnerContractView(link.ExternalId, party, contract.Number, title, status, link.StartsOn, link.EndsOn, link.Category, agreements.FirstOrDefault(a => a.SupersededAt is null), agreements,
             subscriptions);
     }
+
+    /// <summary>REC-01g: os itens das assinaturas, na ordem.</summary>
+    private async Task<ILookup<Guid, SubscriptionItem>> ItemsOfAsync(List<Guid> ids, CancellationToken ct) =>
+        ids.Count == 0
+            ? Array.Empty<SubscriptionItem>().ToLookup(i => i.SubscriptionId)
+            : (await db.SubscriptionItems.AsNoTracking().Where(i => ids.Contains(i.SubscriptionId)).OrderBy(i => i.Position).ToListAsync(ct)).ToLookup(i => i.SubscriptionId);
 
     private static string StatusOf(SubscriptionStatus status) => status switch
     {

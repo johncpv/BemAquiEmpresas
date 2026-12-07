@@ -66,13 +66,16 @@ public sealed partial class SubscriptionInvoiceService(
             // Revisão da REC-01b (B2): uma assinatura com problema não derruba a rodada das outras; o erro vai ao log e a próxima rodada tenta de novo.
             try
             {
-                foreach (var charge in SubscriptionSchedule.DueUntil(subscription.AmountFor, subscription.DueDay, subscription.StartedOn, subscription.FreeMonths,
+                foreach (var scheduled in SubscriptionSchedule.DueUntil(subscription.AmountFor, subscription.DueDay, subscription.StartedOn, subscription.FreeMonths,
                              subscription.ProratedFirstMonth, today, config.LeadDays, subscription.BillFrom, subscription.BillUntil))
                 {
-                    if (done.Contains((subscription.Id, charge.Competence)))
+                    // REC-01g CA 5: a competência com variação acima do limite (e as seguintes) espera a confirmação de uma pessoa: nenhum título sai sozinho.
+                    if (done.Contains((subscription.Id, scheduled.Competence)) || subscription.IsHeld(scheduled.Competence))
                     {
                         continue;
                     }
+
+                    var charge = UsageCharge(subscription, scheduled);
 
                     if (charge.Kind != SubscriptionInvoiceKind.Waived)
                     {
@@ -196,6 +199,7 @@ public sealed partial class SubscriptionInvoiceService(
         db.Receivables.Add(receivable);
         var invoice = await db.SubscriptionInvoices.FirstAsync(i => i.Id == id, ct);
         invoice.ReceivableId = receivable.Id;
+        AddLines(fresh, charge, id);
         events.Publish(new SubscriptionInvoiceIssued(id, subscription.Id, receivable.Id));
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -208,7 +212,40 @@ public sealed partial class SubscriptionInvoiceService(
     /// </summary>
     public static bool StillDue(BillableSubscription read, BillableSubscription fresh, SubscriptionCharge charge) =>
         fresh.BillFrom == read.BillFrom && (fresh.BillUntil is not { } until || charge.Competence <= until)
-        && fresh.AmountFor(charge.Competence) == read.AmountFor(charge.Competence);
+        && fresh.AmountFor(charge.Competence) == read.AmountFor(charge.Competence) && !fresh.IsHeld(charge.Competence);
+
+    /// <summary>
+    /// REC-01g (decisão conservadora): na assinatura por uso, o mês com valor zero (todas as quantidades zeradas) vira cortesia, sem título de R$ 0,00 nem
+    /// boleto. As demais cobranças não mudam.
+    /// </summary>
+    public static SubscriptionCharge UsageCharge(BillableSubscription subscription, SubscriptionCharge charge)
+    {
+        ArgumentNullException.ThrowIfNull(subscription);
+        ArgumentNullException.ThrowIfNull(charge);
+        return subscription.ByUsage && charge.Kind == SubscriptionInvoiceKind.Regular && charge.Amount == 0m ? charge with { Kind = SubscriptionInvoiceKind.Waived } : charge;
+    }
+
+    /// <summary>
+    /// REC-01g CA 2b: as linhas do título da assinatura por uso (uma por item), lidas da assinatura relida na trava; só no título mensal cheio, cuja soma é
+    /// o valor. A assinatura que não é por uso não ganha linha (o título fica igual ao de antes).
+    /// </summary>
+    private void AddLines(BillableSubscription fresh, SubscriptionCharge charge, Guid invoiceId)
+    {
+        if (charge.Kind != SubscriptionInvoiceKind.Regular || fresh.LinesFor(charge.Competence) is not { Count: > 0 } lines || lines.Sum(l => l.Amount) != charge.Amount)
+        {
+            return;
+        }
+
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var line = lines[i];
+            db.SubscriptionInvoiceLines.Add(new SubscriptionInvoiceLine
+            {
+                InvoiceId = invoiceId, Position = i + 1, ItemId = line.ItemId, Description = line.Description.Length > 300 ? line.Description[..300] : line.Description,
+                Quantity = line.Quantity, UnitPrice = line.UnitPrice, Amount = line.Amount,
+            });
+        }
+    }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Assinatura {Subscription}: sem conta de receita ativa para o título da competência.")]
     private static partial void LogNoRevenue(ILogger logger, Guid subscription);

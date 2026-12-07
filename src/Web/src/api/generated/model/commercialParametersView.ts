@@ -18,4 +18,5 @@ export interface CommercialParametersView {
   timeRetroactiveDays?: number;
   /** @nullable */
   configurationGate?: string | null;
+  subscriptionUsageVariationPct?: number;
 }

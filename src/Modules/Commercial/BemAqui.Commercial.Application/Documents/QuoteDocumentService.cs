@@ -116,7 +116,7 @@ public sealed partial class QuoteDocumentService(
         // REC-01a CA 11: o bloco "Assinatura" só existe com plano (sem plano, o PDF não muda).
         var plans = await db.QuoteSubscriptions.AsNoTracking().Where(s => s.QuoteId == id).ToListAsync(ct);
         var blocks = plans.Count == 0 ? null : detail.Items.Where(i => i.IsSubscription).Join(plans, i => i.Id, p => p.QuoteItemId, (i, p) =>
-            SubscriptionPdf.Block(i.Description, p.Terms, detail.ExecutionKind, MilestoneStages.NameOf(conditions.Stages ?? [], p.TriggerStageCode))).ToList();
+            SubscriptionPdf.Block(i.Description, p.Terms, detail.ExecutionKind, MilestoneStages.NameOf(conditions.Stages ?? [], p.TriggerStageCode), null, i.Quantity, i.UnitPrice)).ToList();
         // COM-10a CA 14: termos do orçamento (congelados no aprovado); sem termos, nada muda.
         return (quote, model with { Mark = mark, Notice = notice, Subscriptions = blocks, Terms = await terms.QuoteBlocksAsync(quote, ct) });
     }

@@ -166,6 +166,27 @@ public sealed class SubscriptionInvoice : Entity, IAuditable, IConcurrencyVersio
     }
 }
 
+/// <summary>
+/// Linha do título da assinatura por uso (<c>finance.subscription_invoice_lines</c>, REC-01g CA 2b): uma por item da assinatura, gravada junto com o título;
+/// a soma é o valor da cobrança. <c>item_id</c> sem FK (o item é do Estoque). Nunca muda nem é apagada.
+/// </summary>
+public sealed class SubscriptionInvoiceLine : Entity, IAuditable
+{
+    public Guid InvoiceId { get; init; }
+
+    public int Position { get; init; }
+
+    public Guid? ItemId { get; init; }
+
+    public string Description { get; init; } = string.Empty;
+
+    public decimal Quantity { get; init; }
+
+    public decimal UnitPrice { get; init; }
+
+    public decimal Amount { get; init; }
+}
+
 /// <summary>Uma competência a cobrar: tipo, valor, vencimento e o número de dias do proporcional.</summary>
 public sealed record SubscriptionCharge(DateOnly Competence, SubscriptionInvoiceKind Kind, decimal Amount, DateOnly DueDate, int? ProratedDays);
 

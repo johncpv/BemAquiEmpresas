@@ -215,6 +215,8 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
 
     public DbSet<SubscriptionInvoice> SubscriptionInvoices => Set<SubscriptionInvoice>();
 
+    public DbSet<SubscriptionInvoiceLine> SubscriptionInvoiceLines => Set<SubscriptionInvoiceLine>();
+
     public DbSet<BemAqui.Commercial.Domain.Quote> Quotes => Set<BemAqui.Commercial.Domain.Quote>();
 
     public DbSet<BemAqui.Commercial.Domain.QuoteItem> QuoteItems => Set<BemAqui.Commercial.Domain.QuoteItem>();
@@ -388,6 +390,12 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
     public DbSet<BemAqui.Commercial.Domain.SubscriptionChange> SubscriptionChanges => Set<BemAqui.Commercial.Domain.SubscriptionChange>();
 
     public DbSet<BemAqui.Commercial.Domain.MrrSnapshot> MrrSnapshots => Set<BemAqui.Commercial.Domain.MrrSnapshot>();
+
+    public DbSet<BemAqui.Commercial.Domain.SubscriptionItem> SubscriptionItems => Set<BemAqui.Commercial.Domain.SubscriptionItem>();
+
+    public DbSet<BemAqui.Commercial.Domain.SubscriptionUsage> SubscriptionUsages => Set<BemAqui.Commercial.Domain.SubscriptionUsage>();
+
+    public DbSet<BemAqui.Commercial.Domain.SubscriptionUsageLine> SubscriptionUsageLines => Set<BemAqui.Commercial.Domain.SubscriptionUsageLine>();
 
     public DbSet<BemAqui.Commercial.Domain.ProjectTimer> ProjectTimers => Set<BemAqui.Commercial.Domain.ProjectTimer>();
 

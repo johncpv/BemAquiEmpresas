@@ -4,6 +4,16 @@ Mudanças da API financeira para aplicativos parceiros (OpenAPI `partner-finance
 
 Regra do repositório: toda mudança na superfície do contrato (rota, escopo, parâmetro, campo, enum, erro ou aviso) ganha uma seção `## AAAA-MM-DD` no topo, com o que mudou e a linha "Impressão do contrato" que o teste `PartnerFinanceDocumentationTests` indica. Texto e exemplo não mudam a impressão.
 
+## 2026-12-07 (REC-01g)
+
+Uso da assinatura (aditivo):
+
+- **Assinatura:** `GET /api/v1/integration/subscriptions/{externalId}` (escopo `subscriptions.view`), com itens, quantidades e o uso das últimas competências; `contractExternalId` na query quando o mesmo `externalId` de assinatura existe em mais de um contrato.
+- **Uso do mês:** `POST /api/v1/integration/subscriptions/{externalId}/usage` (escopo `subscriptions.edit`, `Idempotency-Key` obrigatória), por mês calendário (`competence` `AAAA-MM`), com a quantidade por `itemCode`.
+- **Erros novos:** `usage_period_billed` (409, o título da competência já saiu) e `subscription_not_active` (409).
+
+Impressão do contrato: `a-regenerar-pelo-workflow-openapi`
+
 ## 2026-12-07
 
 Primeira publicação do contrato (INT-16), com o que já estava em produção:

@@ -3367,6 +3367,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("item_id");
 
+                    b.Property<Guid?>("MergedIntoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("merged_into_id");
+
                     b.Property<decimal>("MonthlyAmount")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)")
@@ -3458,11 +3462,19 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.HasIndex("ContractId")
                         .HasDatabaseName("ix_contract_subscriptions_contract_id");
 
+                    b.HasIndex("MergedIntoId")
+                        .HasDatabaseName("ix_contract_subscriptions_merged_into_id");
+
                     b.HasIndex("PartyId")
                         .HasDatabaseName("ix_contract_subscriptions_party_id");
 
                     b.HasIndex("Status")
                         .HasDatabaseName("ix_contract_subscriptions_status");
+
+                    b.HasIndex("ContractId", "ExternalId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_contract_subscriptions_contract_external")
+                        .HasFilter("external_id IS NOT NULL AND merged_into_id IS NULL");
 
                     b.HasIndex("ContractId", "ExternalId", "ItemId")
                         .IsUnique()
@@ -5715,6 +5727,188 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.ToTable("subscription_changes", "commercial", t =>
                         {
                             t.HasCheckConstraint("ck_subscription_changes_effective", "effective_competence IS NULL OR EXTRACT(DAY FROM effective_competence) = 1");
+                        });
+                });
+
+            modelBuilder.Entity("BemAqui.Commercial.Domain.SubscriptionItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("description");
+
+                    b.Property<Guid?>("ItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("item_id");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("quantity");
+
+                    b.Property<Guid>("SubscriptionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("subscription_id");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("unit_price");
+
+                    b.HasKey("Id")
+                        .HasName("pk_subscription_items");
+
+                    b.HasIndex("SubscriptionId", "Position")
+                        .IsUnique()
+                        .HasDatabaseName("ix_subscription_items_subscription_id_position");
+
+                    b.ToTable("subscription_items", "commercial", t =>
+                        {
+                            t.HasCheckConstraint("ck_subscription_items_quantity", "quantity >= 0");
+
+                            t.HasCheckConstraint("ck_subscription_items_unit_price", "unit_price >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("BemAqui.Commercial.Domain.SubscriptionUsage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid?>("AppId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("app_id");
+
+                    b.Property<DateOnly>("Competence")
+                        .HasColumnType("date")
+                        .HasColumnName("competence");
+
+                    b.Property<DateTimeOffset?>("ConfirmedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("confirmed_at");
+
+                    b.Property<Guid?>("ConfirmedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("confirmed_by");
+
+                    b.Property<Guid>("ContractId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("contract_id");
+
+                    b.Property<decimal>("PreviousAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("previous_amount");
+
+                    b.Property<DateTimeOffset>("ReportedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reported_at");
+
+                    b.Property<Guid?>("ReportedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reported_by");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("source");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("SubscriptionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("subscription_id");
+
+                    b.Property<decimal?>("VariationPct")
+                        .HasPrecision(9, 2)
+                        .HasColumnType("numeric(9,2)")
+                        .HasColumnName("variation_pct");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_subscription_usages");
+
+                    b.HasIndex("ContractId")
+                        .HasDatabaseName("ix_subscription_usages_contract_id");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("ix_subscription_usages_pending")
+                        .HasFilter("status = 'PendingConfirmation'");
+
+                    b.HasIndex("SubscriptionId", "Competence")
+                        .IsUnique()
+                        .HasDatabaseName("ux_subscription_usages_competence");
+
+                    b.ToTable("subscription_usages", "commercial", t =>
+                        {
+                            t.HasCheckConstraint("ck_subscription_usages_competence", "EXTRACT(DAY FROM competence) = 1");
+                        });
+                });
+
+            modelBuilder.Entity("BemAqui.Commercial.Domain.SubscriptionUsageLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("quantity");
+
+                    b.Property<Guid>("SubscriptionItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("subscription_item_id");
+
+                    b.Property<Guid>("UsageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("usage_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_subscription_usage_lines");
+
+                    b.HasIndex("SubscriptionItemId")
+                        .HasDatabaseName("ix_subscription_usage_lines_subscription_item_id");
+
+                    b.HasIndex("UsageId", "SubscriptionItemId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_subscription_usage_lines_usage_id_subscription_item_id");
+
+                    b.ToTable("subscription_usage_lines", "commercial", t =>
+                        {
+                            t.HasCheckConstraint("ck_subscription_usage_lines_quantity", "quantity >= 0");
                         });
                 });
 
@@ -11695,6 +11889,61 @@ namespace BemAqui.Host.Persistence.Migrations
                             t.HasCheckConstraint("ck_subscription_invoices_amount", "amount >= 0");
 
                             t.HasCheckConstraint("ck_subscription_invoices_competence", "EXTRACT(DAY FROM competence) = 1");
+                        });
+                });
+
+            modelBuilder.Entity("BemAqui.Finance.Domain.SubscriptionInvoiceLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("description");
+
+                    b.Property<Guid>("InvoiceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("invoice_id");
+
+                    b.Property<Guid?>("ItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("item_id");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("quantity");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("unit_price");
+
+                    b.HasKey("Id")
+                        .HasName("pk_subscription_invoice_lines");
+
+                    b.HasIndex("InvoiceId", "Position")
+                        .IsUnique()
+                        .HasDatabaseName("ix_subscription_invoice_lines_invoice_id_position");
+
+                    b.ToTable("subscription_invoice_lines", "finance", t =>
+                        {
+                            t.HasCheckConstraint("ck_subscription_invoice_lines_amount", "amount >= 0");
+
+                            t.HasCheckConstraint("ck_subscription_invoice_lines_quantity", "quantity >= 0");
                         });
                 });
 
@@ -28577,6 +28826,12 @@ namespace BemAqui.Host.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_contract_subscriptions_contracts_contract_id");
+
+                    b.HasOne("BemAqui.Commercial.Domain.ContractSubscription", null)
+                        .WithMany()
+                        .HasForeignKey("MergedIntoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_contract_subscriptions_contract_subscriptions_merged_into_id");
                 });
 
             modelBuilder.Entity("BemAqui.Commercial.Domain.Project", b =>
@@ -28835,6 +29090,50 @@ namespace BemAqui.Host.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_subscription_changes_contract_subscriptions_subscription_id");
+                });
+
+            modelBuilder.Entity("BemAqui.Commercial.Domain.SubscriptionItem", b =>
+                {
+                    b.HasOne("BemAqui.Commercial.Domain.ContractSubscription", null)
+                        .WithMany()
+                        .HasForeignKey("SubscriptionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_subscription_items_contract_subscriptions_subscription_id");
+                });
+
+            modelBuilder.Entity("BemAqui.Commercial.Domain.SubscriptionUsage", b =>
+                {
+                    b.HasOne("BemAqui.Commercial.Domain.Contract", null)
+                        .WithMany()
+                        .HasForeignKey("ContractId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_subscription_usages_contracts_contract_id");
+
+                    b.HasOne("BemAqui.Commercial.Domain.ContractSubscription", null)
+                        .WithMany()
+                        .HasForeignKey("SubscriptionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_subscription_usages_contract_subscriptions_subscription_id");
+                });
+
+            modelBuilder.Entity("BemAqui.Commercial.Domain.SubscriptionUsageLine", b =>
+                {
+                    b.HasOne("BemAqui.Commercial.Domain.SubscriptionItem", null)
+                        .WithMany()
+                        .HasForeignKey("SubscriptionItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_subscription_usage_lines_subscription_items_subscription_it");
+
+                    b.HasOne("BemAqui.Commercial.Domain.SubscriptionUsage", null)
+                        .WithMany()
+                        .HasForeignKey("UsageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_subscription_usage_lines_subscription_usages_usage_id");
                 });
 
             modelBuilder.Entity("BemAqui.Commercial.Domain.TimeEntryCostHistory", b =>
@@ -29209,6 +29508,16 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasForeignKey("ReceivableId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_subscription_invoices_receivables_receivable_id");
+                });
+
+            modelBuilder.Entity("BemAqui.Finance.Domain.SubscriptionInvoiceLine", b =>
+                {
+                    b.HasOne("BemAqui.Finance.Domain.SubscriptionInvoice", null)
+                        .WithMany()
+                        .HasForeignKey("InvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_subscription_invoice_lines_subscription_invoices_invoice_id");
                 });
 
             modelBuilder.Entity("BemAqui.Fiscal.Domain.CancellationRequest", b =>

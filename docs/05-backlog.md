@@ -1174,7 +1174,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
 
 **Feature B6 — Assinatura por quantidade**
 
-- **REC-01g [ ] Assinatura com vários itens e quantidade variável, por mês calendário, com uso informado por aplicativo (M)** — ordem 16 — depende de REC-01b, INT-07b e da ADR 0058 (revisa a ADR 0056 §2)
+- **REC-01g [x] Assinatura com vários itens e quantidade variável, por mês calendário, com uso informado por aplicativo (M)** — ordem 16 — depende de REC-01b, INT-07b e da ADR 0058 (revisa a ADR 0056 §2)
   - **Como** financeiro, **quero** cobrar a assinatura por quantidade (usuários, unidades), informada todo mês pelo sistema que mede o uso, **para** a fatura sair certa sem digitação.
   - **CA:**
     1. Dado uma assinatura, quando edito, então há um ou mais itens, cada um com quantidade e preço unitário (ex.: usuário administrativo e usuário operacional); a mensalidade é a soma; assinatura antiga fica com um item, quantidade 1 e o mesmo valor (regressão).
@@ -1189,6 +1189,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
   - **Auditoria:** uso informado, confirmado e alterado à mão.
   - **Ajuda:** ajuda de assinatura no contrato e no orçamento atualizada.
   - **Não faz:** cobrança por faixa; aniversário por cliente; pró-rata no meio do mês; cartão.
+  - **Feito (07/12/2026):** story detalhada em [`docs/stories/REC-01g-assinatura-por-itens-e-uso.md`](stories/REC-01g-assinatura-por-itens-e-uso.md). Itens em `commercial.subscription_items`, uso em `subscription_usages`/`subscription_usage_lines`, linhas do título em `finance.subscription_invoice_lines`; limite em Parâmetros (`subscriptions.usage_variation_pct`, padrão 30%); pauta `subscriptions.usage_pending`. Sem ação nova no catálogo. Migration aditiva `SubscriptionItemsUsageRec01g` (tenant). **Decisões tomadas sem o PO (opção conservadora), pendentes de confirmação:** uso só na assinatura criada por aplicativo; variação sobre o valor total do mês (anterior zero conta como acima); competência até 3 meses à frente; a assinatura de aplicativo passa a ser cobrada pela rotina a partir do mês seguinte à migration (sem cobrança retroativa); linhas legadas da INT-07b unidas numa assinatura por `externalId` (as outras ficam Encerradas com `merged_into_id`); mês com valor zero vira cortesia; confirmar exige 2FA e não há "recusar" (o aplicativo reenvia).
 
 ### Épico C — Gestão
 

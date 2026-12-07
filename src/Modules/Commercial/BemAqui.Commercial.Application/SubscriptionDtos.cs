@@ -32,6 +32,12 @@ public sealed record ContractSubscriptionView(
 
     /// <summary>REC-01e: o ciclo de vida (fim, renovação, suspensão, cancelamento e multa, regra de atraso, fidelidade).</summary>
     public SubscriptionLifecycleView? Lifecycle { get; init; }
+
+    /// <summary>REC-01g CA 1: os itens (quantidade contratada × preço unitário); a mensalidade é a soma.</summary>
+    public IReadOnlyList<SubscriptionItemView> Items { get; init; } = [];
+
+    /// <summary>REC-01g: cobrada pelo uso informado a cada mês (a assinatura do aplicativo parceiro).</summary>
+    public bool ByUsage { get; init; }
 }
 
 /// <summary>

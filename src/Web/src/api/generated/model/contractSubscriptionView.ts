@@ -6,6 +6,7 @@
  */
 import type { AdjustmentIndex } from './adjustmentIndex';
 import type { FirstMonthMode } from './firstMonthMode';
+import type { SubscriptionItemView } from './subscriptionItemView';
 import type { SubscriptionLifecycleView } from './subscriptionLifecycleView';
 import type { SubscriptionSource } from './subscriptionSource';
 import type { SubscriptionStartMode } from './subscriptionStartMode';
@@ -51,4 +52,6 @@ export interface ContractSubscriptionView {
   adjustmentNoDeflation?: boolean;
   version: number;
   lifecycle?: null | SubscriptionLifecycleView;
+  items?: SubscriptionItemView[];
+  byUsage?: boolean;
 }

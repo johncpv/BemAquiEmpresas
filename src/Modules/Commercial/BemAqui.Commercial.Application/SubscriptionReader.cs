@@ -24,7 +24,7 @@ public sealed class SubscriptionReader(ICommercialDb db) : ISubscriptionReader
     {
         var graceFrom = until.AddDays(-CancelledGraceDays);
         return await WithStepsAsync(await Billable(db.ContractSubscriptions.AsNoTracking()
-                .Where(s => s.ExternalId == null && s.StartedOn != null && s.StartedOn <= until
+                .Where(s => s.MergedIntoId == null && s.StartedOn != null && s.StartedOn <= until
                     && (s.Status == SubscriptionStatus.Active || (s.Status == SubscriptionStatus.Cancelled && s.EndsOn != null && s.CancelledAt != null && s.EndsOn >= graceFrom)))
                 .OrderBy(s => s.StartedOn).ThenBy(s => s.Id), cancellationToken),
             cancellationToken);
@@ -32,13 +32,13 @@ public sealed class SubscriptionReader(ICommercialDb db) : ISubscriptionReader
 
     public async Task<BillableSubscription?> FindActiveAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var rows = await Billable(db.ContractSubscriptions.AsNoTracking().Where(s => s.Id == id && s.ExternalId == null && s.Status == SubscriptionStatus.Active && s.StartedOn != null), cancellationToken);
+        var rows = await Billable(db.ContractSubscriptions.AsNoTracking().Where(s => s.Id == id && s.ExternalId == null && s.MergedIntoId == null && s.Status == SubscriptionStatus.Active && s.StartedOn != null), cancellationToken);
         return rows.Count == 0 ? null : (await WithStepsAsync(rows, cancellationToken))[0];
     }
 
     public async Task<BillableSubscription?> FindBillableAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var rows = await Billable(db.ContractSubscriptions.AsNoTracking().Where(s => s.Id == id && s.ExternalId == null && s.StartedOn != null
+        var rows = await Billable(db.ContractSubscriptions.AsNoTracking().Where(s => s.Id == id && s.MergedIntoId == null && s.StartedOn != null
             && (s.Status == SubscriptionStatus.Active || (s.Status == SubscriptionStatus.Cancelled && s.EndsOn != null && s.CancelledAt != null))), cancellationToken);
         return rows.Count == 0 ? null : (await WithStepsAsync(rows, cancellationToken))[0];
     }
@@ -51,10 +51,15 @@ public sealed class SubscriptionReader(ICommercialDb db) : ISubscriptionReader
             return rows;
         }
 
-        var steps = await SubscriptionPricing.StepsAsync(db, rows.Select(r => r.Id).ToList(), ct);
-        return rows.Select(r => steps.TryGetValue(r.Id, out var list)
-            ? r with { PriceSteps = list.Steps, PlanName = list.BasePlanName ?? r.PlanName }
-            : r).ToList();
+        var ids = rows.Select(r => r.Id).ToList();
+        var steps = await SubscriptionPricing.StepsAsync(db, ids, ct);
+        // REC-01g CA 4 e 5: a assinatura do aplicativo cobra pelo uso (degraus por competência, com as linhas) e espera a confirmação da variação.
+        var usage = await SubscriptionUsagePricing.PricingAsync(db, ids, ct);
+        return rows.Select(r => usage.TryGetValue(r.Id, out var u)
+            ? r with { MonthlyAmount = u.BaseAmount, PriceSteps = u.Steps, BaseLines = u.BaseLines, HeldCompetences = u.Held }
+            : steps.TryGetValue(r.Id, out var list)
+                ? r with { PriceSteps = list.Steps, PlanName = list.BasePlanName ?? r.PlanName }
+                : r).ToList();
     }
 
     /// <summary>REC-01c: o piso da cobrança (<c>billing_start_competence</c>) vai como <c>BillFrom</c>; REC-01e: o fim, como <c>BillUntil</c>.</summary>
