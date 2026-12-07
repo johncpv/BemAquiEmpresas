@@ -32,5 +32,8 @@ Cadastrar os aplicativos de parceiros que podem conectar às empresas deste ambi
 
 A lista põe na frente o que pede ação: **Suspenso** e **Em homologação**, depois por nome. A última chamada de cada aplicativo fica no detalhe, na aba **Empresas**.
 
+## Para o parceiro
+O guia do integrador, o OpenAPI `partner-finance-v1` para baixar e o changelog do contrato ficam públicos em `/developers`, no endereço desta plataforma (sem login e sem dado de empresa). Mande esse endereço ao contato técnico junto com a credencial de teste: ali estão a conexão, a idempotência, a fila de envio, o mapa de contas, a assinatura dos avisos, o ambiente de teste, os limites, os erros e o checklist de homologação.
+
 ## Perguntas frequentes
 **Posso apagar um aplicativo?** Não. Só o rascunho que nunca saiu de Rascunho é descartado. Para tirar um aplicativo de uso, suspenda.

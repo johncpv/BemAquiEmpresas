@@ -2,7 +2,11 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using FluentAssertions;
+using BemAqui.BuildingBlocks.Integration;
+using BemAqui.BuildingBlocks.Web;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace BemAqui.Integration.Tests;
 
@@ -75,6 +79,47 @@ public class OpenApiDocumentTests(PostgresFixture postgres)
             .Should().Be(routes, "a referência das rotas da tela do Conecta vem do mesmo documento");
     }
 
+    /// <summary>
+    /// INT-16 CA 2 e 3: o documento público <c>partner-finance-v1</c> (docs/integracoes/api-financeira/partner-finance-v1.json) é derivado do <c>integration-v1</c>
+    /// vivo, só com as rotas que declaram o contrato <c>partner-finance-v1</c> (metadado das rotas), mais os escopos, os erros e os exemplos do arquivo versionado.
+    /// Remover ou renomear rota, campo, erro ou aviso falha mesmo com <c>BQ_UPDATE_OPENAPI=1</c>; o que cresce entra com a atualização (e o CHANGELOG ganha a linha:
+    /// <c>PartnerFinanceDocumentationTests</c>).
+    /// </summary>
+    [Fact]
+    public async Task OpenAPI_partner_finance_v1_e_derivado_do_contrato_e_so_cresce_de_forma_aditiva()
+    {
+        await using var factory = HostSmokeTests.Factory(postgres.ConnectionString).WithWebHostBuilder(b => b.UseEnvironment("Development"));
+        using var client = factory.CreateClient();
+
+        var integration = JsonNode.Parse(await client.GetStringAsync(new Uri("/openapi/integration-v1.json", UriKind.Relative), TestContext.Current.CancellationToken))!.AsObject();
+        integration.Remove("servers");
+        var routes = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
+            .Where(e => e.Metadata.GetMetadata<ConnectedAppEndpointAttribute>()?.Contract == AppContracts.PartnerFinanceV1)
+            .SelectMany(e => (e.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? []).Select(m => (m, PartnerFinanceDocument.OpenApiPath(e.RoutePattern.RawText!))))
+            .ToList();
+        routes.Should().NotBeEmpty("as rotas do contrato financeiro declaram partner-finance-v1");
+        var root = RepositoryRoot();
+        var examples = JsonNode.Parse(await File.ReadAllTextAsync(PartnerFinanceDocument.PathOf(root, PartnerFinanceDocument.ExamplesFile), TestContext.Current.CancellationToken))!.AsObject();
+        var derived = PartnerFinanceDocument.Derive(integration, routes, examples);
+        var current = PartnerFinanceDocument.Serialize(derived);
+        var path = PartnerFinanceDocument.PathOf(root, PartnerFinanceDocument.DocumentFile);
+
+        if (File.Exists(path))
+        {
+            var removed = new List<string>();
+            Removed(JsonNode.Parse(await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken)), derived, "$", removed);
+            removed.Should().BeEmpty("partner-finance-v1 só cresce de forma aditiva: quebra vai para v2 (INT-16 CA 3)");
+        }
+
+        if (Environment.GetEnvironmentVariable("BQ_UPDATE_OPENAPI") == "1")
+        {
+            await File.WriteAllTextAsync(path, current, TestContext.Current.CancellationToken);
+        }
+
+        (await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken)).Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Should().Be(current, "o contrato financeiro mudou: rode o workflow openapi.yml (sh scripts/openapi-from-ci.sh <branch>) e acrescente a linha no CHANGELOG");
+    }
+
     /// <summary>Método, rota, escopo e resumo de cada operação, na ordem do documento (a referência "Para desenvolvedores" da tela do Conecta).</summary>
     private static string Routes(JsonObject document)
     {
@@ -98,7 +143,10 @@ public class OpenApiDocumentTests(PostgresFixture postgres)
             + "export const INTEGRATION_V1_ROUTES: readonly IntegrationRoute[] = " + list.ToJsonString(Indented).Replace("\r\n", "\n", StringComparison.Ordinal) + "\n";
     }
 
-    /// <summary>Tudo o que existia no contrato e sumiu: chave de objeto, item de lista de texto (códigos, enums) ou valor trocado (fora textos livres).</summary>
+    /// <summary>
+    /// Tudo o que existia no contrato e sumiu: chave de objeto, item de lista de texto (códigos, enums) ou valor trocado (fora textos livres e o valor de um exemplo;
+    /// o exemplo que some ainda conta, INT-16).
+    /// </summary>
     private static void Removed(JsonNode? before, JsonNode? after, string at, List<string> removed)
     {
         switch (before)
@@ -116,7 +164,7 @@ public class OpenApiDocumentTests(PostgresFixture postgres)
                     {
                         removed.Add(at + "." + key);
                     }
-                    else if (key is not ("description" or "summary" or "title" or "required"))
+                    else if (key is not ("description" or "summary" or "title" or "required" or "example" or "x-example-note"))
                     {
                         Removed(value, now[key], at + "." + key, removed);
                     }

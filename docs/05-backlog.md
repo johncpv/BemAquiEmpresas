@@ -953,7 +953,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
   - **Herdado e feito:** "Enviar teste" e "Trocar segredo" dos avisos por aplicativo (INT-06b D7; Proprietário, 2FA, segredo nunca na tela); prazo do lote por aplicativo.
   - **Não faz:** painel para o parceiro (portal futuro); alerta por WhatsApp; reenviar ao endereço novo os avisos retidos e propagar o endereço (INT-11 O2 e P13: a decisão foi reter); alerta de inatividade da empresa de teste (INT-12a P10, tela da plataforma: INT-17 ou INT-12c). Decisões D1 a D15 na story.
 
-- **INT-16 [ ] Documentação pública: OpenAPI `partner-finance-v1` versionada, guia do integrador e changelog (M)** — ordem 19 — depende de todas as rotas do Épico B
+- **INT-16 [x] Documentação pública: OpenAPI `partner-finance-v1` versionada, guia do integrador e changelog (M)** — ordem 19 — depende de todas as rotas do Épico B
   - **Como** desenvolvedor de um parceiro, **quero** a especificação e um guia com exemplos, **para** integrar sem depender de conversa com o time do BemAqui.
   - **CA:**
     1. Dado o host da plataforma, quando abro `/developers`, então vejo o guia e o OpenAPI `partner-finance-v1` para baixar, sem login e sem dado de tenant.
@@ -966,12 +966,13 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
   - **Auditoria:** não se aplica.
   - **Ajuda:** o próprio guia; `Ajuda/plataforma-aplicativos-parceiros.md` aponta para ele.
   - **Não faz:** portal com login, SDK, console de teste.
+  - **Feito (07/12/2026):** `/developers` e `/developers/{arquivo}` no host da plataforma (adendo à ADR 0009, rotas anônimas no `EndpointAuthorizationTests`); OpenAPI derivado do `integration-v1` pelas rotas que declaram `partner-finance-v1` mais `partner-finance-v1.exemplos.json` (`OpenApiDocumentTests` e `PartnerFinanceDocumentationTests`); guia, changelog com impressão do contrato e benchmark conferido em `docs/integracoes/api-financeira`.
 
 ### Épico B — Contrato financeiro v1
 
 **Feature B1 — Mapa de contas**
 
-- **INT-13 [ ] Mapa de contas do aplicativo: tipo e categoria → conta e centro de custo; chave de conta → conta financeira (M)** — ordem 5 — depende de INT-06b — [story](stories/INT-13-mapa-de-contas-do-aplicativo.md)
+- **INT-13 [x] Mapa de contas do aplicativo: tipo e categoria → conta e centro de custo; chave de conta → conta financeira (M)** — ordem 5 — depende de INT-06b — [story](stories/INT-13-mapa-de-contas-do-aplicativo.md)
   - **Como** financeiro, **quero** dizer em tela para qual conta e centro de custo vai cada tipo de linha do aplicativo, **para** o parceiro não precisar conhecer o meu plano de contas.
   - **CA:**
     1. Dado `partner_apps.edit` e `finance.edit`, quando abro a aba "Mapa de contas" do aplicativo, então vejo as linhas por caminho (Título, Liquidação, Fechamento), tipo e categoria, com conta, centro de custo e situação.
@@ -990,7 +991,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
 
 **Feature B2 — Cliente e contrato**
 
-- **INT-07a [ ] Cliente pagador (PJ ou PF) pela API, por `externalId` (P)** — ordem 6 — depende de INT-06a — [story](stories/INT-07a-cliente-pagador-pela-api.md)
+- **INT-07a [x] Cliente pagador (PJ ou PF) pela API, por `externalId` (P)** — ordem 6 — depende de INT-06a — [story](stories/INT-07a-cliente-pagador-pela-api.md)
   - **Como** aplicativo parceiro, **quero** enviar meus clientes por um id meu, **para** referenciá-los em contratos e títulos sem guardar ids do ERP.
   - **CA:**
     1. Dado `PUT /integration/parties/{externalId}` com CNPJ ou CPF novo, então cria o terceiro com papel cliente e responde `created`.
@@ -1006,7 +1007,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
   - **Ajuda:** sem tela nova.
   - **Não faz:** prestador terceiro (promotor, entregador), em nenhuma forma; fornecedor; mudar documento.
 
-- **INT-07b [ ] Contrato externo com projeto de serviço, sem orçamento (M)** — ordem 7 — depende de INT-07a — [story](stories/INT-07b-contrato-externo.md)
+- **INT-07b [x] Contrato externo com projeto de serviço, sem orçamento (M)** — ordem 7 — depende de INT-07a — [story](stories/INT-07b-contrato-externo.md)
   - **Como** dono, **quero** que cada contrato do meu cliente no sistema do parceiro vire um contrato com projeto no ERP, **para** ver o resultado por contrato.
   - **CA:**
     0. Dado o `externalId` do contrato, então ele é **estável pelo pagador**: um contrato por cliente pagador; quando o aplicativo reenvia com outro `agreement` (acordo comercial vigente: referência, início e fim), então o contrato é o mesmo, o acordo novo vale dali em diante e o anterior fica no histórico. Nenhum contrato nem projeto novo nasce.
@@ -1086,7 +1087,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
   - **Ajuda:** `Ajuda/financeiro-contas-bancarias.md` atualizada.
   - **Não faz:** API de gateway nenhum; split.
 
-- **INT-14a [ ] Lote de liquidação diário (entrada): linhas tipadas viram lançamentos resumidos (M)** — ordem 12 — depende de INT-13 e BNK-04 — `Done (implementada em 05/12/2026; aguarda revisão)` — [story](stories/INT-14a-lote-de-liquidacao-diario.md)
+- **INT-14a [x] Lote de liquidação diário (entrada): linhas tipadas viram lançamentos resumidos (M)** — ordem 12 — depende de INT-13 e BNK-04 — `Done (implementada em 05/12/2026; aguarda revisão)` — [story](stories/INT-14a-lote-de-liquidacao-diario.md)
   - **Como** financeiro, **quero** receber por dia e por conta o resumo do que entrou e saiu pela operação do parceiro, **para** ter o caixa certo sem milhares de lançamentos.
   - **CA:**
     1. Dado `POST /integration/settlement-batches` válido, então cada linha vira um lançamento na conta da `accountKey`, na data do lote, na conta do mapa, pendente de conciliação, com contrato e centro de custo.
@@ -1107,7 +1108,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
   - **Ajuda:** `Ajuda/financeiro-liquidacoes.md`.
   - **Não faz:** conciliar (INT-14b); linha por operação; pagar.
 
-- **INT-14b [ ] Conciliação do lote com o extrato: várias linhas do extrato ↔ um lançamento resumido (M)** — ordem 13 — depende de INT-14a e BNK-03b — `Done (implementada em 06/12/2026; aguarda revisão)` — [story](stories/INT-14b-conciliacao-do-lote-com-o-extrato.md)
+- **INT-14b [x] Conciliação do lote com o extrato: várias linhas do extrato ↔ um lançamento resumido (M)** — ordem 13 — depende de INT-14a e BNK-03b — `Done (implementada em 06/12/2026; aguarda revisão)` — [story](stories/INT-14b-conciliacao-do-lote-com-o-extrato.md)
   - **Como** financeiro, **quero** ligar de uma vez as 38 saídas do extrato ao lançamento de repasse do dia, **para** conciliar em minutos.
   - **CA:**
     1. Dado um lançamento resumido de R$ X com `count: 38` e 38 linhas do extrato no mesmo dia e sentido somando X, quando abro a conciliação, então o sistema **sugere** o grupo e mostra soma, quantidade e diferença.
@@ -1124,7 +1125,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
 
 **Feature B5 — Fechamento de competência**
 
-- **INT-09a [ ] Fechamento de competência (entrada): linhas por contrato, conferência e recusa com motivo por contrato (M)** — ordem 14 — depende de INT-07b e INT-13 — [story](stories/INT-09a-fechamento-de-competencia-entrada.md)
+- **INT-09a [x] Fechamento de competência (entrada): linhas por contrato, conferência e recusa com motivo por contrato (M)** — ordem 14 — depende de INT-07b e INT-13 — [story](stories/INT-09a-fechamento-de-competencia-entrada.md)
   - **Como** financeiro, **quero** receber o resultado do mês por contrato já conferido, **para** não aceitar número que não fecha.
   - **CA:**
     1. Dado `POST /integration/period-closings` válido, então o fechamento fica "Aguardando aceite" e **nada** entra no DRE.
@@ -1141,7 +1142,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
   - **Ajuda:** `Ajuda/financeiro-fechamentos.md`.
   - **Não faz:** aceitar, travar, lançar no DRE (INT-09b).
 
-- **INT-09b [ ] Fechamento de competência: aceite, trava, lançamentos no DRE e no resultado do contrato, ajustes e avisos (M)** — ordem 15 — depende de INT-09a — `Done (implementada em 06/12/2026; aguarda revisão)` — [story](stories/INT-09b-fechamento-aceite-trava-dre.md)
+- **INT-09b [x] Fechamento de competência: aceite, trava, lançamentos no DRE e no resultado do contrato, ajustes e avisos (M)** — ordem 15 — depende de INT-09a — `Done (implementada em 06/12/2026; aguarda revisão)` — [story](stories/INT-09b-fechamento-aceite-trava-dre.md)
   - **Como** dono, **quero** aceitar o fechamento do mês e ver o resultado por contrato, **para** saber o lucro de cada cliente com o mês travado.
   - **CA:**
     1. Dado fechamento "Aguardando aceite", quando alguém com `finance.approve` clica **Aceitar fechamento** e confirma os totais, então as linhas viram lançamentos de resultado na competência, a competência trava para o aplicativo e sai `period_closing.accepted`.

@@ -213,6 +213,9 @@ builder.Services.AddDeviceAuthentication();
     BemAqui.Host.Marketplaces.ChannelCallbackRouter.MapChannelCallbackRouter(app);
     // Avisos dos canais de venda (MKT-00c2, ADR 0060 §4, adendos às ADR 0031 e 0009): anônima, fora de /api/v1 e do OpenAPI, só no host de integrações; só escreve no catálogo.
     BemAqui.Host.Marketplaces.ChannelNoticeRoute.MapChannelNoticeRoute(app);
+    // Documentação pública da API financeira dos parceiros (INT-16, adendo de 07/12/2026 à ADR 0009): só leitura, sem login, só no host da plataforma.
+    BemAqui.Host.Developers.DeveloperDocs.EnsureLoaded();
+    BemAqui.Host.Developers.DeveloperDocs.MapDeveloperDocs(app);
     app.MapHub<PingHub>(PingHub.Path);
     app.MapHub<BemAqui.Host.Realtime.ProductionHub>(BemAqui.Host.Realtime.ProductionHub.Path).RequireHubAccess("production", "production.view", "shopfloor.view").AllowPinSession();
     app.MapHub<KioskHub>(KioskHub.Path).RequireKiosk(); // só o principal de quiosque, grupos das claims (ADR 0030 §3)

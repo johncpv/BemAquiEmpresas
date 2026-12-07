@@ -113,6 +113,20 @@ public sealed class TenantResolutionMiddleware(
             await NotFound(context);
             return;
         }
+        // Documentação pública do integrador (INT-16, adendo de 07/12/2026 à ADR 0009): só no host da plataforma, fora da allowlist do painel e sem tenant (os
+        // arquivos são os do build). Em host de tenant a rota não existe.
+        if (BemAqui.Host.Developers.DeveloperDocs.IsDeveloperPath(context.Request.Path))
+        {
+            if (string.Equals(host, TenantDomain.Normalize(platform.Value.Host), StringComparison.Ordinal))
+            {
+                await next(context);
+                return;
+            }
+
+            await NotFound(context);
+            return;
+        }
+
         if (string.Equals(host, TenantDomain.Normalize(platform.Value.Host), StringComparison.Ordinal))
         {
             // Host da plataforma: só as rotas da plataforma, e só de IP permitido. Rota de tenant aqui não existe.
