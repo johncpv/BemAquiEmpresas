@@ -73,6 +73,7 @@ job de entrega (14h00–14h01) ───────────┘── índic
 | `Marketplaces__Notices__MaxDeliveryAttempts` | `24` | Tentativas de entrega antes de descartar a linha (`max_attempts`) e disparar o alerta. |
 | `Marketplaces__Notices__RetentionDays` | `7` | Retenção da caixa de entrada (linhas descartadas por vendedor desconhecido saem em 1 hora; expurgo de hora em hora). |
 | `Marketplaces__Queue__DeniedResourceMinutes` | `10` | Memória curta de recurso negado pelo canal (por empresa, no processo). |
+| `Marketplaces__Queue__MissedNoticesEnabled` | `false` | Conferência dos avisos perdidos **por conta** (MKT-01b). **Fica desligada** (revisão de segurança M1): a lista de perdidos do canal é do aplicativo inteiro, e o desenho definitivo é uma conferência por aplicativo (MKT-01b2), que só liga depois de a MKT-000b confirmar quem pode ler a lista. Desligada, o recorrente não enfileira nada e a causa `webhook_gap` não aparece. |
 
 Com a recepção ligada, a API confere na subida o host (diferente do da plataforma), limites positivos, tempo mínimo entre 0 e 10 s e a lista de endereços. Configuração errada: a API não sobe. O `bemaqui-integracoes.conf` também limita `/webhooks/` no nginx (`limit_req_zone bqe_notices`, 30 req/s por IP, rajada de 60, 429), com a zona declarada no próprio arquivo (conf.d entra no contexto `http`).
 

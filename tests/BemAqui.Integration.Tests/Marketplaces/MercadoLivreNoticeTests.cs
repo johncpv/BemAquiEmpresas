@@ -45,6 +45,8 @@ public class MercadoLivreNoticeTests(TenancyFixture tenancy) : IClassFixture<Ten
         b.UseSetting("Marketplaces:Notices:MinResponseMilliseconds", "0");
         b.UseSetting("Marketplaces:Notices:PerSourcePerMinute", "10000");
         b.UseSetting("Marketplaces:Notices:PerSellerPerMinute", "10000");
+        // A conferência dos avisos perdidos é desligada por padrão (revisão de segurança M1): aqui ela é testada ligada.
+        b.UseSetting("Marketplaces:Queue:MissedNoticesEnabled", "true");
         b.ConfigureTestServices(s =>
         {
             s.AddHttpClient(ChannelConnectors.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => tenancy.State<MercadoLivreNoticeHostState>().Channel.Handler());
@@ -242,13 +244,13 @@ public class MercadoLivreNoticeTests(TenancyFixture tenancy) : IClassFixture<Ten
 
     // ---- CA 9 e 10: a conferência dos avisos perdidos.
 
-    private async Task<SyncExecution> RunMissedOnceAsync(Guid account, string seller)
+    private async Task<SyncExecution> RunMissedOnceAsync(Guid account, string seller, ConnectorLimits? limits = null)
     {
         await using var scope = await _h.ScopeAsync(A);
         var services = scope.ServiceProvider;
         var executor = services.GetServices<ISyncExecutor>().Single(e => e.Kind == NoticeSyncKinds.Missed);
         var connector = services.GetRequiredService<ConnectorRegistry>().Find(Channel)!;
-        var call = new ChannelCall(new ChannelAccountRef(account, seller), new BearerCanary(FakeMercadoLivre.AccessPrefix + seller), MercadoLivreLimits.Defaults);
+        var call = new ChannelCall(new ChannelAccountRef(account, seller), new BearerCanary(FakeMercadoLivre.AccessPrefix + seller), limits ?? MercadoLivreLimits.Defaults);
         var context = new SyncContext(Guid.NewGuid(), NoticeSyncKinds.Missed, NoticeSyncKinds.MissedKey, new Dictionary<string, string>(), SyncRequestOrigin.System, call, connector);
         return await executor.ExecuteAsync(context, CancellationToken.None);
     }
@@ -350,5 +352,61 @@ public class MercadoLivreNoticeTests(TenancyFixture tenancy) : IClassFixture<Ten
         });
         await job.ExecuteAsync(A.Id, new MissedNoticesArgs(), CancellationToken.None);
         (await RequestsAsync(A, account)).Should().BeEmpty();
+    }
+
+    private Task<SyncCursor?> CursorAsync(Guid account, string kind) =>
+        _h.WithDbAsync(A, db => db.SyncCursors.AsNoTracking().FirstOrDefaultAsync(c => c.AccountId == account && c.Kind == kind));
+
+    [Fact]
+    public async Task Recusa_permanente_da_lista_conta_como_tentativa_sem_falha_aberta_e_espera_o_intervalo()
+    {
+        await ReadyAsync();
+        Fake.Missed.Clear();
+        Fake.MissedFailAt.Clear();
+        var seller = FakeMercadoLivre.NewSeller();
+        var account = await AccountAsync(A, seller);
+        Fake.MissedRefused = true;
+        try
+        {
+            (await RunMissedOnceAsync(account, seller)).Error.Should().BeNull("a recusa conta como tentativa: o pedido conclui sem falha aberta");
+        }
+        finally
+        {
+            Fake.MissedRefused = false;
+        }
+
+        (await CursorAsync(account, NoticeCursorKinds.Attempt))!.LastRunAt.Should().NotBeNull();
+        (await CursorAsync(account, NoticeCursorKinds.Mark)).Should().BeNull("a marca é só da conferência fechada");
+        (await _h.WithDbAsync(A, db => db.HealthEvents.AsNoTracking().AnyAsync(h => h.AccountId == account && h.ResolvedAt == null))).Should().BeFalse();
+
+        var job = ActivatorUtilities.CreateInstance<MissedNoticesJob>(_h.Factory.Services);
+        await job.ExecuteAsync(A.Id, new MissedNoticesArgs(), CancellationToken.None);
+        (await RequestsAsync(A, account)).Should().NotContain(r => r.Kind == NoticeSyncKinds.Missed, "a tentativa recusada respeita o intervalo");
+    }
+
+    [Fact]
+    public async Task No_teto_de_paginas_a_proxima_conferencia_continua_de_onde_parou()
+    {
+        await ReadyAsync();
+        Fake.Missed.Clear();
+        Fake.MissedFailAt.Clear();
+        var seller = FakeMercadoLivre.NewSeller();
+        var account = await AccountAsync(A, seller);
+        var sent = Sent(TimeSpan.FromMinutes(30));
+        Fake.Missed["orders_v2"] = [FakeMercadoLivre.Notice("orders_v2", "/orders/" + Number(), seller, OurApp, sent)];
+        Fake.Missed["items"] = [FakeMercadoLivre.Notice("items", "/items/" + Listing(), seller, OurApp, sent)];
+        var onePage = MercadoLivreLimits.Defaults with { MissedNoticeMaxPages = 1 };
+
+        (await RunMissedOnceAsync(account, seller, onePage)).Error.Should().BeNull();
+        (await RunningAsync(account)).Should().BeFalse("no teto, a conferência fecha");
+        (await CursorAsync(account, NoticeCursorKinds.Mark))!.Cursor.Should().Be("1:0", "a posição fica guardada para a próxima");
+        (await RecoveredAsync(account)).Should().ContainSingle(e => e.EventType == ChannelNoticeTopics.Order);
+
+        (await RunMissedOnceAsync(account, seller, onePage)).Error.Should().BeNull();
+        (await RecoveredAsync(account)).Should().Contain(e => e.EventType == ChannelNoticeTopics.Listing, "a próxima conferência leu os anúncios, não recomeçou dos pedidos");
+        (await CursorAsync(account, NoticeCursorKinds.Mark))!.Cursor.Should().Be("2:0");
+
+        (await RunMissedOnceAsync(account, seller, onePage)).Error.Should().BeNull();
+        (await CursorAsync(account, NoticeCursorKinds.Mark))!.Cursor.Should().BeNull("depois do último tópico, a próxima recomeça do início");
     }
 }

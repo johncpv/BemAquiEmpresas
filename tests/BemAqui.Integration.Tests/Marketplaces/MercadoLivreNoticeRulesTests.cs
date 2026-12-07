@@ -2,9 +2,11 @@ using System.Net;
 using System.Text;
 using BemAqui.Marketplaces.Application.Connectors;
 using BemAqui.Marketplaces.Application.Notices;
+using BemAqui.Marketplaces.Application.Queue;
 using BemAqui.Marketplaces.Domain;
 using BemAqui.Marketplaces.Infrastructure.Connectors.MercadoLivre;
 using FluentAssertions;
+using Microsoft.Extensions.Options;
 
 namespace BemAqui.Integration.Tests.Marketplaces;
 
@@ -170,12 +172,91 @@ public class MercadoLivreNoticeRulesTests
     public void Impressao_digital_e_estavel_e_muda_com_o_envio()
     {
         var a = new ChannelNotice(Seller, null, ChannelNoticeTopics.Order, "1", new DateTimeOffset(2026, 12, 6, 12, 0, 0, TimeSpan.Zero));
-        MissedNoticesExecutor.Fingerprint("canal", a).Should().Be(MissedNoticesExecutor.Fingerprint("canal", a with { AppId = "1234567890" }), "o aplicativo não muda o aviso");
-        MissedNoticesExecutor.Fingerprint("canal", a).Should().NotBe(MissedNoticesExecutor.Fingerprint("canal", a with { SentAt = a.SentAt!.Value.AddSeconds(1) }));
-        MissedNoticesExecutor.Fingerprint("canal", a).Should().HaveLength(32);
+        MissedNoticesExecutor.Fingerprint("canal", a, Day).Should().Be(MissedNoticesExecutor.Fingerprint("canal", a with { AppId = "1234567890" }, Day), "o aplicativo não muda o aviso");
+        MissedNoticesExecutor.Fingerprint("canal", a, Day).Should().NotBe(MissedNoticesExecutor.Fingerprint("canal", a with { SentAt = a.SentAt!.Value.AddSeconds(1) }, Day));
+        MissedNoticesExecutor.Fingerprint("canal", a, Day).Should().Be(MissedNoticesExecutor.Fingerprint("canal", a, Day.AddDays(1)), "com o envio, o dia em que foi achado não muda o aviso");
+        MissedNoticesExecutor.Fingerprint("canal", a, Day).Should().HaveLength(32);
         System.Text.Json.JsonDocument.Parse(MissedNoticesExecutor.Payload("id", "canal", a)).RootElement.EnumerateObject().Select(p => p.Name)
             .Should().BeEquivalentTo("noticeId", "channel", "sellerId", "topic", "resourceId");
         ChannelNoticeHandler.Read(MissedNoticesExecutor.Payload("id", "canal", a)).Should().Be(new NoticeContent("canal", Seller, ChannelNoticeTopics.Order, "1"));
+    }
+
+    private static readonly DateOnly Day = new(2026, 12, 6);
+
+    // ---- revisão de segurança: B1, B2, B4, M2 e a conferência desligada por padrão (M1)
+
+    [Fact]
+    public void B1_impressao_digital_separa_avisos_do_mesmo_recurso_pelo_id_do_canal_ou_pelo_dia_achado()
+    {
+        var bare = new ChannelNotice(Seller, null, ChannelNoticeTopics.Order, "1");
+        MissedNoticesExecutor.Fingerprint("canal", bare with { NoticeId = "aviso-a" }, Day)
+            .Should().NotBe(MissedNoticesExecutor.Fingerprint("canal", bare with { NoticeId = "aviso-b" }, Day), "o id do aviso no canal separa um aviso do outro");
+        MissedNoticesExecutor.Fingerprint("canal", bare with { NoticeId = "aviso-a" }, Day)
+            .Should().Be(MissedNoticesExecutor.Fingerprint("canal", bare with { NoticeId = "aviso-a", SentAt = DateTimeOffset.UnixEpoch }, Day.AddDays(1)), "com o id, nada mais conta");
+        MissedNoticesExecutor.Fingerprint("canal", bare, Day).Should().Be(MissedNoticesExecutor.Fingerprint("canal", bare, Day), "achado no mesmo dia: o mesmo aviso");
+        MissedNoticesExecutor.Fingerprint("canal", bare, Day).Should().NotBe(MissedNoticesExecutor.Fingerprint("canal", bare, Day.AddDays(1)), "sem id e sem envio, o dia em que foi achado separa");
+        MissedNoticesExecutor.Fingerprint("canal", bare with { NoticeId = "../x" }, Day)
+            .Should().Be(MissedNoticesExecutor.Fingerprint("canal", bare, Day), "id fora da forma é ignorado");
+
+        var body = Encoding.UTF8.GetBytes("{\"messages\":[" + FakeMercadoLivre.Notice("orders_v2", "/orders/1", Seller).Replace("\"_id\":\"", "\"_id\":\"x", StringComparison.Ordinal) + "]}");
+        MercadoLivreNotices.ReadMissed(body, out _)!.Should().ContainSingle().Which.NoticeId.Should().StartWith("x", "o _id da lista vira o id do aviso");
+    }
+
+    [Fact]
+    public async Task B2_lista_com_itens_e_nenhum_legivel_e_erro_e_lista_vazia_e_ok()
+    {
+        var illegible = Encoding.UTF8.GetBytes("""{"messages":[{"recurso":"/orders/1","vendedor":1},{"resource":"https://x","user_id":1,"topic":"orders_v2"}]}""");
+        MercadoLivreNotices.ReadMissed(illegible, out var read).Should().BeNull("o formato mudou: não é \"ok com zero\"");
+        read.Should().Be(2);
+        MercadoLivreNotices.ReadMissed(Encoding.UTF8.GetBytes("""{"messages":[]}"""), out _).Should().BeEmpty();
+
+        var connector = Connector(new ScriptedHandler(_ => FakeMercadoLivre.Json(HttpStatusCode.OK, Encoding.UTF8.GetString(illegible))));
+        var result = await connector.ListMissedNoticesAsync(Call(), "1234567890", null);
+        result.Error.Should().BeOfType<ConnectorError.RejectedError>().Which.Code.Should().Be(ConnectorGuard.InvalidValueCode);
+        MissedNoticesExecutor.Classify(result.Error!, hadCursor: false).Should().Be(MissedFailureAction.Retry, "a falha fica visível e o evento WebhookGap não fecha");
+    }
+
+    [Fact]
+    public async Task B4_cursor_gravado_fora_da_forma_recomeca_do_zero()
+    {
+        var handler = new ScriptedHandler(_ => FakeMercadoLivre.Json(HttpStatusCode.OK, """{"messages":[]}"""));
+        var result = await Connector(handler).ListMissedNoticesAsync(Call(), "1234567890", "9:0");
+        handler.Calls.Should().Be(0);
+        MissedNoticesExecutor.Classify(result.Error!, hadCursor: true).Should().Be(MissedFailureAction.ResetCursor);
+        MissedNoticesExecutor.Classify(result.Error!, hadCursor: false).Should().Be(MissedFailureAction.Retry);
+    }
+
+    [Fact]
+    public async Task M2_recusa_permanente_do_canal_conta_como_tentativa_e_respeita_o_intervalo()
+    {
+        var handler = new ScriptedHandler(_ => FakeMercadoLivre.Json(HttpStatusCode.Forbidden, """{"message":"forbidden","error":"forbidden","status":403,"cause":[]}"""));
+        var refused = await Connector(handler).ListMissedNoticesAsync(Call(), "1234567890", null);
+        MissedNoticesExecutor.Classify(refused.Error!, hadCursor: false).Should().Be(MissedFailureAction.Refused);
+        MissedNoticesExecutor.Classify(ConnectorError.NotFound(), hadCursor: true).Should().Be(MissedFailureAction.Refused);
+        MissedNoticesExecutor.Classify(ConnectorError.Transient(), hadCursor: true).Should().Be(MissedFailureAction.Retry);
+        MissedNoticesExecutor.Classify(ConnectorError.Unauthorized(), hadCursor: false).Should().Be(MissedFailureAction.Retry, "401 é da conta: a renovação resolve");
+        MissedNoticesExecutor.Classify(ConnectorError.RateLimited(ConnectorScope.App), hadCursor: false).Should().Be(MissedFailureAction.Retry);
+
+        var now = new DateTimeOffset(2026, 12, 7, 12, 0, 0, TimeSpan.Zero);
+        var interval = MercadoLivreLimits.Defaults.MissedNoticeInterval;
+        MissedNoticesJob.IsDue(null, null, now, interval).Should().BeTrue();
+        MissedNoticesJob.IsDue(null, now.AddMinutes(-10), now, interval).Should().BeFalse("a recusa de 10 minutos atrás conta como tentativa");
+        MissedNoticesJob.IsDue(now.AddHours(-5), now.AddMinutes(-10), now, interval).Should().BeFalse();
+        MissedNoticesJob.IsDue(now.AddHours(-5), now.AddMinutes(-31), now, interval).Should().BeTrue();
+        MercadoLivreLimits.Table.Should().ContainSingle(l => l.Name == "MissedFeedsAccess").Which.Source.Should().Contain(MercadoLivreLimits.MissedFeedsAccessToConfirm);
+    }
+
+    [Fact]
+    public async Task M1_conferencia_desligada_por_padrao_nao_chama_o_canal()
+    {
+        new ChannelQueueOptions().MissedNoticesEnabled.Should().BeFalse("a conferência por conta fica desligada até a MKT-01b2");
+        var handler = new ScriptedHandler(_ => FakeMercadoLivre.Json(HttpStatusCode.OK, """{"messages":[]}"""));
+        var connector = Connector(handler);
+        var executor = new MissedNoticesExecutor(null!, null!, null!, null!, null!, null!, null!, null!, Options.Create(new ChannelQueueOptions()), TimeProvider.System);
+        var context = new SyncContext(Guid.NewGuid(), NoticeSyncKinds.Missed, NoticeSyncKinds.MissedKey, new Dictionary<string, string>(), SyncRequestOrigin.System, Call(), connector);
+
+        (await executor.ExecuteAsync(context, CancellationToken.None)).Error.Should().BeNull();
+        handler.Calls.Should().Be(0);
     }
 
     // ---- CA 11: nomes e números do aviso só no conector, marcados "a confirmar"

@@ -49,14 +49,27 @@ public static class MercadoLivreLimits
     /// <summary>Avisos perdidos por página (F2: padrão de 10, com <c>limit</c> e <c>offset</c>). O teto do <c>limit</c> não é publicado: fica no padrão.</summary>
     public const int MissedNoticePageSize = 10;
 
-    /// <summary>Teto do deslocamento na lista de perdidos (regra do ERP: a lista guarda só 2 dias; acima disso a conferência fecha e a próxima recomeça).</summary>
+    /// <summary>Teto do deslocamento na lista de perdidos (regra do ERP: a lista guarda só 2 dias; acima disso a leitura passa para o próximo tópico).</summary>
     public const int MissedNoticeMaxOffset = 1000;
 
-    /// <summary>Intervalo da conferência dos perdidos por conta (regra do ERP, bem dentro dos 2 dias de permanência).</summary>
+    /// <summary>
+    /// Intervalo da conferência dos perdidos por conta (regra do ERP, bem dentro dos 2 dias de permanência). Recusa permanente do canal (4xx) conta como
+    /// tentativa e também espera o intervalo (revisão de segurança M2).
+    /// </summary>
     public static readonly TimeSpan MissedNoticeInterval = TimeSpan.FromMinutes(30);
 
-    /// <summary>Teto de páginas por conferência (regra do ERP): três tópicos com folga, sem gastar o orçamento da conta.</summary>
+    /// <summary>
+    /// Teto de páginas por conferência (regra do ERP), sem gastar o orçamento da conta. Atingido, a posição fica guardada e a próxima conferência continua dali
+    /// (revisão de segurança M1): todos os tópicos acabam lidos.
+    /// </summary>
     public const int MissedNoticeMaxPages = 30;
+
+    /// <summary>
+    /// Quem pode ler <c>/missed_feeds</c> (a lista é do aplicativo inteiro): se o token do vendedor basta ou se é preciso o do dono do aplicativo. A confirmar na
+    /// MKT-000b com usuário de teste; até lá a conferência fica desligada por padrão (<c>Marketplaces:Queue:MissedNoticesEnabled</c>) e a recusa 4xx conta como
+    /// tentativa (revisão de segurança M1 e M2).
+    /// </summary>
+    public const string MissedFeedsAccessToConfirm = "a confirmar (MKT-000b)";
 
     /// <summary>Consulta em lote: até 20 por chamada (o lote novo, <c>/items/bulk</c>, não tem tamanho publicado).</summary>
     public const int BatchSize = 20;
@@ -106,7 +119,9 @@ public static class MercadoLivreLimits
         new(nameof(ConnectorLimits.MissedNoticePageSize), "10 por página (limit e offset)", F2, ReadOn),
         new(nameof(MissedNoticeMaxOffset), "1000 (a lista guarda só 2 dias)", Erp + ", sobre " + F2, ReadOn),
         new(nameof(ConnectorLimits.MissedNoticeInterval), "30 minutos por conta", Erp + ", sobre " + F2, ReadOn),
-        new(nameof(ConnectorLimits.MissedNoticeMaxPages), "30 páginas por conferência", Erp, ReadOn),
+        new(nameof(ConnectorLimits.MissedNoticeMaxPages), "30 páginas por conferência; atingido, a próxima continua da posição guardada", Erp, ReadOn),
+        new("MissedFeedsAccess", "lista do aplicativo inteiro; leitura com o token do vendedor " + MissedFeedsAccessToConfirm
+            + "; recusa 4xx conta como tentativa e espera o intervalo; conferência desligada por padrão", F2 + "; " + MissedFeedsAccessToConfirm, ReadOn),
         new("NoticeTopics", "orders_v2 → pedido, items → anúncio, shipments → envio, payments → pagamento, questions → pergunta; os demais → outro (" + ToConfirm + ")", F2 + "; " + ToConfirm, ReadOn),
         new("NoticeResources", "/orders/{id}, /items/MLB{id}, /shipments/{id}, /collections/{id}, /questions/{id} (" + ToConfirm + ")", F2 + "; " + ToConfirm, ReadOn),
         new("NoticeRetries", "8 tentativas em 1 hora; depois o aviso vai para a lista de perdidos (" + ToConfirm + ")", F2 + "; " + ToConfirm, ReadOn),

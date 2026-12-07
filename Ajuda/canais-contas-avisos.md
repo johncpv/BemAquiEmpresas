@@ -39,7 +39,7 @@ Avisos da conta
 └── (ao retomar, a conferência automática busca o pedido 123)
 ```
 
-**Avisos recuperados pela conferência.** O canal tenta entregar cada aviso algumas vezes; se não consegue, guarda o aviso numa lista de perdidos por pouco tempo. De tempos em tempos o BemAqui confere essa lista e traz os avisos desta conta que não tinham chegado. Eles aparecem aqui como qualquer outro aviso e seguem o mesmo caminho: o sistema pergunta ao canal o que mudou.
+**Avisos recuperados pela conferência.** O canal tenta entregar cada aviso algumas vezes; se não consegue, guarda o aviso numa lista de perdidos por pouco tempo. Quando a conferência dos avisos perdidos está ligada, o BemAqui confere essa lista de tempos em tempos e traz os avisos desta conta que não tinham chegado. Eles aparecem aqui como qualquer outro aviso e seguem o mesmo caminho: o sistema pergunta ao canal o que mudou. Por enquanto ela vem **desligada** (a equipe do BemAqui liga quando o canal confirmar como ela deve funcionar); enquanto isso, nenhum aviso recuperado aparece aqui.
 
 ```
 14h00  canal tenta avisar "anúncio 4567 mudou" ──► não chega (rede fora)

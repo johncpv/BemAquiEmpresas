@@ -184,7 +184,9 @@ public static partial class MercadoLivreNotices
 
     /// <summary>
     /// Resposta da lista de perdidos: objeto com <c>messages</c> (lista). Cada item é lido como aviso; o que não for legível fica de fora (o núcleo confere de novo).
-    /// Sem a lista: nulo (resposta recusada inteira). Formato da resposta: a confirmar na documentação oficial.
+    /// Sem a lista: nulo (resposta recusada inteira). <b>Lista com itens e nenhum legível</b> também é nulo (revisão de segurança B2): o formato mudou, e "ok com
+    /// zero" fecharia a conferência sem ler nada. O id do aviso (<c>_id</c>) é lido quando vem no formato de id (B1). Formato da resposta e nome do id: a
+    /// confirmar na documentação oficial.
     /// </summary>
     public static IReadOnlyList<ChannelNotice>? ReadMissed(byte[] body, out int read)
     {
@@ -204,15 +206,19 @@ public static partial class MercadoLivreNotices
                 read++;
                 if (Parse(item) is { } notice)
                 {
-                    notices.Add(notice);
+                    notices.Add(NoticeId(item) is { } id ? notice with { NoticeId = id } : notice);
                 }
             }
 
-            return notices;
+            return read > 0 && notices.Count == 0 ? null : notices;
         }
         catch (JsonException)
         {
             return null;
         }
     }
+
+    /// <summary>O id do aviso na lista de perdidos (<c>_id</c>, a confirmar): só texto no formato de id do canal; fora disso, nulo (a impressão digital usa o resto).</summary>
+    private static string? NoticeId(JsonElement item) =>
+        item.TryGetProperty("_id", out var value) && value.ValueKind == JsonValueKind.String && value.GetString() is { } id && ChannelValues.IsExternalId(id) ? id : null;
 }

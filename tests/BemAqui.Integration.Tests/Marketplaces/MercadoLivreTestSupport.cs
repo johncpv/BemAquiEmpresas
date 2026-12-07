@@ -52,6 +52,9 @@ internal sealed class FakeMercadoLivre
     /// <summary>MKT-01b: página da lista de perdidos que falha (tópico → deslocamento), para a falha no meio da conferência.</summary>
     public ConcurrentDictionary<string, int> MissedFailAt { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>Revisão de segurança M2: o canal recusa a lista de perdidos com o token do vendedor (403).</summary>
+    public bool MissedRefused { get; set; }
+
     /// <summary>Um aviso no formato do canal (F2), com ids fictícios.</summary>
     public static string Notice(string topic, string resource, string seller, string? app = "1234567890", string sent = "2026-12-06T12:00:00.000Z") =>
         new JsonObject
@@ -70,6 +73,11 @@ internal sealed class FakeMercadoLivre
     {
         var query = Form(uri.Query.TrimStart('?'));
         var topic = query.GetValueOrDefault("topic") ?? string.Empty;
+        if (MissedRefused)
+        {
+            return Json(HttpStatusCode.Forbidden, """{"message":"forbidden","error":"forbidden","status":403,"cause":[]}""");
+        }
+
         if (topic == "items" && query.GetValueOrDefault("site_id") != "MLB")
         {
             return Json(HttpStatusCode.BadRequest, """{"message":"site_id is required","error":"bad_request","status":400,"cause":[]}""");

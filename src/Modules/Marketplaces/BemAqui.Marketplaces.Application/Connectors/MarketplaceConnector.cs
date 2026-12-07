@@ -55,7 +55,11 @@ public sealed record ConnectorLimits(
     /// <summary>De quanto em quanto tempo a conferência dos avisos perdidos roda para cada conta (MKT-01b CA 9).</summary>
     public TimeSpan MissedNoticeInterval { get; init; } = TimeSpan.FromMinutes(30);
 
-    /// <summary>Teto de páginas de uma conferência (cada página é uma chamada, dentro do orçamento da conta): passou, a conferência fecha e a próxima continua.</summary>
+    /// <summary>
+    /// Teto de páginas de uma conferência (cada página é uma chamada, dentro do orçamento da conta). Atingido, a conferência fecha (a marca anda) e a posição do
+    /// canal fica guardada na marca: a próxima conferência continua dali, não do início, para que todos os tópicos sejam lidos; só depois do fim da lista ela
+    /// recomeça do início.
+    /// </summary>
     public int MissedNoticeMaxPages { get; init; } = 30;
 }
 
@@ -295,9 +299,11 @@ public interface IMarketplaceConnector
 /// <summary>
 /// O aviso como o conector o lê (MKT-00c2): só os campos que importam. <see cref="AppId"/> é o aplicativo que o canal diz ter avisado (nulo se o canal não o
 /// informa no corpo); com ele presente e diferente do <c>client_id</c> do nosso aplicativo, o aviso é descartado. <see cref="SentAt"/> é o instante de envio
-/// que o canal declara (MKT-01b CA 2), nulo se não vier: serve só para separar um aviso de outro, nunca como dado de negócio. Entrada não confiável.
+/// que o canal declara (MKT-01b CA 2), nulo se não vier: serve só para separar um aviso de outro, nunca como dado de negócio. <see cref="NoticeId"/> é o id do
+/// aviso no canal, quando a lista de perdidos o traz (revisão de segurança B1), sempre no formato de id do canal; também só separa um aviso de outro.
+/// Entrada não confiável.
 /// </summary>
-public sealed record ChannelNotice(string SellerId, string? AppId, string Topic, string ResourceId, DateTimeOffset? SentAt = null);
+public sealed record ChannelNotice(string SellerId, string? AppId, string Topic, string ResourceId, DateTimeOffset? SentAt = null, string? NoticeId = null);
 
 /// <summary>Uma página de avisos perdidos (MKT-01b): os avisos lidos e o cursor da próxima página (nulo ou vazio: a última).</summary>
 public sealed record MissedNoticePage(IReadOnlyList<ChannelNotice> Notices, string? NextCursor);
