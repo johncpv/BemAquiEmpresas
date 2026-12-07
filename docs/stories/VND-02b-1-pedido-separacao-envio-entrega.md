@@ -5,7 +5,7 @@
 | ID | VND-02b-1 |
 | Título | Depois do pagamento: lista de separação, envio e entrega do pedido de venda, com cancelamento do pedido separado, sem nota fiscal |
 | Tamanho | M |
-| Status | Ready (revisada 07/12/2026) |
+| Status | Done (07/12/2026) |
 | Requisitos | [VND-02a](VND-02a-pedido-de-venda-nucleo.md) (Done) · [ADR 0052](../adr/0052-integracoes-conecta-e-marketplaces.md) §1 · [ADR 0003](../adr/0003-acoes-especificas-por-modulo.md) · [Revisão do marketplaces](../integracoes/marketplaces/05-revisao.md) §2.1 e §2.2 |
 | Dependências | VND-02a (Done) |
 | Bloqueia | VND-02b-2, MKT-00i1, MKT-00i2, MKT-00k2, MKT-01g (e o marco M2 do épico de marketplaces); ECM-04 |
@@ -77,13 +77,13 @@ Como **dono ou vendedor**, quero **separar o pedido pago, informar o envio e con
 - **Front:** Vitest dos diálogos e estados; E2E fica para o fechamento da feature.
 
 ## Tarefas
-- [ ] Sales Domain/Application: transições, separação (PDF QuestPDF), envio, entrega, generalização do cancelamento, caminho de sistema do canal, bloqueio de `POST /sales/{id}/cancel` para venda de pedido.
-- [ ] Endpoints `/{id}/pick`, `/ship`, `/deliver`, `/picking-list.pdf`; OpenAPI e Orval.
-- [ ] Eventos `OrderPicked`, `OrderShipped`, `OrderDelivered` e conferência de `ConnectedAppScopes.cs` e `OutboundWebhookCatalog.cs`.
-- [ ] Migration aditiva (`shipping_method`, `tracking_code`, `shipped_without_invoice_reason`).
-- [ ] Front: aba Entrega, diálogos, grupos da lista; Vitest.
-- [ ] Docs: `docs/04-fluxos-estados.md` (máquina) e ajudas.
-- [ ] Integração conforme o plano de testes.
+- [x] Sales Domain/Application: transições, separação (PDF QuestPDF), envio, entrega, generalização do cancelamento, caminho de sistema do canal, bloqueio de `POST /sales/{id}/cancel` para venda de pedido.
+- [x] Endpoints `/{id}/pick`, `/ship`, `/deliver`, `/picking-list.pdf`; OpenAPI e Orval.
+- [x] Eventos `OrderPicked`, `OrderShipped`, `OrderDelivered` e conferência de `ConnectedAppScopes.cs` e `OutboundWebhookCatalog.cs`.
+- [x] Migration aditiva (`shipping_method`, `tracking_code`, `shipped_without_invoice_reason`).
+- [x] Front: aba Entrega, diálogos, grupos da lista; Vitest.
+- [x] Docs: `docs/04-fluxos-estados.md` (máquina) e ajudas.
+- [x] Integração conforme o plano de testes.
 
 ## Dev Notes
 - **Cancelamento:** `src/Modules/Sales/BemAqui.Sales.Application/` (`SalesOrderService.CancelAsync`, hoje com `== Paid` perto da linha 199) e `IntegrationOrderEndpoints` (perto da linha 178); `SalesEndpoints.cs` (rota `POST /sales/{id}/cancel`, perto da linha 69) e `SaleService.CancelAsync`.
@@ -107,3 +107,4 @@ Como **dono ou vendedor**, quero **separar o pedido pago, informar o envio e con
 |---|---|---|---|
 | 26/11/2026 | 0.1 | Story original VND-02b (separação, nota, envio e entrega). | Claude (planejamento) |
 | 07/12/2026 | 1.0 | Dividida da VND-02b: separação, envio e entrega sem fiscal. Revisões de segurança (A2, cancelamento em `Picked`, caminho de sistema do canal, LGPD da lista, `xmin`, rastreio fora do evento), arquitetura e UX. | Claude (planejamento) |
+| 07/12/2026 | 1.1 | Implementada: migration `SalesOrderFulfillmentVnd02b1` (aditiva, com `picked_at`/`shipped_at`/`delivered_at`), contrato `ISalesOrderChannelCancellation` para o CA 12, ajuda `loja-pedido-entrega.md`. Mensagem do CA 4 em minúscula ("separado"), como as demais da máquina. | Claude (dev) |

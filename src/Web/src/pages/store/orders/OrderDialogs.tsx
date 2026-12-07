@@ -1,18 +1,22 @@
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 import {
-  cancelSalesOrder, chargeSalesOrder, confirmSalesOrder, refundSalesOrder, registerSalesOrderPayment, reopenSalesOrder, useGetSalesOrderChargeDraft, useListSalesOrderPaymentOptions,
+  cancelSalesOrder, chargeSalesOrder, confirmSalesOrder, deliverSalesOrder, getDownloadSalesOrderPickingListUrl, pickSalesOrder, refundSalesOrder, registerSalesOrderPayment, reopenSalesOrder,
+  shipSalesOrder, useGetSalesOrderChargeDraft, useListSalesOrderPaymentOptions,
 } from '@/api/generated/bemaqui'
-import type { SalesOrderDetail } from '@/api/generated/model'
+import type { SalesOrderDetail, SalesOrderShippingMethod } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
 import { useIdempotencyKey } from '@/api/idempotency'
 import { Field } from '@/components/form/form'
 import { inputClass } from '@/components/form/form-utils'
 import { DateInput, MoneyInput } from '@/components/form/inputs'
 import { ConfirmDialog, type Precondition } from '@/components/ui/confirm-dialog'
+import { DocumentActions } from '@/components/ui/document-actions'
 import { Money } from '@/components/ui/money'
 import { ErrorState, Skeleton } from '@/components/ui/states'
+import { Dica } from '@/help/Dica'
 import { formatDate } from '@/lib/format'
+import { cancelsWithRefund, ORDER_DICAS, SHIP_METHODS, SHIPPING_METHOD } from './orders'
 
 type Done = (order: SalesOrderDetail) => void
 
@@ -145,7 +149,7 @@ export function PaymentDialog({ order, open, onOpenChange, onDone }: DialogProps
  * diz o que acontece: reserva liberada, boleto cancelado, venda estornada.
  */
 export function CancelOrderDialog({ order, open, onOpenChange, onDone }: DialogProps) {
-  const paid = order.status === 'Paid'
+  const paid = cancelsWithRefund(order.status)
   const [reason, setReason] = useState('')
   const [refunded, setRefunded] = useState(false)
   const verb = paid ? 'Cancelar pedido e estornar venda' : 'Cancelar pedido'
@@ -193,6 +197,85 @@ export function RefundDialog({ order, open, onOpenChange, onDone }: DialogProps)
       impact={<p>A saída fica registrada na conta do recebimento e o título do pedido é encerrado como devolvido.</p>}
       onConfirm={async () => onDone(await refundSalesOrder(order.id, { version: order.version, reason: reason.trim() }))}>
       <Field label="Como o valor foi devolvido" required>{(p) => <input {...p} autoFocus maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} className={inputClass} />}</Field>
+    </ConfirmDialog>
+  )
+}
+
+const qty = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 4 })
+
+/** Lista de separação na tela (CA 1 e 2): produto, quantidade, local e a falta da linha, quando houver. Sem dado do cliente. */
+export function PickingList({ order }: { order: SalesOrderDetail }) {
+  return (
+    <div className="overflow-x-auto rounded-md border border-border">
+      <table className="w-full text-sm">
+        <caption className="sr-only">Lista de separação do pedido {order.number}</caption>
+        <thead className="bg-muted text-left"><tr><th className="p-2">Produto</th><th className="p-2 text-right">Qtd.</th><th className="p-2">Local</th></tr></thead>
+        <tbody className="divide-y divide-border">
+          {order.lines.map((l) => (
+            <tr key={l.id}>
+              <td className="p-2">{l.description}{Number(l.shortage) > 0 ? <span className="block font-semibold text-crit-ink">Falta {qty(Number(l.shortage))} {l.unitCode}</span> : null}</td>
+              <td className="p-2 text-right tabular-nums">{qty(Number(l.quantity))} {l.unitCode}</td>
+              <td className="p-2">{order.stockLocationName ?? '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+/** "Separar" (CA 1 e 2): a lista com "Imprimir lista" e "Separado"; com falta de saldo, bloqueado com o motivo. Não mexe no estoque. */
+export function PickDialog({ order, open, onOpenChange, onDone }: DialogProps) {
+  const f = order.fulfillment
+  return (
+    <ConfirmDialog size="lg" open={open} onOpenChange={onOpenChange} verb="Separado" done="Separado" title={`Separar o pedido ${order.number}`}
+      description={<>Reúna os itens da lista e confirme. <Dica nome="Separar não mexe no estoque" texto={ORDER_DICAS.separar} /></>}
+      preconditions={[{ ok: !!f?.canPick, text: f?.pickBlockedReason ?? 'Este pedido não pode ser separado agora.' }]}
+      impact={<p>O pedido passa a Separado. O estoque não muda: a baixa foi feita quando o pedido virou venda.</p>}
+      onConfirm={async () => onDone(await pickSalesOrder(order.id, { version: order.version }))}>
+      <PickingList order={order} />
+      <DocumentActions url={getDownloadSalesOrderPickingListUrl(order.id)} fileName={`separacao-${order.number}.pdf`} label="Imprimir lista" />
+    </ConfirmDialog>
+  )
+}
+
+/** "Informar envio" (CA 6, 8 e 9): forma (entrega própria, transportadora, correio), rastreio opcional e o motivo opcional de seguir sem nota. */
+export function ShipDialog({ order, open, onOpenChange, onDone }: DialogProps) {
+  const [method, setMethod] = useState<SalesOrderShippingMethod>('OwnDelivery')
+  const [tracking, setTracking] = useState('')
+  const [reason, setReason] = useState('')
+  const trimmed = reason.trim()
+  return (
+    <ConfirmDialog open={open} onOpenChange={onOpenChange} verb="Informar envio" done="Envio informado" title={`Informar o envio do pedido ${order.number}`}
+      onOpen={() => { setMethod('OwnDelivery'); setTracking(''); setReason('') }}
+      preconditions={[{ ok: trimmed.length === 0 || trimmed.length >= 3, text: 'O motivo, se informado, precisa de ao menos 3 letras.' }]}
+      impact={<p>O pedido passa a Enviado. Depois, confirme a entrega quando o cliente receber.</p>}
+      onConfirm={async () => onDone(await shipSalesOrder(order.id, { version: order.version, shippingMethod: method, trackingCode: tracking.trim() || null, withoutInvoiceReason: trimmed || null }))}>
+      <Field label="Forma de envio" required>
+        {(p) => (
+          <select {...p} autoFocus value={method} onChange={(e) => setMethod(e.target.value as SalesOrderShippingMethod)} className={inputClass}>
+            {SHIP_METHODS.map((m) => <option key={m} value={m}>{SHIPPING_METHOD[m]}</option>)}
+          </select>
+        )}
+      </Field>
+      <Field label="Código de rastreio" dica={ORDER_DICAS.rastreio}>{(p) => <input {...p} maxLength={60} value={tracking} onChange={(e) => setTracking(e.target.value)} className={inputClass} />}</Field>
+      <Field label="Motivo de enviar sem nota (opcional)" dica={ORDER_DICAS.semNota}>{(p) => <input {...p} maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} className={inputClass} />}</Field>
+    </ConfirmDialog>
+  )
+}
+
+/** "Confirmar entrega" (do enviado) e "Entregar no balcão" (do separado, CA 7), com o motivo opcional de seguir sem nota. */
+export function DeliverDialog({ order, open, onOpenChange, onDone, atCounter }: DialogProps & { atCounter: boolean }) {
+  const [reason, setReason] = useState('')
+  const trimmed = reason.trim()
+  const verb = atCounter ? 'Entregar no balcão' : 'Confirmar entrega'
+  return (
+    <ConfirmDialog open={open} onOpenChange={onOpenChange} verb={verb} done="Entrega confirmada" title={`${verb}: pedido ${order.number}`}
+      onOpen={() => setReason('')}
+      preconditions={[{ ok: trimmed.length === 0 || trimmed.length >= 3, text: 'O motivo, se informado, precisa de ao menos 3 letras.' }]}
+      impact={<p>{atCounter ? 'O cliente retirou o pedido no balcão: ele passa direto a Entregue.' : 'O pedido passa a Entregue.'} Depois da entrega, desistência vira devolução.</p>}
+      onConfirm={async () => onDone(await deliverSalesOrder(order.id, { version: order.version, atCounter, withoutInvoiceReason: trimmed || null }))}>
+      {atCounter ? <Field label="Motivo de entregar sem nota (opcional)" dica={ORDER_DICAS.semNota}>{(p) => <input {...p} autoFocus maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} className={inputClass} />}</Field> : null}
     </ConfirmDialog>
   )
 }

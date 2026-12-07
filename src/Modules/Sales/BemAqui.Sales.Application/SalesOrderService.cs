@@ -369,6 +369,8 @@ public sealed partial class SalesOrderService(
         var left = new Dictionary<Guid, decimal>(held);
         var kitOf = await kits.ForItemsAsync(lines.Select(l => l.ItemId).Distinct().ToList(), cancellationToken);
         var below = BelowLines(lines, order.OrderDiscount).ToHashSet();
+        // VND-02b-1 CA 2: falta da baixa da venda por linha (só pago em diante; antes do pagamento vale o reservado).
+        var shortages = order.Status is SalesOrderStatus.Paid or SalesOrderStatus.Picked ? await PickShortagesAsync(order, lines, cancellationToken) : lines.ToDictionary(l => l.Id, _ => 0m);
         var showMinimum = await CanSeeMinimumAsync(cancellationToken);
         var lineViews = lines.Select((l, index) =>
         {
@@ -388,7 +390,7 @@ public sealed partial class SalesOrderService(
             }
 
             return new SalesOrderLineView(l.Id, l.LineNumber, l.ProductId, l.ItemId, l.Description, l.UnitCode, l.Quantity, l.UnitPrice, l.Discount, l.Total, reserved, l.PriceListVersion, l.PriceListName,
-                showMinimum ? l.MinimumPrice : null, below.Contains(index));
+                showMinimum ? l.MinimumPrice : null, below.Contains(index), shortages.GetValueOrDefault(l.Id));
         }).ToList();
         var problems = Problems(order, lineViews, charge);
         return new SalesOrderDetail(order.Id, order.Number, order.Status, order.Origin, order.SourceAppName, order.ExternalId,
@@ -397,7 +399,7 @@ public sealed partial class SalesOrderService(
             NextStep(order.Status), problems, lineViews, charge,
             transitions.Select(t => new SalesOrderTimelineEntry(t.At, t.FromStatus, t.ToStatus, t.Action, ActorName(t, names), t.Reason)).ToList(), order.Version,
             PriceFloor: PriceFloorView(order, lineViews, names, Involved(transitions.Select(t => (t.Action, t.ActorId, t.At)), order.PriceFloorRequestedBy)),
-            SourceAppId: order.SourceAppId);
+            Fulfillment: Fulfillment(order, shortages), SourceAppId: order.SourceAppId);
     }
 
     /// <summary>Lista agrupada pelo próximo passo (com a contagem de cada grupo no filtro), mais recente primeiro; até 200 pedidos.</summary>
@@ -463,7 +465,7 @@ public sealed partial class SalesOrderService(
         var names = (await parties.FindManyAsync(rows.Select(r => r.CustomerId).Distinct().ToList(), cancellationToken)).ToDictionary(p => p.Id, PartyName);
         var now = clock.GetUtcNow();
         var items = rows.Select(o => new SalesOrderListItem(o.Id, o.Number, o.Status, o.Origin, o.SourceAppName, o.CustomerId, names.GetValueOrDefault(o.CustomerId, "Cliente"), o.Total,
-            o.CreatedAt, o.UpdatedAt, o.HoldUntil, NextStep(o.Status), ListProblems(o), o.HoldUntil is { } hold && hold < now.AddHours(6))).ToList();
+            o.CreatedAt, o.UpdatedAt, o.HoldUntil, NextStep(o.Status), ListProblems(o), o.HoldUntil is { } hold && hold < now.AddHours(6), StalledDays(o, now))).ToList();
         return new SalesOrderListPage(items, total, stepCounts);
     }
 
@@ -772,6 +774,11 @@ public sealed partial class SalesOrderService(
             problems.Add(SalesOrderProblem.ReservationShort);
         }
 
+        if (order.Status == SalesOrderStatus.Paid && lines.Any(l => l.Shortage > 0))
+        {
+            problems.Add(SalesOrderProblem.PickShortage);
+        }
+
         if (order.Status == SalesOrderStatus.AwaitingPayment && charge?.Slip?.Status == OrderSlipStatus.PaidPendingReview)
         {
             problems.Add(SalesOrderProblem.PaymentInReview);
@@ -807,8 +814,23 @@ public sealed partial class SalesOrderService(
         SalesOrderStatus.Open => SalesOrderNextStep.Charge,
         SalesOrderStatus.AwaitingPayment => SalesOrderNextStep.AwaitPayment,
         SalesOrderStatus.Paid => SalesOrderNextStep.Pick,
+        SalesOrderStatus.Picked => SalesOrderNextStep.Ship,
+        SalesOrderStatus.Shipped => SalesOrderNextStep.ConfirmDelivery,
         _ => SalesOrderNextStep.None,
     };
+
+    /// <summary>VND-02b-1 CA 16: pago, separado ou enviado parado há mais de <see cref="StalledWarnDays"/> dias (faixa âmbar; o dobro, vermelha); nulo fora disso.</summary>
+    public static int? StalledDays(SalesOrder order, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+        if (order.Status is not (SalesOrderStatus.Paid or SalesOrderStatus.Picked or SalesOrderStatus.Shipped))
+        {
+            return null;
+        }
+
+        var days = (int)Math.Floor((now - order.UpdatedAt).TotalDays);
+        return days >= StalledWarnDays ? days : null;
+    }
 
     private static List<SalesOrderStatus> StatusesOf(SalesOrderNextStep step) => step switch
     {
@@ -816,6 +838,8 @@ public sealed partial class SalesOrderService(
         SalesOrderNextStep.Charge => [SalesOrderStatus.Open],
         SalesOrderNextStep.AwaitPayment => [SalesOrderStatus.AwaitingPayment],
         SalesOrderNextStep.Pick => [SalesOrderStatus.Paid],
+        SalesOrderNextStep.Ship => [SalesOrderStatus.Picked],
+        SalesOrderNextStep.ConfirmDelivery => [SalesOrderStatus.Shipped],
         _ => [SalesOrderStatus.Cancelled],
     };
 

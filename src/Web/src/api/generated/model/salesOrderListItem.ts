@@ -26,4 +26,6 @@ export interface SalesOrderListItem {
   nextStep: SalesOrderNextStep;
   problems: SalesOrderProblem[];
   late: boolean;
+  /** @nullable */
+  stalledDays?: number | null;
 }

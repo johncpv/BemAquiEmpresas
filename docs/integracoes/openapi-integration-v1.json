@@ -4777,7 +4777,10 @@
           "Open",
           "AwaitingPayment",
           "Paid",
-          "Cancelled"
+          "Cancelled",
+          "Picked",
+          "Shipped",
+          "Delivered"
         ]
       },
       "SandboxEventRequest": {

@@ -175,9 +175,10 @@ internal static class IntegrationOrderEndpoints
         }
 
         var cancelled = await service.CancelAsync(id, new SalesOrderCancelInput(input.Reason ?? string.Empty, input.Version ?? detail.Version), Actor(app), ct);
-        if (cancelled.IsFailure && cancelled.Error!.Type == ErrorType.Forbidden && detail.Status == SalesOrderStatus.Paid)
+        if (cancelled.IsFailure && cancelled.Error!.Type == ErrorType.Forbidden && BemAqui.Sales.Domain.SalesOrderRules.CancelsWithRefund(detail.Status))
         {
-            // CA 16: pago em diante, o cancelamento (com estorno da venda) é só no ERP.
+            // CA 16 e VND-02b-1 CA 11: pago em diante (pago ou separado), o cancelamento (com estorno da venda) é só no ERP; enviado ou entregue, o
+            // serviço já respondeu 409 "faça a devolução".
             return Error.Conflict(CancelBackofficeCode, "Este pedido já foi pago. O cancelamento é feito no ERP.").ToProblem();
         }
 

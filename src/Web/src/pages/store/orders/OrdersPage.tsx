@@ -12,7 +12,7 @@ import { Dica } from '@/help/Dica'
 import { cn } from '@/lib/utils'
 import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
-import { isNextStep, NEXT_STEPS, nextStepLabel, ORDER_DICAS, ORIGIN_LABEL, PROBLEMS, statusChip } from './orders'
+import { isNextStep, NEXT_STEPS, nextStepLabel, ORDER_DICAS, ORIGIN_LABEL, PROBLEMS, stalledTone, statusChip } from './orders'
 
 type Filters = { passo?: string; origem?: string; de?: string; ate?: string; parados?: string; q?: string; app?: string }
 
@@ -36,10 +36,11 @@ function useOrderFilters(): [Filters, (patch: Filters) => void] {
   return [filters, set]
 }
 
-/** Faixa lateral do cartão: vermelho com problema crítico, âmbar com o prazo de pagamento perto de acabar. */
+/** Faixa lateral do cartão: vermelho com problema crítico ou parado há muito depois de pago; âmbar com o prazo perto de acabar ou parado (VND-02b-1). */
 function stripe(o: SalesOrderListItem) {
-  if (o.problems.some((p) => PROBLEMS[p]?.tone === 'crit')) return 'border-l-4 border-l-crit'
-  if (o.late || o.problems.length > 0) return 'border-l-4 border-l-warn'
+  const stalled = stalledTone(o.stalledDays)
+  if (o.problems.some((p) => PROBLEMS[p]?.tone === 'crit') || stalled === 'crit') return 'border-l-4 border-l-crit'
+  if (o.late || o.problems.length > 0 || stalled === 'warn') return 'border-l-4 border-l-warn'
   return ''
 }
 
@@ -59,6 +60,7 @@ function OrderCard({ o }: { o: SalesOrderListItem }) {
         {o.origin !== 'Backoffice' ? <StatusChip tone="info">{o.sourceAppName ?? ORIGIN_LABEL[o.origin]}</StatusChip> : null}
         <span className="tabular-nums">{dateTime(o.updatedAt)}</span>
         {o.late ? <span className="text-warn-ink">· prazo de pagamento perto do fim</span> : null}
+        {stalledTone(o.stalledDays) ? <span className={stalledTone(o.stalledDays) === 'crit' ? 'text-crit-ink' : 'text-warn-ink'}>· parado há {o.stalledDays} dias</span> : null}
       </div>
       {next && o.status !== 'Cancelled' ? <p className="mt-1 text-sm">Próximo passo: <b>{next}</b></p> : null}
     </li>
@@ -66,7 +68,7 @@ function OrderCard({ o }: { o: SalesOrderListItem }) {
 }
 
 /**
- * Loja → Pedidos (VND-02a): os pedidos agrupados pelo próximo passo (confirmar, cobrar, aguardando pagamento, pagos) com a contagem de cada grupo,
+ * Loja → Pedidos (VND-02a e VND-02b-1): os pedidos agrupados pelo próximo passo (confirmar, cobrar, aguardando pagamento, separar, enviar, enviados) com a contagem de cada grupo,
  * filtros na URL (origem, período, parados há mais de N dias), cartões com faixa lateral para atraso e problema (a 400 px, sem rolagem lateral).
  * Carregando, vazio com "Novo pedido" e erro com "Tentar de novo".
  */
@@ -85,7 +87,7 @@ export function OrdersPage() {
 
   return (
     <>
-      <PageHeading title="Pedidos" description="Pedidos de venda até o pagamento: do telefone, do balcão e dos aplicativos conectados." actions={newButton} />
+      <PageHeading title="Pedidos" description="Pedidos de venda do telefone, do balcão e dos aplicativos conectados: do rascunho à entrega." actions={newButton} />
       <nav aria-label="Próximo passo" className="mb-3 flex flex-wrap gap-2">
         <button type="button" onClick={() => set({ passo: undefined })} aria-pressed={!f.passo}
           className={cn('min-h-11 rounded-md border px-3 text-sm font-semibold', !f.passo ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card')}>Todos</button>
