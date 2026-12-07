@@ -978,6 +978,7 @@ import type {
   PartnerAccountMapView,
   PartnerAdvanceOpeningInput,
   PartnerAdvanceOpeningView,
+  PartnerAppChecklistView,
   PartnerAppDetail,
   PartnerAppInput,
   PartnerAppOptions,
@@ -993,6 +994,7 @@ import type {
   PartnerAppTransitionRequest,
   PartnerAppTransitionResult,
   PartnerAppWithdrawResult,
+  PartnerChecklistMarkRequest,
   PartnerClosingAcceptInput,
   PartnerClosingAutoAcceptInput,
   PartnerClosingBody,
@@ -9488,6 +9490,256 @@ export function useGetPartnerAppHistory<TData = Awaited<ReturnType<typeof getPar
 
 
 
+
+export const getGetPartnerAppChecklistUrl = (clientId: string,) => {
+
+
+
+
+  return `/api/v1/platform/partner-apps/${clientId}/checklist`
+}
+
+export const getPartnerAppChecklist = async (clientId: string, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerAppChecklistView> => {
+
+  return apiFetch<PartnerAppChecklistView>(getGetPartnerAppChecklistUrl(clientId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPartnerAppChecklistQueryKey = (clientId: string,) => {
+    return [
+    `/api/v1/platform/partner-apps/${clientId}/checklist`
+    ] as const;
+    }
+
+
+export const getGetPartnerAppChecklistQueryOptions = <TData = Awaited<ReturnType<typeof getPartnerAppChecklist>>, TError = unknown>(clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerAppChecklist>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPartnerAppChecklistQueryKey(clientId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPartnerAppChecklist>>> = ({ signal }) => getPartnerAppChecklist(clientId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: clientId !== null && clientId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPartnerAppChecklist>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPartnerAppChecklistQueryResult = NonNullable<Awaited<ReturnType<typeof getPartnerAppChecklist>>>
+export type GetPartnerAppChecklistQueryError = unknown
+
+
+export function useGetPartnerAppChecklist<TData = Awaited<ReturnType<typeof getPartnerAppChecklist>>, TError = unknown>(
+ clientId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerAppChecklist>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartnerAppChecklist>>,
+          TError,
+          Awaited<ReturnType<typeof getPartnerAppChecklist>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPartnerAppChecklist<TData = Awaited<ReturnType<typeof getPartnerAppChecklist>>, TError = unknown>(
+ clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerAppChecklist>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartnerAppChecklist>>,
+          TError,
+          Awaited<ReturnType<typeof getPartnerAppChecklist>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPartnerAppChecklist<TData = Awaited<ReturnType<typeof getPartnerAppChecklist>>, TError = unknown>(
+ clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerAppChecklist>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetPartnerAppChecklist<TData = Awaited<ReturnType<typeof getPartnerAppChecklist>>, TError = unknown>(
+ clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerAppChecklist>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPartnerAppChecklistQueryOptions(clientId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getMarkPartnerAppChecklistItemUrl = (clientId: string,
+    item: string,) => {
+
+
+
+
+  return `/api/v1/platform/partner-apps/${clientId}/checklist/${item}/mark`
+}
+
+export const markPartnerAppChecklistItem = async (clientId: string,
+    item: string,
+    partnerChecklistMarkRequest: PartnerChecklistMarkRequest, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerAppChecklistView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PartnerAppChecklistView>(getMarkPartnerAppChecklistItemUrl(clientId,item),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(partnerChecklistMarkRequest)
+  }
+);}
+
+
+
+
+
+export const getMarkPartnerAppChecklistItemMutationKey = () => ['markPartnerAppChecklistItem'] as const;
+
+export const getMarkPartnerAppChecklistItemMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markPartnerAppChecklistItem>>, TError,MarkPartnerAppChecklistItemMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof markPartnerAppChecklistItem>>, TError,MarkPartnerAppChecklistItemMutationVariables, TContext> => {
+
+const mutationKey = getMarkPartnerAppChecklistItemMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof markPartnerAppChecklistItem>>, MarkPartnerAppChecklistItemMutationVariables> = (props) => {
+          const {clientId,item,data} = props ?? {};
+
+          return  markPartnerAppChecklistItem(clientId,item,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type MarkPartnerAppChecklistItemMutationResult = NonNullable<Awaited<ReturnType<typeof markPartnerAppChecklistItem>>>
+    export type MarkPartnerAppChecklistItemMutationBody = PartnerChecklistMarkRequest
+    export type MarkPartnerAppChecklistItemMutationError = unknown
+    export type MarkPartnerAppChecklistItemMutationVariables = {clientId: string;item: string;data: PartnerChecklistMarkRequest}
+
+    export const useMarkPartnerAppChecklistItem = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markPartnerAppChecklistItem>>, TError,MarkPartnerAppChecklistItemMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof markPartnerAppChecklistItem>>,
+        TError,
+        MarkPartnerAppChecklistItemMutationVariables,
+        TContext
+      > => {
+      return useMutation(getMarkPartnerAppChecklistItemMutationOptions(options), queryClient);
+    }
+
+export const getUnmarkPartnerAppChecklistItemUrl = (clientId: string,
+    item: string,) => {
+
+
+
+
+  return `/api/v1/platform/partner-apps/${clientId}/checklist/${item}/unmark`
+}
+
+export const unmarkPartnerAppChecklistItem = async (clientId: string,
+    item: string, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerAppChecklistView> => {
+
+  return apiFetch<PartnerAppChecklistView>(getUnmarkPartnerAppChecklistItemUrl(clientId,item),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getUnmarkPartnerAppChecklistItemMutationKey = () => ['unmarkPartnerAppChecklistItem'] as const;
+
+export const getUnmarkPartnerAppChecklistItemMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unmarkPartnerAppChecklistItem>>, TError,UnmarkPartnerAppChecklistItemMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof unmarkPartnerAppChecklistItem>>, TError,UnmarkPartnerAppChecklistItemMutationVariables, TContext> => {
+
+const mutationKey = getUnmarkPartnerAppChecklistItemMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof unmarkPartnerAppChecklistItem>>, UnmarkPartnerAppChecklistItemMutationVariables> = (props) => {
+          const {clientId,item} = props ?? {};
+
+          return  unmarkPartnerAppChecklistItem(clientId,item,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UnmarkPartnerAppChecklistItemMutationResult = NonNullable<Awaited<ReturnType<typeof unmarkPartnerAppChecklistItem>>>
+
+    export type UnmarkPartnerAppChecklistItemMutationError = unknown
+    export type UnmarkPartnerAppChecklistItemMutationVariables = {clientId: string;item: string}
+
+    export const useUnmarkPartnerAppChecklistItem = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unmarkPartnerAppChecklistItem>>, TError,UnmarkPartnerAppChecklistItemMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof unmarkPartnerAppChecklistItem>>,
+        TError,
+        UnmarkPartnerAppChecklistItemMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUnmarkPartnerAppChecklistItemMutationOptions(options), queryClient);
+    }
 
 export const getListPartnerAppCredentialsUrl = (clientId: string,) => {
 
