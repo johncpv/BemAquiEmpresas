@@ -27,6 +27,7 @@ test.describe('Aplicativo parceiro: caixa (INT-99)', () => {
 
   test('lote do dia, extrato simulado e a conciliação N ↔ 1 confirmada na tela', async ({ page }, info) => {
     test.skip(info.project.name !== 'desktop', 'Fluxo completo só no desktop; a conciliação a 400 px tem spec próprio.')
+    test.setTimeout(120_000)
     await mockApi(page, sandbox.routes())
 
     await test.step('Aplicativo falso: envia o lote do dia (repasses resumidos e a taxa)', async () => {

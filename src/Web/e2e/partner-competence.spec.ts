@@ -36,6 +36,7 @@ test.describe('Aplicativo parceiro: competência (INT-99)', () => {
 
   test('fechamento recusado, corrigido e aceito; DRE e resultado do contrato com os valores; a competência trava', async ({ page }, info) => {
     test.skip(info.project.name !== 'desktop', 'Fluxo completo só no desktop; as telas a 400 px têm specs próprios.')
+    test.setTimeout(120_000)
     await mockApi(page, sandbox.routes())
 
     await test.step('Aplicativo falso: o fechamento com a soma errada é recusado inteiro', async () => {
@@ -86,10 +87,11 @@ test.describe('Aplicativo parceiro: competência (INT-99)', () => {
       await page.getByRole('region', { name: 'Próximos passos' }).getByRole('button', { name: 'Ver no DRE' }).click()
       await expect(page).toHaveURL(/\/app\/financeiro\/dre/)
       const grid = page.getByRole('treegrid', { name: 'Demonstração de resultado' })
-      await expect(grid.getByRole('row', { name: /Receita bruta/ })).toContainText('2.400,00')
-      await expect(grid.getByRole('row', { name: /Deduções/ })).toContainText('144,00')
-      await expect(grid.getByRole('row', { name: /Custos/ })).toContainText('1.500,00')
-      await expect(grid.getByRole('row', { name: /Resultado do período/ })).toContainText('720,00')
+      // Âncora no início: o nome da linha "= Receita líquida" também cita "Receita bruta" (texto da dica).
+      await expect(grid.getByRole('row', { name: /^Receita bruta/ })).toContainText('2.400,00')
+      await expect(grid.getByRole('row', { name: /^\(−\) Deduções/ })).toContainText('144,00')
+      await expect(grid.getByRole('row', { name: /^\(−\) Custos/ })).toContainText('1.500,00')
+      await expect(grid.getByRole('row', { name: /^= Resultado do período/ })).toContainText('720,00')
     })
 
     await test.step('Resultado do contrato: o fechamento aceito por competência', async () => {

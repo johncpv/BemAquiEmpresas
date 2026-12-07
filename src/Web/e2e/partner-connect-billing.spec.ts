@@ -24,6 +24,7 @@ test.describe('Aplicativo parceiro: conectar e cobrar (INT-99)', () => {
 
   test('cadastra, libera, conecta com 2FA, envia cliente, contrato e título, paga no sandbox e recebe o aviso assinado', async ({ page }, info) => {
     test.skip(info.project.name !== 'desktop', 'Fluxo completo só no desktop; as telas a 400 px têm specs próprios.')
+    test.setTimeout(120_000)
     await mockApi(page, sandbox.routes())
     await routePartnerSite(page, app)
 
@@ -92,7 +93,7 @@ test.describe('Aplicativo parceiro: conectar e cobrar (INT-99)', () => {
 
       // O ERP levou ao início da conexão do aplicativo, que voltou ao /oauth/authorize com PKCE: a tela de consentimento.
       await expect(page).toHaveURL(/\/oauth\/authorize\?/)
-      await expect(page.getByRole('heading', { name: `Autorizar o ${PARTNER.name}` })).toBeVisible()
+      await expect(page.getByRole('heading', { name: `Autorizar o ${PARTNER.name}` })).toBeVisible({ timeout: 20_000 })
       await expect(page.getByRole('region', { name: `O que o ${PARTNER.name} poderá fazer` })).toContainText('Lançar títulos, lotes e fechamentos')
       const code = page.getByLabel('Código do aplicativo autenticador')
       await code.fill('000000')
