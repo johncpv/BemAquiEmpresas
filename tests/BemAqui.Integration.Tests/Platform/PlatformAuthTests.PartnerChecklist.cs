@@ -33,9 +33,14 @@ public partial class PlatformAuthTests
                 : inner.CollectAsync(partnerAppId, clientId, since, cancellationToken);
     }
 
-    /// <summary>Todos os fatos do checklist, de uma hora atrás (nenhuma recusa por dado pessoal).</summary>
+    private static readonly string[] Blockers =
+    [
+        PartnerEvidenceCodes.PersonalDataRefused, PartnerEvidenceCodes.RateLimitViolated, PartnerEvidenceCodes.RateLimitUnchecked, PartnerEvidenceCodes.RefusalsCapped,
+    ];
+
+    /// <summary>Todos os fatos que cumprem o checklist, de uma hora atrás (sem os que bloqueiam: recusa por dado pessoal, 429 antes da espera, leitura cortada e teto).</summary>
     private static List<PartnerEvidence> FullEvidence() =>
-        typeof(PartnerEvidenceCodes).GetFields().Select(f => (string)f.GetValue(null)!).Where(c => c != PartnerEvidenceCodes.PersonalDataRefused)
+        typeof(PartnerEvidenceCodes).GetFields().Select(f => (string)f.GetValue(null)!).Where(c => !Blockers.Contains(c))
             .Select(c => new PartnerEvidence(c, DateTimeOffset.UtcNow.AddHours(-1), "Chamada de teste " + c)).ToList();
 
     /// <summary>Deixa o checklist cumprido: a evidência fixa e as marcas dos itens manuais (11 e 12) pela rota.</summary>
@@ -71,7 +76,7 @@ public partial class PlatformAuthTests
         empty.GetProperty("canPromote").GetBoolean().Should().BeFalse();
         empty.GetProperty("promoteBlockedReason").GetString().Should().StartWith("Falta cumprir");
 
-        // CA 4: com pendente, a promoção é recusada antes do 2FA e nada muda.
+        // CA 4: com pendente, a promoção é recusada (a evidência só é lida depois do 2FA válido) e nada muda.
         (await ProblemCodeAsync(await MoveAsync(client, id, "Homologated", "Conferido.", await FreshCodeAsync(admin)))).Should().Be("partner_app_checklist_pending");
         (await DetailAsync(client, id)).GetProperty("status").GetString().Should().Be("Certifying");
 
@@ -142,6 +147,10 @@ public partial class PlatformAuthTests
             var foreign = "PUT /api/v1/integration/contracts/{externalId} app:" + other;
             await db.Database.ExecuteSqlInterpolatedAsync(
                 $"INSERT INTO shared.idempotency_records (key, scope, body_hash, status_code, created_at) VALUES ({Guid.NewGuid()}, {foreign}, 'h', 200, {now.AddMinutes(-10)})");
+            // B2: o cancelamento conta pela rota do aplicativo (registro de idempotência dele).
+            var cancel = SharedPartnerEvidenceSource.CancelReceivableCall + " app:" + clientId;
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"INSERT INTO shared.idempotency_records (key, scope, body_hash, status_code, created_at) VALUES ({Guid.NewGuid()}, {cancel}, 'h', 200, {now.AddMinutes(-8)})");
             foreach (var (at, status, code, message) in new[]
                      {
                          (now.AddMinutes(-30), 429, "rate_limited", SharedPartnerEvidenceSource.RateLimitMessage(30)),
@@ -163,7 +172,8 @@ public partial class PlatformAuthTests
 
             facts.Select(f => f.Code).Should().BeEquivalentTo(
                 [PartnerEvidenceCodes.WriteAccepted, PartnerEvidenceCodes.PartySent, PartnerEvidenceCodes.IdempotencyReplayed, PartnerEvidenceCodes.RateLimited,
-                    PartnerEvidenceCodes.RateLimitRespected, PartnerEvidenceCodes.PersonalDataRefused], "o contrato do outro aplicativo não aparece");
+                    PartnerEvidenceCodes.RateLimitRespected, PartnerEvidenceCodes.PersonalDataRefused, PartnerEvidenceCodes.ReceivableCancelled],
+                "o contrato do outro aplicativo não aparece");
             facts.Single(f => f.Code == PartnerEvidenceCodes.PartySent).Detail.Should().Be("PUT /api/v1/integration/parties/{externalId}");
             facts.Single(f => f.Code == PartnerEvidenceCodes.IdempotencyReplayed).At.Should().BeCloseTo(replayedAt, TimeSpan.FromSeconds(1));
 
@@ -173,6 +183,31 @@ public partial class PlatformAuthTests
             items.Single(i => i.Code == "10").State.Should().Be("Pending");
             items.Single(i => i.Code == "9").State.Should().Be("Fulfilled");
             items.Single(i => i.Code == "3").State.Should().Be("Fulfilled");
+
+            // M1: 429 seguido de outro antes do Retry-After vira violação (e não respeito), mesmo com a espera do último já passada.
+            var hasty = NewClientId();
+            foreach (var at in new[] { now.AddMinutes(-20), now.AddMinutes(-20).AddSeconds(2) })
+            {
+                await db.Database.ExecuteSqlInterpolatedAsync(
+                    $"""
+                     INSERT INTO shared.partner_api_refusals (id, client_id, app_id, occurred_at, method, route, status, code, message)
+                     VALUES ({Guid.NewGuid()}, {hasty}, {Guid.NewGuid()}, {at}, 'POST', {route}, 429, 'rate_limited', {SharedPartnerEvidenceSource.RateLimitMessage(30)})
+                     """);
+            }
+
+            var hastyFacts = await new SharedPartnerEvidenceSource(db, TimeProvider.System).CollectAsync(hasty, now.AddDays(-PartnerAppChecklist.WindowDays));
+            hastyFacts.Select(f => f.Code).Should().Contain(PartnerEvidenceCodes.RateLimitViolated).And.NotContain(PartnerEvidenceCodes.RateLimitRespected);
+
+            // M2: 1000 recusas gerais em 24 h marcam o teto; os 429 não contam no teto geral.
+            var noisy = NewClientId();
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"""
+                 INSERT INTO shared.partner_api_refusals (id, client_id, app_id, occurred_at, method, route, status, code, message)
+                 SELECT gen_random_uuid(), {noisy}, {Guid.NewGuid()}, {now.AddHours(-3)} + make_interval(secs => g), 'POST', {route}, 422, 'validation', 'x'
+                 FROM generate_series(1, {PartnerApiRefusalStore.DailyCapPerApp}) g
+                 """);
+            (await PartnerApiRefusalStore.CappedAtAsync(db, noisy, now.AddDays(-7))).Should().NotBeNull();
+            (await PartnerApiRefusalStore.CappedAtAsync(db, hasty, now.AddDays(-7))).Should().BeNull();
         }
     }
 }

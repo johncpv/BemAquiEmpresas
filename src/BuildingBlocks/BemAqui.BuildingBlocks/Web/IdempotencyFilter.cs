@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Http.Json;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace BemAqui.BuildingBlocks.Web;
@@ -18,7 +19,7 @@ namespace BemAqui.BuildingBlocks.Web;
 /// <c>Idempotency-Key</c>; a mesma chave com o mesmo corpo devolve a resposta original sem gravar de novo; com outro corpo,
 /// 422 <c>idempotency_key_reused</c>; enquanto o primeiro envio está em andamento, 409 <c>idempotency_in_progress</c>.
 /// </summary>
-public static class IdempotencyFilter
+public static partial class IdempotencyFilter
 {
     public const string Header = "Idempotency-Key";
 
@@ -48,7 +49,7 @@ public static class IdempotencyFilter
                 http.RequestAborted);
             if (inserted == 0)
             {
-                return await ReplayAsync(db, key, scope, hash, clock, http.RequestAborted);
+                return await ReplayAsync(http, db, key, scope, hash, clock, http.RequestAborted);
             }
 
             object? result;
@@ -79,7 +80,7 @@ public static class IdempotencyFilter
         });
     }
 
-    private static async Task<object?> ReplayAsync(BemAquiDbContext db, Guid key, string scope, string hash, TimeProvider clock, CancellationToken ct)
+    private static async Task<object?> ReplayAsync(HttpContext http, BemAquiDbContext db, Guid key, string scope, string hash, TimeProvider clock, CancellationToken ct)
     {
         var record = await db.IdempotencyRecords.AsNoTracking().FirstOrDefaultAsync(r => r.Key == key, ct);
         if (record is null)
@@ -97,11 +98,20 @@ public static class IdempotencyFilter
             return Error.Conflict("idempotency_in_progress", "O mesmo envio ainda está em andamento. Aguarde e atualize a tela.").ToProblem();
         }
 
-        if (scope.Contains(" app:", StringComparison.Ordinal))
+        if (scope.Contains(" app:", StringComparison.Ordinal)
+            && http.RequestServices.GetService<Tenancy.TenantContextHolder>()?.Resolved?.IsSandbox == true)
         {
-            // INT-17 (checklist de homologação, item 3): o reenvio do aplicativo fica marcado; só a hora, nada do corpo.
-            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE shared.idempotency_records SET replayed_at = {clock.GetUtcNow()} WHERE key = {key}",
-                CancellationToken.None);
+            // INT-17 (checklist de homologação, item 3): o reenvio do aplicativo fica marcado, só em empresa de teste (como o 429); só a hora, nada do corpo.
+            // B1 da revisão: a marca nunca troca a resposta guardada por um 500; falha só vai para o log, com o tipo.
+            try
+            {
+                await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE shared.idempotency_records SET replayed_at = {clock.GetUtcNow()} WHERE key = {key}",
+                    CancellationToken.None);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogReplayMarkFailed(http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(nameof(IdempotencyFilter)), ex.GetType().Name);
+            }
         }
 
         return record.Response is null ? Results.StatusCode(status) : Results.Content(record.Response, "application/json", Encoding.UTF8, status);
@@ -161,6 +171,9 @@ public static class IdempotencyFilter
     internal static Error Reused(bool app) => app
         ? Error.Conflict("idempotency_key_reused", "Esta chave já foi usada em outro envio deste aplicativo.")
         : Error.Validation("idempotency_key_reused", "Esta chave já foi usada em outro envio. Abra o formulário de novo.");
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Não foi possível marcar o reenvio do aplicativo na idempotência ({ExceptionType}).")]
+    private static partial void LogReplayMarkFailed(ILogger logger, string exceptionType);
 
     private static Task<int> ForgetAsync(BemAquiDbContext db, Guid key) =>
         db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM shared.idempotency_records WHERE key = {key}", CancellationToken.None);

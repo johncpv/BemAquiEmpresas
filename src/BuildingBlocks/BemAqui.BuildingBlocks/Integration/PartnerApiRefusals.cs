@@ -59,6 +59,9 @@ public interface IPartnerApiRefusals
 public sealed partial class PartnerApiRefusalStore(BemAquiDbContext db, TimeProvider clock) : IPartnerApiRefusals
 {
     public const int DailyCapPerApp = 1000;
+
+    /// <summary>Teto próprio dos 429 (só em empresa de teste), por aplicativo em 24 h: o mesmo número que a conferência do item 9 lê.</summary>
+    public const int RateLimitedDailyCapPerApp = SharedPartnerEvidenceSource.RateLimitRows;
     public const int MaxMessageLength = 200;
     public const int MaxRouteLength = 200;
     public static readonly TimeSpan Retention = TimeSpan.FromDays(30);
@@ -128,12 +131,33 @@ public sealed partial class PartnerApiRefusalStore(BemAquiDbContext db, TimeProv
         var trimmed = route.Length > 1 ? route.TrimEnd('/') : route; // o grupo com padrão "" deixa a barra final
         var safeRoute = trimmed.Length <= MaxRouteLength ? trimmed : trimmed[..MaxRouteLength];
         var safeMethod = method.Length <= 10 ? method : method[..10];
+        // M2 da revisão da INT-17: o 429 tem teto próprio; um aplicativo em laço de 429 nunca esgota o teto das recusas reais (nem as esconde).
+        var limited = status == StatusCodes.Status429TooManyRequests;
+        var cap = limited ? RateLimitedDailyCapPerApp : DailyCapPerApp;
         await db.Database.ExecuteSqlInterpolatedAsync(
             $"""
              INSERT INTO shared.partner_api_refusals (id, client_id, app_id, occurred_at, method, route, status, code, message)
              SELECT {Guid.CreateVersion7()}, {clientId}, {appId}, {now}, {safeMethod}, {safeRoute}, {status}, {SafeCode(code)}, {SafeMessage(message)}
-             WHERE (SELECT count(*) FROM shared.partner_api_refusals WHERE client_id = {clientId} AND occurred_at > {since}) < {DailyCapPerApp}
+             WHERE (SELECT count(*) FROM shared.partner_api_refusals
+                    WHERE client_id = {clientId} AND occurred_at > {since} AND (status = 429) = {limited}) < {cap}
              """, cancellationToken);
+    }
+
+    /// <summary>
+    /// Quando o teto diário das recusas gerais (sem os 429) foi atingido pela última vez desde <paramref name="since"/>: alguma recusa que tem, 24 h antes dela,
+    /// outras <see cref="DailyCapPerApp"/> − 1. Null se nunca. Daí em diante, naquele dia, recusas deixaram de ser gravadas (M2 da revisão da INT-17).
+    /// </summary>
+    public static async Task<DateTimeOffset?> CappedAtAsync(BemAquiDbContext db, string clientId, DateTimeOffset since, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        var rows = await db.Database.SqlQuery<DateTimeOffset?>(
+            $"""
+             SELECT max(x.occurred_at) AS "Value" FROM (
+               SELECT occurred_at, lag(occurred_at, {DailyCapPerApp - 1}) OVER (ORDER BY occurred_at) AS previous
+               FROM shared.partner_api_refusals WHERE client_id = {clientId} AND status <> 429 AND occurred_at >= {since.AddDays(-1)}) x
+             WHERE x.previous > x.occurred_at - interval '1 day' AND x.occurred_at >= {since}
+             """).ToListAsync(cancellationToken);
+        return rows.FirstOrDefault();
     }
 
     public async Task<IReadOnlyList<PartnerApiRefusalRow>> RecentAsync(string clientId, int take, CancellationToken cancellationToken = default) =>
@@ -197,11 +221,19 @@ public static partial class PartnerApiRefusalRecorder
     /// 429 do limite de taxa da API (INT-17, item 9 do checklist): gravado só em <b>empresa de teste</b> e só para aplicativo parceiro, com o <c>Retry-After</c> na
     /// mensagem, para a homologação conferir que o aplicativo esperou. Em empresa real nada muda (INT-15 D6). Nunca muda a resposta.
     /// </summary>
-    public static async Task TryRecordRateLimitedAsync(HttpContext http, int retryAfterSeconds)
+    public static async Task TryRecordRateLimitedAsync(HttpContext http, int retryAfterSeconds, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(http);
-        if (http.RequestServices.GetService<Tenancy.TenantContextHolder>()?.Resolved?.IsSandbox != true
+        if (http.RequestServices.GetService<Tenancy.TenantContextHolder>()?.Resolved is not { IsSandbox: true } tenant
             || http.RequestServices.GetService<ConnectedAppContext>()?.Current is not { IsFirstParty: false } grant)
+        {
+            return;
+        }
+
+        // M3 da revisão da INT-17: no máximo dois registros por (empresa, aplicativo) e espera, decididos em memória; o resto só soma no contador.
+        var clock = http.RequestServices.GetService<TimeProvider>() ?? TimeProvider.System;
+        var decision = Sampler.Decide(tenant.Tenant.Id + "|" + grant.ClientId, clock.GetUtcNow(), retryAfterSeconds);
+        if (!decision.Record)
         {
             return;
         }
@@ -209,8 +241,11 @@ public static partial class PartnerApiRefusalRecorder
         var route = (http.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? string.Empty;
         try
         {
+            // Prazo curto e o token do OnRejected: o 429 nunca espera o banco.
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            deadline.CancelAfter(RecordDeadline);
             await http.RequestServices.GetRequiredService<PartnerApiRefusalStore>().RecordAsync(grant.ClientId, grant.AppId, http.Request.Method, route,
-                StatusCodes.Status429TooManyRequests, "rate_limited", SharedPartnerEvidenceSource.RateLimitMessage(retryAfterSeconds), CancellationToken.None);
+                StatusCodes.Status429TooManyRequests, "rate_limited", SharedPartnerEvidenceSource.RateLimitMessage(retryAfterSeconds, decision.Suppressed), deadline.Token);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -218,6 +253,80 @@ public static partial class PartnerApiRefusalRecorder
         }
     }
 
+    /// <summary>Prazo da gravação do 429 (M3): passou disso, desiste e só registra o tipo no log.</summary>
+    public static readonly TimeSpan RecordDeadline = TimeSpan.FromSeconds(2);
+
+    private static readonly PartnerRateLimitSampler Sampler = new();
+
     [LoggerMessage(Level = LogLevel.Warning, Message = "Não foi possível gravar a recusa do aplicativo parceiro ({ExceptionType}).")]
     private static partial void LogFailed(ILogger logger, string exceptionType);
+}
+
+/// <summary>
+/// Amostragem em memória dos 429 de empresa de teste (M3 da revisão da INT-17): por chave (empresa e aplicativo), grava o primeiro 429 de cada espera e o primeiro
+/// que chega antes de ela acabar (a violação que o item 9 procura); os demais da mesma espera só somam no contador, que vai na mensagem do próximo gravado.
+/// Assim um aplicativo em laço gera no máximo dois <c>INSERT</c> por espera, e a conferência continua achando o par que viola o <c>Retry-After</c>.
+/// </summary>
+public sealed class PartnerRateLimitSampler
+{
+    /// <summary>Acima disso, as chaves com a espera vencida há mais de uma hora saem (o sandbox tem no máximo dezenas de empresas).</summary>
+    public const int MaxKeys = 1000;
+
+    private readonly Dictionary<string, State> states = new(StringComparer.Ordinal);
+    private readonly Lock gate = new();
+
+    public readonly record struct Decision(bool Record, int Suppressed);
+
+    private sealed class State
+    {
+        public DateTimeOffset End { get; set; }
+
+        public bool ViolationRecorded { get; set; }
+
+        public int Suppressed { get; set; }
+    }
+
+    public Decision Decide(string key, DateTimeOffset now, int retryAfterSeconds)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        var end = now.AddSeconds(Math.Max(1, retryAfterSeconds));
+        lock (gate)
+        {
+            if (!states.TryGetValue(key, out var state) || now >= state.End)
+            {
+                // Espera nova: grava, levando o que ficou sem gravar na anterior.
+                var carried = state?.Suppressed ?? 0;
+                Prune(now);
+                states[key] = new State { End = end };
+                return new Decision(true, carried);
+            }
+
+            if (end > state.End)
+            {
+                state.End = end;
+            }
+
+            if (!state.ViolationRecorded)
+            {
+                state.ViolationRecorded = true;
+                return new Decision(true, 0);
+            }
+
+            state.Suppressed++;
+            return new Decision(false, state.Suppressed);
+        }
+    }
+
+    private void Prune(DateTimeOffset now)
+    {
+        if (states.Count < MaxKeys)
+        {
+            return;
+        }
+
+        foreach (var old in states.Where(s => s.Value.End < now.AddHours(-1)).Select(s => s.Key).ToList())
+        {
+            states.Remove(old);
+        }
+    }
 }

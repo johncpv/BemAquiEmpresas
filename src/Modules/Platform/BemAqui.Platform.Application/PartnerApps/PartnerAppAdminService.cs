@@ -310,7 +310,13 @@ public sealed class PartnerAppAdminService(PartnerAppSupport support, IBackgroun
             return Error.Conflict("partner_app_invalid_transition", "Falta gerar a credencial de teste.");
         }
 
-        // INT-17 CA 4: promover a Homologado só com o checklist cumprido. A evidência é lida antes do 2FA (só leitura); as marcas são conferidas de novo na transação.
+        if (transition.RequiresStepUp && await support.StepUpAsync(adminId, totpCode, transition.StepUpAction!, ip, cancellationToken) is { } denied)
+        {
+            return denied;
+        }
+
+        // INT-17 CA 4: promover a Homologado só com o checklist cumprido. A evidência das empresas de teste só é lida DEPOIS do 2FA válido (B4 da revisão: sem 2FA,
+        // ninguém abre os bancos de teste pela promoção); as marcas são conferidas de novo na transação.
         var promoting = current.Status == PartnerAppStatus.Certifying && target == PartnerAppStatus.Homologated;
         PartnerEvidenceSet? evidence = null;
         if (promoting)
@@ -322,11 +328,6 @@ public sealed class PartnerAppAdminService(PartnerAppSupport support, IBackgroun
             }
 
             evidence = collected;
-        }
-
-        if (transition.RequiresStepUp && await support.StepUpAsync(adminId, totpCode, transition.StepUpAction!, ip, cancellationToken) is { } denied)
-        {
-            return denied;
         }
 
         PartnerApp app;

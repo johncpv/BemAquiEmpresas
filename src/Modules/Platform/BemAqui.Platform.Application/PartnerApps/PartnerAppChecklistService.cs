@@ -5,6 +5,7 @@ using BemAqui.Platform.Domain;
 using BemAqui.SharedKernel;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace BemAqui.Platform.Application.PartnerApps;
 
@@ -22,9 +23,13 @@ public interface IPartnerAppEvidenceCollector
 /// (Identity, Financeiro e BuildingBlocks), só leitura. Só empresa de teste (<c>is_sandbox</c>): empresa real nunca é aberta. Empresa não Ativa, com esquema
 /// desatualizado, lenta (5 s) ou com erro fica "não lida" e o checklist mostra isso; nunca falha a tela.
 /// </summary>
-public sealed class SandboxPartnerEvidenceCollector(IPartnerAppsDb db, ITenantResolver resolver, ITenantScopeFactory scopes, IServiceProvider services)
+public sealed partial class SandboxPartnerEvidenceCollector(
+    IPartnerAppsDb db, ITenantResolver resolver, ITenantScopeFactory scopes, IServiceProvider services, ILogger<SandboxPartnerEvidenceCollector> logger)
     : IPartnerAppEvidenceCollector
 {
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Empresa de teste {TenantKey} não lida para o checklist de homologação ({ExceptionType}).")]
+    private static partial void LogNotRead(ILogger logger, string tenantKey, string exceptionType);
+
     public static readonly TimeSpan PerTenant = TimeSpan.FromSeconds(5);
     public static readonly TimeSpan Total = TimeSpan.FromSeconds(10);
 
@@ -52,17 +57,21 @@ public sealed class SandboxPartnerEvidenceCollector(IPartnerAppsDb db, ITenantRe
                     using var one = CancellationTokenSource.CreateLinkedTokenSource(total.Token);
                     one.CancelAfter(PerTenant);
                     await using var scope = await scopes.CreateScopeAsync(resolved.Tenant, one.Token);
+                    // B3 da revisão: os fatos da empresa só contam se todas as fontes responderem; estourou o prazo no meio, nada dela entra.
+                    var own = new List<PartnerEvidence>();
                     foreach (var source in scope.ServiceProvider.GetServices<IPartnerEvidenceSource>())
                     {
-                        facts.AddRange(await source.CollectAsync(clientId, since, one.Token));
+                        own.AddRange(await source.CollectAsync(clientId, since, one.Token));
                     }
 
+                    facts.AddRange(own);
                     ok = true;
                 }
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
-                // empresa de teste não lida: aparece assim na tela e os itens dela ficam pendentes
+                // empresa de teste não lida: aparece assim na tela, bloqueia a promoção e no log vai só o tipo da exceção
+                LogNotRead(logger, tenant.Key, ex.GetType().Name);
             }
 
             read.Add(new PartnerChecklistSandbox(tenant.Key, tenant.Name, ok));
@@ -113,9 +122,15 @@ public sealed class PartnerAppChecklistService(PartnerAppSupport support, IPartn
         var ids = rows.Select(r => r.MarkedByAdminId).Distinct().ToList();
         var emails = await Db.PlatformAdmins.AsNoTracking().Where(a => ids.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => a.Email, cancellationToken);
         var marks = rows.ToDictionary(r => r.Item, r => new PartnerChecklistMarkView(r.MarkedAt, emails.GetValueOrDefault(r.MarkedByAdminId), r.Note), StringComparer.Ordinal);
-        var items = PartnerAppChecklist.Evaluate(app.Status, app.AllowedScopes, HasWebhook(app), evidence.Facts, marks, now);
+        var unread = evidence.Sandboxes.Where(s => !s.Read).Select(s => s.Name).ToList();
+        var items = PartnerAppChecklist.Evaluate(app.Status, app.AllowedScopes, HasWebhook(app), evidence.Facts, marks, now, unread);
         var blocked = PartnerAppChecklist.PromoteBlocked(app.Status, items);
-        if (blocked is null && evidence.Sandboxes.Count == 0)
+        if (app.Status == PartnerAppStatus.Certifying && unread.Count > 0)
+        {
+            // M4 da revisão: empresa de teste não lida pode esconder uma recusa; a promoção espera ler todas.
+            blocked = PartnerAppChecklist.UnreadReason(unread[0]);
+        }
+        else if (blocked is null && evidence.Sandboxes.Count == 0)
         {
             blocked = "Nenhuma empresa de teste liberada para o aplicativo.";
         }

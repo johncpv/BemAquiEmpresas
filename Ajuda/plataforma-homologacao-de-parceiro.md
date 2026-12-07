@@ -42,8 +42,11 @@ Linha do tempo:
 
 ## Importante
 - A evidência vale por **30 dias** (é quanto ficam guardados os registros de token, idempotência e recusas). Teste antigo não conta: peça ao parceiro para repetir o passo.
-- O item 10 pede uso da API nos **últimos 7 dias** sem nenhuma recusa por dado pessoal (`personal_data_not_allowed`).
-- O 429 (item 9) só é registrado em empresa de teste. A conferência vê se, depois do 429, o aplicativo esperou o `Retry-After` antes de chamar de novo.
+- O item 10 pede uso da API nos **últimos 7 dias** sem nenhuma recusa por dado pessoal (`personal_data_not_allowed`). Se o aplicativo atingiu o teto diário de recusas nesse período, ou se alguma empresa de teste não foi lida, o item fica Pendente: sem todos os registros, o sistema não afirma que não houve recusa.
+- O 429 (item 9) só é registrado em empresa de teste. O item só é cumprido se, nos 30 dias, **nenhum** 429 chegou antes de acabar o `Retry-After` do anterior e o mais recente teve a espera cumprida. Exemplo: 429 às 10:00:00 com `Retry-After: 30 s` e outro às 10:00:02 → Pendente, mesmo que depois o aplicativo tenha esperado.
+- O cancelamento de título do item 4 conta só quando feito pelo aplicativo (`POST /receivables/{externalId}/cancel`); cancelar pela tela do Financeiro não vale.
+- Se uma empresa de teste aparecer como **não lida**, a promoção fica bloqueada com "A empresa de teste X não foi lida; tente de novo." Clique em **Conferir de novo**.
+- A evidência só é lida na promoção depois do código de dois fatores válido.
 - Voltar para **Em teste** fica na auditoria com o motivo. As marcas dos itens manuais continuam; desmarque o que precisar ser conferido de novo.
 - Nada da empresa real é lido: o checklist só olha as empresas de teste liberadas para o aplicativo.
 

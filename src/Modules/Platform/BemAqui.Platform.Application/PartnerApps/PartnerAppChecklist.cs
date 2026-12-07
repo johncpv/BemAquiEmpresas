@@ -70,6 +70,10 @@ public static class PartnerAppChecklist
     public const int PersonalDataDays = 7;
 
     public const string PersonalDataItem = "10";
+    public const string RateLimitItem = "9";
+
+    /// <summary>Motivo de empresa de teste não lida (M4 da revisão): pendência do item 10 e bloqueio da promoção.</summary>
+    public static string UnreadReason(string sandboxName) => "A empresa de teste " + sandboxName + " não foi lida; tente de novo.";
     public const string SubscriptionUsageItem = "7";
     public const string SubscriptionUsageScope = "subscriptions.edit";
 
@@ -151,7 +155,8 @@ public static class PartnerAppChecklist
 
     /// <summary>Monta os itens (pura). <paramref name="facts"/> já é o mais recente por código, de todas as empresas de teste.</summary>
     public static IReadOnlyList<PartnerChecklistItem> Evaluate(PartnerAppStatus status, IReadOnlyCollection<string> scopes, bool hasWebhook,
-        IReadOnlyList<PartnerEvidence> facts, IReadOnlyDictionary<string, PartnerChecklistMarkView> marks, DateTimeOffset now)
+        IReadOnlyList<PartnerEvidence> facts, IReadOnlyDictionary<string, PartnerChecklistMarkView> marks, DateTimeOffset now,
+        IReadOnlyList<string>? unreadSandboxes = null)
     {
         ArgumentNullException.ThrowIfNull(facts);
         ArgumentNullException.ThrowIfNull(marks);
@@ -169,7 +174,7 @@ public static class PartnerAppChecklist
 
             if (item.Code == PersonalDataItem)
             {
-                result.Add(PersonalData(item, byCode, now));
+                result.Add(PersonalData(item, byCode, now, unreadSandboxes ?? []));
                 continue;
             }
 
@@ -185,6 +190,22 @@ public static class PartnerAppChecklist
                 else
                 {
                     missing.Add(requirement.Step);
+                }
+            }
+
+            if (item.Code == RateLimitItem)
+            {
+                // M1 da revisão: um 429 antes do Retry-After (em qualquer empresa de teste) ou a leitura cortada deixam o item pendente, com o motivo.
+                foreach (var blocker in new[] { PartnerEvidenceCodes.RateLimitViolated, PartnerEvidenceCodes.RateLimitUnchecked })
+                {
+                    if (byCode.TryGetValue(blocker, out var fact))
+                    {
+                        evidence.Add(new PartnerChecklistEvidence(fact.At, fact.Detail));
+                        missing.Add(blocker == PartnerEvidenceCodes.RateLimitViolated
+                            ? "O aplicativo chamou de novo antes do Retry-After (em " + fact.At.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)
+                              + " UTC); sem nova violação na janela de " + WindowDays.ToString(CultureInfo.InvariantCulture) + " dias o item é cumprido"
+                            : "Respostas 429 demais na janela para conferir o Retry-After; diminua o laço e tente de novo");
+                    }
                 }
             }
 
@@ -212,9 +233,24 @@ public static class PartnerAppChecklist
     }
 
     /// <summary>Item 10 (pura): alguma atividade nos últimos 7 dias e nenhuma recusa por dado pessoal nesse período.</summary>
-    private static PartnerChecklistItem PersonalData(PartnerChecklistDefinition item, Dictionary<string, PartnerEvidence> byCode, DateTimeOffset now)
+    private static PartnerChecklistItem PersonalData(PartnerChecklistDefinition item, Dictionary<string, PartnerEvidence> byCode, DateTimeOffset now,
+        IReadOnlyList<string> unreadSandboxes)
     {
         var since = now.AddDays(-PersonalDataDays);
+        if (unreadSandboxes.Count > 0)
+        {
+            // M4 da revisão: sem ler todas as empresas de teste, não dá para dizer que não houve recusa.
+            return Row(item, PartnerChecklistState.Pending, [], [UnreadReason(unreadSandboxes[0])], null, false);
+        }
+
+        if (byCode.TryGetValue(PartnerEvidenceCodes.RefusalsCapped, out var capped) && capped.At >= since)
+        {
+            // M2 da revisão: com o teto de recusas atingido, recusas deixaram de ser gravadas; não se decide sobre o que não ficou registrado.
+            return Row(item, PartnerChecklistState.Pending, [new PartnerChecklistEvidence(capped.At, capped.Detail)],
+                ["O teto diário de recusas foi atingido em " + capped.At.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)
+                 + "; algumas recusas não foram gravadas. Fique 7 dias sem atingir o teto"], null, false);
+        }
+
         if (byCode.TryGetValue(PartnerEvidenceCodes.PersonalDataRefused, out var refused) && refused.At >= since)
         {
             return Row(item, PartnerChecklistState.Pending, [new PartnerChecklistEvidence(refused.At, refused.Detail + " → personal_data_not_allowed")],

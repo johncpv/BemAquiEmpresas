@@ -107,9 +107,57 @@ public class PartnerChecklistUnitTests
         var t = Now.AddMinutes(-10);
         SharedPartnerEvidenceSource.Respected([(t, 30), (t.AddSeconds(1), 29), (t.AddSeconds(2), 28)], t.AddSeconds(20))
             .Should().BeNull("em laço, e a espera do último ainda não passou");
-        SharedPartnerEvidenceSource.Respected([(t, 30), (t.AddSeconds(1), 29)], Now).Should().Be(t.AddSeconds(1), "o último 429 foi seguido de espera");
+        // M1: chamou de novo 1 s depois de um Retry-After de 30 s; esperar depois não apaga a violação.
+        SharedPartnerEvidenceSource.Respected([(t, 30), (t.AddSeconds(1), 29)], Now).Should().BeNull("o segundo 429 veio antes do Retry-After do primeiro");
+        SharedPartnerEvidenceSource.Violation([(t.AddSeconds(1), 29), (t, 30)]).Should().Be((t, t.AddSeconds(1), 30));
         SharedPartnerEvidenceSource.Respected([(t, 30), (t.AddSeconds(40), 30)], Now).Should().Be(t.AddSeconds(40));
+        SharedPartnerEvidenceSource.Respected([(t, 30), (t.AddSeconds(30), 30)], Now).Should().Be(t.AddSeconds(30), "chegar exatamente no fim da espera vale");
+        SharedPartnerEvidenceSource.Respected([(Now.AddSeconds(-5), 30)], Now).Should().BeNull("a espera do mais recente ainda não passou");
         SharedPartnerEvidenceSource.Respected([], Now).Should().BeNull();
+        SharedPartnerEvidenceSource.RetryAfterOf(SharedPartnerEvidenceSource.RateLimitMessage(12, suppressed: 40)).Should().Be(12, "o contador não muda a leitura");
+    }
+
+    [Fact]
+    public void Item_9_fica_pendente_com_violacao_ou_leitura_cortada_mesmo_com_respeito_em_outra_empresa()
+    {
+        var ok = new List<PartnerEvidence> { Fact(PartnerEvidenceCodes.RateLimited), Fact(PartnerEvidenceCodes.RateLimitRespected) };
+        Item(PartnerAppChecklist.Evaluate(PartnerAppStatus.Certifying, [], false, ok, NoMarks, Now), "9").State.Should().Be("Fulfilled");
+
+        var violated = Item(PartnerAppChecklist.Evaluate(PartnerAppStatus.Certifying, [], false, [.. ok, Fact(PartnerEvidenceCodes.RateLimitViolated, 30)], NoMarks, Now), "9");
+        violated.State.Should().Be("Pending");
+        violated.Missing.Should().ContainSingle(m => m.Contains("antes do Retry-After"));
+
+        var cut = Item(PartnerAppChecklist.Evaluate(PartnerAppStatus.Certifying, [], false, [.. ok, Fact(PartnerEvidenceCodes.RateLimitUnchecked)], NoMarks, Now), "9");
+        cut.State.Should().Be("Pending");
+        cut.Missing.Should().ContainSingle(m => m.Contains("429 demais"));
+    }
+
+    [Fact]
+    public void Item_10_pendente_com_teto_de_recusas_ou_empresa_nao_lida()
+    {
+        var capped = Item(PartnerAppChecklist.Evaluate(PartnerAppStatus.Certifying, [], false,
+            [Fact(PartnerEvidenceCodes.WriteAccepted), Fact(PartnerEvidenceCodes.RefusalsCapped, 24 * 2)], NoMarks, Now), "10");
+        capped.State.Should().Be("Pending");
+        capped.Missing.Should().ContainSingle(m => m.Contains("teto diário"));
+        Item(PartnerAppChecklist.Evaluate(PartnerAppStatus.Certifying, [], false,
+            [Fact(PartnerEvidenceCodes.WriteAccepted), Fact(PartnerEvidenceCodes.RefusalsCapped, 24 * 8)], NoMarks, Now), "10").State.Should().Be("Fulfilled");
+
+        var unread = Item(PartnerAppChecklist.Evaluate(PartnerAppStatus.Certifying, [], false, [Fact(PartnerEvidenceCodes.WriteAccepted)], NoMarks, Now, ["Empresa B"]), "10");
+        unread.State.Should().Be("Pending");
+        unread.Missing.Should().Equal("A empresa de teste Empresa B não foi lida; tente de novo.");
+    }
+
+    [Fact]
+    public void Amostragem_do_429_grava_o_primeiro_e_a_violacao_e_conta_o_resto()
+    {
+        var sampler = new PartnerRateLimitSampler();
+        var t = Now;
+        sampler.Decide("a|app", t, 30).Should().Be(new PartnerRateLimitSampler.Decision(true, 0), "primeiro 429 da espera");
+        sampler.Decide("a|app", t.AddSeconds(1), 29).Record.Should().BeTrue("a violação é gravada uma vez");
+        sampler.Decide("a|app", t.AddSeconds(2), 28).Record.Should().BeFalse();
+        sampler.Decide("a|app", t.AddSeconds(3), 27).Should().Be(new PartnerRateLimitSampler.Decision(false, 2));
+        sampler.Decide("b|app", t.AddSeconds(3), 30).Record.Should().BeTrue("outra empresa tem a própria espera");
+        sampler.Decide("a|app", t.AddSeconds(30), 30).Should().Be(new PartnerRateLimitSampler.Decision(true, 2), "espera nova leva o contador da anterior");
     }
 
     [Fact]

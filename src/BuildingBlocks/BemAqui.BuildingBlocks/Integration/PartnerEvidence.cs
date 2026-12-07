@@ -75,8 +75,17 @@ public static class PartnerEvidenceCodes
     /// <summary>O aplicativo recebeu 429 (só gravado em empresa de teste).</summary>
     public const string RateLimited = "rate_limit.hit";
 
-    /// <summary>Depois de um 429, nenhum outro 429 dentro do <c>Retry-After</c>.</summary>
+    /// <summary>Nenhum 429 chegou antes de acabar o <c>Retry-After</c> do anterior, e a espera do mais recente já passou.</summary>
     public const string RateLimitRespected = "rate_limit.respected";
+
+    /// <summary>Um 429 chegou antes de acabar o <c>Retry-After</c> do anterior (o aplicativo não esperou). Deixa o item 9 pendente.</summary>
+    public const string RateLimitViolated = "rate_limit.violated";
+
+    /// <summary>A leitura dos 429 atingiu o teto de linhas: o item 9 não é decidido sobre dados cortados e fica pendente.</summary>
+    public const string RateLimitUnchecked = "rate_limit.unchecked";
+
+    /// <summary>O teto diário das recusas do aplicativo foi atingido (recusas deixaram de ser gravadas). Deixa o item 10 pendente.</summary>
+    public const string RefusalsCapped = "refusal.capped";
 
     /// <summary>Recusa por <c>personal_data_not_allowed</c> (a mais recente).</summary>
     public const string PersonalDataRefused = "refusal.personal_data";
@@ -95,12 +104,16 @@ public sealed partial class SharedPartnerEvidenceSource(BemAquiDbContext db, Tim
     public const string ContractsRoute = "/api/v1/integration/contracts/";
     public const string ClosingsRoute = "/api/v1/integration/period-closings";
 
+    /// <summary>Cancelamento de título pela API: a evidência do item 4 é o registro de idempotência desta rota, do aplicativo.</summary>
+    public const string CancelReceivableCall = "POST /api/v1/integration/receivables/{externalId}/cancel";
+
     [GeneratedRegex(@"Retry-After: (\d{1,5}) s")]
     private static partial Regex RetryAfterPattern();
 
     /// <summary>Mensagem gravada no 429 de empresa de teste: a conferência lê o <c>Retry-After</c> dela.</summary>
-    public static string RateLimitMessage(int retryAfterSeconds) =>
-        "Limite de chamadas atingido. Retry-After: " + retryAfterSeconds.ToString(CultureInfo.InvariantCulture) + " s";
+    public static string RateLimitMessage(int retryAfterSeconds, int suppressed = 0) =>
+        "Limite de chamadas atingido. Retry-After: " + retryAfterSeconds.ToString(CultureInfo.InvariantCulture) + " s"
+        + (suppressed > 0 ? " (mais " + suppressed.ToString(CultureInfo.InvariantCulture) + " respostas 429 na espera anterior, não gravadas)" : string.Empty);
 
     public static int? RetryAfterOf(string message)
     {
@@ -109,29 +122,39 @@ public sealed partial class SharedPartnerEvidenceSource(BemAquiDbContext db, Tim
     }
 
     /// <summary>
-    /// Respeitou o <c>Retry-After</c> (pura): algum 429 já com a espera passada (<c>at + espera &lt;= now</c>) sem outro 429 dentro dela. Devolve o instante dele.
+    /// O primeiro 429 que chegou antes de acabar o <c>Retry-After</c> do anterior (pura): violação é qualquer par seguido com <c>next.At &lt; at + espera</c>.
+    /// Devolve o 429 anterior, o que violou e a espera pedida; null sem violação.
+    /// </summary>
+    public static (DateTimeOffset Previous, DateTimeOffset At, int RetryAfter)? Violation(IReadOnlyList<(DateTimeOffset At, int RetryAfter)> hits)
+    {
+        ArgumentNullException.ThrowIfNull(hits);
+        var ordered = hits.OrderBy(h => h.At).ToList();
+        for (var i = 1; i < ordered.Count; i++)
+        {
+            var wait = Math.Max(1, ordered[i - 1].RetryAfter);
+            if (ordered[i].At < ordered[i - 1].At.AddSeconds(wait))
+            {
+                return (ordered[i - 1].At, ordered[i].At, wait);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Respeitou o <c>Retry-After</c> (pura, M1 da revisão da INT-17): nenhuma violação na janela lida (<see cref="Violation"/>) e o 429 mais recente já com a
+    /// espera cumprida (<c>at + espera &lt;= now</c>), sem outro 429 depois dele. Devolve o instante desse 429; null caso contrário.
     /// </summary>
     public static DateTimeOffset? Respected(IReadOnlyList<(DateTimeOffset At, int RetryAfter)> hits, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(hits);
-        var ordered = hits.OrderBy(h => h.At).ToList();
-        DateTimeOffset? found = null;
-        for (var i = 0; i < ordered.Count; i++)
+        if (hits.Count == 0 || Violation(hits) is not null)
         {
-            var end = ordered[i].At.AddSeconds(Math.Max(1, ordered[i].RetryAfter));
-            if (end > now)
-            {
-                continue;
-            }
-
-            var next = i + 1 < ordered.Count ? ordered[i + 1].At : (DateTimeOffset?)null;
-            if (next is null || next > end)
-            {
-                found = ordered[i].At;
-            }
+            return null;
         }
 
-        return found;
+        var last = hits.MaxBy(h => h.At);
+        return last.At.AddSeconds(Math.Max(1, last.RetryAfter)) <= now ? last.At : null;
     }
 
     public async Task<IReadOnlyList<PartnerEvidence>> CollectAsync(string clientId, DateTimeOffset since, CancellationToken cancellationToken = default)
@@ -157,6 +180,11 @@ public sealed partial class SharedPartnerEvidenceSource(BemAquiDbContext db, Tim
             else if (call.StartsWith("PUT " + ContractsRoute, StringComparison.Ordinal))
             {
                 Add(facts, PartnerEvidenceCodes.ContractSent, w.At, call);
+            }
+            else if (call == CancelReceivableCall)
+            {
+                // B2: o cancelamento do item 4 conta só pela rota do aplicativo (o registro de idempotência dele), nunca o feito por pessoa no Financeiro.
+                Add(facts, PartnerEvidenceCodes.ReceivableCancelled, w.At, call);
             }
 
             if (w.Replayed is { } replayed && replayed >= since)
@@ -190,10 +218,29 @@ public sealed partial class SharedPartnerEvidenceSource(BemAquiDbContext db, Tim
         {
             Add(facts, PartnerEvidenceCodes.RateLimited, limited[0].OccurredAt, limited[0].Method + " " + limited[0].Route + " → 429");
             var hits = limited.Select(r => (r.OccurredAt, RetryAfterOf(r.Message) ?? 60)).ToList();
-            if (Respected(hits, clock.GetUtcNow()) is { } at)
+            if (limited.Count >= RateLimitRows)
+            {
+                // M1: a leitura bateu no teto; sobre dados cortados não se decide (nem cumprido, nem violado).
+                Add(facts, PartnerEvidenceCodes.RateLimitUnchecked, limited[0].OccurredAt,
+                    RateLimitRows.ToString(CultureInfo.InvariantCulture) + " ou mais respostas 429 na janela: o Retry-After não pôde ser conferido");
+            }
+            else if (Violation(hits) is { } violation)
+            {
+                Add(facts, PartnerEvidenceCodes.RateLimitViolated, violation.At,
+                    "Novo 429 " + ((int)(violation.At - violation.Previous).TotalSeconds).ToString(CultureInfo.InvariantCulture)
+                    + " s depois do anterior, antes do Retry-After de " + violation.RetryAfter.ToString(CultureInfo.InvariantCulture) + " s");
+            }
+            else if (Respected(hits, clock.GetUtcNow()) is { } at)
             {
                 Add(facts, PartnerEvidenceCodes.RateLimitRespected, at, "Nenhum 429 dentro do Retry-After");
             }
+        }
+
+        // M2: o teto diário das recusas gerais (os 429 têm teto próprio) foi atingido na janela; o item 10 não decide sobre recusas que não foram gravadas.
+        if (await PartnerApiRefusalStore.CappedAtAsync(db, clientId, since, cancellationToken) is { } capped)
+        {
+            Add(facts, PartnerEvidenceCodes.RefusalsCapped, capped,
+                "Teto de " + PartnerApiRefusalStore.DailyCapPerApp.ToString(CultureInfo.InvariantCulture) + " recusas em 24 h atingido: as seguintes não foram gravadas");
         }
 
         // Avisos (INT-02): entregas para as inscrições do aplicativo.
