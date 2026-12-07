@@ -16,9 +16,9 @@ public class CallbackRouterInfraTests
         var conf = Read("deploy", "saas", "nginx", "bemaqui-integracoes.conf");
         conf.Split('\n').Where(l => l.TrimStart().StartsWith("access_log", StringComparison.Ordinal))
             .Should().NotBeEmpty().And.OnlyContain(l => l.TrimEnd().EndsWith("bqe_masked;", StringComparison.Ordinal));
-        conf.Should().Contain("location ~ ^/oauth/[a-z][a-z0-9]{1,31}/callback$").And.Contain("limit_except GET");
+        conf.Should().Contain("location ~ \"^/oauth/[a-z][a-z0-9]{1,31}/callback$\"").And.Contain("limit_except GET");
         conf.Split('\n').Count(l => l.Contains("proxy_pass", StringComparison.Ordinal)).Should().Be(2, "só a volta da autorização e a caixa de entrada dos avisos (MKT-00c2) chegam à API");
-        conf.Should().Contain("location ~ ^/webhooks/[a-z][a-z0-9]{1,31}$").And.Contain("limit_except POST");
+        conf.Should().Contain("location ~ \"^/webhooks/[a-z][a-z0-9]{1,31}$\"").And.Contain("limit_except POST");
         conf.Should().NotContain("$request_uri").And.NotContain("$args").And.NotContain("$query_string");
 
         var common = Read("deploy", "nginx", "00-bemaqui-empresas-common.conf");
