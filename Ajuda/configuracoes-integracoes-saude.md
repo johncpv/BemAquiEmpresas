@@ -42,6 +42,6 @@ Dia sem extrato não cobra lote: sem movimento, não há o que o aplicativo mand
 
 **Como corrijo um lote recusado?** Quem corrige é o aplicativo, mandando o lote de novo. Use o código da recusa para conversar com o suporte do aplicativo.
 
-**O que é "O aplicativo cancelou ou reduziu o valor de … títulos hoje"?** Um alerta: no dia, o aplicativo cancelou ou baixou o valor de 10 títulos ou mais, ou de 20% ou mais dos títulos abertos dele. Pode ser uma correção em lote legítima, mas confira com o aplicativo antes de seguir. **Ver títulos** abre a lista de contas a receber.
+**O que é "O aplicativo cancelou, reduziu o valor ou informou o recebimento de … títulos hoje"?** Um alerta: no dia, o aplicativo cancelou, baixou o valor ou informou como pagos 10 títulos ou mais, ou 20% ou mais dos títulos abertos dele. Pode ser uma correção em lote legítima, mas confira com o aplicativo antes de seguir. **Ver títulos** abre a lista de contas a receber.
 
 **Os títulos recusados ficam zerados.** A contagem considera as chamadas de título a receber dos últimos 7 dias. Se o aplicativo não manda títulos pelo ERP, ela fica em zero.

@@ -84,11 +84,12 @@ public sealed class SettlementBatchService(
             };
         }
 
-        // CA 3: a linha recebimento com títulos é a baixa deles. Os títulos pela API chegam com a INT-08a; até lá nenhum título tem externalId.
+        // CA 3: a linha recebimento com títulos seria a baixa deles. Ligar o lote ao título fica para story própria (INT-08b D9); até lá, 422 com a lista.
         var receivables = lines.SelectMany(l => l.ReceivableExternalIds ?? []).Distinct(StringComparer.Ordinal).ToList();
         if (receivables.Count > 0)
         {
-            return Error.Validation(ReceivableNotFoundCode, "Título não encontrado: envie o título antes de citá-lo no lote.") with
+            // INT-08b (decisão D9): a baixa de título pelo lote continua fora; o recebimento do título vai pelo settlement do próprio título.
+            return Error.Validation(ReceivableNotFoundCode, "O lote ainda não baixa títulos: informe o recebimento no próprio título (campo settlement) e deixe receivableExternalIds vazio.") with
             {
                 Data = new Dictionary<string, object?> { ["receivableExternalIds"] = receivables },
             };

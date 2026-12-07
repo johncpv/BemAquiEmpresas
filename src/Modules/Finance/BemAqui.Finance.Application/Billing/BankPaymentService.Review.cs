@@ -29,6 +29,9 @@ public sealed partial class BankPaymentService
     public const string ReviewedMessage = "Pagamento conferido";
     public const string NotPendingCode = "billing_slip_not_pending_review";
 
+    public const string PartnerAppApprovalMessage =
+        "O título foi baixado pelo aplicativo parceiro: só quem aprova em Caixa e pagamentos pode registrar só a entrada deste pagamento.";
+
     public async Task<PaymentReviewList> PendingAsync(CancellationToken cancellationToken = default)
     {
         var slips = await db.BillingSlips.AsNoTracking().Where(s => s.Status == BillingSlipStatus.PaidPendingReview).OrderBy(s => s.PaidAt).Take(200).ToListAsync(cancellationToken);
@@ -71,6 +74,11 @@ public sealed partial class BankPaymentService
 
         var receivable = await db.Receivables.FirstAsync(r => r.Id == slip.ReceivableId, cancellationToken);
         var options = await OptionsAsync(slip, receivable, await CanApproveAsync(cancellationToken), cancellationToken);
+        if (options.Any(o => o is { Decision: BankPaymentDecision.KeepOpen, Allowed: false, RequiresApproval: true } && o.Decision == input.Decision))
+        {
+            return Error.Forbidden(Error.Codes.Forbidden, PartnerAppApprovalMessage);
+        }
+
         if (options.FirstOrDefault(o => o.Decision == input.Decision && o.Allowed) is not { } option)
         {
             return ReceivableService.Invalid("decision", "Escolha uma das opções do diálogo.");
@@ -110,7 +118,10 @@ public sealed partial class BankPaymentService
         var balance = receivable.Balance;
         if (!receivable.IsOpen || paid <= 0)
         {
-            return [new PaymentReviewOption(BankPaymentDecision.KeepOpen, "Registrar só a entrada", 0, 0, 0, balance, balance, false, true)];
+            // Revisão de segurança da INT-08b (A2b): título fechado pela baixa do aplicativo parceiro: registrar só a entrada valida a baixa do aplicativo
+            // (pagamento em dobro ou baixa falsa); só quem aprova decide.
+            var byApp = !receivable.IsOpen && await PartnerAppSettlementAsync(receivable.Id, ct) is not null;
+            return [new PaymentReviewOption(BankPaymentDecision.KeepOpen, "Registrar só a entrada", 0, 0, 0, balance, balance, byApp, !byApp || canApprove)];
         }
 
         if (paid == balance)
@@ -135,7 +146,7 @@ public sealed partial class BankPaymentService
     }
 
     /// <summary>A mais provável: desconto dentro do limite quando pagou a menor até a data do desconto; senão, a primeira permitida.</summary>
-    private static string Suggested(BillingSlip slip, IReadOnlyList<PaymentReviewOption> options)
+    private static string Suggested(BillingSlip slip, List<PaymentReviewOption> options)
     {
         var discount = options.FirstOrDefault(o => o.Decision == BankPaymentDecision.Discount);
         if (discount is { Allowed: true, RequiresApproval: false } && slip.DiscountUntil is { } until && slip.CreditDate <= until)
@@ -143,7 +154,7 @@ public sealed partial class BankPaymentService
             return BankPaymentDecision.Discount;
         }
 
-        return discount is not null ? BankPaymentDecision.KeepOpen : options.First(o => o.Allowed).Decision;
+        return discount is not null ? BankPaymentDecision.KeepOpen : (options.FirstOrDefault(o => o.Allowed) ?? options[0]).Decision;
     }
 
     private async Task<List<PaymentReviewRow>> RowsAsync(IReadOnlyList<BillingSlip> slips, CancellationToken ct)

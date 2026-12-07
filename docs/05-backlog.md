@@ -1058,7 +1058,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
   - **Ajuda:** `Ajuda/configuracoes-integracoes-eventos.md` com os tipos novos.
   - **Não faz:** aviso por parcela de régua; aviso de boleto (os `billing_slip.*` continuam); reenvio do aviso a pedido do parceiro (portal futuro).
 
-- **INT-08b [ ] Título já liquidado pela API (P)** — ordem 10 — depende de INT-08a
+- **INT-08b [x] Título já liquidado pela API (P)** — ordem 10 — depende de INT-08a — `Done (implementada em 06/12/2026; aguarda revisão)` — [story](stories/INT-08b-titulo-ja-liquidado-pela-api.md)
   - **Como** financeiro, **quero** registrar um recebimento que já aconteceu fora do ERP, **para** o contas a receber e o caixa ficarem completos.
   - **CA:**
     1. Dado `PUT …/receivables` com `settlement`, então o título nasce baixado na conta da `accountKey`, na data paga, com origem de baixa "Aplicativo".

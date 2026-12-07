@@ -147,4 +147,28 @@ public class PartnerReceivableUnitTests
         PartnerReceivableRules.StatusCode(ReceivableStatus.PartiallyPaid).Should().Be("partially_paid");
         PartnerReceivableRules.SlipStatus(BillingSlipStatus.PaidPendingReview).Should().Be("paid");
     }
+
+    [Fact]
+    public void Titulo_ja_liquidado_confere_data_valor_igual_chave_e_forma()
+    {
+        var issue = Today.AddDays(-2);
+        PartnerReceivableBody Paid(decimal amount = 1000m, DateOnly? paidOn = null, string? key = "bank_main", string? method = "pix") =>
+            Body(1000m, issue: issue) with { Settlement = new PartnerReceivableSettlementBody(paidOn ?? Today, amount, key, method) };
+
+        CodeOf(Paid()).Should().BeNull();
+        CodeOf(Paid(method: null)).Should().BeNull("a forma é opcional");
+        CodeOf(Paid(999.99m)).Should().Be(PartnerReceivableValidation.SettlementAmountMismatchCode, "INT-08b CA 2: baixa parcial fica fora");
+        CodeOf(Paid(1000.01m)).Should().Be(PartnerReceivableValidation.SettlementAmountMismatchCode);
+        CodeOf(Paid(paidOn: Today.AddDays(1))).Should().Be("validation", "data paga nunca no futuro");
+        CodeOf(Paid(paidOn: issue.AddDays(-1))).Should().Be("validation", "data paga antes da emissão");
+        CodeOf(Paid(key: "Conta Principal")).Should().Be("validation");
+        CodeOf(Paid(key: null)).Should().Be("validation");
+        CodeOf(Paid(method: "cheque")).Should().Be("validation");
+        CodeOf(Paid(10.555m)).Should().Be("validation");
+
+        // O hash do título sem settlement não muda (títulos da INT-08a seguem "unchanged"); com settlement, muda e depende da data paga.
+        var plain = Body(1000m, issue: issue);
+        PartnerReceivableValidation.BodyHash("fat-1", Paid()).Should().NotBe(PartnerReceivableValidation.BodyHash("fat-1", plain));
+        PartnerReceivableValidation.BodyHash("fat-1", Paid()).Should().NotBe(PartnerReceivableValidation.BodyHash("fat-1", Paid(paidOn: Today.AddDays(-1))));
+    }
 }

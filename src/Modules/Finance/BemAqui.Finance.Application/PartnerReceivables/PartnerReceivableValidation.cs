@@ -28,6 +28,12 @@ public static class PartnerReceivableValidation
     /// <summary>Naturezas aceitas na composição (ADR 0058, plano D2).</summary>
     public static readonly IReadOnlyList<string> Natures = [PartnerReceivablePart.OwnRevenue, PartnerReceivablePart.PassThrough];
 
+    /// <summary>Valor recebido diferente do título (INT-08b CA 2): baixa parcial fica fora.</summary>
+    public const string SettlementAmountMismatchCode = "settlement_amount_mismatch";
+
+    /// <summary>Formas do recebimento aceitas em <c>settlement.method</c> (INT-08b): só para a trilha, não mudam a baixa.</summary>
+    public static readonly IReadOnlyList<string> SettlementMethods = ["pix", "boleto", "cartao", "transferencia", "dinheiro", "outro"];
+
     /// <summary>Null se o corpo serve; senão o primeiro erro (422).</summary>
     public static Error? Validate(string? externalId, PartnerReceivableBody? body, DateOnly today)
     {
@@ -144,6 +150,42 @@ public static class PartnerReceivableValidation
             }
         }
 
+        return body.Settlement is { } settlement ? Settlement(settlement, issue, body.Amount, today) : null;
+    }
+
+    /// <summary>
+    /// Recebimento já acontecido (INT-08b): data paga a partir da emissão e nunca futura (a emissão já fica nos 12 meses, M3), valor igual ao do título (baixa parcial
+    /// fica fora: 422 <see cref="SettlementAmountMismatchCode"/>), chave da conta no formato do mapa e forma da lista.
+    /// </summary>
+    public static Error? Settlement(PartnerReceivableSettlementBody settlement, DateOnly issueDate, decimal amount, DateOnly today)
+    {
+        ArgumentNullException.ThrowIfNull(settlement);
+        if (settlement.PaidOn is not { } paidOn || paidOn > today || paidOn < issueDate)
+        {
+            return Invalid("settlement.paidOn", "Informe a data do recebimento (AAAA-MM-DD): a partir da emissão do título e nunca no futuro.");
+        }
+
+        if (!Money(settlement.Amount))
+        {
+            return Invalid("settlement.amount", "Informe o valor recebido: maior que zero, com até 2 casas decimais.");
+        }
+
+        if (settlement.Amount != amount)
+        {
+            return Error.Validation(SettlementAmountMismatchCode, "O valor recebido é diferente do valor do título. Baixa parcial não é aceita pela API. Nada foi gravado.",
+                new Dictionary<string, string[]> { ["settlement.amount"] = ["O valor recebido precisa ser igual ao valor do título."] });
+        }
+
+        if (!SettlementBatchValidation.IsKey(settlement.AccountKey))
+        {
+            return Invalid("settlement.accountKey", "Informe a chave da conta financeira do mapa: minúsculas, números e _, até 40 caracteres.");
+        }
+
+        if (settlement.Method is { } method && !SettlementMethods.Contains(method, StringComparer.Ordinal))
+        {
+            return Invalid("settlement.method", "Forma do recebimento desconhecida. Use: " + string.Join(", ", SettlementMethods) + ".");
+        }
+
         return null;
     }
 
@@ -195,6 +237,13 @@ public static class PartnerReceivableValidation
         foreach (var (nature, amount) in Parts(body))
         {
             builder.Append('\n').Append(nature).Append('=').Append(amount.ToString("0.00", CultureInfo.InvariantCulture));
+        }
+
+        // INT-08b: o recebimento entra na impressão só quando vem (o hash do título sem settlement continua o mesmo da INT-08a).
+        if (body.Settlement is { } paid)
+        {
+            builder.Append("\nsettled=").Append(paid.PaidOn?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)).Append('|')
+                .Append(paid.Amount.ToString("0.00", CultureInfo.InvariantCulture)).Append('|').Append(paid.AccountKey).Append('|').Append(paid.Method);
         }
 
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(builder.ToString())));

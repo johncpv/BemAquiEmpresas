@@ -122,7 +122,11 @@ public sealed partial class BankPaymentService(
         var paid = Math.Round(remote.PaidAmount ?? 0m, 2, MidpointRounding.AwayFromZero);
         var creditDate = remote.PaidOn ?? Today;
         var now = clock.GetUtcNow();
-        string? divergence = slip.Status switch
+
+        // Revisão de segurança da INT-08b (A2): o título fechado pela baixa do aplicativo parceiro e pago no banco é pagamento em dobro (ou baixa falsa do
+        // aplicativo). A conferência diz isso, sem dado pessoal, e "Registrar só a entrada" passa a pedir finance.approve.
+        var partnerApp = receivable.IsOpen ? null : await PartnerAppSettlementAsync(receivable.Id, ct);
+        string? divergence = partnerApp is { } byApp ? PartnerAppDivergence(byApp.AppName, byApp.Date) : slip.Status switch
         {
             BillingSlipStatus.Cancelled => "O boleto estava cancelado no sistema e aparece pago no Inter.",
             BillingSlipStatus.Expired => "O boleto estava expirado no sistema e aparece pago no Inter.",
@@ -153,15 +157,35 @@ public sealed partial class BankPaymentService(
             }
         }
 
-        await PendingReviewAsync(slip, receivable, paid, creditDate, divergence!, origin, remote.Payload, now, ct);
+        await PendingReviewAsync(slip, receivable, paid, creditDate, divergence!, origin, remote.Payload, now, partnerApp is not null, ct);
         return new BankPaymentResult(BankPaymentOutcome.PendingReview, divergence);
+    }
+
+    /// <summary>A mensagem da conferência do pagamento do banco em título já baixado pelo aplicativo parceiro (revisão de segurança da INT-08b, A2).</summary>
+    public static string PartnerAppDivergence(string appName, DateOnly paidOn) =>
+        $"O título foi informado como pago pelo aplicativo {appName} em {paidOn.ToString("dd/MM", CultureInfo.InvariantCulture)}. "
+        + "Se o dinheiro do aplicativo não entrou, estorne aquela baixa antes de conferir.";
+
+    /// <summary>A baixa ativa do título feita pelo aplicativo parceiro (a mais recente): o nome do aplicativo e a data paga informada.</summary>
+    private async Task<(string AppName, DateOnly Date)?> PartnerAppSettlementAsync(Guid receivableId, CancellationToken ct)
+    {
+        var date = await db.ReceivableSettlements.AsNoTracking().Where(s => s.ReceivableId == receivableId && s.ReversedAt == null && s.Source == SettlementSource.PartnerApp)
+            .OrderByDescending(s => s.CreatedAt).Select(s => (DateOnly?)s.Date).FirstOrDefaultAsync(ct);
+        if (date is null)
+        {
+            return null;
+        }
+
+        var app = await db.PartnerReceivables.AsNoTracking().Where(p => p.ReceivableId == receivableId).Select(p => p.AppName).FirstOrDefaultAsync(ct);
+        return (string.IsNullOrWhiteSpace(app) ? "parceiro" : app, date.Value);
     }
 
     /// <summary>
     /// Divergência (CA 9): a entrada vai para a conta (o saldo bate com o banco) com a marca "Recebido do Inter, aguardando conferência" e o
     /// vínculo ao título; o boleto fica <c>PaidPendingReview</c>; quem tem <c>finance.edit</c> recebe o link para "Conferir pagamento".
     /// </summary>
-    private async Task PendingReviewAsync(BillingSlip slip, Receivable receivable, decimal paid, DateOnly creditDate, string reason, BankPaymentOrigin origin, string? payload, DateTimeOffset now, CancellationToken ct)
+    private async Task PendingReviewAsync(BillingSlip slip, Receivable receivable, decimal paid, DateOnly creditDate, string reason, BankPaymentOrigin origin, string? payload, DateTimeOffset now,
+        bool settledByApp, CancellationToken ct)
     {
         Guid? transactionId = null;
         if (paid > 0)
@@ -181,9 +205,19 @@ public sealed partial class BankPaymentService(
             receivable.BillingSlipId = slip.Id;
         }
 
-        foreach (var user in await users.UsersWithPermissionAsync("finance.edit", ct))
+        // Revisão de segurança da INT-08b (A2c): título já baixado pelo aplicativo avisa também quem aprova (só ele registra a entrada nesse caso).
+        var recipients = (await users.UsersWithPermissionAsync("finance.edit", ct)).ToList();
+        if (settledByApp)
         {
-            notifications.Notify(user, ReviewNotification, $"Pagamento do título {receivable.Number} recebido do Inter com diferença: confira.", ReviewLink(slip.Id));
+            recipients = recipients.Union(await users.UsersWithPermissionAsync("finance.approve", ct)).ToList();
+        }
+
+        var title = settledByApp
+            ? $"Pagamento do título {receivable.Number} recebido do Inter depois da baixa pelo aplicativo: confira (pede quem aprova)."
+            : $"Pagamento do título {receivable.Number} recebido do Inter com diferença: confira.";
+        foreach (var user in recipients)
+        {
+            notifications.Notify(user, ReviewNotification, title, ReviewLink(slip.Id));
         }
     }
 
