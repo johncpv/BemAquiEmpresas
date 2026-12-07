@@ -1444,6 +1444,9 @@ import type {
   SampleInfo,
   SandboxEventRequest,
   SandboxEventResult,
+  SandboxPayBody,
+  SandboxStatementLinesBody,
+  SandboxStatementLinesResult,
   SandboxView,
   SaveFiscalIntegrationRequest,
   SaveFiscalSettingsRequest,
@@ -115698,6 +115701,239 @@ export function useIntegrationDownloadReceivablePdf<TData = Awaited<ReturnType<t
 
 
 
+
+export const getIntegrationSandboxPayReceivableUrl = (externalId: string,) => {
+
+
+
+
+  return `/api/v1/integration/sandbox/receivables/${externalId}/pay`
+}
+
+export const integrationSandboxPayReceivable = async (externalId: string,
+    nullSandboxPayBody?: null | SandboxPayBody, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerReceivableView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PartnerReceivableView>(getIntegrationSandboxPayReceivableUrl(externalId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(nullSandboxPayBody)
+  }
+);}
+
+
+
+
+
+export const getIntegrationSandboxPayReceivableMutationKey = () => ['integrationSandboxPayReceivable'] as const;
+
+export const getIntegrationSandboxPayReceivableMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof integrationSandboxPayReceivable>>, TError,IntegrationSandboxPayReceivableMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof integrationSandboxPayReceivable>>, TError,IntegrationSandboxPayReceivableMutationVariables, TContext> => {
+
+const mutationKey = getIntegrationSandboxPayReceivableMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof integrationSandboxPayReceivable>>, IntegrationSandboxPayReceivableMutationVariables> = (props) => {
+          const {externalId,data} = props ?? {};
+
+          return  integrationSandboxPayReceivable(externalId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type IntegrationSandboxPayReceivableMutationResult = NonNullable<Awaited<ReturnType<typeof integrationSandboxPayReceivable>>>
+    export type IntegrationSandboxPayReceivableMutationBody = null | SandboxPayBody | undefined
+    export type IntegrationSandboxPayReceivableMutationError = unknown
+    export type IntegrationSandboxPayReceivableMutationVariables = {externalId: string;data?: null | SandboxPayBody}
+
+    export const useIntegrationSandboxPayReceivable = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof integrationSandboxPayReceivable>>, TError,IntegrationSandboxPayReceivableMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof integrationSandboxPayReceivable>>,
+        TError,
+        IntegrationSandboxPayReceivableMutationVariables,
+        TContext
+      > => {
+      return useMutation(getIntegrationSandboxPayReceivableMutationOptions(options), queryClient);
+    }
+
+export const getIntegrationSandboxOverdueReceivableUrl = (externalId: string,) => {
+
+
+
+
+  return `/api/v1/integration/sandbox/receivables/${externalId}/overdue`
+}
+
+export const integrationSandboxOverdueReceivable = async (externalId: string, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerReceivableView> => {
+
+  return apiFetch<PartnerReceivableView>(getIntegrationSandboxOverdueReceivableUrl(externalId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getIntegrationSandboxOverdueReceivableMutationKey = () => ['integrationSandboxOverdueReceivable'] as const;
+
+export const getIntegrationSandboxOverdueReceivableMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof integrationSandboxOverdueReceivable>>, TError,IntegrationSandboxOverdueReceivableMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof integrationSandboxOverdueReceivable>>, TError,IntegrationSandboxOverdueReceivableMutationVariables, TContext> => {
+
+const mutationKey = getIntegrationSandboxOverdueReceivableMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof integrationSandboxOverdueReceivable>>, IntegrationSandboxOverdueReceivableMutationVariables> = (props) => {
+          const {externalId} = props ?? {};
+
+          return  integrationSandboxOverdueReceivable(externalId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type IntegrationSandboxOverdueReceivableMutationResult = NonNullable<Awaited<ReturnType<typeof integrationSandboxOverdueReceivable>>>
+
+    export type IntegrationSandboxOverdueReceivableMutationError = unknown
+    export type IntegrationSandboxOverdueReceivableMutationVariables = {externalId: string}
+
+    export const useIntegrationSandboxOverdueReceivable = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof integrationSandboxOverdueReceivable>>, TError,IntegrationSandboxOverdueReceivableMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof integrationSandboxOverdueReceivable>>,
+        TError,
+        IntegrationSandboxOverdueReceivableMutationVariables,
+        TContext
+      > => {
+      return useMutation(getIntegrationSandboxOverdueReceivableMutationOptions(options), queryClient);
+    }
+
+export const getIntegrationSandboxStatementLinesUrl = () => {
+
+
+
+
+  return `/api/v1/integration/sandbox/statement-lines`
+}
+
+export const integrationSandboxStatementLines = async (sandboxStatementLinesBody: SandboxStatementLinesBody, options?: Parameters<typeof apiFetch>[1]): Promise<SandboxStatementLinesResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<SandboxStatementLinesResult>(getIntegrationSandboxStatementLinesUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(sandboxStatementLinesBody)
+  }
+);}
+
+
+
+
+
+export const getIntegrationSandboxStatementLinesMutationKey = () => ['integrationSandboxStatementLines'] as const;
+
+export const getIntegrationSandboxStatementLinesMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof integrationSandboxStatementLines>>, TError,IntegrationSandboxStatementLinesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof integrationSandboxStatementLines>>, TError,IntegrationSandboxStatementLinesMutationVariables, TContext> => {
+
+const mutationKey = getIntegrationSandboxStatementLinesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof integrationSandboxStatementLines>>, IntegrationSandboxStatementLinesMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  integrationSandboxStatementLines(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type IntegrationSandboxStatementLinesMutationResult = NonNullable<Awaited<ReturnType<typeof integrationSandboxStatementLines>>>
+    export type IntegrationSandboxStatementLinesMutationBody = SandboxStatementLinesBody
+    export type IntegrationSandboxStatementLinesMutationError = unknown
+    export type IntegrationSandboxStatementLinesMutationVariables = {data: SandboxStatementLinesBody}
+
+    export const useIntegrationSandboxStatementLines = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof integrationSandboxStatementLines>>, TError,IntegrationSandboxStatementLinesMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof integrationSandboxStatementLines>>,
+        TError,
+        IntegrationSandboxStatementLinesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getIntegrationSandboxStatementLinesMutationOptions(options), queryClient);
+    }
 
 export const getListSalesUrl = (params: ListSalesParams,) => {
   const normalizedParams = new URLSearchParams();
