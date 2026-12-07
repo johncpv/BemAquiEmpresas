@@ -14,7 +14,7 @@ Aditivo. **Aviso prévio:** para aplicativos já conectados, o teto passa a vale
 - **Avisos novos:** `receivable.operation_rejected` e `receivable.operation_not_executed`. A operação aprovada usa os avisos de sempre (`receivable.settled`, `receivable.cancelled`).
 - Nenhum código de erro novo. Enquanto uma operação do título aguarda, outra mudança do mesmo tipo responde `409 receivable_not_editable`.
 
-Impressão do contrato: `3a7ba12bfeec`
+Impressão do contrato: `8c6ed9aff608`
 
 ## 2026-12-07 (REC-01g)
 
