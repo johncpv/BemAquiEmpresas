@@ -26,6 +26,25 @@ Mostra um memorial de cálculo inteiro: as respostas da obra, o produto, a espec
 - Memorial validado de item de projeto mostra o atalho para a BOM da OS do item: **Criar a BOM da OS …** quando ela ainda não tem BOM, ou **BOM da OS …** quando já tem (só para quem vê a Engenharia).
 - **Cancelar** encerra um memorial em sugestão que não vai ser usado. Pede o motivo.
 
+## Exemplo: revisão depois da visita técnica
+O contrato vendeu um portão de 2500 mm. Na visita técnica, o vão mediu 2700 mm.
+
+```
+CFG-2026-0001
+├── rev. 0  Validado   largura 2500 mm   (o que foi vendido; está no contrato)
+└── rev. 1  Sugestão   largura 2700 mm   (Revisar depois da visita técnica → Recalcular)
+    ├── O que mudou: Largura do vão 2500 → 2700 mm; DOB-001 4 → 6
+    ├── "Esta mudança altera o que foi vendido"  → link Criar aditivo
+    └── [x] Sei que esta mudança pede aditivo → Validar memorial
+```
+
+```
+Dia 1  Visita técnica mede 2700 mm
+Dia 1  Engenharia revisa e valida a rev. 1      → Projeto 360: "Aditivo pendente" (contrato intocado)
+Dia 1  Aba BOM da OS: "Há uma revisão mais nova do memorial" → Atualizar o rascunho
+Dia 2  Comercial cria o aditivo pelo contrato    → o valor e o prazo só mudam aqui
+```
+
 ## Perguntas frequentes
 **Por que o botão Validar não deixa seguir?** Ainda há pendência: produto não definido, linha "Fora das regras" ou "Valor não cadastrado", verificação que bloqueia ou regras desatualizadas. O sistema leva você ao primeiro problema.
 

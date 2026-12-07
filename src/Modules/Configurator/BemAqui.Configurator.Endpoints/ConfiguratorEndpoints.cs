@@ -249,13 +249,14 @@ internal static class ConfiguratorEndpoints
                 (await service.PromoteTestCaseAsync(id, revisionId, scenarioId, input, ct)).ToHttpResult())
             .RequirePermission("configurator.edit").RequireRateLimiting(ConfiguratorSimulatePolicy.Name)
             .WithName("PromoteConfiguratorTestCase").Produces<RevisionView>().ProducesProblem(StatusCodes.Status429TooManyRequests);
+        // CFG-E2 (revisão de segurança M-1): trocar o esperado ou tirar um caso da trava anula a conferência da liberação, então pede quem aprova (segregação de função).
         revisions.MapPost("/test-cases/{scenarioId:guid}/accept-current", async (Guid id, Guid revisionId, Guid scenarioId, AcceptCaseInput input, ConfiguratorRevisionService service, CancellationToken ct) =>
                 (await service.AcceptCurrentResultAsync(id, revisionId, scenarioId, input, ct)).ToHttpResult())
-            .RequirePermission("configurator.edit").RequireRateLimiting(ConfiguratorSimulatePolicy.Name)
+            .RequirePermission("configurator.approve").RequireRateLimiting(ConfiguratorSimulatePolicy.Name)
             .WithName("AcceptConfiguratorTestCaseResult").Produces<RevisionView>().ProducesProblem(StatusCodes.Status429TooManyRequests);
         revisions.MapPost("/test-cases/{scenarioId:guid}/demote", async (Guid id, Guid revisionId, Guid scenarioId, VersionInput input, ConfiguratorRevisionService service, CancellationToken ct) =>
                 (await service.DemoteTestCaseAsync(id, revisionId, scenarioId, input, ct)).ToHttpResult())
-            .RequirePermission("configurator.edit").WithName("DemoteConfiguratorTestCase").Produces<RevisionView>();
+            .RequirePermission("configurator.approve").WithName("DemoteConfiguratorTestCase").Produces<RevisionView>();
         // CFG-02e CA 1 e 2: exportar entrega o segredo industrial do tenant, então pede "approve" e 2FA recente (403 two_factor_required), fica na auditoria com o
         // hash do arquivo e sai como anexo, sem cache e sem farejar o tipo.
         revisions.MapGet("/export", async (Guid id, Guid revisionId, HttpContext http, ConfiguratorRevisionService service, CancellationToken ct) =>

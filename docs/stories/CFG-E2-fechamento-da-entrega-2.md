@@ -5,7 +5,7 @@
 | ID | CFG-E2 |
 | Título | E2E dos fluxos novos da Entrega 2, rodada completa do CI, revisão da ajuda e do "Pergunte ao BemAqui", ADR 0059 atualizada e roteiro de implantação |
 | Tamanho | P |
-| Status | Ready (revisada em 02/12/2026; decisões do PO confirmadas em 02/12/2026) |
+| Status | Done (implementada em 06/12/2026; aguarda revisão) |
 | Requisitos | [Plano](../produto/configurador/00-plano.md) §9.2 · `CLAUDE.md` ("E2E é por feature, não por story"; rodada completa antes do deploy do marco) · [ADR 0059](../adr/0059-configurador-de-produto-motor-declarativo.md) §8 · [Revisão](../produto/configurador/05-revisao.md) §2 (E-1 a E-5), M-7 e A-13 |
 | Dependências | CFG-02c, CFG-02d, CFG-03c, CFG-04b, CFG-04c, CFG-05a, CFG-05b, CFG-06 (as que tiverem entrado; ver CA 1). A CFG-05b Parte B só entra com a ADR dela aceita |
 | Bloqueia | Deploy da Entrega 2 |
@@ -62,8 +62,30 @@ Deploy (é do terminal que faz deploy, depois desta história). Carga do configu
 - **Teto de tempo do teste de carga (CA 6).** Por cálculo, 500 ms (revisão M-6). O teto do "Rodar todos" e do job por tenant sai da medição da Entrega 1.
 - **Fechamento parcial.** Se a Entrega 2 for liberada em partes, esta história roda uma vez por parte, com o escopo registrado (CA 1).
 
+## Escopo do fechamento (CA 1, 06/12/2026)
+Entraram todas as histórias da Entrega 2, já na `main` e no SaaS: **CFG-02c**, **CFG-02d**, **CFG-03c**, **CFG-04b**, **CFG-04c**, **CFG-05a**, **CFG-05b** (Parte A e Parte B, com a ADR 0061 aceita em 06/12/2026) e **CFG-06** (dc017f27). Nenhuma ficou para depois; o fechamento é único (não parcial).
+
+## Como cada CA foi atendido
+- **CA 2:** seis cenários Playwright com backend simulado, no padrão da CFG-E1 (`src/Web/e2e/configurator-e2-modelo.spec.ts`: CFG-02c, CFG-02d, CFG-03c; `src/Web/e2e/configurator-e2-fabrica.spec.ts`: CFG-04b, CFG-04c + CFG-06, CFG-05a + CFG-05b Parte B). Dados fictícios ("Portão sob medida", "Folha do portão").
+- **CA 3 e 4:** os E2E da Fábrica e da CFG-E1 seguem sem alteração de expectativa. O `mock-api.ts` ganhou só a resposta vazia válida das rotas novas da OS (OS dos conjuntos e roteiro pelo memorial), que derrubavam a página da OS nos specs antigos.
+- **CA 5:** rodada completa do CI (`workflow_dispatch`) na branch `feat/cfg-e2-fechamento` (link no PR).
+- **CA 6:** `ConfiguratorTestCaseLoadTests` (100 casos, 300 cálculos, 500 regras, tabela de 2.000 linhas): cada cálculo e o p95 abaixo de 500 ms, "Rodar todos" pelo executor e pela rota, liberação e o job por tenant, com os tempos no log do teste.
+- **CA 7:** revisão de segurança por agente independente (06/12/2026) sobre os nove commits da Entrega 2. Nenhum achado alto. Médios corrigidos neste PR:
+  - **M-1:** "Gravar o resultado atual como esperado" e "Voltar a cenário" passam a exigir `configurator.approve` (antes `edit`): quem muda a regra não troca sozinho o esperado que a liberação confere. A tela só mostra as duas ações para quem aprova.
+  - **M-2:** `GET`/`POST /production/production-orders/{id}/memorial-routing` calcula o configurador a cada leitura; ganhou limite de 30 por minuto por usuário e empresa (`production-memorial-routing`).
+  - **Baixos registrados (não corrigidos aqui):** B-1 comparar memorial não aplica o filtro de autoria à outra revisão da mesma raiz (quem só tem `configure`; sem custo nem explicação); B-2 "Rodar todos" pela rota sem o orçamento total de 30 s; B-3 a análise da fórmula carrega as linhas de todas as tabelas a cada pausa na digitação; B-4 o job por tenant para no primeiro `calculation_busy` e não avança a marca das outras revisões; B-5 lote de "Como é suprido" sem token de concorrência ligado à prévia; B-6 o relatório do job leva a versão do argumento, não a do binário (cosmético). Conferidos e OK: tenantId e módulo no job, memorial gravado intocado, avisos e pauta sem custo, contrato intocado na revisão pós-visita, OS dos conjuntos com dados do servidor e teto de +20%, roteiro que confere o item do projeto, três camadas e 2FA nas rotas novas.
+- **CA 8:** `ConfiguratorHelpAnswerTests`: seis perguntas de conferência, uma por fluxo, citam a ajuda certa entre os trechos da resposta. A referência das funções já é conferida por `EditorRulesTests` (ajuda da fórmula livre × `FormulaCatalog`). Ajudas com exemplo concreto e desenho em texto (casos de teste, revisões, fórmula livre, memoriais, memorial, roteiro, itens).
+- **CA 9:** ADR 0059 (§7.3 e §7.5 valendo desde 06/12/2026; §8.2 desde a Entrega 1; §10 com o fechamento), ADR 0061 já aceita, `docs/03` e `docs/04` com as tabelas, colunas, estados e o evento `ConfigurationRevised`, backlog com as sete histórias marcadas.
+- **CA 10:** `docs/operacao/configurador-implantacao.md`, seções 9 a 12.
+
+## Decisões (pendentes de confirmação do PO)
+- **Teto do job por tenant no teste de carga:** 2 × o orçamento de 30 s do "Rodar todos" (inclui ler e gravar o relatório). A história deixava o teto para depois da medição.
+- **2FA no E2E da trava (CFG-02c):** o código é pedido na primeira tentativa de liberar (a que fica travada), porque o 2FA da rota vem antes da regra; a liberação depois da correção usa o 2FA ainda recente. É o comportamento do servidor.
+- **"Rodar todos" pela tela não tem orçamento total:** só a liberação e o job aplicam os 30 s. Registrado; não muda nesta história.
+
 ## Change Log
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
 | 02/12/2026 | 0.1 | História escrita a partir do plano (§9.2) e das regras de teste do `CLAUDE.md`. | Claude |
 | 02/12/2026 | 0.2 | Revisão independente (segurança, UX, arquitetura): lista da Entrega 2 atualizada (CFG-02c, 02d, 03c, 04b, 04c, 05a, 05b, 06). Saíram para a Entrega 1: 2FA no ato (**E-1**), importar e exportar (**E-2**, CFG-02e), cenários no Simular (**E-3**), "Marcar como validado" (**E-4**) e "Pedir validação" como marcação (**E-5**). E2E do CA 2 refeitos; carga com o job por tenant (**M-7**) e o teto de 500 ms (**M-6**); CFG-05b Parte B condicionada à ADR (**A-13**); gabarito fora do repositório (**§9**); vocabulário de tela (**§4**). | Claude |
+| 06/12/2026 | 1.0 | Implementada: escopo (todas as histórias da Entrega 2), seis E2E, carga dos casos de teste, perguntas de conferência do Pergunte ao BemAqui, ajudas com exemplo, ADR 0059, docs 03 e 04, backlog e roteiro de implantação (seções 9 a 12). Correções de tela achadas pelos E2E: o grupo Conforme contrato visível na OS aberta ainda não iniciada e a comparação do memorial atualizada depois de Recalcular. | Claude |

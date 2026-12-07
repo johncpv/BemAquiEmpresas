@@ -15,9 +15,11 @@ internal static partial class ProductionEndpoints
     private static void MapFabricationMemorialRouting(RouteGroupBuilder orders)
     {
         orders.MapGet("/{id:guid}/memorial-routing", async (Guid id, FabricationOrderService service, CancellationToken ct) => (await service.MemorialRoutingAsync(id, ct)).ToHttpResult())
-            .RequirePermission("production.view").WithName("GetFabricationMemorialRouting").Produces<FabricationMemorialRoutingView>();
+            .RequirePermission("production.view").RequireRateLimiting(FabricationOrderService.MemorialRoutingRateLimitPolicy)
+            .WithName("GetFabricationMemorialRouting").Produces<FabricationMemorialRoutingView>().ProducesProblem(StatusCodes.Status429TooManyRequests);
         orders.MapPost("/{id:guid}/memorial-routing", async (Guid id, FabricationMemorialRoutingInput input, FabricationOrderService service, CancellationToken ct) =>
                 (await service.ApplyMemorialRoutingAsync(id, input, ct)).ToHttpResult())
-            .RequirePermission("production.edit").WithName("ApplyFabricationMemorialRouting").Produces<FabricationOrderDetail>();
+            .RequirePermission("production.edit").RequireRateLimiting(FabricationOrderService.MemorialRoutingRateLimitPolicy)
+            .WithName("ApplyFabricationMemorialRouting").Produces<FabricationOrderDetail>().ProducesProblem(StatusCodes.Status429TooManyRequests);
     }
 }

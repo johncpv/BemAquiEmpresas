@@ -406,7 +406,7 @@ function Editor({ detail, revision, reload }: { detail: Detail; revision: Revisi
         </RuleProvider>
       </div>
       {simulating ? (
-        <SimulatePanel detail={detail} revision={view} canEdit={canEdit} tablet={tablet} runs={runs} onRuns={setRuns} caseRun={caseRunNow} onCaseRun={(run) => setCaseRun(run ? { version: view.version, run } : null)} onAdopt={(saved) => adopt(saved, draftFrom(saved))} onSaveScenarios={saveScenarios} onGoRule={goRule} onClose={() => setSimulating(false)} />
+        <SimulatePanel detail={detail} revision={view} canEdit={canEdit} canApprove={canApprove} tablet={tablet} runs={runs} onRuns={setRuns} caseRun={caseRunNow} onCaseRun={(run) => setCaseRun(run ? { version: view.version, run } : null)} onAdopt={(saved) => adopt(saved, draftFrom(saved))} onSaveScenarios={saveScenarios} onGoRule={goRule} onClose={() => setSimulating(false)} />
       ) : null}
       <ConfirmDialog open={askSaveToSimulate} onOpenChange={setAskSaveToSimulate} verb="Salvar rascunho para simular" done="Rascunho salvo" title="Salvar o rascunho para simular?"
         description="A simulação roda sempre a revisão gravada. O que você mudou nesta tela ainda não foi gravado."

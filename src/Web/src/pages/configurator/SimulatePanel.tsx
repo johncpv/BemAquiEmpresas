@@ -29,10 +29,12 @@ const sameAnswers = (a: readonly { key: string; value: string }[], b: readonly {
  * Simular (CFG-02b CA 1 a 22 e 31): perguntas e cenários à esquerda, resultado à direita, com a revisão simulada no cabeçalho e o texto fixo "Simulação: nada vira
  * memorial." Roda sempre a revisão gravada (o corpo leva só as respostas). A 400 px as colunas empilham e "Ver resultado" fica fixo no rodapé.
  */
-export function SimulatePanel({ detail, revision, canEdit, tablet, runs, onRuns, caseRun, onCaseRun, onAdopt, onSaveScenarios, onGoRule, onClose }: {
+export function SimulatePanel({ detail, revision, canEdit, canApprove = false, tablet, runs, onRuns, caseRun, onCaseRun, onAdopt, onSaveScenarios, onGoRule, onClose }: {
   detail: ConfiguratorDetail
   revision: RevisionView
   canEdit: boolean
+  /** Trocar o esperado ou tirar um caso da trava pede quem aprova (CFG-E2, revisão de segurança M-1). */
+  canApprove?: boolean
   tablet: boolean
   runs: ScenarioRuns | null
   onRuns: (runs: ScenarioRuns) => void
@@ -136,12 +138,12 @@ export function SimulatePanel({ detail, revision, canEdit, tablet, runs, onRuns,
     }
   }
   const caseActions = canEdit && isDraft ? (scenario: ScenarioDoc) => (
-    scenario.isTestCase ? (
+    scenario.isTestCase ? (canApprove ? (
       <>
         <AcceptDialog detail={detail} revision={revision} scenario={scenario} onAdopt={onAdopt} />
         <DemoteDialog detail={detail} revision={revision} scenario={scenario} onAdopt={onAdopt} trigger={<button type="button" className={btn}>Voltar a cenário</button>} />
       </>
-    ) : <PromoteDialog detail={detail} revision={revision} scenario={scenario} onAdopt={onAdopt} />
+    ) : null) : <PromoteDialog detail={detail} revision={revision} scenario={scenario} onAdopt={onAdopt} />
   ) : undefined
 
   const groups = useMemo(() => {
