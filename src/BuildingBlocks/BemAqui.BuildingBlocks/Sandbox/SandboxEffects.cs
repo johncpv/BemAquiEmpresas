@@ -47,6 +47,7 @@ public static class SandboxEffects
     public const string PlatformAlerts = "alertas-plataforma";
     public const string LegacyImport = "migracao-mariadb";
     public const string Antivirus = "antivirus-local";
+    public const string SalesChannels = "canais-de-venda";
 
     public static IReadOnlyList<SandboxEgress> All { get; } =
     [
@@ -57,6 +58,8 @@ public static class SandboxEffects
         new(Ai, SandboxEgressKind.Barred, "HttpAiProvider (cada provedor)", "Desligada pela P9: custo e dado de terceiro."),
         new(CompanyWebhooks, SandboxEgressKind.Barred, "OutboundSubscriptionService.UpdateAsync (cadastro pela empresa) e a entrega (primeira parte recusada)", "P15: webhooks configurados pela empresa ficam barrados."),
         new(IncomingFiscal, SandboxEgressKind.Barred, "IncomingInvoiceService (importar XML e ler PDF)", "Desligada pela P9."),
+        new(SalesChannels, SandboxEgressKind.Barred, "ConnectorResolver.Resolve (empresa de teste não resolve conector de canal: não conecta conta nem chama o canal)",
+            "MKT-01a: o canal de venda não tem ambiente de teste; a conta conectada é real, com anúncios, estoque e pedidos reais."),
         new(PublicData, SandboxEgressKind.Limited, "PublicDataHttp", "A cota do provedor é do IP do SaaS, compartilhada com as empresas reais: 10 por dia por empresa de teste."),
         new(AccountEmail, SandboxEgressKind.Allowed, "SendEmailJob pela SandboxEmailGuard", "Convite e recuperação de senha, só para usuário da empresa, com as travas do CA 14."),
         new(PartnerWebhooks, SandboxEgressKind.Allowed, "OutboundWebhookDelivery", "Avisos ao aplicativo parceiro, com as guardas de hoje e o cabeçalho BemAqui-Environment."),
@@ -81,6 +84,7 @@ public static class SandboxEffects
         ["GeminiProvider"] = Ai,
         ["OpenAiProvider"] = Ai,
         ["conecta-registration"] = ConectaRegistration,
+        ["marketplaces-channels"] = SalesChannels,
     };
 
     /// <summary>Saídas que não são HTTP e que a varredura não acha: listadas à mão, com o motivo.</summary>

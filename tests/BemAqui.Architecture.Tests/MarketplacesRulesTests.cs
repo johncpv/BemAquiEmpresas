@@ -93,10 +93,12 @@ public class MarketplacesRulesTests
     }
 
     [Fact]
-    public void Conector_so_existe_nos_projetos_de_teste_e_o_Host_nao_registra_nenhum()
+    public void Conector_so_existe_na_infraestrutura_de_marketplaces_e_o_Host_nao_registra_nenhum()
     {
-        var implementations = Solution.Assemblies.SelectMany(a => a.GetTypes()).Where(t => t is { IsAbstract: false, IsInterface: false } && typeof(IMarketplaceConnector).IsAssignableFrom(t)).Select(t => t.FullName).ToList();
-        implementations.Should().BeEmpty("o build desta história não traz conector de canal; o de teste mora em tests/ e os de canal chegam com as histórias deles");
+        // Decisão do PO em 07/12/2026 (MKT-01a, primeiro conector real): conector de canal só na Infrastructure de Marketplaces, em *.Connectors.*.
+        var implementations = Solution.Assemblies.SelectMany(a => a.GetTypes()).Where(t => t is { IsAbstract: false, IsInterface: false } && typeof(IMarketplaceConnector).IsAssignableFrom(t)).Select(t => t.FullName!).ToList();
+        implementations.Should().OnlyContain(t => t.StartsWith("BemAqui.Marketplaces.Infrastructure.Connectors.", StringComparison.Ordinal),
+            "conector de canal só existe na Infrastructure de Marketplaces (pasta Connectors); o de teste mora em tests/");
         Sources(Path.Combine(Solution.RootDirectory, "src", "Host")).Where(f => f.Source.Contains("IMarketplaceConnector", StringComparison.Ordinal)).Should().BeEmpty();
     }
 

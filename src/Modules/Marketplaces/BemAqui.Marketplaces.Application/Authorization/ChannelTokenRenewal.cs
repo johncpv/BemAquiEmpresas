@@ -64,6 +64,7 @@ public sealed partial class ChannelTokenRenewal(
     public const string AccessExpiredNotification = "marketplaces.access_expired";
     public const string AccessEndingNotification = "marketplaces.access_ending";
     public const string AccountErrorReason = "O canal recusou o acesso desta conta. Reautorize para voltar a usar.";
+    public const string AppUnauthorizedCode = "app_unauthorized";
     public const string AppRefusedHoldReason = "credencial do aplicativo recusada pelo canal em várias empresas";
 
     private static readonly TimeSpan Poll = TimeSpan.FromMilliseconds(200);
@@ -351,7 +352,7 @@ public sealed partial class ChannelTokenRenewal(
             {
                 result = await connector.RefreshAsync(candidates[i], refresh, timeout.Token);
             }
-            catch (Exception ex) when (ex is HttpRequestException or TimeoutException or OperationCanceledException)
+            catch (Exception ex) when (ex is HttpRequestException or System.IO.IOException or TimeoutException or OperationCanceledException)
             {
                 LogRefreshTransport(logger, account.Channel, ex.GetType().Name);
                 result = ConnectorResult<ChannelTokens>.Fail(ConnectorError.Transient());
@@ -378,9 +379,11 @@ public sealed partial class ChannelTokenRenewal(
                 await tokens.ReleaseLockAsync(account.Id, owner, "account_unauthorized", null, ct);
                 return await AccountErrorAsync(account, generation);
             case ConnectorError.AppUnauthorizedError:
-                await ReleaseWithBackoffAsync(account.Id, owner, "app_unauthorized");
+                // Quantas recusas seguidas esta conta já teve (lido antes de a falha ser somada): passado o limite, ela deixa de contar para a pausa do aplicativo.
+                var priorRefusals = await tokens.StateAsync(account.Id, ct) is { LastErrorCode: AppUnauthorizedCode } before ? before.FailedRefreshes : 0;
+                await ReleaseWithBackoffAsync(account.Id, owner, AppUnauthorizedCode);
                 LogAppRefused(logger, account.Channel);
-                await AppRefusedAsync(connector, "credencial do aplicativo recusada pelo canal na renovação");
+                await AppRefusedAsync(connector, "credencial do aplicativo recusada pelo canal na renovação", priorRefusals >= options.Value.AppRefusalsPerAccount);
                 return RenewOutcome.Failed;
             default:
                 await ReleaseWithBackoffAsync(account.Id, owner, result.Error is ConnectorError.RateLimitedError ? "rate_limited" : "transient");
@@ -488,8 +491,15 @@ public sealed partial class ChannelTokenRenewal(
     /// Erro do aplicativo (CA 10, S-1): nenhuma conta muda. A recusa entra na corroboração da MKT-00d1 (empresas distintas na janela); corroborada, o aplicativo
     /// fica pausado até a plataforma retomar. Sempre um alerta por canal, só com ids.
     /// </summary>
-    private async Task AppRefusedAsync(IMarketplaceConnector connector, string reason)
+    private async Task AppRefusedAsync(IMarketplaceConnector connector, string reason, bool repeatedAccount = false)
     {
+        if (repeatedAccount)
+        {
+            // Mesma conta que já recusou N vezes seguidas: não entra na corroboração nem na escalada (uma conta não derruba o aplicativo de todas as empresas).
+            LogRepeatedRefusal(logger, connector.Channel);
+            return;
+        }
+
         var now = clock.GetUtcNow();
         var outcome = await directory.RecordAppRefusalAsync(connector.Channel, TenantId, connector.Limits.CallsPerMinutePerApp ?? 0, SyncPolicy.WindowOf(now), now,
             queueOptions.Value.AppRefusal, CancellationToken.None);
@@ -557,6 +567,9 @@ public sealed partial class ChannelTokenRenewal(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "O canal {Channel} recusou a credencial do aplicativo na renovação (erro do aplicativo, não da conta).")]
     private static partial void LogAppRefused(ILogger logger, string channel);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "O canal {Channel} recusou de novo a credencial do aplicativo numa conta que já recusou várias vezes seguidas: a recusa não conta para a pausa do aplicativo.")]
+    private static partial void LogRepeatedRefusal(ILogger logger, string channel);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Gravação da renovação do canal {Channel} falhou ({Error}), tentativa {Attempt}.")]
     private static partial void LogCommitFailed(ILogger logger, string channel, string error, int attempt);

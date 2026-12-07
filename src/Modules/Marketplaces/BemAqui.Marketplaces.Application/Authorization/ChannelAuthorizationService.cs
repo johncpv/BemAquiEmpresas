@@ -107,6 +107,7 @@ public sealed partial class ChannelAuthorizationService(
     IEmailSender email,
     IUserDirectory users,
     ICurrentUser currentUser,
+    IPermissionService permissions,
     TenantContextHolder tenant,
     IOptions<MarketplacesOptions> options,
     IHostEnvironment environment,
@@ -128,6 +129,9 @@ public sealed partial class ChannelAuthorizationService(
 
     public const string InvalidStateCode = "invalid_state";
     public const string NotAccountOwnerCode = "not_account_owner";
+
+    /// <summary>Conta de vendedor que o conector não atende (MKT-01a CA 11: outro país). Nada é gravado; o token obtido é descartado.</summary>
+    public const string SellerNotSupportedCode = "seller_not_supported";
     public const string PlatformHostMissingCode = "platform_host_missing";
     public const int CodeMaxLength = 2048;
 
@@ -194,6 +198,14 @@ public sealed partial class ChannelAuthorizationService(
         }
 
         var connector = resolved.Value;
+
+        // Segunda camada do módulo do canal (revisão de segurança B3): conectar ou reautorizar também exige a ação `edit` do módulo do canal (`marketplace_{canal}.edit`),
+        // além de `marketplaces.create` na rota. Quem não tem o canal no grupo não inicia a conexão.
+        if (!(await permissions.GetAsync(me, cancellationToken)).Has(connector.RequiredModule + ".edit"))
+        {
+            return Error.Forbidden(Error.Codes.Forbidden, "Você não tem permissão para conectar contas do " + connector.DisplayName + ".");
+        }
+
         var app = await directory.AppAsync(connector.Channel, cancellationToken);
         if (app is null || !Usable(app, connector))
         {
@@ -588,6 +600,9 @@ public sealed partial class ChannelAuthorizationService(
                 return ChannelUnavailable(connector);
             case ConnectorError.RejectedError { Code: NotAccountOwnerCode }:
                 return Error.Conflict(NotAccountOwnerCode, "Entre no " + connector.DisplayName + " com o usuário principal da conta de vendedor e tente de novo.");
+            case ConnectorError.RejectedError { Code: SellerNotSupportedCode } unsupported:
+                // MKT-01a CA 11: conta que o conector não atende (outro país). A mensagem é a segura do conector, já conferida pelo ConnectorGuard.
+                return Error.Conflict(SellerNotSupportedCode, unsupported.SafeMessage);
             default:
                 return Failed(connector);
         }

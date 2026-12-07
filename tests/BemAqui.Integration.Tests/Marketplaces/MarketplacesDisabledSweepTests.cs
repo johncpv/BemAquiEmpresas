@@ -51,7 +51,62 @@ public class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IClassFixt
         ["avisos_desligados_por_padrao_nao_existem_em_host_algum"] = (s, factory, retail) => s.NoticesOffByDefaultAsync(factory, retail),
         ["aviso_entregue_fica_ignorado_sem_o_modulo"] = (s, factory, retail) => s.NoticeIgnoredWithoutModuleAsync(factory, retail),
         ["produto_alterado_nao_mexe_em_vinculo"] = (s, factory, retail) => s.ProductChangedDoesNothingAsync(factory, retail),
+        ["modulo_do_canal_desligado_cadeado_403_e_canal_nao_liberado"] = (s, _, retail) => s.ChannelModuleOffAsync(retail),
     };
+
+    /// <summary>
+    /// MKT-01a CA 1: com <c>marketplaces</c> liberado e <b>sem</b> o módulo do canal, o Mercado Livre aparece com cadeado no passo 1, a chamada direta responde 403
+    /// <c>module_not_released</c> e a conta já existente do canal mostra "Canal não liberado" (<c>channelReleased</c> falso), sem renovar nem enfileirar. Liga o
+    /// módulo base só durante o caso e desfaz no fim; sem <c>marketplaces</c>, os outros casos da tabela já cobrem o canal (rotas fechadas e nada resolvido).
+    /// </summary>
+    private async Task ChannelModuleOffAsync(Tenant retail)
+    {
+        const string Channel = BemAqui.Marketplaces.Infrastructure.Connectors.MercadoLivre.MercadoLivreConnector.ChannelCode;
+        await using (var scope = _harness.Factory.Services.CreateAsyncScope())
+        {
+            (await scope.ServiceProvider.GetRequiredService<TenantModuleService>().SaveAsync(retail.Id, [new ModuleReleaseChange("marketplaces", true)], null, null)).IsSuccess.Should().BeTrue();
+            _harness.Factory.Services.GetRequiredService<ITenantResolver>().Invalidate();
+        }
+
+        var account = BemAqui.Marketplaces.Domain.ChannelAccount.Connect(Channel, FakeMercadoLivre.NewSeller(), "LOJAEXEMPLO", null, DateTimeOffset.UtcNow).Value;
+        try
+        {
+            await _harness.WithDbAsync(retail, async db =>
+            {
+                db.ChannelAccounts.Add(account);
+                return await db.SaveChangesAsync();
+            });
+            var (_, client) = await _harness.OwnerAsync(retail, recentTwoFactor: true);
+            var channels = (await client.GetFromJsonAsync<JsonElement>("/api/v1/marketplaces/connect/channels")).EnumerateArray()
+                .ToDictionary(c => c.GetProperty("channel").GetString()!);
+            channels[Channel].GetProperty("released").GetBoolean().Should().BeFalse("o módulo do canal não está liberado: cadeado");
+            channels[Channel].GetProperty("name").GetString().Should().Be("Mercado Livre");
+
+            var start = await client.PostAsJsonAsync("/api/v1/marketplaces/oauth/start", new { channel = Channel });
+            start.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+            (await start.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be("module_not_released");
+
+            var listed = (await client.GetFromJsonAsync<JsonElement>("/api/v1/marketplaces/accounts")).EnumerateArray().Single(a => a.GetProperty("id").GetGuid() == account.Id);
+            listed.GetProperty("channelReleased").GetBoolean().Should().BeFalse("a tela mostra \"Canal não liberado\", e não \"Pausada\"");
+            listed.GetProperty("status").GetString().Should().Be("Connected", "a situação gravada não muda");
+
+            await using var scope = await _harness.ScopeAsync(retail);
+            var renewal = scope.ServiceProvider.GetRequiredService<BemAqui.Marketplaces.Application.Authorization.ChannelTokenRenewal>();
+            (await renewal.RenewAsync(account.Id)).Should().Be(BemAqui.Marketplaces.Application.Queue.TokenRenewal.AccessExpired, "canal não liberado: o acesso não é usado nem renovado");
+            (await renewal.RenewDueAsync()).Should().Be(0);
+        }
+        finally
+        {
+            await _harness.WithDbAsync(retail, async db =>
+            {
+                db.ChannelAccounts.Remove(await db.ChannelAccounts.SingleAsync(a => a.Id == account.Id));
+                return await db.SaveChangesAsync();
+            });
+            await using var scope = _harness.Factory.Services.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<TenantModuleService>().SaveAsync(retail.Id, [new ModuleReleaseChange("marketplaces", false)], null, null);
+            _harness.Factory.Services.GetRequiredService<ITenantResolver>().Invalidate();
+        }
+    }
 
     public static IEnumerable<string> Cases => Table.Keys;
 
@@ -72,7 +127,8 @@ public class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IClassFixt
     {
         Cases.Should().Contain(["rotas_de_api_respondem_403_module_not_released", "menu_e_permissoes_so_mudam_em_hidden", "ajuda_nao_cita_o_modulo", "registro_de_conectores_nao_resolve_para_o_tenant", "fila_de_chamadas_nao_enfileira_nem_executa", "conectar_nao_grava_state_nem_email", "saude_nao_avisa_no_sino_nem_enfileira_email",
             "roteador_desligado_por_padrao_nao_existe_em_host_algum", "roteador_redireciona_e_a_conclusao_recusa_sem_o_modulo",
-            "avisos_desligados_por_padrao_nao_existem_em_host_algum", "aviso_entregue_fica_ignorado_sem_o_modulo", "produto_alterado_nao_mexe_em_vinculo"]);
+            "avisos_desligados_por_padrao_nao_existem_em_host_algum", "aviso_entregue_fica_ignorado_sem_o_modulo", "produto_alterado_nao_mexe_em_vinculo",
+            "modulo_do_canal_desligado_cadeado_403_e_canal_nao_liberado"]);
     }
 
     /// <summary>MKT-00c2 CA 2: com a configuração padrão (recepção desligada), <c>POST /webhooks/{canal}</c> não existe em host algum.</summary>

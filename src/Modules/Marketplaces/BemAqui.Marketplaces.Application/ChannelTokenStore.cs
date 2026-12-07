@@ -117,7 +117,7 @@ public sealed class ChannelTokenStore(IMarketplacesDb db, ISecretProtector secre
     public Task<TokenState?> StateAsync(Guid accountId, CancellationToken cancellationToken = default) =>
         db.ChannelAccountTokens.AsNoTracking().Where(t => t.Id == accountId)
             .Select(t => new TokenState(t.RefreshGeneration, t.AccessExpiresAt, t.RefreshExpiresAt, t.RefreshingUntil, t.RefreshOwner, t.RefreshNotBefore, t.LastRefreshedAt,
-                t.FailedRefreshes, t.RefreshCipher != null))
+                t.FailedRefreshes, t.RefreshCipher != null, t.LastErrorCode))
             .Cast<TokenState?>().FirstOrDefaultAsync(cancellationToken);
 
     /// <summary>
@@ -354,4 +354,5 @@ public sealed record TokenState(
     DateTimeOffset? NotBefore,
     DateTimeOffset? LastRefreshedAt,
     int FailedRefreshes,
-    bool HasRefresh);
+    bool HasRefresh,
+    string? LastErrorCode = null);

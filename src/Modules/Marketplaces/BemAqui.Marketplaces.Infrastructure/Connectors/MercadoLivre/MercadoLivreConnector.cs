@@ -1,0 +1,319 @@
+using System.Globalization;
+using System.Net;
+using System.Text.Json;
+using BemAqui.BuildingBlocks.Modules;
+using BemAqui.Marketplaces.Application.Connectors;
+using BemAqui.Marketplaces.Domain;
+using BemAqui.SharedKernel;
+
+namespace BemAqui.Marketplaces.Infrastructure.Connectors.MercadoLivre;
+
+/// <summary>
+/// Conector do Mercado Livre, grupo de autorização (MKT-01a; ADR 0060 §2 e §3). Traduz o canal para os tipos neutros: não lê token do banco, não grava e
+/// não decide (A-3). Toda chamada autenticada usa o <see cref="IChannelAuthenticator"/> que a base entrega; a credencial do aplicativo é aplicada pelo
+/// <see cref="IChannelAppAuthenticator"/>. Só <c>https</c> nos hosts fixos do canal, sem seguir redirecionamento, com tempo limite próprio; corpo de resposta
+/// nunca vai para mensagem nem log. PKCE <c>S256</c> sempre (S-5).
+/// </summary>
+public sealed class MercadoLivreConnector(IHttpClientFactory httpClients) : IMarketplaceConnector
+{
+    public const string ChannelCode = "mercadolivre";
+    public const string Name = "Mercado Livre";
+
+    /// <summary>Host da página de autorização do canal no Brasil.</summary>
+    public const string AuthorizationHost = "auth.mercadolivre.com.br";
+
+    /// <summary>Host da API do canal (o mesmo para todos os sites).</summary>
+    public const string ApiHost = "api.mercadolibre.com";
+
+    /// <summary>Código neutro da conta de vendedor fora da operação brasileira (a base mostra a mensagem segura).</summary>
+    public const string SiteNotSupportedCode = BemAqui.Marketplaces.Application.Authorization.ChannelAuthorizationService.SellerNotSupportedCode;
+
+    /// <summary>Os únicos hosts que o conector chama (CA 7). Qualquer outro é recusado antes de sair.</summary>
+    public static IReadOnlySet<string> ApiHosts { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ApiHost };
+
+    public string Channel => ChannelCode;
+
+    public string DisplayName => Name;
+
+    public string RequiredModule => ModuleCatalog.MercadoLivreCode;
+
+    /// <summary>
+    /// PKCE e renovação de uso único (F1). Sem <c>RevokesByToken</c>: no Mercado Livre o consentimento é por usuário e aplicativo, e revogar o token descartado
+    /// derrubaria uma conexão legítima já existente (achado I-2 da MKT-00b1).
+    /// </summary>
+    public ConnectorCapabilities Capabilities => ConnectorCapabilities.Pkce | ConnectorCapabilities.RefreshRotates;
+
+    public ConnectorLimits Limits => MercadoLivreLimits.Defaults;
+
+    public IReadOnlyCollection<string> AuthorizationHosts { get; } = [AuthorizationHost];
+
+    /// <summary>
+    /// URL da página de autorização (F1): <c>client_id</c> e URL de retorno do cadastro, o <c>state</c> da base, o desafio <c>S256</c> e os escopos da tabela.
+    /// Nada vem da requisição do usuário. Sem desafio, recusa: PKCE é obrigatório (S-5).
+    /// </summary>
+    public Uri BuildAuthorizationUrl(ChannelApp app, string state, string? pkceChallenge)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        ArgumentException.ThrowIfNullOrEmpty(state);
+        if (string.IsNullOrEmpty(pkceChallenge))
+        {
+            throw new InvalidOperationException("O conector do canal exige PKCE: a URL de autorização não é montada sem o desafio.");
+        }
+
+        var query = string.Join('&',
+            Pair("response_type", "code"),
+            Pair("client_id", app.ClientId),
+            Pair("redirect_uri", app.RedirectUri.AbsoluteUri),
+            Pair("state", state),
+            Pair("code_challenge", pkceChallenge),
+            Pair("code_challenge_method", "S256"),
+            Pair("scope", MercadoLivreLimits.Scopes));
+        return new Uri("https://" + AuthorizationHost + "/authorization?" + query);
+    }
+
+    /// <summary>Troca o código pelos tokens (F1), sempre com o verificador do PKCE e a URL de retorno do cadastro.</summary>
+    public async Task<ConnectorResult<ChannelTokens>> ExchangeCodeAsync(ChannelApp app, Secret code, Secret? pkceVerifier, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        ArgumentNullException.ThrowIfNull(code);
+        if (pkceVerifier is null)
+        {
+            return ConnectorResult<ChannelTokens>.Fail(ConnectorError.Rejected("pkce_required", "A autorização exige a verificação do PKCE."));
+        }
+
+        using var request = TokenRequest(
+        [
+            new("grant_type", "authorization_code"),
+            new("code", code.Reveal()),
+            new("redirect_uri", app.RedirectUri.AbsoluteUri),
+            new("code_verifier", pkceVerifier.Reveal()),
+        ]);
+        await app.Authenticator.ApplyAsync(request, AppCredentialPlacement.FormBody, cancellationToken);
+        return await SendAsync(request, ReadTokens, (s, b, r) => MercadoLivreErrors.FromTokenResponse(s, b, r, codeExchange: true), cancellationToken);
+    }
+
+    /// <summary>Renova o acesso (F1): o canal devolve um par novo e o token de renovação usado deixa de valer.</summary>
+    public async Task<ConnectorResult<ChannelTokens>> RefreshAsync(ChannelApp app, Secret refreshToken, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        ArgumentNullException.ThrowIfNull(refreshToken);
+        using var request = TokenRequest([new("grant_type", "refresh_token"), new("refresh_token", refreshToken.Reveal())]);
+        await app.Authenticator.ApplyAsync(request, AppCredentialPlacement.FormBody, cancellationToken);
+        return await SendAsync(request, ReadTokens, (s, b, r) => MercadoLivreErrors.FromTokenResponse(s, b, r), cancellationToken);
+    }
+
+    /// <summary>O vendedor dono do acesso (<c>GET /users/me</c>): id numérico, apelido e o tipo da conta; conta de outro site é recusada (CA 11).</summary>
+    public async Task<ConnectorResult<SellerInfo>> GetSellerAsync(ChannelCall call, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://" + ApiHost + "/users/me");
+        await call.Authenticator.ApplyAsync(request, cancellationToken);
+        return await SendAsync(request, ReadSeller, MercadoLivreErrors.FromApiResponse, cancellationToken);
+    }
+
+    /// <summary>
+    /// Desconectar (CA 11): revoga a autorização do aplicativo para o vendedor (<c>DELETE /users/{vendedor}/applications/{aplicativo}</c>). Melhor esforço: a
+    /// base não espera o resultado e a falha não bloqueia.
+    /// </summary>
+    public async Task RevokeAsync(ChannelApp app, ChannelCall call, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        ArgumentNullException.ThrowIfNull(call);
+        if (!IsNumericId(call.Account.SellerId) || !ChannelValues.IsExternalId(app.ClientId))
+        {
+            return;
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Delete,
+            "https://" + ApiHost + "/users/" + call.Account.SellerId + "/applications/" + Uri.EscapeDataString(app.ClientId));
+        await call.Authenticator.ApplyAsync(request, cancellationToken);
+        _ = await SendAsync(request, static _ => ConnectorResult<bool>.Ok(true), MercadoLivreErrors.FromApiResponse, cancellationToken);
+    }
+
+    // ---- HTTP
+
+    /// <summary>A URL vai a um host fixo do canal, só em <c>https</c>, porta padrão, sem usuário (CA 7).</summary>
+    public static bool IsAllowedApiUri(Uri? uri) =>
+        uri is { IsAbsoluteUri: true } && uri.Scheme == Uri.UriSchemeHttps && uri.IsDefaultPort && string.IsNullOrEmpty(uri.UserInfo) && ApiHosts.Contains(uri.IdnHost);
+
+    private static HttpRequestMessage TokenRequest(IEnumerable<KeyValuePair<string, string>> form) =>
+        new(HttpMethod.Post, "https://" + ApiHost + "/oauth/token") { Content = new FormUrlEncodedContent(form) };
+
+    /// <summary>
+    /// Envia e traduz. Host fora da lista: recusa sem sair. Redirecionamento: nunca seguido (o handler não segue) e tratado como passageiro. Tempo limite:
+    /// <see cref="MercadoLivreLimits.CallTimeout"/>, separado do cancelamento de quem chamou. Falha de rede ou tempo esgotado: <c>Transient</c>.
+    /// </summary>
+    private async Task<ConnectorResult<T>> SendAsync<T>(HttpRequestMessage request, Func<byte[], ConnectorResult<T>> read, ErrorMap errors, CancellationToken cancellationToken)
+    {
+        if (!IsAllowedApiUri(request.RequestUri))
+        {
+            return ConnectorResult<T>.Fail(ConnectorError.Rejected(ConnectorGuard.InvalidValueCode, ConnectorGuard.InvalidValueMessage));
+        }
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(MercadoLivreLimits.CallTimeout);
+        try
+        {
+            var client = httpClients.CreateClient(ChannelConnectors.HttpClientName);
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+            var body = await ReadBodyAsync(response, timeout.Token);
+            if (body is null)
+            {
+                return ConnectorResult<T>.Fail(ConnectorError.Rejected(ConnectorGuard.InvalidValueCode, ConnectorGuard.InvalidValueMessage));
+            }
+
+            return response.IsSuccessStatusCode
+                ? read(body)
+                : ConnectorResult<T>.Fail(errors(response.StatusCode, body, RetryAfter(response)));
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return ConnectorResult<T>.Fail(ConnectorError.Transient());
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException)
+        {
+            // Inclui HttpIOException: a conexão caiu no meio do corpo (revisão de segurança B1). Passageira; a trava da renovação é solta pela base (RefreshLockedAsync).
+            return ConnectorResult<T>.Fail(ConnectorError.Transient());
+        }
+    }
+
+    /// <summary>Tradutor do erro do canal: um para o ponto de token e outro para as APIs de recurso (revisão de segurança M2).</summary>
+    private delegate ConnectorError ErrorMap(HttpStatusCode status, ReadOnlySpan<byte> body, TimeSpan? retryAfter);
+
+    /// <summary>Lê o corpo até o teto; acima dele, nulo (a resposta é recusada sem ler o resto).</summary>
+    private static async Task<byte[]?> ReadBodyAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        if (response.Content.Headers.ContentLength is > MercadoLivreLimits.MaxResponseBytes)
+        {
+            return null;
+        }
+
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+        using var buffer = new MemoryStream();
+        var chunk = new byte[8192];
+        int read;
+        while ((read = await stream.ReadAsync(chunk, cancellationToken)) > 0)
+        {
+            if (buffer.Length + read > MercadoLivreLimits.MaxResponseBytes)
+            {
+                return null;
+            }
+
+            buffer.Write(chunk, 0, read);
+        }
+
+        return buffer.ToArray();
+    }
+
+    private static TimeSpan? RetryAfter(HttpResponseMessage response) =>
+        response.Headers.RetryAfter?.Delta is { } delta && delta >= TimeSpan.Zero ? delta : null;
+
+    // ---- leitura das respostas (entrada não confiável: campo ausente, tipo errado ou valor fora do esperado recusa a resposta inteira)
+
+    /// <summary>
+    /// Resposta de token (troca e renovação): <c>access_token</c> e <c>refresh_token</c> texto não vazio, <c>expires_in</c> inteiro positivo, <c>user_id</c>
+    /// numérico positivo, <c>scope</c> texto se presente e <c>token_type</c> <c>bearer</c> se presente. Qualquer desvio: <c>Rejected</c> neutro (CA 5).
+    /// </summary>
+    public static ConnectorResult<ChannelTokens> ReadTokens(byte[] body)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        return Read(body, root =>
+        {
+            if (Text(root, "access_token") is not { Length: > 0 } access || Text(root, "refresh_token") is not { Length: > 0 } refresh
+                || !root.TryGetProperty("expires_in", out var expires) || expires.ValueKind != JsonValueKind.Number || !expires.TryGetInt64(out var seconds) || seconds <= 0
+                || seconds > (long)TimeSpan.MaxValue.TotalSeconds / 2
+                || Id(root, "user_id") is not { } seller)
+            {
+                return null;
+            }
+
+            string? scopes = null;
+            if (root.TryGetProperty("scope", out var scope))
+            {
+                if (scope.ValueKind != JsonValueKind.String)
+                {
+                    return null;
+                }
+
+                scopes = scope.GetString();
+            }
+
+            if (root.TryGetProperty("token_type", out var type) && (type.ValueKind != JsonValueKind.String || !string.Equals(type.GetString(), "bearer", StringComparison.OrdinalIgnoreCase)))
+            {
+                return null;
+            }
+
+            return new ChannelTokens(new Secret(access), new Secret(refresh), TimeSpan.FromSeconds(seconds), MercadoLivreLimits.RefreshLifetime, scopes, seller);
+        });
+    }
+
+    /// <summary>
+    /// Resposta de <c>/users/me</c>: <c>id</c> numérico, <c>nickname</c> texto e <c>site_id</c> texto. Conta de outro site: recusada com a mensagem de só
+    /// Brasil. O tipo da conta vem do tipo do documento (CPF: pessoa; CNPJ: empresa), sem ler o número.
+    /// </summary>
+    public static ConnectorResult<SellerInfo> ReadSeller(byte[] body)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        string? site = null;
+        var result = Read(body, root =>
+        {
+            if (Id(root, "id") is not { } id || Text(root, "nickname") is not { Length: > 0 } nickname || Text(root, "site_id") is not { Length: > 0 } siteId)
+            {
+                return null;
+            }
+
+            site = siteId;
+            string? accountType = null;
+            if (root.TryGetProperty("identification", out var identification) && identification.ValueKind == JsonValueKind.Object
+                && identification.TryGetProperty("type", out var docType) && docType.ValueKind == JsonValueKind.String)
+            {
+                accountType = docType.GetString() switch
+                {
+                    "CPF" => "person",
+                    "CNPJ" => "company",
+                    _ => null,
+                };
+            }
+
+            return new SellerInfo(id, nickname, accountType);
+        });
+        if (result.IsSuccess && !string.Equals(site, MercadoLivreLimits.BrazilSite, StringComparison.Ordinal))
+        {
+            return ConnectorResult<SellerInfo>.Fail(ConnectorError.Rejected(SiteNotSupportedCode, MercadoLivreErrors.SiteNotSupportedMessage));
+        }
+
+        return result;
+    }
+
+    private static ConnectorResult<T> Read<T>(byte[] body, Func<JsonElement, T?> map)
+        where T : class
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(body, new JsonDocumentOptions { MaxDepth = 16 });
+            if (document.RootElement.ValueKind == JsonValueKind.Object && map(document.RootElement) is { } value)
+            {
+                return ConnectorResult<T>.Ok(value);
+            }
+        }
+        catch (JsonException)
+        {
+            // Corpo que não é JSON: recusado sem repassar nada.
+        }
+
+        return ConnectorResult<T>.Fail(ConnectorError.Rejected(ConnectorGuard.InvalidValueCode, ConnectorGuard.InvalidValueMessage));
+    }
+
+    private static string? Text(JsonElement root, string name) =>
+        root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    /// <summary>Id do canal: número inteiro positivo (texto, tipo errado ou fração recusam).</summary>
+    private static string? Id(JsonElement root, string name) =>
+        root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var id) && id > 0
+            ? id.ToString(CultureInfo.InvariantCulture)
+            : null;
+
+    private static bool IsNumericId(string? value) => value is { Length: > 0 and <= 20 } && value.All(char.IsAsciiDigit);
+
+    private static string Pair(string key, string value) => key + "=" + Uri.EscapeDataString(value);
+}

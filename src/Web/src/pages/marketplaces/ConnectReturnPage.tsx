@@ -6,7 +6,7 @@ import type { ConnectCompleteResponse } from '@/api/generated/model'
 import { Skeleton } from '@/components/ui/states'
 import { PageHeading } from '@/shell/PageHeading'
 import { accountTitle } from './channels'
-import { ACTION_LABEL, DENIED, MISSING, readReturn, returnProblem, type ReturnProblem } from './connect'
+import { ACTION_LABEL, deniedMessage, MISSING, readReturn, returnProblem, type ReturnProblem } from './connect'
 
 const primary = 'inline-flex min-h-11 items-center rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground'
 const secondary = 'inline-flex min-h-11 items-center rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold'
@@ -23,7 +23,7 @@ export function ConnectReturnPage() {
   const navigate = useNavigate()
   const once = useRef(false)
   const [back] = useState(() => readReturn(window.location.search))
-  const [view, setView] = useState<View>(() => back.denied ? { kind: 'failed', problem: { message: DENIED, actions: ['retry'] } }
+  const [view, setView] = useState<View>(() => back.denied ? { kind: 'failed', problem: { message: deniedMessage(back.error), actions: ['retry'] } }
     : !back.code || !back.state || !back.channel ? { kind: 'failed', problem: { message: MISSING, actions: ['restart'] } } : { kind: 'working' })
 
   useEffect(() => {
@@ -70,7 +70,9 @@ export function ConnectReturnPage() {
             A conta nasceu com tudo desligado: nada é enviado ao canal antes de você ligar cada chave. Os Proprietários da empresa receberam um e-mail avisando da conexão.
           </p>
           <div className="flex flex-wrap gap-2">
-            <Link to="/app/canais/contas/$id" params={{ id: account.accountId }} className={primary}>Próximo: definir o local de estoque</Link>
+            {/* MKT-01a CA 13: o próximo passo é importar os anúncios da conta; o local de estoque e os primeiros passos seguem ao lado. */}
+            <Link to="/app/canais/anuncios" search={{ conta: account.accountId } as never} className={primary}>Importar anúncios</Link>
+            <Link to="/app/canais/contas/$id" params={{ id: account.accountId }} className={secondary}>Definir o local de estoque</Link>
             <Link to="/app/canais/inicio" className={secondary}>Ver os primeiros passos</Link>
           </div>
         </section>

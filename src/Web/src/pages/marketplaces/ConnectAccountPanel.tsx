@@ -5,7 +5,7 @@ import type { ConnectChannelOption } from '@/api/generated/model'
 import { SidePanel } from '@/components/ui/side-panel'
 import { ErrorState, Skeleton, EmptyState } from '@/components/ui/states'
 import { NOT_RELEASED_REASON } from './channels'
-import { APP_NOT_READY, beforeYouGo, goTo, navigation, OTHER_SYSTEM_WARNING, returnProblem, SMALL_SCREEN_HINT, WHAT_IT_DOES } from './connect'
+import { APP_NOT_READY, beforeYouGo, cardHint, goTo, navigation, OTHER_SYSTEM_WARNING, returnProblem, SMALL_SCREEN_HINT, WHAT_IT_DOES } from './connect'
 
 const primary = 'inline-flex min-h-11 items-center rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-60'
 const secondary = 'inline-flex min-h-11 items-center rounded-md border border-border bg-card px-3 py-2 text-sm font-semibold'
@@ -48,6 +48,7 @@ function ChooseChannel({ onChoose }: { onChoose: (c: ConnectChannelOption) => vo
             {c.released && c.available ? <button type="button" className={primary} onClick={() => onChoose(c)}>Escolher</button> : null}
           </div>
           {!c.released ? <p className="mt-1 text-sm text-muted-foreground">{NOT_RELEASED_REASON}</p> : null}
+          {c.released && c.available ? <p className="mt-1 text-sm text-muted-foreground">{cardHint(c.name)}</p> : null}
           {c.released && !c.available ? <p className="mt-1 text-sm text-muted-foreground">{APP_NOT_READY(c.name)}</p> : null}
         </li>
       ))}
