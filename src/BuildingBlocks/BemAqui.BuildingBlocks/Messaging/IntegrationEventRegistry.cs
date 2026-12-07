@@ -15,6 +15,7 @@ public sealed record RegisteredEvent(string Name, Type EventType, IReadOnlyList<
 public sealed class IntegrationEventRegistry
 {
     private readonly Dictionary<string, (Type EventType, List<RegisteredHandler> Handlers)> _events = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _measured = new(StringComparer.Ordinal);
 
     public static string NameOf(Type type)
     {
@@ -45,6 +46,17 @@ public sealed class IntegrationEventRegistry
 
         return this;
     }
+
+    /// <summary>MKT-00f CA 10: o tempo do outbox à entrega deste tipo vira métrica (<see cref="OutboxDeliveryMetrics"/>). Registra o evento também.</summary>
+    public IntegrationEventRegistry MeasureDelivery<TEvent>()
+        where TEvent : IIntegrationEvent
+    {
+        AddEvent<TEvent>();
+        _measured.Add(NameOf(typeof(TEvent)));
+        return this;
+    }
+
+    public bool IsDeliveryMeasured(string name) => _measured.Contains(name);
 
     public bool TryGet(string name, [NotNullWhen(true)] out RegisteredEvent? registered)
     {

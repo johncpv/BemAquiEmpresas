@@ -23,7 +23,7 @@ namespace BemAqui.Integration.Tests.Marketplaces;
 /// enfileira, aviso ignorado, consumidor que não reage), sem retrato "antes e depois" próprio. As telas <c>/app/canais/*</c> são varridas no Vitest
 /// (<c>marketplacesDisabledSweep.test.tsx</c>), que lista as rotas do front.
 /// </summary>
-public class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IClassFixture<TenancyFixture>
+public partial class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IClassFixture<TenancyFixture>
 {
     private const string RetailKey = "mkt-varejo";
     private const string RetailHost = "mkt-varejo.localhost";
@@ -52,6 +52,8 @@ public class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IClassFixt
         ["aviso_entregue_fica_ignorado_sem_o_modulo"] = (s, factory, retail) => s.NoticeIgnoredWithoutModuleAsync(factory, retail),
         ["produto_alterado_nao_mexe_em_vinculo"] = (s, factory, retail) => s.ProductChangedDoesNothingAsync(factory, retail),
         ["modulo_do_canal_desligado_cadeado_403_e_canal_nao_liberado"] = (s, _, retail) => s.ChannelModuleOffAsync(retail),
+        // MKT-00f CA 1: a bateria de movimentos de hoje, sem interessado no aviso de disponível, não publica nenhum StockAvailabilityChanged.
+        ["estoque_sem_interessado"] = (s, factory, retail) => s.StockWithoutInterestAsync(factory, retail),
     };
 
     /// <summary>
@@ -128,7 +130,7 @@ public class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IClassFixt
         Cases.Should().Contain(["rotas_de_api_respondem_403_module_not_released", "menu_e_permissoes_so_mudam_em_hidden", "ajuda_nao_cita_o_modulo", "registro_de_conectores_nao_resolve_para_o_tenant", "fila_de_chamadas_nao_enfileira_nem_executa", "conectar_nao_grava_state_nem_email", "saude_nao_avisa_no_sino_nem_enfileira_email",
             "roteador_desligado_por_padrao_nao_existe_em_host_algum", "roteador_redireciona_e_a_conclusao_recusa_sem_o_modulo",
             "avisos_desligados_por_padrao_nao_existem_em_host_algum", "aviso_entregue_fica_ignorado_sem_o_modulo", "produto_alterado_nao_mexe_em_vinculo",
-            "modulo_do_canal_desligado_cadeado_403_e_canal_nao_liberado"]);
+            "modulo_do_canal_desligado_cadeado_403_e_canal_nao_liberado", "estoque_sem_interessado"]);
     }
 
     /// <summary>MKT-00c2 CA 2: com a configuração padrão (recepção desligada), <c>POST /webhooks/{canal}</c> não existe em host algum.</summary>

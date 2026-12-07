@@ -32,7 +32,7 @@ public sealed record ReservationReduction(Guid ProductionOrderId, Guid ProjectId
 /// (CA 18) e publica <see cref="StockShortageChanged"/> quando a falta da OS no item muda (só aviso, no outbox: sai depois do commit).
 /// Não salva: quem chama é dono da transação e do <c>SaveChanges</c>.
 /// </summary>
-public sealed class ReservationAllocator(IInventoryDb db, IEventPublisher events, TimeProvider clock)
+public sealed class ReservationAllocator(IInventoryDb db, IEventPublisher events, TimeProvider clock, StockAvailabilityNotifier availability)
 {
     /// <summary>Trava a linha do item, inclusive excluído (a reserva de item excluído ainda é liberada).</summary>
     public async Task LockItemAsync(Guid itemId, CancellationToken cancellationToken = default) =>
@@ -93,7 +93,7 @@ public sealed class ReservationAllocator(IInventoryDb db, IEventPublisher events
             var take = Math.Min(row.Quantity, part.Sum(p => p.FromReserved));
             if (take > 0)
             {
-                positions.First(p => p.LocationId == part.Key).ApplyReserved(-take);
+                ApplyReserved(positions.First(p => p.LocationId == part.Key), -take);
             }
 
             row.Quantity -= take;
@@ -171,7 +171,7 @@ public sealed class ReservationAllocator(IInventoryDb db, IEventPublisher events
             var before = rows.Sum(r => r.Shortage);
             var take = Math.Min(row.Quantity, left);
             row.Quantity -= take;
-            position.ApplyReserved(-take);
+            ApplyReserved(position, -take);
             left -= take;
             var order = new ReservationOrder(orderId, row.ProjectId);
             Record(order, itemId, row, ReservationChangeKind.Released, -take, origin, now);
@@ -212,7 +212,7 @@ public sealed class ReservationAllocator(IInventoryDb db, IEventPublisher events
         var before = rows.Sum(r => r.Shortage);
         var take = Math.Min(row.Quantity, needed);
         row.Quantity -= take;
-        position.ApplyReserved(-take);
+        ApplyReserved(position, -take);
         var order = new ReservationOrder(orderId, row.ProjectId);
         Record(order, itemId, row, ReservationChangeKind.Released, -take, origin, clock.GetUtcNow());
         PublishShortage(order, itemId, rows, before);
@@ -327,7 +327,7 @@ public sealed class ReservationAllocator(IInventoryDb db, IEventPublisher events
 
             if (delta != 0)
             {
-                positions.First(p => p.LocationId == slot.LocationId).ApplyReserved(delta);
+                ApplyReserved(positions.First(p => p.LocationId == slot.LocationId), delta);
                 if (delta < 0)
                 {
                     freed.Add(slot.LocationId);
@@ -437,7 +437,7 @@ public sealed class ReservationAllocator(IInventoryDb db, IEventPublisher events
                 db.Reservations.Add(row);
             }
 
-            position!.ApplyReserved(delta);
+            ApplyReserved(position!, delta);
             row.Quantity = ReservationPlanner.Round(row.Quantity + delta);
             row.RequestedQuantity = targets.GetValueOrDefault(itemId);
             row.Status = row.Quantity > 0 ? ReservationState.Active : ReservationState.Released;
@@ -491,7 +491,7 @@ public sealed class ReservationAllocator(IInventoryDb db, IEventPublisher events
         }
 
         var take = Math.Min(row.Quantity, ReservationPlanner.Round(quantity));
-        position.ApplyReserved(-take);
+        ApplyReserved(position, -take);
         row.Quantity = ReservationPlanner.Round(row.Quantity - take);
         row.QuantityIssued = ReservationPlanner.Round(row.QuantityIssued + take);
         row.Status = row.Quantity > 0 ? ReservationState.Active : ReservationState.Consumed;
@@ -504,7 +504,7 @@ public sealed class ReservationAllocator(IInventoryDb db, IEventPublisher events
         var positions = await LockPositionsAsync(row.ItemId, ct);
         if (positions.FirstOrDefault(p => p.LocationId == row.LocationId) is { } position && row.Quantity > 0)
         {
-            position.ApplyReserved(-row.Quantity);
+            ApplyReserved(position, -row.Quantity);
         }
 
         row.Quantity = 0;
@@ -528,6 +528,13 @@ public sealed class ReservationAllocator(IInventoryDb db, IEventPublisher events
     }
 
     private static string CutOrigin(string origin) => origin.Length <= 120 ? origin : origin[..120];
+
+    /// <summary>O único ponto que muda o reservado da posição (MKT-00f CA 14): registra a posição tocada (o disponível de antes) e só então muda.</summary>
+    private void ApplyReserved(StockPosition position, decimal delta)
+    {
+        availability.Touch(position);
+        position.ApplyReserved(delta);
+    }
 
     /// <summary>A posição do item em todos os locais, travada; a linha já rastreada sem mudança é relida (ADR 0019 §2).</summary>
     private async Task<List<StockPosition>> LockPositionsAsync(Guid itemId, CancellationToken ct)

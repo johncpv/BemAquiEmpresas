@@ -18,6 +18,9 @@ public static class HostEvents
             .AddHandler<BemAqui.Engineering.Contracts.StandardBomReleased, BemAqui.Pricing.Application.PriceRecalcConsumers>()
             .AddHandler<BemAqui.Inventory.Contracts.ItemAverageCostChanged, BemAqui.Pricing.Application.PriceRecalcConsumers>()
             .AddHandler<BemAqui.HR.Contracts.HourlyCostChanged, BemAqui.Pricing.Application.PriceRecalcConsumers>()
+            // MKT-00f: "disponível mudou" do Estoque (só ids), sem consumidor nesta história (a MKT-00g2 consome); o tempo do outbox à entrega vira métrica.
+            .MeasureDelivery<BemAqui.Inventory.Contracts.StockAvailabilityChanged>()
+            .MeasureDelivery<BemAqui.Inventory.Contracts.StockAvailabilityBulkChanged>()
             // INT-02 CA 3: a vida da conexão só encerra (com o último app.disconnected) ou suspende a inscrição de avisos.
             .AddHandler<AppConnectionRevoked, BemAqui.Identity.Application.ConnectedApps.OutboundSubscriptionConsumers>()
             .AddHandler<AppConnectionSuspended, BemAqui.Identity.Application.ConnectedApps.OutboundSubscriptionConsumers>()

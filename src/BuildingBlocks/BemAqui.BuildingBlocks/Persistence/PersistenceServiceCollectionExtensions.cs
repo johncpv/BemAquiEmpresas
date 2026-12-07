@@ -22,6 +22,9 @@ public static class PersistenceServiceCollectionExtensions
         services.TryAddScoped<AfterCommitActions>();
         services.TryAddScoped<AfterCommitInterceptor>();
         services.TryAddScoped<IAfterCommit, AfterCommit>();
+        services.TryAddScoped<BeforeCommitActions>(); // MKT-00f: publicação juntada da transação, logo antes do commit
+        services.TryAddScoped<BeforeCommitInterceptor>();
+        services.TryAddScoped<IBeforeCommit, BeforeCommit>();
         services.TryAddSingleton<IRealtimeConnections, NoRealtimeConnections>();
         services.TryAddScoped<INumberSequence, NumberSequenceService>();
         services.TryAddScoped<INumberFormatAdmin, NumberFormatAdmin>();
@@ -57,6 +60,7 @@ public static class PersistenceServiceCollectionExtensions
         return builder
             .UseNpgsql(connectionString)
             .UseSnakeCaseNamingConvention()
-            .AddInterceptors(services.GetRequiredService<AuditSaveChangesInterceptor>(), services.GetRequiredService<AfterCommitInterceptor>());
+            .AddInterceptors(services.GetRequiredService<BeforeCommitInterceptor>(), services.GetRequiredService<AuditSaveChangesInterceptor>(),
+                services.GetRequiredService<AfterCommitInterceptor>());
     }
 }
