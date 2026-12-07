@@ -41,7 +41,7 @@ export function reasonText(item: { reason: string; reasonCount?: number | null; 
   }
 }
 
-export type FailureAction = 'reauthorize' | 'retry-now' | 'resend' | 'none'
+export type FailureAction = 'reauthorize' | 'retry-now' | 'resend' | 'view-recovered' | 'none'
 
 interface FailureLook { text: string; action: FailureAction }
 
@@ -55,6 +55,7 @@ const FAILURES: Record<string, FailureLook> = {
   channel_down: { text: 'O canal não respondeu. Tentamos de novo a cada poucos minutos.', action: 'retry-now' },
   request_stopped: { text: 'Uma chamada ao canal parou depois de várias tentativas.', action: 'resend' },
   request_rejected: { text: 'O canal recusou uma chamada. Confira e reenvie.', action: 'resend' },
+  webhook_gap: { text: 'A conferência com o canal recuperou avisos que não tinham chegado. Eles já foram pedidos de novo; nada se perde.', action: 'view-recovered' },
   other: { text: 'Houve um problema na ligação com o canal.', action: 'none' },
 }
 
@@ -62,14 +63,25 @@ export function failureLook(cause: string): FailureLook {
   return FAILURES[cause] ?? FAILURES.other
 }
 
-export const ACTION_LABEL: Record<Exclude<FailureAction, 'none'>, string> = { reauthorize: 'Reautorizar', 'retry-now': 'Tentar agora', resend: 'Reenviar' }
-export const ACTION_DONE: Record<Exclude<FailureAction, 'none'>, string> = { reauthorize: 'Reautorizada', 'retry-now': 'Tentativa feita', resend: 'Reenviado' }
+export const ACTION_LABEL: Record<Exclude<FailureAction, 'none'>, string> = { reauthorize: 'Reautorizar', 'retry-now': 'Tentar agora', resend: 'Reenviar', 'view-recovered': 'Ver o que foi recuperado' }
+export const ACTION_DONE: Record<Exclude<FailureAction, 'none'>, string> = { reauthorize: 'Reautorizada', 'retry-now': 'Tentativa feita', resend: 'Reenviado', 'view-recovered': 'Aberto' }
 
 export const HEALTH_ERROR = 'Tente de novo; se continuar, fale com o suporte.'
 export const HEALTH_EMPTY = 'Conecte uma conta para acompanhar a saúde.'
 export const HEALTH_DICAS = {
   chip: 'Resume a ligação da conta com o canal: "Tudo certo", "Atenção" (algo pede um olhar) ou "Parado" (nada anda até você agir). "Canal não liberado" quer dizer que o canal ainda não está ativo para a sua empresa.',
   acesso: 'A permissão que o canal deu ao sistema para trabalhar na sua conta. Quando ela vence e não renova, os pedidos e o estoque ficam parados até a conta ser reautorizada.',
+  avisos: 'Aviso do canal é o recado curto que o canal manda quando algo muda na sua conta lá. A conferência busca, de tempos em tempos, os avisos que o canal não conseguiu entregar. Nenhum dado vem do aviso: o sistema sempre confere com o canal.',
+} as const
+
+/** Bloco "Números do dia" (MKT-01b CA 13): avisos do canal recebidos hoje e, deles, os recuperados pela conferência. */
+export const NOTICES_TODAY = {
+  title: 'Números do dia',
+  received: 'Avisos recebidos',
+  recovered: 'Recuperados pela conferência',
+  empty: 'Nenhum aviso recebido ainda.',
+  emptyHint: 'Os avisos chegam quando algo muda na sua conta do canal.',
+  error: 'Não foi possível ler os números do dia',
 } as const
 
 /** Texto dos avisos por e-mail (CA 11). */

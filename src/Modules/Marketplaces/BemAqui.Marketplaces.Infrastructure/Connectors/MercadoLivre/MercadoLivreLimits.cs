@@ -18,6 +18,9 @@ public static class MercadoLivreLimits
 {
     public const string NotDocumented = "não documentado — conferir na MKT-000b com usuário de teste";
 
+    /// <summary>Marca dos nomes e formatos do aviso lidos só nos exemplos da página F2 (MKT-01b CA 11): a confirmar na documentação oficial.</summary>
+    public const string ToConfirm = "a confirmar na documentação oficial";
+
     public const string ReadOn = "04/12/2026";
 
     private const string F1 = "F1 https://developers.mercadolivre.com.br/pt_br/autenticacao-e-autorizacao (atualizada em 29/12/2025)";
@@ -42,6 +45,18 @@ public static class MercadoLivreLimits
 
     /// <summary>Permanência dos avisos perdidos: 2 dias.</summary>
     public static readonly TimeSpan MissedNoticeWindow = TimeSpan.FromDays(2);
+
+    /// <summary>Avisos perdidos por página (F2: padrão de 10, com <c>limit</c> e <c>offset</c>). O teto do <c>limit</c> não é publicado: fica no padrão.</summary>
+    public const int MissedNoticePageSize = 10;
+
+    /// <summary>Teto do deslocamento na lista de perdidos (regra do ERP: a lista guarda só 2 dias; acima disso a conferência fecha e a próxima recomeça).</summary>
+    public const int MissedNoticeMaxOffset = 1000;
+
+    /// <summary>Intervalo da conferência dos perdidos por conta (regra do ERP, bem dentro dos 2 dias de permanência).</summary>
+    public static readonly TimeSpan MissedNoticeInterval = TimeSpan.FromMinutes(30);
+
+    /// <summary>Teto de páginas por conferência (regra do ERP): três tópicos com folga, sem gastar o orçamento da conta.</summary>
+    public const int MissedNoticeMaxPages = 30;
 
     /// <summary>Consulta em lote: até 20 por chamada (o lote novo, <c>/items/bulk</c>, não tem tamanho publicado).</summary>
     public const int BatchSize = 20;
@@ -88,6 +103,14 @@ public static class MercadoLivreLimits
         new("ExpiryWarning", "aviso de vencimento em Marketplaces:Tokens:ExpiryWarningDays, contado da validade da renovação", Erp + ", sobre " + F1, ReadOn),
         new(nameof(CallTimeout), "20 segundos (menor que o tempo limite da renovação, 30 s, e que a trava, 120 s)", Erp, ReadOn),
         new(nameof(BrazilSite), BrazilSite, F1, ReadOn),
+        new(nameof(ConnectorLimits.MissedNoticePageSize), "10 por página (limit e offset)", F2, ReadOn),
+        new(nameof(MissedNoticeMaxOffset), "1000 (a lista guarda só 2 dias)", Erp + ", sobre " + F2, ReadOn),
+        new(nameof(ConnectorLimits.MissedNoticeInterval), "30 minutos por conta", Erp + ", sobre " + F2, ReadOn),
+        new(nameof(ConnectorLimits.MissedNoticeMaxPages), "30 páginas por conferência", Erp, ReadOn),
+        new("NoticeTopics", "orders_v2 → pedido, items → anúncio, shipments → envio, payments → pagamento, questions → pergunta; os demais → outro (" + ToConfirm + ")", F2 + "; " + ToConfirm, ReadOn),
+        new("NoticeResources", "/orders/{id}, /items/MLB{id}, /shipments/{id}, /collections/{id}, /questions/{id} (" + ToConfirm + ")", F2 + "; " + ToConfirm, ReadOn),
+        new("NoticeRetries", "8 tentativas em 1 hora; depois o aviso vai para a lista de perdidos (" + ToConfirm + ")", F2 + "; " + ToConfirm, ReadOn),
+        new("MissedTopics", "orders_v2, items (com site_id=MLB) e shipments, um por chamada (" + ToConfirm + ")", F2 + "; " + ToConfirm, ReadOn),
     ];
 
     /// <summary>Os limites que o núcleo lê (<see cref="IMarketplaceConnector.Limits"/>).</summary>
@@ -102,5 +125,8 @@ public static class MercadoLivreLimits
     {
         MaxAccessLifetime = MaxAccessLifetime,
         MaxRefreshLifetime = MaxRefreshLifetime,
+        MissedNoticePageSize = MissedNoticePageSize,
+        MissedNoticeInterval = MissedNoticeInterval,
+        MissedNoticeMaxPages = MissedNoticeMaxPages,
     };
 }

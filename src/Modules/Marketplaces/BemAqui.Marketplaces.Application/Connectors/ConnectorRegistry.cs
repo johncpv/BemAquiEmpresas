@@ -135,6 +135,12 @@ public sealed class ConnectorResolver(ConnectorRegistry registry, TenantContextH
     public bool IsChannelReleased(string channel) =>
         tenant.Resolved is { IsSandbox: false } resolved && registry.Find(channel) is { } connector && resolved.IsReleased(connector.RequiredModule);
 
+    /// <summary>O canal guarda os avisos que não conseguiu entregar e deixa consultar (MKT-01b): só então a conferência dos perdidos roda para as contas dele.</summary>
+    public bool SupportsMissedNotices(string channel) => registry.Find(channel)?.Capabilities.HasFlag(ConnectorCapabilities.MissedNotifications) == true;
+
+    /// <summary>De quanto em quanto tempo a conferência dos perdidos roda para o canal (o número é do conector); nulo sem conector.</summary>
+    public TimeSpan? MissedNoticeIntervalOf(string channel) => registry.Find(channel)?.Limits?.MissedNoticeInterval;
+
     /// <summary>Nome do canal para a tela; sem conector registrado, o próprio código.</summary>
     public string NameOf(string channel) => registry.Find(channel)?.DisplayName ?? channel;
 

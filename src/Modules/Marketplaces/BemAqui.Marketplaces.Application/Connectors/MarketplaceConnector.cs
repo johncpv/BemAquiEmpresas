@@ -48,6 +48,15 @@ public sealed record ConnectorLimits(
 
     /// <summary>Teto da validade da renovação, quando o canal a informa (CA 17); sobrescrito por <c>marketplace_apps.max_refresh_lifetime_seconds</c>.</summary>
     public TimeSpan MaxRefreshLifetime { get; init; } = TimeSpan.FromDays(400);
+
+    /// <summary>Avisos perdidos por página da consulta (MKT-01b CA 9): o conector usa na chamada; o núcleo só repassa.</summary>
+    public int MissedNoticePageSize { get; init; } = 10;
+
+    /// <summary>De quanto em quanto tempo a conferência dos avisos perdidos roda para cada conta (MKT-01b CA 9).</summary>
+    public TimeSpan MissedNoticeInterval { get; init; } = TimeSpan.FromMinutes(30);
+
+    /// <summary>Teto de páginas de uma conferência (cada página é uma chamada, dentro do orçamento da conta): passou, a conferência fecha e a próxima continua.</summary>
+    public int MissedNoticeMaxPages { get; init; } = 30;
 }
 
 /// <summary>A conta como o conector a enxerga: só o id da conta no ERP e o id do vendedor no canal. Nunca credencial.</summary>
@@ -272,13 +281,26 @@ public interface IMarketplaceConnector
     /// Tópico sem formato declarado torna o aviso ilegível. Conferido na subida pelo registro.
     /// </summary>
     IReadOnlyDictionary<string, string> NoticeResourceFormats => new Dictionary<string, string>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Uma página dos avisos que o canal não conseguiu entregar (MKT-01b CA 9), para canais com <see cref="ConnectorCapabilities.MissedNotifications"/>. O
+    /// <paramref name="appId"/> é o <c>client_id</c> público do nosso aplicativo; <paramref name="cursor"/> nulo é a primeira página e o <c>NextCursor</c> devolvido
+    /// volta aqui (nulo: acabou). Cada aviso volta no mesmo formato do <see cref="ParseNotification"/>; o núcleo confere tudo de novo e descarta o que não é da
+    /// conta. Só lê: nenhum dado nasce daqui, cada aviso só vira pedido de reconsulta.
+    /// </summary>
+    Task<ConnectorResult<MissedNoticePage>> ListMissedNoticesAsync(ChannelCall call, string appId, string? cursor, CancellationToken cancellationToken = default) =>
+        Task.FromResult(ConnectorResult<MissedNoticePage>.Fail(ConnectorError.Rejected("missed_notices_not_supported", "Este canal não guarda avisos perdidos.")));
 }
 
 /// <summary>
 /// O aviso como o conector o lê (MKT-00c2): só os campos que importam. <see cref="AppId"/> é o aplicativo que o canal diz ter avisado (nulo se o canal não o
-/// informa no corpo); com ele presente e diferente do <c>client_id</c> do nosso aplicativo, o aviso é descartado. Entrada não confiável.
+/// informa no corpo); com ele presente e diferente do <c>client_id</c> do nosso aplicativo, o aviso é descartado. <see cref="SentAt"/> é o instante de envio
+/// que o canal declara (MKT-01b CA 2), nulo se não vier: serve só para separar um aviso de outro, nunca como dado de negócio. Entrada não confiável.
 /// </summary>
-public sealed record ChannelNotice(string SellerId, string? AppId, string Topic, string ResourceId);
+public sealed record ChannelNotice(string SellerId, string? AppId, string Topic, string ResourceId, DateTimeOffset? SentAt = null);
+
+/// <summary>Uma página de avisos perdidos (MKT-01b): os avisos lidos e o cursor da próxima página (nulo ou vazio: a última).</summary>
+public sealed record MissedNoticePage(IReadOnlyList<ChannelNotice> Notices, string? NextCursor);
 
 /// <summary>De quem é uma recusa de credencial do canal (MKT-00b2, S-1): do aplicativo do ERP, da conta, ou ambígua (tratada como do aplicativo).</summary>
 public enum CredentialErrorClass

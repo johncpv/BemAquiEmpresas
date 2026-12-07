@@ -46,6 +46,46 @@ internal sealed class FakeMercadoLivre
     /// <summary>Vendedores de outro site.</summary>
     private readonly ConcurrentDictionary<string, bool> _otherSite = new(StringComparer.Ordinal);
 
+    /// <summary>MKT-01b: avisos perdidos montados por tópico do canal (cada item é o JSON de um aviso, com ids fictícios).</summary>
+    public ConcurrentDictionary<string, List<string>> Missed { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>MKT-01b: página da lista de perdidos que falha (tópico → deslocamento), para a falha no meio da conferência.</summary>
+    public ConcurrentDictionary<string, int> MissedFailAt { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Um aviso no formato do canal (F2), com ids fictícios.</summary>
+    public static string Notice(string topic, string resource, string seller, string? app = "1234567890", string sent = "2026-12-06T12:00:00.000Z") =>
+        new JsonObject
+        {
+            ["_id"] = Guid.NewGuid().ToString("N"),
+            ["resource"] = resource,
+            ["user_id"] = long.Parse(seller, System.Globalization.CultureInfo.InvariantCulture),
+            ["topic"] = topic,
+            ["application_id"] = app is null ? null : long.Parse(app, System.Globalization.CultureInfo.InvariantCulture),
+            ["attempts"] = 1,
+            ["sent"] = sent,
+            ["received"] = sent,
+        }.ToJsonString();
+
+    private HttpResponseMessage MissedFeeds(Uri uri)
+    {
+        var query = Form(uri.Query.TrimStart('?'));
+        var topic = query.GetValueOrDefault("topic") ?? string.Empty;
+        if (topic == "items" && query.GetValueOrDefault("site_id") != "MLB")
+        {
+            return Json(HttpStatusCode.BadRequest, """{"message":"site_id is required","error":"bad_request","status":400,"cause":[]}""");
+        }
+
+        var offset = int.Parse(query.GetValueOrDefault("offset") ?? "0", System.Globalization.CultureInfo.InvariantCulture);
+        var limit = int.Parse(query.GetValueOrDefault("limit") ?? "10", System.Globalization.CultureInfo.InvariantCulture);
+        if (MissedFailAt.TryGetValue(topic, out var failing) && failing == offset)
+        {
+            return Json(HttpStatusCode.InternalServerError, """{"message":"internal error","error":"internal_error","status":500,"cause":[]}""");
+        }
+
+        var items = Missed.TryGetValue(topic, out var list) ? list.Skip(offset).Take(limit).ToList() : [];
+        return Json(HttpStatusCode.OK, "{\"messages\":[" + string.Join(',', items) + "],\"total\":" + items.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) + "}");
+    }
+
     public static string NewSeller() => Random.Shared.NextInt64(100_000_000, 9_999_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     public HttpMessageHandler Handler() => new Forwarder(this);
@@ -72,6 +112,11 @@ internal sealed class FakeMercadoLivre
             var sample = JsonNode.Parse(MercadoLivreSamples.Read(_otherSite.ContainsKey(seller) ? "vendedor-outro-pais.json" : "vendedor.json"))!;
             sample["id"] = long.Parse(seller, System.Globalization.CultureInfo.InvariantCulture);
             return Json(HttpStatusCode.OK, sample.ToJsonString());
+        }
+
+        if (request.Method == HttpMethod.Get && path == "/missed_feeds")
+        {
+            return MissedFeeds(request.RequestUri!);
         }
 
         if (request.Method == HttpMethod.Delete && path.StartsWith("/users/", StringComparison.Ordinal))

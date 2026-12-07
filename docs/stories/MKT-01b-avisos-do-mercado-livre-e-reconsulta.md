@@ -6,7 +6,7 @@
 | Título | O conector do Mercado Livre lê os avisos do canal, traduz cada tópico para um pedido de reconsulta na fila e busca os avisos que o canal não conseguiu entregar; nenhum dado nasce do corpo do aviso |
 | Tamanho | P |
 | Marco | M1 — Conectar e vincular |
-| Status | Draft (a revisar) |
+| Status | Done (implementada em 06/12/2026; aguarda revisão) |
 | Requisitos | [Plano](../integracoes/marketplaces/00-plano.md) §2.2 (princípio 1), §6 e §10 · [benchmark](../integracoes/marketplaces/01-benchmark.md) §3 (item 6), §4 (Avisos, Prazo do aviso, Limite de taxa) e §6 (o que ficou sem fonte) · [modelo de dados](../integracoes/marketplaces/02-modelo-de-dados.md) §5.1 (avisos) e §10 (pontos 2 e 17) · [fluxos](../integracoes/marketplaces/03-fluxos.md) §4 e §6.3 · [telas](../integracoes/marketplaces/04-telas.md) §12 · [ADR 0060](../adr/0060-marketplaces-base-de-canais.md) §4 e §5 · [ADR 0031](../adr/0031-recepcao-de-webhooks.md) §2 · MKT-00c, MKT-00d |
 | Dependências | MKT-00c, MKT-00d |
 | Bloqueia | MKT-01e |
@@ -106,7 +106,20 @@ Como **dono de uma empresa que vende no Mercado Livre**, quero **que o sistema f
 - **Novo — endereços de origem** (benchmark §6). Premissa: sem lista de IP; se o canal publicar as faixas, viram configuração do conector.
 - **Novo — onde guardar a marca da última conferência.** O modelo não tem a coluna. Premissa: em `channel_accounts.connector_settings`, que já é o lugar do que é só daquele canal.
 
+## Decisões da implementação
+| # | Tema | Decisão |
+|---|---|---|
+| 1 | Tópicos | Decisão (pendente de confirmação do PO): `items` → anúncio (`listings.fetch`), `orders_v2` → pedido (`orders.fetch`), `shipments` → envio (`shipments.fetch`). Pedido e envio ainda não têm quem busque (M2 e M4): o aviso é registrado como "Sem reconsulta para este tópico nesta versão". `payments`, `questions`, reclamações e todo tópico desconhecido viram o tópico neutro `other`, registrados como "Tópico não usado". O corpo nunca vira dado. |
+| 2 | Repetição | Decisão: a mesma chave da MKT-00c2 (linha pendente única por canal, vendedor, tópico e recurso) e a junção do pedido pendente da fila (MKT-00d1). O instante de envio é lido, mas não é guardado (sem migration). |
+| 3 | Marca da última conferência | Decisão (pendente de confirmação do PO): em `sync_cursors` (tipos `MissedNotices` e `MissedNoticesRun`), que já guarda cursores por conta, e não em `channel_accounts.connector_settings`, que não existe. Sem migration. |
+| 4 | Conferência dos perdidos | Decisão (pendente de confirmação do PO): recorrente a cada 10 minutos (por tenant, com `tenantId`) enfileira `notices.missed` por conta quando a última conferência passou de 30 minutos; o executor lê uma página por execução (10 itens, até 30 páginas, tópicos `orders_v2`, `items` com `site_id=MLB`, `shipments`). Cada aviso passa pela mesma conferência da rota (formato, vendedor da conta, nosso aplicativo, janela de 2 dias) e é registrado como aviso da conta com id `missed:` + impressão digital: a repetição e a nova tentativa depois de falha não registram duas vezes. A marca só anda no fim. |
+| 5 | Saúde | Decisão: causa `webhook_gap` com gravidade informativa, fora da contagem do chip; some na próxima conferência que não recupera nada. Botão "Ver o que foi recuperado" abre a aba Avisos da conta. Bloco "Números do dia" na Saúde (rota `GET /marketplaces/health/notices`, só contagens). |
+| 6 | Teto de pedidos vindos de aviso (CA 8) | Decisão: o teto e a varredura da MKT-00d1 (`NoticePendingCeiling` e `too_many_notices`), sem regra nova. |
+| 7 | Endereços de origem | Pendente do PO: `Marketplaces__Notices__AllowedSources__mercadolivre__N` documentado em `docs/infra/host-integracoes.md`; nenhum endereço no código. Em produção a recepção só liga com a lista. |
+| 8 | Reconsulta do anúncio (CA 7) | O conector ainda não lê o anúncio (MKT-01c): o pedido `listings.fetch` é criado, mas a execução falha como recusa e nada é gravado até a MKT-01c. |
+
 ## Change Log
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
 | 03/12/2026 | 0.1 | História escrita a partir do plano de marketplaces (marco M1), com o contexto conferido no código. | Claude |
+| 06/12/2026 | 1.0 | Implementada: leitura dos avisos do Mercado Livre (quatro campos, formatos por tópico), avisos viram só pedido de reconsulta na fila, conferência dos avisos perdidos com cursor e marca, causa `webhook_gap` e "Números do dia" na Saúde, ajuda. Decisões acima, pendentes de confirmação do PO. | Claude |

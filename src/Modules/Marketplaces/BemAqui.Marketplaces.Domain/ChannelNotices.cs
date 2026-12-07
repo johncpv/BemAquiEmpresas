@@ -13,9 +13,43 @@ public static class ChannelNoticeTopics
     public const string Claim = "claim";
     public const string Question = "question";
 
-    public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal) { Order, Listing, Shipment, Payment, Claim, Question };
+    /// <summary>
+    /// Tópico que o conector reconhece como aviso do canal, mas que nenhum tópico neutro acima descreve (mensagens, preço, nota do canal, tópico novo): o aviso é
+    /// registrado e fica "Ignorado" com "Tópico não usado" (MKT-01b CA 6). Tópico novo do canal não quebra nada.
+    /// </summary>
+    public const string Other = "other";
+
+    public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal) { Order, Listing, Shipment, Payment, Claim, Question, Other };
 
     public static bool IsTopic(string? value) => value is not null && All.Contains(value);
+}
+
+/// <summary>
+/// Tipos de pedido da fila nascidos de aviso do canal (MKT-01b CA 6 e 9). A releitura de anúncio é a <c>listings.fetch</c> (MKT-00e1); a de pedido e a de envio
+/// chegam com os executores do marco M3: até lá, o aviso desses tópicos fica "Ignorado" com "Sem reconsulta para este tópico nesta versão".
+/// </summary>
+public static class NoticeSyncKinds
+{
+    public const string FetchOrder = "orders.fetch";
+    public const string FetchShipment = "shipments.fetch";
+
+    /// <summary>Conferência dos avisos perdidos de uma conta (uma página por execução). Chave única por conta.</summary>
+    public const string Missed = "notices.missed";
+
+    public const string MissedKey = "missed";
+
+    /// <summary>Prefixo do id da entrega do aviso recuperado pela conferência em <c>shared.webhook_events</c>: é o que separa "recebido" de "recuperado".</summary>
+    public const string MissedExternalIdPrefix = "missed:";
+}
+
+/// <summary>Marcas da conferência dos avisos perdidos em <c>sync_cursors</c> (MKT-01b CA 9 e 10), fora da linha auditada da conta (A-10).</summary>
+public static class NoticeCursorKinds
+{
+    /// <summary>Última conferência completa: <c>LastRunAt</c> é o início dela. Só anda depois de tudo enfileirado.</summary>
+    public const string Mark = "MissedNotices";
+
+    /// <summary>Conferência em andamento: <c>LastRunAt</c> é o início e <c>Cursor</c> é "páginas|recuperados|cursor do canal". Sem linha, nada em andamento.</summary>
+    public const string Run = "MissedNoticesRun";
 }
 
 /// <summary>

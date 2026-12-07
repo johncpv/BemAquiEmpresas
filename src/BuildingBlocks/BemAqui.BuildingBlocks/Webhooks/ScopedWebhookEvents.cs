@@ -28,6 +28,26 @@ public sealed class ScopedWebhookEvents(BemAquiDbContext db, ICurrentUser curren
     }
 
     /// <summary>
+    /// Quantos eventos chegaram a cada escopo desde <paramref name="since"/> (MKT-01b, "Números do dia"): o total e, à parte, os que têm o id da entrega começando
+    /// por <paramref name="externalIdPrefix"/> (os recuperados por uma conferência). Só contagens; nenhum conteúdo sai.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<Guid, (int Total, int WithPrefix)>> CountSinceAsync(
+        IReadOnlyCollection<string> providers, IReadOnlyCollection<Guid> scopeIds, DateTimeOffset since, string externalIdPrefix, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(providers);
+        ArgumentNullException.ThrowIfNull(scopeIds);
+        var codes = providers.ToList();
+        var ids = scopeIds.ToList();
+        // LIKE com o prefixo escapado (o caractere de escape padrão do PostgreSQL é a barra invertida).
+        var pattern = externalIdPrefix.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";
+        var rows = await db.WebhookEvents.AsNoTracking().Where(e => codes.Contains(e.Provider) && ids.Contains(e.ScopeId) && e.ReceivedAt >= since)
+            .GroupBy(e => e.ScopeId)
+            .Select(g => new { g.Key, Total = g.Count(), WithPrefix = g.Count(e => EF.Functions.Like(e.ExternalId, pattern)) })
+            .ToListAsync(cancellationToken);
+        return rows.ToDictionary(r => r.Key, r => (r.Total, r.WithPrefix));
+    }
+
+    /// <summary>
     /// Põe de novo na fila o evento parado (<c>DeadLettered</c>) do escopo, com a auditoria do reprocessamento (a mesma da tela de Configurações). Outro escopo,
     /// outro provedor ou inexistente: 404; evento que não está parado: 409.
     /// </summary>

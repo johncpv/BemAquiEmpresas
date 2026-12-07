@@ -86,6 +86,12 @@ public static class HealthKinds
     public const string CallRejected = "call_rejected";
     public const string TooManyNotices = "too_many_notices";
 
+    /// <summary>
+    /// A conferência dos avisos perdidos recuperou avisos que o canal não conseguiu entregar (MKT-01b CA 10). A mensagem traz a contagem; a linha fecha na
+    /// conferência seguinte que não recuperar nada. Informativo: não é falha da integração (o que faltava já foi pedido de novo), não muda o chip da conta.
+    /// </summary>
+    public const string WebhookGap = "webhook_gap";
+
     /// <summary>O canal recusou a credencial do aplicativo para esta conta, sem corroboração das outras empresas: tratado como erro da conta (CA 12, I-2).</summary>
     public const string AppRefused = "app_refused";
 

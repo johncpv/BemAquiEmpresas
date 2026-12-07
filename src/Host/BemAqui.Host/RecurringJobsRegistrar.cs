@@ -179,6 +179,9 @@ internal sealed class RecurringJobsRegistrar(IRecurringJobManager recurring, ICo
         // Importação diária de anúncios (MKT-00e1, 04:10): um job por tenant com o módulo marketplaces liberado; só enfileira o pedido de cada conta conectada.
         recurring.AddOrUpdate<BemAqui.Marketplaces.Application.Listings.ListingImportRecurringJob>(BemAqui.Marketplaces.Application.Listings.ListingImportRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
             BemAqui.Marketplaces.Application.Listings.ListingImportRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
+        // Conferência dos avisos perdidos (MKT-01b CA 9, a cada 10 minutos): um job por tenant; a frequência de cada conta vem dos limites do conector.
+        recurring.AddOrUpdate<BemAqui.Marketplaces.Application.Notices.MissedNoticesRecurringJob>(BemAqui.Marketplaces.Application.Notices.MissedNoticesRecurringJob.Id, j => j.ExecuteAsync(CancellationToken.None),
+            BemAqui.Marketplaces.Application.Notices.MissedNoticesRecurringJob.Cron, new RecurringJobOptions { TimeZone = BemAqui.BuildingBlocks.Time.BusinessTime.Zone });
 
         // Renovação do acesso às contas de canal (MKT-00b2 CA 9): a cada 10 minutos, um job por tenant com o módulo marketplaces liberado; e a saída da empresa
         // (CA 19), varredura diária da plataforma que enfileira um job por conta vencida, com o tenantId.

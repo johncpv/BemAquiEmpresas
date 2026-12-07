@@ -100,15 +100,19 @@ public sealed class ChannelNoticeReader
             return NoticeRead.Illegible;
         }
 
-        if (notice is null || !ChannelValues.IsExternalId(notice.SellerId) || !ChannelNoticeTopics.IsTopic(notice.Topic)
-            || !ChannelNoticeValues.IsResourceId(notice.ResourceId) || (notice.AppId is not null && !IsAppId(notice.AppId))
-            || !formats.TryGetValue(notice.Topic, out var format) || !Matches(format, notice.ResourceId))
-        {
-            return NoticeRead.Illegible;
-        }
-
-        return new NoticeRead(NoticeReadStatus.Read, notice);
+        return IsValid(formats, notice) ? new NoticeRead(NoticeReadStatus.Read, notice) : NoticeRead.Illegible;
     }
+
+    /// <summary>
+    /// A mesma conferência da rota para um aviso que não chegou por ela (MKT-01b CA 9: a lista de avisos perdidos): vendedor, tópico neutro, id do recurso no
+    /// formato do tópico e aplicativo. Falso: o aviso é descartado.
+    /// </summary>
+    public bool IsValid(string channel, ChannelNotice? notice) => _formats.TryGetValue(channel, out var formats) && IsValid(formats, notice);
+
+    private static bool IsValid(Dictionary<string, Regex> formats, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] ChannelNotice? notice) =>
+        notice is not null && ChannelValues.IsExternalId(notice.SellerId) && ChannelNoticeTopics.IsTopic(notice.Topic)
+        && ChannelNoticeValues.IsResourceId(notice.ResourceId) && (notice.AppId is null || IsAppId(notice.AppId))
+        && formats.TryGetValue(notice.Topic, out var format) && Matches(format, notice.ResourceId);
 
     private static bool Matches(Regex format, string value)
     {
