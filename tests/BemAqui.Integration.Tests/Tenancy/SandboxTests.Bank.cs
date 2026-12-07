@@ -154,7 +154,9 @@ public partial class SandboxTests
         {
             var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
             (await db.BillingSlips.AsNoTracking().SingleAsync(s => s.Id == slipId)).Status.Should().Be(BillingSlipStatus.Paid);
-            (await db.OutboxMessages.AsNoTracking().CountAsync(m => m.Payload.Contains(receivableId.ToString()))).Should().BePositive("receivable.settled sai como em produção");
+            // Payload é jsonb (sem LIKE no banco): filtra em memória; o banco da empresa de teste é pequeno.
+            (await db.OutboxMessages.AsNoTracking().Select(m => m.Payload).ToListAsync()).Count(p => p.Contains(receivableId.ToString()))
+                .Should().BePositive("receivable.settled sai como em produção");
             (await db.AuditEntries.AsNoTracking().CountAsync(a => a.Action == SandboxBank.PaymentAudit && a.EntityId == receivableId.ToString())).Should().Be(1);
 
             var bank = scope.ServiceProvider.GetRequiredService<ISandboxBank>();
