@@ -1041,7 +1041,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
   - **Ajuda:** `Ajuda/financeiro-contas-a-receber.md` atualizada (origem "Aplicativo").
   - **Não faz:** título já liquidado (INT-08b); nota (FIS-07); cartão.
 
-- **INT-10 [ ] Avisos de título (emitido, pago, vencido e cancelado) e releitura de avisos por `GET /events` (M)** — ordem 9 — depende de INT-08a
+- **INT-10 [x] Avisos de título (emitido, pago, vencido e cancelado) e releitura de avisos por `GET /events` (M)** — ordem 9 — depende de INT-08a
   - **Como** aplicativo parceiro, **quero** ser avisado quando o título muda, **para** liberar ou suspender o acesso do meu cliente sem consultar o ERP.
   - **CA:**
     1. Dado título de aplicativo, quando a cobrança é emitida, baixada (banco ou manual) ou cancelada, então sai `receivable.issued`, `receivable.settled` ou `receivable.cancelled` pelo outbox, na mesma transação.

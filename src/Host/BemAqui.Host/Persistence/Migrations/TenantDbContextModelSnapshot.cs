@@ -9834,6 +9834,46 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.ToTable("partner_receivables", "finance");
                 });
 
+            modelBuilder.Entity("BemAqui.Finance.Domain.PartnerReceivableOverdueNotice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("Cycle")
+                        .HasColumnType("integer")
+                        .HasColumnName("cycle");
+
+                    b.Property<DateOnly>("DueDate")
+                        .HasColumnType("date")
+                        .HasColumnName("due_date");
+
+                    b.Property<Guid>("PartnerReceivableId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("partner_receivable_id");
+
+                    b.Property<Guid>("ReceivableId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("receivable_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_partner_receivable_overdue_notices");
+
+                    b.HasIndex("ReceivableId")
+                        .HasDatabaseName("ix_partner_receivable_overdue_notices_receivable_id");
+
+                    b.HasIndex("PartnerReceivableId", "DueDate", "Cycle")
+                        .IsUnique()
+                        .HasDatabaseName("ux_partner_receivable_overdue_notices_cycle");
+
+                    b.ToTable("partner_receivable_overdue_notices", "finance");
+                });
+
             modelBuilder.Entity("BemAqui.Finance.Domain.PartnerReceivablePart", b =>
                 {
                     b.Property<Guid>("Id")

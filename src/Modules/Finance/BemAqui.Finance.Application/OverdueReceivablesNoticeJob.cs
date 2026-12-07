@@ -8,12 +8,25 @@ namespace BemAqui.Finance.Application;
 
 public sealed record OverdueNoticeArgs;
 
-/// <summary>Aviso dos títulos a receber que venceram ontem num tenant (FIN-06a CA 4); argumentos só de ids.</summary>
+/// <summary>
+/// Aviso dos títulos a receber que venceram ontem num tenant (FIN-06a CA 4) e, na mesma rotina diária, o aviso <c>receivable.overdue</c> dos títulos de aplicativo
+/// (INT-10 CA 2); argumentos só de ids (o job recebe o <c>tenantId</c>).
+/// </summary>
 public sealed class OverdueReceivablesNoticeJob(ITenantDirectory directory, ITenantScopeFactory scopes, ILogger<OverdueReceivablesNoticeJob> logger)
     : TenantJob<OverdueNoticeArgs>(directory, scopes, logger)
 {
-    protected override Task RunAsync(IServiceProvider services, TenantInfo tenant, OverdueNoticeArgs args, CancellationToken cancellationToken) =>
-        services.GetRequiredService<AgingService>().NotifyOverdueAsync(cancellationToken);
+    protected override async Task RunAsync(IServiceProvider services, TenantInfo tenant, OverdueNoticeArgs args, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await services.GetRequiredService<AgingService>().NotifyOverdueAsync(cancellationToken);
+        }
+        finally
+        {
+            // Independente do aviso interno: a falha de um não segura o outro.
+            await services.GetRequiredService<PartnerReceivables.PartnerReceivableOverdueNotices>().RunAsync(cancellationToken);
+        }
+    }
 }
 
 /// <summary>Recorrente global diário (08:00 de São Paulo) que enfileira o aviso por tenant ativo.</summary>

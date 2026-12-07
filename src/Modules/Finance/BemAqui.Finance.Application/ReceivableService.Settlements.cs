@@ -218,7 +218,7 @@ public sealed partial class ReceivableService
 
         await RecalculateAsync(receivable, null, cancellationToken);
         await NotifyOwnersAsync($"Baixa de {receivable.Number} estornada por {await WhoAsync(cancellationToken)}: {settlement.ReversalReason}", receivable.Id, cancellationToken);
-        Publish(receivable, settlement, true);
+        await PublishAsync(receivable, settlement, true, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         return (await DetailsAsync([receivable], cancellationToken))[0];
     }
@@ -237,7 +237,7 @@ public sealed partial class ReceivableService
             await NotifyOwnersAsync($"Baixa de {receivable.Number} com data de {settlement.Date:dd/MM/yyyy}, lançada por {await WhoAsync(ct)}.", receivable.Id, ct);
         }
 
-        Publish(receivable, settlement, false);
+        await PublishAsync(receivable, settlement, false, ct);
         await db.SaveChangesAsync(ct);
         return (await DetailsAsync([receivable], ct))[0];
     }
@@ -254,8 +254,15 @@ public sealed partial class ReceivableService
         receivable.Recalculate(all);
     }
 
-    private void Publish(Receivable receivable, ReceivableSettlement settlement, bool reversal) =>
+    private async Task PublishAsync(Receivable receivable, ReceivableSettlement settlement, bool reversal, CancellationToken ct)
+    {
         events.Publish(new ReceivableSettled(receivable.Id, settlement.Id, receivable.PartyId, receivable.ProjectId, receivable.DueDate, settlement.Date, settlement.Principal, reversal));
+        // INT-10 CA 1 e 6: título de aplicativo quitado (banco ou manual) avisa settled; estorno avisa issued de novo, com a situação aberta.
+        if (PartnerReceivables.PartnerReceivableNoticeRules.AfterSettlement(receivable.Status, reversal) is { } notice)
+        {
+            await partnerNotices.RaiseAsync(receivable, notice, settlement.Date, ct);
+        }
+    }
 
     /// <summary>Data da baixa (CA 10, 14 e 24): nunca futura; mais de N dias no passado exige motivo; nunca antes do saldo inicial.</summary>
     private async Task<Error?> DateErrorAsync(DateOnly date, string? reason, DateOnly? openingDate, CancellationToken ct)

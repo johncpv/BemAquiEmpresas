@@ -38,3 +38,14 @@ internal sealed class PartnerReceivablePartConfiguration : IEntityTypeConfigurat
         b.HasIndex(e => e.AccountId);
     }
 }
+
+/// <summary>Marca do aviso de vencido (INT-10 CA 2): única por título, vencimento e ciclo.</summary>
+internal sealed class PartnerReceivableOverdueNoticeConfiguration : IEntityTypeConfiguration<PartnerReceivableOverdueNotice>
+{
+    public void Configure(EntityTypeBuilder<PartnerReceivableOverdueNotice> b)
+    {
+        b.ToTable("partner_receivable_overdue_notices", FinanceSchema.Name);
+        b.HasIndex(e => new { e.PartnerReceivableId, e.DueDate, e.Cycle }).IsUnique().HasDatabaseName(PartnerReceivableOverdueNotices.UniqueIndex);
+        b.HasIndex(e => e.ReceivableId);
+    }
+}

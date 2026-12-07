@@ -28,7 +28,7 @@ namespace BemAqui.Finance.Application.PartnerReceivables;
 public sealed class PartnerReceivableService(
     IFinanceDb db, ConnectedAppContext app, IPartnerAccountMap map, IPartnerContractDirectory contracts, IPartnerPartyLinks partyLinks, IPartnerPeriodLocks periodLocks,
     INumberSequence numbers, BillingSlipService billing, BillingSettingsService settings, BillingSlipReactions reactions, ICurrentUser currentUser, TimeProvider clock,
-    IPermissionChecker permissions, INotificationService notifications, IUserDirectory users)
+    IPermissionChecker permissions, INotificationService notifications, IUserDirectory users, PartnerReceivableNotices notices)
 {
     /// <summary>Aviso a quem tem <c>finance.edit</c> do cancelamento ou da redução de valor feitos pelo aplicativo (revisão de segurança, M2).</summary>
     public const string ChangeNotification = "finance.partner_receivable_change";
@@ -164,6 +164,11 @@ public sealed class PartnerReceivableService(
             db.Receivables.Add(receivable);
             db.PartnerReceivables.Add(partner);
             AddParts(partner, parts, resolved);
+            if (partner.Collection == PartnerReceivable.CollectionNone)
+            {
+                // INT-10 CA 1: cobrança do aplicativo, sem boleto: o título criado já é a "cobrança emitida". Com cobrança do ERP, o aviso sai com o boleto.
+                await notices.RaiseAsync(receivable, PartnerReceivableNoticeTypes.Issued, null, cancellationToken);
+            }
         }
         else
         {
@@ -298,6 +303,7 @@ public sealed class PartnerReceivableService(
 
         // BNK-01b CA 17: o boleto aberto é cancelado no Inter (job); o título já está cancelado.
         await reactions.RequestCancelAsync(receivable, BillingSlipCancelReason.ReceivableCancelled, cancellationToken);
+        await notices.RaiseAsync(receivable, PartnerReceivableNoticeTypes.Cancelled, null, cancellationToken); // INT-10 CA 1
         try
         {
             await db.SaveChangesAsync(cancellationToken);

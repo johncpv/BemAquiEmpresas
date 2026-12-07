@@ -179,6 +179,8 @@ public sealed class TenantDbContext(DbContextOptions<TenantDbContext> options) :
 
     public DbSet<PartnerReceivablePart> PartnerReceivableParts => Set<PartnerReceivablePart>();
 
+    public DbSet<PartnerReceivableOverdueNotice> PartnerReceivableOverdueNotices => Set<PartnerReceivableOverdueNotice>();
+
     public DbSet<BankIntegration> BankIntegrations => Set<BankIntegration>();
 
     public DbSet<BankStatementBatch> BankStatementBatches => Set<BankStatementBatch>();
