@@ -149,8 +149,8 @@ public static class SubscriptionUsageRules
 
     public const int MaxItems = 20;
 
-    /// <summary>Competência mais adiante que o aplicativo pode informar, em meses a partir do mês corrente (decisão conservadora).</summary>
-    public const int MaxMonthsAhead = 3;
+    /// <summary>Competência mais adiante que o aplicativo pode informar, em meses a partir do mês corrente (revisão B2: até o mês seguinte).</summary>
+    public const int MaxMonthsAhead = 1;
 
     /// <summary>Competências do uso mostradas na leitura (API e aba).</summary>
     public const int HistoryMonths = 12;
@@ -248,18 +248,56 @@ public static class SubscriptionUsageRules
     }
 
     /// <summary>
-    /// Piso da cobrança da assinatura do aplicativo criada com início no passado (sem retroativo, decisão conservadora): a primeira competência a partir do mês
-    /// de hoje com vencimento a pelo menos <paramref name="minDays"/> dias. Início hoje ou no futuro: nulo (vale a regra do 1º mês da REC-01b).
+    /// Piso da cobrança da assinatura do aplicativo criada com início no passado ou hoje (sem retroativo, decisão conservadora; revisão B5: começar hoje também
+    /// segue a regra, para o primeiro título não nascer vencido): a primeira competência a partir do mês de hoje com vencimento a pelo menos
+    /// <paramref name="minDays"/> dias. Início no futuro: nulo (vale a regra do 1º mês da REC-01b).
     /// </summary>
-    public static DateOnly? BackdatedFloor(DateOnly startsOn, DateOnly today, int dueDay, int minDays)
-    {
-        if (startsOn >= today)
-        {
-            return null;
-        }
+    public static DateOnly? BackdatedFloor(DateOnly startsOn, DateOnly today, int dueDay, int minDays) =>
+        startsOn > today ? null : FirstBillableCompetence(today, dueDay, minDays);
 
+    /// <summary>
+    /// A primeira competência, a partir do mês de hoje, com vencimento a pelo menos <paramref name="minDays"/> dias (revisão A1: piso ao ligar a cobrança pelo
+    /// ERP, para nada retroativo).
+    /// </summary>
+    public static DateOnly FirstBillableCompetence(DateOnly today, int dueDay, int minDays)
+    {
         var month = MonthOf(today);
         var due = new DateOnly(month.Year, month.Month, Math.Min(dueDay, DateTime.DaysInMonth(month.Year, month.Month)));
         return due < today.AddDays(minDays) ? month.AddMonths(1) : month;
+    }
+
+    /// <summary>
+    /// Revisão B2: a competência que serve de base da variação: a mais recente antes de <paramref name="competence"/> entre o último mês já faturado e o último
+    /// uso confirmado por uma pessoa. Nula = nenhuma (a base é a quantidade contratada). Assim, envios seguidos abaixo do limite não sobem o valor sem
+    /// confirmação: cada um é comparado com o que já foi cobrado ou confirmado, não com o envio anterior.
+    /// </summary>
+    public static DateOnly? BaselineCompetence(IReadOnlyList<UsagePeriod> usages, DateOnly competence, DateOnly? lastBilled)
+    {
+        ArgumentNullException.ThrowIfNull(usages);
+        var month = MonthOf(competence);
+        var confirmed = usages.Where(u => u.Status == UsageStatus.Confirmed && u.Competence < month).Select(u => (DateOnly?)u.Competence).Max();
+        var billed = lastBilled is { } b && b < month ? b : (DateOnly?)null;
+        return (confirmed, billed) switch
+        {
+            ({ } c, { } d) => c > d ? c : d,
+            ({ } c, null) => c,
+            (null, { } d) => d,
+            _ => null,
+        };
+    }
+
+    /// <summary>Revisão B2: as quantidades da base da variação (as da competência base, ou a contratada sem base).</summary>
+    public static Dictionary<Guid, decimal> BaselineQuantities(IReadOnlyList<SubscriptionItem> items, IReadOnlyList<UsagePeriod> usages, DateOnly? baseline)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        return baseline is { } b ? QuantitiesAt(items, usages, b) : items.ToDictionary(i => i.Id, i => i.Quantity);
+    }
+
+    /// <summary>Revisão M1/M2: as quantidades gravadas são as mesmas (todos os itens)?</summary>
+    public static bool SameQuantities(IReadOnlyDictionary<Guid, decimal> stored, IReadOnlyDictionary<Guid, decimal> current)
+    {
+        ArgumentNullException.ThrowIfNull(stored);
+        ArgumentNullException.ThrowIfNull(current);
+        return stored.Count == current.Count && current.All(c => stored.TryGetValue(c.Key, out var q) && q == c.Value);
     }
 }

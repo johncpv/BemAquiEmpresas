@@ -272,6 +272,25 @@ public sealed class ContractSubscription : Entity, IAuditable, IConcurrencyVersi
     /// <summary>REC-01g: cobrada pelo uso (a assinatura do aplicativo parceiro).</summary>
     public bool ByUsage => ExternalId is not null;
 
+    /// <summary>
+    /// Revisão da REC-01g (A1): a assinatura do aplicativo só é cobrada pela rotina do ERP com opt-in explícito: o aplicativo informa <c>billingByErp</c> no
+    /// <c>PUT /contracts</c> ou o financeiro liga na aba Assinatura (<c>subscriptions.edit</c>, auditado). Falsa por padrão, inclusive nas já gravadas, para o
+    /// aplicativo que já emite título pelo <c>PUT /receivables</c> não cobrar em dobro. Sem efeito na assinatura do orçamento e na migrada.
+    /// </summary>
+    public bool BillingByErp { get; private set; }
+
+    /// <summary>Liga ou desliga a cobrança pelo ERP da assinatura do aplicativo (A1); falso se não mudou ou se não é assinatura do aplicativo.</summary>
+    public bool SetBillingByErp(bool enabled)
+    {
+        if (!ByUsage || BillingByErp == enabled)
+        {
+            return false;
+        }
+
+        BillingByErp = enabled;
+        return true;
+    }
+
     public string PlanName { get; private set; } = string.Empty;
 
     public decimal MonthlyAmount { get; init; }

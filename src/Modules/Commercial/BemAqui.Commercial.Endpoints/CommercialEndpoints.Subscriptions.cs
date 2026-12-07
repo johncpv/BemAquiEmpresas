@@ -106,5 +106,9 @@ internal static partial class CommercialEndpoints
         contracts.MapPost("/{subscriptionId:guid}/usage/{competence}/confirm", async (Guid id, Guid subscriptionId, string competence, ConfirmUsageInput input,
                 SubscriptionUsageService service, CancellationToken ct) => (await service.ConfirmAsync(id, subscriptionId, competence, input, ct)).ToHttpResult())
             .RequirePermission("subscriptions.approve").RequireRecentTwoFactor().RequireIdempotencyKey().WithName("ConfirmSubscriptionUsage").Produces<UsageActionResult>();
+        // Revisão A1: a cobrança pelo ERP da assinatura do aplicativo é opt-in; o financeiro liga ou desliga com subscriptions.edit (a assinatura é auditada).
+        contracts.MapPut("/{subscriptionId:guid}/billing-by-erp", async (Guid id, Guid subscriptionId, BillingByErpInput input, SubscriptionUsageService service,
+                CancellationToken ct) => (await service.SetBillingByErpAsync(id, subscriptionId, input, ct)).ToHttpResult())
+            .RequirePermission("subscriptions.edit").WithName("SetSubscriptionBillingByErp").Produces<BillingByErpResult>();
     }
 }

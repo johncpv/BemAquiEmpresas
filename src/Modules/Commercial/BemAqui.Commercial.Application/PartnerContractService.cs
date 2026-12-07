@@ -21,7 +21,8 @@ public sealed record PartnerAgreementInput(string? Reference, DateOnly? StartsOn
 public sealed record PartnerSubscriptionItemInput(string? ItemCode, decimal? UnitPrice, int? Quantity);
 
 /// <summary>Assinatura do contrato por mês calendário: código do aplicativo, dia de vencimento, início e itens (INT-07b CA 3).</summary>
-public sealed record PartnerSubscriptionInput(string? ExternalId, int? BillingDay, DateOnly? StartsOn, IReadOnlyList<PartnerSubscriptionItemInput>? Items);
+/// <remarks>Revisão da REC-01g (A1): <c>BillingByErp</c> (opcional, aditivo) liga ou desliga a cobrança da assinatura pela rotina do ERP; ausente não muda nada (a nova nasce desligada).</remarks>
+public sealed record PartnerSubscriptionInput(string? ExternalId, int? BillingDay, DateOnly? StartsOn, IReadOnlyList<PartnerSubscriptionItemInput>? Items, bool? BillingByErp = null);
 
 /// <summary>
 /// Contrato externo enviado pelo aplicativo parceiro (INT-07b): só estes campos existem; orçamento, marco, etapa e hora não fazem parte do contrato da rota.
@@ -44,7 +45,7 @@ public sealed record PartnerAgreementView(string Reference, DateOnly? StartsOn, 
 
 public sealed record PartnerSubscriptionItemView(string ItemCode, decimal UnitPrice, int Quantity);
 
-public sealed record PartnerSubscriptionView(string ExternalId, int BillingDay, DateOnly? StartsOn, string Status, IReadOnlyList<PartnerSubscriptionItemView> Items);
+public sealed record PartnerSubscriptionView(string ExternalId, int BillingDay, DateOnly? StartsOn, string Status, IReadOnlyList<PartnerSubscriptionItemView> Items, bool BillingByErp);
 
 /// <summary>
 /// Contrato visto pelo aplicativo que o ligou (INT-07b): nunca o id do ERP, nem do contrato nem do projeto. <c>Number</c> é o número legível do tenant (CTR-…).
@@ -532,6 +533,12 @@ public sealed class PartnerContractService(
         {
             if (existing.Any(e => e.ExternalId == s.ExternalId))
             {
+                // Revisão A1: billingByErp informado liga ou desliga a cobrança pelo ERP da assinatura já gravada (ao ligar, sem retroativo); ausente, nada muda.
+                if (s.BillingByErp is { } flag && existing.FirstOrDefault(e => e.ExternalId == s.ExternalId && e.MergedIntoId == null) is { } live)
+                {
+                    SubscriptionUsageService.ApplyBillingByErp(live, flag, today);
+                }
+
                 continue;
             }
 
@@ -547,10 +554,16 @@ public sealed class PartnerContractService(
             var name = string.Join(" + ", lines.Select(l => l.Summary.Name.Trim()));
             name = name.Length > SubscriptionItem.MaxDescriptionLength ? name[..SubscriptionItem.MaxDescriptionLength] : name;
             var row = ContractSubscription.From(contract.Id, partyId, lines[0].Summary.Id, null, name, terms, now, s.ExternalId);
-            // Sem retroativo (REC-01g): início no passado cobra a partir da primeira competência com vencimento a 3 dias ou mais.
-            if (SubscriptionUsageRules.BackdatedFloor(startsOn, today, s.BillingDay!.Value, 3) is { } floor)
+            // Sem retroativo (REC-01g): início no passado ou hoje cobra a partir da primeira competência com vencimento a 3 dias ou mais.
+            if (SubscriptionUsageRules.BackdatedFloor(startsOn, today, s.BillingDay!.Value, SubscriptionUsageService.BillingNoticeDays) is { } floor)
             {
                 row.RaiseBillingFloor(floor);
+            }
+
+            // Revisão A1: a rotina do ERP só cobra com opt-in (billingByErp: true); sem o campo, a assinatura nasce fora da cobrança automática.
+            if (s.BillingByErp == true)
+            {
+                row.SetBillingByErp(true);
             }
 
             if (startsOn <= today && row.Activate(startsOn))
@@ -584,7 +597,7 @@ public sealed class PartnerContractService(
         var codes = itemIds.Count == 0 ? [] : (await items.FindAsync(itemIds, ct)).ToDictionary(i => i.Id, i => i.Code);
         var subscriptions = rows.Select(r => new PartnerSubscriptionView(
             r.ExternalId!, r.DueDay, r.StartDate, StatusOf(r.Status),
-            subscriptionItems[r.Id].Select(i => new PartnerSubscriptionItemView(i.ItemId is { } id ? codes.GetValueOrDefault(id, string.Empty) : string.Empty, i.UnitPrice, (int)i.Quantity)).ToList()))
+            subscriptionItems[r.Id].Select(i => new PartnerSubscriptionItemView(i.ItemId is { } id ? codes.GetValueOrDefault(id, string.Empty) : string.Empty, i.UnitPrice, (int)i.Quantity)).ToList(), r.BillingByErp))
             .ToList();
         var party = await partyLinks.ExternalIdOfAsync(link.PartyId, ct) ?? string.Empty;
         var status = contract.Status switch { ContractStatus.Completed => "ended", ContractStatus.Cancelled => "cancelled", _ => "active" };

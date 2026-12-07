@@ -31,7 +31,7 @@
     "account_mapping_missing", "unknown_account_key", "totals_mismatch", "date_out_of_window", "period_closed",
     "settlement_batch_exists", "settlement_reconciliation_mixed",
     "closing_rejected", "previous_period_open", "closing_pending", "advances_mismatch", "advances_opening_missing",
-    "usage_period_billed", "subscription_not_active"
+    "usage_period_billed", "subscription_not_active", "usage_period_locked"
   ],
   "operations": {
     "IntegrationPutParty": {
@@ -75,7 +75,7 @@
         "agreement": { "reference": "acordo-2026-11", "startsOn": "2026-11-01", "endsOn": null },
         "status": "active",
         "subscriptions": [
-          { "externalId": "ass_000123", "billingDay": 10, "startsOn": "2026-12-01", "items": [ { "itemCode": "USR-ADM", "unitPrice": 49.90, "quantity": 2 } ] }
+          { "externalId": "ass_000123", "billingDay": 10, "startsOn": "2026-12-01", "items": [ { "itemCode": "USR-ADM", "unitPrice": 49.90, "quantity": 2 } ], "billingByErp": true }
         ]
       },
       "status": "201",
@@ -91,7 +91,7 @@
         "agreement": { "reference": "acordo-2026-11", "startsOn": "2026-11-01", "endsOn": null, "recordedAt": "2026-12-07T13:00:00Z", "supersededAt": null },
         "agreementHistory": [],
         "subscriptions": [
-          { "externalId": "ass_000123", "billingDay": 10, "startsOn": "2026-12-01", "status": "active", "items": [ { "itemCode": "USR-ADM", "unitPrice": 49.90, "quantity": 2 } ] }
+          { "externalId": "ass_000123", "billingDay": 10, "startsOn": "2026-12-01", "status": "active", "items": [ { "itemCode": "USR-ADM", "unitPrice": 49.90, "quantity": 2 } ], "billingByErp": true }
         ],
         "outcome": "created"
       }
@@ -140,7 +140,8 @@
             "competence": "2027-01", "status": "pending_confirmation", "amount": 448.5, "billed": false,
             "items": [{ "itemCode": "USR-ADM", "quantity": 7, "unitPrice": 49.9, "amount": 349.3 }, { "itemCode": "USR-OPE", "quantity": 5, "unitPrice": 19.9, "amount": 99.5 }]
           }
-        ]
+        ],
+        "billingByErp": true
       }
     },
     "IntegrationPutReceivable": {

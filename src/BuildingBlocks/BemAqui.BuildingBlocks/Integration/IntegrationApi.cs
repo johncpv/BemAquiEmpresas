@@ -93,6 +93,8 @@ public static class IntegrationErrorCodes
         "receivable_already_settled",
         // REC-01g (aditivo): uso da assinatura depois do título da competência e assinatura encerrada.
         "usage_period_billed", "subscription_not_active",
+        // Revisão da REC-01g (aditivo): o aplicativo tentou mudar a quantidade que uma pessoa informou ou confirmou no ERP.
+        "usage_period_locked",
     ];
 }
 

@@ -127,7 +127,8 @@ public class SubscriptionUsageRulesTests
     }
 
     [Theory]
-    [InlineData(2026, 12, 7, 2026, 12, 7, 10, null, null)]
+    [InlineData(2026, 12, 7, 2026, 12, 7, 10, 2026, 12)]
+    [InlineData(2026, 12, 7, 2026, 12, 7, 9, 2027, 1)]
     [InlineData(2026, 12, 20, 2026, 12, 7, 10, null, null)]
     [InlineData(2026, 11, 1, 2026, 12, 7, 10, 2026, 12)]
     [InlineData(2026, 11, 1, 2026, 12, 7, 9, 2027, 1)]

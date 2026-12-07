@@ -5,7 +5,7 @@
 | ID | REC-01g |
 | Título | A assinatura passa a ter um ou mais itens (quantidade × preço unitário); o aplicativo parceiro informa a quantidade do mês por `POST /api/v1/integration/subscriptions/{externalId}/usage`; a cobrança da REC-01b usa a quantidade informada (sem uso, a última), com uma linha por item no título; variação acima do limite vai para a pauta "Confirmar quantidade da assinatura" |
 | Tamanho | M |
-| Status | Done (07/12/2026; aguarda revisão) |
+| Status | Done (07/12/2026; revisão de segurança aplicada em 07/12, decisões 3 e 4 aguardam confirmação do PO) |
 | Requisitos | [ADR 0058](../adr/0058-api-de-integracao-financeira-para-aplicativos-parceiros.md) §7, §8, §13 e §19 · [ADR 0056](../adr/0056-assinatura-no-orcamento-e-contrato.md) §2 (revisada) · [plano](../integracoes/api-financeira/00-plano.md) §4.3 (uso da assinatura) · [REC-01b](REC-01b-cobranca-mensal-automatica.md) · [REC-01f](REC-01f-painel-receita-recorrente.md) · [INT-07b](INT-07b-contrato-externo.md) |
 | Dependências | REC-01b (Done), INT-07b (Done), ADR 0058 |
 | Bloqueia | — |
@@ -25,20 +25,21 @@ Como **financeiro**, quero **cobrar a assinatura por quantidade (usuários, unid
    - `quantity` inteira de 0 a 1.000.000; `items` de 1 a 20, sem `itemCode` repetido (422). Item da assinatura que não veio no envio fica com a última quantidade.
    - `Idempotency-Key` obrigatório; escopo `subscriptions.edit`; aplicativo vem do token. Só vale assinatura de contrato **deste** aplicativo: a de outro aplicativo, a inexistente e o `externalId` de formato inválido respondem o **mesmo 404**.
    - O código da assinatura é único por contrato (INT-07b). Se o aplicativo usou o mesmo código em mais de um contrato, o envio precisa de `contractExternalId` (422 nesse campo); com ele, a busca fica só naquele contrato.
-   - Competência: do mês do início da assinatura (e do piso de cobrança) até 3 meses à frente do mês corrente; fora disso, 422 em `competence`.
+   - Competência: do mês do início da assinatura (e do piso de cobrança) até o mês seguinte ao corrente (revisão B2); fora disso, 422 em `competence`.
+   - Reenvio com as **mesmas** quantidades já gravadas não muda nada (situação, confirmação, quem informou) e responde igual (revisão M1). Com a competência informada à mão ou confirmada por uma pessoa, o aplicativo que manda quantidade **diferente** recebe 409 `usage_period_locked` (revisão M2).
    - Assinatura encerrada ou cancelada: 409 `subscription_not_active`.
    - Resposta 200: a competência com a situação (`reported`, `pending_confirmation`, `confirmed`), os itens com quantidade e preço unitário e o valor do mês.
-   - `GET /integration/subscriptions/{externalId}` (`subscriptions.view`): a assinatura (itens e quantidades contratadas) e o uso das últimas 12 competências, com `billed` em cada uma.
+   - `GET /integration/subscriptions/{externalId}` (`subscriptions.view`): a assinatura (itens e quantidades contratadas), `billingByErp` e o uso das últimas 12 competências, com `billed` em cada uma. Código repetido em mais de um contrato: o mesmo 422 do `contractExternalId` (revisão B1).
 2b. **Dado** a competência, **então** é sempre o **mês calendário**; a assinatura do aplicativo não tem aniversário por cliente; o título continua único por assinatura e mês (índice da REC-01b), com uma linha por item.
    - A partir desta story, o `PUT /contracts` cria **uma** assinatura por `subscriptions[]`, com um item por `items[]` (antes: uma linha de assinatura por item). A migration junta as assinaturas antigas do mesmo código no mesmo contrato numa só (a mais antiga recebe os itens e a soma; as outras ficam `Ended`, marcadas com `merged_into_id`, sem apagar nada e fora da cobrança, do painel e da API).
    - Linhas do título em `finance.subscription_invoice_lines` (item, descrição, quantidade, preço unitário, valor); a soma é o valor do título.
 3. **Dado** o título da competência já gerado, **então** 409 `usage_period_billed` (no aplicativo e à mão).
 4. **Dado** a rotina da REC-01b, **quando** gera o título, **então** usa a quantidade informada; sem uso, a última (por item: a do uso mais recente até a competência; sem nenhum, a contratada).
-   - A rotina passa a cobrar também a assinatura do aplicativo (a INT-07b a deixava de fora). **Sem retroativo:** a assinatura do aplicativo já gravada começa a cobrar no mês seguinte ao da implantação (piso de cobrança); a nova com início no passado começa na primeira competência com vencimento a pelo menos 3 dias da criação.
+   - A rotina passa a cobrar também a assinatura do aplicativo (a INT-07b a deixava de fora), **só com opt-in** (`billing_by_erp = true`, revisão A1): o aplicativo informa `billingByErp` em `subscriptions[]` do `PUT /contracts` (opcional, aditivo; ausente não muda nada, a nova nasce `false`) ou o financeiro liga na aba Assinatura ("Ligar cobrança", `subscriptions.edit`, auditado). As já gravadas nascem `false`. **Sem retroativo:** a assinatura do aplicativo já gravada tem piso no mês seguinte ao da implantação; a nova com início no passado **ou hoje** (revisão B5) começa na primeira competência com vencimento a pelo menos 3 dias da criação; ao ligar a cobrança, o piso sobe para a primeira competência com vencimento a pelo menos 3 dias.
    - Mês com valor zero (todas as quantidades zeradas) vira cortesia, sem título nem boleto.
    - **Corrida:** o uso e a geração do título tomam a mesma trava consultiva da assinatura (`SubscriptionLocks`, REC-01e). O uso confere o título dentro da trava (409 se já existe); a rotina relê o valor dentro da trava e, se mudou, não grava (a rodada seguinte gera com o valor novo).
 5. **Dado** variação acima do limite configurado (padrão 30%), **então** o título **não** é gerado sozinho: entra na pauta "Confirmar quantidade da assinatura" para quem tem `subscriptions.approve`.
-   - Variação = |valor do mês − valor anterior| ÷ valor anterior, sobre o valor (Σ quantidade × preço), comparando com o valor que valeria sem o envio (a última quantidade). Valor anterior zero e valor novo maior que zero também pede confirmação.
+   - Variação = |valor do mês − valor base| ÷ valor base, sobre o valor (Σ quantidade × preço). Revisão B2: a base é o último mês já faturado ou o último confirmado por uma pessoa (o mais recente dos dois, antes da competência); sem nenhum, a quantidade contratada. Assim, envios seguidos abaixo do limite não sobem o valor sem confirmação. Valor base zero e valor novo maior que zero também pede confirmação.
    - Parâmetro `subscriptions.usage_variation_pct` (0 a 1.000; 0 = toda mudança pede confirmação), em Configurações › Parâmetros, padrão 30.
    - A competência pendente (e as seguintes) não geram título até a confirmação. "Confirmar quantidade" exige `subscriptions.approve`, 2FA recente e `Idempotency-Key`; `subscriptions.approve` nunca é concedida a aplicativo (ADR 0058 §6). Reenvio do aplicativo depois da confirmação volta a valer a regra (pode voltar a pedir confirmação).
 6. **Dado** o painel de receita recorrente (REC-01f), **então** MRR e a série refletem a quantidade, com a variação por expansão e contração (o uso vira degrau de preço na competência).
@@ -52,8 +53,8 @@ Como **financeiro**, quero **cobrar a assinatura por quantidade (usuários, unid
 ## Decisões tomadas sem o PO (opção conservadora) — pendentes de confirmação do PO
 1. **Uso só na assinatura do aplicativo.** A assinatura do orçamento e a migrada não recebem uso (nem à mão): a quantidade delas muda por troca de plano, que já tem aprovação e aditivo. Mantém a regressão exata da cobrança.
 2. **Limite de variação sobre o valor total do mês**, não por item. Anterior zero conta como acima do limite.
-3. **Janela da competência:** até 3 meses à frente; antes do início ou do piso de cobrança é recusada.
-4. **Cobrança da assinatura do aplicativo passa a ser automática** (a INT-07b deixava de fora). O aplicativo que manda título pelo `PUT /receivables` para a mesma mensalidade cobraria em dobro: o guia do integrador avisa. Sem retroativo (piso no mês seguinte à implantação para as já gravadas).
+3. **Janela da competência:** ~~até 3 meses à frente~~ até o **mês seguinte** ao corrente (revisão de segurança B2); antes do início ou do piso de cobrança é recusada. A variação compara com o último mês faturado ou confirmado.
+4. **Cobrança da assinatura do aplicativo pelo ERP só com opt-in** (revisão de segurança A1; antes: automática para todas). `billing_by_erp` padrão `false`, inclusive nas já gravadas: liga pelo `billingByErp` do `PUT /contracts` ou pelo financeiro na aba (`subscriptions.edit`, auditado). Evita cobrança em dobro do aplicativo que já emite título pelo `PUT /receivables`. Sem retroativo (piso no mês seguinte à implantação para as já gravadas; ao ligar, a primeira competência com vencimento a 3 dias ou mais). Em produção não há assinatura de aplicativo hoje (0 em todos os tenants).
 5. **Junção das assinaturas antigas da INT-07b** (uma linha por item) numa só por código e contrato, sem apagar linhas: as demais ficam `Ended` com `merged_into_id`.
 6. **Quantidade zero em todos os itens** vira cortesia (sem título de R$ 0,00).
 7. **Confirmar quantidade** pede 2FA recente, como confirmar reajuste (efeito financeiro). Não há "recusar": para cobrar outra quantidade, a pessoa informa a certa à mão (e confirma, se passar do limite).
@@ -62,7 +63,8 @@ Como **financeiro**, quero **cobrar a assinatura por quantidade (usuários, unid
 
 ## Contrato da API (`partner-finance-v1`, aditivo)
 - Rotas novas: `POST /api/v1/integration/subscriptions/{externalId}/usage` (`subscriptions.edit`, `Idempotency-Key`) e `GET /api/v1/integration/subscriptions/{externalId}` (`subscriptions.view`).
-- Erros novos: `usage_period_billed`, `subscription_not_active`.
+- Erros novos: `usage_period_billed`, `usage_period_locked` (revisão M2), `subscription_not_active`.
+- Campo novo opcional `billingByErp` em `subscriptions[]` do `PUT /contracts` e na leitura do contrato e da assinatura (revisão A1).
 - O `PUT /contracts` não muda de formato; a resposta continua com `subscriptions[].items[]` (`quantity` = a contratada).
 - O `openapi-integration-v1.json`, o `partner-finance-v1.json` e a impressão do CHANGELOG são regenerados pelo workflow `openapi.yml` (`sh scripts/openapi-from-ci.sh <branch>`).
 
@@ -74,7 +76,18 @@ Como **financeiro**, quero **cobrar a assinatura por quantidade (usuários, unid
 - Migration aditiva `SubscriptionItemsUsageRec01g`.
 - Front: itens e uso na aba Assinatura do contrato, quantidade no orçamento, parâmetro do limite.
 
+## Revisão de segurança (07/12/2026)
+- **A1 (cobrança em dobro na virada):** opt-in `billing_by_erp` (coluna nova, padrão false) — ver decisão 4. Rota do ERP `PUT /api/v1/contracts/{id}/subscriptions/{subscriptionId}/billing-by-erp` (`subscriptions.edit`, versão da assinatura) e o cartão "Cobrança pelo ERP" na aba. **Pendente de confirmação do PO.**
+- **M1:** reenvio com as mesmas quantidades é idempotente (nada muda).
+- **M2:** `409 usage_period_locked` quando o aplicativo muda a quantidade informada à mão ou confirmada.
+- **M3:** a migration escolhe a principal por `ORDER BY (status IN ('Active','Scheduled')) DESC, created_at, id` e soma só as linhas com a mesma situação da principal; as de situação diferente ficam com o próprio item, como histórico (merged_into_id; a viva vira Ended, a cancelada continua Cancelled).
+- **B1:** `GET /integration/subscriptions/{externalId}` com código ambíguo responde o 422 do `contractExternalId`.
+- **B2:** variação contra o último mês faturado ou confirmado; janela até o mês seguinte.
+- **B4:** soma das linhas diferente do valor do título grava o título sem linhas e registra aviso no log.
+- **B5:** início hoje também segue a regra dos 3 dias (o primeiro título não nasce vencido).
+- **B6:** os UPDATE/INSERT de dados da migration não passam pelo interceptor de auditoria (nota no PR).
+
 ## Testes
 - Unidade: `SubscriptionUsageRulesTests` (variação, competência, última quantidade, degraus, pausa).
-- Integração (CI): `SubscriptionUsageTests` — regressão do título da assinatura antiga; uso por app (404 de outro app, `Idempotency-Key`, substitui antes do título, 409 depois, 422 do `itemCode`); variação acima do limite sem título e com pauta; confirmação; uma linha por item; corrida uso × geração.
+- Integração (CI): `SubscriptionUsageTests` — regressão do título da assinatura antiga; uso por app (404 de outro app, `Idempotency-Key`, substitui antes do título, 409 depois, 422 do `itemCode`); variação acima do limite sem título e com pauta; confirmação; uma linha por item; corrida uso × geração. Revisão: A1 (sem opt-in não gera título; com opt-in gera; ligar pela aba e pelo PUT), M1/M2, M3 (SQL da migration num esquema de cópia, com linhas de situações diferentes), B1 e B2.
 - Front (Vitest): rótulos e regras do painel de uso.

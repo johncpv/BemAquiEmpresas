@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { confirmSubscriptionUsage, getGetSubscriptionUsageQueryKey, reportSubscriptionUsage, useGetSubscriptionUsage } from '@/api/generated/bemaqui'
+import { confirmSubscriptionUsage, getGetSubscriptionUsageQueryKey, reportSubscriptionUsage, setSubscriptionBillingByErp, useGetSubscriptionUsage } from '@/api/generated/bemaqui'
 import type { SubscriptionUsageOverview, SubscriptionUsageView } from '@/api/generated/model'
 import { ApiError } from '@/api/http'
 import { useIdempotencyKey } from '@/api/idempotency'
@@ -12,7 +12,7 @@ import { StatusChip } from '@/components/ui/status-chip'
 import { Dica } from '@/help/Dica'
 import { formatDate } from '@/lib/format'
 import { useCan } from '@/pages/use-can'
-import { USAGE_DICAS, competenceLabel, initialUsageDraft, usageDraftState, usageSourceLabel, usageStatus, variationText, type UsageDraft } from './subscription-usage'
+import { USAGE_DICAS, billingByErpLabel, competenceLabel, initialUsageDraft, usageDraftState, usageSourceLabel, usageStatus, variationText, type UsageDraft } from './subscription-usage'
 
 /**
  * Itens da assinatura e quantidade por mês (REC-01g). Todo cartão mostra os itens (quantidade × preço). Na assinatura por uso (a do aplicativo), mostra também
@@ -41,11 +41,40 @@ export function SubscriptionUsage({ contractId, subscriptionId, onChanged }: { c
             O aplicativo informa a quantidade de cada mês. {USAGE_DICAS.ultima} Variação acima de {o.variationLimitPct}% espera confirmação.
           </p>
           {done ? <p role="status" className="rounded-md border border-ok-soft bg-ok-soft p-2 text-sm font-semibold">{done}</p> : null}
+          <BillingByErp o={o} contractId={contractId} subscriptionId={subscriptionId} onDone={refresh} />
           <Periods o={o} contractId={contractId} subscriptionId={subscriptionId} onDone={refresh} />
           <ReportForm o={o} contractId={contractId} subscriptionId={subscriptionId} onDone={refresh} />
         </>
       ) : null}
     </section>
+  )
+}
+
+/**
+ * Revisão A1: a cobrança automática da assinatura do aplicativo é opt-in. Mostra se o ERP gera os títulos e, para quem tem subscriptions.edit, liga ou
+ * desliga com confirmação (ao ligar, nada retroativo: o primeiro título é o da competência com vencimento a 3 dias ou mais).
+ */
+function BillingByErp({ o, contractId, subscriptionId, onDone }: { o: SubscriptionUsageOverview; contractId: string; subscriptionId: string; onDone: (m: string) => Promise<void> }) {
+  const canEdit = useCan('subscriptions.edit')
+  const on = o.billingByErp ?? false
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-md border border-border p-3 text-sm">
+      <span className="flex items-center font-semibold">Cobrança pelo ERP<Dica nome="Cobrança pelo ERP" texto={USAGE_DICAS.cobrancaErp} /></span>
+      <StatusChip tone={on ? 'ok' : 'info'}>{billingByErpLabel(on)}</StatusChip>
+      {on && o.billingFrom ? <span className="text-xs text-muted-foreground tabular-nums">A partir de {competenceLabel(o.billingFrom)}</span> : null}
+      {canEdit ? (
+        <ConfirmDialog verb={on ? 'Desligar cobrança' : 'Ligar cobrança'} done={on ? 'Cobrança desligada' : 'Cobrança ligada'}
+          title={on ? 'Desligar a cobrança pelo ERP?' : 'Ligar a cobrança pelo ERP?'}
+          description={on
+            ? 'O ERP deixa de gerar os títulos desta assinatura. Os títulos já gerados continuam valendo.'
+            : 'O ERP passa a gerar o título de cada mês com a quantidade informada, sem cobrar meses passados. Confira se o aplicativo não emite o mesmo título, para o cliente não pagar em dobro.'}
+          trigger={<button type="button" className="rounded-md border border-border px-3 py-2 text-sm font-semibold">{on ? 'Desligar cobrança' : 'Ligar cobrança'}</button>}
+          onConfirm={async () => {
+            const r = await setSubscriptionBillingByErp(contractId, subscriptionId, { enabled: !on, version: o.subscriptionVersion ?? 0 })
+            await onDone(r.message)
+          }} />
+      ) : null}
+    </div>
   )
 }
 
@@ -94,7 +123,7 @@ function PeriodRow({ p, contractId, subscriptionId, onDone }: { p: SubscriptionU
         <span className="font-semibold tabular-nums">{competenceLabel(p.competence)}</span>
         <StatusChip tone={status.tone}>{status.label}</StatusChip>
         <Money value={p.amount} className="font-semibold" />
-        {variation ? <span className="flex items-center text-xs text-muted-foreground tabular-nums">{variation} sobre o mês anterior<Dica nome="Variação" texto={USAGE_DICAS.variacao} /></span> : null}
+        {variation ? <span className="flex items-center text-xs text-muted-foreground tabular-nums">{variation} sobre o último mês cobrado ou confirmado<Dica nome="Variação" texto={USAGE_DICAS.variacao} /></span> : null}
         {source && p.reportedAt ? <span className="text-xs text-muted-foreground">Informado {source} em {formatDate(p.reportedAt)}</span> : null}
       </div>
       <p className="text-xs text-muted-foreground tabular-nums">{p.lines.map((l) => `${l.quantity.toLocaleString('pt-BR')} × ${l.description}`).join(' · ')}</p>

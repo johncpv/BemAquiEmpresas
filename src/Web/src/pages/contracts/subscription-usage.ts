@@ -5,9 +5,13 @@ import { monthLabel, toMonth } from './subscription-migration'
 /** Dicas da seção "Quantidade por mês" (REC-01g). */
 export const USAGE_DICAS = {
   competencia: 'Mês calendário da cobrança (do dia 1 ao último dia). O título da assinatura sai uma vez por mês, com uma linha por item.',
-  variacao: 'Quando o valor do mês muda mais que o limite da empresa em relação ao mês anterior, o título espera alguém confirmar a quantidade.',
+  variacao: 'Quando o valor do mês muda mais que o limite da empresa em relação ao último mês já cobrado ou confirmado, o título espera alguém confirmar a quantidade.',
   ultima: 'Mês sem quantidade informada cobra a última quantidade que valeu.',
+  cobrancaErp: 'Ligada, o ERP gera o título de cada mês desta assinatura, sem cobrar meses passados. Desligada, quem cobra é o aplicativo. Ligue só se o aplicativo não emitir o mesmo título, para o cliente não pagar em dobro.',
 }
+
+/** Revisão A1: rótulo da cobrança pelo ERP da assinatura do aplicativo (opt-in). */
+export const billingByErpLabel = (on: boolean) => (on ? 'Ligada' : 'Desligada: o aplicativo cobra')
 
 /** Situação do uso: informado, aguardando confirmação (variação acima do limite), confirmado ou sem envio (vale a última). */
 export function usageStatus(u: SubscriptionUsageView): { label: string; tone: StatusTone } {

@@ -29,7 +29,23 @@ public sealed record SubscriptionUsageView(
 
 /// <summary>Itens, limite de variação, a próxima competência aberta (o padrão propositivo do "Informar quantidade") e o uso das competências.</summary>
 public sealed record SubscriptionUsageOverview(
-    IReadOnlyList<SubscriptionItemView> Items, bool ByUsage, int VariationLimitPct, DateOnly? NextCompetence, IReadOnlyList<SubscriptionUsageView> Periods);
+    IReadOnlyList<SubscriptionItemView> Items, bool ByUsage, int VariationLimitPct, DateOnly? NextCompetence, IReadOnlyList<SubscriptionUsageView> Periods)
+{
+    /// <summary>Revisão A1: a rotina do ERP gera os títulos desta assinatura do aplicativo (opt-in).</summary>
+    public bool BillingByErp { get; init; }
+
+    /// <summary>Piso da cobrança (primeira competência que o ERP cobra), quando há.</summary>
+    public DateOnly? BillingFrom { get; init; }
+
+    /// <summary>Versão da assinatura, para ligar ou desligar a cobrança pelo ERP (409 se mudou).</summary>
+    public uint SubscriptionVersion { get; init; }
+}
+
+/// <summary>Revisão A1: ligar ou desligar a cobrança pelo ERP da assinatura do aplicativo, com a versão da assinatura mostrada.</summary>
+public sealed record BillingByErpInput([property: JsonRequired] bool Enabled, [property: JsonRequired] uint Version);
+
+/// <summary>Resultado com o verbo ("Cobrança pelo ERP ligada") e o piso da cobrança.</summary>
+public sealed record BillingByErpResult(bool BillingByErp, DateOnly? BillingFrom, string Message);
 
 /// <summary>"Informar quantidade" à mão (CA 1): a quantidade de cada item; item fora do envio fica com a última.</summary>
 public sealed record ManualUsageInput(IReadOnlyList<ManualUsageItemInput>? Items);
@@ -59,7 +75,7 @@ public sealed record PartnerUsageView(string Competence, string Status, decimal 
 /// </summary>
 public sealed record PartnerSubscriptionDetailView(
     string ExternalId, string ContractExternalId, int BillingDay, DateOnly? StartsOn, string Status, decimal MonthlyAmount, IReadOnlyList<PartnerSubscriptionItemView> Items,
-    IReadOnlyList<PartnerUsageView> Usage);
+    IReadOnlyList<PartnerUsageView> Usage, bool BillingByErp);
 
 /// <summary>Degraus de uso das assinaturas por uso, lidos do banco (para a cobrança, o painel e a aba).</summary>
 public static class SubscriptionUsagePricing
@@ -118,6 +134,7 @@ public sealed class SubscriptionUsageService(
     public const string BilledCode = "usage_period_billed";
     public const string NotActiveCode = "subscription_not_active";
     public const string NotByUsageCode = "subscription_not_by_usage";
+    public const string LockedCode = "usage_period_locked";
 
     public static string Link(Guid contractId) => $"/app/contratos/{contractId}?aba=assinatura";
 
@@ -227,20 +244,23 @@ public sealed class SubscriptionUsageService(
         return PartnerView(result.Value, subscriptionItems, await CodesAsync(subscriptionItems, cancellationToken));
     }
 
-    /// <summary><c>GET /integration/subscriptions/{externalId}</c>: a assinatura e o uso das últimas competências; outro aplicativo = 404 igual.</summary>
-    public async Task<(PartnerSubscriptionDetailView View, Guid SubscriptionId)?> FindForAppAsync(string externalId, string? contractExternalId,
+    /// <summary>
+    /// <c>GET /integration/subscriptions/{externalId}</c>: a assinatura e o uso das últimas competências; outro aplicativo = 404 igual. Revisão B1: o código
+    /// repetido em mais de um contrato responde o mesmo 422 do <c>contractExternalId</c> do envio do uso.
+    /// </summary>
+    public async Task<Result<(PartnerSubscriptionDetailView View, Guid SubscriptionId)>> FindForAppAsync(string externalId, string? contractExternalId,
         CancellationToken cancellationToken = default)
     {
         if (app.Current is not { } grant || PartnerCodes.Validate(externalId, "externalId", ContractExternalRef.MaxExternalIdLength) is not null
             || (contractExternalId is { Length: > 0 } c && PartnerCodes.Validate(c, "contractExternalId", ContractExternalRef.MaxExternalIdLength) is not null))
         {
-            return null;
+            return NotFound();
         }
 
         var found = await FindForAppAsync(grant.AppId, externalId, contractExternalId, cancellationToken);
         if (found.IsFailure)
         {
-            return null;
+            return found.Error!;
         }
 
         var (s, contractRef) = found.Value;
@@ -250,7 +270,7 @@ public sealed class SubscriptionUsageService(
         var view = new PartnerSubscriptionDetailView(
             s.ExternalId!, contractRef, s.DueDay, s.StartDate, PartnerStatus(s.Status), subscriptionItems.Sum(i => i.Amount),
             subscriptionItems.Select(i => new PartnerSubscriptionItemView(Code(codes, i), i.UnitPrice, (int)i.Quantity)).ToList(),
-            periods.Where(p => p.Id is not null).Select(p => PartnerView(p, subscriptionItems, codes)).ToList());
+            periods.Where(p => p.Id is not null).Select(p => PartnerView(p, subscriptionItems, codes)).ToList(), s.BillingByErp);
         return (view, s.Id);
     }
 
@@ -298,8 +318,77 @@ public sealed class SubscriptionUsageService(
         }
 
         var next = s.Status is SubscriptionStatus.Active or SubscriptionStatus.Scheduled ? await calendar.NextOpenCompetenceAsync(s.Id, s.DueDay, cancellationToken) : (DateOnly?)null;
-        return new SubscriptionUsageOverview(itemViews, true, await VariationLimitAsync(cancellationToken), next, await PeriodsAsync(s, subscriptionItems, cancellationToken));
+        return new SubscriptionUsageOverview(itemViews, true, await VariationLimitAsync(cancellationToken), next, await PeriodsAsync(s, subscriptionItems, cancellationToken))
+        {
+            BillingByErp = s.BillingByErp, BillingFrom = s.BillingStartCompetence, SubscriptionVersion = s.Version,
+        };
     }
+
+    /// <summary>
+    /// Revisão A1: o financeiro liga ou desliga a cobrança pelo ERP da assinatura do aplicativo (<c>subscriptions.edit</c>; a assinatura é auditada). Ao ligar, o
+    /// piso da cobrança sobe para a primeira competência com vencimento a pelo menos 3 dias: nada retroativo. Só a assinatura do aplicativo; versão diferente, 409.
+    /// </summary>
+    public async Task<Result<BillingByErpResult>> SetBillingByErpAsync(Guid contractId, Guid subscriptionId, BillingByErpInput input, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        var exists = await db.ContractSubscriptions.AsNoTracking().AnyAsync(x => x.Id == subscriptionId && x.ContractId == contractId && x.MergedIntoId == null, cancellationToken);
+        if (!exists)
+        {
+            return SubscriptionNotFound();
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await LockAsync(subscriptionId, cancellationToken);
+        var s = await db.ContractSubscriptions.FirstAsync(x => x.Id == subscriptionId, cancellationToken);
+        if (!s.ByUsage)
+        {
+            return Error.Conflict(NotByUsageCode, "Esta assinatura já é cobrada pelo ERP: a opção vale só para a assinatura do aplicativo parceiro.");
+        }
+
+        if (s.Version != input.Version)
+        {
+            return Error.Conflict("concurrency_conflict", "A assinatura mudou desde que você abriu a tela. Confira de novo antes de salvar.");
+        }
+
+        if (input.Enabled && s.Status is not (SubscriptionStatus.Active or SubscriptionStatus.Scheduled))
+        {
+            return Error.Conflict(NotActiveCode, "A assinatura está suspensa, encerrada ou cancelada: a cobrança pelo ERP não pode ser ligada.");
+        }
+
+        if (ApplyBillingByErp(s, input.Enabled, BusinessTime.Today(clock)))
+        {
+            db.Entry(s).Property(x => x.Version).OriginalValue = input.Version;
+            await db.SaveChangesAsync(cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        var message = s.BillingByErp
+            ? $"Cobrança pelo ERP ligada. O primeiro título é o da competência {SubscriptionUsageRules.FormatCompetence(s.BillingStartCompetence ?? SubscriptionUsageRules.MonthOf(BusinessTime.Today(clock)))}."
+            : "Cobrança pelo ERP desligada. O ERP não gera mais os títulos desta assinatura.";
+        return new BillingByErpResult(s.BillingByErp, s.BillingStartCompetence, message);
+    }
+
+    /// <summary>
+    /// Revisão A1: liga ou desliga a cobrança pelo ERP; ao ligar, sobe o piso para a primeira competência com vencimento a 3 dias ou mais (sem retroativo).
+    /// Devolve se mudou. Usado também pelo <c>PUT /contracts</c> (<c>billingByErp</c>).
+    /// </summary>
+    internal static bool ApplyBillingByErp(ContractSubscription s, bool enabled, DateOnly today)
+    {
+        if (!s.SetBillingByErp(enabled))
+        {
+            return false;
+        }
+
+        if (enabled)
+        {
+            s.RaiseBillingFloor(SubscriptionUsageRules.FirstBillableCompetence(today, s.DueDay, BillingNoticeDays));
+        }
+
+        return true;
+    }
+
+    /// <summary>Antecedência mínima do vencimento do primeiro título da assinatura do aplicativo (sem título vencido ao nascer).</summary>
+    public const int BillingNoticeDays = 3;
 
     /// <summary>"Informar quantidade" à mão (CA 1, <c>subscriptions.edit</c>): só na assinatura por uso; a mesma regra do aplicativo.</summary>
     public async Task<Result<UsageActionResult>> ReportManuallyAsync(Guid contractId, Guid subscriptionId, string competenceText, ManualUsageInput input,
@@ -427,7 +516,7 @@ public sealed class SubscriptionUsageService(
         if (competence < first || competence > last)
         {
             return Invalid("competence",
-                $"A competência vai de {SubscriptionUsageRules.FormatCompetence(first)} a {SubscriptionUsageRules.FormatCompetence(last)} (do início da cobrança até {SubscriptionUsageRules.MaxMonthsAhead} meses à frente).");
+                $"A competência vai de {SubscriptionUsageRules.FormatCompetence(first)} a {SubscriptionUsageRules.FormatCompetence(last)} (do início da cobrança até o mês seguinte ao atual).");
         }
 
         if (await calendar.HasChargeAsync(subscriptionId, competence, ct))
@@ -438,27 +527,45 @@ public sealed class SubscriptionUsageService(
         var subscriptionItems = await db.SubscriptionItems.AsNoTracking().Where(i => i.SubscriptionId == subscriptionId).OrderBy(i => i.Position).ToListAsync(ct);
         var loaded = await SubscriptionUsagePricing.LoadAsync(db, [subscriptionId], ct);
         var usages = loaded.TryGetValue(subscriptionId, out var l) ? l.Usages : [];
-        var previous = SubscriptionUsageRules.QuantitiesAt(subscriptionItems, usages, competence, exceptCompetence: competence);
-        var (_, previousAmount) = SubscriptionUsageRules.LinesOf(subscriptionItems, previous);
-        var current = new Dictionary<Guid, decimal>(previous);
+        // O item que não veio no envio fica com a última quantidade (CA 2).
+        var latest = SubscriptionUsageRules.QuantitiesAt(subscriptionItems, usages, competence, exceptCompetence: competence);
+        var current = new Dictionary<Guid, decimal>(latest);
         foreach (var (itemId, quantity) in informed)
         {
             current[itemId] = quantity;
         }
 
-        var (_, amount) = SubscriptionUsageRules.LinesOf(subscriptionItems, current);
-        var limit = await VariationLimitAsync(ct);
         var usage = await db.SubscriptionUsages.FirstOrDefaultAsync(u => u.SubscriptionId == subscriptionId && u.Competence == competence, ct);
-        if (usage is null)
+        if (usage is not null)
+        {
+            var stored = (await db.SubscriptionUsageLines.AsNoTracking().Where(x => x.UsageId == usage.Id).ToListAsync(ct)).ToDictionary(x => x.SubscriptionItemId, x => x.Quantity);
+            if (SubscriptionUsageRules.SameQuantities(stored, current))
+            {
+                // Revisão M1: as mesmas quantidades já gravadas não mudam nada (situação, confirmação, quem informou) e a resposta é a mesma (idempotente).
+                return (await PeriodsAsync(s, subscriptionItems, ct)).First(p => p.Competence == competence);
+            }
+
+            if (source == UsageSource.App && (usage.Source == UsageSource.Manual || usage.Status == UsageStatus.Confirmed))
+            {
+                // Revisão M2: a quantidade informada à mão ou confirmada por uma pessoa não é sobrescrita pelo aplicativo.
+                return Error.Conflict(LockedCode,
+                    "A quantidade desta competência foi informada ou confirmada por uma pessoa no ERP e não muda pelo aplicativo. Fale com o financeiro da empresa.");
+            }
+
+            // Reenvio antes do título (CA 2): substitui as quantidades do mês.
+            db.SubscriptionUsageLines.RemoveRange(await db.SubscriptionUsageLines.Where(x => x.UsageId == usage.Id).ToListAsync(ct));
+        }
+        else
         {
             usage = SubscriptionUsage.Create(subscriptionId, s.ContractId, competence);
             db.SubscriptionUsages.Add(usage);
         }
-        else
-        {
-            // Reenvio antes do título (CA 2): substitui as quantidades do mês.
-            db.SubscriptionUsageLines.RemoveRange(await db.SubscriptionUsageLines.Where(x => x.UsageId == usage.Id).ToListAsync(ct));
-        }
+
+        // Revisão B2: a variação compara com o último mês já faturado ou confirmado (sem nenhum, a contratada), não com o envio anterior.
+        var baseline = SubscriptionUsageRules.BaselineCompetence(usages, competence, await calendar.LastChargedCompetenceAsync(subscriptionId, competence, ct));
+        var (_, previousAmount) = SubscriptionUsageRules.LinesOf(subscriptionItems, SubscriptionUsageRules.BaselineQuantities(subscriptionItems, usages, baseline));
+        var (_, amount) = SubscriptionUsageRules.LinesOf(subscriptionItems, current);
+        var limit = await VariationLimitAsync(ct);
 
         usage.Report(source, appId, userId, previousAmount, amount, SubscriptionUsageRules.NeedsConfirmation(previousAmount, amount, limit), clock.GetUtcNow());
         foreach (var item in subscriptionItems)

@@ -50,6 +50,8 @@ internal sealed class ContractSubscriptionConfiguration : IEntityTypeConfigurati
         b.HasIndex(e => new { e.ContractId, e.ExternalId }).IsUnique().HasFilter("external_id IS NOT NULL AND merged_into_id IS NULL").HasDatabaseName("ux_contract_subscriptions_contract_external");
         b.HasOne<ContractSubscription>().WithMany().HasForeignKey(e => e.MergedIntoId).OnDelete(DeleteBehavior.Restrict);
         b.Ignore(e => e.ByUsage);
+        // Revisão da REC-01g (A1): opt-in da cobrança pelo ERP na assinatura do aplicativo; as já gravadas nascem falsas.
+        b.Property(e => e.BillingByErp).HasColumnName("billing_by_erp");
         b.Property(e => e.MonthlyAmount).HasPrecision(18, 2);
         b.Property(e => e.StartMode).HasConversion<string>().HasMaxLength(10);
         b.Property(e => e.TriggerEvent).HasConversion<string>().HasMaxLength(24);

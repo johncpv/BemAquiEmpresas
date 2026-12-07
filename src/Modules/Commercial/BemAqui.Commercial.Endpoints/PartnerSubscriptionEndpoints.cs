@@ -43,12 +43,14 @@ internal static class PartnerSubscriptionEndpoints
 
     private static async Task<IResult> GetAsync(string externalId, string? contractExternalId, SubscriptionUsageService service, IAuditWriter audit, CancellationToken ct)
     {
-        if (await service.FindForAppAsync(externalId, contractExternalId, ct) is not { } found)
+        var found = await service.FindForAppAsync(externalId, contractExternalId, ct);
+        if (found.IsFailure)
         {
-            return IntegrationApi.NotFound();
+            // Revisão B1: o código repetido em mais de um contrato responde o 422 do contractExternalId; o resto, o 404 de sempre.
+            return found.Error!.Type == BemAqui.SharedKernel.ErrorType.Validation ? found.Error.ToProblem() : IntegrationApi.NotFound();
         }
 
-        await audit.RecordReadAsync("ContractSubscription", found.SubscriptionId.ToString(), ct);
-        return Results.Ok(found.View);
+        await audit.RecordReadAsync("ContractSubscription", found.Value.SubscriptionId.ToString(), ct);
+        return Results.Ok(found.Value.View);
     }
 }

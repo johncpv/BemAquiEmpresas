@@ -21539,6 +21539,56 @@
         }
       }
     },
+    "/api/v1/contracts/{id}/subscriptions/{subscriptionId}/billing-by-erp": {
+      "put": {
+        "tags": [
+          "Assinaturas"
+        ],
+        "operationId": "SetSubscriptionBillingByErp",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "subscriptionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BillingByErpInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingByErpResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/subscriptions/revenue": {
       "get": {
         "tags": [
@@ -69042,6 +69092,45 @@
             "items": {
               "$ref": "#/components/schemas/BillingBatchRefusal"
             }
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "BillingByErpInput": {
+        "required": [
+          "enabled",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
+      },
+      "BillingByErpResult": {
+        "required": [
+          "billingByErp",
+          "billingFrom",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "billingByErp": {
+            "type": "boolean"
+          },
+          "billingFrom": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
           },
           "message": {
             "type": "string"
@@ -155591,6 +155680,20 @@
             "items": {
               "$ref": "#/components/schemas/SubscriptionUsageView"
             }
+          },
+          "billingByErp": {
+            "type": "boolean"
+          },
+          "billingFrom": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "subscriptionVersion": {
+            "type": "integer",
+            "format": "uint32"
           }
         }
       },

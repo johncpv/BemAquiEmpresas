@@ -26,10 +26,12 @@ fev/2027  nada informado                             ->  vale a última (R$ 249,
 mar/2027  aplicativo informa 9 adm + 5 operacionais  ->  R$ 548,60 (+120%)  Aguardando confirmação
 ```
 
-- **Um título por mês**, com uma linha por item. Reenvio antes do título substitui a quantidade; depois do título, a diferença vai no mês seguinte.
+- **Cobrança pelo ERP (ligar ou desligar):** a assinatura de aplicativo nasce com a cobrança **desligada**: quem cobra é o aplicativo. Só liga se o aplicativo pedir no envio do contrato ou se o financeiro clicar em **Ligar cobrança** no cartão (precisa editar assinaturas). Ao ligar, nada retroativo: o primeiro título é o do mês com vencimento a pelo menos 3 dias. Ligue só se o aplicativo não emitir o mesmo título, para o cliente não pagar em dobro.
+- **Um título por mês** (com a cobrança pelo ERP ligada), com uma linha por item. Reenvio antes do título substitui a quantidade; depois do título, a diferença vai no mês seguinte.
 - **Mês sem envio** cobra a última quantidade que valeu.
-- **Variação acima do limite** (padrão 30%, em Configurações → Parâmetros → Assinatura por uso): o título espera. A pauta mostra "Confirmar quantidade" para quem aprova assinaturas. Confirmada, o título sai na próxima geração. Os meses seguintes também esperam essa confirmação.
-- **Informar quantidade:** quem edita assinaturas pode informar à mão o mês que o aplicativo não mandou. O formulário vem com o próximo mês aberto e a última quantidade.
+- **Variação acima do limite** (padrão 30%, em Configurações → Parâmetros → Assinatura por uso), comparada com o último mês já cobrado ou confirmado (sem nenhum, com a quantidade contratada): o título espera. A pauta mostra "Confirmar quantidade" para quem aprova assinaturas. Confirmada, o título sai na próxima geração. Os meses seguintes também esperam essa confirmação.
+- **Informar quantidade:** quem edita assinaturas pode informar à mão o mês que o aplicativo não mandou. O formulário vem com o próximo mês aberto e a última quantidade. A quantidade informada à mão ou confirmada não é trocada pelo aplicativo.
+- O aplicativo informa até o mês seguinte ao atual.
 - Mês com valor zero vira cortesia (sem título).
 
 ## Perguntas frequentes

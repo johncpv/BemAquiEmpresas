@@ -38,7 +38,7 @@ namespace BemAqui.Integration.Tests.Commercial;
 /// mesmo 404; itemCode fora da assinatura 422; Idempotency-Key; variação acima do limite não gera título e entra na pauta até a confirmação; e a corrida entre
 /// o uso e a geração do título.
 /// </summary>
-public class SubscriptionUsageTests(TenancyFixture tenancy) : IClassFixture<TenancyFixture>
+public partial class SubscriptionUsageTests(TenancyFixture tenancy) : IClassFixture<TenancyFixture>
 {
     private const string HostA = "a.localhost";
     private const string ConectaSecret = "segredo-do-conecta";
@@ -192,13 +192,15 @@ public class SubscriptionUsageTests(TenancyFixture tenancy) : IClassFixture<Tena
 
     private static string Iso(DateOnly date) => date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
 
-    private sealed record Setup(HttpClient App, string Subscription, string Admin, string Operator, Guid SubscriptionId);
+    private sealed record Setup(HttpClient App, string Subscription, string Admin, string Operator, Guid SubscriptionId, string Contract);
 
     /// <summary>
     /// Contrato do aplicativo com uma assinatura de dois itens (2 × R$ 49,90 + 5 × R$ 19,90 = R$ 199,30), início hoje e vencimento no dia 10: a competência do
-    /// mês corrente já está na janela da cobrança.
+    /// mês corrente já está na janela da cobrança. Revisão A1: por padrão com <c>billingByErp: true</c> (opt-in) e sem o piso de cobrança, para o título do mês
+    /// não depender do dia em que o teste roda; <paramref name="billingByErp"/> falso não manda o campo (quem não informa).
     /// </summary>
-    private async Task<Setup> SetupAsync(string prefix, decimal adminPrice = 49.90m, int adminQuantity = 2, decimal operatorPrice = 19.90m, int operatorQuantity = 5)
+    private async Task<Setup> SetupAsync(string prefix, decimal adminPrice = 49.90m, int adminQuantity = 2, decimal operatorPrice = 19.90m, int operatorQuantity = 5,
+        bool billingByErp = true)
     {
         var app = await AppAsync(NewId(prefix));
         var party = NewId("cli");
@@ -216,13 +218,30 @@ public class SubscriptionUsageTests(TenancyFixture tenancy) : IClassFixture<Tena
                 {
                     externalId = subscription, billingDay = 10, startsOn = Iso(Today),
                     items = new[] { new { itemCode = admin, unitPrice = adminPrice, quantity = adminQuantity }, new { itemCode = @operator, unitPrice = operatorPrice, quantity = operatorQuantity } },
+                    billingByErp = billingByErp ? true : (bool?)null,
                 },
             },
         };
         await BodyAsync(await SendAsync(app, HttpMethod.Put, Contracts + contract, body), HttpStatusCode.Created);
         var id = await QueryAsync(db => db.ContractSubscriptions.Where(s => s.ExternalId == subscription).Select(s => s.Id).SingleAsync());
-        return new Setup(app, subscription, admin, @operator, id);
+        if (billingByErp)
+        {
+            await ClearFloorAsync(id);
+        }
+
+        return new Setup(app, subscription, admin, @operator, id, contract);
     }
+
+    /// <summary>Tira o piso de cobrança (o primeiro mês cobrado), para o título do mês corrente não depender do dia em que o teste roda.</summary>
+    private Task<int> ClearFloorAsync(Guid id) =>
+        QueryAsync(db => db.ContractSubscriptions.Where(x => x.Id == id).ExecuteUpdateAsync(u => u.SetProperty(x => x.BillingStartCompetence, (DateOnly?)null)));
+
+    private Task<(Guid ContractId, uint Version)> UsageVersionAsync(Guid subscriptionId, DateOnly competence) =>
+        QueryAsync(async db =>
+        {
+            var u = await db.SubscriptionUsages.AsNoTracking().SingleAsync(x => x.SubscriptionId == subscriptionId && x.Competence == competence);
+            return (u.ContractId, u.Version);
+        });
 
     private static object Usage(string competence, params (string Code, int Quantity)[] items) =>
         new { competence, items = items.Select(i => new { itemCode = i.Code, quantity = i.Quantity }).ToArray() };

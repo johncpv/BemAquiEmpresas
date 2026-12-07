@@ -3283,6 +3283,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasDefaultValue(true)
                         .HasColumnName("auto_renew");
 
+                    b.Property<bool>("BillingByErp")
+                        .HasColumnType("boolean")
+                        .HasColumnName("billing_by_erp");
+
                     b.Property<DateOnly?>("BillingStartCompetence")
                         .HasColumnType("date")
                         .HasColumnName("billing_start_competence");

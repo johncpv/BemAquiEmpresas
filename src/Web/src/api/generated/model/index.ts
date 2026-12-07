@@ -204,6 +204,8 @@ export * from './billingBatchPreview';
 export * from './billingBatchPreviewInput';
 export * from './billingBatchRefusal';
 export * from './billingBatchResult';
+export * from './billingByErpInput';
+export * from './billingByErpResult';
 export * from './billingItemView';
 export * from './billingPrecondition';
 export * from './billingReviewItem';

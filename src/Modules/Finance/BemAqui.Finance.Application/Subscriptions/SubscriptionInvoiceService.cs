@@ -231,8 +231,16 @@ public sealed partial class SubscriptionInvoiceService(
     /// </summary>
     private void AddLines(BillableSubscription fresh, SubscriptionCharge charge, Guid invoiceId)
     {
-        if (charge.Kind != SubscriptionInvoiceKind.Regular || fresh.LinesFor(charge.Competence) is not { Count: > 0 } lines || lines.Sum(l => l.Amount) != charge.Amount)
+        if (charge.Kind != SubscriptionInvoiceKind.Regular || fresh.LinesFor(charge.Competence) is not { Count: > 0 } lines)
         {
+            return;
+        }
+
+        // Revisão da REC-01g (B4): a soma das linhas diferente do valor não deveria acontecer; o título sai sem linhas e o log avisa para conferir.
+        var sum = lines.Sum(l => l.Amount);
+        if (sum != charge.Amount)
+        {
+            LogLinesMismatch(logger, fresh.Id, charge.Competence, sum, charge.Amount);
             return;
         }
 
@@ -246,6 +254,10 @@ public sealed partial class SubscriptionInvoiceService(
             });
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "Assinatura {Subscription}, competência {Competence}: a soma das linhas ({LinesSum}) difere do valor do título ({Amount}); o título foi gravado sem linhas.")]
+    private static partial void LogLinesMismatch(ILogger logger, Guid subscription, DateOnly competence, decimal linesSum, decimal amount);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Assinatura {Subscription}: sem conta de receita ativa para o título da competência.")]
     private static partial void LogNoRevenue(ILogger logger, Guid subscription);

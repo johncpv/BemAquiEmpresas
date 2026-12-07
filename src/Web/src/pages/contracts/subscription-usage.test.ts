@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SubscriptionUsageOverview, SubscriptionUsageView } from '@/api/generated/model'
-import { initialUsageDraft, usageDraftState, usageStatus, variationText } from './subscription-usage'
+import { billingByErpLabel, initialUsageDraft, usageDraftState, usageStatus, variationText } from './subscription-usage'
 
 const period = (extra: Partial<SubscriptionUsageView> = {}): SubscriptionUsageView => ({
   id: 'u', competence: '2027-01-01', status: 'Reported', source: 'App', reportedAt: '2027-01-05T10:00:00Z', amount: 249.2, previousAmount: 199.3, variationPct: 25,
@@ -43,5 +43,12 @@ describe('quantidade por mês da assinatura (REC-01g)', () => {
     const bad = usageDraftState(o, { month: '', quantities: { adm: '2,5', ope: '-1' } })
     expect(Object.keys(bad.errors).sort()).toEqual(['adm', 'month', 'ope'])
     expect(bad.input).toBeNull()
+  })
+})
+
+describe('cobrança pelo ERP (revisão A1)', () => {
+  it('mostra se o ERP cobra ou se o aplicativo cobra', () => {
+    expect(billingByErpLabel(true)).toBe('Ligada')
+    expect(billingByErpLabel(false)).toBe('Desligada: o aplicativo cobra')
   })
 })

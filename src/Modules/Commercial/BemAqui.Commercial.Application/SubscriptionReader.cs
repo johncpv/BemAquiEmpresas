@@ -24,7 +24,7 @@ public sealed class SubscriptionReader(ICommercialDb db) : ISubscriptionReader
     {
         var graceFrom = until.AddDays(-CancelledGraceDays);
         return await WithStepsAsync(await Billable(db.ContractSubscriptions.AsNoTracking()
-                .Where(s => s.MergedIntoId == null && s.StartedOn != null && s.StartedOn <= until
+                .Where(s => s.MergedIntoId == null && (s.ExternalId == null || s.BillingByErp) && s.StartedOn != null && s.StartedOn <= until
                     && (s.Status == SubscriptionStatus.Active || (s.Status == SubscriptionStatus.Cancelled && s.EndsOn != null && s.CancelledAt != null && s.EndsOn >= graceFrom)))
                 .OrderBy(s => s.StartedOn).ThenBy(s => s.Id), cancellationToken),
             cancellationToken);
@@ -38,7 +38,7 @@ public sealed class SubscriptionReader(ICommercialDb db) : ISubscriptionReader
 
     public async Task<BillableSubscription?> FindBillableAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var rows = await Billable(db.ContractSubscriptions.AsNoTracking().Where(s => s.Id == id && s.MergedIntoId == null && s.StartedOn != null
+        var rows = await Billable(db.ContractSubscriptions.AsNoTracking().Where(s => s.Id == id && s.MergedIntoId == null && (s.ExternalId == null || s.BillingByErp) && s.StartedOn != null
             && (s.Status == SubscriptionStatus.Active || (s.Status == SubscriptionStatus.Cancelled && s.EndsOn != null && s.CancelledAt != null))), cancellationToken);
         return rows.Count == 0 ? null : (await WithStepsAsync(rows, cancellationToken))[0];
     }

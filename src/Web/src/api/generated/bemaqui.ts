@@ -146,6 +146,8 @@ import type {
   BillingBatchPreview,
   BillingBatchPreviewInput,
   BillingBatchResult,
+  BillingByErpInput,
+  BillingByErpResult,
   BillingSettingConfirmInput,
   BillingSettingsInput,
   BillingSettingsView,
@@ -56014,6 +56016,91 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getConfirmSubscriptionUsageMutationOptions(options), queryClient);
+    }
+
+export const getSetSubscriptionBillingByErpUrl = (id: string,
+    subscriptionId: string,) => {
+
+
+
+
+  return `/api/v1/contracts/${id}/subscriptions/${subscriptionId}/billing-by-erp`
+}
+
+export const setSubscriptionBillingByErp = async (id: string,
+    subscriptionId: string,
+    billingByErpInput: BillingByErpInput, options?: Parameters<typeof apiFetch>[1]): Promise<BillingByErpResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<BillingByErpResult>(getSetSubscriptionBillingByErpUrl(id,subscriptionId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(billingByErpInput)
+  }
+);}
+
+
+
+
+
+export const getSetSubscriptionBillingByErpMutationKey = () => ['setSubscriptionBillingByErp'] as const;
+
+export const getSetSubscriptionBillingByErpMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setSubscriptionBillingByErp>>, TError,SetSubscriptionBillingByErpMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setSubscriptionBillingByErp>>, TError,SetSubscriptionBillingByErpMutationVariables, TContext> => {
+
+const mutationKey = getSetSubscriptionBillingByErpMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setSubscriptionBillingByErp>>, SetSubscriptionBillingByErpMutationVariables> = (props) => {
+          const {id,subscriptionId,data} = props ?? {};
+
+          return  setSubscriptionBillingByErp(id,subscriptionId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetSubscriptionBillingByErpMutationResult = NonNullable<Awaited<ReturnType<typeof setSubscriptionBillingByErp>>>
+    export type SetSubscriptionBillingByErpMutationBody = BillingByErpInput
+    export type SetSubscriptionBillingByErpMutationError = unknown
+    export type SetSubscriptionBillingByErpMutationVariables = {id: string;subscriptionId: string;data: BillingByErpInput}
+
+    export const useSetSubscriptionBillingByErp = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setSubscriptionBillingByErp>>, TError,SetSubscriptionBillingByErpMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setSubscriptionBillingByErp>>,
+        TError,
+        SetSubscriptionBillingByErpMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetSubscriptionBillingByErpMutationOptions(options), queryClient);
     }
 
 export const getGetRecurringRevenueUrl = (params?: GetRecurringRevenueParams,) => {

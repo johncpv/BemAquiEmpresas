@@ -14,4 +14,8 @@ export interface SubscriptionUsageOverview {
   /** @nullable */
   nextCompetence: string | null;
   periods: SubscriptionUsageView[];
+  billingByErp?: boolean;
+  /** @nullable */
+  billingFrom?: string | null;
+  subscriptionVersion?: number;
 }
