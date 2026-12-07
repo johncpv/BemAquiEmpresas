@@ -41,7 +41,7 @@ namespace BemAqui.Integration.Tests.Finance;
 /// <c>partner-finance-v1</c>), com parceiro do catálogo, token gravado pelo hash, cliente e contrato externos (INT-07a/07b), o mapa de contas (INT-13) e o Inter de mentira
 /// (BNK-01b) com os jobs capturados. Cada teste prova um grupo de critérios.
 /// </summary>
-public class PartnerReceivableTests(TenancyFixture tenancy) : IClassFixture<TenancyFixture>
+public partial class PartnerReceivableTests(TenancyFixture tenancy) : IClassFixture<TenancyFixture>
 {
     private const string HostA = "a.localhost";
     private const string Base = "/api/v1/integration/receivables/";

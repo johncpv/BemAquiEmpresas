@@ -55,6 +55,13 @@ public sealed partial class ReceivableService
         db.FinancialTransactions.Add(transaction);
         db.ReceivableSettlements.Add(settlement);
         await RecalculateAsync(receivable, settlement, cancellationToken);
+
+        // Revisão de segurança (M2): data retroativa além do limite da FIN-01 avisa o Proprietário, como a baixa retroativa manual (o aviso entra na mesma gravação).
+        if (date < Today.AddDays(-(await parameters.LimitsAsync(cancellationToken)).BackdateDays))
+        {
+            await NotifyOwnersAsync($"Baixa de {receivable.Number} com data de {date:dd/MM/yyyy}, informada pelo aplicativo {appName}.", receivable.Id, cancellationToken);
+        }
+
         Publish(receivable, settlement, false);
         return settlement;
     }

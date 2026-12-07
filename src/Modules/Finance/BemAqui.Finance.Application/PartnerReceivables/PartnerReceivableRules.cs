@@ -47,6 +47,16 @@ public static class PartnerReceivableRules
     }
 
     /// <summary>
+    /// Revisão de segurança (A1, INT-08b): o aplicativo só recebe linha digitável, Pix e PDF do boleto emitido, sem cancelamento pendente, do título em aberto e com o
+    /// valor e o vencimento de agora. Título baixado (pelo aplicativo ou no ERP) ou cancelado nunca entrega um meio de pagamento.
+    /// </summary>
+    public static bool SlipPayable(Receivable receivable, BillingSlip? slip)
+    {
+        ArgumentNullException.ThrowIfNull(receivable);
+        return slip is { Status: BillingSlipStatus.Issued, CancelPending: false } && receivable.IsOpen && !SlipOutdated(receivable, slip);
+    }
+
+    /// <summary>
     /// Situação da cobrança (CA 1c e 2): cobrança do aplicativo, pendente de configuração, boleto sendo reemitido (CA 3) ou a situação do boleto mais recente. Título
     /// pago ou cancelado sem boleto fica com a situação do boleto que houve (ou <c>not_collected</c>).
     /// </summary>

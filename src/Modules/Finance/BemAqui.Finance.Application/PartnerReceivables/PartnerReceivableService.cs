@@ -34,6 +34,9 @@ public sealed class PartnerReceivableService(
     /// <summary>Aviso a quem tem <c>finance.edit</c> do cancelamento ou da redução de valor feitos pelo aplicativo (revisão de segurança, M2).</summary>
     public const string ChangeNotification = "finance.partner_receivable_change";
 
+    /// <summary>Aviso ao Proprietário do volume de recebimentos do aplicativo no dia acima do limite (revisão de segurança da INT-08b, M1b).</summary>
+    public const string DailyVolumeNotification = "finance.partner_receivable_daily_volume";
+
     /// <summary>Acima de tantos cancelamentos e reduções do aplicativo na mesma hora, um resumo por hora no lugar do aviso de cada título.</summary>
     public const int HourlyNoticeLimit = 5;
 
@@ -41,7 +44,10 @@ public sealed class PartnerReceivableService(
 
     public const string CreateForbiddenMessage = "O aplicativo não tem a permissão finance.create, necessária para criar o título.";
 
-    public const string AppIndex = "ix_partner_receivables_app_external";
+    public const string SettlementWithAmountChangeMessage =
+        "O mesmo envio não pode mudar o valor e informar o recebimento. Envie primeiro o valor novo, sem settlement, e depois o recebimento.";
+
+    public const string AppIndex ="ix_partner_receivables_app_external";
     public const string PeriodClosedCode = "period_closed";
     public const string NotEditableCode = "receivable_not_editable";
     public const string NotCancellableCode = "receivable_not_cancellable";
@@ -122,21 +128,32 @@ public sealed class PartnerReceivableService(
             };
         }
 
+        var competence = PartnerReceivableValidation.CompetenceOf(body);
+        var hash = PartnerReceivableValidation.BodyHash(externalId, body);
+
         // INT-08b CA 1: a conta do recebimento é a da accountKey no mapa do aplicativo (INT-13 CA 6b); chave sem conta ativa: 422 unknown_account_key.
+        // Revisão de segurança (B2): a chave só é resolvida (e a pendência só é gravada) depois da conferência de permissão; o reenvio igual não resolve nada.
         var settleAccount = (Guid?)null;
         if (body.Settlement is { } paid)
         {
-            var keys = await map.ResolveAccountKeysAsync(grant.ClientId, [paid.AccountKey!], cancellationToken);
-            if (keys.IsFailure)
+            var current = await db.PartnerReceivables.AsNoTracking().Where(p => p.AppId == grant.AppId && p.ExternalId == externalId).Select(p => p.BodyHash)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (current != hash)
             {
-                return keys.Error!;
+                if (await ForbiddenAsync(current is null, cancellationToken) is { } forbidden)
+                {
+                    return forbidden;
+                }
+
+                var keys = await map.ResolveAccountKeysAsync(grant.ClientId, [paid.AccountKey!], cancellationToken);
+                if (keys.IsFailure)
+                {
+                    return keys.Error!;
+                }
+
+                settleAccount = keys.Value[paid.AccountKey!];
             }
-
-            settleAccount = keys.Value[paid.AccountKey!];
         }
-
-        var competence = PartnerReceivableValidation.CompetenceOf(body);
-        var hash = PartnerReceivableValidation.BodyHash(externalId, body);
 
         await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
         await LockAsync(grant.AppId, externalId, cancellationToken);
@@ -155,9 +172,9 @@ public sealed class PartnerReceivableService(
         if (partner is null)
         {
             // Revisão de segurança (M2): a rota aceita finance.create ou finance.edit; criar exige finance.create.
-            if (!await permissions.HasPermissionAsync("finance", StandardActions.Create, cancellationToken))
+            if (await ForbiddenAsync(true, cancellationToken) is { } forbidden)
             {
-                return Error.Forbidden(Error.Codes.Forbidden, CreateForbiddenMessage);
+                return forbidden;
             }
 
             if (await SettlementPeriodErrorAsync(body, settleAccount, cancellationToken) is { } closedCreate)
@@ -194,9 +211,9 @@ public sealed class PartnerReceivableService(
             else
             {
                 // Revisão de segurança (M2): alterar título que já existe exige finance.edit (o reenvio igual, não).
-                if (!await permissions.HasPermissionAsync("finance", StandardActions.Edit, cancellationToken))
+                if (await ForbiddenAsync(false, cancellationToken) is { } forbidden)
                 {
-                    return Error.Forbidden(Error.Codes.Forbidden, EditForbiddenMessage);
+                    return forbidden;
                 }
 
                 if (await NotEditableAsync(receivable, cancellationToken) is { } locked)
@@ -212,6 +229,12 @@ public sealed class PartnerReceivableService(
                     {
                         Data = new Dictionary<string, object?> { ["fields"] = changed },
                     };
+                }
+
+                // Revisão de segurança (B1): valor novo e recebimento no mesmo envio é ambíguo (qual valor foi pago?): 422, um envio de cada vez.
+                if (body.Settlement is not null && body.Amount != receivable.Amount)
+                {
+                    return ReceivableService.Invalid("settlement", SettlementWithAmountChangeMessage);
                 }
 
                 if (await SettlementPeriodErrorAsync(body, settleAccount, cancellationToken) is { } closedUpdate)
@@ -232,6 +255,12 @@ public sealed class PartnerReceivableService(
 
         // INT-08b CA 1 e 3: o título nasce (ou fica) baixado na conta da accountKey, na data paga, origem "Aplicativo", na mesma gravação do título.
         ReceivableSettlement? settled = null;
+        if (outcome != PartnerReceivableOutcome.Unchanged && body.Settlement is not null && settleAccount is null)
+        {
+            // O título mudou entre a conferência da chave (fora da trava) e a gravação: o envio é refeito, nunca grava o título sem o recebimento.
+            return Error.Conflict("concurrency_conflict", "Este título mudou durante o envio. Tente de novo.");
+        }
+
         if (outcome != PartnerReceivableOutcome.Unchanged && settleAccount is { } settleTo)
         {
             var settlement = await receivables.SettleFromPartnerAppAsync(receivable, settleTo, body.Settlement!.PaidOn!.Value, grant.AppName, cancellationToken);
@@ -280,6 +309,7 @@ public sealed class PartnerReceivableService(
         {
             await NotifyChangeAsync(grant, receivable, $"informou o recebimento de {ReceivableService.Money(settled.Total)} em {settled.Date:dd/MM/yyyy}",
                 "settle:" + settled.Id.ToString("N"), now, cancellationToken);
+            await NotifyDailyVolumeAsync(grant, cancellationToken);
         }
 
         try
@@ -401,9 +431,10 @@ public sealed class PartnerReceivableService(
             return null;
         }
 
-        // Revisão de segurança (M1): o PDF do boleto de valor ou vencimento antigo não sai para o aplicativo.
+        // Revisão de segurança (M1, e A1 da INT-08b): o PDF do boleto de valor ou vencimento antigo, com cancelamento pendente ou do título já baixado ou cancelado
+        // não sai para o aplicativo (404, como o título sem boleto).
         var receivable = await db.Receivables.AsNoTracking().FirstAsync(r => r.Id == receivableId, cancellationToken);
-        return PartnerReceivableRules.SlipOutdated(receivable, slip) ? null : (receivableId.Value, slip.Id, slip.PdfAttachmentId!.Value);
+        return PartnerReceivableRules.SlipPayable(receivable, slip) ? (receivableId.Value, slip.Id, slip.PdfAttachmentId!.Value) : null;
     }
 
     /// <summary>
@@ -546,12 +577,40 @@ public sealed class PartnerReceivableService(
     }
 
     /// <summary>Cancelamentos, reduções e recebimentos informados pelo aplicativo desde <paramref name="since"/> (aviso por hora; o recebimento entra com a INT-08b).</summary>
-    private async Task<int> ChangesSinceAsync(Guid appId, DateTimeOffset since, CancellationToken ct)
+    private Task<int> ChangesSinceAsync(Guid appId, DateTimeOffset since, CancellationToken ct) =>
+        CountChangesAsync(db, db.PartnerReceivables.AsNoTracking().Where(p => p.AppId == appId), since, ct);
+
+    /// <summary>
+    /// Revisão de segurança (M1b): quando o aplicativo passa, no dia, de <c>finance.partner_daily_settlements</c> baixas ou de
+    /// <c>finance.partner_daily_settled_amount</c> recebidos (padrão 10 baixas ou R$ 50.000,00), o Proprietário é avisado uma vez por dia e aplicativo.
+    /// Só aviso: o teto com bloqueio está pendente do PO.
+    /// </summary>
+    private async Task NotifyDailyVolumeAsync(ConnectedAppGrant grant, CancellationToken ct)
     {
-        var partners = db.PartnerReceivables.AsNoTracking().Where(p => p.AppId == appId);
-        var settled = await partners.Join(db.ReceivableSettlements.AsNoTracking(), p => p.ReceivableId, s => s.ReceivableId, (p, s) => s)
-            .CountAsync(s => s.Source == SettlementSource.PartnerApp && s.CreatedAt >= since, ct);
-        return await CountChangesAsync(db, partners, since, ct) + settled;
+        var since = BusinessTime.StartOfDayUtc(Today);
+        var today = await db.PartnerReceivables.AsNoTracking().Where(p => p.AppId == grant.AppId)
+            .Join(db.ReceivableSettlements.AsNoTracking(), p => p.ReceivableId, s => s.ReceivableId, (p, s) => s)
+            .Where(s => s.Source == SettlementSource.PartnerApp && s.CreatedAt >= since)
+            .GroupBy(_ => 1).Select(g => new { Count = g.Count(), Total = g.Sum(s => s.Total) }).FirstOrDefaultAsync(ct);
+        if (today is null)
+        {
+            return;
+        }
+
+        var maxCount = await FinanceParametersService.ValueAsync(db, FinanceParametersService.PartnerDailySettlements, ct);
+        var maxAmount = await FinanceParametersService.ValueAsync(db, FinanceParametersService.PartnerDailySettledAmount, ct);
+        if (today.Count <= maxCount && today.Total <= maxAmount)
+        {
+            return;
+        }
+
+        var title = $"O aplicativo {grant.AppName} informou {today.Count.ToString(CultureInfo.InvariantCulture)} recebimentos hoje, somando {ReceivableService.Money(today.Total)}: "
+            + $"acima do limite do dia ({maxCount.ToString("0", CultureInfo.InvariantCulture)} baixas ou {ReceivableService.Money(maxAmount)}). Confira se o aplicativo está certo.";
+        var key = "partner-receivable-daily:" + grant.AppId.ToString("N") + ":" + Today.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
+        foreach (var owner in await users.OwnerIdsAsync(ct))
+        {
+            await notifications.NotifyOnceAsync(owner, DailyVolumeNotification, title, "/app/financeiro/receber", key, ct);
+        }
     }
 
     /// <summary>
@@ -564,16 +623,25 @@ public sealed class PartnerReceivableService(
             : null;
 
     /// <summary>
-    /// Cancelamentos feitos pelo aplicativo e reduções de valor dos títulos de <paramref name="partners"/> desde <paramref name="since"/> (aviso por hora e alerta da
-    /// saúde da integração, INT-15). A redução conta uma vez por título (a última).
+    /// Cancelamentos feitos pelo aplicativo, reduções de valor e recebimentos informados pelo aplicativo nos títulos de <paramref name="partners"/> desde
+    /// <paramref name="since"/> (aviso por hora e alerta da saúde da integração, INT-15). A redução conta uma vez por título (a última). O recebimento entra também
+    /// no alerta diário desde a revisão de segurança da INT-08b (M1a, revê a D11).
     /// </summary>
     internal static async Task<int> CountChangesAsync(IFinanceDb db, IQueryable<PartnerReceivable> partners, DateTimeOffset since, CancellationToken ct)
     {
         var cancelled = await partners.Join(db.Receivables.AsNoTracking(), p => p.ReceivableId, r => r.Id, (p, r) => r)
             .CountAsync(r => r.CancelledAt >= since && r.CancelReason != null && r.CancelReason.StartsWith(CancelPrefix), ct);
         var reduced = await partners.CountAsync(p => p.ReducedAt >= since, ct);
-        return cancelled + reduced;
+        var settled = await partners.Join(db.ReceivableSettlements.AsNoTracking(), p => p.ReceivableId, s => s.ReceivableId, (p, s) => s)
+            .CountAsync(s => s.Source == SettlementSource.PartnerApp && s.CreatedAt >= since, ct);
+        return cancelled + reduced + settled;
     }
+
+    /// <summary>Criar exige <c>finance.create</c>; alterar título que já existe, <c>finance.edit</c> (revisão de segurança M2 da INT-08a).</summary>
+    private async Task<Error?> ForbiddenAsync(bool creating, CancellationToken ct) =>
+        await permissions.HasPermissionAsync("finance", creating ? StandardActions.Create : StandardActions.Edit, ct)
+            ? null
+            : Error.Forbidden(Error.Codes.Forbidden, creating ? CreateForbiddenMessage : EditForbiddenMessage);
 
     private async Task<PartnerReceivable> TrackedAsync(PartnerReceivable partner, CancellationToken ct) =>
         db.Entry(partner).State == EntityState.Detached ? await db.PartnerReceivables.FirstAsync(p => p.Id == partner.Id, ct) : partner;
@@ -595,7 +663,8 @@ public sealed class PartnerReceivableService(
         AddParts(partner, parts, resolved);
 
         // CA 3: valor ou vencimento novo com boleto aberto: o boleto antigo é cancelado no Inter e o novo sai na confirmação (ReissueAsync).
-        if ((amountChanged || dueChanged) && receivable.BillingSlipId is not null)
+        // Revisão de segurança (B1): com settlement no mesmo envio, o boleto é cancelado só como "liquidado por outro meio" (sem reemissão), logo depois.
+        if ((amountChanged || dueChanged) && receivable.BillingSlipId is not null && body.Settlement is null)
         {
             // Revisão de segurança (M1): a reemissão só fica pendente se o cancelamento foi de fato pedido agora (boleto já com cancelamento pendente mantém o estado).
             if (await reactions.RequestCancelAsync(receivable, amountChanged ? BillingSlipCancelReason.AmountChanged : BillingSlipCancelReason.DueDateChanged, ct))
@@ -670,10 +739,10 @@ public sealed class PartnerReceivableService(
             : null;
         var outdated = PartnerReceivableRules.SlipOutdated(receivable, slip);
         var (collectionStatus, message) = PartnerReceivableRules.CollectionOf(partner, receivable, slip?.Status, outdated);
-        var payable = slip is { Status: BillingSlipStatus.Issued } && !outdated;
+        var payable = PartnerReceivableRules.SlipPayable(receivable, slip);
         var slipView = slip is null ? null : new PartnerReceivableSlipView(PartnerReceivableRules.SlipStatus(slip.Status), slip.Amount, slip.DueDate,
             payable ? slip.DigitableLine : null, payable ? slip.PixCopyPaste : null,
-            payable && slip.PdfAttachmentId is not null ?"/api/v1/integration/receivables/" + Uri.EscapeDataString(partner.ExternalId) + "/pdf" : null);
+            payable && slip.PdfAttachmentId is not null ? "/api/v1/integration/receivables/" + Uri.EscapeDataString(partner.ExternalId) + "/pdf" : null);
         return new PartnerReceivableView(partner.ExternalId, receivable.Number, partner.PartyExternalId, partner.ContractExternalId, partner.Category, receivable.Description,
             PartnerClosingRules.FormatCompetence(partner.Competence), receivable.IssueDate, receivable.DueDate!.Value, receivable.Amount, parts, partner.Collection,
             PartnerReceivableRules.StatusCode(receivable.Status), receivable.IsOverdue(Today), receivable.PaidAmount, paidOn, collectionStatus, message, slipView, null,

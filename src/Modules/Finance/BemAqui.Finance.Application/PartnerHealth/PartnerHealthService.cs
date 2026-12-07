@@ -76,7 +76,7 @@ public sealed class PartnerHealthService(
         var refusedReceivables = await refusals.CountAsync(app.ClientId, PartnerHealthRules.ReceivablesRoutePrefix, now.AddDays(-PartnerHealthRules.RefusedReceivablesDays), null, cancellationToken);
         var refusedBatchTotals = await refusals.CountAsync(app.ClientId, PartnerHealthRules.SettlementRoutePrefix, since30, "totals_mismatch", cancellationToken);
 
-        // Revisão de segurança da INT-08a (M2): cancelamentos e reduções de valor de títulos feitos pelo aplicativo hoje, contra o limite do dia.
+        // Revisão de segurança da INT-08a (M2): cancelamentos, reduções de valor e (INT-08b, M1a) recebimentos de títulos feitos pelo aplicativo hoje, contra o limite do dia.
         var appTitles = db.PartnerReceivables.AsNoTracking().Where(p => p.ClientId == app.ClientId);
         var changesToday = await PartnerReceivables.PartnerReceivableService.CountChangesAsync(db, appTitles, BusinessTime.StartOfDayUtc(today), cancellationToken);
         var openTitles = changesToday == 0 ? 0 : await appTitles.Join(db.Receivables.AsNoTracking(), p => p.ReceivableId, r => r.Id, (p, r) => r)
@@ -291,7 +291,7 @@ public sealed class PartnerHealthService(
         if (changesToday > 0)
         {
             items.Add(new("receivables_changed", PartnerHealthSeverity.Warning,
-                $"O aplicativo cancelou ou reduziu o valor de {changesToday.ToString(CultureInfo.InvariantCulture)} títulos hoje: acima do limite do dia ({PartnerHealthRules.MaxDailyChanges} ou {PartnerHealthRules.MaxDailyChangesPct}% dos títulos abertos). Confira.",
+                $"O aplicativo cancelou, reduziu o valor ou informou o recebimento de {changesToday.ToString(CultureInfo.InvariantCulture)} títulos hoje: acima do limite do dia ({PartnerHealthRules.MaxDailyChanges} ou {PartnerHealthRules.MaxDailyChangesPct}% dos títulos abertos). Confira.",
                 Finance("/app/financeiro/receber"), "Ver títulos"));
         }
 
