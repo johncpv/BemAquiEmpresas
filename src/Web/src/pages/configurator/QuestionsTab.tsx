@@ -166,7 +166,7 @@ function QuestionItem({ uid, question: q, index, count, readOnly, open, groupHea
                 <Field label="Máximo" error={err('max')}>{(p) => <NumberInput {...p} value={q.max} onChange={(max) => onChange({ max })} />}</Field>
               </>
             ) : null}
-            <Field label="Valor inicial" error={err('defaultValue')} hint="Já vem preenchido na obra; quem responde só muda se precisar.">
+            <Field label="Valor inicial" error={err('defaultValue')} hint={q.kind === QuestionKind.Option && options.length === 0 ? 'Adicione as opções abaixo e depois escolha aqui a que já vem marcada.' : 'Já vem preenchido na obra; quem responde só muda se precisar.'}>
               {(p) => q.kind === QuestionKind.Boolean ? (
                 <select {...p} value={q.defaultValue ?? ''} className={input} onChange={(e) => onChange({ defaultValue: e.target.value || null })}>
                   <option value="">Sem valor inicial</option><option value="true">Sim</option><option value="false">Não</option>
@@ -200,17 +200,23 @@ function QuestionItem({ uid, question: q, index, count, readOnly, open, groupHea
               <label className="inline-flex items-center gap-2"><input type="checkbox" checked={q.checkOnQuality} onChange={(e) => onChange({ checkOnQuality: e.target.checked })} />Conferir na Qualidade<Dica nome="Conferir na Qualidade" texto={CONFIGURATOR_DICAS.conferirQualidade} /></label>
               <span className="inline-flex items-center"><label className="inline-flex items-center gap-2"><input type="checkbox" checked={q.isCommercial} onChange={(e) => onChange({ isCommercial: e.target.checked })} />Muda o que foi vendido</label><Dica nome="Muda o que foi vendido" texto={CONFIGURATOR_DICAS.mudaVendido} /></span>
             </div>
-            <Field label="Texto de ajuda" error={err('helpText')} className="sm:col-span-2">
-              {(p) => <input {...p} value={q.helpText ?? ''} maxLength={200} onChange={(e) => onChange({ helpText: e.target.value || null })} className={input} />}
+            <Field label="Texto de ajuda" error={err('helpText')} hint="Aparece para quem responde, embaixo da pergunta. Diga o que medir ou escolher e de onde vem o dado." className="sm:col-span-2">
+              {(p) => <input {...p} value={q.helpText ?? ''} maxLength={200} placeholder="Ex.: Distância entre o piso da primeira e o da última parada, em metros." onChange={(e) => onChange({ helpText: e.target.value || null })} className={input} />}
             </Field>
             {q.kind === QuestionKind.Option ? (
               <div className="space-y-2 sm:col-span-2">
                 <p className="text-sm font-medium">Opções ({options.length} de {LIMITS.options})</p>
+                <p className="text-xs text-muted-foreground">O valor é o código curto usado nas regras (minúsculas, sem espaço); o texto é o que o vendedor vê.</p>
+                {options.length > 0 ? (
+                  <div aria-hidden="true" className="grid grid-cols-[1fr_1fr_auto] gap-2 text-xs font-medium text-muted-foreground">
+                    <span>Valor</span><span>Texto que aparece</span><span className="w-9" />
+                  </div>
+                ) : null}
                 {err('options') ? <p role="alert" className="text-xs text-crit-ink">{err('options')}</p> : null}
                 {options.map((o, k) => (
                   <div key={k} className="grid grid-cols-[1fr_1fr_auto] items-start gap-2">
-                    <input aria-label={`Valor da opção ${k + 1}`} value={o.value} maxLength={40} aria-invalid={optionBad(o) || !!errors[`[${index}].options[${k}].value`]} onChange={(e) => setOption(k, { value: e.target.value })} className={input} />
-                    <input aria-label={`Rótulo da opção ${k + 1}`} value={o.label} maxLength={80} aria-invalid={!!errors[`[${index}].options[${k}].label`]} onChange={(e) => setOption(k, { label: e.target.value })} className={input} />
+                    <input aria-label={`Valor da opção ${k + 1}`} placeholder="ex.: inox" value={o.value} maxLength={40} aria-invalid={optionBad(o) || !!errors[`[${index}].options[${k}].value`]} onChange={(e) => setOption(k, { value: e.target.value })} className={input} />
+                    <input aria-label={`Rótulo da opção ${k + 1}`} placeholder="ex.: Inox escovado" value={o.label} maxLength={80} aria-invalid={!!errors[`[${index}].options[${k}].label`]} onChange={(e) => setOption(k, { label: e.target.value })} className={input} />
                     <button type="button" aria-label={`Remover a opção ${k + 1}`} className={btn} onClick={() => onChange({ options: options.filter((_, n) => n !== k) })}><Trash2 aria-hidden="true" className="size-4" /></button>
                     {errors[`[${index}].options[${k}].value`] ? <p role="alert" className="col-span-3 text-xs text-crit-ink">{errors[`[${index}].options[${k}].value`]}</p> : null}
                   </div>
@@ -221,7 +227,7 @@ function QuestionItem({ uid, question: q, index, count, readOnly, open, groupHea
             <details className="text-sm sm:col-span-2">
               <summary className="cursor-pointer font-medium">Avançado</summary>
               <div className="mt-2 max-w-xs">
-                <Field label="Chave (nome usado nas fórmulas)" error={err('key')} hint={locked ? 'Travada: a pergunta existe na revisão liberada.' : 'Minúsculas, dígitos e _, até 40 caracteres.'}>
+                <Field label="Chave (nome usado nas fórmulas)" error={err('key')} hint={locked ? 'Travada: a pergunta existe na revisão liberada.' : 'Gerada sozinha a partir do rótulo; só mude se precisar. Minúsculas, dígitos e _, até 40 caracteres.'}>
                   {(p) => <input {...p} value={q.key} maxLength={40} disabled={locked} onChange={(e) => { setKeyTouched(true); onChange({ key: e.target.value }) }} className={input} />}
                 </Field>
               </div>
