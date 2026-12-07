@@ -1226,7 +1226,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
   - **Ajuda:** não se aplica.
   - **Não faz:** importar histórico; configurar NFS-e consolidada (FIS-07).
 
-- **INT-99 [ ] Fechamento da feature: E2E do fluxo completo no sandbox e rodada completa do CI (P)** — ordem 21 — depende de INT-06a a INT-17 (menos FIS-07)
+- **INT-99 [ ] Fechamento da feature: E2E do fluxo completo no sandbox e rodada completa do CI (P)** — ordem 21 — depende de INT-06a a INT-17 (menos FIS-07) — `E2E dos CA 1 a 3 escritos em 07/12/2026 (partner-connect-billing, partner-cash e partner-competence); CA 4 sem spec neste repositório (a ATD-99 ainda é Draft e o fluxo do Conecta não tem E2E aqui); fecha com a rodada completa verde (CA 5)`
   - **Como** mantenedor, **quero** um E2E por fluxo principal, **para** liberar o deploy do marco com a rodada completa verde.
   - **CA:**
     1. E2E "Conectar e cobrar": plataforma cadastra e libera o aplicativo; Proprietário conecta com 2FA; aplicativo falso envia cliente, contrato e título; título é pago no sandbox; aviso chega assinado.
