@@ -813,6 +813,7 @@ export * from './groupSaved';
 export * from './groupSummary';
 export * from './healthAccessItem';
 export * from './healthFailureItem';
+export * from './healthNoticesItem';
 export * from './healthQueueItem';
 export * from './healthSummaryItem';
 export * from './helpAnswer';
