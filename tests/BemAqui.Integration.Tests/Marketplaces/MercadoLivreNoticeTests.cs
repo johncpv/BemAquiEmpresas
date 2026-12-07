@@ -130,7 +130,8 @@ public class MercadoLivreNoticeTests(TenancyFixture tenancy) : IClassFixture<Ten
     private async Task<WebhookEvent> RoundTripAsync(Tenant tenant, string seller, string topic, string resource, string resourceId)
     {
         (await PostAsync(FakeMercadoLivre.Notice(topic, resource, seller, OurApp, Sent(TimeSpan.FromMinutes(1))))).Should().Be(HttpStatusCode.OK);
-        var entry = (await InboxAsync(seller)).Single(e => e.ResourceId == resourceId);
+        // O mais recente: um aviso repetido do mesmo recurso, já entregue antes, também está na caixa de entrada.
+        var entry = (await InboxAsync(seller)).Where(e => e.ResourceId == resourceId).OrderByDescending(e => e.ReceivedAt).ThenByDescending(e => e.Id).First();
         await DeliverAsync();
         var evt = await _h.WithDbAsync(tenant, db => db.WebhookEvents.AsNoTracking()
             .FirstOrDefaultAsync(e => e.ExternalId == MarketplaceNoticeDelivery.ExternalIdPrefix + entry.Id.ToString("N")));
