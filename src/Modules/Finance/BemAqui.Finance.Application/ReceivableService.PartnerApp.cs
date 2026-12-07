@@ -62,7 +62,7 @@ public sealed partial class ReceivableService
             await NotifyOwnersAsync($"Baixa de {receivable.Number} com data de {date:dd/MM/yyyy}, informada pelo aplicativo {appName}.", receivable.Id, cancellationToken);
         }
 
-        Publish(receivable, settlement, false);
+        await PublishAsync(receivable, settlement, false, cancellationToken);
         return settlement;
     }
 }

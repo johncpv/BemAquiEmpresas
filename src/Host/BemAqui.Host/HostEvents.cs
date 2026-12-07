@@ -36,6 +36,8 @@ public static class HostEvents
             // INT-09b: fechamento aceito ou recusado vira o aviso period_closing.* só para o aplicativo que enviou.
             .AddHandler<BemAqui.Finance.Contracts.PartnerPeriodClosingAccepted, BemAqui.Finance.Application.PartnerClosingWebhooks>()
             .AddHandler<BemAqui.Finance.Contracts.PartnerPeriodClosingRejected, BemAqui.Finance.Application.PartnerClosingWebhooks>()
+            // INT-10: título de aplicativo emitido, quitado, vencido ou cancelado vira o aviso receivable.* só para o aplicativo dono.
+            .AddHandler<BemAqui.Finance.Contracts.PartnerReceivableNoticeRaised, BemAqui.Finance.Application.PartnerReceivables.PartnerReceivableWebhooks>()
             .AddHandler<BemAqui.Fiscal.Contracts.InvoiceAuthorized, BemAqui.Fiscal.Application.Invoices.InvoiceWebhooks>()
             .AddHandler<BemAqui.Fiscal.Contracts.InvoiceCancelled, BemAqui.Fiscal.Application.Invoices.InvoiceWebhooks>()
             .AddHandler<BemAqui.Fiscal.Contracts.InvoiceRejected, BemAqui.Fiscal.Application.Invoices.InvoiceWebhooks>()

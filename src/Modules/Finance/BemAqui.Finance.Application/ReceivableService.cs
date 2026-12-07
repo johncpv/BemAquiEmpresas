@@ -34,6 +34,7 @@ public sealed partial class ReceivableService(
     IProjects projects,
     BillingSlipReactions billing,
     Reconciliation.ReconciliationPeriodGuard period,
+    PartnerReceivables.PartnerReceivableNotices partnerNotices,
     TimeProvider clock)
 {
     public const string NumberIndex = "ix_receivables_number";

@@ -1182,6 +1182,43 @@
         }
       }
     },
+    "/api/v1/integration/events": {
+      "get": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationListEvents",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationEventsPage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/integration/whatsapp-messages/{id}": {
       "get": {
         "tags": [
@@ -92103,6 +92140,28 @@
           }
         },
         "additionalProperties": false
+      },
+      "IntegrationEventsPage": {
+        "required": [
+          "items",
+          "nextCursor",
+          "hasMore"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array"
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "hasMore": {
+            "type": "boolean"
+          }
+        }
       },
       "IntegrationIdentityChallenge": {
         "required": [

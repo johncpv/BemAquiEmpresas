@@ -89,6 +89,8 @@ public interface IFinanceDb
 
     DbSet<PartnerReceivablePart> PartnerReceivableParts { get; }
 
+    DbSet<PartnerReceivableOverdueNotice> PartnerReceivableOverdueNotices { get; }
+
     DbSet<BankIntegration> BankIntegrations { get; }
 
     DbSet<BankStatementBatch> BankStatementBatches { get; }

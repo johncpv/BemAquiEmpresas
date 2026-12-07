@@ -262,6 +262,8 @@ public sealed partial class ReceivableService
         receivable.CancelledBy = currentUser.UserId;
         await billing.RequestCancelAsync(receivable, BillingSlipCancelReason.ReceivableCancelled, cancellationToken);
         await NotifyOwnersAsync($"Título {receivable.Number} de {Money(balance)} cancelado por {await WhoAsync(cancellationToken)}: {reason}", receivable.Id, cancellationToken);
+        // INT-10 CA 1: título de aplicativo cancelado no ERP avisa o aplicativo (outbox, mesma transação).
+        await partnerNotices.RaiseAsync(receivable, PartnerReceivableNoticeTypes.Cancelled, null, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         return (await DetailsAsync([receivable], cancellationToken))[0];
     }

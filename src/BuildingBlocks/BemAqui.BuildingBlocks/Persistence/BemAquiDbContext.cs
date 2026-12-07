@@ -239,6 +239,8 @@ public abstract class BemAquiDbContext(DbContextOptions options) : DbContext(opt
             b.Property(e => e.Resource).HasMaxLength(200);
             b.Property(e => e.Data).HasColumnType("text");
             b.HasIndex(e => e.OccurredAt);
+            // Releitura GET /integration/events (INT-10 CA 7): filtra data IS NOT NULL e pagina por (created_at, id).
+            b.HasIndex(e => new { e.CreatedAt, e.Id }).HasFilter("data IS NOT NULL").HasDatabaseName(OutboundEventFeed.FeedIndex);
         });
 
         modelBuilder.Entity<OutboundDelivery>(b =>

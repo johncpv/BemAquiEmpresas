@@ -44,6 +44,7 @@ public static class WebhooksServiceCollectionExtensions
         services.AddScoped<OutboundDeliveryScheduler>();
         services.AddScoped<OutboundSubscriptionService>();
         services.AddScoped<SandboxSampleEventService>(); // INT-12a CA 29
+        services.AddScoped<OutboundEventFeed>(); // INT-10: releitura de avisos por GET /integration/events
         services.AddScoped<Integration.IOutboundSubscriptions>(sp => sp.GetRequiredService<OutboundSubscriptionService>());
         services.AddScoped<Integration.IOutboundWebhookPublisher, OutboundWebhookPublisher>();
         services.AddScoped<OutboundWebhooksAdmin>();

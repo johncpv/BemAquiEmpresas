@@ -29,6 +29,7 @@ public sealed partial class BillingSlipProcessor(
     INotificationService notifications,
     IUserDirectory users,
     IEventPublisher events,
+    PartnerReceivables.PartnerReceivableNotices partnerNotices,
     TenantContextHolder tenant,
     IOptions<InterOptions> options,
     TimeProvider clock,
@@ -203,6 +204,7 @@ public sealed partial class BillingSlipProcessor(
         var stored = await attachments.StoreGeneratedAsync(BillingSlipService.AttachmentOwner, slip.Id, $"boleto-{receivable.Number}.pdf", "application/pdf", bytes, ct);
         slip.MarkIssued(found.Data, stored.Id, found.Payload, clock.GetUtcNow());
         events.Publish(new BillingSlipIssued(slip.Id, receivable.Id, receivable.PartyId, slip.Amount, slip.DueDate));
+        await partnerNotices.RaiseAsync(receivable, PartnerReceivableNoticeTypes.Issued, null, ct); // INT-10 CA 1: cobrança do ERP emitida
         if (slip.RequestedBy is { } requester)
         {
             notifications.Notify(requester, BillingSlipService.NotificationType, $"Boleto do título {receivable.Number} emitido pelo Inter.", BillingSlipService.Link(receivable.Id));
