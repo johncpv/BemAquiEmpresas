@@ -26,6 +26,9 @@ public sealed class CollectionEligibility(IFinanceDb db, TimeProvider clock)
     public const string AppCollectsReason = "Cobrança feita pelo aplicativo";
     public const string ReissuingReason = "Boleto do aplicativo em reemissão";
 
+    /// <summary>INT-18 CA 27 (P1): o aplicativo informou o recebimento (ou outra operação) acima do teto; até a decisão, a régua não lembra o cliente.</summary>
+    public const string AwaitingAppReason = "Recebimento informado pelo aplicativo aguardando aprovação";
+
     /// <summary>O mesmo código de <c>PartnerReceivableService.PendingRefused</c> (o serviço fica em outro namespace do módulo).</summary>
     private const string RefusedPending = PartnerReceivables.PartnerReceivableService.PendingRefused;
 
@@ -61,6 +64,9 @@ public sealed class CollectionEligibility(IFinanceDb db, TimeProvider clock)
         var partnerRows = partnerIds.Count == 0 ? [] : await db.PartnerReceivables.AsNoTracking().Where(p => partnerIds.Contains(p.ReceivableId))
             .Select(p => new { p.ReceivableId, p.Collection, p.ReissuePending, p.CollectionPending }).ToListAsync(cancellationToken);
         var appCollects = partnerRows.Where(p => p.Collection != PartnerReceivable.CollectionErp).Select(p => p.ReceivableId).ToHashSet();
+        var awaitingApp = partnerIds.Count == 0 ? [] : (await db.PartnerPendingOperations.AsNoTracking()
+            .Where(o => partnerIds.Contains(o.ReceivableId) && o.Status == PartnerOperationStatuses.Pending).Select(o => o.ReceivableId).Distinct()
+            .ToListAsync(cancellationToken)).ToHashSet();
         // Revisão de segurança (M1): título erp com o boleto sendo reemitido, ou com a reemissão recusada e o boleto de valor ou vencimento antigo, fica fora da régua.
         var erpRows = partnerRows.Where(p => p.Collection == PartnerReceivable.CollectionErp).ToList();
         var reissuing = erpRows.Where(p => p.ReissuePending).Select(p => p.ReceivableId).ToHashSet();
@@ -84,6 +90,7 @@ public sealed class CollectionEligibility(IFinanceDb db, TimeProvider clock)
                 ?? (slipPaid[r.Id].Any(s => s.Status == BillingSlipStatus.PaidPendingReview) ? SlipPaidReason : slipPaid[r.Id].Any() ? PaidReason : null)
                 ?? (settledToday.Contains(r.Id) ? SettledTodayReason : null)
                 ?? (pausedReceivables.Contains(r.Id) || pausedParties.Contains(r.PartyId) ? PausedReason : null)
+                ?? (awaitingApp.Contains(r.Id) ? AwaitingAppReason : null)
                 ?? (appCollects.Contains(r.Id) ? AppCollectsReason : null)
                 ?? (reissuing.Contains(r.Id) ? ReissuingReason : null)
                 ?? (withoutSlip.Contains(r.Id) ? NoSlipReason : null)

@@ -91,6 +91,15 @@ public interface IFinanceDb
 
     DbSet<PartnerReceivableOverdueNotice> PartnerReceivableOverdueNotices { get; }
 
+    /// <summary>INT-18: consumo do teto de baixas automáticas por aplicativo e dia de São Paulo.</summary>
+    DbSet<PartnerLimitUsage> PartnerLimitUsage { get; }
+
+    /// <summary>INT-18: operações do aplicativo aguardando aprovação.</summary>
+    DbSet<PartnerPendingOperation> PartnerPendingOperations { get; }
+
+    /// <summary>INT-18: alterações do teto por pessoa (segregação D13).</summary>
+    DbSet<PartnerLimitChange> PartnerLimitChanges { get; }
+
     DbSet<BankIntegration> BankIntegrations { get; }
 
     /// <summary>Banco simulado da empresa de teste (INT-12b CA 2): vazia em empresa real.</summary>

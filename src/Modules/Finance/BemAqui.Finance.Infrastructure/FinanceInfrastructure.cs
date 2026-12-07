@@ -237,6 +237,15 @@ public static class FinanceInfrastructure
         services.TryAddScoped<BemAqui.Finance.Application.PartnerReceivables.PartnerReceivableWebhooks>();
         services.AddAuditableEntity<PartnerReceivable>("finance");
         services.AddAuditableEntity<PartnerReceivablePart>("finance");
+        // INT-18: teto de baixas automáticas por aplicativo (contador do dia, fila de aprovação, seção da página do aplicativo, pauta e avisos).
+        services.TryAddScoped<BemAqui.Finance.Application.PartnerLimits.PartnerLimitGate>();
+        services.TryAddScoped<BemAqui.Finance.Application.PartnerLimits.PartnerLimitService>();
+        services.TryAddScoped<BemAqui.Finance.Application.PartnerLimits.PartnerPendingOperationService>();
+        services.TryAddScoped<BemAqui.Finance.Application.PartnerLimits.PartnerLimitConnectionConsumer>();
+        services.TryAddScoped<BemAqui.Finance.Application.PartnerLimits.PartnerOperationWebhooks>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Agenda.IAgendaSource, BemAqui.Finance.Application.PartnerLimits.PartnerLimitAgendaSource>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Agenda.IAgendaSource, BemAqui.Finance.Application.PartnerLimits.PartnerLimitNearAgendaSource>());
+        services.AddAuditableEntity<PartnerPendingOperation>("finance");
         // INT-09a: fechamento de competência do aplicativo (entrada), conferido com os lotes de liquidação da INT-14a.
         services.Replace(ServiceDescriptor.Scoped<IPartnerSettlementTotals, BemAqui.Finance.Application.PartnerSettlement.SettlementLedgerTotals>());
         services.TryAddScoped<PartnerClosingService>();

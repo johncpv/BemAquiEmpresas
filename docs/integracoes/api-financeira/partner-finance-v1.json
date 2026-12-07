@@ -998,6 +998,16 @@
                 }
               }
             }
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerReceivableView"
+                }
+              }
+            }
           }
         },
         "x-scope": "finance.create|finance.edit"
@@ -1158,6 +1168,16 @@
                 }
               }
             }
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerReceivableView"
+                }
+              }
+            }
           }
         },
         "x-scope": "finance.edit"
@@ -1186,6 +1206,50 @@
         },
         "x-scope": "finance.view",
         "x-example-note": "Devolve o PDF do boleto com Pix do título (application/pdf). Sem boleto emitido, 404 not_found."
+      }
+    },
+    "/api/v1/integration/pending-operations/{id}": {
+      "get": {
+        "tags": [
+          "Integração (aplicativos)"
+        ],
+        "operationId": "IntegrationGetPendingOperation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerPendingOperationView"
+                },
+                "example": {
+                  "id": "01938a6e-2f00-7c3a-9b1e-0000000000d1",
+                  "externalId": "fat_2026_12_000125",
+                  "kind": "settle",
+                  "status": "pending_approval",
+                  "reason": "daily_amount",
+                  "amount": 6000.00,
+                  "requestedAt": "2026-12-07T14:03:22Z",
+                  "decidedAt": null,
+                  "rejectCode": null,
+                  "notExecutedCode": null
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "finance.view"
       }
     },
     "/api/v1/integration/sandbox/receivables/{externalId}/pay": {
@@ -1783,6 +1847,192 @@
                   "party_id": "01938a6e-2f00-7c3a-9b1e-0000000000b1"
                 },
                 "resource": "/api/v1/integration/receivables/fat_2026_12_000123"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Recebido. Responda qualquer 2xx em até 10 segundos; fora disso, o ERP tenta de novo."
+          }
+        }
+      }
+    },
+    "receivable.operation_rejected": {
+      "post": {
+        "operationId": "Webhook_receivable_operation_rejected",
+        "summary": "A operação que passou do teto de baixas automáticas foi recusada no ERP. O título não mudou; reason traz o código do motivo (not_recognized, duplicate, wrong_amount ou other).",
+        "description": "Aviso assinado (HMAC-SHA256 de \"{timestamp}.{corpo}\" com o segredo de avisos da conexão). Veja o guia: validar a assinatura dos avisos.",
+        "parameters": [
+          {
+            "name": "BemAqui-Event-Id",
+            "in": "header",
+            "required": true,
+            "description": "Id do aviso (o mesmo do corpo). Guarde para não processar duas vezes.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Event-Type",
+            "in": "header",
+            "required": true,
+            "description": "Tipo do aviso.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Timestamp",
+            "in": "header",
+            "required": true,
+            "description": "Segundos desde 1970 (UTC), parte da assinatura. Recuse diferença maior que 5 minutos.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Signature",
+            "in": "header",
+            "required": true,
+            "description": "v1=<hex>; na troca de segredo, v1=<nova>,v1=<antiga>.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Connection",
+            "in": "header",
+            "required": true,
+            "description": "Id da conexão, fora da assinatura: use para achar o segredo antes de ler o corpo.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Environment",
+            "in": "header",
+            "required": false,
+            "description": "test ou live, fora da assinatura: só para roteamento e log.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerWebhookEnvelope"
+              },
+              "example": {
+                "id": "01938a6e-2f00-7c3a-9b1e-000000000015",
+                "type": "receivable.operation_rejected",
+                "contract": 1,
+                "occurred_at": "2026-12-07T16:20:00.000Z",
+                "tenant": "empresa-exemplo",
+                "connection_id": "01938a6e-2f00-7c3a-9b1e-0000000000c1",
+                "data": {
+                  "pending_operation_id": "01938a6e-2f00-7c3a-9b1e-0000000000d1",
+                  "external_id": "fat_2026_12_000125",
+                  "result": "rejected",
+                  "reason": "duplicate"
+                },
+                "resource": "/api/v1/integration/pending-operations/01938a6e-2f00-7c3a-9b1e-0000000000d1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Recebido. Responda qualquer 2xx em até 10 segundos; fora disso, o ERP tenta de novo."
+          }
+        }
+      }
+    },
+    "receivable.operation_not_executed": {
+      "post": {
+        "operationId": "Webhook_receivable_operation_not_executed",
+        "summary": "A operação foi aprovada, mas uma regra não valia mais (ex.: título cancelado, competência fechada, aplicativo sem o escopo) e nada foi executado. reason traz o código do erro.",
+        "description": "Aviso assinado (HMAC-SHA256 de \"{timestamp}.{corpo}\" com o segredo de avisos da conexão). Veja o guia: validar a assinatura dos avisos.",
+        "parameters": [
+          {
+            "name": "BemAqui-Event-Id",
+            "in": "header",
+            "required": true,
+            "description": "Id do aviso (o mesmo do corpo). Guarde para não processar duas vezes.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Event-Type",
+            "in": "header",
+            "required": true,
+            "description": "Tipo do aviso.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Timestamp",
+            "in": "header",
+            "required": true,
+            "description": "Segundos desde 1970 (UTC), parte da assinatura. Recuse diferença maior que 5 minutos.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Signature",
+            "in": "header",
+            "required": true,
+            "description": "v1=<hex>; na troca de segredo, v1=<nova>,v1=<antiga>.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Connection",
+            "in": "header",
+            "required": true,
+            "description": "Id da conexão, fora da assinatura: use para achar o segredo antes de ler o corpo.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "BemAqui-Environment",
+            "in": "header",
+            "required": false,
+            "description": "test ou live, fora da assinatura: só para roteamento e log.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerWebhookEnvelope"
+              },
+              "example": {
+                "id": "01938a6e-2f00-7c3a-9b1e-000000000016",
+                "type": "receivable.operation_not_executed",
+                "contract": 1,
+                "occurred_at": "2026-12-07T16:25:00.000Z",
+                "tenant": "empresa-exemplo",
+                "connection_id": "01938a6e-2f00-7c3a-9b1e-0000000000c1",
+                "data": {
+                  "pending_operation_id": "01938a6e-2f00-7c3a-9b1e-0000000000d2",
+                  "external_id": "fat_2026_12_000126",
+                  "result": "not_executed",
+                  "reason": "receivable_not_editable"
+                },
+                "resource": "/api/v1/integration/pending-operations/01938a6e-2f00-7c3a-9b1e-0000000000d2"
               }
             }
           }
@@ -3160,6 +3410,66 @@
         },
         "additionalProperties": false
       },
+      "PartnerPendingOperationView": {
+        "required": [
+          "id",
+          "externalId",
+          "kind",
+          "status",
+          "reason",
+          "amount",
+          "requestedAt",
+          "decidedAt",
+          "rejectCode",
+          "notExecutedCode"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "externalId": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "rejectCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "notExecutedCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "PartnerReceivableBody": {
         "required": [
           "partyExternalId",
@@ -3537,6 +3847,19 @@
             "format": "date-time"
           },
           "result": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pendingOperationId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "reason": {
             "type": [
               "null",
               "string"

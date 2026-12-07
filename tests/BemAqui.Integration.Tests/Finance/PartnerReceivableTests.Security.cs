@@ -117,6 +117,9 @@ public partial class PartnerReceivableTests
         await AccountKeyAsync(clientId, person);
         var id = NewId("fat");
 
+        // INT-18 CA 21: o aviso do volume do dia (M1b) vale com o teto de baixas desligado; ligado, a baixa de R$ 60.000,00 esperaria aprovação.
+        await QueryAsync(db => db.PartnerAccountSettings.Where(s => s.ClientId == clientId).ExecuteUpdateAsync(u => u.SetProperty(s => s.LimitEnabled, false)));
+
         // M2: data paga mais antiga que o limite da FIN-01 (7 dias); M1b: R$ 60.000,00 no dia passa do padrão de R$ 50.000,00.
         var body = new
         {

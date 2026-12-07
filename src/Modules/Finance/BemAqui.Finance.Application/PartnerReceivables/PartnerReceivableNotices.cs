@@ -112,6 +112,8 @@ public sealed class PartnerReceivableOverdueNotices(IFinanceDb db, PartnerReceiv
                                  Cycle = db.ReceivableSettlements.Count(s => s.ReceivableId == r.Id && s.ReversedAt != null && s.Principal >= s.BalanceBefore), // ReopensCycle
                              })
                 .Where(x => !db.PartnerReceivableOverdueNotices.Any(n => n.PartnerReceivableId == x.PartnerId && n.DueDate == x.DueDate && n.Cycle == x.Cycle))
+                // INT-18 CA 27 (P1): com operação do aplicativo aguardando aprovação, o aviso do vencido fica pausado; decidida, sai na rodada seguinte.
+                .Where(x => !db.PartnerPendingOperations.Any(o => o.PartnerReceivableId == x.PartnerId && o.Status == PartnerOperationStatuses.Pending))
                 .OrderBy(x => x.Id).Take(BatchSize).ToListAsync(cancellationToken);
             if (due.Count == 0)
             {

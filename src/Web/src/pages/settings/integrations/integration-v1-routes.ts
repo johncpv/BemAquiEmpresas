@@ -189,6 +189,12 @@ export const INTEGRATION_V1_ROUTES: readonly IntegrationRoute[] = [
     "operationId": "IntegrationDownloadReceivablePdf"
   },
   {
+    "method": "GET",
+    "path": "/api/v1/integration/pending-operations/{id}",
+    "scope": "finance.view",
+    "operationId": "IntegrationGetPendingOperation"
+  },
+  {
     "method": "POST",
     "path": "/api/v1/integration/sandbox/receivables/{externalId}/pay",
     "scope": "finance.create",

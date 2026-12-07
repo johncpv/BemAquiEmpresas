@@ -9128,6 +9128,36 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("default_cost_center_id");
 
+                    b.Property<DateTimeOffset?>("LimitChangedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("limit_changed_at");
+
+                    b.Property<Guid?>("LimitChangedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("limit_changed_by");
+
+                    b.Property<decimal?>("LimitDailyAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("limit_daily_amount");
+
+                    b.Property<int?>("LimitDailyCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("limit_daily_count");
+
+                    b.Property<bool>("LimitEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("limit_enabled");
+
+                    b.Property<decimal?>("LimitSingleAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("limit_single_amount");
+
+                    b.Property<DateOnly?>("LimitStartsOn")
+                        .HasColumnType("date")
+                        .HasColumnName("limit_starts_on");
+
                     b.Property<int?>("MissingBatchBusinessDays")
                         .HasColumnType("integer")
                         .HasColumnName("missing_batch_business_days");
@@ -9354,6 +9384,235 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasDatabaseName("ix_partner_closing_refusals_client_id_received_at");
 
                     b.ToTable("partner_closing_refusals", "finance");
+                });
+
+            modelBuilder.Entity("BemAqui.Finance.Domain.PartnerLimitChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("ChangedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("changed_at");
+
+                    b.Property<Guid>("ChangedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("changed_by");
+
+                    b.Property<string>("ClientId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("client_id");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)")
+                        .HasColumnName("summary");
+
+                    b.HasKey("Id")
+                        .HasName("pk_partner_limit_changes");
+
+                    b.HasIndex("ClientId", "ChangedAt")
+                        .HasDatabaseName("ix_partner_limit_changes_client_id_changed_at");
+
+                    b.ToTable("partner_limit_changes", "finance");
+                });
+
+            modelBuilder.Entity("BemAqui.Finance.Domain.PartnerLimitUsage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<string>("ClientId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("client_id");
+
+                    b.Property<int>("Count")
+                        .HasColumnType("integer")
+                        .HasColumnName("count");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date")
+                        .HasColumnName("day");
+
+                    b.Property<bool>("Near")
+                        .HasColumnType("boolean")
+                        .HasColumnName("near");
+
+                    b.HasKey("Id")
+                        .HasName("pk_partner_limit_usage");
+
+                    b.HasIndex("ClientId", "Day")
+                        .IsUnique()
+                        .HasDatabaseName("ux_partner_limit_usage_day");
+
+                    b.ToTable("partner_limit_usage", "finance");
+                });
+
+            modelBuilder.Entity("BemAqui.Finance.Domain.PartnerPendingOperation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid>("AppId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("app_id");
+
+                    b.Property<string>("AppName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("app_name");
+
+                    b.Property<Guid?>("BankAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("bank_account_id");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("body");
+
+                    b.Property<string>("BodyHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("body_hash");
+
+                    b.Property<string>("ClientId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("client_id");
+
+                    b.Property<DateOnly>("Competence")
+                        .HasColumnType("date")
+                        .HasColumnName("competence");
+
+                    b.Property<Guid>("ConnectionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("connection_id");
+
+                    b.Property<bool>("CreatesTitle")
+                        .HasColumnType("boolean")
+                        .HasColumnName("creates_title");
+
+                    b.Property<DateTimeOffset?>("DecidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decided_at");
+
+                    b.Property<Guid?>("DecidedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("decided_by");
+
+                    b.Property<string>("DecisionText")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("decision_text");
+
+                    b.Property<string>("ExternalId")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("external_id");
+
+                    b.Property<Guid>("GrantorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("grantor_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("NotExecutedCode")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("not_executed_code");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("note");
+
+                    b.Property<DateOnly?>("PaidOn")
+                        .HasColumnType("date")
+                        .HasColumnName("paid_on");
+
+                    b.Property<Guid>("PartnerReceivableId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("partner_receivable_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid>("ReceivableId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("receivable_id");
+
+                    b.Property<string>("RejectCode")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("reject_code");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("requested_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_partner_pending_operations");
+
+                    b.HasIndex("ReceivableId")
+                        .HasDatabaseName("ix_partner_pending_operations_receivable_id");
+
+                    b.HasIndex("Status", "RequestedAt")
+                        .HasDatabaseName("ix_partner_pending_operations_status_requested_at");
+
+                    b.HasIndex("ClientId", "ExternalId", "BodyHash")
+                        .HasDatabaseName("ix_partner_pending_operations_client_id_external_id_body_hash");
+
+                    b.HasIndex("ClientId", "ExternalId", "Kind")
+                        .IsUnique()
+                        .HasDatabaseName("ux_partner_pending_operations_open")
+                        .HasFilter("status = 'pending_approval'");
+
+                    b.ToTable("partner_pending_operations", "finance");
                 });
 
             modelBuilder.Entity("BemAqui.Finance.Domain.PartnerPeriodClosing", b =>

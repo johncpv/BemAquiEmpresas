@@ -1031,6 +1031,16 @@
                 }
               }
             }
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerReceivableView"
+                }
+              }
+            }
           }
         },
         "x-scope": "finance.create|finance.edit"
@@ -1101,6 +1111,16 @@
                 }
               }
             }
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerReceivableView"
+                }
+              }
+            }
           }
         },
         "x-scope": "finance.edit"
@@ -1125,6 +1145,38 @@
         "responses": {
           "200": {
             "description": "OK"
+          }
+        },
+        "x-scope": "finance.view"
+      }
+    },
+    "/api/v1/integration/pending-operations/{id}": {
+      "get": {
+        "tags": [
+          "Integra\u00E7\u00E3o (aplicativos)"
+        ],
+        "operationId": "IntegrationGetPendingOperation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerPendingOperationView"
+                }
+              }
+            }
           }
         },
         "x-scope": "finance.view"
@@ -3968,6 +4020,66 @@
         },
         "additionalProperties": false
       },
+      "PartnerPendingOperationView": {
+        "required": [
+          "id",
+          "externalId",
+          "kind",
+          "status",
+          "reason",
+          "amount",
+          "requestedAt",
+          "decidedAt",
+          "rejectCode",
+          "notExecutedCode"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "externalId": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "rejectCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "notExecutedCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "PartnerReceivableBody": {
         "required": [
           "partyExternalId",
@@ -4345,6 +4457,19 @@
             "format": "date-time"
           },
           "result": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pendingOperationId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "reason": {
             "type": [
               "null",
               "string"

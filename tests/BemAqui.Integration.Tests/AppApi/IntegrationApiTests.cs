@@ -265,6 +265,8 @@ public sealed class IntegrationApiTests(BillingSlipFixture fixture) : IClassFixt
             // INT-08a (contrato partner-finance-v1): título a receber; o PUT cria (finance.create) ou altera (finance.edit), o serviço decide.
             ("PUT", "/receivables/{externalId}", "finance.create|finance.edit"), ("POST", "/receivables/{externalId}/cancel", "finance.edit"),
             ("GET", "/receivables/{externalId}", "finance.view"), ("GET", "/receivables/{externalId}/pdf", "finance.view"),
+            // INT-18 CA 9: a operação do aplicativo que passou do teto (só a própria).
+            ("GET", "/pending-operations/{id:guid}", "finance.view"),
             // INT-12b CA 9 a 11: rotas de simulação da empresa de teste (404 fora dela), escopo finance.create.
             ("POST", "/sandbox/receivables/{externalId}/pay", "finance.create"), ("POST", "/sandbox/receivables/{externalId}/overdue", "finance.create"),
             ("POST", "/sandbox/statement-lines", "finance.create"),

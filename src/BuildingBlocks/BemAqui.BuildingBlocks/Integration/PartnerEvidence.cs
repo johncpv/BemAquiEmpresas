@@ -60,6 +60,9 @@ public static class PartnerEvidenceCodes
 
     public const string ReceivableCancelled = "receivable.cancelled";
 
+    /// <summary>INT-18 CA 31: uma operação do aplicativo passou do teto (na empresa de teste, teto baixo) e recebeu 202 <c>pending_approval</c>.</summary>
+    public const string ReceivablePendingApproval = "receivable.pending_approval";
+
     /// <summary>Finance: lote enviado, substituído por um corrigido e com linha <c>ajuste</c>.</summary>
     public const string BatchSent = "batch.sent";
 

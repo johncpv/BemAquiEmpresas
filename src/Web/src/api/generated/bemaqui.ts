@@ -735,6 +735,7 @@ import type {
   ListPartnerAppsParams,
   ListPartnerClosingsParams,
   ListPartnerOutboundDeliveriesParams,
+  ListPartnerPendingOperationsParams,
   ListPayablesParams,
   ListPaymentMethodsParams,
   ListPaymentOrdersParams,
@@ -1008,9 +1009,16 @@ import type {
   PartnerDefaultCostCenterInput,
   PartnerHealthSettingsInput,
   PartnerHealthView,
+  PartnerLimitInput,
+  PartnerLimitView,
   PartnerMapRuleInput,
   PartnerParty,
   PartnerPartyBody,
+  PartnerPendingBatchBody,
+  PartnerPendingBatchItem,
+  PartnerPendingOperationRow,
+  PartnerPendingOperationView,
+  PartnerPendingRejectBody,
   PartnerReceivableBody,
   PartnerReceivableCancelBody,
   PartnerReceivableView,
@@ -115599,6 +115607,519 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getSavePartnerHealthSettingsMutationOptions(options), queryClient);
     }
 
+export const getGetPartnerLimitsUrl = (clientId: string,) => {
+
+
+
+
+  return `/api/v1/connected-apps/partners/${clientId}/limits`
+}
+
+export const getPartnerLimits = async (clientId: string, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerLimitView> => {
+
+  return apiFetch<PartnerLimitView>(getGetPartnerLimitsUrl(clientId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPartnerLimitsQueryKey = (clientId: string,) => {
+    return [
+    `/api/v1/connected-apps/partners/${clientId}/limits`
+    ] as const;
+    }
+
+
+export const getGetPartnerLimitsQueryOptions = <TData = Awaited<ReturnType<typeof getPartnerLimits>>, TError = unknown>(clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerLimits>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPartnerLimitsQueryKey(clientId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPartnerLimits>>> = ({ signal }) => getPartnerLimits(clientId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: clientId !== null && clientId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPartnerLimits>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPartnerLimitsQueryResult = NonNullable<Awaited<ReturnType<typeof getPartnerLimits>>>
+export type GetPartnerLimitsQueryError = unknown
+
+
+export function useGetPartnerLimits<TData = Awaited<ReturnType<typeof getPartnerLimits>>, TError = unknown>(
+ clientId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerLimits>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartnerLimits>>,
+          TError,
+          Awaited<ReturnType<typeof getPartnerLimits>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPartnerLimits<TData = Awaited<ReturnType<typeof getPartnerLimits>>, TError = unknown>(
+ clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerLimits>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartnerLimits>>,
+          TError,
+          Awaited<ReturnType<typeof getPartnerLimits>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetPartnerLimits<TData = Awaited<ReturnType<typeof getPartnerLimits>>, TError = unknown>(
+ clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerLimits>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetPartnerLimits<TData = Awaited<ReturnType<typeof getPartnerLimits>>, TError = unknown>(
+ clientId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartnerLimits>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPartnerLimitsQueryOptions(clientId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSavePartnerLimitsUrl = (clientId: string,) => {
+
+
+
+
+  return `/api/v1/connected-apps/partners/${clientId}/limits`
+}
+
+export const savePartnerLimits = async (clientId: string,
+    partnerLimitInput: PartnerLimitInput, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerLimitView> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PartnerLimitView>(getSavePartnerLimitsUrl(clientId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(partnerLimitInput)
+  }
+);}
+
+
+
+
+
+export const getSavePartnerLimitsMutationKey = () => ['savePartnerLimits'] as const;
+
+export const getSavePartnerLimitsMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof savePartnerLimits>>, TError,SavePartnerLimitsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof savePartnerLimits>>, TError,SavePartnerLimitsMutationVariables, TContext> => {
+
+const mutationKey = getSavePartnerLimitsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof savePartnerLimits>>, SavePartnerLimitsMutationVariables> = (props) => {
+          const {clientId,data} = props ?? {};
+
+          return  savePartnerLimits(clientId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SavePartnerLimitsMutationResult = NonNullable<Awaited<ReturnType<typeof savePartnerLimits>>>
+    export type SavePartnerLimitsMutationBody = PartnerLimitInput
+    export type SavePartnerLimitsMutationError = unknown
+    export type SavePartnerLimitsMutationVariables = {clientId: string;data: PartnerLimitInput}
+
+    export const useSavePartnerLimits = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof savePartnerLimits>>, TError,SavePartnerLimitsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof savePartnerLimits>>,
+        TError,
+        SavePartnerLimitsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSavePartnerLimitsMutationOptions(options), queryClient);
+    }
+
+export const getListPartnerPendingOperationsUrl = (params?: ListPartnerPendingOperationsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/finance/partner-pending-operations?${stringifiedParams}` : `/api/v1/finance/partner-pending-operations`
+}
+
+export const listPartnerPendingOperations = async (params?: ListPartnerPendingOperationsParams, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerPendingOperationRow[]> => {
+
+  return apiFetch<PartnerPendingOperationRow[]>(getListPartnerPendingOperationsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListPartnerPendingOperationsQueryKey = (params?: ListPartnerPendingOperationsParams,) => {
+    return [
+    `/api/v1/finance/partner-pending-operations`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListPartnerPendingOperationsQueryOptions = <TData = Awaited<ReturnType<typeof listPartnerPendingOperations>>, TError = unknown>(params?: ListPartnerPendingOperationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerPendingOperations>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListPartnerPendingOperationsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPartnerPendingOperations>>> = ({ signal }) => listPartnerPendingOperations(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPartnerPendingOperations>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListPartnerPendingOperationsQueryResult = NonNullable<Awaited<ReturnType<typeof listPartnerPendingOperations>>>
+export type ListPartnerPendingOperationsQueryError = unknown
+
+
+export function useListPartnerPendingOperations<TData = Awaited<ReturnType<typeof listPartnerPendingOperations>>, TError = unknown>(
+ params: undefined |  ListPartnerPendingOperationsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerPendingOperations>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPartnerPendingOperations>>,
+          TError,
+          Awaited<ReturnType<typeof listPartnerPendingOperations>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListPartnerPendingOperations<TData = Awaited<ReturnType<typeof listPartnerPendingOperations>>, TError = unknown>(
+ params?: ListPartnerPendingOperationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerPendingOperations>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPartnerPendingOperations>>,
+          TError,
+          Awaited<ReturnType<typeof listPartnerPendingOperations>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListPartnerPendingOperations<TData = Awaited<ReturnType<typeof listPartnerPendingOperations>>, TError = unknown>(
+ params?: ListPartnerPendingOperationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerPendingOperations>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListPartnerPendingOperations<TData = Awaited<ReturnType<typeof listPartnerPendingOperations>>, TError = unknown>(
+ params?: ListPartnerPendingOperationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPartnerPendingOperations>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListPartnerPendingOperationsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getApprovePartnerPendingOperationUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/finance/partner-pending-operations/${id}/approve`
+}
+
+export const approvePartnerPendingOperation = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerPendingBatchItem> => {
+
+  return apiFetch<PartnerPendingBatchItem>(getApprovePartnerPendingOperationUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getApprovePartnerPendingOperationMutationKey = () => ['approvePartnerPendingOperation'] as const;
+
+export const getApprovePartnerPendingOperationMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approvePartnerPendingOperation>>, TError,ApprovePartnerPendingOperationMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof approvePartnerPendingOperation>>, TError,ApprovePartnerPendingOperationMutationVariables, TContext> => {
+
+const mutationKey = getApprovePartnerPendingOperationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof approvePartnerPendingOperation>>, ApprovePartnerPendingOperationMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  approvePartnerPendingOperation(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ApprovePartnerPendingOperationMutationResult = NonNullable<Awaited<ReturnType<typeof approvePartnerPendingOperation>>>
+
+    export type ApprovePartnerPendingOperationMutationError = unknown
+    export type ApprovePartnerPendingOperationMutationVariables = {id: string}
+
+    export const useApprovePartnerPendingOperation = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approvePartnerPendingOperation>>, TError,ApprovePartnerPendingOperationMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof approvePartnerPendingOperation>>,
+        TError,
+        ApprovePartnerPendingOperationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getApprovePartnerPendingOperationMutationOptions(options), queryClient);
+    }
+
+export const getApprovePartnerPendingOperationsBatchUrl = () => {
+
+
+
+
+  return `/api/v1/finance/partner-pending-operations/approve-batch`
+}
+
+export const approvePartnerPendingOperationsBatch = async (partnerPendingBatchBody: PartnerPendingBatchBody, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerPendingBatchItem[]> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PartnerPendingBatchItem[]>(getApprovePartnerPendingOperationsBatchUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(partnerPendingBatchBody)
+  }
+);}
+
+
+
+
+
+export const getApprovePartnerPendingOperationsBatchMutationKey = () => ['approvePartnerPendingOperationsBatch'] as const;
+
+export const getApprovePartnerPendingOperationsBatchMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approvePartnerPendingOperationsBatch>>, TError,ApprovePartnerPendingOperationsBatchMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof approvePartnerPendingOperationsBatch>>, TError,ApprovePartnerPendingOperationsBatchMutationVariables, TContext> => {
+
+const mutationKey = getApprovePartnerPendingOperationsBatchMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof approvePartnerPendingOperationsBatch>>, ApprovePartnerPendingOperationsBatchMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  approvePartnerPendingOperationsBatch(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ApprovePartnerPendingOperationsBatchMutationResult = NonNullable<Awaited<ReturnType<typeof approvePartnerPendingOperationsBatch>>>
+    export type ApprovePartnerPendingOperationsBatchMutationBody = PartnerPendingBatchBody
+    export type ApprovePartnerPendingOperationsBatchMutationError = unknown
+    export type ApprovePartnerPendingOperationsBatchMutationVariables = {data: PartnerPendingBatchBody}
+
+    export const useApprovePartnerPendingOperationsBatch = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approvePartnerPendingOperationsBatch>>, TError,ApprovePartnerPendingOperationsBatchMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof approvePartnerPendingOperationsBatch>>,
+        TError,
+        ApprovePartnerPendingOperationsBatchMutationVariables,
+        TContext
+      > => {
+      return useMutation(getApprovePartnerPendingOperationsBatchMutationOptions(options), queryClient);
+    }
+
+export const getRejectPartnerPendingOperationUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/finance/partner-pending-operations/${id}/reject`
+}
+
+export const rejectPartnerPendingOperation = async (id: string,
+    partnerPendingRejectBody: PartnerPendingRejectBody, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerPendingBatchItem> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<PartnerPendingBatchItem>(getRejectPartnerPendingOperationUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(partnerPendingRejectBody)
+  }
+);}
+
+
+
+
+
+export const getRejectPartnerPendingOperationMutationKey = () => ['rejectPartnerPendingOperation'] as const;
+
+export const getRejectPartnerPendingOperationMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rejectPartnerPendingOperation>>, TError,RejectPartnerPendingOperationMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof rejectPartnerPendingOperation>>, TError,RejectPartnerPendingOperationMutationVariables, TContext> => {
+
+const mutationKey = getRejectPartnerPendingOperationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof rejectPartnerPendingOperation>>, RejectPartnerPendingOperationMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  rejectPartnerPendingOperation(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RejectPartnerPendingOperationMutationResult = NonNullable<Awaited<ReturnType<typeof rejectPartnerPendingOperation>>>
+    export type RejectPartnerPendingOperationMutationBody = PartnerPendingRejectBody
+    export type RejectPartnerPendingOperationMutationError = unknown
+    export type RejectPartnerPendingOperationMutationVariables = {id: string;data: PartnerPendingRejectBody}
+
+    export const useRejectPartnerPendingOperation = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rejectPartnerPendingOperation>>, TError,RejectPartnerPendingOperationMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof rejectPartnerPendingOperation>>,
+        TError,
+        RejectPartnerPendingOperationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRejectPartnerPendingOperationMutationOptions(options), queryClient);
+    }
+
 export const getIntegrationPutReceivableUrl = (externalId: string,) => {
 
 
@@ -115943,6 +116464,101 @@ export function useIntegrationDownloadReceivablePdf<TData = Awaited<ReturnType<t
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getIntegrationDownloadReceivablePdfQueryOptions(externalId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getIntegrationGetPendingOperationUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/integration/pending-operations/${id}`
+}
+
+export const integrationGetPendingOperation = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerPendingOperationView> => {
+
+  return apiFetch<PartnerPendingOperationView>(getIntegrationGetPendingOperationUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getIntegrationGetPendingOperationQueryKey = (id: string,) => {
+    return [
+    `/api/v1/integration/pending-operations/${id}`
+    ] as const;
+    }
+
+
+export const getIntegrationGetPendingOperationQueryOptions = <TData = Awaited<ReturnType<typeof integrationGetPendingOperation>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetPendingOperation>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getIntegrationGetPendingOperationQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof integrationGetPendingOperation>>> = ({ signal }) => integrationGetPendingOperation(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof integrationGetPendingOperation>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type IntegrationGetPendingOperationQueryResult = NonNullable<Awaited<ReturnType<typeof integrationGetPendingOperation>>>
+export type IntegrationGetPendingOperationQueryError = unknown
+
+
+export function useIntegrationGetPendingOperation<TData = Awaited<ReturnType<typeof integrationGetPendingOperation>>, TError = unknown>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetPendingOperation>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof integrationGetPendingOperation>>,
+          TError,
+          Awaited<ReturnType<typeof integrationGetPendingOperation>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useIntegrationGetPendingOperation<TData = Awaited<ReturnType<typeof integrationGetPendingOperation>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetPendingOperation>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof integrationGetPendingOperation>>,
+          TError,
+          Awaited<ReturnType<typeof integrationGetPendingOperation>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useIntegrationGetPendingOperation<TData = Awaited<ReturnType<typeof integrationGetPendingOperation>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetPendingOperation>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useIntegrationGetPendingOperation<TData = Awaited<ReturnType<typeof integrationGetPendingOperation>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof integrationGetPendingOperation>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getIntegrationGetPendingOperationQueryOptions(id,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

@@ -3,6 +3,7 @@ using BemAqui.BuildingBlocks.Integration;
 using BemAqui.BuildingBlocks.Persistence.Auditing;
 using BemAqui.BuildingBlocks.Web;
 using BemAqui.Finance.Application;
+using BemAqui.Finance.Application.PartnerLimits;
 using BemAqui.Finance.Application.PartnerReceivables;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -32,17 +33,36 @@ internal static class PartnerReceivableEndpoints
                 }
 
                 var (outcome, view) = result.Value;
-                view = view with { Result = outcome.ToString().ToLowerInvariant() };
-                return outcome == PartnerReceivableOutcome.Created
-                    ? Results.Created("/api/v1/integration/receivables/" + Uri.EscapeDataString(view.ExternalId), view)
-                    : Results.Ok(view);
+                view = view with { Result = PartnerReceivableOutcomes.Code(outcome) };
+                return outcome switch
+                {
+                    PartnerReceivableOutcome.Created => Results.Created("/api/v1/integration/receivables/" + Uri.EscapeDataString(view.ExternalId), view),
+                    PartnerReceivableOutcome.PendingApproval => Results.Accepted(PendingLocation(view), view),
+                    _ => Results.Ok(view),
+                };
             })
             .RequireAnyPermission("finance.create", "finance.edit").RequireIdempotencyKey().WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxBodyBytes))
-            .WithName("IntegrationPutReceivable").Produces<PartnerReceivableView>().Produces<PartnerReceivableView>(StatusCodes.Status201Created);
+            .WithName("IntegrationPutReceivable").Produces<PartnerReceivableView>().Produces<PartnerReceivableView>(StatusCodes.Status201Created)
+            .Produces<PartnerReceivableView>(StatusCodes.Status202Accepted);
         group.MapPost("/{externalId}/cancel", async (string externalId, PartnerReceivableCancelBody body, PartnerReceivableService service, CancellationToken ct) =>
-                (await service.CancelAsync(externalId, body, ct)).ToHttpResult())
+            {
+                var result = await service.CancelAsync(externalId, body, ct);
+                if (result.IsFailure)
+                {
+                    return result.Error!.ToProblem();
+                }
+
+                // INT-18: o cancelamento que espera aprovação responde 202 com o título (em aberto) e a operação; o recusado reenviado, 200 com result "rejected".
+                var (outcome, view) = result.Value;
+                return outcome switch
+                {
+                    PartnerReceivableOutcome.PendingApproval => Results.Accepted(PendingLocation(view), view with { Result = PartnerReceivableOutcomes.Code(outcome) }),
+                    PartnerReceivableOutcome.Rejected => Results.Ok(view with { Result = PartnerReceivableOutcomes.Code(outcome) }),
+                    _ => Results.Ok(view),
+                };
+            })
             .RequirePermission("finance.edit").RequireIdempotencyKey().WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxBodyBytes))
-            .WithName("IntegrationCancelReceivable").Produces<PartnerReceivableView>();
+            .WithName("IntegrationCancelReceivable").Produces<PartnerReceivableView>().Produces<PartnerReceivableView>(StatusCodes.Status202Accepted);
         group.MapGet("/{externalId}", async (string externalId, PartnerReceivableService service, CancellationToken ct) =>
                 await service.FindAsync(externalId, ct) is { } view ? Results.Ok(view) : IntegrationApi.NotFound())
             .RequirePermission("finance.view").WithName("IntegrationGetReceivable").Produces<PartnerReceivableView>();
@@ -66,6 +86,14 @@ internal static class PartnerReceivableEndpoints
                 return Results.File(file.Value.Content, file.Value.ContentType, file.Value.FileName);
             })
             .RequirePermission("finance.view").WithName("IntegrationDownloadReceivablePdf").Produces(StatusCodes.Status200OK, contentType: "application/pdf");
+
+        // INT-18 CA 9 (D14): a situação da operação aguardando, só da própria (de outro aplicativo, 404 igual).
+        api.MapIntegrationGroup(AppContracts.PartnerFinanceV1).MapGroup("/pending-operations")
+            .MapGet("/{id:guid}", async (Guid id, PartnerPendingOperationService service, CancellationToken ct) =>
+                await service.GetForAppAsync(id, ct) is { } operation ? Results.Ok(operation) : IntegrationApi.NotFound())
+            .RequirePermission("finance.view").WithName("IntegrationGetPendingOperation").Produces<PartnerPendingOperationView>();
         return api;
     }
+
+    private static string PendingLocation(PartnerReceivableView view) => "/api/v1/integration/pending-operations/" + view.PendingOperationId;
 }
