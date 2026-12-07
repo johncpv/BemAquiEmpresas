@@ -909,7 +909,7 @@ Cada marco pode ir para produção sozinho (deploy SaaS antes da Konebras, mesmo
   - **Ajuda:** `Ajuda/plataforma-empresa-de-teste.md`; conteúdo para a seção "Ambiente de teste" do guia (INT-16).
   - **Não faz:** simuladores e rotas por recurso (INT-12b); zerar, cota e fila (INT-12c). Até a INT-12c, recomeçar é criar outra empresa de teste.
 
-- **INT-12b [ ] Sandbox: banco e emissor simulados, marca d'água e rotas de simulação por recurso (M)** — depende de INT-12a, INT-07b e INT-08a (`statement-lines`: INT-14a) — `Rascunho (aguardando revisão)` — [story](stories/INT-12b-sandbox-simuladores-e-rotas.md)
+- **INT-12b [x] Sandbox: banco e emissor simulados, marca d'água e rotas de simulação por recurso (M)** — depende de INT-12a, INT-07b e INT-08a (`statement-lines`: INT-14a) — `Done (PR aberto em 07/12/2026)` — [story](stories/INT-12b-sandbox-simuladores-e-rotas.md)
   - **Como** desenvolvedor de um parceiro, **quero** simular pagamento, vencimento e extrato, **para** testar a integração de ponta a ponta sem banco nem prefeitura.
   - **CA (resumo; os 15 CA estão na story):** integração Simulada com `Environment` e `BankCode` próprios, tratada sem decifrar credencial e recusada em empresa real; `FiscalEmitterAccess` devolve o emissor simulado antes de olhar a configuração; boleto sem código de barras e sem QR, nota com chave de DV inválido e XML sem assinatura; marca d'água em todo PDF, por varredura de todo `IDocument`; `ISandboxBank` pelo caminho do aviso do banco; `POST /integration/sandbox/receivables/{externalId}/pay` e `/overdue`, `POST /integration/sandbox/statement-lines`; nota sem rota de simulação.
   - **Escopos e permissões:** `finance.create` nas rotas de simulação.

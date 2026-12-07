@@ -51,8 +51,8 @@ public static class SandboxEffects
 
     public static IReadOnlyList<SandboxEgress> All { get; } =
     [
-        new(Bank, SandboxEgressKind.Barred, "BankIntegrationService (EffectsAllowedAsync, Save/Rotate/Test, Open) e InterApiClient", "Cobrança real e credencial real não existem no ambiente de teste."),
-        new(FiscalEmitter, SandboxEgressKind.Barred, "FiscalEmitterAccess.CurrentAsync, FiscalIntegrationService e EmissorFiscalHttpEmitter", "Nota real não sai do ambiente de teste."),
+        new(Bank, SandboxEgressKind.Barred, "BankIntegrationService (EffectsAllowedAsync e BankEffectGuard: só a integração Simulada passa, e só em empresa de teste; Save/Rotate/Test; Open sem decifrar para a Simulada), BankBillingProviderRouter e InterApiClient", "Cobrança real e credencial real não existem no ambiente de teste; lá o banco é simulado, sem rede (INT-12b CA 1 e 2)."),
+        new(FiscalEmitter, SandboxEgressKind.Barred, "EmissorFiscalEmitterFactory/EmissorFiscalHttpEmitter e FiscalIntegrationService (chave, teste, certificado); FiscalEmitterAccess.CurrentAsync devolve o SimulatedFiscalEmitter (sem rede) em empresa de teste e recusa sem tenant", "Nota real não sai do ambiente de teste; lá a nota é simulada (INT-12b CA 6 e 7)."),
         new(BusinessEmail, SandboxEgressKind.Barred, "SendEmailJob pela SandboxEmailGuard (IEmailSendGuard de todos os modelos)", "Cobrança, nota e pedido por e-mail não saem."),
         new(WhatsApp, SandboxEgressKind.Barred, "WhatsAppDispatcher.ChannelAsync e o módulo conecta (não liberável)", "Mensagem real não sai."),
         new(Ai, SandboxEgressKind.Barred, "HttpAiProvider (cada provedor)", "Desligada pela P9: custo e dado de terceiro."),
@@ -127,7 +127,7 @@ public static class SandboxErrors
     public const string TestDocumentRequiredCode = "sandbox_test_document_required";
     public const string QuotaExceededCode = "sandbox_quota_exceeded";
 
-    public const string BankMessage = "Cobrança pelo banco não existe no ambiente de teste ainda.";
+    public const string BankMessage = "No ambiente de teste, a cobrança é só pelo banco simulado.";
     public const string RealCredentialMessage = "Credencial real não é aceita no ambiente de teste.";
     public const string FiscalMessage = "Nota fiscal não é emitida no ambiente de teste.";
     public const string UnavailableMessage = "Indisponível no ambiente de teste.";

@@ -41,7 +41,7 @@ public static class CommercialInfrastructure
         services.TryAddScoped<QuoteLookups>();
         services.TryAddScoped<QuoteExpiry>();
         // PDF e envio (COM-03): anexos do orçamento por revisão; o PDF gerado sai como anexo do sistema.
-        services.TryAddSingleton<BemAqui.BuildingBlocks.Pdf.IPdfRenderer, BemAqui.BuildingBlocks.Pdf.QuestPdfRenderer>();
+        services.TryAddScoped<BemAqui.BuildingBlocks.Pdf.IPdfRenderer, BemAqui.BuildingBlocks.Pdf.QuestPdfRenderer>();
         services.TryAddScoped<BemAqui.Commercial.Application.Documents.QuoteDocumentService>();
         services.TryAddScoped<BemAqui.Commercial.Application.Documents.ContractDocumentService>();
         // EXE-06: termo de aceite do projeto de serviço, só arquivo do sistema (ninguém envia arquivo para este dono).

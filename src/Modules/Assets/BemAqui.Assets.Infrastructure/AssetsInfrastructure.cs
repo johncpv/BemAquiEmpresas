@@ -48,7 +48,7 @@ public static class AssetsInfrastructure
 
         // Etiquetas (PAT-01b): o QR leva só a URL curta (TenantLinks, host primário do catálogo); o tamanho é o parâmetro assets.label_size
         // (auditado no dono settings); o PDF do lote é arquivo do sistema do dono AssetLabelBatch (o usuário que pediu), sem rota de envio.
-        services.TryAddSingleton<BemAqui.BuildingBlocks.Pdf.IPdfRenderer, BemAqui.BuildingBlocks.Pdf.QuestPdfRenderer>();
+        services.TryAddScoped<BemAqui.BuildingBlocks.Pdf.IPdfRenderer, BemAqui.BuildingBlocks.Pdf.QuestPdfRenderer>();
         services.TryAddScoped<AssetParametersService>();
         services.TryAddScoped<AssetLabelService>();
         services.AddAuditableEntity<AssetParameter>("settings");

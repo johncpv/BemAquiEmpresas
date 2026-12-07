@@ -12,8 +12,11 @@ namespace BemAqui.Fiscal.Application;
 /// <summary>
 /// O <see cref="IFiscalEmitter"/> do tenant do escopo (CA 2, 7 e 9): a integração salva, ativa (teste aprovado no endereço da configuração) e com o ambiente dentro
 /// do permitido no catálogo (<c>fiscal_environment_allowed</c>). A chave é decifrada aqui, no momento do uso, e só vive na memória.
+/// INT-12b CA 6: na empresa de teste, devolve o <see cref="SimulatedFiscalEmitter"/> (sem rede) antes de olhar chave, situação, ambiente permitido e endereço.
 /// </summary>
-public sealed class FiscalEmitterAccess(IFiscalDb db, ISecretProtector secrets, ITenantContext tenant, ITenantProfile profile, IFiscalEmitterFactory factory, IOptions<FiscalIntegrationOptions> options)
+public sealed class FiscalEmitterAccess(
+    IFiscalDb db, ISecretProtector secrets, ITenantContext tenant, ITenantProfile profile, IFiscalEmitterFactory factory, IOptions<FiscalIntegrationOptions> options,
+    SimulatedFiscalEmitter simulated)
 {
     public const string NotConfiguredMessage = "Conecte o Emissor Fiscal para emitir notas.";
     public const string InactiveMessage = "A integração fiscal ainda não foi testada. Use \"Testar conexão\".";
@@ -22,8 +25,16 @@ public sealed class FiscalEmitterAccess(IFiscalDb db, ISecretProtector secrets, 
     /// <summary>Emissor pronto para uso; com <paramref name="requireActive"/> falso, vale também antes do primeiro teste aprovado.</summary>
     public async Task<Result<IFiscalEmitter>> CurrentAsync(bool requireActive = true, CancellationToken cancellationToken = default)
     {
-        // INT-12a CA 11: primeira conferência; empresa de teste (ou sem tenant resolvido) nunca chega ao emissor.
-        if (BemAqui.BuildingBlocks.Sandbox.SandboxEffects.RefusesBarred(tenant))
+        // INT-12b CA 6: empresa de teste usa o emissor simulado antes de qualquer configuração (ApiKeyCipher, Active, fiscal_environment_allowed, que
+        // continua None, e BaseUrl): o real nunca é alcançado nela. Gravar chave, testar conexão e enviar certificado continuam recusados nos próprios serviços.
+        var resolved = BemAqui.BuildingBlocks.Sandbox.SandboxEffects.Of(tenant);
+        if (resolved is { IsSandbox: true })
+        {
+            return Result<IFiscalEmitter>.Success(simulated);
+        }
+
+        // INT-12a CA 11: sem tenant resolvido, nunca chega ao emissor (falha fechada).
+        if (BemAqui.BuildingBlocks.Sandbox.SandboxEffects.RefusesBarred(resolved))
         {
             return BemAqui.BuildingBlocks.Sandbox.SandboxErrors.LiveOnly(BemAqui.BuildingBlocks.Sandbox.SandboxErrors.FiscalMessage);
         }

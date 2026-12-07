@@ -136,6 +136,7 @@ public static class FinanceInfrastructure
         // Extrato do banco (BNK-03a): API do Inter e OFX (dono de anexo só com o OFX, ADR 0009 adendo), lote, linha, contingência e o job diário.
         services.AddOptions<BemAqui.Finance.Application.Statements.BankStatementOptions>().BindConfiguration(BemAqui.Finance.Application.Statements.BankStatementOptions.Section);
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.Finance.Application.Statements.IBankStatementProvider, Inter.InterStatementProvider>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.Finance.Application.Statements.IBankStatementProvider, Simulated.SimulatedBankStatementProvider>()); // INT-12b CA 11
         services.TryAddScoped<BemAqui.Finance.Application.Statements.BankStatementImportService>();
         services.AddAuditableEntity<BankStatementBatch>("finance");
         services.AddAuditableEntity<BankStatementLine>("finance");
@@ -162,7 +163,11 @@ public static class FinanceInfrastructure
         services.TryAddScoped<BillingSlipReactions>();
         services.TryAddScoped<BillingSlipService>();
         services.TryAddScoped<BillingSlipProcessor>();
-        services.TryAddScoped<IBankBillingProvider, Inter.InterBillingProvider>();
+        // INT-12b CA 2: na empresa de teste, o banco simulado (sem rede); em empresa real, o Inter.
+        services.TryAddScoped<Inter.InterBillingProvider>();
+        services.TryAddScoped<Simulated.SimulatedBankBillingProvider>();
+        services.TryAddScoped<IBankBillingProvider, Simulated.BankBillingProviderRouter>();
+        services.TryAddScoped<ISandboxBank, SandboxBank>();
         services.AddAuditableEntity<BillingSlip>("finance");
         // Aviso de pagamento do Inter (BNK-02): provedor inter da FND-16 (modo do token e id da entrega pela configuração, CA 2 e 6), reconsulta e
         // baixa pelo mesmo serviço, cadastro do aviso no banco e a conferência diária.

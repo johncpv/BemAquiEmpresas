@@ -325,7 +325,7 @@ public sealed partial class BankIntegrationService
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
         if (requireAll || !string.IsNullOrWhiteSpace(command.Environment))
         {
-            if (!Enum.TryParse<BankEnvironment>(command.Environment, ignoreCase: true, out var parsed) || !Enum.IsDefined(parsed))
+            if (!Enum.TryParse<BankEnvironment>(command.Environment, ignoreCase: true, out var parsed) || !Enum.IsDefined(parsed) || parsed == BankEnvironment.Simulated)
             {
                 errors["environment"] = ["Escolha o ambiente: Sandbox ou Produção."];
             }

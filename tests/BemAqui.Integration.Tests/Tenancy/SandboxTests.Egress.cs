@@ -134,7 +134,7 @@ public partial class SandboxTests
         {
             var sp = scope.ServiceProvider;
             (await sp.GetRequiredService<BankIntegrationService>().EffectsAllowedAsync(Guid.NewGuid())).Error!.Code.Should().Be(SandboxErrors.LiveOnlyCode, "boleto e extrato");
-            (await sp.GetRequiredService<FiscalEmitterAccess>().CurrentAsync()).Error!.Code.Should().Be(SandboxErrors.LiveOnlyCode, "NF-e");
+            (await sp.GetRequiredService<FiscalEmitterAccess>().CurrentAsync()).Value.Should().BeOfType<BemAqui.Fiscal.Application.Emitter.SimulatedFiscalEmitter>("NF-e: emissor simulado (INT-12b CA 6)");
             (await sp.GetRequiredService<OutboundSubscriptionService>().UpdateAsync(Guid.NewGuid(), new OutboundSubscriptionInput("https://x.test", null)))
                 .Error!.Code.Should().Be(SandboxErrors.LiveOnlyCode, "webhook da empresa");
             foreach (var provider in sp.GetServices<IAiProvider>())

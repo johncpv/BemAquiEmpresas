@@ -48,4 +48,7 @@ Só o Proprietário salva e testa. Quem só vê as Configurações enxerga a tel
 **Uma nota está "esperando a SEFAZ". Preciso emitir de novo?** Não. O sistema confere a nota sozinho a cada 10 minutos e nunca emite de novo; se a espera passar de 2 horas, quem edita o Fiscal recebe um aviso.
 
 ## No ambiente de teste
-Numa empresa de teste, a integração fiscal fica **Indisponível no ambiente de teste**: a chave do Emissor e o certificado não são aceitos e nenhuma nota é emitida. A importação de notas de entrada também fica desligada.
+Numa empresa de teste, esta tela mostra o cartão **Emissor simulado**: a nota é autorizada aqui dentro, na hora, com a série 999 e o CNPJ fictício da empresa de teste. A chave do Emissor e o certificado não são aceitos. A importação de notas de entrada continua desligada.
+- A nota simulada não vale para o fisco: a chave de acesso tem o dígito verificador inválido, o XML não tem assinatura e o DANFE e o PDF da NFS-e trazem "SEM VALOR FISCAL — AMBIENTE DE TESTE".
+- Para forçar erro: total terminado em **,81** faz a nota ser rejeitada (código 999); **,82** deixa o emissor indisponível.
+- Não há rota de simulação para nota: o emissor simulado resolve na hora.

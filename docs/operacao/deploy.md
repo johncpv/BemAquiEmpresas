@@ -138,6 +138,14 @@ UPDATE identity.app_connections SET status_reason = 'DisconnectedByApp' WHERE st
 ```
 O valor só passa a ser gravado com o binário novo no ar na API e no worker (sobem juntos no deploy). A tabela `catalog.partner_app_withdrawals` é aditiva e não atrapalha a versão anterior.
 
+**Valor novo de enum gravado em texto (INT-12b, `BankProvider.Simulated` e `BankEnvironment.Simulated`):** só o pacote de exemplo da empresa de teste grava esses valores (em `finance.bank_accounts.provider`, `finance.bank_integrations.provider/environment` e `finance.billing_slips.provider`), e só com o binário novo na API e no worker. Empresa real nunca tem esses valores. Para voltar a uma versão anterior à INT-12b, rode antes, em cada banco de **empresa de teste**, a desativação do banco simulado (a empresa de teste volta ao "barrado" da INT-12a):
+```sql
+UPDATE finance.bank_integrations SET status = 'Disabled', provider = 'Inter', environment = 'Sandbox' WHERE provider = 'Simulated' OR environment = 'Simulated';
+UPDATE finance.bank_accounts SET provider = 'None' WHERE provider = 'Simulated';
+UPDATE finance.billing_slips SET provider = 'Inter' WHERE provider = 'Simulated';
+```
+As tabelas `finance.simulated_bank_slips` e `finance.simulated_statement_lines` são aditivas (vazias em empresa real) e não atrapalham a versão anterior.
+
 # Produção (GOL-01a, ADR 0034) — fase 2, NÃO está em uso
 
 > Desde 02/11/2026 a produção é a stack da homologação (seção do topo). Esta seção vale para o ambiente novo da **fase 2**, depois do go-live, junto com o B2. O `adm-dolibarr.conf` não será mais usado (Dolibarr desligado).

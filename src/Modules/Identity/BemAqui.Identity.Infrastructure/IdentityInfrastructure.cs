@@ -122,7 +122,7 @@ public static class IdentityInfrastructure
         services.TryAddScoped<Application.Privacy.RetentionRuleService>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Tenancy.ITenantSeeder, RetentionRulesSeeder>());
         services.AddAuditableEntity<RetentionRule>("settings");
-        services.TryAddSingleton<BemAqui.BuildingBlocks.Pdf.IPdfRenderer, BemAqui.BuildingBlocks.Pdf.QuestPdfRenderer>();
+        services.TryAddScoped<BemAqui.BuildingBlocks.Pdf.IPdfRenderer, BemAqui.BuildingBlocks.Pdf.QuestPdfRenderer>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Privacy.IPersonalDataProvider, Application.Privacy.IdentityPersonalDataProvider>());
         services.AddAttachmentOwner(PrivacyRequest.OwnerType, new AttachmentOwnerRules("settings", ["application/zip"],
             OwnerExists: async (sp, id, ct) => await sp.GetRequiredService<IIdentityDb>().PrivacyRequests.AnyAsync(r => r.Id == id, ct),

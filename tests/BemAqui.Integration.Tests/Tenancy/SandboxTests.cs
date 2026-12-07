@@ -106,8 +106,13 @@ public partial class SandboxTests(TenancyFixture tenancy) : IClassFixture<Tenanc
         var company = await sp.GetRequiredService<IIdentityDb>().CompanyProfiles.AsNoTracking().SingleAsync();
         company.LegalName.Should().Be("Empresa de Teste Ltda");
         texts.AddRange([company.LegalName, company.Email, company.Phone]);
-        var account = await sp.GetRequiredService<IFinanceDb>().BankAccounts.AsNoTracking().SingleAsync(a => a.Name == "Conta de exemplo");
-        account.BankCode.Should().BeNull("sem integração");
+        var account = await sp.GetRequiredService<IFinanceDb>().BankAccounts.AsNoTracking().SingleAsync(a => a.Name == "Banco simulado");
+        account.BankCode.Should().Be("999", "banco fictício do simulador (INT-12b CA 1)");
+        account.Provider.Should().Be(BemAqui.Finance.Domain.BankProvider.Simulated);
+        var simulated = await sp.GetRequiredService<IFinanceDb>().BankIntegrations.AsNoTracking().SingleAsync(i => i.BankAccountId == account.Id);
+        simulated.Environment.Should().Be(BemAqui.Finance.Domain.BankEnvironment.Simulated);
+        simulated.ClientIdCipher.Should().BeNull();
+        simulated.CertificateCipher.Should().BeNull();
         var parties = await sp.GetRequiredService<IPartiesDb>().Parties.AsNoTracking().ToListAsync();
         parties.Select(p => p.LegalName).Should().BeEquivalentTo(["Cliente Exemplo 1 Ltda", "Cliente Exemplo 2 Ltda"]);
         parties.Should().OnlyContain(p => p.Kind == PartyKind.PJ && p.Phone == null);
@@ -283,7 +288,8 @@ public partial class SandboxTests(TenancyFixture tenancy) : IClassFixture<Tenanc
         var sp = scope.ServiceProvider;
 
         (await sp.GetRequiredService<BankIntegrationService>().EffectsAllowedAsync(Guid.NewGuid())).Error!.Code.Should().Be(SandboxErrors.LiveOnlyCode);
-        (await sp.GetRequiredService<FiscalEmitterAccess>().CurrentAsync()).Error!.Code.Should().Be(SandboxErrors.LiveOnlyCode);
+        // INT-12b CA 6: o emissor deixou de ser recusado e passou a ser simulado (sem rede).
+        (await sp.GetRequiredService<FiscalEmitterAccess>().CurrentAsync()).Value.Should().BeOfType<BemAqui.Fiscal.Application.Emitter.SimulatedFiscalEmitter>();
         (await sp.GetRequiredService<OutboundSubscriptionService>().UpdateAsync(Guid.NewGuid(), new OutboundSubscriptionInput("https://x.test", null)))
             .Error!.Code.Should().Be(SandboxErrors.LiveOnlyCode);
         (await sp.GetRequiredService<IncomingInvoiceService>().ImportAsync("nota.xml", [1, 2, 3])).Error!.Code.Should().Be(SandboxErrors.LiveOnlyCode);

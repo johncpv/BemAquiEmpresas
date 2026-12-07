@@ -37,6 +37,9 @@ public static class FiscalInfrastructure
             .RemoveAllLoggers();
         services.TryAddSingleton<EmissorFiscalRateGate>(); // um limite para o processo inteiro (10 req/s por IP no Emissor)
         services.TryAddScoped<IFiscalEmitterFactory, EmissorFiscalEmitterFactory>();
+        // INT-12b CA 6 e 7: o emissor simulado (sem rede) que o FiscalEmitterAccess devolve só em empresa de teste; o pacote de exemplo grava a série 999.
+        services.TryAddScoped<SimulatedFiscalEmitter>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<BemAqui.BuildingBlocks.Sandbox.ISandboxSeedPackage, FiscalSandboxSeedPackage>());
         services.TryAddScoped<FiscalEmitterAccess>();
         services.TryAddScoped<FiscalAlerts>();
         services.TryAddScoped<FiscalIntegrationService>();

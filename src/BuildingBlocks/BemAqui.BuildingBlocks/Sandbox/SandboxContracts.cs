@@ -56,7 +56,7 @@ public interface ISandboxAccountRecipients
 public interface ISandboxSeedPackage
 {
     /// <summary>Versão do pacote inteiro (todos os módulos sobem juntos).</summary>
-    public const int Version = 1;
+    public const int Version = 2; // INT-12b: banco simulado e emissor simulado
 
     int Order { get; }
 
