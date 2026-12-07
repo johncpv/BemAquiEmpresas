@@ -92858,7 +92858,10 @@
           "confirmedAt",
           "chargedAt",
           "paidAt",
-          "cancelledAt"
+          "cancelledAt",
+          "pickedAt",
+          "shippedAt",
+          "deliveredAt"
         ],
         "type": "object",
         "properties": {
@@ -92888,6 +92891,27 @@
             "format": "date-time"
           },
           "cancelledAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "pickedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "shippedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "deliveredAt": {
             "type": [
               "null",
               "string"
