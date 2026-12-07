@@ -32,13 +32,13 @@ public static class DeveloperDocs
     private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().UsePipeTables().UseAutoIdentifiers().DisableHtml().Build();
 
     /// <summary>Arquivos servidos em <c>/developers/{arquivo}</c>: nome fixo → conteúdo e tipo. Fora da lista, 404.</summary>
-    private static readonly Lazy<IReadOnlyDictionary<string, (byte[] Body, string ContentType)>> Files = new(Load);
+    private static readonly Lazy<IReadOnlyDictionary<string, (byte[] Body, string ContentType, string ETag)>> Files = new(Load);
 
     public static void MapDeveloperDocs(this IEndpointRouteBuilder app)
     {
         ArgumentNullException.ThrowIfNull(app);
-        app.MapGet(Path, (HttpContext http) => Serve(http, "index.html")).AllowAnonymous().ExcludeFromDescription();
-        app.MapGet(Path + "/{arquivo}", (HttpContext http, string arquivo) => Serve(http, arquivo)).AllowAnonymous().ExcludeFromDescription();
+        app.MapMethods(Path, ["GET", "HEAD"], (HttpContext http) => Serve(http, "index.html")).AllowAnonymous().ExcludeFromDescription();
+        app.MapMethods(Path + "/{arquivo}", ["GET", "HEAD"], (HttpContext http, string arquivo) => Serve(http, arquivo)).AllowAnonymous().ExcludeFromDescription();
     }
 
     /// <summary>Rota pública da documentação (o <c>TenantResolutionMiddleware</c> só a deixa passar no host da plataforma).</summary>
@@ -51,7 +51,7 @@ public static class DeveloperDocs
             return Results.Text(NotFoundText, "text/plain; charset=utf-8", statusCode: StatusCodes.Status404NotFound);
         }
 
-        var etag = "\"" + Convert.ToHexStringLower(SHA256.HashData(file.Body))[..16] + "\"";
+        var etag = file.ETag;
         http.Response.Headers.CacheControl = "public, max-age=300";
         http.Response.Headers.ETag = etag;
         if (http.Request.Headers.IfNoneMatch.Contains(etag))
@@ -62,21 +62,24 @@ public static class DeveloperDocs
         return Results.Bytes(file.Body, file.ContentType);
     }
 
-    private static Dictionary<string, (byte[] Body, string ContentType)> Load()
+    private static Dictionary<string, (byte[] Body, string ContentType, string ETag)> Load()
     {
         var guide = Resource("guia-do-integrador.md");
         var changelog = Resource("CHANGELOG.md");
         var openApi = Resource("partner-finance-v1.json");
-        return new Dictionary<string, (byte[], string)>(StringComparer.Ordinal)
+        return new Dictionary<string, (byte[], string, string)>(StringComparer.Ordinal)
         {
-            ["index.html"] = (Page("Guia do integrador", guide), "text/html; charset=utf-8"),
-            ["changelog"] = (Page("Changelog do contrato", changelog), "text/html; charset=utf-8"),
-            ["partner-finance-v1.json"] = (Encoding.UTF8.GetBytes(openApi), "application/json; charset=utf-8"),
-            ["guia-do-integrador.md"] = (Encoding.UTF8.GetBytes(guide), "text/markdown; charset=utf-8"),
-            ["CHANGELOG.md"] = (Encoding.UTF8.GetBytes(changelog), "text/markdown; charset=utf-8"),
-            ["estilo.css"] = (Encoding.UTF8.GetBytes(Css), "text/css; charset=utf-8"),
+            ["index.html"] = Entry(Page("Guia do integrador", guide), "text/html; charset=utf-8"),
+            ["changelog"] = Entry(Page("Changelog do contrato", changelog), "text/html; charset=utf-8"),
+            ["partner-finance-v1.json"] = Entry(Encoding.UTF8.GetBytes(openApi), "application/json; charset=utf-8"),
+            ["guia-do-integrador.md"] = Entry(Encoding.UTF8.GetBytes(guide), "text/markdown; charset=utf-8"),
+            ["CHANGELOG.md"] = Entry(Encoding.UTF8.GetBytes(changelog), "text/markdown; charset=utf-8"),
+            ["estilo.css"] = Entry(Encoding.UTF8.GetBytes(Css), "text/css; charset=utf-8"),
         };
     }
+
+    private static (byte[] Body, string ContentType, string ETag) Entry(byte[] body, string contentType) =>
+        (body, contentType, "\"" + Convert.ToHexStringLower(SHA256.HashData(body))[..16] + "\"");
 
     /// <summary>Markdown do repositório em HTML, sem HTML cru (<c>DisableHtml</c>) e sem script: a CSP padrão da API vale (estilo só de <c>/developers/estilo.css</c>).</summary>
     private static byte[] Page(string title, string markdown)

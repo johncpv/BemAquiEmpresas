@@ -11,7 +11,7 @@
       "description": "Endereço da empresa que autorizou o aplicativo (o mesmo do ERP dela). Na empresa de teste, o endereço sbx-… entregue pelo BemAqui.",
       "variables": {
         "empresa": {
-          "default": "empresa.exemplo.com.br"
+          "default": "empresa.example.com"
         }
       }
     }
