@@ -21,6 +21,17 @@ public sealed class FiscalSandboxSeedPackage : ISandboxSeedPackage
 
     public int Order => 50;
 
+    /// <summary>
+    /// Empresa de teste criada antes da INT-12b (revisão B1): sem a série do emissor simulado, grava o pacote; já na série 999, nada muda (os códigos da NFS-e
+    /// só entram onde estão vazios).
+    /// </summary>
+    public async Task<string?> UpgradeAsync(IServiceProvider services, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        var series = await services.GetRequiredService<IFiscalDb>().FiscalSettings.AsNoTracking().Select(s => s.NfeSeries).FirstOrDefaultAsync(cancellationToken);
+        return series == SimulatedFiscalRules.Series ? null : await SeedAsync(services, cancellationToken);
+    }
+
     public async Task<string> SeedAsync(IServiceProvider services, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(services);

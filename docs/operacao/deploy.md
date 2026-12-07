@@ -146,6 +146,8 @@ UPDATE finance.billing_slips SET provider = 'Inter' WHERE provider = 'Simulated'
 ```
 As tabelas `finance.simulated_bank_slips` e `finance.simulated_statement_lines` são aditivas (vazias em empresa real) e não atrapalham a versão anterior.
 
+**Empresa de teste criada antes da INT-12b:** não precisa ser recriada. O `migrate` do deploy, depois dos seeders, roda a atualização do pacote de exemplo **só nas empresas de teste** (`ISandboxSeedPackage.UpgradeAsync`): a "Conta de exemplo" vira "Banco simulado" (banco 999, integração Simulada) e a configuração fiscal passa para a série 999 em homologação. É idempotente (com a integração já gravada e a série 999, nada muda) e empresa real nunca passa por ela. Confira no relatório do migrate que as empresas de teste terminaram com sucesso (a falha delas não falha a rodada, INT-12a CA 31).
+
 # Produção (GOL-01a, ADR 0034) — fase 2, NÃO está em uso
 
 > Desde 02/11/2026 a produção é a stack da homologação (seção do topo). Esta seção vale para o ambiente novo da **fase 2**, depois do go-live, junto com o B2. O `adm-dolibarr.conf` não será mais usado (Dolibarr desligado).

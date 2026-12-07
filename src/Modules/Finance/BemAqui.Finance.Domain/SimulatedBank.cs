@@ -17,10 +17,12 @@ public enum SimulatedSlipStatus
 /// <summary>
 /// Cobrança do banco simulado (<c>finance.simulated_bank_slips</c>, INT-12b CA 2 e 3): o estado que o Inter guardaria, só na empresa de teste. Código
 /// <c>sim-…</c>, linha digitável do banco <c>000</c> com dígitos verificadores inválidos, sem código de barras e, no lugar do Pix, o texto <c>SIMULADO-…</c>.
-/// Sem dado do pagador.
+/// Sem dado do pagador. Versão otimista pelo <c>xmin</c> (revisão M2): dois pagamentos simulados ao mesmo tempo não baixam duas vezes.
 /// </summary>
-public sealed class SimulatedBankSlip : Entity
+public sealed class SimulatedBankSlip : Entity, IConcurrencyVersioned
 {
+    public uint Version { get; set; }
+
     public Guid BankIntegrationId { get; init; }
 
     public Guid BankAccountId { get; init; }
@@ -89,6 +91,16 @@ public static class SimulatedBankRules
 
     /// <summary>Valor terminado em ,92: o banco simulado fica indisponível.</summary>
     public const int UnavailableCents = 92;
+
+    /// <summary>Teto dos valores das rotas de simulação (revisão B3): cabe em <c>numeric(18,2)</c>.</summary>
+    public const decimal MaxAmount = 9_999_999_999.99m;
+
+    /// <summary>Mensagem do teto, para a validação das rotas de simulação.</summary>
+    public const string MaxAmountMessage = "O valor vai até 9.999.999.999,99.";
+
+    /// <summary>Valor das rotas de simulação: até 2 casas e no máximo <see cref="MaxAmount"/> em módulo; positivo ou, com sinal, diferente de zero.</summary>
+    public static bool IsValidAmount(decimal amount, bool withSign) =>
+        (withSign ? amount != 0 : amount > 0) && Math.Abs(amount) <= MaxAmount && decimal.Round(amount, 2) == amount;
 
     public static int Cents(decimal amount) => (int)(Math.Abs(decimal.Round(amount, 2)) * 100 % 100);
 

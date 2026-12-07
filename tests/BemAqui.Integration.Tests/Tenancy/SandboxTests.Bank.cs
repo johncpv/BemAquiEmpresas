@@ -121,6 +121,7 @@ public partial class SandboxTests
             slip.DigitableLine.Should().StartWith(SimulatedBankRules.LineBankCode);
             slip.PixCopyPaste.Should().StartWith(SimulatedBankRules.PixPrefix);
             SimulatedBankRules.IsValidPixBrCode(slip.PixCopyPaste).Should().BeFalse();
+            slip.QrCode.Should().BeNull("boleto simulado sai sem QR Code (CA 3)");
             slip.PdfAttachmentId.Should().NotBeNull();
 
             // CA 1: a Simulada abre sem decifrar nada.
@@ -158,6 +159,64 @@ public partial class SandboxTests
         }
 
         traps.Calls.Should().BeEmpty("o banco simulado não sai da empresa");
+    }
+
+    /// <summary>Revisão M2: tratador que não baixa desfaz o "pago" do banco simulado (a nova tentativa funciona) e dois pagamentos ao mesmo tempo baixam uma vez.</summary>
+    [Fact]
+    public async Task Pagamento_simulado_e_atomico_e_dois_ao_mesmo_tempo_baixam_uma_vez()
+    {
+        var setup = await SimulatedAsync();
+        var receivableId = await PartnerTitleAsync(setup, "tit-atomico", 90m);
+        var today = BusinessTime.Today(TimeProvider.System);
+        Guid slipId;
+        await using (var scope = await SimulatedScopeAsync(setup))
+        {
+            var version = await scope.ServiceProvider.GetRequiredService<TenantDbContext>().Receivables.AsNoTracking().Where(r => r.Id == receivableId).Select(r => r.Version).SingleAsync();
+            var issued = await scope.ServiceProvider.GetRequiredService<BillingSlipService>()
+                .IssueAsync(receivableId, new BillingSlipInput(setup.AccountId, today.AddDays(10), 0m, 0m, 0m, null, null, false, version), null);
+            issued.IsSuccess.Should().BeTrue(issued.Error?.Message);
+            slipId = issued.Value!.Slip.Id;
+        }
+
+        await using (var scope = await SimulatedScopeAsync(setup))
+        {
+            await scope.ServiceProvider.GetRequiredService<BillingSlipProcessor>().IssueAsync(slipId);
+        }
+
+        // O "nosso" boleto deixa de conferir com a cobrança do simulador: o tratador ignora (Mismatch) e nada fica gravado.
+        string reference;
+        await using (var scope = await SimulatedScopeAsync(setup))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
+            reference = await db.BillingSlips.AsNoTracking().Where(s => s.Id == slipId).Select(s => s.OurReference).SingleAsync();
+            await db.Database.ExecuteSqlAsync($"UPDATE finance.billing_slips SET our_reference = {"DIVERGE" + reference[..Math.Min(reference.Length, 8)]} WHERE id = {slipId}");
+            var refused = await scope.ServiceProvider.GetRequiredService<ISandboxBank>().PayAsync("tit-atomico", null);
+            refused.Error!.Code.Should().Be(SandboxBank.NotSettledCode);
+        }
+
+        await using (var scope = await SimulatedScopeAsync(setup))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
+            var requestId = await db.BillingSlips.AsNoTracking().Where(s => s.Id == slipId).Select(s => s.ProviderRequestId).SingleAsync();
+            (await db.SimulatedBankSlips.AsNoTracking().SingleAsync(s => s.RequestId == requestId)).Status.Should().Be(SimulatedSlipStatus.Open, "a transação desfez o pago");
+            (await db.Receivables.AsNoTracking().SingleAsync(r => r.Id == receivableId)).Status.Should().NotBe(ReceivableStatus.Paid);
+            await db.Database.ExecuteSqlAsync($"UPDATE finance.billing_slips SET our_reference = {reference} WHERE id = {slipId}");
+        }
+
+        await using var first = await SimulatedScopeAsync(setup);
+        await using var second = await SimulatedScopeAsync(setup);
+        var results = await Task.WhenAll(
+            first.ServiceProvider.GetRequiredService<ISandboxBank>().PayAsync("tit-atomico", null),
+            second.ServiceProvider.GetRequiredService<ISandboxBank>().PayAsync("tit-atomico", null));
+        results.Count(r => r.IsSuccess).Should().Be(1, "a cobrança simulada é travada e versionada");
+        results.Single(r => r.IsFailure).Error!.Code.Should().Be(SandboxBank.AlreadySettledCode);
+
+        await using (var scope = await SimulatedScopeAsync(setup))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
+            (await db.ReceivableSettlements.AsNoTracking().CountAsync(s => s.ReceivableId == receivableId)).Should().Be(1);
+            (await db.AuditEntries.AsNoTracking().CountAsync(a => a.Action == SandboxBank.PaymentAudit && a.EntityId == receivableId.ToString())).Should().Be(1);
+        }
     }
 
     [Fact]

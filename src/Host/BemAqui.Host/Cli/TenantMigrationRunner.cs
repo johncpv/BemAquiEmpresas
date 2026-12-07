@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using BemAqui.BuildingBlocks.Sandbox;
 using BemAqui.BuildingBlocks.Security;
 using BemAqui.BuildingBlocks.Tenancy;
 using BemAqui.Platform.Application.Provisioning;
@@ -14,9 +15,11 @@ public sealed record TenantMigrationReport(string Tenant, string? From, string? 
 /// <summary>
 /// Migra todos os tenants (ativos e suspensos) do catálogo. Falha em um não impede os outros; o relatório
 /// marca cada um e a versão aplicada fica no catálogo (FND-03a CA 9 e 10). Depois da migração, os seeders
-/// idempotentes rodam de novo, para o banco acompanhar o catálogo de módulos do código (FND-06 CA 1).
+/// idempotentes rodam de novo, para o banco acompanhar o catálogo de módulos do código (FND-06 CA 1). Na empresa de teste, em seguida, a atualização do pacote
+/// de exemplo (<see cref="ISandboxSeedPackage.UpgradeAsync"/>, revisão B1 da INT-12b): a empresa de teste criada antes ganha o banco simulado e a série 999.
+/// Empresa real nunca passa por ela.
 /// </summary>
-public sealed class TenantMigrationRunner(CatalogDbContext catalog, ITenantDatabaseMigrator migrator, ISecretProtector protector, ITenantResolver resolver, ITenantScopeFactory scopes, IEnumerable<ITenantSeeder> seeders, TimeProvider clock)
+public sealed class TenantMigrationRunner(CatalogDbContext catalog, ITenantDatabaseMigrator migrator, ISecretProtector protector, ITenantResolver resolver, ITenantScopeFactory scopes, IEnumerable<ITenantSeeder> seeders, TimeProvider clock, IEnumerable<ISandboxSeedPackage> sandboxPackages)
 {
     public async Task<IReadOnlyList<TenantMigrationReport>> MigrateAllAsync(CancellationToken cancellationToken)
     {
@@ -43,6 +46,14 @@ public sealed class TenantMigrationRunner(CatalogDbContext catalog, ITenantDatab
                     foreach (var seeder in seeders.OrderBy(s => s.Order))
                     {
                         await seeder.SeedAsync(scope.ServiceProvider, cancellationToken);
+                    }
+
+                    if (tenant.IsSandbox)
+                    {
+                        foreach (var package in sandboxPackages.OrderBy(p => p.Order))
+                        {
+                            await package.UpgradeAsync(scope.ServiceProvider, cancellationToken);
+                        }
                     }
                 }
 

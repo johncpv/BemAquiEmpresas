@@ -79,6 +79,23 @@ public sealed class SimulatedBankRulesTests
         BankEffectGuard.Check(half, productionAllowed: true, DateTimeOffset.UtcNow, sandboxTenant: true)!.Code.Should().Be(BankEffectGuard.Inactive);
     }
 
+    [Theory]
+    [InlineData("9999999999.99", false, true)]
+    [InlineData("10000000000.00", false, false)]
+    [InlineData("0.01", false, true)]
+    [InlineData("0", false, false)]
+    [InlineData("-1", false, false)]
+    [InlineData("1.001", false, false)]
+    [InlineData("-9999999999.99", true, true)]
+    [InlineData("-10000000000", true, false)]
+    [InlineData("0", true, false)]
+    public void Valor_das_rotas_de_simulacao_tem_teto_que_cabe_em_numeric_18_2(string amount, bool withSign, bool valid)
+    {
+        // Revisão B3: acima do teto, 422 em vez de estourar o numeric(18,2) com 500.
+        SimulatedBankRules.IsValidAmount(decimal.Parse(amount, CultureInfo.InvariantCulture), withSign).Should().Be(valid);
+        SimulatedBankRules.MaxAmount.Should().BeLessThan(10_000_000_000m);
+    }
+
     private static string Crc(string text)
     {
         var crc = 0xFFFF;

@@ -66,6 +66,8 @@ public sealed class SandboxBank(
     public const string AlreadySettledMessage = "O título já está baixado.";
     public const string NoSlipMessage = "O título não tem boleto emitido pelo banco simulado (cobrança do aplicativo ou ainda pendente de configuração).";
     public const string CancelledMessage = "O título está cancelado.";
+    public const string NotSettledCode = "sandbox_payment_not_settled";
+    public const string NotSettledMessage = "O banco simulado não conseguiu baixar o título; nada foi gravado. Tente de novo.";
     public const string PaymentAudit = "SandboxPaymentSimulated";
     public const string OverdueAudit = "SandboxOverdueSimulated";
     public const string StatementAudit = "SandboxStatementLinesAdded";
@@ -86,20 +88,11 @@ public sealed class SandboxBank(
             .Where(s => s.ReceivableId == receivable.Id && s.Status == BillingSlipStatus.Issued && s.ProviderRequestId != null)
             .OrderByDescending(s => s.RequestedAt).FirstOrDefaultAsync(cancellationToken);
         var integration = slip is null ? null : await db.BankIntegrations.AsNoTracking().FirstOrDefaultAsync(i => i.BankAccountId == slip.BankAccountId, cancellationToken);
-        var simulated = slip is null || integration is not { IsSimulated: true }
+        var simulatedId = slip is null || integration is not { IsSimulated: true }
             ? null
-            : await db.SimulatedBankSlips.FirstOrDefaultAsync(s => s.BankIntegrationId == integration.Id && s.RequestId == slip.ProviderRequestId, cancellationToken);
-        if (simulated is null)
-        {
-            return Error.Conflict(PartnerReceivableService.NotEditableCode, NoSlipMessage);
-        }
-
-        if (simulated.Status == SimulatedSlipStatus.Paid)
-        {
-            return Error.Conflict(AlreadySettledCode, AlreadySettledMessage);
-        }
-
-        if (simulated.Status != SimulatedSlipStatus.Open)
+            : await db.SimulatedBankSlips.AsNoTracking().Where(s => s.BankIntegrationId == integration.Id && s.RequestId == slip.ProviderRequestId)
+                .Select(s => (Guid?)s.Id).FirstOrDefaultAsync(cancellationToken);
+        if (simulatedId is null)
         {
             return Error.Conflict(PartnerReceivableService.NotEditableCode, NoSlipMessage);
         }
@@ -107,9 +100,9 @@ public sealed class SandboxBank(
         var amount = body?.Amount ?? receivable.Balance;
         var paidOn = body?.PaidOn ?? Today;
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
-        if (amount <= 0 || decimal.Round(amount, 2) != amount)
+        if (!SimulatedBankRules.IsValidAmount(amount, withSign: false))
         {
-            errors["amount"] = ["Informe um valor positivo com até 2 casas decimais."];
+            errors["amount"] = [Math.Abs(amount) > SimulatedBankRules.MaxAmount ? SimulatedBankRules.MaxAmountMessage : "Informe um valor positivo com até 2 casas decimais."];
         }
 
         if (paidOn > Today || paidOn < receivable.IssueDate)
@@ -122,20 +115,60 @@ public sealed class SandboxBank(
             return Error.Validation(Error.Codes.Validation, "Pagamento simulado fora do formato.", errors);
         }
 
+        // Revisão M2: a cobrança simulada paga e a baixa do título vão na mesma transação, com a linha travada (FOR UPDATE) e a versão pelo xmin. Se o tratador
+        // não baixar (ignorou ou falhou), nada fica gravado: a cobrança continua "a receber" e a nova tentativa funciona.
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var simulated = await db.SimulatedBankSlips.FromSql($"SELECT s.*, s.xmin FROM finance.simulated_bank_slips s WHERE s.id = {simulatedId.Value} FOR UPDATE")
+            .SingleAsync(cancellationToken);
+        if (simulated.Status == SimulatedSlipStatus.Paid)
+        {
+            return Error.Conflict(AlreadySettledCode, AlreadySettledMessage);
+        }
+
+        if (simulated.Status != SimulatedSlipStatus.Open)
+        {
+            return Error.Conflict(PartnerReceivableService.NotEditableCode, NoSlipMessage);
+        }
+
         var now = clock.GetUtcNow();
         simulated.Status = SimulatedSlipStatus.Paid;
         simulated.PaidAmount = amount;
         simulated.PaidOn = paidOn;
         simulated.UpdatedAt = now;
-        await db.SaveChangesAsync(cancellationToken);
+        WebhookHandling handling;
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
 
-        // O mesmo caminho do aviso do Inter (CA 4): o tratador reconsulta a cobrança (no simulador) e baixa pelo BankPaymentService.
-        var payload = JsonSerializer.SerializeToUtf8Bytes(new[] { new { codigoSolicitacao = simulated.RequestId, situacao = "RECEBIDO", dataHoraSituacao = now.ToString("O", System.Globalization.CultureInfo.InvariantCulture) } });
-        var handler = new InterWebhookHandler(db, integrations, bank, payments);
-        await handler.HandleAsync(new WebhookEventContext(Guid.CreateVersion7(), InterWebhook.ProviderCode, "sandbox.pay", "sandbox:" + simulated.RequestId, integration!.Id, now, payload),
-            cancellationToken);
+            // O mesmo caminho do aviso do Inter (CA 4): o tratador reconsulta a cobrança (no simulador) e baixa pelo BankPaymentService, na transação aberta aqui.
+            var payload = JsonSerializer.SerializeToUtf8Bytes(new[] { new { codigoSolicitacao = simulated.RequestId, situacao = "RECEBIDO", dataHoraSituacao = now.ToString("O", System.Globalization.CultureInfo.InvariantCulture) } });
+            var handler = new InterWebhookHandler(db, integrations, bank, payments);
+            handling = await handler.HandleAsync(new WebhookEventContext(Guid.CreateVersion7(), InterWebhook.ProviderCode, "sandbox.pay", "sandbox:" + simulated.RequestId, integration!.Id, now, payload),
+                cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            db.ChangeTracker.Clear();
+            return Error.Conflict(AlreadySettledCode, AlreadySettledMessage);
+        }
+        catch (WebhookHandlerException ex)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            db.ChangeTracker.Clear();
+            return Error.Conflict(NotSettledCode, NotSettledMessage + " (" + ex.Message + ")");
+        }
+
+        if (handling.Status != WebhookEventStatus.Processed)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            db.ChangeTracker.Clear();
+            return Error.Conflict(NotSettledCode, NotSettledMessage + (handling.Reason is { } reason ? " (" + reason + ")" : string.Empty));
+        }
+
         await audit.RecordEventAsync("Receivable", receivable.Id.ToString(), PaymentAudit,
             new Dictionary<string, object?> { ["externalId"] = partner.ExternalId, ["amount"] = amount, ["paidOn"] = paidOn.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) }, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return await ViewAsync(externalId, cancellationToken);
     }
 
@@ -218,7 +251,7 @@ public sealed class SandboxBank(
         return new SandboxStatementLinesResult(lines.Count, result.BatchId, result.NewCount, result.DuplicateCount, result.RejectedCount);
     }
 
-    /// <summary>Linhas: 1 a 200, data de até 30 dias atrás até hoje, valor diferente de zero com até 2 casas e descrição de 1 a 140 caracteres.</summary>
+    /// <summary>Linhas: 1 a 200, data de até 30 dias atrás até hoje, valor diferente de zero com até 2 casas (teto de 9.999.999.999,99) e descrição de 1 a 140 caracteres.</summary>
     private Error? ValidateLines(SandboxStatementLinesBody body)
     {
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
@@ -241,9 +274,10 @@ public sealed class SandboxBank(
                 errors[$"lines[{i}].date"] = ["A data vai de " + StatementWindowDays + " dias atrás até hoje."];
             }
 
-            if (line.Amount == 0 || decimal.Round(line.Amount, 2) != line.Amount)
+            if (!SimulatedBankRules.IsValidAmount(line.Amount, withSign: true))
             {
-                errors[$"lines[{i}].amount"] = ["Informe o valor com sinal (crédito positivo, débito negativo), diferente de zero, com até 2 casas."];
+                errors[$"lines[{i}].amount"] = [Math.Abs(line.Amount) > SimulatedBankRules.MaxAmount ? SimulatedBankRules.MaxAmountMessage
+                    : "Informe o valor com sinal (crédito positivo, débito negativo), diferente de zero, com até 2 casas."];
             }
 
             if (string.IsNullOrWhiteSpace(line.Description) || line.Description.Trim().Length > 140)
