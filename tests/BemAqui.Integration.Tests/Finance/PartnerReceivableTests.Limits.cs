@@ -429,7 +429,8 @@ public partial class PartnerReceivableTests
         (raised.GetProperty("dailyCount").GetInt32(), raised.GetProperty("singleAmount").GetDecimal()).Should().Be((20, 900m));
         (await QueryAsync(db => db.Notifications.CountAsync(n => n.Type == PartnerReceivableService.LimitNotification && n.Title.Contains("de 8 baixas para 20 baixas por dia"))))
             .Should().BeGreaterThan(0);
-        (await QueryAsync(db => db.AuditEntries.CountAsync(a => a.Entity.Contains("PartnerAccountSettings") && a.Changes.Contains("imitDailyCount")))).Should().BeGreaterThan(0);
+        (await QueryAsync(db => db.AuditEntries.Where(a => a.Entity.Contains("PartnerAccountSettings")).Select(a => a.Changes).ToListAsync()))
+            .Count(c => c is not null && c.Contains("imitDailyCount", StringComparison.Ordinal)).Should().BeGreaterThan(0);
 
         // D10: subir o teto não libera a operação já aguardando. D13: quem mexeu no teto nas últimas 24 h não decide as operações deste aplicativo.
         (await OperationAsync(operationId)).Status.Should().Be(PartnerOperationStatuses.Pending);
