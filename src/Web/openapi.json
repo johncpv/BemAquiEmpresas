@@ -47760,6 +47760,153 @@
         }
       }
     },
+    "/api/v1/sales/orders/{id}/pick": {
+      "post": {
+        "tags": [
+          "Vendas"
+        ],
+        "operationId": "PickSalesOrder",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesOrderPickInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesOrderDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sales/orders/{id}/ship": {
+      "post": {
+        "tags": [
+          "Vendas"
+        ],
+        "operationId": "ShipSalesOrder",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesOrderShipInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesOrderDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sales/orders/{id}/deliver": {
+      "post": {
+        "tags": [
+          "Vendas"
+        ],
+        "operationId": "DeliverSalesOrder",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesOrderDeliverInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesOrderDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sales/orders/{id}/picking-list.pdf": {
+      "get": {
+        "tags": [
+          "Vendas"
+        ],
+        "operationId": "DownloadSalesOrderPickingList",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/sales/orders/{id}/reopen": {
       "post": {
         "tags": [
@@ -92711,7 +92858,10 @@
           "confirmedAt",
           "chargedAt",
           "paidAt",
-          "cancelledAt"
+          "cancelledAt",
+          "pickedAt",
+          "shippedAt",
+          "deliveredAt"
         ],
         "type": "object",
         "properties": {
@@ -92741,6 +92891,27 @@
             "format": "date-time"
           },
           "cancelledAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "pickedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "shippedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "deliveredAt": {
             "type": [
               "null",
               "string"
@@ -144761,6 +144932,29 @@
           }
         }
       },
+      "SalesOrderDeliverInput": {
+        "required": [
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "atCounter": {
+            "type": "boolean",
+            "default": false
+          },
+          "withoutInvoiceReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "SalesOrderDetail": {
         "required": [
           "id",
@@ -144947,6 +145141,16 @@
                 "$ref": "#/components/schemas/SalesOrderPriceFloor"
               }
             ]
+          },
+          "fulfillment": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SalesOrderFulfillment"
+              }
+            ]
           }
         }
       },
@@ -144994,6 +145198,73 @@
           }
         },
         "additionalProperties": false
+      },
+      "SalesOrderFulfillment": {
+        "required": [
+          "shippingMethod",
+          "trackingCode",
+          "withoutInvoiceReason",
+          "pickedAt",
+          "shippedAt",
+          "deliveredAt",
+          "canPick",
+          "pickBlockedReason"
+        ],
+        "type": "object",
+        "properties": {
+          "shippingMethod": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SalesOrderShippingMethod"
+              }
+            ]
+          },
+          "trackingCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "withoutInvoiceReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pickedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "shippedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "deliveredAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "canPick": {
+            "type": "boolean"
+          },
+          "pickBlockedReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
       },
       "SalesOrderInput": {
         "required": [
@@ -145154,6 +145425,11 @@
           "belowMinimum": {
             "type": "boolean",
             "default": false
+          },
+          "shortage": {
+            "type": "number",
+            "format": "double",
+            "default": 0
           }
         }
       },
@@ -145232,6 +145508,13 @@
           },
           "late": {
             "type": "boolean"
+          },
+          "stalledDays": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -145283,7 +145566,9 @@
           "Charge",
           "AwaitPayment",
           "Pick",
-          "None"
+          "None",
+          "Ship",
+          "ConfirmDelivery"
         ]
       },
       "SalesOrderOrigin": {
@@ -145492,6 +145777,19 @@
           }
         }
       },
+      "SalesOrderPickInput": {
+        "required": [
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        },
+        "additionalProperties": false
+      },
       "SalesOrderPriceFloor": {
         "required": [
           "belowCount",
@@ -145548,7 +145846,8 @@
           "ReservationShort",
           "PaymentInReview",
           "PaidAfterCancel",
-          "BelowMinimum"
+          "BelowMinimum",
+          "PickShortage"
         ]
       },
       "SalesOrderProductOption": {
@@ -145591,13 +145890,54 @@
           }
         }
       },
+      "SalesOrderShipInput": {
+        "required": [
+          "version",
+          "shippingMethod"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "shippingMethod": {
+            "$ref": "#/components/schemas/SalesOrderShippingMethod"
+          },
+          "trackingCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "withoutInvoiceReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "SalesOrderShippingMethod": {
+        "enum": [
+          "OwnDelivery",
+          "Carrier",
+          "Mail",
+          "CounterPickup",
+          null
+        ]
+      },
       "SalesOrderStatus": {
         "enum": [
           "Draft",
           "Open",
           "AwaitingPayment",
           "Paid",
-          "Cancelled"
+          "Cancelled",
+          "Picked",
+          "Shipped",
+          "Delivered"
         ]
       },
       "SalesOrderStepCount": {

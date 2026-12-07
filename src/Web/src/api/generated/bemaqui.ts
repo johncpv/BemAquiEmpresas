@@ -1433,6 +1433,7 @@ import type {
   SalesOrderChargeInput,
   SalesOrderConfirmInput,
   SalesOrderCustomerOption,
+  SalesOrderDeliverInput,
   SalesOrderDetail,
   SalesOrderEditInput,
   SalesOrderInput,
@@ -1441,7 +1442,9 @@ import type {
   SalesOrderParametersView,
   SalesOrderPaymentInput,
   SalesOrderPaymentOption,
+  SalesOrderPickInput,
   SalesOrderProductOption,
+  SalesOrderShipInput,
   SalesOrderSummaryView,
   SalesOrderVersionInput,
   SampleInfo,
@@ -119056,6 +119059,350 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getCancelSalesOrderMutationOptions(options), queryClient);
     }
+
+export const getPickSalesOrderUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/sales/orders/${id}/pick`
+}
+
+export const pickSalesOrder = async (id: string,
+    salesOrderPickInput: SalesOrderPickInput, options?: Parameters<typeof apiFetch>[1]): Promise<SalesOrderDetail> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<SalesOrderDetail>(getPickSalesOrderUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(salesOrderPickInput)
+  }
+);}
+
+
+
+
+
+export const getPickSalesOrderMutationKey = () => ['pickSalesOrder'] as const;
+
+export const getPickSalesOrderMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof pickSalesOrder>>, TError,PickSalesOrderMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof pickSalesOrder>>, TError,PickSalesOrderMutationVariables, TContext> => {
+
+const mutationKey = getPickSalesOrderMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof pickSalesOrder>>, PickSalesOrderMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  pickSalesOrder(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PickSalesOrderMutationResult = NonNullable<Awaited<ReturnType<typeof pickSalesOrder>>>
+    export type PickSalesOrderMutationBody = SalesOrderPickInput
+    export type PickSalesOrderMutationError = unknown
+    export type PickSalesOrderMutationVariables = {id: string;data: SalesOrderPickInput}
+
+    export const usePickSalesOrder = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof pickSalesOrder>>, TError,PickSalesOrderMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof pickSalesOrder>>,
+        TError,
+        PickSalesOrderMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPickSalesOrderMutationOptions(options), queryClient);
+    }
+
+export const getShipSalesOrderUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/sales/orders/${id}/ship`
+}
+
+export const shipSalesOrder = async (id: string,
+    salesOrderShipInput: SalesOrderShipInput, options?: Parameters<typeof apiFetch>[1]): Promise<SalesOrderDetail> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<SalesOrderDetail>(getShipSalesOrderUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(salesOrderShipInput)
+  }
+);}
+
+
+
+
+
+export const getShipSalesOrderMutationKey = () => ['shipSalesOrder'] as const;
+
+export const getShipSalesOrderMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof shipSalesOrder>>, TError,ShipSalesOrderMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof shipSalesOrder>>, TError,ShipSalesOrderMutationVariables, TContext> => {
+
+const mutationKey = getShipSalesOrderMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof shipSalesOrder>>, ShipSalesOrderMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  shipSalesOrder(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ShipSalesOrderMutationResult = NonNullable<Awaited<ReturnType<typeof shipSalesOrder>>>
+    export type ShipSalesOrderMutationBody = SalesOrderShipInput
+    export type ShipSalesOrderMutationError = unknown
+    export type ShipSalesOrderMutationVariables = {id: string;data: SalesOrderShipInput}
+
+    export const useShipSalesOrder = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof shipSalesOrder>>, TError,ShipSalesOrderMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof shipSalesOrder>>,
+        TError,
+        ShipSalesOrderMutationVariables,
+        TContext
+      > => {
+      return useMutation(getShipSalesOrderMutationOptions(options), queryClient);
+    }
+
+export const getDeliverSalesOrderUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/sales/orders/${id}/deliver`
+}
+
+export const deliverSalesOrder = async (id: string,
+    salesOrderDeliverInput: SalesOrderDeliverInput, options?: Parameters<typeof apiFetch>[1]): Promise<SalesOrderDetail> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<SalesOrderDetail>(getDeliverSalesOrderUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(salesOrderDeliverInput)
+  }
+);}
+
+
+
+
+
+export const getDeliverSalesOrderMutationKey = () => ['deliverSalesOrder'] as const;
+
+export const getDeliverSalesOrderMutationOptions = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deliverSalesOrder>>, TError,DeliverSalesOrderMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deliverSalesOrder>>, TError,DeliverSalesOrderMutationVariables, TContext> => {
+
+const mutationKey = getDeliverSalesOrderMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deliverSalesOrder>>, DeliverSalesOrderMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  deliverSalesOrder(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeliverSalesOrderMutationResult = NonNullable<Awaited<ReturnType<typeof deliverSalesOrder>>>
+    export type DeliverSalesOrderMutationBody = SalesOrderDeliverInput
+    export type DeliverSalesOrderMutationError = unknown
+    export type DeliverSalesOrderMutationVariables = {id: string;data: SalesOrderDeliverInput}
+
+    export const useDeliverSalesOrder = <TError = unknown,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deliverSalesOrder>>, TError,DeliverSalesOrderMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deliverSalesOrder>>,
+        TError,
+        DeliverSalesOrderMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeliverSalesOrderMutationOptions(options), queryClient);
+    }
+
+export const getDownloadSalesOrderPickingListUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/sales/orders/${id}/picking-list.pdf`
+}
+
+export const downloadSalesOrderPickingList = async (id: string, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getDownloadSalesOrderPickingListUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getDownloadSalesOrderPickingListQueryKey = (id: string,) => {
+    return [
+    `/api/v1/sales/orders/${id}/picking-list.pdf`
+    ] as const;
+    }
+
+
+export const getDownloadSalesOrderPickingListQueryOptions = <TData = Awaited<ReturnType<typeof downloadSalesOrderPickingList>>, TError = unknown>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadSalesOrderPickingList>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getDownloadSalesOrderPickingListQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof downloadSalesOrderPickingList>>> = ({ signal }) => downloadSalesOrderPickingList(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof downloadSalesOrderPickingList>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type DownloadSalesOrderPickingListQueryResult = NonNullable<Awaited<ReturnType<typeof downloadSalesOrderPickingList>>>
+export type DownloadSalesOrderPickingListQueryError = unknown
+
+
+export function useDownloadSalesOrderPickingList<TData = Awaited<ReturnType<typeof downloadSalesOrderPickingList>>, TError = unknown>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadSalesOrderPickingList>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof downloadSalesOrderPickingList>>,
+          TError,
+          Awaited<ReturnType<typeof downloadSalesOrderPickingList>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useDownloadSalesOrderPickingList<TData = Awaited<ReturnType<typeof downloadSalesOrderPickingList>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadSalesOrderPickingList>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof downloadSalesOrderPickingList>>,
+          TError,
+          Awaited<ReturnType<typeof downloadSalesOrderPickingList>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useDownloadSalesOrderPickingList<TData = Awaited<ReturnType<typeof downloadSalesOrderPickingList>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadSalesOrderPickingList>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useDownloadSalesOrderPickingList<TData = Awaited<ReturnType<typeof downloadSalesOrderPickingList>>, TError = unknown>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadSalesOrderPickingList>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getDownloadSalesOrderPickingListQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getReopenSalesOrderUrl = (id: string,) => {
 

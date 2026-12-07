@@ -15,4 +15,10 @@ export interface IntegrationOrderDates {
   paidAt: string | null;
   /** @nullable */
   cancelledAt: string | null;
+  /** @nullable */
+  pickedAt: string | null;
+  /** @nullable */
+  shippedAt: string | null;
+  /** @nullable */
+  deliveredAt: string | null;
 }

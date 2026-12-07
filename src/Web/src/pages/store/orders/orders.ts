@@ -7,18 +7,23 @@ export const ORDER_STATUS: Record<string, { label: string; tone: StatusTone }> =
   AwaitingPayment: { label: 'Aguardando pagamento', tone: 'warn' },
   Paid: { label: 'Pago', tone: 'ok' },
   Cancelled: { label: 'Cancelado', tone: 'neutral' },
+  Picked: { label: 'Separado', tone: 'info' },
+  Shipped: { label: 'Enviado', tone: 'info' },
+  Delivered: { label: 'Entregue', tone: 'ok' },
 }
 
 export function statusChip(status: string): { label: string; tone: StatusTone } {
   return ORDER_STATUS[status] ?? { label: status, tone: 'neutral' }
 }
 
-/** Grupos da lista pelo próximo passo, na ordem da tela; "Para separar", "Para emitir nota" e "Para enviar" chegam com a VND-02b. */
+/** Grupos da lista pelo próximo passo, na ordem da tela (VND-02b-1: separar, enviar e confirmar a entrega; "Para emitir nota" chega com a VND-02b-2). */
 export const NEXT_STEPS = [
   { step: 'Confirm', label: 'Para confirmar', action: 'Confirmar pedido' },
   { step: 'Charge', label: 'Para cobrar', action: 'Gerar cobrança' },
   { step: 'AwaitPayment', label: 'Aguardando pagamento', action: 'Registrar pagamento' },
-  { step: 'Pick', label: 'Pagos', action: 'Ver venda' },
+  { step: 'Pick', label: 'Para separar', action: 'Separar' },
+  { step: 'Ship', label: 'Para enviar', action: 'Informar envio' },
+  { step: 'ConfirmDelivery', label: 'Enviados', action: 'Confirmar entrega' },
 ] as const
 
 export type NextStep = (typeof NEXT_STEPS)[number]['step']
@@ -46,10 +51,44 @@ export const PROBLEMS: Record<string, { label: string; tone: StatusTone; text: s
   PaymentInReview: { label: 'Pagamento em conferência', tone: 'warn', text: 'O banco recebeu um valor diferente. O Financeiro confere o pagamento antes de o pedido ficar pago.' },
   BelowMinimum: { label: 'Preço abaixo do mínimo', tone: 'warn', text: 'Há item abaixo do preço mínimo. Peça a aprovação ou, se você aprova em Vendas e não pediu este preço, aprove abaixo.' },
   PaidAfterCancel: { label: 'Pago depois de cancelado', tone: 'crit', text: 'O cliente pagou o boleto depois do cancelamento. Reabra o pedido ou registre a devolução do valor.' },
+  PickShortage: { label: 'Falta para separar', tone: 'crit', text: 'Faltou saldo na baixa da venda. O pedido pago tem prioridade na próxima entrada: dê entrada no estoque para separar.' },
+}
+
+/** Forma de entrega (VND-02b-1). */
+export const SHIPPING_METHOD: Record<string, string> = {
+  OwnDelivery: 'Entrega própria',
+  Carrier: 'Transportadora',
+  Mail: 'Correio',
+  CounterPickup: 'Retirada no balcão',
+}
+
+/** Formas do "Informar envio" (a retirada vai por "Entregar no balcão"). */
+export const SHIP_METHODS = ['OwnDelivery', 'Carrier', 'Mail'] as const
+
+/** Faixa do pedido parado depois do pagamento: âmbar a partir de 2 dias, vermelha a partir de 4. */
+export function stalledTone(days: number | null | undefined): 'warn' | 'crit' | null {
+  if (days == null || days < 2) return null
+  return days >= 4 ? 'crit' : 'warn'
+}
+
+/** Próximo passo da tela do pedido depois do pagamento (propositivo): pago → Separar; separado → Informar envio; enviado → Confirmar entrega. */
+export function fulfillmentAction(status: string): { verb: string; dialog: 'pick' | 'ship' | 'deliver' } | null {
+  if (status === 'Paid') return { verb: 'Separar', dialog: 'pick' }
+  if (status === 'Picked') return { verb: 'Informar envio', dialog: 'ship' }
+  if (status === 'Shipped') return { verb: 'Confirmar entrega', dialog: 'deliver' }
+  return null
+}
+
+/** Pago em diante e ainda cancelável (pago ou separado): cancelar estorna a venda e exige quem aprova em Vendas. */
+export function cancelsWithRefund(status: string): boolean {
+  return status === 'Paid' || status === 'Picked'
 }
 
 export const ORDER_DICAS = {
   reservado: 'Reservado é o estoque separado para este pedido: o balcão, a loja virtual e os outros canais já não contam com ele. A reserva sai se o pedido for cancelado ou o prazo de pagamento vencer.',
+  separar: 'Separar só registra que os itens do pedido foram reunidos e imprime a lista. Não mexe no estoque: a baixa já aconteceu quando o pedido foi pago e virou venda.',
+  rastreio: 'Código que a transportadora ou o correio dá para acompanhar a entrega. Fica só no pedido: não vai nos avisos aos aplicativos conectados.',
+  semNota: 'Nesta versão o pedido segue para envio e entrega sem nota fiscal. Se quiser, anote o motivo: ele fica na aba Entrega e na trilha.',
   conecta: 'O pedido chegou por um aplicativo conectado. Ele não reserva estoque nem gera cobrança sozinho: confira os itens com o cliente e confirme aqui.',
   pagoDepois: 'O banco avisou o pagamento de um pedido que já estava cancelado. Nada é estornado sozinho: escolha reabrir o pedido (o estoque é reservado de novo) ou registrar que o valor foi devolvido.',
   prazo: 'Sem cobrança, a reserva vale pelo prazo de Configurações → Parâmetros → Pedidos de venda (48 h para pessoa, 2 h para aplicativo). Com boleto, até o dia útil seguinte ao vencimento.',
@@ -69,6 +108,10 @@ export const TIMELINE_ACTION: Record<string, string> = {
   paid_after_cancel: 'Pago depois de cancelado',
   reopen: 'Pedido reaberto: virou venda',
   refund: 'Devolução do valor registrada',
+  pick: 'Pedido separado',
+  ship: 'Envio informado',
+  deliver: 'Entrega confirmada',
+  deliver_counter: 'Entregue no balcão',
   price_floor_below: 'Preço abaixo do mínimo gravado',
   price_floor_request: 'Aprovação do preço abaixo do mínimo pedida',
   price_floor_approve: 'Preço abaixo do mínimo aprovado',
