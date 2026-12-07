@@ -2880,6 +2880,122 @@
         }
       }
     },
+    "/api/v1/platform/partner-apps/{clientId}/checklist": {
+      "get": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "GetPartnerAppChecklist",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerAppChecklistView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/partner-apps/{clientId}/checklist/{item}/mark": {
+      "post": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "MarkPartnerAppChecklistItem",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerChecklistMarkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerAppChecklistView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/partner-apps/{clientId}/checklist/{item}/unmark": {
+      "post": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "UnmarkPartnerAppChecklistItem",
+        "parameters": [
+          {
+            "name": "clientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerAppChecklistView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/platform/partner-apps/{clientId}/credentials": {
       "get": {
         "tags": [
@@ -109891,6 +110007,66 @@
           }
         }
       },
+      "PartnerAppChecklistView": {
+        "required": [
+          "clientId",
+          "status",
+          "windowDays",
+          "checkedAt",
+          "sandboxes",
+          "items",
+          "pending",
+          "canPromote",
+          "promoteBlockedReason",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "clientId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "windowDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sandboxes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerChecklistSandbox"
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerChecklistItem"
+            }
+          },
+          "pending": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "canPromote": {
+            "type": "boolean"
+          },
+          "promoteBlockedReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
+      },
       "PartnerAppDetail": {
         "required": [
           "id",
@@ -110709,6 +110885,134 @@
               "number"
             ],
             "format": "double"
+          }
+        }
+      },
+      "PartnerChecklistEvidence": {
+        "required": [
+          "at",
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "PartnerChecklistItem": {
+        "required": [
+          "code",
+          "title",
+          "checkedBy",
+          "kind",
+          "state",
+          "evidence",
+          "missing",
+          "mark",
+          "canMark"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "checkedBy": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerChecklistEvidence"
+            }
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "mark": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerChecklistMarkView"
+              }
+            ]
+          },
+          "canMark": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PartnerChecklistMarkRequest": {
+        "required": [
+          "note"
+        ],
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PartnerChecklistMarkView": {
+        "required": [
+          "at",
+          "by",
+          "note"
+        ],
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "by": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "PartnerChecklistSandbox": {
+        "required": [
+          "key",
+          "name",
+          "read"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "read": {
+            "type": "boolean"
           }
         }
       },

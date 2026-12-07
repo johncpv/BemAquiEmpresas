@@ -57,6 +57,9 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
     /// <summary>Retiradas da liberação ainda não confirmadas no tenant (INT-11 CA 18, T12).</summary>
     public DbSet<PartnerAppWithdrawal> PartnerAppWithdrawals => Set<PartnerAppWithdrawal>();
 
+    /// <summary>Itens manuais do checklist de homologação marcados pelo super admin (INT-17 CA 3).</summary>
+    public DbSet<PartnerAppChecklistMark> PartnerAppChecklistMarks => Set<PartnerAppChecklistMark>();
+
     /// <summary>Cotas do aplicativo do ERP nos canais de venda e a pausa do aplicativo (MKT-00d1 CA 11).</summary>
     public DbSet<MarketplaceAppQuota> MarketplaceAppQuotas => Set<MarketplaceAppQuota>();
 
@@ -270,6 +273,16 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             b.HasIndex(e => e.SecretHash).IsUnique();
             b.HasIndex(e => new { e.PartnerAppId, e.Environment });
             b.HasOne<PartnerApp>().WithMany().HasForeignKey(e => e.PartnerAppId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // INT-17 CA 3: item manual do checklist de homologação, um por aplicativo e item.
+        modelBuilder.Entity<PartnerAppChecklistMark>(b =>
+        {
+            b.ToTable("partner_app_checklist_marks");
+            b.Property(e => e.Item).HasMaxLength(PartnerAppChecklistMark.MaxItemLength);
+            b.Property(e => e.Note).HasMaxLength(PartnerAppChecklistMark.MaxNoteLength);
+            b.HasIndex(e => new { e.PartnerAppId, e.Item }).IsUnique();
+            b.HasOne<PartnerApp>().WithMany().HasForeignKey(e => e.PartnerAppId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<MarketplaceAppQuota>(b =>

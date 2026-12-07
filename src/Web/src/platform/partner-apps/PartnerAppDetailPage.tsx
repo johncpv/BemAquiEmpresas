@@ -1,8 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
-import { discardPartnerApp, getGetPartnerAppHistoryQueryKey, getGetPlatformPartnerAppQueryKey, getListPartnerAppsQueryKey, movePartnerApp, removePartnerAppLogo,
-  updatePartnerApp, uploadPartnerAppLogo, useGetPartnerAppHistory, useGetPartnerAppOptions, useGetPlatformPartnerApp } from '@/api/generated/bemaqui'
+import { discardPartnerApp, getGetPartnerAppChecklistQueryKey, getGetPartnerAppHistoryQueryKey, getGetPlatformPartnerAppQueryKey, getListPartnerAppsQueryKey, movePartnerApp, removePartnerAppLogo,
+  updatePartnerApp, uploadPartnerAppLogo, useGetPartnerAppChecklist, useGetPartnerAppHistory, useGetPartnerAppOptions, useGetPlatformPartnerApp } from '@/api/generated/bemaqui'
 import type { PartnerAppDetail, PartnerAppInput } from '@/api/generated/model'
 import { ApiError, apiBlobUrl } from '@/api/http'
 import { notifyError, notifySuccess } from '@/components/ui/messages'
@@ -13,6 +13,7 @@ import { initialsOf } from '@/pages/settings/integrations/partner-app'
 import { PageHeading } from '@/shell/PageHeading'
 import { ActionDialog, type ActionInput, TOTP_PATTERN, TotpInput } from './ActionDialog'
 import { CredentialsTab } from './CredentialsTab'
+import { HomologationTab } from './HomologationTab'
 import { PartnerAppForm } from './PartnerAppForm'
 import { blockedReason, contactMailto, MOVES, type Move, partnerAppStatus } from './partner-app-rules'
 import { ReleasesTab } from './ReleasesTab'
@@ -44,7 +45,11 @@ function LogoPreview({ app, size = 'size-12' }: { app: PartnerAppDetail; size?: 
 function StatusCard({ app, onChanged, goTab }: { app: PartnerAppDetail; onChanged: () => Promise<void>; goTab: (tab: string) => void }) {
   const status = partnerAppStatus(app.status)
   const moves = MOVES[app.status] ?? []
-  const blocked = blockedReason(app)
+  // INT-17 CA 4: Em homologação, promover só com o checklist cumprido; o motivo vem do servidor.
+  const checklist = useGetPartnerAppChecklist(app.clientId, { query: { enabled: app.status === 'Certifying' } })
+  const blocked = app.status === 'Certifying'
+    ? (checklist.isPending ? 'Conferindo o checklist de homologação…' : checklist.isError ? 'Não foi possível conferir o checklist de homologação.' : checklist.data.promoteBlockedReason ?? null)
+    : blockedReason(app)
   const move = async (m: Move, input: ActionInput) => {
     const r = await movePartnerApp(app.clientId, { to: m.to, reason: input.reason, totpCode: input.totpCode, version: app.version })
     await onChanged()
@@ -64,6 +69,7 @@ function StatusCard({ app, onChanged, goTab }: { app: PartnerAppDetail; onChange
         <p role="note" className="rounded-md bg-warn-soft p-2 text-sm text-warn-ink">
           {blocked}{' '}
           {app.status === 'Testing' ? <button type="button" onClick={() => goTab('credenciais')} className="font-semibold underline">Abrir Credenciais</button> : null}
+          {app.status === 'Certifying' ? <button type="button" onClick={() => goTab('homologacao')} className="font-semibold underline">Abrir Homologação</button> : null}
         </p>
       ) : null}
       {app.status === 'Homologated' && !app.hasLiveProductionSecret ? (
@@ -224,9 +230,9 @@ function RegistrationTab({ app, onChanged, goTab }: { app: PartnerAppDetail; onC
   )
 }
 
-const TABS = [['cadastro', 'Cadastro'], ['credenciais', 'Credenciais'], ['empresas', 'Empresas']] as const
+const TABS = [['cadastro', 'Cadastro'], ['homologacao', 'Homologação'], ['credenciais', 'Credenciais'], ['empresas', 'Empresas']] as const
 
-/** Detalhe do aplicativo parceiro (INT-11, Telas): cabeçalho com logo, nome, identificador (Copiar) e situação; abas Cadastro, Credenciais e Empresas. */
+/** Detalhe do aplicativo parceiro (INT-11, Telas): cabeçalho com logo, nome, identificador (Copiar) e situação; abas Cadastro, Homologação (INT-17), Credenciais e Empresas. */
 export function PartnerAppDetailPage() {
   const { clientId } = useParams({ strict: false }) as { clientId: string }
   const { aba } = useSearch({ strict: false }) as { aba?: string }
@@ -238,6 +244,7 @@ export function PartnerAppDetailPage() {
     await Promise.all([
       client.invalidateQueries({ queryKey: getGetPlatformPartnerAppQueryKey(clientId) }),
       client.invalidateQueries({ queryKey: getGetPartnerAppHistoryQueryKey(clientId) }),
+      client.invalidateQueries({ queryKey: getGetPartnerAppChecklistQueryKey(clientId) }),
       client.invalidateQueries({ queryKey: getListPartnerAppsQueryKey() }),
     ])
   }
@@ -269,7 +276,8 @@ export function PartnerAppDetailPage() {
           </button>
         ))}
       </nav>
-      {current === 'credenciais' ? <CredentialsTab app={app} /> : current === 'empresas' ? <ReleasesTab app={app} /> : <RegistrationTab app={app} onChanged={refresh} goTab={tab} />}
+      {current === 'credenciais' ? <CredentialsTab app={app} /> : current === 'empresas' ? <ReleasesTab app={app} />
+        : current === 'homologacao' ? <HomologationTab app={app} onChanged={refresh} goTab={tab} /> : <RegistrationTab app={app} onChanged={refresh} goTab={tab} />}
     </>
   )
 }

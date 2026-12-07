@@ -51,6 +51,8 @@ public static class WebhooksServiceCollectionExtensions
         // INT-15 CA 4: recusas da API dos aplicativos parceiros (gravação pelo filtro do grupo e leitura pela aba Saúde).
         services.TryAddScoped<Integration.PartnerApiRefusalStore>();
         services.TryAddScoped<Integration.IPartnerApiRefusals>(sp => sp.GetRequiredService<Integration.PartnerApiRefusalStore>());
+        // INT-17: evidência do checklist de homologação (idempotência, recusas e entregas de avisos), lida pela plataforma no banco da empresa de teste.
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<Integration.IPartnerEvidenceSource, Integration.SharedPartnerEvidenceSource>());
         services.AddAuditableEntity<OutboundSubscription>("settings");
         services.AddHttpClient(OutboundWebhookDeliveryJob.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(10))
             .ConfigurePrimaryHttpMessageHandler(sp => OutboundUrlGuard.CreateHandler(OutboundSubscriptionService.PrivateAllowed(

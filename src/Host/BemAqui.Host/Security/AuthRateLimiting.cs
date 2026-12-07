@@ -312,6 +312,10 @@ public static class AuthRateLimiting
                 if (policy == BemAqui.BuildingBlocks.Web.ConnectedAppEndpoints.RateLimitPolicy)
                 {
                     BemAqui.BuildingBlocks.Integration.IntegrationMetrics.RateLimited(context.HttpContext); // INT-03 CA 21: integration_rate_limited{app}
+                    // INT-17 (item 9 do checklist de homologação): em empresa de teste, o 429 de aplicativo parceiro fica nas recusas, com o Retry-After. Amostrado em
+                    // memória (no máximo dois por espera), com prazo curto e o token do OnRejected; falha só vai para o log.
+                    await BemAqui.BuildingBlocks.Integration.PartnerApiRefusalRecorder.TryRecordRateLimitedAsync(context.HttpContext,
+                        Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds)), cancellationToken);
                 }
 
                 var simulate = policy == PlanningQueueService.SimulatePolicy;
