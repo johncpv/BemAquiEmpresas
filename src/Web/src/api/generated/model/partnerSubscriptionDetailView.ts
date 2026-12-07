@@ -17,4 +17,5 @@ export interface PartnerSubscriptionDetailView {
   monthlyAmount: number;
   items: PartnerSubscriptionItemView[];
   usage: PartnerUsageView[];
+  billingByErp: boolean;
 }

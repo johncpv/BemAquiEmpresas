@@ -5,7 +5,7 @@
  * OpenAPI spec version: 1.0.0
  */
 
-export interface PartnerUsageItemInput {
+export interface PartnerUsageItemBody {
   /** @nullable */
   itemCode: string | null;
   /** @nullable */

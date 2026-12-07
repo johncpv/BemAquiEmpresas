@@ -1022,7 +1022,7 @@ import type {
   PartnerSettlementBatchBody,
   PartnerSettlementBatchView,
   PartnerSubscriptionDetailView,
-  PartnerUsageInput,
+  PartnerUsageBody,
   PartnerUsageView,
   PartyAddressInfo,
   PartyCollectionView,
@@ -58519,7 +58519,7 @@ export const getIntegrationPostSubscriptionUsageUrl = (externalId: string,) => {
 }
 
 export const integrationPostSubscriptionUsage = async (externalId: string,
-    partnerUsageInput: PartnerUsageInput, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerUsageView> => {
+    partnerUsageBody: PartnerUsageBody, options?: Parameters<typeof apiFetch>[1]): Promise<PartnerUsageView> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -58540,7 +58540,7 @@ return apiFetch<PartnerUsageView>(getIntegrationPostSubscriptionUsageUrl(externa
     ...options,
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(partnerUsageInput)
+    body: JSON.stringify(partnerUsageBody)
   }
 );}
 
@@ -58578,9 +58578,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type IntegrationPostSubscriptionUsageMutationResult = NonNullable<Awaited<ReturnType<typeof integrationPostSubscriptionUsage>>>
-    export type IntegrationPostSubscriptionUsageMutationBody = PartnerUsageInput
+    export type IntegrationPostSubscriptionUsageMutationBody = PartnerUsageBody
     export type IntegrationPostSubscriptionUsageMutationError = unknown
-    export type IntegrationPostSubscriptionUsageMutationVariables = {externalId: string;data: PartnerUsageInput}
+    export type IntegrationPostSubscriptionUsageMutationVariables = {externalId: string;data: PartnerUsageBody}
 
     export const useIntegrationPostSubscriptionUsage = <TError = unknown,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof integrationPostSubscriptionUsage>>, TError,IntegrationPostSubscriptionUsageMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}

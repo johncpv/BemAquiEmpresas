@@ -5,7 +5,7 @@
  * OpenAPI spec version: 1.0.0
  */
 
-export type UsageSource = typeof UsageSource[keyof typeof UsageSource];
+export type UsageSource = typeof UsageSource[keyof typeof UsageSource] | null;
 
 
 export const UsageSource = {

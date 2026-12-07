@@ -22548,7 +22548,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PartnerUsageInput"
+                "$ref": "#/components/schemas/PartnerUsageBody"
               }
             }
           },
@@ -113897,6 +113897,12 @@
             "items": {
               "$ref": "#/components/schemas/PartnerSubscriptionItemBody"
             }
+          },
+          "billingByErp": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         },
         "additionalProperties": false
@@ -113910,7 +113916,8 @@
           "status",
           "monthlyAmount",
           "items",
-          "usage"
+          "usage",
+          "billingByErp"
         ],
         "type": "object",
         "properties": {
@@ -113949,6 +113956,9 @@
             "items": {
               "$ref": "#/components/schemas/PartnerUsageView"
             }
+          },
+          "billingByErp": {
+            "type": "boolean"
           }
         }
       },
@@ -114010,7 +114020,8 @@
           "billingDay",
           "startsOn",
           "status",
-          "items"
+          "items",
+          "billingByErp"
         ],
         "type": "object",
         "properties": {
@@ -114036,23 +114047,19 @@
             "items": {
               "$ref": "#/components/schemas/PartnerSubscriptionItemView"
             }
+          },
+          "billingByErp": {
+            "type": "boolean"
           }
         }
       },
-      "PartnerUsageInput": {
+      "PartnerUsageBody": {
         "required": [
-          "contractExternalId",
           "competence",
           "items"
         ],
         "type": "object",
         "properties": {
-          "contractExternalId": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
           "competence": {
             "type": [
               "null",
@@ -114065,12 +114072,19 @@
               "array"
             ],
             "items": {
-              "$ref": "#/components/schemas/PartnerUsageItemInput"
+              "$ref": "#/components/schemas/PartnerUsageItemBody"
             }
+          },
+          "contractExternalId": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
-        }
+        },
+        "additionalProperties": false
       },
-      "PartnerUsageItemInput": {
+      "PartnerUsageItemBody": {
         "required": [
           "itemCode",
           "quantity"
@@ -114090,7 +114104,8 @@
             ],
             "format": "int32"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "PartnerUsageItemView": {
         "required": [
@@ -162931,14 +162946,16 @@
       "UsageSource": {
         "enum": [
           "App",
-          "Manual"
+          "Manual",
+          null
         ]
       },
       "UsageStatus": {
         "enum": [
           "Reported",
           "PendingConfirmation",
-          "Confirmed"
+          "Confirmed",
+          null
         ]
       },
       "UserInvited": {

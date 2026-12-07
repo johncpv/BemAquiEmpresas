@@ -5,7 +5,7 @@
  * OpenAPI spec version: 1.0.0
  */
 
-export type UsageStatus = typeof UsageStatus[keyof typeof UsageStatus];
+export type UsageStatus = typeof UsageStatus[keyof typeof UsageStatus] | null;
 
 
 export const UsageStatus = {

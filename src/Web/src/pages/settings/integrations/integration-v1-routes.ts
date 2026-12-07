@@ -111,6 +111,18 @@ export const INTEGRATION_V1_ROUTES: readonly IntegrationRoute[] = [
     "operationId": "IntegrationGetContract"
   },
   {
+    "method": "POST",
+    "path": "/api/v1/integration/subscriptions/{externalId}/usage",
+    "scope": "subscriptions.edit",
+    "operationId": "IntegrationPostSubscriptionUsage"
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/integration/subscriptions/{externalId}",
+    "scope": "subscriptions.view",
+    "operationId": "IntegrationGetSubscription"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/integration/customers/{id}/projects",
     "scope": "projects.view",
