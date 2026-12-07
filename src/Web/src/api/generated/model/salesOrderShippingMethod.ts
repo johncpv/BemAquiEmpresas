@@ -5,7 +5,7 @@
  * OpenAPI spec version: 1.0.0
  */
 
-export type SalesOrderShippingMethod = typeof SalesOrderShippingMethod[keyof typeof SalesOrderShippingMethod];
+export type SalesOrderShippingMethod = typeof SalesOrderShippingMethod[keyof typeof SalesOrderShippingMethod] | null;
 
 
 export const SalesOrderShippingMethod = {

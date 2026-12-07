@@ -144908,6 +144908,29 @@
           }
         }
       },
+      "SalesOrderDeliverInput": {
+        "required": [
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "atCounter": {
+            "type": "boolean",
+            "default": false
+          },
+          "withoutInvoiceReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "SalesOrderDetail": {
         "required": [
           "id",
@@ -145151,6 +145174,73 @@
           }
         },
         "additionalProperties": false
+      },
+      "SalesOrderFulfillment": {
+        "required": [
+          "shippingMethod",
+          "trackingCode",
+          "withoutInvoiceReason",
+          "pickedAt",
+          "shippedAt",
+          "deliveredAt",
+          "canPick",
+          "pickBlockedReason"
+        ],
+        "type": "object",
+        "properties": {
+          "shippingMethod": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SalesOrderShippingMethod"
+              }
+            ]
+          },
+          "trackingCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "withoutInvoiceReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pickedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "shippedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "deliveredAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "canPick": {
+            "type": "boolean"
+          },
+          "pickBlockedReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
       },
       "SalesOrderInput": {
         "required": [
@@ -145400,8 +145490,7 @@
               "null",
               "integer"
             ],
-            "format": "int32",
-            "default": null
+            "format": "int32"
           }
         }
       },
@@ -145664,6 +145753,19 @@
           }
         }
       },
+      "SalesOrderPickInput": {
+        "required": [
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        },
+        "additionalProperties": false
+      },
       "SalesOrderPriceFloor": {
         "required": [
           "belowCount",
@@ -145764,110 +145866,6 @@
           }
         }
       },
-      "SalesOrderDeliverInput": {
-        "required": [
-          "version"
-        ],
-        "type": "object",
-        "properties": {
-          "version": {
-            "type": "integer",
-            "format": "uint32"
-          },
-          "atCounter": {
-            "type": "boolean",
-            "default": false
-          },
-          "withoutInvoiceReason": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "default": null
-          }
-        },
-        "additionalProperties": false
-      },
-      "SalesOrderFulfillment": {
-        "required": [
-          "shippingMethod",
-          "trackingCode",
-          "withoutInvoiceReason",
-          "pickedAt",
-          "shippedAt",
-          "deliveredAt",
-          "canPick",
-          "pickBlockedReason"
-        ],
-        "type": "object",
-        "properties": {
-          "shippingMethod": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/SalesOrderShippingMethod"
-              }
-            ]
-          },
-          "trackingCode": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "withoutInvoiceReason": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "pickedAt": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          },
-          "shippedAt": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          },
-          "deliveredAt": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          },
-          "canPick": {
-            "type": "boolean"
-          },
-          "pickBlockedReason": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
-      "SalesOrderPickInput": {
-        "required": [
-          "version"
-        ],
-        "type": "object",
-        "properties": {
-          "version": {
-            "type": "integer",
-            "format": "uint32"
-          }
-        },
-        "additionalProperties": false
-      },
       "SalesOrderShipInput": {
         "required": [
           "version",
@@ -145886,15 +145884,13 @@
             "type": [
               "null",
               "string"
-            ],
-            "default": null
+            ]
           },
           "withoutInvoiceReason": {
             "type": [
               "null",
               "string"
-            ],
-            "default": null
+            ]
           }
         },
         "additionalProperties": false
@@ -145904,7 +145900,8 @@
           "OwnDelivery",
           "Carrier",
           "Mail",
-          "CounterPickup"
+          "CounterPickup",
+          null
         ]
       },
       "SalesOrderStatus": {
