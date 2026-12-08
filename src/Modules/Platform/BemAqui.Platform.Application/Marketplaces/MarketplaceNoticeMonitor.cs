@@ -18,9 +18,12 @@ public static class NoticeDiscardReasons
     public const string InboxFull = "caixa_cheia";
     public const string MaxAttempts = "max_attempts";
 
+    /// <summary>O canal ainda não tem a lista de origens confiáveis e ela é obrigatória (MKT-00c3): a recepção dos avisos dele está desligada.</summary>
+    public const string SourcesMissing = "sem_origens";
+
     public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
     {
-        UnknownChannel, Illegible, OtherApp, SellerLimit, SourceNotAllowed, UnknownSeller, TenantInactive, InboxFull, MaxAttempts,
+        UnknownChannel, Illegible, OtherApp, SellerLimit, SourceNotAllowed, UnknownSeller, TenantInactive, InboxFull, MaxAttempts, SourcesMissing,
     };
 }
 
@@ -51,7 +54,56 @@ public sealed class MarketplaceNoticeMonitor(IAlertSink alerts, IOptions<Marketp
         public bool Alerted;
     }
 
-    private Counter<long> Counter => _counter ??= _meter.CreateCounter<long>("marketplace_notice_discarded", description: "Avisos de canal descartados por canal e motivo");
+    private readonly ConcurrentDictionary<string, DayBucket> _days = new(StringComparer.Ordinal);
+
+    private sealed class DayBucket
+    {
+        public DateOnly Day;
+        public int Count;
+        public DateTimeOffset? LastAt;
+    }
+
+    /// <summary>
+    /// Descartes de hoje (dia de Brasília) do canal pelo motivo, neste processo, e o instante do último (MKT-00c3: a Saúde das origens confiáveis mostra os
+    /// recusados por origem fora da lista e os recusados com a recepção desligada). Só contagens: nunca endereço, vendedor nem corpo. Zera na virada do dia e
+    /// ao reiniciar a API; a métrica <c>marketplace_notice_discarded</c> guarda a série.
+    /// </summary>
+    public (int Count, DateTimeOffset? LastAt) Today(string channel, string reason)
+    {
+        if (!_days.TryGetValue(channel + "|" + reason, out var bucket))
+        {
+            return (0, null);
+        }
+
+        lock (bucket)
+        {
+            return bucket.Day == BemAqui.BuildingBlocks.Time.BusinessTime.Today(clock) ? (bucket.Count, bucket.LastAt) : (0, null);
+        }
+    }
+
+    private void CountToday(string key, DateTimeOffset now)
+    {
+        if (!_days.ContainsKey(key) && _days.Count >= MaxKeys)
+        {
+            return;
+        }
+
+        var today = BemAqui.BuildingBlocks.Time.BusinessTime.Today(clock);
+        var bucket = _days.GetOrAdd(key, _ => new DayBucket { Day = today });
+        lock (bucket)
+        {
+            if (bucket.Day != today)
+            {
+                bucket.Day = today;
+                bucket.Count = 0;
+            }
+
+            bucket.Count++;
+            bucket.LastAt = now;
+        }
+    }
+
+    private Counter<long> Counter => _counter ??=_meter.CreateCounter<long>("marketplace_notice_discarded", description: "Avisos de canal descartados por canal e motivo");
 
     /// <summary>Registra o descarte; devolve verdadeiro quando este descarte disparou o alerta da janela.</summary>
     public async Task<bool> RecordAsync(string? knownChannel, string reason, CancellationToken cancellationToken = default)
@@ -64,6 +116,7 @@ public sealed class MarketplaceNoticeMonitor(IAlertSink alerts, IOptions<Marketp
         var threshold = Math.Max(1, settings.DiscardAlertThreshold);
         var key = channel + "|" + motive;
         var now = clock.GetUtcNow();
+        CountToday(key, now);
         if (!_buckets.ContainsKey(key) && _buckets.Count >= MaxKeys)
         {
             Prune(now, window);

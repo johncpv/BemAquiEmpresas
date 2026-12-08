@@ -61,6 +61,12 @@ public sealed record ConnectorLimits(
     /// recomeça do início.
     /// </summary>
     public int MissedNoticeMaxPages { get; init; } = 30;
+
+    /// <summary>
+    /// Página oficial do canal com os IPs de origem dos avisos (MKT-00c3): o "Sincronizar" da plataforma lê só este endereço, fixo no conector. Nula quando o
+    /// canal não publica a lista; a lista continua podendo ser colada à mão.
+    /// </summary>
+    public Uri? NoticeSourcesUrl { get; init; }
 }
 
 /// <summary>A conta como o conector a enxerga: só o id da conta no ERP e o id do vendedor no canal. Nunca credencial.</summary>

@@ -75,6 +75,9 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
     /// <summary>Aplicativo do ERP em cada canal de venda (MKT-00b1, modelo §3): o segredo só cifrado.</summary>
     public DbSet<MarketplaceApp> MarketplaceApps => Set<MarketplaceApp>();
 
+    /// <summary>Origens confiáveis dos avisos por canal (MKT-00c3): IPs e faixas, sem dado pessoal.</summary>
+    public DbSet<MarketplaceNoticeSourceList> MarketplaceNoticeSources => Set<MarketplaceNoticeSourceList>();
+
     /// <summary>Índice de vendedores de canal: em qual empresa cada conta de vendedor está ativa, sem dado pessoal (MKT-00b1).</summary>
     public DbSet<MarketplaceSellerIndexEntry> MarketplaceSellerIndex => Set<MarketplaceSellerIndexEntry>();
 
@@ -364,6 +367,17 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             b.Property(e => e.RedirectUri).HasMaxLength(500);
             b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
             b.Property(e => e.PkceExceptionReason).HasMaxLength(300);
+            b.Property(e => e.Version).IsRowVersion();
+        });
+
+        // MKT-00c3: origens confiáveis dos avisos, uma linha por canal (vale para todas as empresas do canal).
+        modelBuilder.Entity<MarketplaceNoticeSourceList>(b =>
+        {
+            b.ToTable("marketplace_notice_sources");
+            b.Property(e => e.Channel).HasMaxLength(32);
+            b.HasIndex(e => e.Channel).IsUnique();
+            b.Property(e => e.Entries).HasColumnType("text[]");
+            b.Property(e => e.Method).HasMaxLength(16);
             b.Property(e => e.Version).IsRowVersion();
         });
 

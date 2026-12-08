@@ -112,7 +112,6 @@ try
         BemAqui.Host.Marketplaces.NoticeOptionsValidator>();
     builder.Services.AddMemoryCache();
     builder.Services.AddSingleton<BemAqui.Host.Marketplaces.NoticeSellerLimiter>();
-    builder.Services.AddSingleton<BemAqui.Host.Marketplaces.NoticeSourceFilter>();
     builder.Services.AddSingleton<BemAqui.Host.Marketplaces.NoticeDeliveryKicker>();
     builder.Services.Configure<FileStorageOptions>(builder.Configuration.GetSection(FileStorageOptions.Section));
     builder.Services.Configure<ClamAvOptions>(builder.Configuration.GetSection(ClamAvOptions.Section));

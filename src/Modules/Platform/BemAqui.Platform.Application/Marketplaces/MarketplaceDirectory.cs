@@ -16,7 +16,8 @@ namespace BemAqui.Platform.Application.Marketplaces;
 /// Catálogo de canais para o módulo Canais de venda (modelo §5.8): o aplicativo do canal sem o segredo e o índice de vendedores. A reserva é decidida pelo
 /// índice único parcial <c>(channel, seller_id) WHERE status = 'Active'</c>: duas empresas ao mesmo tempo, uma vence.
 /// </summary>
-public sealed partial class MarketplaceDirectory(IMarketplaceCatalogDb db, IOptions<MarketplacePlatformOptions> options, TimeProvider clock) : IMarketplaceDirectory
+public sealed partial class MarketplaceDirectory(IMarketplaceCatalogDb db, IOptions<MarketplacePlatformOptions> options, TimeProvider clock, MarketplaceNoticeSourcePolicy sources)
+    : IMarketplaceDirectory
 {
     public async Task<MarketplaceAppInfo?> AppAsync(string channel, CancellationToken cancellationToken = default)
     {

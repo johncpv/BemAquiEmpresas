@@ -45,6 +45,12 @@ public static class MercadoLivreLimits
     /// <summary>Teto aceito para a validade da renovação: 6 meses com folga.</summary>
     public static readonly TimeSpan MaxRefreshLifetime = TimeSpan.FromDays(190);
 
+    /// <summary>
+    /// Página com a tabela de IPs de origem dos avisos (F2, 92 endereços IPv4 em 04/12/2026), lida pelo "Sincronizar" da plataforma (MKT-00c3). Em 07/12/2026 a
+    /// página recusava leitura automática (HTTP 403): o caminho principal é colar a lista à mão.
+    /// </summary>
+    public static readonly Uri NoticeSourcesUrl = new("https://developers.mercadolivre.com.br/pt_br/produto-receba-notificacoes");
+
     /// <summary>Prazo de resposta ao aviso: HTTP 200 em até 500 ms.</summary>
     public static readonly TimeSpan NoticeAnswerDeadline = TimeSpan.FromMilliseconds(500);
 
@@ -160,7 +166,8 @@ public static class MercadoLivreLimits
             + "; recusa 4xx conta como tentativa e espera o intervalo; conferência desligada por padrão", F2 + "; " + MissedFeedsAccessToConfirm, ReadOn),
         new("NoticeTopics", "orders_v2 → pedido, items → anúncio, shipments → envio, payments → pagamento, questions → pergunta; os demais → outro (" + ToConfirm + ")", F2 + "; " + ToConfirm, ReadOn),
         new("NoticeResources", "/orders/{id}, /items/MLB{id}, /shipments/{id}, /collections/{id}, /questions/{id} (" + ToConfirm + ")", F2 + "; " + ToConfirm, ReadOn),
-        new("NoticeRetries", "8 tentativas em 1 hora; depois o aviso vai para a lista de perdidos (" + ToConfirm + ")", F2 + "; " + ToConfirm, ReadOn),
+        new(nameof(NoticeSourcesUrl), "página da tabela de IPs de origem dos avisos (92 IPv4 em 04/12/2026); em 07/12/2026 recusava leitura automática (403): lista colada à mão na plataforma", F2, ReadOn),
+        new("NoticeRetries","8 tentativas em 1 hora; depois o aviso vai para a lista de perdidos (" + ToConfirm + ")", F2 + "; " + ToConfirm, ReadOn),
         new("MissedTopics", "orders_v2, items (com site_id=MLB) e shipments, um por chamada (" + ToConfirm + ")", F2 + "; " + ToConfirm, ReadOn),
 
         // MKT-01c: anúncios. Formatos e códigos lidos na documentação pública, a confirmar na MKT-000b com usuário de teste.
@@ -200,5 +207,6 @@ public static class MercadoLivreLimits
         MissedNoticePageSize = MissedNoticePageSize,
         MissedNoticeInterval = MissedNoticeInterval,
         MissedNoticeMaxPages = MissedNoticeMaxPages,
+        NoticeSourcesUrl = NoticeSourcesUrl,
     };
 }

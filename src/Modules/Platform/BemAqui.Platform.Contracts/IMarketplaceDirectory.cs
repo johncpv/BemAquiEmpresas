@@ -100,4 +100,10 @@ public interface IMarketplaceDirectory
 
     /// <summary>A caixa de entrada dos avisos já tem <paramref name="cap"/> linhas pendentes ou mais (teto global da MKT-00c2; contagem limitada, barata).</summary>
     Task<bool> NoticeInboxFullAsync(int cap, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// A recepção dos avisos está ligada na plataforma, mas o canal ainda não tem a lista de origens confiáveis e ela é obrigatória (MKT-00c3): os avisos do canal
+    /// são recusados para todas as empresas. A Saúde da integração mostra isso como informação; a conferência periódica continua trazendo as novidades.
+    /// </summary>
+    Task<bool> NoticeReceptionOffAsync(string channel, CancellationToken cancellationToken = default);
 }

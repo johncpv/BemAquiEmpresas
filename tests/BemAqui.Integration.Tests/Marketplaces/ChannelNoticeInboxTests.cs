@@ -82,8 +82,6 @@ public class ChannelNoticeInboxTests(TenancyFixture tenancy) : IClassFixture<Ten
         builder.UseSetting("Marketplaces:Notices:MinResponseMilliseconds", MinimumMs.ToString(System.Globalization.CultureInfo.InvariantCulture));
         builder.UseSetting("Marketplaces:Notices:PerSourcePerMinute", perSource.ToString(System.Globalization.CultureInfo.InvariantCulture));
         builder.UseSetting("Marketplaces:Notices:PerSellerPerMinute", perSeller.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        // O canal sem PKCE só aceita aviso de uma faixa de documentação: o servidor de teste não tem endereço de origem, então todo aviso dele é descartado.
-        builder.UseSetting("Marketplaces:Notices:AllowedSources:" + MarketplacesHarness.NoPkceChannel + ":0", "198.51.100.0/24");
         builder.ConfigureTestServices(s =>
         {
             var faults = tenancy.State<NoticeFaults>();
@@ -132,6 +130,23 @@ public class ChannelNoticeInboxTests(TenancyFixture tenancy) : IClassFixture<Ten
         harness ??= _h;
         await harness.ReadyAsync();
         await harness.AppAsync(MarketplacesHarness.TestChannel, MarketplaceAppStatus.Active);
+
+        // O canal sem PKCE só aceita aviso de uma faixa de documentação (origens confiáveis no catálogo, MKT-00c3): o servidor de teste não tem endereço de
+        // origem, então todo aviso dele é descartado.
+        await harness.WithCatalogAsync(async db =>
+        {
+            if (!await db.MarketplaceNoticeSources.AnyAsync(s => s.Channel == MarketplacesHarness.NoPkceChannel))
+            {
+                db.MarketplaceNoticeSources.Add(new MarketplaceNoticeSourceList
+                {
+                    Channel = MarketplacesHarness.NoPkceChannel, Entries = ["198.51.100.0/24"], CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow,
+                });
+                await db.SaveChangesAsync();
+            }
+
+            return 0;
+        });
+        harness.Factory.Services.GetRequiredService<MarketplaceNoticeSourceCache>().Invalidate();
     }
 
     /// <summary>Conta do canal de teste na empresa, com a linha do índice do catálogo (como a conexão grava).</summary>

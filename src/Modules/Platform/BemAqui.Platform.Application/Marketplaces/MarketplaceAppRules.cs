@@ -69,10 +69,14 @@ public sealed class MarketplaceNoticeOptions
     public int PerSellerPerMinute { get; set; } = 120;
 
     /// <summary>
-    /// Endereços de origem aceitos por canal (CA 10): IP ou faixa (<c>10.0.0.0/8</c>). Canal sem lista, ou com a lista vazia, não tem filtro por endereço.
-    /// Variável <c>Marketplaces__Notices__AllowedSources__{canal}__0</c>. Nunca no código do conector.
+    /// A lista de origens confiáveis do canal é obrigatória para receber os avisos dele (MKT-00c3)? A lista fica no catálogo (tela da plataforma "Origens
+    /// confiáveis"), não na configuração. Nulo (padrão): obrigatória só em produção; em Development e Testing, canal sem lista não tem filtro por endereço.
+    /// Variável <c>Marketplaces__Notices__RequireAllowedSources</c>.
     /// </summary>
-    public Dictionary<string, string[]> AllowedSources { get; set; } = new(StringComparer.Ordinal);
+    public bool? RequireAllowedSources { get; set; }
+
+    /// <summary>Por quanto tempo a lista de origens lida do catálogo vale em memória, em segundos (MKT-00c3). Salvar pela tela invalida na hora neste processo.</summary>
+    public int SourcesCacheSeconds { get; set; } = 60;
 
     /// <summary>Descartes do mesmo canal e motivo, na janela, que disparam o alerta de plataforma (CA 18).</summary>
     public int DiscardAlertThreshold { get; set; } = 50;
@@ -107,6 +111,9 @@ public interface IMarketplaceCatalogDb
     DbSet<MarketplaceAccountFailure> MarketplaceAccountFailures { get; }
 
     DbSet<MarketplaceNoticeInboxEntry> MarketplaceNoticeInbox { get; }
+
+    /// <summary>Origens confiáveis dos avisos por canal (MKT-00c3).</summary>
+    DbSet<MarketplaceNoticeSourceList> MarketplaceNoticeSources { get; }
 
     /// <summary>Acesso ao catálogo para as escritas atômicas da cota (<c>ON CONFLICT</c>, <c>FOR UPDATE</c>).</summary>
     DatabaseFacade Database { get; }

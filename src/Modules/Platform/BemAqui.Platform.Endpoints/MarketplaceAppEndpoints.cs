@@ -46,6 +46,18 @@ public sealed record MarketplaceAppStepUpRequest(string? TotpCode)
     public override string ToString() => "MarketplaceAppStepUpRequest";
 }
 
+/// <summary>Prévia das origens confiáveis (MKT-00c3): o texto colado. Não grava.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record PreviewNoticeSourcesRequest(string? Text);
+
+/// <summary>"Salvar lista" das origens confiáveis (MKT-00c3): o texto, como chegou (<c>pasted</c> ou <c>synced</c>), o 2FA e a versão lida.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record SaveNoticeSourcesRequest(string? Text, string? Method, string? TotpCode, uint Version)
+{
+    /// <summary>Nunca o código na representação.</summary>
+    public override string ToString() => "SaveNoticeSourcesRequest { method = " + Method + " }";
+}
+
 /// <summary>
 /// Plataforma → Canais de venda (MKT-00b1): cadastro do aplicativo do ERP em cada canal e "Liberar vendedor". Só no host da plataforma, com a sessão do super
 /// admin e o filtro de origem dos POST e PUT; toda gravação pede o 2FA no ato.
@@ -83,6 +95,22 @@ internal static class MarketplaceAppEndpoints
         group.MapPost("/sellers/release", async (ReleaseMarketplaceSellerRequest body, ClaimsPrincipal user, HttpContext http, MarketplaceAppAdminService service, CancellationToken ct) =>
                 (await service.ReleaseSellerAsync(AdminId(user), body.Channel, body.SellerId, body.Reason, body.TotpCode, Ip(http), ct)).ToHttpResult())
             .WithName("ReleaseMarketplaceSeller").Produces<MarketplaceSellerReleaseResult>();
+
+        // MKT-00c3: origens confiáveis dos avisos por canal. Prévia e "Sincronizar" não gravam; salvar pede o 2FA no ato.
+        group.MapGet("/notice-sources", async (NoticeSourceAdminService service, CancellationToken ct) => Results.Ok(await service.ListAsync(ct)))
+            .WithName("ListMarketplaceNoticeSources").Produces<IReadOnlyList<NoticeSourceRow>>();
+
+        group.MapPost("/notice-sources/{channel}/preview", async (string channel, PreviewNoticeSourcesRequest body, NoticeSourceAdminService service, CancellationToken ct) =>
+                (await service.PreviewAsync(channel, body.Text, ct)).ToHttpResult())
+            .WithName("PreviewMarketplaceNoticeSources").Produces<NoticeSourcePreview>();
+
+        group.MapPost("/notice-sources/{channel}/sync", async (string channel, NoticeSourceAdminService service, CancellationToken ct) =>
+                (await service.SyncAsync(channel, ct)).ToHttpResult())
+            .WithName("SyncMarketplaceNoticeSources").Produces<NoticeSourcePreview>();
+
+        group.MapPut("/notice-sources/{channel}", async (string channel, SaveNoticeSourcesRequest body, ClaimsPrincipal user, HttpContext http, NoticeSourceAdminService service, CancellationToken ct) =>
+                (await service.SaveAsync(AdminId(user), channel, new NoticeSourceInput(body.Text, body.Method, body.TotpCode, body.Version), Ip(http), ct)).ToHttpResult())
+            .WithName("SaveMarketplaceNoticeSources").Produces<NoticeSourceRow>();
 
         return api;
     }
