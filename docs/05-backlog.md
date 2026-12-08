@@ -791,7 +791,7 @@ Decisões do PO de 26/11/2026 ([ADR 0052](adr/0052-integracoes-conecta-e-marketp
 - **ATD-01 [x] Conectar com um clique (começa no ERP), credencial cifrada e recebimento de eventos (M)** — ordem 1 ([story](stories/ATD-01-conectar-conecta-ao-erp.md))
 - **ATD-02 [x] Painel do cliente na conversa: pedidos, cobranças, notas e 2ª via (M)** — ordem 2 ([story](stories/ATD-02-painel-do-cliente-na-conversa.md); nota do pedido com a VND-02b-2)
 - **ATD-03a [x] Criar pedido e mandar a cobrança pelo atendente (M)** — ordem 3 ([story](stories/ATD-03a-pedido-e-cobranca-pelo-atendente.md))
-- **ATD-07 [ ] Opt-out e bloqueios unificados no Conecta: registro único, porta única, SAIR por categoria, janela por tela e telas (G)** — ordem 3b, antes da ATD-05a; funciona sem o ERP ([story](stories/ATD-07-opt-out-e-bloqueios-unificados-no-conecta.md)) — *situação em 08/12/2026: parcial: o CA 17 no sentido ERP para Conecta em PR (#424 e Conecta #6); falta a parte web do plano de testes*
+- **ATD-07 [ ] Opt-out e bloqueios unificados no Conecta: registro único, porta única, SAIR por categoria, janela por tela e telas (G)** — ordem 3b, antes da ATD-05a; funciona sem o ERP ([story](stories/ATD-07-opt-out-e-bloqueios-unificados-no-conecta.md)) — *situação em 08/12/2026: parcial: o CA 17 no sentido ERP para Conecta em PR (#424 e Conecta #6); parte web do plano de testes (Vitest) em PR (Conecta #7)*
 - **ATD-05a [x] Avisos automáticos ao cliente e consentimento (M)** — ordem 5, depois da ATD-07 ([story](stories/ATD-05a-avisos-ao-cliente-consentimento-e-sair.md); separado, enviado e entregue com a VND-02b-1; nota com a VND-02b-2)
 - **ATD-03b [x] Pedido de orçamento para fábrica pelo Conecta (M)** — ERP em paralelo depois da INT-04; Conecta depois da ATD-03a ([story](stories/ATD-03b-pedido-de-orcamento-fabrica.md))
 - **ATD-06a [ ] WhatsApp do ERP pelo Conecta: lado do BemAqui Empresas, fecha o P-29 (M)** — em paralelo depois da INT-04 ([story](stories/ATD-06a-whatsapp-do-erp-pelo-conecta-erp.md)) — *situação em 08/12/2026: parcial: CA 11 (`whatsapp_opt_out.changed`) em PR (#424 e Conecta #6); falta o "Testar envio" do CA 6*
@@ -799,7 +799,7 @@ Decisões do PO de 26/11/2026 ([ADR 0052](adr/0052-integracoes-conecta-e-marketp
 - **ATD-05b [x] Funil por evento e gatilho "Evento do BemAqui Empresas" (P)** — depois da ATD-05a ([story](stories/ATD-05b-funil-e-gatilho-por-evento.md))
 - **ATD-06b [x] WhatsApp do ERP pelo Conecta: lado do Conecta (M)** — depois da ATD-06a e da ATD-07 ([story](stories/ATD-06b-whatsapp-do-erp-pelo-conecta-conecta.md))
 - **INT-05 [x] Registro de ambiente ERP pelo sistema: código de uso único, 2FA, prova de domínio, segredo só no Conecta, rotacionar e revogar (M)** — ERP e Conecta ([story](stories/INT-05-registro-de-ambiente-erp.md))
-- **ATD-99 [ ] Fechamento da F2: E2E ponta a ponta e roteiro do piloto (P)** — última ([story](stories/ATD-99-fechamento-f2-e2e-e-piloto.md)) — *situação em 08/12/2026: não iniciada*
+- **ATD-99 [ ] Fechamento da F2: E2E ponta a ponta e roteiro do piloto (P)** — última ([story](stories/ATD-99-fechamento-f2-e2e-e-piloto.md)) — *situação em 08/12/2026: parcial: CA 2 (testes de contrato, os dois lados) em PR (ERP e Conecta #7); faltam E2E (CA 1), roteiro e relatório do piloto (CA 3 e 4)*
 
 **F3 — Marketplaces**
 - **MKT-00 [ ] Base de canais: domínio central de integrações, anúncio ↔ SKU, estoque por canal, pedido importado, tarifas e repasse (G)**
