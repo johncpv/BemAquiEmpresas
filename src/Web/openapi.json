@@ -3570,6 +3570,139 @@
         }
       }
     },
+    "/api/v1/platform/marketplaces/notice-sources": {
+      "get": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "ListMarketplaceNoticeSources",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NoticeSourceRow"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/marketplaces/notice-sources/{channel}/preview": {
+      "post": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "PreviewMarketplaceNoticeSources",
+        "parameters": [
+          {
+            "name": "channel",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewNoticeSourcesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoticeSourcePreview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/marketplaces/notice-sources/{channel}/sync": {
+      "post": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "SyncMarketplaceNoticeSources",
+        "parameters": [
+          {
+            "name": "channel",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoticeSourcePreview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/platform/marketplaces/notice-sources/{channel}": {
+      "put": {
+        "tags": [
+          "Plataforma"
+        ],
+        "operationId": "SaveMarketplaceNoticeSources",
+        "parameters": [
+          {
+            "name": "channel",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveNoticeSourcesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoticeSourceRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "tags": [
@@ -105599,6 +105732,153 @@
           }
         }
       },
+      "NoticeSourcePreview": {
+        "required": [
+          "channel",
+          "method",
+          "entries",
+          "added",
+          "removed",
+          "kept",
+          "problems",
+          "tooMany",
+          "maxEntries"
+        ],
+        "type": "object",
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "added": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "removed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "kept": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NoticeSourceProblem"
+            }
+          },
+          "tooMany": {
+            "type": "boolean"
+          },
+          "maxEntries": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "NoticeSourceProblem": {
+        "required": [
+          "value",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "NoticeSourceRow": {
+        "required": [
+          "channel",
+          "channelName",
+          "entries",
+          "method",
+          "updatedAt",
+          "version",
+          "reception",
+          "refusedToday",
+          "lastRefusedAt",
+          "blockedToday",
+          "canSync",
+          "officialUrl"
+        ],
+        "type": "object",
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "channelName": {
+            "type": "string"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "method": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "updatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          },
+          "reception": {
+            "type": "string"
+          },
+          "refusedToday": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lastRefusedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "blockedToday": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "canSync": {
+            "type": "boolean"
+          },
+          "officialUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "NotificationDto": {
         "required": [
           "id",
@@ -124552,6 +124832,21 @@
             "type": "string"
           }
         }
+      },
+      "PreviewNoticeSourcesRequest": {
+        "required": [
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "PriceChangeView": {
         "required": [
@@ -148521,6 +148816,40 @@
             }
           }
         }
+      },
+      "SaveNoticeSourcesRequest": {
+        "required": [
+          "text",
+          "method",
+          "totpCode",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "method": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "totpCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        },
+        "additionalProperties": false
       },
       "SaveRetentionRuleInput": {
         "required": [
