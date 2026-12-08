@@ -14,4 +14,5 @@ export const SalesOrderInvoiceBand = {
   Denied: 'Denied',
   CancelledAfterShipment: 'CancelledAfterShipment',
   AuthorizedAfterCancel: 'AuthorizedAfterCancel',
+  TestInvoice: 'TestInvoice',
 } as const;

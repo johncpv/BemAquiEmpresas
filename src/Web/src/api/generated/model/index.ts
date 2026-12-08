@@ -2833,6 +2833,7 @@ export * from './twoFactorStep';
 export * from './uncheckWithoutStatementInput';
 export * from './uncountedPolicy';
 export * from './undoCancelInput';
+export * from './undoOutsideInvoiceRequest';
 export * from './undoReconciliationInput';
 export * from './undoStatementBatchInput';
 export * from './unionDetail';

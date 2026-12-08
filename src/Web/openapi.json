@@ -51653,6 +51653,47 @@
         }
       }
     },
+    "/api/v1/fiscal/outgoing-invoices/{id}/undo-outside": {
+      "post": {
+        "tags": [
+          "Fiscal"
+        ],
+        "operationId": "UndoOutsideOutgoingInvoice",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UndoOutsideInvoiceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutgoingInvoiceView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/fiscal/outgoing-invoices/{id}": {
       "get": {
         "tags": [
@@ -108064,6 +108105,10 @@
           },
           "canDownload": {
             "type": "boolean"
+          },
+          "canUndoOutside": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -146834,6 +146879,7 @@
           "Denied",
           "CancelledAfterShipment",
           "AuthorizedAfterCancel",
+          "TestInvoice",
           null
         ]
       },
@@ -163988,6 +164034,25 @@
         ],
         "type": "object",
         "properties": {
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
+      },
+      "UndoOutsideInvoiceRequest": {
+        "required": [
+          "reason",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "version": {
             "type": "integer",
             "format": "uint32"
