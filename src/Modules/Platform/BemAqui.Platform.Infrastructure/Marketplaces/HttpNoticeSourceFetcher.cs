@@ -15,6 +15,9 @@ public sealed partial class HttpNoticeSourceFetcher(IHttpClientFactory factory, 
     public const string HttpClientName = "marketplace-notice-sources";
     public const int MaxBytes = 1024 * 1024;
 
+    /// <summary>Prazo da leitura inteira (cabeçalhos e corpo): o <c>Timeout</c> do cliente não cobre o corpo lido em partes.</summary>
+    public static readonly TimeSpan Deadline = TimeSpan.FromSeconds(10);
+
     public async Task<NoticeSourceFetch> FetchAsync(Uri url, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(url);
@@ -23,10 +26,13 @@ public sealed partial class HttpNoticeSourceFetcher(IHttpClientFactory factory, 
             return NoticeSourceFetch.Failure;
         }
 
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(Deadline);
+        var token = deadline.Token;
         try
         {
             using var client = factory.CreateClient(HttpClientName);
-            using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, token);
             if (!response.IsSuccessStatusCode)
             {
                 LogRefused(logger, url.Host, (int)response.StatusCode);
@@ -38,11 +44,11 @@ public sealed partial class HttpNoticeSourceFetcher(IHttpClientFactory factory, 
                 return NoticeSourceFetch.Failure;
             }
 
-            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            await using var stream = await response.Content.ReadAsStreamAsync(token);
             using var buffer = new MemoryStream();
             var chunk = new byte[16 * 1024];
             int read;
-            while ((read = await stream.ReadAsync(chunk, cancellationToken)) > 0)
+            while ((read = await stream.ReadAsync(chunk, token)) > 0)
             {
                 if (buffer.Length + read > MaxBytes)
                 {
@@ -54,7 +60,8 @@ public sealed partial class HttpNoticeSourceFetcher(IHttpClientFactory factory, 
 
             return NoticeSourceFetch.Ok(Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length));
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or OutboundAddressRefusedException)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or OutboundAddressRefusedException
+            || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
         {
             LogFailed(logger, url.Host, ex.GetType().Name);
             return NoticeSourceFetch.Failure;

@@ -70,7 +70,7 @@ public sealed class MarketplaceNoticeOptions
 
     /// <summary>
     /// A lista de origens confiáveis do canal é obrigatória para receber os avisos dele (MKT-00c3)? A lista fica no catálogo (tela da plataforma "Origens
-    /// confiáveis"), não na configuração. Nulo (padrão): obrigatória só em produção; em Development e Testing, canal sem lista não tem filtro por endereço.
+    /// confiáveis"), não na configuração. Em produção é sempre obrigatória (<c>false</c> é recusado na subida); nulo ou <c>false</c> fora de produção: canal sem lista não tem filtro por endereço; <c>true</c> exige a lista também fora de produção.
     /// Variável <c>Marketplaces__Notices__RequireAllowedSources</c>.
     /// </summary>
     public bool? RequireAllowedSources { get; set; }

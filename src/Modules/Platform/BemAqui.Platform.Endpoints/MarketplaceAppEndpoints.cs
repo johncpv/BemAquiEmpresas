@@ -50,12 +50,12 @@ public sealed record MarketplaceAppStepUpRequest(string? TotpCode)
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record PreviewNoticeSourcesRequest(string? Text);
 
-/// <summary>"Salvar lista" das origens confiáveis (MKT-00c3): o texto, como chegou (<c>pasted</c> ou <c>synced</c>), o 2FA e a versão lida.</summary>
+/// <summary>"Salvar lista" das origens confiáveis (MKT-00c3): o texto, o selo do "Sincronizar" (se a lista veio dele), o 2FA e a versão lida.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record SaveNoticeSourcesRequest(string? Text, string? Method, string? TotpCode, uint Version)
+public sealed record SaveNoticeSourcesRequest(string? Text, string? SyncToken, string? TotpCode, uint Version)
 {
     /// <summary>Nunca o código na representação.</summary>
-    public override string ToString() => "SaveNoticeSourcesRequest { method = " + Method + " }";
+    public override string ToString() => "SaveNoticeSourcesRequest";
 }
 
 /// <summary>
@@ -104,12 +104,12 @@ internal static class MarketplaceAppEndpoints
                 (await service.PreviewAsync(channel, body.Text, ct)).ToHttpResult())
             .WithName("PreviewMarketplaceNoticeSources").Produces<NoticeSourcePreview>();
 
-        group.MapPost("/notice-sources/{channel}/sync", async (string channel, NoticeSourceAdminService service, CancellationToken ct) =>
-                (await service.SyncAsync(channel, ct)).ToHttpResult())
+        group.MapPost("/notice-sources/{channel}/sync", async (string channel, ClaimsPrincipal user, NoticeSourceAdminService service, CancellationToken ct) =>
+                (await service.SyncAsync(AdminId(user), channel, ct)).ToHttpResult())
             .WithName("SyncMarketplaceNoticeSources").Produces<NoticeSourcePreview>();
 
         group.MapPut("/notice-sources/{channel}", async (string channel, SaveNoticeSourcesRequest body, ClaimsPrincipal user, HttpContext http, NoticeSourceAdminService service, CancellationToken ct) =>
-                (await service.SaveAsync(AdminId(user), channel, new NoticeSourceInput(body.Text, body.Method, body.TotpCode, body.Version), Ip(http), ct)).ToHttpResult())
+                (await service.SaveAsync(AdminId(user), channel, new NoticeSourceInput(body.Text, body.SyncToken, body.TotpCode, body.Version), Ip(http), ct)).ToHttpResult())
             .WithName("SaveMarketplaceNoticeSources").Produces<NoticeSourceRow>();
 
         return api;

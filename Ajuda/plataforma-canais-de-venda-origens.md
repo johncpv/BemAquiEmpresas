@@ -24,8 +24,8 @@ A prévia mostra **Entram 92 · saem 0 · ficam 0**. Você digita o 2FA e clica 
 
 ## Como usar
 1. No cartão do canal, clique **Cadastrar lista** (ou **Editar lista**).
-2. Cole a lista: **um IP ou faixa por linha** (vírgula, ponto e vírgula e espaço também separam). Vale IPv4 (`203.0.113.7`), IPv6 (`2001:db8::1`) e faixa com prefixo (`203.0.113.0/24`).
-3. Ou clique **Sincronizar**: o sistema tenta ler a página oficial do canal e monta a lista sozinho. Algumas páginas recusam leitura automática (a do Mercado Livre responde "403"); nesse caso aparece a mensagem e você usa **Abrir a página oficial**, copia e cola.
+2. Cole a lista: **um IP ou faixa por linha** (vírgula, ponto e vírgula e espaço também separam). Vale IPv4 (`203.0.113.7`), IPv6 (`2804:14c::1`) e faixa com prefixo (`203.0.113.0/24`).
+3. Ou clique **Sincronizar**: o sistema tenta ler a página oficial do canal e monta a lista sozinho. Algumas páginas recusam leitura automática (a do Mercado Livre responde "403"); nesse caso aparece a mensagem e você usa **Abrir a página oficial**, copia e cola. Cada pessoa pode sincronizar até 5 vezes por minuto. Se você mexer na lista depois de sincronizar, ela fica registrada como colada à mão.
 4. Clique **Ver prévia** e confira o que **entra**, o que **sai** e quantos **ficam**. Se alguma linha estiver errada, a prévia mostra qual e por quê.
 5. Digite o **código do 2FA** e clique **Salvar lista**. A regra nova vale na hora.
 

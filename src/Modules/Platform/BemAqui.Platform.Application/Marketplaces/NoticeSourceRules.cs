@@ -37,8 +37,10 @@ public static partial class NoticeSourceRules
     [
         IPNetwork.Parse("0.0.0.0/8"), IPNetwork.Parse("10.0.0.0/8"), IPNetwork.Parse("100.64.0.0/10"), IPNetwork.Parse("127.0.0.0/8"),
         IPNetwork.Parse("169.254.0.0/16"), IPNetwork.Parse("172.16.0.0/12"), IPNetwork.Parse("192.168.0.0/16"), IPNetwork.Parse("224.0.0.0/4"),
-        IPNetwork.Parse("240.0.0.0/4"), IPNetwork.Parse("::/128"), IPNetwork.Parse("::1/128"), IPNetwork.Parse("fc00::/7"), IPNetwork.Parse("fe80::/10"),
-        IPNetwork.Parse("ff00::/8"),
+        IPNetwork.Parse("240.0.0.0/4"), IPNetwork.Parse("192.0.0.0/24"), IPNetwork.Parse("198.18.0.0/15"),
+        // IPv6: IPv4 compatível (::a.b.c.d, inclui :: e ::1), tradução NAT64 (64:ff9b::/96), 6to4 (2002::/16), documentação (2001:db8::/32), ULA, link-local, multicast.
+        IPNetwork.Parse("::/96"), IPNetwork.Parse("64:ff9b::/96"), IPNetwork.Parse("2002::/16"), IPNetwork.Parse("2001:db8::/32"), IPNetwork.Parse("fc00::/7"),
+        IPNetwork.Parse("fe80::/10"), IPNetwork.Parse("ff00::/8"),
     ];
 
     /// <summary>IPv4 em quatro partes decimais, sem zero à esquerda (<c>010.0.0.1</c> seria lido como octal).</summary>
@@ -68,23 +70,23 @@ public static partial class NoticeSourceRules
 
     /// <summary>
     /// Lê os endereços de uma página (o "Sincronizar"): pega o que tem forma de IP ou faixa e descarta o resto, inclusive o que não passa nas regras (um exemplo
-    /// com endereço local na página não entra). O operador confere a prévia antes de salvar.
+    /// com endereço local na página não entra). O operador confere a prévia antes de salvar. Nulo quando a leitura passa do tempo (falha de leitura, não página vazia).
     /// </summary>
-    public static NoticeSourceParse ExtractFromPage(string? page)
+    public static NoticeSourceParse? ExtractFromPage(string? page)
     {
         if (string.IsNullOrEmpty(page))
         {
             return new NoticeSourceParse([], [], false);
         }
 
-        IEnumerable<string> tokens;
+        List<string> tokens;
         try
         {
             tokens = Addresses().Matches(page).Select(m => m.Value).ToList();
         }
         catch (RegexMatchTimeoutException)
         {
-            tokens = [];
+            return null;
         }
 
         return Build(tokens, ignoreInvalid: true);

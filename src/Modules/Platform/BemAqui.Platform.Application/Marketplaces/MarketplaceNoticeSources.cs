@@ -14,10 +14,15 @@ public sealed class MarketplaceNoticeSourceCache(IServiceScopeFactory scopes, IO
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     private Snapshot? _snapshot;
+    private long _generation;
 
-    private sealed record Snapshot(IReadOnlyDictionary<string, IReadOnlyList<IPNetwork>> Networks, DateTimeOffset LoadedAt);
+    private sealed record Snapshot(IReadOnlyDictionary<string, IReadOnlyList<IPNetwork>> Networks, DateTimeOffset LoadedAt, long Generation);
 
-    public void Invalidate() => Volatile.Write(ref _snapshot, null);
+    private bool Fresh([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] Snapshot? snapshot, TimeSpan ttl) =>
+        snapshot is not null && snapshot.Generation == Interlocked.Read(ref _generation) && clock.GetUtcNow() - snapshot.LoadedAt < ttl;
+
+    /// <summary>Descarta a lista em memória. O contador de geração impede que uma leitura do catálogo que começou antes de salvar grave a lista velha depois.</summary>
+    public void Invalidate() => Interlocked.Increment(ref _generation);
 
     public void Dispose() => _gate.Dispose();
 
@@ -26,7 +31,7 @@ public sealed class MarketplaceNoticeSourceCache(IServiceScopeFactory scopes, IO
     {
         var ttl = TimeSpan.FromSeconds(Math.Clamp(options.Value.Notices.SourcesCacheSeconds, 1, 3600));
         var current = Volatile.Read(ref _snapshot);
-        if (current is not null && clock.GetUtcNow() - current.LoadedAt < ttl)
+        if (Fresh(current, ttl))
         {
             return current.Networks;
         }
@@ -35,23 +40,30 @@ public sealed class MarketplaceNoticeSourceCache(IServiceScopeFactory scopes, IO
         try
         {
             current = Volatile.Read(ref _snapshot);
-            if (current is not null && clock.GetUtcNow() - current.LoadedAt < ttl)
+            if (Fresh(current, ttl))
             {
                 return current.Networks;
             }
 
-            await using var scope = scopes.CreateAsyncScope();
-            var db = scope.ServiceProvider.GetRequiredService<IMarketplaceCatalogDb>();
-            var rows = await db.MarketplaceNoticeSources.AsNoTracking().Select(s => new { s.Channel, s.Entries }).ToListAsync(cancellationToken);
-            var networks = rows.Select(r => (r.Channel, Networks: NoticeSourceRules.Networks(r.Entries))).Where(r => r.Networks.Count > 0)
-                .ToDictionary(r => r.Channel, r => r.Networks, StringComparer.Ordinal);
-            Volatile.Write(ref _snapshot, new Snapshot(networks, clock.GetUtcNow()));
+            // A geração é lida antes do catálogo: se alguém salvar durante a leitura, esta lista já nasce vencida e a próxima leitura busca de novo.
+            var generation = Interlocked.Read(ref _generation);
+            var networks = await LoadAsync(cancellationToken);
+            Volatile.Write(ref _snapshot, new Snapshot(networks, clock.GetUtcNow(), generation));
             return networks;
         }
         finally
         {
             _gate.Release();
         }
+    }
+
+    private async Task<IReadOnlyDictionary<string, IReadOnlyList<IPNetwork>>> LoadAsync(CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<IMarketplaceCatalogDb>();
+        var rows = await db.MarketplaceNoticeSources.AsNoTracking().Select(s => new { s.Channel, s.Entries }).ToListAsync(cancellationToken);
+        return rows.Select(r => (r.Channel, Networks: NoticeSourceRules.Networks(r.Entries))).Where(r => r.Networks.Count > 0)
+            .ToDictionary(r => r.Channel, r => r.Networks, StringComparer.Ordinal);
     }
 }
 
@@ -86,7 +98,7 @@ public static class NoticeReceptionStates
 public sealed class MarketplaceNoticeSourcePolicy(MarketplaceNoticeSourceCache cache, IOptions<MarketplacePlatformOptions> options, IHostEnvironment environment)
 {
     /// <summary>A lista é obrigatória para o canal receber avisos?</summary>
-    public bool Required => options.Value.Notices.RequireAllowedSources ?? environment.IsProduction();
+    public bool Required => environment.IsProduction() || options.Value.Notices.RequireAllowedSources == true;
 
     public async Task<NoticeSourceCheck> CheckAsync(string channel, IPAddress? address, CancellationToken cancellationToken = default)
     {

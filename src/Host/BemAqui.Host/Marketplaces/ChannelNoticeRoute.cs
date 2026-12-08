@@ -161,7 +161,10 @@ public static partial class ChannelNoticeRoute
         {
             LogReceived(logger, known ?? "-", result, elapsed);
         }
-        http.Response.StatusCode = StatusCodes.Status200OK;
+        // MKT-00c3 (revisão de segurança M1): canal sem a lista obrigatória responde 503, para o canal reenviar (ou guardar nos perdidos) em vez de dar o
+        // aviso por entregue; é um estado do canal inteiro, igual para todo aviso dele, e não revela nada do vendedor. Origem fora da lista segue com o 200 de
+        // sempre: quem forja não aprende nada, e o canal legítimo não chega por endereço fora da lista oficial.
+        http.Response.StatusCode = result == NoticeDiscardReasons.SourcesMissing ? StatusCodes.Status503ServiceUnavailable : StatusCodes.Status200OK;
         http.Response.ContentLength = 0;
     }
 
@@ -420,13 +423,20 @@ public sealed class NoticeDeliveryKicker(IServiceProvider services, TimeProvider
 /// plataforma, limites positivos, tempo mínimo entre 0 e 10 s, lote, retenção e prazo da leitura das origens válidos. Desligada (padrão), nada é exigido. A lista
 /// de origens confiáveis de cada canal não é mais configuração (MKT-00c3): fica no catálogo e, sem ela, só a recepção daquele canal fica desligada.
 /// </summary>
-public sealed class NoticeOptionsValidator(IOptions<Tenancy.PlatformHostOptions> platform)
+public sealed class NoticeOptionsValidator(IOptions<Tenancy.PlatformHostOptions> platform, IHostEnvironment environment)
     : IValidateOptions<MarketplacePlatformOptions>
 {
     public ValidateOptionsResult Validate(string? name, MarketplacePlatformOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
         var notices = options.Notices;
+
+        // MKT-00c3 (revisão de segurança M2): em produção a lista de origens é sempre obrigatória; "false" desligaria o filtro de todos os canais.
+        if (notices.RequireAllowedSources == false && environment.IsProduction())
+        {
+            return ValidateOptionsResult.Fail("Marketplaces:Notices:RequireAllowedSources=false não é aceito em produção: a lista de origens confiáveis é obrigatória.");
+        }
+
         if (!notices.Enabled)
         {
             return ValidateOptionsResult.Success;

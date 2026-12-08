@@ -152,7 +152,8 @@ public sealed class ChannelHealthReader(
         var noticesOff = new HashSet<string>(StringComparer.Ordinal);
         foreach (var channel in rows.Where(r => r.Released && r.Account.Status == ChannelAccountStatus.Connected).Select(r => r.Account.Channel).Distinct(StringComparer.Ordinal))
         {
-            if (await directory.NoticeReceptionOffAsync(channel, cancellationToken))
+            // Sem resposta do catálogo (nulo): sem informação, a Saúde não mostra o aviso nem falha.
+            if (await directory.NoticeReceptionOffAsync(channel, cancellationToken) == true)
             {
                 noticesOff.Add(channel);
             }

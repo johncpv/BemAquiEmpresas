@@ -42,7 +42,7 @@ public partial class PlatformAuthTests
         s.AddSingleton<INoticeSourceFetcher>(tenancy.State<FakeNoticeSourceFetcher>());
     }));
 
-    private static object SaveSources(string text, uint version, string? totp, string method = "pasted") => new { text, method, totpCode = totp, version };
+    private static object SaveSources(string text, uint version, string? totp, string? syncToken = null) => new { text, syncToken, totpCode = totp, version };
 
     [Fact]
     public async Task Origens_confiaveis_so_para_o_operador_da_plataforma()
@@ -93,8 +93,8 @@ public partial class PlatformAuthTests
         var version = saved.GetProperty("version").GetUInt32();
 
         // A prévia seguinte compara com o gravado: o que entra e o que sai.
-        var next = await OkAsync(await client.PostAsJsonAsync(NoticeSources + "/test/preview", new { text = "203.0.113.7\n2001:db8::1" }));
-        next.GetProperty("added").EnumerateArray().Select(e => e.GetString()).Should().Equal("2001:db8::1");
+        var next = await OkAsync(await client.PostAsJsonAsync(NoticeSources + "/test/preview", new { text = "203.0.113.7\n2804:14c::1" }));
+        next.GetProperty("added").EnumerateArray().Select(e => e.GetString()).Should().Equal("2804:14c::1");
         next.GetProperty("removed").EnumerateArray().Select(e => e.GetString()).Should().Equal("198.51.100.0/24");
         next.GetProperty("kept").GetInt32().Should().Be(1);
 
@@ -105,16 +105,31 @@ public partial class PlatformAuthTests
             .StatusCode.Should().Be(HttpStatusCode.Conflict);
 
         // Lista vazia é aceita (desliga a recepção do canal), com o 2FA.
-        await OkAsync(await client.PutAsJsonAsync(NoticeSources + "/test", SaveSources("", version, await FreshCodeAsync(admin))));
+        var emptied = await OkAsync(await client.PutAsJsonAsync(NoticeSources + "/test", SaveSources("", version, await FreshCodeAsync(admin))));
+        version = emptied.GetProperty("version").GetUInt32();
+
+        // "Como chegou" na auditoria vem do servidor: com o selo do "Sincronizar", mas lista diferente da lida, é "colada"; idêntica, é "sincronizada".
+        var fetcher = tenancy.State<FakeNoticeSourceFetcher>();
+        fetcher.Next = NoticeSourceFetch.Ok("<td>203.0.113.7</td><td>198.51.100.0/24</td>");
+        var synced = await OkAsync(await client.PostAsync(NoticeSources + "/test/sync", null));
+        var seal = synced.GetProperty("syncToken").GetString();
+        seal.Should().NotBeNullOrEmpty();
+        var edited = await OkAsync(await client.PutAsJsonAsync(NoticeSources + "/test", SaveSources("203.0.113.7", version, await FreshCodeAsync(admin), seal)));
+        edited.GetProperty("method").GetString().Should().Be("pasted");
+        version = edited.GetProperty("version").GetUInt32();
+        var exact = await OkAsync(await client.PutAsJsonAsync(NoticeSources + "/test", SaveSources("198.51.100.0/24\n203.0.113.7", version, await FreshCodeAsync(admin), seal)));
+        exact.GetProperty("method").GetString().Should().Be("synced");
 
         await using var scope = NoticeSourcesFactory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<BemAqui.Platform.Infrastructure.Catalog.CatalogDbContext>();
-        (await db.MarketplaceNoticeSources.AsNoTracking().SingleAsync(s => s.Channel == "test")).Entries.Should().BeEmpty();
+        (await db.MarketplaceNoticeSources.AsNoTracking().SingleAsync(s => s.Channel == "test")).Method.Should().Be("synced");
         var audit = await db.AuditEntries.AsNoTracking().Where(e => e.Entity == "MarketplaceNoticeSources" && e.EntityId == "test").OrderBy(e => e.At).ToListAsync();
-        audit.Should().HaveCount(2);
+        audit.Should().HaveCount(4);
         audit[0].Action.Should().Be("MarketplaceNoticeSourcesCreated");
         audit[0].Changes.Should().Contain("203.0.113.7").And.Contain("pasted");
         audit[1].Changes.Should().Contain("removed");
+        audit[2].Changes.Should().Contain("\"method\":\"pasted\"", "selo de outra lista não vale");
+        audit[3].Changes.Should().Contain("\"method\":\"synced\"");
         audit.Should().OnlyContain(e => e.Origin == "Plataforma");
     }
 
@@ -141,6 +156,14 @@ public partial class PlatformAuthTests
 
         // Canal sem conector: não existe.
         (await client.PostAsync(NoticeSources + "/naoexiste/sync", null)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // Limite por operador: 5 leituras da página por minuto (3 já foram); a sexta é recusada com 429, antes de sair para a internet.
+        fetcher.Next = NoticeSourceFetch.Ok("<td>203.0.113.7</td>");
+        await OkAsync(await client.PostAsync(NoticeSources + "/test/sync", null));
+        await OkAsync(await client.PostAsync(NoticeSources + "/test/sync", null));
+        var limited = await client.PostAsync(NoticeSources + "/test/sync", null);
+        limited.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+        (await ProblemCodeAsync(limited)).Should().Be("notice_sources_sync_limit");
     }
 
     private async Task<bool> AnySourcesAsync()

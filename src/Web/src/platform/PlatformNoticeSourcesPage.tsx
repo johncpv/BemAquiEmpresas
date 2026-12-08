@@ -38,12 +38,12 @@ function EditSources({ row, onDone }: { row: NoticeSourceRow; onDone: () => Prom
   const current = row.entries.join('\n')
   const [open, setOpen] = useState(false)
   const [text, setText] = useState(current)
-  const [method, setMethod] = useState<'pasted' | 'synced'>('pasted')
+  const [syncToken, setSyncToken] = useState<string | null>(null)
   const [preview, setPreview] = useState<NoticeSourcePreview | null>(null)
   const [totp, setTotp] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const reset = () => { setText(current); setMethod('pasted'); setPreview(null); setTotp(''); setError(null) }
+  const reset = () => { setText(current); setSyncToken(null); setPreview(null); setTotp(''); setError(null) }
 
   const run = async (action: () => Promise<void>) => {
     setBusy(true)
@@ -61,7 +61,7 @@ function EditSources({ row, onDone }: { row: NoticeSourceRow; onDone: () => Prom
     try {
       const result = await syncMarketplaceNoticeSources(row.channel)
       setText(result.entries.join('\n'))
-      setMethod('synced')
+      setSyncToken(result.syncToken ?? null)
       setPreview(result)
     } catch (e) {
       setError(errorText(e, 'Não foi possível ler a página oficial. Cole a lista à mão.'))
@@ -69,7 +69,7 @@ function EditSources({ row, onDone }: { row: NoticeSourceRow; onDone: () => Prom
   })
   const save = () => run(async () => {
     try {
-      await saveMarketplaceNoticeSources(row.channel, { text, method, totpCode: totp, version: row.version })
+      await saveMarketplaceNoticeSources(row.channel, { text, syncToken, totpCode: totp, version: row.version })
       setOpen(false)
       notifySuccess('Lista salva')
       await onDone()
@@ -94,7 +94,7 @@ function EditSources({ row, onDone }: { row: NoticeSourceRow; onDone: () => Prom
           <div className="mt-3 space-y-3">
             <FormError message={error ?? undefined} />
             <label className="block space-y-1 text-sm">Lista de endereços
-              <textarea value={text} onChange={(e) => { setText(e.target.value); setMethod('pasted'); setPreview(null) }} rows={8} spellCheck={false}
+              <textarea value={text} onChange={(e) => { setText(e.target.value); setSyncToken(null); setPreview(null) }} rows={8} spellCheck={false}
                 className={`${inputClass} font-mono text-xs tabular-nums`} />
             </label>
             <div className="flex flex-wrap gap-2">

@@ -103,7 +103,7 @@ public interface IMarketplaceDirectory
 
     /// <summary>
     /// A recepção dos avisos está ligada na plataforma, mas o canal ainda não tem a lista de origens confiáveis e ela é obrigatória (MKT-00c3): os avisos do canal
-    /// são recusados para todas as empresas. A Saúde da integração mostra isso como informação; a conferência periódica continua trazendo as novidades.
+    /// são recusados para todas as empresas. A Saúde da integração mostra isso como informação; a conferência periódica continua trazendo as novidades. Nulo quando o catálogo não respondeu: a Saúde segue sem essa informação, nunca com erro.
     /// </summary>
-    Task<bool> NoticeReceptionOffAsync(string channel, CancellationToken cancellationToken = default);
+    Task<bool?> NoticeReceptionOffAsync(string channel, CancellationToken cancellationToken = default);
 }

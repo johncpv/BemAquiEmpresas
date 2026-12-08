@@ -51,7 +51,7 @@ Como **operador da plataforma**, quero **cadastrar, por canal, os endereços de 
 9. **Dado** o botão "Sincronizar", **quando** a página oficial do canal recusa a leitura (403), não responde ou não traz endereço nenhum, **então** aparece uma mensagem clara com o caminho de colar à mão; **quando** a página traz endereços, **então** eles viram a prévia (só os que passam nas regras do CA 4) e o operador salva com o 2FA. O endereço lido é só o declarado no conector, nunca vem da requisição, e a leitura passa pelo guarda de rede (só `https`, só IP público, sem redirecionamento, 10 s, até 1 MiB) (teste: integração com leitor falso; unidade da extração).
 
 ### Recepção dos avisos
-10. **[Segurança]** **Dado** um canal **sem lista** em produção (ou com `Marketplaces__Notices__RequireAllowedSources=true`), **quando** chega um aviso dele, **então** ele é recusado com a resposta de sempre (200, sem corpo, no tempo mínimo), nada entra na caixa de entrada e o descarte é contado como "recepção desligada"; a API **sobe normalmente** (a falta da lista não derruba mais a subida, só desliga aquele canal) (teste: integração).
+10. **[Segurança]** **Dado** um canal **sem lista** em produção (ou com `Marketplaces__Notices__RequireAllowedSources=true`), **quando** chega um aviso dele, **então** ele é recusado com **503** sem corpo, no tempo mínimo (revisão de segurança M1: o canal reenvia ou guarda nos perdidos em vez de dar o aviso por entregue; é estado do canal inteiro, igual para todo aviso, e não revela nada do vendedor), nada entra na caixa de entrada, o descarte é contado como "recepção desligada" e o primeiro do dia dispara o alerta de plataforma `marketplace_notice_sources_missing`. Origem fora da lista segue com o 200 de sempre; a API **sobe normalmente** (a falta da lista não derruba mais a subida, só desliga aquele canal) (teste: integração).
 11. **[Segurança]** **Dado** um canal **com lista**, **quando** chega um aviso de endereço fora dela, **então** ele é recusado com a resposta de sempre e contado como "origem fora da lista"; **quando** vem de dentro, segue o caminho da MKT-00c2. A lista vale para **todas as empresas** daquele canal (teste: integração).
 12. **[Segurança]** **Dado** um aviso recusado pela origem, **quando** confiro o log e a auditoria, **então** não há endereço de origem, vendedor, recurso nem corpo: só o canal e o motivo (teste: integração com o log em memória).
 
@@ -68,12 +68,12 @@ Como **operador da plataforma**, quero **cadastrar, por canal, os endereços de 
 - **Saúde da empresa:** a informação nova aparece para quem já vê a Saúde (`marketplaces.view`).
 
 ## Auditoria
-- Auditoria explícita no catálogo, por gravação: entidade `MarketplaceNoticeSources`, id = canal, ações `MarketplaceNoticeSourcesCreated` e `MarketplaceNoticeSourcesUpdated`, com `added`, `removed`, `kept`, `total` e `method`, o operador, o IP dele e `Origin = "Plataforma"`.
+- Auditoria explícita no catálogo, por gravação: entidade `MarketplaceNoticeSources`, id = canal, ações `MarketplaceNoticeSourcesCreated` e `MarketplaceNoticeSourcesUpdated`, com `added`, `removed`, `kept`, `total` e `method` (decidido pelo servidor: `synced` só quando a lista salva é idêntica à selada pelo "Sincronizar", com HMAC de chave do processo; qualquer outra é `pasted`), o operador, o IP dele e `Origin = "Plataforma"`.
 - Os endereços da lista são do canal, não dado pessoal. O endereço de quem mandou um aviso recusado **não** é gravado em lugar nenhum.
 
 ## Regras de negócio e técnicas
 - **Uma lista por canal, para todas as empresas.** Fica no catálogo (`catalog.marketplace_notice_sources`), não em configuração do servidor.
-- **Lista obrigatória em produção.** Sem ela, a recepção **daquele canal** fica desligada; os outros canais seguem. Fora de produção, canal sem lista não tem filtro (como antes). `Marketplaces__Notices__RequireAllowedSources` força o comportamento nos dois sentidos.
+- **Lista obrigatória em produção.** Sem ela, a recepção **daquele canal** fica desligada; os outros canais seguem. Fora de produção, canal sem lista não tem filtro (como antes). `Marketplaces__Notices__RequireAllowedSources=true` liga a exigência fora de produção; `false` em produção é recusado na subida (revisão de segurança M2).
 - **Leitura em memória** por 60 s (`Marketplaces__Notices__SourcesCacheSeconds`), invalidada ao salvar no processo que salvou.
 - **Aviso nunca é verdade** (S-2): a origem é uma barreira a mais; a reconsulta com o token da conta continua obrigatória.
 - **"Sincronizar" nunca grava**: monta a prévia, e quem salva é o operador, com o 2FA.
@@ -120,3 +120,8 @@ Como **operador da plataforma**, quero **cadastrar, por canal, os endereços de 
 |---|---|---|---|
 | 08/12/2026 | 0.1 | História escrita a partir da aprovação do PO de 07/12/2026 (D-24), com o contexto conferido no código. | Claude |
 | 08/12/2026 | 1.0 | Implementada: tabela no catálogo, tela da plataforma com prévia, "Sincronizar" e 2FA, auditoria, política na rota de avisos (lista obrigatória em produção, por canal), contagem do dia, informação na Saúde da empresa, ajuda. | Claude |
+
+## Revisão de segurança (08/12)
+- **M1:** canal sem lista em produção responde 503 (reentrega); origem fora da lista mantém 200. Alerta de plataforma no primeiro descarte `sem_origens` do dia.
+- **M2:** `RequireAllowedSources=false` em produção derruba a subida; em produção a lista é sempre obrigatória.
+- **Baixas:** cache com contador de geração (leitura em curso não regrava lista velha); "Sincronizar" limitado a 5 por minuto por operador e prazo de 10 s cobrindo o corpo; faixas recusadas ampliadas (64:ff9b::/96, 2002::/16, 2001:db8::/32, ::a.b.c.d, 192.0.0.0/24, 198.18.0.0/15); `method` da auditoria decidido pelo servidor (selo do "Sincronizar"); conflito de criação só no índice único do canal (23505); Saúde da empresa sem o aviso quando o catálogo não responde (nunca 500); tempo esgotado na leitura da página vira "falha de leitura".

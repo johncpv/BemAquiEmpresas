@@ -26,7 +26,7 @@ const row = (over: Partial<NoticeSourceRow> = {}): NoticeSourceRow => ({
 
 const preview = (over: Partial<NoticeSourcePreview> = {}): NoticeSourcePreview => ({
   channel: 'test', method: 'pasted', entries: ['198.51.100.0/24', '203.0.113.7'], added: ['198.51.100.0/24', '203.0.113.7'], removed: [], kept: 0, problems: [],
-  tooMany: false, maxEntries: 500, ...over,
+  tooMany: false, maxEntries: 500, syncToken: null, ...over,
 }) as NoticeSourcePreview
 
 function renderPage(rows: NoticeSourceRow[]) {
@@ -61,7 +61,7 @@ describe('origens confiáveis por canal (MKT-00c3)', () => {
     expect(save.disabled).toBe(true)
     fireEvent.change(within(dialog).getByLabelText('Código do 2FA'), { target: { value: '123456' } })
     fireEvent.click(save)
-    await waitFor(() => expect(api.saveMarketplaceNoticeSources).toHaveBeenCalledWith('test', { text: '203.0.113.7\n198.51.100.0/24', method: 'pasted', totpCode: '123456', version: 0 }))
+    await waitFor(() => expect(api.saveMarketplaceNoticeSources).toHaveBeenCalledWith('test', { text: '203.0.113.7\n198.51.100.0/24', syncToken: null, totpCode: '123456', version: 0 }))
   })
 
   it('prévia com entrada recusada mostra o motivo e não deixa salvar', async () => {
@@ -87,7 +87,7 @@ describe('origens confiáveis por canal (MKT-00c3)', () => {
   })
 
   it('"Sincronizar" com a página lida preenche a lista e marca como sincronizada', async () => {
-    vi.mocked(api.syncMarketplaceNoticeSources).mockResolvedValue(preview({ method: 'synced' }))
+    vi.mocked(api.syncMarketplaceNoticeSources).mockResolvedValue(preview({ method: 'synced', syncToken: 'selo-1' }))
     vi.mocked(api.saveMarketplaceNoticeSources).mockResolvedValue(row() as never)
     renderPage([row()])
     fireEvent.click(screen.getByRole('button', { name: 'Cadastrar lista' }))
@@ -96,7 +96,7 @@ describe('origens confiáveis por canal (MKT-00c3)', () => {
     await waitFor(() => expect((within(dialog).getByLabelText('Lista de endereços') as HTMLTextAreaElement).value).toBe('198.51.100.0/24\n203.0.113.7'))
     fireEvent.change(within(dialog).getByLabelText('Código do 2FA'), { target: { value: '654321' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Salvar lista' }))
-    await waitFor(() => expect(api.saveMarketplaceNoticeSources).toHaveBeenCalledWith('test', expect.objectContaining({ method: 'synced', totpCode: '654321' })))
+    await waitFor(() => expect(api.saveMarketplaceNoticeSources).toHaveBeenCalledWith('test', expect.objectContaining({ syncToken: 'selo-1', totpCode: '654321' })))
   })
 
   it('lista ligada mostra os endereços e como chegaram', () => {

@@ -129,9 +129,9 @@ public class ChannelNoticeSourcesTests(TenancyFixture tenancy) : IClassFixture<T
         var blockedBefore = monitor.Today(MarketplacesHarness.TestChannel, NoticeDiscardReasons.SourcesMissing).Count;
         var refusedBefore = monitor.Today(MarketplacesHarness.TestChannel, NoticeDiscardReasons.SourceNotAllowed).Count;
 
-        // Lista vazia: a mesma resposta de sempre, nada gravado, contado como "recepção desligada" e a Saúde da empresa avisa.
+        // Lista vazia: 503 sem corpo (o canal reenvia em vez de dar o aviso por entregue), nada gravado, contado como "recepção desligada" e a Saúde avisa.
         var blocked = await PostAsync(seller, Inside);
-        blocked.StatusCode.Should().Be(HttpStatusCode.OK);
+        blocked.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
         (await blocked.Content.ReadAsByteArrayAsync()).Should().BeEmpty();
         (await InboxCountAsync(seller)).Should().Be(0);
         monitor.Today(MarketplacesHarness.TestChannel, NoticeDiscardReasons.SourcesMissing).Count.Should().Be(blockedBefore + 1);

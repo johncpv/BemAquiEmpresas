@@ -29,6 +29,7 @@ internal static class MarketplaceCatalogSetup
         // MKT-00c3: origens confiáveis dos avisos por canal (lista no catálogo, leitura em memória, tela da plataforma e o "Sincronizar").
         services.TryAddSingleton<MarketplaceNoticeSourceCache>();
         services.TryAddSingleton<MarketplaceNoticeSourcePolicy>();
+        services.TryAddSingleton<NoticeSourceSyncGuard>();
         services.TryAddScoped<NoticeSourceAdminService>();
         services.TryAddScoped<INoticeSourceFetcher, HttpNoticeSourceFetcher>();
         services.AddHttpClient(HttpNoticeSourceFetcher.HttpClientName, c =>

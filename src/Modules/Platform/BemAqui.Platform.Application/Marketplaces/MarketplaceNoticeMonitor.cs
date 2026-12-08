@@ -31,6 +31,9 @@ public static class NoticeDiscardReasons
 public static class NoticeAlerts
 {
     public const string Discards = "marketplace_notice_discards";
+
+    /// <summary>MKT-00c3: primeiro aviso do dia recusado porque o canal está sem a lista de origens confiáveis (recepção desligada em produção).</summary>
+    public const string SourcesMissing = "marketplace_notice_sources_missing";
 }
 
 /// <summary>
@@ -81,11 +84,11 @@ public sealed class MarketplaceNoticeMonitor(IAlertSink alerts, IOptions<Marketp
         }
     }
 
-    private void CountToday(string key, DateTimeOffset now)
+    private int CountToday(string key, DateTimeOffset now)
     {
         if (!_days.ContainsKey(key) && _days.Count >= MaxKeys)
         {
-            return;
+            return 0;
         }
 
         var today = BemAqui.BuildingBlocks.Time.BusinessTime.Today(clock);
@@ -100,6 +103,7 @@ public sealed class MarketplaceNoticeMonitor(IAlertSink alerts, IOptions<Marketp
 
             bucket.Count++;
             bucket.LastAt = now;
+            return bucket.Count;
         }
     }
 
@@ -116,7 +120,15 @@ public sealed class MarketplaceNoticeMonitor(IAlertSink alerts, IOptions<Marketp
         var threshold = Math.Max(1, settings.DiscardAlertThreshold);
         var key = channel + "|" + motive;
         var now = clock.GetUtcNow();
-        CountToday(key, now);
+        var today = CountToday(key, now);
+        if (today == 1 && motive == NoticeDiscardReasons.SourcesMissing)
+        {
+            // MKT-00c3: o canal está mandando aviso e a recepção dele está desligada por falta da lista: avisa no primeiro do dia, sem esperar o limiar.
+            await alerts.RaiseAsync(new Alert(NoticeAlerts.SourcesMissing, null,
+                $"Avisos do canal {channel} recusados: falta a lista de origens confiáveis",
+                "Em produção, canal sem lista fica com a recepção dos avisos desligada (o canal recebe 503 e reenvia). Cadastre a lista em Plataforma > Canais de venda > Origens confiáveis."), cancellationToken);
+        }
+
         if (!_buckets.ContainsKey(key) && _buckets.Count >= MaxKeys)
         {
             Prune(now, window);
