@@ -16,4 +16,6 @@ export interface NoticeSourcePreview {
   problems: NoticeSourceProblem[];
   tooMany: boolean;
   maxEntries: number;
+  /** @nullable */
+  syncToken: string | null;
 }

@@ -9,7 +9,7 @@ export interface SaveNoticeSourcesRequest {
   /** @nullable */
   text: string | null;
   /** @nullable */
-  method: string | null;
+  syncToken: string | null;
   /** @nullable */
   totpCode: string | null;
   version: number;
