@@ -16,4 +16,5 @@ export const SalesOrderNextStep = {
   None: 'None',
   Ship: 'Ship',
   ConfirmDelivery: 'ConfirmDelivery',
+  IssueInvoice: 'IssueInvoice',
 } as const;

@@ -33,4 +33,6 @@ export interface OutgoingInvoiceRow {
   type?: InvoiceType;
   /** @nullable */
   installationOrderNumber?: string | null;
+  /** @nullable */
+  salesOrderNumber?: string | null;
 }

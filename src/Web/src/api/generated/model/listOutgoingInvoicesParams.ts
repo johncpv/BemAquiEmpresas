@@ -5,6 +5,7 @@
  * OpenAPI spec version: 1.0.0
  */
 import type { InvoiceType } from './invoiceType';
+import type { OutgoingInvoiceSource } from './outgoingInvoiceSource';
 import type { OutgoingInvoiceStatus } from './outgoingInvoiceStatus';
 
 export type ListOutgoingInvoicesParams = {
@@ -17,4 +18,5 @@ cancellationRequested?: boolean;
 page?: number;
 pageSize?: number;
 type?: InvoiceType;
+source?: OutgoingInvoiceSource;
 };
