@@ -1,3 +1,4 @@
+import { formatMoney } from '@/lib/format'
 import type { StatusTone } from '@/components/ui/status-chip'
 
 /** Situação do pedido (VND-02a) com o rótulo e o tom do chip (texto sempre junto da cor). */
@@ -90,6 +91,7 @@ export const ORDER_DICAS = {
   rastreio: 'Código que a transportadora ou o correio dá para acompanhar a entrega. Fica só no pedido: não vai nos avisos aos aplicativos conectados.',
   semNota: 'Nesta versão o pedido segue para envio e entrega sem nota fiscal. Se quiser, anote o motivo: ele fica na aba Entrega e na trilha.',
   conecta: 'O pedido chegou por um aplicativo conectado. Ele não reserva estoque nem gera cobrança sozinho: confira os itens com o cliente e confirme aqui.',
+  pagoFora: 'O pedido foi pago fora do sistema (no canal de venda). O preço é o que o comprador pagou lá; o ERP não gera cobrança e não deixa mudar itens, cliente ou preço. A observação e os termos continuam editáveis.',
   pagoDepois: 'O banco avisou o pagamento de um pedido que já estava cancelado. Nada é estornado sozinho: escolha reabrir o pedido (o estoque é reservado de novo) ou registrar que o valor foi devolvido.',
   prazo: 'Sem cobrança, a reserva vale pelo prazo de Configurações → Parâmetros → Pedidos de venda (48 h para pessoa, 2 h para aplicativo). Com boleto, até o dia útil seguinte ao vencimento.',
 } as const
@@ -115,6 +117,7 @@ export const TIMELINE_ACTION: Record<string, string> = {
   price_floor_below: 'Preço abaixo do mínimo gravado',
   price_floor_request: 'Aprovação do preço abaixo do mínimo pedida',
   price_floor_approve: 'Preço abaixo do mínimo aprovado',
+  import: 'Pedido recebido de fora (pago no canal ou aguardando o pagamento lá)',
 }
 
 export function timelineLabel(action: string): string {
@@ -148,4 +151,32 @@ export function shortLines(lines: readonly DraftLine[]): DraftLine[] {
 /** "Parado" há N dias (filtro da lista). */
 export function staleDays(updatedAt: string, now: Date = new Date()): number {
   return Math.floor((now.getTime() - new Date(updatedAt).getTime()) / 86_400_000)
+}
+
+/**
+ * MKT-00i1: diferença do preço praticado lá fora para a tabela e para o mínimo ("R$ 4,10 abaixo da tabela"). Nulo quando não há com o que comparar.
+ * A fonte é a verdade do preço: o texto só informa, nada bloqueia.
+ */
+export function externalPriceNotes(unitPrice: number, listPrice: number | null | undefined, minimumPrice: number | null | undefined): string[] {
+  const notes: string[] = []
+  const money = (n: number) => formatMoney(Math.abs(n))
+  if (listPrice != null) {
+    const diff = Math.round((unitPrice - listPrice) * 100) / 100
+    notes.push(diff === 0 ? 'Igual à tabela' : `${money(diff)} ${diff < 0 ? 'abaixo' : 'acima'} da tabela`)
+  }
+
+  if (minimumPrice != null && unitPrice < minimumPrice) notes.push(`${money(unitPrice - minimumPrice)} abaixo do mínimo`)
+  return notes
+}
+
+/** MKT-00i1: o selo do pedido pago fora, com a fonte e o número de fora. */
+export function externalBadge(source: string, number?: string | null): string {
+  return number ? `${source} · nº ${number}` : source
+}
+
+/**
+ * MKT-00i1: ação principal da tela do pedido. No pedido pago fora não há cobrança nem "Registrar pagamento" (o pagamento foi lá): aberto, espera; pago, "Separar".
+ */
+export function externalPrimary(status: string): { verb: string; dialog: 'pick' | 'ship' | 'deliver' } | null {
+  return status === 'Open' || status === 'AwaitingPayment' ? null : fulfillmentAction(status)
 }

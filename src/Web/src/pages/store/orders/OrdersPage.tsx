@@ -12,9 +12,9 @@ import { Dica } from '@/help/Dica'
 import { cn } from '@/lib/utils'
 import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
-import { isNextStep, NEXT_STEPS, nextStepLabel, ORDER_DICAS, ORIGIN_LABEL, PROBLEMS, stalledTone, statusChip } from './orders'
+import { externalBadge, isNextStep, NEXT_STEPS, nextStepLabel, ORDER_DICAS, ORIGIN_LABEL, PROBLEMS, stalledTone, statusChip } from './orders'
 
-type Filters = { passo?: string; origem?: string; de?: string; ate?: string; parados?: string; q?: string; app?: string }
+type Filters = { passo?: string; origem?: string; de?: string; ate?: string; parados?: string; q?: string; app?: string; canal?: string }
 
 const text = (v: unknown) => (typeof v === 'string' && v ? v : undefined)
 const dateTime = (iso: string) => new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
@@ -22,7 +22,7 @@ const dateTime = (iso: string) => new Date(iso).toLocaleString('pt-BR', { timeZo
 function useOrderFilters(): [Filters, (patch: Filters) => void] {
   const raw = useSearch({ strict: false }) as Record<string, unknown>
   const navigate = useNavigate()
-  const filters: Filters = { passo: text(raw.passo), origem: text(raw.origem), de: text(raw.de), ate: text(raw.ate), parados: text(raw.parados), q: text(raw.q), app: text(raw.app) }
+  const filters: Filters = { passo: text(raw.passo), origem: text(raw.origem), de: text(raw.de), ate: text(raw.ate), parados: text(raw.parados), q: text(raw.q), app: text(raw.app), canal: text(raw.canal) }
   const set = useCallback((patch: Filters) => {
     void navigate({
       to: '.', replace: true,
@@ -49,6 +49,7 @@ function OrderCard({ o }: { o: SalesOrderListItem }) {
   const next = nextStepLabel(o.nextStep)
   return (
     <li className={cn('rounded-md border border-border bg-card p-3', stripe(o))}>
+      {o.externalSource ? <p className="mb-1"><StatusChip tone="info">{externalBadge(o.externalSource, o.externalNumber)}</StatusChip></p> : null}
       <div className="flex flex-wrap items-start justify-between gap-2">
         <Link to={'/app/loja/pedidos/$id' as never} params={{ id: o.id } as never} className="font-semibold text-primary hover:underline tabular-nums">{o.number}</Link>
         <span className="text-lg font-semibold"><Money value={Number(o.total)} /></span>
@@ -57,7 +58,7 @@ function OrderCard({ o }: { o: SalesOrderListItem }) {
       <div className="mt-1 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
         <StatusChip tone={chip.tone}>{chip.label}</StatusChip>
         {o.problems.map((p) => <StatusChip key={p} tone={PROBLEMS[p]?.tone ?? 'warn'}>{PROBLEMS[p]?.label ?? p}</StatusChip>)}
-        {o.origin !== 'Backoffice' ? <StatusChip tone="info">{o.sourceAppName ?? ORIGIN_LABEL[o.origin]}</StatusChip> : null}
+        {o.origin !== 'Backoffice' && !o.externalSource ? <StatusChip tone="info">{o.sourceAppName ?? ORIGIN_LABEL[o.origin]}</StatusChip> : null}
         <span className="tabular-nums">{dateTime(o.updatedAt)}</span>
         {o.late ? <span className="text-warn-ink">· prazo de pagamento perto do fim</span> : null}
         {stalledTone(o.stalledDays) ? <span className={stalledTone(o.stalledDays) === 'crit' ? 'text-crit-ink' : 'text-warn-ink'}>· parado há {o.stalledDays} dias</span> : null}
@@ -77,13 +78,17 @@ export function OrdersPage() {
   const canCreate = useCan('sales.create')
   const step = isNextStep(f.passo) ? (f.passo as SalesOrderNextStep) : undefined
   const query = useListSalesOrders({
-    Step: step, Origin: (f.origem as SalesOrderOrigin | undefined) ?? undefined, App: f.app, From: f.de, To: f.ate, StaleDays: f.parados ? Number(f.parados) : undefined, Q: f.q,
+    Step: step, Origin: (f.origem as SalesOrderOrigin | undefined) ?? undefined, App: f.app, From: f.de, To: f.ate, StaleDays: f.parados ? Number(f.parados) : undefined, Q: f.q, Source: f.canal,
     IncludeCancelled: f.passo === 'cancelados' ? true : undefined,
   })
   const newButton = canCreate
     ? <Link to={'/app/loja/pedidos/novo' as never} className="inline-flex min-h-11 items-center gap-1 rounded-md bg-primary px-3 text-sm font-semibold text-primary-foreground"><Plus aria-hidden="true" className="size-4" />Novo pedido</Link>
     : null
   const counts = query.data?.counts ?? []
+  // MKT-00i1: o filtro "Canal" só aparece se a empresa tem pedido pago fora (ou se veio na URL, ?canal=).
+  const sources = query.data?.externalSources ?? []
+  const showChannel = sources.length > 0 || Boolean(f.canal)
+  const channelsLink = <Link to={'/app/canais/contas' as never} className="inline-flex min-h-11 items-center rounded-md border border-border px-3 text-sm font-semibold">Ver contas do canal</Link>
 
   return (
     <>
@@ -114,6 +119,16 @@ export function OrdersPage() {
             </select>
           )}
         </Field>
+        {showChannel ? (
+          <Field label="Canal" size="md" dica={ORDER_DICAS.pagoFora}>
+            {(p) => (
+              <select {...p} value={f.canal ?? ''} onChange={(e) => set({ canal: e.target.value || undefined })} className={inputClass}>
+                <option value="">Todos</option>
+                {[...new Set([...sources, ...(f.canal ? [f.canal] : [])])].map((s) => <option key={s} value={s}>{s}</option>)}
+              </select>
+            )}
+          </Field>
+        ) : null}
         <Field label="De" size="sm">{(p) => <input {...p} type="date" value={f.de ?? ''} onChange={(e) => set({ de: e.target.value })} className={inputClass} />}</Field>
         <Field label="Até" size="sm">{(p) => <input {...p} type="date" value={f.ate ?? ''} onChange={(e) => set({ ate: e.target.value })} className={inputClass} />}</Field>
         <Field label="Parados há mais de (dias)" size="sm" dica={ORDER_DICAS.prazo}>
@@ -124,6 +139,7 @@ export function OrdersPage() {
         {query.isPending ? <div className="space-y-2" aria-busy="true"><Skeleton className="h-20" /><Skeleton className="h-20" /><Skeleton className="h-20" /></div>
           : query.isError ? <ErrorState title="Não foi possível carregar os pedidos." message="Confira a conexão e tente de novo." onRetry={() => void query.refetch()} />
             : query.data.items.length === 0 ? (
+              f.canal ? <EmptyState title="Nenhum pedido deste canal ainda." description="Os pedidos pagos no canal aparecem aqui assim que chegam." action={channelsLink} /> :
               <EmptyState title="Nenhum pedido ainda." description={Object.values(f).some(Boolean) ? 'Nenhum pedido neste filtro. Tire um filtro para ver mais.' : 'Registre o pedido de um cliente: o estoque fica reservado até o pagamento.'}
                 action={newButton} />
             ) : (

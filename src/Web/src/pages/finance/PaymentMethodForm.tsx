@@ -11,9 +11,9 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { notifyError } from '@/components/ui/messages'
 import { useNavigation } from '@/navigation/navigation-context'
 import { useQuickCreate } from '@/pages/quick-create/use-quick-create'
-import { acceptsAcquirer, defaultNfeCode, NFE_CODES, requiresAcquirer, TYPE_LABELS } from './payment-methods'
+import { acceptsAcquirer, defaultNfeCode, NFE_CODES, requiresAcquirer, SYSTEM_TYPES, TYPE_LABELS } from './payment-methods'
 
-const TYPES = Object.keys(TYPE_LABELS) as PaymentMethodType[]
+const TYPES = (Object.keys(TYPE_LABELS) as PaymentMethodType[]).filter((t) => !SYSTEM_TYPES.includes(t))
 
 interface Draft { name: string; type: PaymentMethodType; accountId: string; acquirer: ComboOption | null; nfeCode: string }
 

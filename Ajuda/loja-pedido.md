@@ -16,6 +16,7 @@ Levar o pedido do rascunho até a entrega: confirmar (reserva o estoque), cobrar
 - **Registrar pagamento** é para o valor recebido em dinheiro, na maquininha ou por Pix fora do boleto. Se havia boleto, o sistema confere no banco antes; se o boleto já foi pago, o pedido fica pago pela baixa do banco.
 - Quando o pedido é pago, ele vira venda: o link **Ver venda** leva até ela.
 - Depois do pagamento, a aba **Entrega** acompanha a separação, o envio e a entrega. **Separar** não mexe no estoque (a baixa foi na venda). Separado, o pedido pode ir por **Informar envio** ou, se o cliente veio buscar, por **Entregar no balcão**.
+- **Pedido pago fora:** o cabeçalho mostra o selo do canal, o número de lá e **Pago no canal** com a data. O preço é o que o comprador pagou lá, e o ERP não cobra: **Gerar cobrança** e **Registrar pagamento** não aparecem, e itens, cliente e preço não mudam aqui (a observação e os termos sim). Pago, o próximo passo é **Separar**; ainda não pago, o pedido aguarda o pagamento no canal.
 - A faixa colorida no topo avisa problemas, como "Pago depois de cancelado" ou "Desconto para aprovar", com o que fazer.
 - **Preço mínimo:** item vendido abaixo do mínimo da Precificação (já com o desconto) mostra **Abaixo do mínimo** e a faixa **Preço mínimo**. Quem não aprova toca em **Pedir aprovação** e segue editando; quem aprova em Vendas toca em **Aprovar preço**. Depois da aprovação, o vendedor confirma sozinho. O valor do mínimo só aparece para quem vê a Precificação ou o custo das vendas; os demais veem só o aviso. Mudar só a observação, o cliente ou o local não apaga a aprovação; mudar preço, quantidade ou desconto apaga, e o preço da tabela que caiu antes da confirmação também pede a aprovação de novo.
 
@@ -29,5 +30,7 @@ Levar o pedido do rascunho até a entrega: confirmar (reserva o estoque), cobrar
 **Por que não consigo aprovar o preço que eu mesmo coloquei?** Quem gravou um preço abaixo do mínimo ou pediu a aprovação, desde a última aprovação, não aprova: outra pessoa com aprovação em Vendas aprova. Só quando não existe outro aprovador o sistema deixa passar, com a marca "Autoaprovado" e aviso ao Proprietário.
 
 **Aprovei e o pedido voltou a pedir aprovação.** Mudar itens ou descontos depois da aprovação apaga a aprovação: o preço aprovado tem de ser o que vai ser confirmado.
+
+**Apareceu "Este pedido foi pago fora do sistema e não pode ser alterado aqui".** O pedido veio pago de um canal de venda: o preço e o pagamento são os de lá. Para corrigir itens ou valores, ajuste no canal.
 
 **Pedido do Conecta abaixo do mínimo.** O aplicativo nunca confirma abaixo do mínimo: o pedido fica em rascunho até alguém que aprova em Vendas conferir e confirmar aqui.
