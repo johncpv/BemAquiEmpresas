@@ -61,6 +61,7 @@ public sealed class PaymentMethod : Entity, IAuditable, ISoftDeletable
         PaymentMethodType.Voucher => "10",
         PaymentMethodType.Pix => "17",
         PaymentMethodType.BankSlip => "15",
+        PaymentMethodType.PaidExternally => "99", // MKT-00i1: pago fora (outros); a nota do pedido pago fora é de outra história
         _ => "99",
     };
 

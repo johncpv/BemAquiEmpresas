@@ -43,6 +43,9 @@ public interface ISalesDb
     /// <summary>Para conferir se a ingestão roda na transação de quem chama (CA 3).</summary>
     DatabaseFacade Database { get; }
 
+    /// <summary>MKT-00i1: para desfazer no contexto o comando que voltou atrás (TrackerMark).</summary>
+    Microsoft.EntityFrameworkCore.ChangeTracking.ChangeTracker ChangeTracker { get; }
+
     Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry<TEntity> Entry<TEntity>(TEntity entity)
         where TEntity : class;
 

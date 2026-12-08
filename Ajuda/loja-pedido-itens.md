@@ -12,6 +12,7 @@ Ver os produtos do pedido, com preço, desconto, total e quanto de cada um já e
 ## Como usar
 - Para mudar itens, quantidades ou o cliente pela tela, cancele o pedido e use **Recriar pedido** (a edição direta na tela chega numa próxima versão). No pedido aberto, a reserva acompanha qualquer alteração: subir pede estoque (tudo ou nada) e descer libera.
 - Depois da cobrança, os itens ficam travados. Para mudar, cancele a cobrança antes.
+- No **pedido pago fora**, o preço é o que o comprador pagou no canal. Abaixo dele aparece a diferença para a tabela ("R$ 4,10 abaixo da tabela") e, para quem vê o mínimo, para o preço mínimo. Abaixo do mínimo, o pedido só ganha a marca: não pede aprovação nem bloqueia.
 - A coluna **Reservado** mostra o estoque separado para o pedido. Se ficar menor que a quantidade, aparece "Reserva com falta".
 
 ## Perguntas frequentes

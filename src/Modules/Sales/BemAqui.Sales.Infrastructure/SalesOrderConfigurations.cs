@@ -30,6 +30,11 @@ internal sealed class SalesOrderConfiguration : IEntityTypeConfiguration<SalesOr
         b.Property(e => e.ShippingMethod).HasConversion<string>().HasMaxLength(20);
         b.Property(e => e.TrackingCode).HasMaxLength(60);
         b.Property(e => e.ShippedWithoutInvoiceReason).HasMaxLength(200);
+        // MKT-00i1: pedido pago fora (colunas anuláveis ou com padrão, migration aditiva; sale_channel nulo = Online).
+        b.Property(e => e.SaleChannel).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.ExternalSource).HasMaxLength(40);
+        b.Property(e => e.ExternalNumber).HasMaxLength(40);
+        b.Ignore(e => e.IsExternallyPaid);
         foreach (var money in new[] { nameof(SalesOrder.Subtotal), nameof(SalesOrder.DiscountTotal), nameof(SalesOrder.OrderDiscount), nameof(SalesOrder.Total) })
         {
             b.Property(money).HasPrecision(18, 2);
@@ -44,6 +49,7 @@ internal sealed class SalesOrderConfiguration : IEntityTypeConfiguration<SalesOr
         b.HasIndex(e => e.ReceivableId).HasFilter("receivable_id IS NOT NULL");
         b.HasIndex(e => new { e.CustomerId, e.SourceAppId });
         b.HasIndex(e => e.SourceConnectionId).HasFilter("source_connection_id IS NOT NULL");
+        b.HasIndex(e => e.ExternalAccountRef).HasFilter("external_account_ref IS NOT NULL");
     }
 }
 
@@ -58,6 +64,7 @@ internal sealed class SalesOrderLineConfiguration : IEntityTypeConfiguration<Sal
         b.Property(e => e.Quantity).HasPrecision(18, 4);
         b.Property(e => e.UnitPrice).HasPrecision(18, 2);
         b.Property(e => e.MinimumPrice).HasPrecision(18, 2);
+        b.Property(e => e.ListPrice).HasPrecision(18, 2); // MKT-00i1
         b.Property(e => e.ApprovedNetPrice).HasPrecision(18, 6);
         b.Property(e => e.Discount).HasPrecision(18, 2);
         b.Property(e => e.Total).HasPrecision(18, 2);

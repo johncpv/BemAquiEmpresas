@@ -48,6 +48,8 @@ public sealed partial class SalesOrderService(
     ICurrentUser currentUser,
     SalesOrderTermsHandler orderTerms,
     IKits kits,
+    IPaidExternallyMethod paidExternallyMethod,
+    BemAqui.Pos.Contracts.IPosRegisters stores,
     BemAqui.Fiscal.Contracts.ISalesOrderInvoices fiscalInvoices,
     BemAqui.Fiscal.Contracts.IOutgoingInvoices outgoingInvoices,
     BemAqui.BuildingBlocks.Tenancy.TenantContextHolder tenant)
@@ -152,6 +154,11 @@ public sealed partial class SalesOrderService(
         }
 
         var order = loaded.Value;
+        if (order.IsExternallyPaid)
+        {
+            return await UpdateExternalNoteAsync(order, input, actor, cancellationToken); // MKT-00i1 CA 10: só a observação
+        }
+
         if (!SalesOrderRules.Can(order.Status, SalesOrderAction.Edit))
         {
             return order.Status == SalesOrderStatus.AwaitingPayment ? Error.Conflict(TransitionCode, LockedMessage) : InvalidTransition(order, SalesOrderAction.Edit);
@@ -394,16 +401,17 @@ public sealed partial class SalesOrderService(
             }
 
             return new SalesOrderLineView(l.Id, l.LineNumber, l.ProductId, l.ItemId, l.Description, l.UnitCode, l.Quantity, l.UnitPrice, l.Discount, l.Total, reserved, l.PriceListVersion, l.PriceListName,
-                showMinimum ? l.MinimumPrice : null, below.Contains(index), shortages.GetValueOrDefault(l.Id));
+                showMinimum ? l.MinimumPrice : null, below.Contains(index), shortages.GetValueOrDefault(l.Id), l.ListPrice);
         }).ToList();
         var problems = Problems(order, lineViews, charge);
         return new SalesOrderDetail(order.Id, order.Number, order.Status, order.Origin, order.SourceAppName, order.ExternalId,
             order.FromApp ? SalesOrderRules.AppLabel(order.Origin, order.SourceAppName) : null, order.CustomerId, PartyName(party), order.StockLocationId, location?.Name, order.SaleId,
             order.ReceivableId, order.Subtotal, order.OrderDiscount, order.DiscountTotal, order.Total, order.HoldUntil, order.Note, order.CancelReason, order.CreatedAt, order.UpdatedAt,
-            NextStep(order.Status), problems, lineViews, charge,
+            NextStepOf(order), problems, lineViews, charge,
             transitions.Select(t => new SalesOrderTimelineEntry(t.At, t.FromStatus, t.ToStatus, t.Action, ActorName(t, names), t.Reason)).ToList(), order.Version,
             PriceFloor: PriceFloorView(order, lineViews, names, Involved(transitions.Select(t => (t.Action, t.ActorId, t.At)), order.PriceFloorRequestedBy)),
-            Fulfillment: Fulfillment(order, shortages, pickHold), SourceAppId: order.SourceAppId, Invoice: await InvoiceViewAsync(order, cancellationToken));
+            Fulfillment: Fulfillment(order, shortages, pickHold), SourceAppId: order.SourceAppId, Invoice: await InvoiceViewAsync(order, cancellationToken),
+            External: ExternalView(order));
     }
 
     /// <summary>Lista agrupada pelo próximo passo (com a contagem de cada grupo no filtro), mais recente primeiro; até 200 pedidos.</summary>
@@ -424,6 +432,18 @@ public sealed partial class SalesOrderService(
         if (query.SourceAppId is { } app)
         {
             orders = orders.Where(o => o.SourceAppId == app);
+        }
+
+        // MKT-00i1: filtro "Canal" (a fonte do pedido pago fora) e a conta de fora; conta de outra empresa não existe neste banco (lista vazia).
+        if (!string.IsNullOrWhiteSpace(query.ExternalSource))
+        {
+            var source = query.ExternalSource.Trim();
+            orders = orders.Where(o => o.ExternalSource == source);
+        }
+
+        if (query.ExternalAccountRef is { } account)
+        {
+            orders = orders.Where(o => o.ExternalAccountRef == account);
         }
 
         if (query.CustomerId is { } customer)
@@ -469,8 +489,12 @@ public sealed partial class SalesOrderService(
         var names = (await parties.FindManyAsync(rows.Select(r => r.CustomerId).Distinct().ToList(), cancellationToken)).ToDictionary(p => p.Id, PartyName);
         var now = clock.GetUtcNow();
         var items = rows.Select(o => new SalesOrderListItem(o.Id, o.Number, o.Status, o.Origin, o.SourceAppName, o.CustomerId, names.GetValueOrDefault(o.CustomerId, "Cliente"), o.Total,
-            o.CreatedAt, o.UpdatedAt, o.HoldUntil, NextStep(o.Status), ListProblems(o), o.HoldUntil is { } hold && hold < now.AddHours(6), StalledDays(o, now))).ToList();
-        return new SalesOrderListPage(items, total, stepCounts);
+            o.CreatedAt, o.UpdatedAt, o.HoldUntil, NextStepOf(o), ListProblems(o), o.HoldUntil is { } hold && hold < now.AddHours(6), StalledDays(o, now), o.ExternalSource, o.ExternalNumber))
+            .ToList();
+        // MKT-00i1: as fontes de pedido pago fora da empresa (vazio: a tela não mostra o filtro nem a coluna "Canal").
+        var sources = await db.SalesOrders.AsNoTracking().Where(o => o.ExternalSource != null).Select(o => o.ExternalSource!).Distinct().OrderBy(s => s).Take(50)
+            .ToListAsync(cancellationToken);
+        return new SalesOrderListPage(items, total, stepCounts, sources);
     }
 
     /// <summary>Card "Pedidos aguardando ação" do Início.</summary>

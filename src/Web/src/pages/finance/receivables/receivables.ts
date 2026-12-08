@@ -77,7 +77,7 @@ export const originFilter = (sells: boolean, origem: string | undefined) => (sel
 
 export const CARDS_DICA = 'Recebível de cartão: o que a maquininha (adquirente) vai depositar, um por bandeira, forma e data de crédito, já sem a taxa prevista. Fica fora da lista padrão de clientes e se baixa pelo depósito na Conciliação.'
 
-const CHANNELS: Record<string, string> = { Pos: 'Balcão', Online: 'Loja virtual', Delivery: 'Delivery', Table: 'Mesas', ServiceOrder: 'OS' }
+const CHANNELS: Record<string, string> = { Pos: 'Balcão', Online: 'Loja virtual', Delivery: 'Delivery', Table: 'Mesas', ServiceOrder: 'OS', Marketplace: 'Canal de venda' }
 
 /** Canal da venda do recebível ("Loja virtual", "OS"); traço nos títulos que não vêm de venda. */
 export const channelLabel = (channel: string | null | undefined) => (channel ? CHANNELS[channel] ?? channel : '—')

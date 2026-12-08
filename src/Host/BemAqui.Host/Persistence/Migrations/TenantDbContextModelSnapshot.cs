@@ -28310,6 +28310,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("below_minimum");
 
+                    b.Property<bool>("BelowMinimumExternal")
+                        .HasColumnType("boolean")
+                        .HasColumnName("below_minimum_external");
+
                     b.Property<string>("CancelReason")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
@@ -28352,6 +28356,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("discount_total");
 
+                    b.Property<Guid?>("ExternalAccountRef")
+                        .HasColumnType("uuid")
+                        .HasColumnName("external_account_ref");
+
                     b.Property<string>("ExternalHash")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")
@@ -28361,6 +28369,16 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)")
                         .HasColumnName("external_id");
+
+                    b.Property<string>("ExternalNumber")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("external_number");
+
+                    b.Property<string>("ExternalSource")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("external_source");
 
                     b.Property<DateTimeOffset?>("HoldUntil")
                         .HasColumnType("timestamp with time zone")
@@ -28400,6 +28418,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("paid_at");
 
+                    b.Property<bool>("PaidExternally")
+                        .HasColumnType("boolean")
+                        .HasColumnName("paid_externally");
+
                     b.Property<string>("PaymentKind")
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")
@@ -28432,6 +28454,11 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.Property<Guid?>("ReceivableId")
                         .HasColumnType("uuid")
                         .HasColumnName("receivable_id");
+
+                    b.Property<string>("SaleChannel")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("sale_channel");
 
                     b.Property<Guid?>("SaleId")
                         .HasColumnType("uuid")
@@ -28523,6 +28550,10 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_orders");
 
+                    b.HasIndex("ExternalAccountRef")
+                        .HasDatabaseName("ix_orders_external_account_ref")
+                        .HasFilter("external_account_ref IS NOT NULL");
+
                     b.HasIndex("HoldUntil")
                         .HasDatabaseName("ix_orders_hold_until")
                         .HasFilter("hold_until IS NOT NULL");
@@ -28587,6 +28618,11 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.Property<int>("LineNumber")
                         .HasColumnType("integer")
                         .HasColumnName("line_number");
+
+                    b.Property<decimal?>("ListPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("list_price");
 
                     b.Property<decimal?>("MinimumPrice")
                         .HasPrecision(18, 2)

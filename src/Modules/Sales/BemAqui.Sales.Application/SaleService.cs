@@ -21,6 +21,7 @@ public sealed partial class SaleService(
     ISalesDb db,
     ISellableProducts products,
     IPaymentMethods paymentMethods,
+    IPaidExternallyMethod paidExternally,
     ILocations locations,
     IEnumerable<IPaymentProvider> providers,
     IEventPublisher events,
@@ -67,7 +68,7 @@ public sealed partial class SaleService(
             return Field("payments", "O pagamento " + orphan.Id + " aponta para uma parte que não está na venda.");
         }
 
-        var methods = await MethodsAsync(cancellationToken);
+        var methods = await MethodsAsync(cancellationToken, withPaidExternally: !request.FromDevice && !SaleRules.HasRegister(request.Channel));
         foreach (var payment in request.Payments)
         {
             if (CheckMethod(methods, payment.PaymentMethodId, payment.ChangeAmount, request.CustomerId, request.FromDevice) is { } methodError)
@@ -300,8 +301,20 @@ public sealed partial class SaleService(
 
     private static string?[] Texts(params string?[] texts) => texts;
 
-    private async Task<IReadOnlyDictionary<Guid, PaymentMethodInfo>> MethodsAsync(CancellationToken ct) =>
-        (await paymentMethods.ActiveAsync(BusinessTime.Today(clock), ct)).ToDictionary(m => m.Id);
+    /// <summary>
+    /// As formas ativas. MKT-00i1: com <paramref name="withPaidExternally"/> (venda sem caixa nem aparelho, a do pedido pago fora), mais a forma de sistema "Pago
+    /// fora", que fica fora do caixa e do "Registrar pagamento".
+    /// </summary>
+    private async Task<IReadOnlyDictionary<Guid, PaymentMethodInfo>> MethodsAsync(CancellationToken ct, bool withPaidExternally = false)
+    {
+        var methods = (await paymentMethods.ActiveAsync(BusinessTime.Today(clock), ct)).ToDictionary(m => m.Id);
+        if (withPaidExternally && await paidExternally.FindAsync(ct) is { } system)
+        {
+            methods[system.Id] = system;
+        }
+
+        return methods;
+    }
 
     /// <summary>Forma ativa do Financeiro, troco só em forma que dá troco (rascunho C §6) e fiado só com cliente.</summary>
     private static Error? CheckMethod(IReadOnlyDictionary<Guid, PaymentMethodInfo> methods, Guid methodId, decimal change, Guid? customerId, bool fromDevice)

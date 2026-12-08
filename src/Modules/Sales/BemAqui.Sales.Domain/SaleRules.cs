@@ -64,7 +64,7 @@ public static class SaleRules
                 errors["cashSessionId"] = ["Venda do PDV exige a sessão de caixa."];
             }
         }
-        else if (channel is SaleChannel.Online or SaleChannel.ServiceOrder)
+        else if (channel is SaleChannel.Online or SaleChannel.ServiceOrder or SaleChannel.Marketplace)
         {
             if (registerId is not null)
             {

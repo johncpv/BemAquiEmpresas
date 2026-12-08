@@ -17,7 +17,7 @@ import { formatDate } from '@/lib/format'
 import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
 import { CancelOrderDialog, ChargeDialog, ConfirmOrderDialog, DeliverDialog, PaymentDialog, PickDialog, PickingList, RefundDialog, ReopenDialog, SaleLink, ShipDialog } from './OrderDialogs'
-import { cancelsWithRefund, fulfillmentAction, ORDER_DICAS, ORIGIN_LABEL, PROBLEMS, SHIPPING_METHOD, statusChip, timelineLabel } from './orders'
+import { cancelsWithRefund, externalBadge, externalPriceNotes, externalPrimary, fulfillmentAction, ORDER_DICAS, ORIGIN_LABEL, PROBLEMS, SHIPPING_METHOD, statusChip, timelineLabel } from './orders'
 import { OrderInvoiceTab } from './OrderInvoiceTab'
 import { SalesOrderTermsTab } from '@/components/terms/DocumentTermsTabs'
 
@@ -46,7 +46,9 @@ function Items({ order }: { order: SalesOrderDetail }) {
               <td className="p-2">{l.description}{l.priceListName ? <span className="block text-xs text-muted-foreground">Tabela {l.priceListName}</span> : null}</td>
               <td className="p-2 text-right tabular-nums">{qty(Number(l.quantity))} {l.unitCode}</td>
               <td className={Number(l.reserved) < Number(l.quantity) && (order.status === 'Open' || order.status === 'AwaitingPayment') ? 'p-2 text-right font-semibold text-crit-ink tabular-nums' : 'p-2 text-right tabular-nums'}>{qty(Number(l.reserved))}</td>
-              <td className="p-2 text-right"><Money value={Number(l.unitPrice)} />{l.minimumPrice != null ? <span className="block"><MinimumPrice value={Number(l.minimumPrice)} /></span> : null}{l.belowMinimum ? <span className="block"><BelowMinimumChip minimum={l.minimumPrice == null ? null : Number(l.minimumPrice)} /></span> : null}</td>
+              <td className="p-2 text-right"><Money value={Number(l.unitPrice)} />{l.minimumPrice != null ? <span className="block"><MinimumPrice value={Number(l.minimumPrice)} /></span> : null}{l.belowMinimum && !order.external ? <span className="block"><BelowMinimumChip minimum={l.minimumPrice == null ? null : Number(l.minimumPrice)} /></span> : null}
+                {order.external ? externalPriceNotes(Number(l.unitPrice), l.listPrice == null ? null : Number(l.listPrice), l.minimumPrice == null ? null : Number(l.minimumPrice))
+                  .map((n) => <span key={n} className="block text-xs text-muted-foreground">{n}</span>) : null}</td>
               <td className="p-2 text-right">{Number(l.discount) ? <Money value={Number(l.discount)} /> : '—'}</td>
               <td className="p-2 text-right"><Money value={Number(l.total)} /></td>
             </tr>
@@ -68,6 +70,7 @@ const SLIP_STATUS: Record<string, string> = {
 function Charge({ order }: { order: SalesOrderDetail }) {
   const [copied, setCopied] = useState(false)
   const charge = order.charge
+  if (!charge && order.external) return <p className="text-sm text-muted-foreground">Pedido pago fora do sistema: o pagamento é no canal de venda, sem cobrança do ERP.</p>
   if (!charge) return <p className="text-sm text-muted-foreground">Este pedido ainda não tem cobrança. {order.status === 'Open' ? 'Use "Gerar cobrança" no topo.' : ''}</p>
   const slip = charge.slip
   const copy = async () => {
@@ -195,11 +198,14 @@ export function OrderPage() {
   // VND-02b-2: "Emitir nota" depende da permissão do Fiscal (vem em invoice.canIssue), não de sales.edit; "Enviar sem nota" exige sales.approve (canShipWithoutInvoice).
   const action = fulfillmentAction(o.status, o.invoice)
   const fulfillment = action && (action.dialog === 'invoice' || canEdit) ? action : null
-  const primary: { verb: string; dialog: Exclude<DialogName, null> } | null = o.status === 'Draft' && canCreate ? { verb: 'Confirmar pedido', dialog: 'confirm' }
+  // MKT-00i1: pago fora não tem cobrança nem "Registrar pagamento" (o pagamento foi lá); pago, segue a entrega e a nota como os outros.
+  const external = o.external ?? null
+  const primary: { verb: string; dialog: Exclude<DialogName, null> } | null = external ? externalPrimary(o.status, fulfillment) : o.status === 'Draft' && canCreate ? { verb: 'Confirmar pedido', dialog: 'confirm' }
     : o.status === 'Open' && canEdit ? { verb: 'Gerar cobrança', dialog: 'charge' }
       : (o.status === 'Open' || o.status === 'AwaitingPayment') && canApprove ? { verb: 'Registrar pagamento', dialog: 'pay' } : fulfillment
   const refund = cancelsWithRefund(o.status)
-  const canCancel = (refund ? canApprove : canEdit) && !['Cancelled', 'Shipped', 'Delivered', 'Invoiced'].includes(o.status)
+  // O pedido de canal é cancelado pelo canal (MKT-00k1); a API recusa com 409 external_order_cancel_in_channel.
+  const canCancel = !external && (refund ? canApprove : canEdit) && !['Cancelled', 'Shipped', 'Delivered', 'Invoiced'].includes(o.status)
   const refresh = () => void client.invalidateQueries({ queryKey: getGetSalesOrderQueryKey(o.id) })
   const openInvoice = () => { if (o.invoice?.invoiceId) void navigate({ to: '/app/fiscal/saida/$id', params: { id: o.invoice.invoiceId } } as never) }
   const props = { order: o, onDone: done, onOpenChange: (open: boolean) => { if (!open) setDialog(null) } }
@@ -213,6 +219,14 @@ export function OrderPage() {
         <div><span className="block text-muted-foreground">Situação</span><StatusChip tone={chip.tone}>{chip.label}</StatusChip></div>
         <div><span className="block text-muted-foreground">Total</span><span className="text-lg font-semibold"><Money value={Number(o.total)} /></span></div>
         {o.holdUntil && (o.status === 'Open' || o.status === 'AwaitingPayment') ? <div className="sm:col-span-2"><span className="text-muted-foreground">Reserva até </span><span className="tabular-nums">{dateTime(o.holdUntil)}</span><Dica nome="Prazo da reserva" texto={ORDER_DICAS.prazo} /></div> : null}
+        {external ? (
+          <div className="sm:col-span-2">
+            <StatusChip tone="info">{externalBadge(external.source, external.number)}</StatusChip>{' '}
+            {external.paid ? <span>Pago no canal{external.paidAt ? <> em <span className="tabular-nums">{dateTime(external.paidAt)}</span></> : null}</span> : <span className="text-warn-ink">Aguardando o pagamento no canal</span>}
+            <Dica nome="Pedido pago fora" texto={ORDER_DICAS.pagoFora} />
+            {external.belowMinimum ? <span className="block"><StatusChip tone="warn">Vendido abaixo do mínimo</StatusChip></span> : null}
+          </div>
+        ) : null}
         {o.appLabel ? <div className="sm:col-span-2"><StatusChip tone="info">{o.appLabel}</StatusChip><Dica nome="Pedido de aplicativo" texto={ORDER_DICAS.conecta} /></div> : null}
         {o.saleId ? <div><SaleLink saleId={o.saleId} /></div> : null}
         {o.cancelReason ? <div className="sm:col-span-4"><StatusChip tone="neutral">Cancelado</StatusChip> {o.cancelReason}</div> : null}
@@ -242,7 +256,7 @@ export function OrderPage() {
         ) : null}
         {(o.status === 'Invoiced' && canEdit) || (o.status === 'Picked' && canEdit && o.invoice?.canShipWithoutInvoice) ? <button type="button" onClick={() => setDialog('counter')} className="min-h-11 rounded-md border border-border px-3 text-sm font-semibold">{o.status === 'Picked' ? 'Entregar sem nota' : 'Entregar no balcão'}</button> : null}
         {o.status === 'Picked' && primary?.dialog === 'invoice' && canEdit && o.invoice?.canShipWithoutInvoice ? <button type="button" onClick={() => setDialog('ship')} className="min-h-11 rounded-md border border-border px-3 text-sm font-semibold">Enviar sem nota</button> : null}
-        {o.status === 'Open' && canApprove && primary?.dialog !== 'pay' ? <button type="button" onClick={() => setDialog('pay')} className="min-h-11 rounded-md border border-border px-3 text-sm font-semibold">Registrar pagamento</button> : null}
+        {o.status === 'Open' && canApprove && !external && primary?.dialog !== 'pay' ? <button type="button" onClick={() => setDialog('pay')} className="min-h-11 rounded-md border border-border px-3 text-sm font-semibold">Registrar pagamento</button> : null}
         {canCancel ? <button type="button" onClick={() => setDialog('cancel')} className="min-h-11 rounded-md border border-border px-3 text-sm font-semibold text-crit-ink">{refund ? 'Cancelar pedido e estornar venda' : 'Cancelar pedido'}</button> : null}
       </div>
       <UrlTabs label="Seções do pedido" fallback="itens" tabs={[

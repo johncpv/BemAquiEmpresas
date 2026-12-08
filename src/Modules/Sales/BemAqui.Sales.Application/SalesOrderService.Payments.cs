@@ -17,7 +17,7 @@ public sealed partial class SalesOrderService
 
     /// <summary>Formas aceitas no "Registrar pagamento" (CA 20).</summary>
     public async Task<IReadOnlyList<SalesOrderPaymentOption>> PaymentOptionsAsync(CancellationToken cancellationToken = default) =>
-        (await paymentMethods.ActiveAsync(Today, cancellationToken)).Where(m => m.Type is not (PaymentMethodType.BankSlip or PaymentMethodType.OnAccount or PaymentMethodType.StoreCredit))
+        (await paymentMethods.ActiveAsync(Today, cancellationToken)).Where(m => m.Type is not (PaymentMethodType.BankSlip or PaymentMethodType.OnAccount or PaymentMethodType.StoreCredit or PaymentMethodType.PaidExternally))
             .OrderBy(m => m.Name, StringComparer.CurrentCulture).Select(m => new SalesOrderPaymentOption(m.Id, m.Name, m.Type.ToString(), m.AllowsChange)).ToList();
 
     /// <summary>Diálogo "Gerar cobrança" já preenchido (CA 15 a 17).</summary>
@@ -52,6 +52,11 @@ public sealed partial class SalesOrderService
         }
 
         var order = loaded.Value;
+        if (order.IsExternallyPaid)
+        {
+            return ExternalReadonly(); // MKT-00i1 CA 10: pago fora não gera cobrança
+        }
+
         if (!SalesOrderRules.Can(order.Status, SalesOrderAction.Charge))
         {
             return InvalidTransition(order, SalesOrderAction.Charge);
@@ -110,13 +115,18 @@ public sealed partial class SalesOrderService
         }
 
         var order = loaded.Value;
+        if (order.IsExternallyPaid)
+        {
+            return ExternalReadonly(); // MKT-00i1 CA 10: pago fora não recebe pagamento aqui
+        }
+
         if (!SalesOrderRules.Can(order.Status, SalesOrderAction.Pay))
         {
             return InvalidTransition(order, SalesOrderAction.Pay);
         }
 
         var method = (await paymentMethods.ActiveAsync(Today, cancellationToken)).FirstOrDefault(m => m.Id == input.PaymentMethodId);
-        if (method is null || method.Type is PaymentMethodType.BankSlip or PaymentMethodType.OnAccount or PaymentMethodType.StoreCredit)
+        if (method is null || method.Type is PaymentMethodType.BankSlip or PaymentMethodType.OnAccount or PaymentMethodType.StoreCredit or PaymentMethodType.PaidExternally)
         {
             return Field("paymentMethodId", "Escolha a forma em que o valor foi recebido (dinheiro, maquininha ou Pix).");
         }
@@ -196,6 +206,12 @@ public sealed partial class SalesOrderService
         }
 
         var order = loaded.Value;
+        if (order.IsExternallyPaid)
+        {
+            // MKT-00i1 (revisão de segurança, item 6): o pedido de canal só é cancelado pelo canal (MKT-00k1); a tela recusa.
+            return Error.Conflict(ExternalCancelCode, ExternalCancelMessage);
+        }
+
         if (SalesOrderRules.AlreadyShipped(order.Status))
         {
             return Error.Conflict(TransitionCode, SalesOrderRules.AlreadyShippedMessage);
@@ -463,7 +479,8 @@ public sealed partial class SalesOrderService
     {
         var now = clock.GetUtcNow();
         var due = await db.SalesOrders.AsNoTracking()
-            .Where(o => (o.Status == SalesOrderStatus.Open || o.Status == SalesOrderStatus.AwaitingPayment) && o.HoldUntil != null && o.HoldUntil < now)
+            .Where(o => (o.Status == SalesOrderStatus.Open || o.Status == SalesOrderStatus.AwaitingPayment) && o.HoldUntil != null && o.HoldUntil < now
+                && o.ExternalSource == null) // MKT-00i1: o prazo do pedido pago fora é regra da MKT-00i2
             .OrderBy(o => o.HoldUntil).Select(o => o.Id).Take(200).ToListAsync(cancellationToken);
         var done = 0;
         foreach (var id in due)

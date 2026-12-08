@@ -48,10 +48,14 @@ public enum SalesOrderOrigin
     Storefront,
 }
 
-/// <summary>Pedido para os outros módulos e para a tradução dos avisos (INT-02): só ids, número, origem, situação, total e datas. Sem dado pessoal.</summary>
+/// <summary>
+/// Pedido para os outros módulos e para a tradução dos avisos (INT-02): só ids, número, origem, situação, total e datas. Sem dado pessoal. MKT-00i1 (aditivo): no
+/// pedido pago fora, a fonte, a conta e o número de fora.
+/// </summary>
 public sealed record SalesOrderSummary(
     Guid Id, string Number, SalesOrderStatus Status, SalesOrderOrigin Origin, Guid? SourceAppId, string? ExternalId, Guid CustomerId, decimal Total, Guid? SaleId, Guid? ReceivableId,
-    DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, SalesOrderShippingMethod? ShippingMethod = null);
+    DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, SalesOrderShippingMethod? ShippingMethod = null, string? ExternalSource = null, Guid? ExternalAccountRef = null,
+    string? ExternalNumber = null);
 
 /// <summary>Leitura do pedido pelos consumidores dos eventos (INT-02, VND-02b), sem tocar em <c>sales.orders</c>.</summary>
 public interface ISalesOrderLookup

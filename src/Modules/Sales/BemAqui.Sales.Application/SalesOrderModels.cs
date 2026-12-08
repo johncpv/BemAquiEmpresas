@@ -102,7 +102,7 @@ public enum SalesOrderProblem
 
 public sealed record SalesOrderLineView(
     Guid Id, int LineNumber, Guid ProductId, Guid ItemId, string Description, string UnitCode, decimal Quantity, decimal UnitPrice, decimal Discount, decimal Total, decimal Reserved,
-    long PriceListVersion, string? PriceListName = null, decimal? MinimumPrice = null, bool BelowMinimum = false, decimal Shortage = 0);
+    long PriceListVersion, string? PriceListName = null, decimal? MinimumPrice = null, bool BelowMinimum = false, decimal Shortage = 0, decimal? ListPrice = null);
 
 /// <summary>
 /// Entrega do pedido (aba Entrega, VND-02b-1): forma, rastreio, motivo opcional de seguir sem nota e as datas; se dá para separar agora e, se não, o
@@ -155,7 +155,8 @@ public sealed record SalesOrderDetail(
     SalesOrderPriceFloor? PriceFloor = null,
     SalesOrderFulfillment? Fulfillment = null,
     [property: System.Text.Json.Serialization.JsonIgnore] Guid? SourceAppId = null, // INT-06a-2 CA 20: só para a leitura pela API de integração, fora da tela
-    SalesOrderInvoiceView? Invoice = null);
+    SalesOrderInvoiceView? Invoice = null,
+    SalesOrderExternalView? External = null);
 
 /// <summary>Faixa da aba Nota (VND-02b-2): em processamento, rejeitada (M6), denegada, cancelada depois do envio (M5) ou autorizada de pedido cancelado (CA 14).</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<SalesOrderInvoiceBand>))]
@@ -181,17 +182,26 @@ public sealed record SalesOrderInvoiceView(
     bool HasXml, bool HasDanfe, SalesOrderInvoiceBand? Band, bool CanViewFiles, bool CanIssue, bool CanCorrect, bool CanNewInvoice, bool CanRegisterOutside,
     bool CanShipWithoutInvoice, string? WithoutInvoiceRefusal, uint InvoiceVersion);
 
+/// <summary>
+/// MKT-00i1: o pedido pago fora no detalhe: a fonte (selo), o número de fora, se foi pago lá e quando ("Pago no canal"), o canal da venda e a marca de preço
+/// praticado abaixo do mínimo (D-08: só informa). Nulo nos outros pedidos.
+/// </summary>
+public sealed record SalesOrderExternalView(string Source, string? Number, bool Paid, DateTimeOffset? PaidAt, SaleChannel SaleChannel, bool BelowMinimum);
+
 public sealed record SalesOrderListItem(
     Guid Id, string Number, SalesOrderStatus Status, SalesOrderOrigin Origin, string? SourceAppName, Guid CustomerId, string CustomerName, decimal Total, DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt, DateTimeOffset? HoldUntil, SalesOrderNextStep NextStep, IReadOnlyList<SalesOrderProblem> Problems, bool Late, int? StalledDays = null);
+    DateTimeOffset UpdatedAt, DateTimeOffset? HoldUntil, SalesOrderNextStep NextStep, IReadOnlyList<SalesOrderProblem> Problems, bool Late, int? StalledDays = null,
+    string? ExternalSource = null, string? ExternalNumber = null);
 
 public sealed record SalesOrderStepCount(SalesOrderNextStep Step, int Count);
 
-public sealed record SalesOrderListPage(IReadOnlyList<SalesOrderListItem> Items, int Total, IReadOnlyList<SalesOrderStepCount> Counts);
+/// <summary>Página da lista. MKT-00i1: <c>ExternalSources</c> são as fontes de pedido pago fora que a empresa tem (vazio: o filtro e a coluna "Canal" não aparecem).</summary>
+public sealed record SalesOrderListPage(IReadOnlyList<SalesOrderListItem> Items, int Total, IReadOnlyList<SalesOrderStepCount> Counts, IReadOnlyList<string>? ExternalSources = null);
 
 /// <summary>Filtros da lista (CA da tela): próximo passo, origem, aplicativo, cliente, período de criação, "parados há mais de N dias" e cancelados.</summary>
 public sealed record SalesOrderListQuery(
-    SalesOrderNextStep? Step, SalesOrderOrigin? Origin, Guid? SourceAppId, Guid? CustomerId, DateOnly? From, DateOnly? To, int? StaleDays, bool IncludeCancelled, string? Q);
+    SalesOrderNextStep? Step, SalesOrderOrigin? Origin, Guid? SourceAppId, Guid? CustomerId, DateOnly? From, DateOnly? To, int? StaleDays, bool IncludeCancelled, string? Q,
+    string? ExternalSource = null, Guid? ExternalAccountRef = null);
 
 /// <summary>Diálogo "Gerar cobrança" já preenchido (CA 15 a 17): valor, vencimento, e-mail, o que falta no cadastro e a forma do boleto.</summary>
 public sealed record SalesOrderChargeDraft(

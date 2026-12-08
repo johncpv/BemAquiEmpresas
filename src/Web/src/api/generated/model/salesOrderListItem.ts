@@ -28,4 +28,8 @@ export interface SalesOrderListItem {
   late: boolean;
   /** @nullable */
   stalledDays?: number | null;
+  /** @nullable */
+  externalSource?: string | null;
+  /** @nullable */
+  externalNumber?: string | null;
 }

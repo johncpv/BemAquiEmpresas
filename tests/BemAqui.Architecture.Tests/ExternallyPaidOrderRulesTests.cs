@@ -1,0 +1,101 @@
+using System.Reflection;
+using System.Text.RegularExpressions;
+using BemAqui.Sales.Contracts;
+using FluentAssertions;
+
+namespace BemAqui.Architecture.Tests;
+
+/// <summary>
+/// MKT-00i1 CA 4 e 15 (A-5): o contrato do pedido pago fora é neutro e fechado. Só os módulos da lista permitida o referenciam, nenhuma rota o expõe e o
+/// <c>Sales</c> não leva nome de canal (fora os valores de enum).
+/// </summary>
+public partial class ExternallyPaidOrderRulesTests
+{
+    /// <summary>Quem pode usar o contrato: o dono (Vendas) e o módulo de canais. A loja virtual entra aqui quando existir.</summary>
+    private static readonly string[] AllowedModules = ["Sales", "Marketplaces"];
+
+    /// <summary>
+    /// Usos de "marketplace" no <c>Sales</c> que não são valor de enum, com o motivo. A lista não cresce sem revisão.
+    /// </summary>
+    private static readonly Dictionary<string, string> NameExceptions = new(StringComparer.Ordinal)
+    {
+        ["BemAqui.Sales.Application/SalesOrderService.Fulfillment.cs"] = "mensagem do cancelamento pelo canal (VND-02b-1 CA 12), anterior a esta história; revisar na MKT-00k1",
+    };
+
+    private static IEnumerable<(string File, string Source)> Sources(string folder) =>
+        Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+                && !f.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+                && !f.Contains(Path.DirectorySeparatorChar + "Migrations" + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            .Select(f => (Path.GetRelativePath(folder, f).Replace('\\', '/'), File.ReadAllText(f)));
+
+    [Fact]
+    public void So_os_modulos_da_lista_permitida_referenciam_o_contrato_do_pedido_pago_fora()
+    {
+        var modules = Path.Combine(Solution.RootDirectory, "src", "Modules");
+        var users = Directory.EnumerateDirectories(modules)
+            .Where(d => !AllowedModules.Contains(Path.GetFileName(d)))
+            .SelectMany(d => Sources(d).Where(s => s.Source.Contains(nameof(IExternallyPaidOrders), StringComparison.Ordinal)).Select(s => Path.GetFileName(d) + "/" + s.File))
+            .Concat(Sources(Path.Combine(Solution.RootDirectory, "src", "Host")).Where(s => s.Source.Contains(nameof(IExternallyPaidOrders), StringComparison.Ordinal)).Select(s => "Host/" + s.File));
+        users.Should().BeEmpty("só Vendas e o módulo de canais usam o contrato (MKT-00i1 CA 15)");
+    }
+
+    [Fact]
+    public void Nenhuma_rota_expoe_o_pedido_pago_fora()
+    {
+        var endpoints = Directory.EnumerateDirectories(Path.Combine(Solution.RootDirectory, "src", "Modules"), "*.Endpoints", SearchOption.AllDirectories)
+            .SelectMany(d => Sources(d).Where(s => ExternalWriter().IsMatch(s.Source)).Select(s => Path.GetFileName(d) + "/" + s.File));
+        endpoints.Should().BeEmpty("origem, canal, fonte, \"pago fora\" e conta nunca vêm de corpo de requisição");
+    }
+
+    [Fact]
+    public void Contrato_neutro_nao_leva_nome_de_canal()
+    {
+        var types = new[] { typeof(IExternallyPaidOrders), typeof(ExternallyPaidOrderImport), typeof(ExternallyPaidOrderLine), typeof(ExternallyPaidOrderImported),
+            typeof(ExternallyPaidStockShortage), typeof(ExternallyPaidOrderOutcome) };
+        var names = types.SelectMany(t => new[] { t.Name }.Concat(t.GetMembers(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly).Select(m => t.Name + "." + m.Name)));
+        names.Where(n => n.Contains("marketplace", StringComparison.OrdinalIgnoreCase) || n.Replace("SaleChannel", string.Empty, StringComparison.Ordinal).Contains("channel", StringComparison.OrdinalIgnoreCase))
+            .Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Sales_so_cita_marketplace_em_valor_de_enum()
+    {
+        var root = Path.Combine(Solution.RootDirectory, "src", "Modules", "Sales");
+        var problems = Sources(root).Where(s => !NameExceptions.ContainsKey(s.File)).SelectMany(s => Violations(s.File, s.Source)).ToList();
+        problems.Should().BeEmpty("o Vendas não conhece canal (A-5): fonte, conta e número são dados opacos");
+        MarketplacesRules.ChannelNameViolations(Sources(root)).Should().BeEmpty("nenhum nome de canal no Vendas");
+        NameExceptions.Keys.Should().OnlyContain(f => File.Exists(Path.Combine(root, f)), "exceção de arquivo que não existe sai da lista");
+    }
+
+    [Fact]
+    public void Regra_do_nome_acusa_marketplace_fora_de_enum_e_ignora_comentario() =>
+        new[] { ("A.cs", "var x = \"pedido do marketplace\";"), ("B.cs", "/// pedido de marketplace\nvar o = SalesOrderOrigin.Marketplace;"), ("C.cs", "class MarketplaceOrder {}") }
+            .SelectMany(s => Violations(s.Item1, s.Item2)).Should().BeEquivalentTo("A.cs:1", "C.cs:1");
+
+    private static IEnumerable<string> Violations(string file, string source)
+    {
+        var number = 0;
+        foreach (var raw in source.Split('\n'))
+        {
+            number++;
+            var line = raw.Trim();
+            if (line.StartsWith("//", StringComparison.Ordinal) || line.StartsWith('*'))
+            {
+                continue;
+            }
+
+            var code = AllowedEnumUse().Replace(line, string.Empty);
+            if (code.Contains("marketplace", StringComparison.OrdinalIgnoreCase))
+            {
+                yield return file + ":" + number;
+            }
+        }
+    }
+
+    [GeneratedRegex(@"\b(SalesOrderOrigin|SaleChannel|SalesChannel)\.Marketplace\b|^Marketplace,$")]
+    private static partial Regex AllowedEnumUse();
+
+    [GeneratedRegex(@"\b(IExternallyPaidOrders|ImportExternalAsync|MarkPaidExternalAsync|ExternallyPaidOrderImport)\b")]
+    private static partial Regex ExternalWriter();
+}

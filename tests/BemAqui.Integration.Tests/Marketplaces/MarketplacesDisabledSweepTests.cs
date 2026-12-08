@@ -54,6 +54,8 @@ public partial class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IC
         ["modulo_do_canal_desligado_cadeado_403_e_canal_nao_liberado"] = (s, _, retail) => s.ChannelModuleOffAsync(retail),
         // MKT-00f CA 1: a bateria de movimentos de hoje, sem interessado no aviso de disponível, não publica nenhum StockAvailabilityChanged.
         ["estoque_sem_interessado"] = (s, factory, retail) => s.StockWithoutInterestAsync(factory, retail),
+        // MKT-00i1 CA 1: o pedido pago fora ausente (ninguém chama o contrato): nenhum pedido externo, nenhuma forma "Pago fora", caixa e pagamento como antes.
+        ["pedido_pago_fora_ausente"] = (s, factory, retail) => s.ExternallyPaidAbsentAsync(factory, retail),
     };
 
     /// <summary>
