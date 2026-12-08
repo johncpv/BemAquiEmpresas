@@ -21480,7 +21480,6 @@ namespace BemAqui.Host.Persistence.Migrations
             modelBuilder.Entity("BemAqui.Marketplaces.Domain.ChannelOrderLine", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
@@ -21554,7 +21553,6 @@ namespace BemAqui.Host.Persistence.Migrations
             modelBuilder.Entity("BemAqui.Marketplaces.Domain.ChannelOrderMember", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
@@ -21581,7 +21579,6 @@ namespace BemAqui.Host.Persistence.Migrations
             modelBuilder.Entity("BemAqui.Marketplaces.Domain.ChannelOrderPending", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
@@ -21627,7 +21624,6 @@ namespace BemAqui.Host.Persistence.Migrations
             modelBuilder.Entity("BemAqui.Marketplaces.Domain.ChannelShipment", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
