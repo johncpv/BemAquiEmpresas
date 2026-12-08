@@ -20,7 +20,9 @@ public class PersonalDataTests
             // INT-04 CA 11: marcas da origem do contato (veio de aplicativo), sem o valor.
             "EmailSetByApp", "PhoneSetByApp",
             // CAD-07: só o id do anexo; o conteúdo do logo é apagado na anonimização (LGPD-01b).
-            "LogoAttachmentId"],
+            "LogoAttachmentId",
+            // MKT-00j1: origem e canal do comprador provisório são marcas técnicas (o id do comprador no canal é [PersonalData]).
+            "Origin", "OriginChannel"],
         ["PartyRole"] = ["Id", "PartyId", "Role"],
         ["PartyAddress"] = ["Id", "PartyId", "Kind", "ZipCode", "Street", "Number", "Complement", "District", "City", "IbgeCode", "State", "IsDefault"],
         ["PartyContact"] = ["Id", "PartyId", "Role", "ReceivesBilling"],

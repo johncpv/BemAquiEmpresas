@@ -67,6 +67,18 @@ public interface ISyncExecutor
     int CallCost(IMarketplaceConnector connector) => 1;
 
     Task<SyncExecution> ExecuteAsync(SyncContext context, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Varredura própria do tipo que substitui o aviso acima do teto de pendentes (MKT-00j1 CA 16, S-2): tipo e chave do pedido que confere tudo de uma vez. Nulo
+    /// (padrão): a varredura genérica do assunto.
+    /// </summary>
+    (string Kind, string Key)? Overflow => null;
+
+    /// <summary>
+    /// Chamado quando um pedido do tipo esgota as tentativas e vai a <c>DeadLettered</c> (MKT-00j1 CA 16): o tipo marca o que for dele e dá o alerta próprio. Padrão:
+    /// nada além do alerta genérico da fila.
+    /// </summary>
+    Task OnDeadLetteredAsync(Guid accountId, string key, CancellationToken cancellationToken) => Task.CompletedTask;
 }
 
 /// <summary>Resultado do pedido de renovação do acesso à porta de tokens.</summary>

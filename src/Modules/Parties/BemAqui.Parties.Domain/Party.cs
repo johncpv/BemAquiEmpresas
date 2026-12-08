@@ -70,6 +70,16 @@ public sealed class Party : Entity, IAuditable, ISoftDeletable
     /// <summary>Chave do pacote de dados iniciais do perfil (PERF-04: <c>maquininha</c>); null para os cadastrados pelo tenant.</summary>
     public string? SeedKey { get; init; }
 
+    /// <summary>Origem do cadastro criado por um módulo (MKT-00j1: <c>marketplace</c> para o comprador provisório do canal); null para os cadastrados à mão.</summary>
+    public string? Origin { get; init; }
+
+    /// <summary>Canal de origem (código do canal) do comprador provisório; com <see cref="OriginExternalId"/>, único entre os preenchidos.</summary>
+    public string? OriginChannel { get; init; }
+
+    /// <summary>Id do comprador no canal: identificador opaco, mas de pessoa; sai mascarado na auditoria. A anonimização do titular fica com a MKT-00o.</summary>
+    [PersonalData]
+    public string? OriginExternalId { get; init; }
+
     /// <summary>Cadastro anonimizado a pedido do titular (LGPD-01b CA 4): fica inativo e só leitura, com a faixa "Cadastro anonimizado".</summary>
     public DateTimeOffset? AnonymizedAt { get; set; }
 

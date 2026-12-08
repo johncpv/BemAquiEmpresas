@@ -30,6 +30,7 @@ public static class PartiesInfrastructure
             AttachmentImageLimits.LogoMaxSize, AttachmentImageLimits.LogoMaxSide, PartyExists, CheckedOnly: true, StripImageMetadata: true,
             MaxImagePixels: AttachmentImageLimits.LogoMaxPixels));
         services.TryAddScoped<IPartyImport, PartyImport>();
+        services.TryAddScoped<IChannelBuyers, ChannelBuyers>(); // MKT-00j1
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Tenancy.IProfileSeedPackage, PartiesRetailSeedPackage>()); // PERF-04
         services.TryAddEnumerable(ServiceDescriptor.Singleton<BemAqui.BuildingBlocks.Sandbox.ISandboxSeedPackage, PartiesSandboxSeedPackage>()); // INT-12a CA 8
         services.TryAddScoped<CnpjLookupService>();

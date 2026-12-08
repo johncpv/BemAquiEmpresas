@@ -95,6 +95,12 @@ public static class HealthKinds
     /// <summary>O canal recusou a credencial do aplicativo para esta conta, sem corroboração das outras empresas: tratado como erro da conta (CA 12, I-2).</summary>
     public const string AppRefused = "app_refused";
 
+    /// <summary>Importação de um pedido esgotou as tentativas (MKT-00j1 CA 16): crítico, "Não foi possível importar o pedido {número}". Referência: o número no canal.</summary>
+    public const string OrderImportFailed = "order_import_failed";
+
+    /// <summary>O canal devolveu um pedido que não passou no saneamento (MKT-00j1 CA 19): nada foi gravado. Referência: o número no canal.</summary>
+    public const string OrderRejected = "order_rejected";
+
     /// <summary>Pedido vendido sem saldo (produzido pela MKT-00j2). A referência é o número do pedido no canal. Evento urgente: também sai por e-mail (U-13).</summary>
     public const string SoldWithoutStock = "sold_without_stock";
 

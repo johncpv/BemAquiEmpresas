@@ -58,6 +58,8 @@ public partial class MarketplacesDisabledSweepTests(TenancyFixture tenancy) : IC
         ["pedido_pago_fora_ausente"] = (s, factory, retail) => s.ExternallyPaidAbsentAsync(factory, retail),
         // MKT-00i2 CA 1: reserva tudo ou nada, expiração de hoje, nenhum frete, entrega ou venda sem baixa sem quem chame o contrato.
         ["reserva_e_expiracao_de_hoje"] = (s, factory, retail) => s.ReservationAndExpiryAsTodayAsync(factory, retail),
+        // MKT-00j1 CA 1: aviso de pedido sem o módulo fica "Módulo não liberado"; nenhum job, espelho nem comprador provisório.
+        ["aviso_de_pedido_sem_modulo"] = (s, factory, retail) => s.OrderNoticeIgnoredWithoutModuleAsync(factory, retail),
     };
 
     /// <summary>

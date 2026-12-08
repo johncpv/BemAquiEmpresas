@@ -159,7 +159,7 @@ public class MercadoLivreNoticeTests(TenancyFixture tenancy) : IClassFixture<Ten
         var order = Number();
         var orderEvt = await RoundTripAsync(A, seller, "orders_v2", "/orders/" + order, order);
         orderEvt.Status.Should().Be(WebhookEventStatus.Ignored);
-        orderEvt.LastError.Should().Be(QueueNoticeSink.NoReconsultYet, "o pedido do canal ainda não tem quem o busque nesta versão");
+        orderEvt.LastError.Should().Be(ChannelNoticeHandler.ImportDisabled, "com \"Importar pedidos\" desligada, o aviso de pedido não relê nada (MKT-00j1 CA 3)");
 
         var question = Number();
         var questionEvt = await RoundTripAsync(A, seller, "questions", "/questions/" + question, question);
