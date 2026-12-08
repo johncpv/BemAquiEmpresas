@@ -584,4 +584,50 @@ public class OutboundWebhookTests(TenancyFixture tenancy) : IClassFixture<Tenanc
 
         text.Should().NotContain(connected.Secret).And.NotContain(sent.Signature[3..]).And.NotContain(Encoding.UTF8.GetString(sent.Body)).And.NotContain("segredo-da-resposta");
     }
+
+    /// <summary>
+    /// VND-02b-2 A1 (LGPD, INT-06a-2 CA 18): com dois aplicativos inscritos em <c>sales_order.paid</c>, o aviso do pedido criado por um deles vai só
+    /// à inscrição dele; pedido do balcão (sem aplicativo dono) não gera aviso a ninguém (falha fechada).
+    /// </summary>
+    [Fact]
+    public async Task Aviso_do_pedido_vai_so_ao_aplicativo_dono_e_pedido_sem_dono_nao_sai()
+    {
+        await OwnerAsync();
+        var now = DateTimeOffset.UtcNow;
+        Guid mineSub, otherSub, appOrder, counterOrder;
+        await using (var scope = await ScopeAsync())
+        {
+            var sp = scope.ServiceProvider;
+            var db = sp.GetRequiredService<TenantDbContext>();
+            var app = await sp.GetRequiredService<OAuthAuthorizeService>().EnsureAppAsync(CancellationToken.None);
+            var mine = OutboundSubscription.Create(Guid.CreateVersion7(), app.ClientId, Url, ["sales_order.paid"], "cifra", now);
+            var other = OutboundSubscription.Create(Guid.CreateVersion7(), "outro-app-" + Guid.NewGuid().ToString("N")[..8], Url, ["sales_order.paid"], "cifra", now);
+            db.OutboundSubscriptions.AddRange(mine, other);
+            var suffix = Guid.NewGuid().ToString("N")[..6];
+            var fromApp = BemAqui.Sales.Domain.SalesOrder.Create(Guid.CreateVersion7(), "PV-A1-" + suffix, BemAqui.Sales.Contracts.SalesOrderOrigin.Conecta, app.Id, "Conecta", null, null, null,
+                Guid.CreateVersion7(), null, Guid.CreateVersion7(), null, now);
+            var counter = BemAqui.Sales.Domain.SalesOrder.Create(Guid.CreateVersion7(), "PV-B1-" + suffix, BemAqui.Sales.Contracts.SalesOrderOrigin.Backoffice, null, null, null, null, null,
+                Guid.CreateVersion7(), null, Guid.CreateVersion7(), null, now);
+            var sales = sp.GetRequiredService<BemAqui.Sales.Application.ISalesDb>();
+            sales.SalesOrders.AddRange(fromApp, counter);
+            await db.SaveChangesAsync();
+            (mineSub, otherSub, appOrder, counterOrder) = (mine.Id, other.Id, fromApp.Id, counter.Id);
+
+            var webhooks = ActivatorUtilities.CreateInstance<BemAqui.Sales.Application.SalesOrderWebhooks>(sp);
+            foreach (var order in new[] { fromApp, counter })
+            {
+                await webhooks.HandleAsync(new BemAqui.Sales.Contracts.OrderPaid(order.Id, order.Number, order.Origin, order.SourceAppId, null, BemAqui.Sales.Contracts.SalesOrderStatus.Paid,
+                    0m, now, Guid.CreateVersion7()), CancellationToken.None);
+            }
+
+            await db.SaveChangesAsync();
+        }
+
+        var events = await DbAsync(db => db.OutboundEvents.AsNoTracking().Where(e => e.ResourceId == appOrder || e.ResourceId == counterOrder).Select(e => new { e.Id, e.ResourceId }).ToListAsync());
+        events.Should().ContainSingle().Which.ResourceId.Should().Be(appOrder, "pedido do balcão não tem dono: nenhum aviso");
+        var eventId = events[0].Id;
+        var targets = await DbAsync(db => db.OutboundDeliveries.AsNoTracking().Where(d => d.EventId == eventId).Select(d => d.SubscriptionId).ToListAsync());
+        targets.Should().Equal([mineSub], "o outro aplicativo inscrito não recebe pedido que não é dele");
+        targets.Should().NotContain(otherSub);
+    }
 }

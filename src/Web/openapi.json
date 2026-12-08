@@ -47635,21 +47635,6 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "name": "Source",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "Account",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
           }
         ],
         "responses": {
@@ -51409,6 +51394,13 @@
             "schema": {
               "$ref": "#/components/schemas/InvoiceType"
             }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/OutgoingInvoiceSource"
+            }
           }
         ],
         "responses": {
@@ -51519,6 +51511,13 @@
             "schema": {
               "$ref": "#/components/schemas/InvoiceType"
             }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/OutgoingInvoiceSource"
+            }
           }
         ],
         "responses": {
@@ -51575,6 +51574,119 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProjectBillingView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/fiscal/outgoing-invoices/sales-orders/{orderId}": {
+      "post": {
+        "tags": [
+          "Fiscal"
+        ],
+        "operationId": "CreateSalesOrderInvoice",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutgoingInvoiceView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/fiscal/outgoing-invoices/sales-orders/{orderId}/outside": {
+      "post": {
+        "tags": [
+          "Fiscal"
+        ],
+        "operationId": "RegisterOutsideSalesOrderInvoice",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterOutsideInvoiceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutgoingInvoiceView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/fiscal/outgoing-invoices/{id}/undo-outside": {
+      "post": {
+        "tags": [
+          "Fiscal"
+        ],
+        "operationId": "UndoOutsideOutgoingInvoice",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UndoOutsideInvoiceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutgoingInvoiceView"
                 }
               }
             }
@@ -93550,6 +93662,13 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "invoicedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -107986,6 +108105,10 @@
           },
           "canDownload": {
             "type": "boolean"
+          },
+          "canUndoOutside": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -108467,8 +108590,22 @@
               "null",
               "string"
             ]
+          },
+          "salesOrderNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
+      },
+      "OutgoingInvoiceSource": {
+        "enum": [
+          "Shipment",
+          "SalesOrder",
+          "Installation",
+          null
+        ]
       },
       "OutgoingInvoiceStatus": {
         "enum": [
@@ -108833,6 +108970,23 @@
           },
           "cancellation": {
             "$ref": "#/components/schemas/InvoiceCancellationView"
+          },
+          "salesOrderId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "salesOrderNumber": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "issuedOutside": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -116806,8 +116960,7 @@
           "Voucher",
           "StoreCredit",
           "OnAccount",
-          "BankSlip",
-          "PaidExternally"
+          "BankSlip"
         ]
       },
       "PaymentNoticeActivation": {
@@ -139994,6 +140147,35 @@
           }
         }
       },
+      "RegisterOutsideInvoiceRequest": {
+        "required": [
+          "series",
+          "number",
+          "accessKey",
+          "issuedOn"
+        ],
+        "type": "object",
+        "properties": {
+          "series": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "accessKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "issuedOn": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
       "RegisterPosDeviceInput": {
         "required": [
           "name",
@@ -144957,8 +145139,7 @@
           "Online",
           "Delivery",
           "Table",
-          "ServiceOrder",
-          "Marketplace"
+          "ServiceOrder"
         ]
       },
       "SaleCustomerDocumentView": {
@@ -146516,13 +146697,13 @@
               }
             ]
           },
-          "external": {
+          "invoice": {
             "oneOf": [
               {
                 "type": "null"
               },
               {
-                "$ref": "#/components/schemas/SalesOrderExternalView"
+                "$ref": "#/components/schemas/SalesOrderInvoiceView"
               }
             ]
           }
@@ -146572,44 +146753,6 @@
           }
         },
         "additionalProperties": false
-      },
-      "SalesOrderExternalView": {
-        "required": [
-          "source",
-          "number",
-          "paid",
-          "paidAt",
-          "saleChannel",
-          "belowMinimum"
-        ],
-        "type": "object",
-        "properties": {
-          "source": {
-            "type": "string"
-          },
-          "number": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "paid": {
-            "type": "boolean"
-          },
-          "paidAt": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          },
-          "saleChannel": {
-            "$ref": "#/components/schemas/SaleChannel"
-          },
-          "belowMinimum": {
-            "type": "boolean"
-          }
-        }
       },
       "SalesOrderFulfillment": {
         "required": [
@@ -146729,6 +146872,186 @@
         },
         "additionalProperties": false
       },
+      "SalesOrderInvoiceBand": {
+        "enum": [
+          "Processing",
+          "Rejected",
+          "Denied",
+          "CancelledAfterShipment",
+          "AuthorizedAfterCancel",
+          "TestInvoice",
+          null
+        ]
+      },
+      "SalesOrderInvoiceView": {
+        "required": [
+          "fiscalReleased",
+          "shipWithoutInvoiceEnabled",
+          "invoiceId",
+          "status",
+          "label",
+          "series",
+          "number",
+          "accessKey",
+          "issuedOn",
+          "totalAmount",
+          "environment",
+          "attempt",
+          "cancellationDeadline",
+          "issuedOutside",
+          "rejectionReason",
+          "calculationError",
+          "hasXml",
+          "hasDanfe",
+          "band",
+          "canViewFiles",
+          "canIssue",
+          "canCorrect",
+          "canNewInvoice",
+          "canRegisterOutside",
+          "canShipWithoutInvoice",
+          "withoutInvoiceRefusal",
+          "invoiceVersion"
+        ],
+        "type": "object",
+        "properties": {
+          "fiscalReleased": {
+            "type": "boolean"
+          },
+          "shipWithoutInvoiceEnabled": {
+            "type": "boolean"
+          },
+          "invoiceId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "status": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "label": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "series": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "number": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "accessKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "issuedOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "totalAmount": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "environment": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "attempt": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "cancellationDeadline": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "issuedOutside": {
+            "type": "boolean"
+          },
+          "rejectionReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "calculationError": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "hasXml": {
+            "type": "boolean"
+          },
+          "hasDanfe": {
+            "type": "boolean"
+          },
+          "band": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SalesOrderInvoiceBand"
+              }
+            ]
+          },
+          "canViewFiles": {
+            "type": "boolean"
+          },
+          "canIssue": {
+            "type": "boolean"
+          },
+          "canCorrect": {
+            "type": "boolean"
+          },
+          "canNewInvoice": {
+            "type": "boolean"
+          },
+          "canRegisterOutside": {
+            "type": "boolean"
+          },
+          "canShipWithoutInvoice": {
+            "type": "boolean"
+          },
+          "withoutInvoiceRefusal": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "invoiceVersion": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
+      },
       "SalesOrderLineInput": {
         "required": [
           "productId",
@@ -146842,13 +147165,6 @@
             "type": "number",
             "format": "double",
             "default": 0
-          },
-          "listPrice": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
           }
         }
       },
@@ -146934,18 +147250,6 @@
               "integer"
             ],
             "format": "int32"
-          },
-          "externalSource": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "externalNumber": {
-            "type": [
-              "null",
-              "string"
-            ]
           }
         }
       },
@@ -146971,15 +147275,6 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SalesOrderStepCount"
-            }
-          },
-          "externalSources": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "type": "string"
             }
           }
         }
@@ -147008,7 +147303,8 @@
           "Pick",
           "None",
           "Ship",
-          "ConfirmDelivery"
+          "ConfirmDelivery",
+          "IssueInvoice"
         ]
       },
       "SalesOrderOrigin": {
@@ -147077,6 +147373,12 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "shipWithoutInvoice": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         },
         "additionalProperties": false
@@ -147153,6 +147455,10 @@
             "items": {
               "$ref": "#/components/schemas/SalesOrderMethodOption"
             }
+          },
+          "shipWithoutInvoice": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -147377,7 +147683,8 @@
           "Cancelled",
           "Picked",
           "Shipped",
-          "Delivered"
+          "Delivered",
+          "Invoiced"
         ]
       },
       "SalesOrderStepCount": {
@@ -163733,6 +164040,25 @@
           }
         }
       },
+      "UndoOutsideInvoiceRequest": {
+        "required": [
+          "reason",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "uint32"
+          }
+        }
+      },
       "UndoReconciliationInput": {
         "required": [
           "reason",
@@ -164015,6 +164341,13 @@
           "version": {
             "type": "integer",
             "format": "uint32"
+          },
+          "freightMode": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },

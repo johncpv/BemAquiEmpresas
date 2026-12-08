@@ -13,4 +13,5 @@ export interface OutgoingInvoiceActions {
   canDiscard: boolean;
   canResend: boolean;
   canDownload: boolean;
+  canUndoOutside?: boolean;
 }

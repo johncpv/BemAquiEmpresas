@@ -49,7 +49,10 @@ public sealed partial class SalesOrderService(
     SalesOrderTermsHandler orderTerms,
     IKits kits,
     IPaidExternallyMethod paidExternallyMethod,
-    BemAqui.Pos.Contracts.IPosRegisters stores)
+    BemAqui.Pos.Contracts.IPosRegisters stores,
+    BemAqui.Fiscal.Contracts.ISalesOrderInvoices fiscalInvoices,
+    BemAqui.Fiscal.Contracts.IOutgoingInvoices outgoingInvoices,
+    BemAqui.BuildingBlocks.Tenancy.TenantContextHolder tenant)
 {
     public const string NumberIndex = "ux_orders_number";
     public const string ExternalIndex = "ux_orders_origin_app_external";
@@ -377,7 +380,7 @@ public sealed partial class SalesOrderService(
         var kitOf = await kits.ForItemsAsync(lines.Select(l => l.ItemId).Distinct().ToList(), cancellationToken);
         var below = BelowLines(lines, order.OrderDiscount).ToHashSet();
         // VND-02b-1 CA 2: falta da baixa da venda por linha (só pago em diante; antes do pagamento vale o reservado).
-        var shortages = order.Status is SalesOrderStatus.Paid or SalesOrderStatus.Picked ? await PickShortagesAsync(order, lines, cancellationToken) : lines.ToDictionary(l => l.Id, _ => 0m);
+        var shortages = order.Status is SalesOrderStatus.Paid or SalesOrderStatus.Picked or SalesOrderStatus.Invoiced ? await PickShortagesAsync(order, lines, cancellationToken) : lines.ToDictionary(l => l.Id, _ => 0m);
         var pickHold = order.Status == SalesOrderStatus.Paid ? await PickHoldAsync(order, cancellationToken) : null;
         var showMinimum = await CanSeeMinimumAsync(cancellationToken);
         var lineViews = lines.Select((l, index) =>
@@ -407,7 +410,8 @@ public sealed partial class SalesOrderService(
             NextStepOf(order), problems, lineViews, charge,
             transitions.Select(t => new SalesOrderTimelineEntry(t.At, t.FromStatus, t.ToStatus, t.Action, ActorName(t, names), t.Reason)).ToList(), order.Version,
             PriceFloor: PriceFloorView(order, lineViews, names, Involved(transitions.Select(t => (t.Action, t.ActorId, t.At)), order.PriceFloorRequestedBy)),
-            Fulfillment: Fulfillment(order, shortages, pickHold), SourceAppId: order.SourceAppId, External: ExternalView(order));
+            Fulfillment: Fulfillment(order, shortages, pickHold), SourceAppId: order.SourceAppId, Invoice: await InvoiceViewAsync(order, cancellationToken),
+            External: ExternalView(order));
     }
 
     /// <summary>Lista agrupada pelo próximo passo (com a contagem de cada grupo no filtro), mais recente primeiro; até 200 pedidos.</summary>
@@ -838,7 +842,8 @@ public sealed partial class SalesOrderService(
         SalesOrderStatus.Open => SalesOrderNextStep.Charge,
         SalesOrderStatus.AwaitingPayment => SalesOrderNextStep.AwaitPayment,
         SalesOrderStatus.Paid => SalesOrderNextStep.Pick,
-        SalesOrderStatus.Picked => SalesOrderNextStep.Ship,
+        SalesOrderStatus.Picked => SalesOrderNextStep.IssueInvoice,
+        SalesOrderStatus.Invoiced => SalesOrderNextStep.Ship,
         SalesOrderStatus.Shipped => SalesOrderNextStep.ConfirmDelivery,
         _ => SalesOrderNextStep.None,
     };
@@ -847,7 +852,7 @@ public sealed partial class SalesOrderService(
     public static int? StalledDays(SalesOrder order, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(order);
-        if (order.Status is not (SalesOrderStatus.Paid or SalesOrderStatus.Picked or SalesOrderStatus.Shipped))
+        if (order.Status is not (SalesOrderStatus.Paid or SalesOrderStatus.Picked or SalesOrderStatus.Invoiced or SalesOrderStatus.Shipped))
         {
             return null;
         }
@@ -862,7 +867,8 @@ public sealed partial class SalesOrderService(
         SalesOrderNextStep.Charge => [SalesOrderStatus.Open],
         SalesOrderNextStep.AwaitPayment => [SalesOrderStatus.AwaitingPayment],
         SalesOrderNextStep.Pick => [SalesOrderStatus.Paid],
-        SalesOrderNextStep.Ship => [SalesOrderStatus.Picked],
+        SalesOrderNextStep.IssueInvoice => [SalesOrderStatus.Picked],
+        SalesOrderNextStep.Ship => [SalesOrderStatus.Invoiced],
         SalesOrderNextStep.ConfirmDelivery => [SalesOrderStatus.Shipped],
         _ => [SalesOrderStatus.Cancelled],
     };

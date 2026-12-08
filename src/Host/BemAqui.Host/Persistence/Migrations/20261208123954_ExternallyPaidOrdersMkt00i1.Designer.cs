@@ -13609,6 +13609,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("date")
                         .HasColumnName("issued_on");
 
+                    b.Property<bool>("IssuedOutside")
+                        .HasColumnType("boolean")
+                        .HasColumnName("issued_outside");
+
                     b.Property<DateTimeOffset?>("LastCheckedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_checked_at");
@@ -13755,6 +13759,23 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("character varying(500)")
                         .HasColumnName("rejection_reason");
 
+                    b.Property<int>("SaleAttempt")
+                        .HasColumnType("integer")
+                        .HasColumnName("sale_attempt");
+
+                    b.Property<Guid?>("SaleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sale_id");
+
+                    b.Property<Guid?>("SalesOrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sales_order_id");
+
+                    b.Property<string>("SalesOrderNumber")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("sales_order_number");
+
                     b.Property<bool>("SendToCustomer")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -13881,6 +13902,10 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.HasIndex("ProjectId")
                         .HasDatabaseName("ix_outgoing_invoices_project_id");
 
+                    b.HasIndex("SalesOrderId")
+                        .HasDatabaseName("ix_outgoing_invoices_sales_order_id")
+                        .HasFilter("sales_order_id IS NOT NULL");
+
                     b.HasIndex("Status", "IssuedOn")
                         .HasDatabaseName("ix_outgoing_invoices_status_issued_on");
 
@@ -13891,6 +13916,11 @@ namespace BemAqui.Host.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ux_outgoing_invoices_active_installation")
                         .HasFilter("installation_order_id IS NOT NULL AND discarded_at IS NULL AND status NOT IN ('Cancelled', 'Rejected', 'Denied')");
+
+                    b.HasIndex(new[] { "SaleId" }, "ux_outgoing_invoices_active_sale")
+                        .IsUnique()
+                        .HasDatabaseName("ux_outgoing_invoices_active_sale")
+                        .HasFilter("sale_id IS NOT NULL AND discarded_at IS NULL AND status NOT IN ('Cancelled', 'Rejected', 'Denied')");
 
                     b.HasIndex(new[] { "ShipmentId" }, "ux_outgoing_invoices_active_shipment")
                         .IsUnique()
@@ -14025,6 +14055,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")
                         .HasColumnName("quote_item_kind");
+
+                    b.Property<Guid?>("SaleLineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sale_line_id");
 
                     b.Property<int>("Sequence")
                         .HasColumnType("integer")
@@ -28353,6 +28387,10 @@ namespace BemAqui.Host.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("hold_until");
 
+                    b.Property<DateTimeOffset?>("InvoicedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("invoiced_at");
+
                     b.Property<string>("Note")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")
@@ -28700,6 +28738,10 @@ namespace BemAqui.Host.Persistence.Migrations
                     b.Property<int>("HoldHours")
                         .HasColumnType("integer")
                         .HasColumnName("hold_hours");
+
+                    b.Property<bool>("ShipWithoutInvoice")
+                        .HasColumnType("boolean")
+                        .HasColumnName("ship_without_invoice");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")

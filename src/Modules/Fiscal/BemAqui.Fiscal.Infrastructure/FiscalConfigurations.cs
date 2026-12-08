@@ -57,6 +57,7 @@ internal sealed class OutgoingInvoiceConfiguration : IEntityTypeConfiguration<Ou
         b.Ignore(e => e.IsFinal);
         b.Ignore(e => e.IsEditableDraft);
         b.Ignore(e => e.IsActive);
+        b.Ignore(e => e.IsSale);
 
         // FIS-03a: vínculos (só ids, ADR 0006), destinatário copiado, transporte, totais em jsonb e o descarte do rascunho.
         b.Property(e => e.Type).HasConversion<string>().HasMaxLength(8).HasDefaultValue(BemAqui.Fiscal.Contracts.InvoiceType.NFe);
@@ -108,6 +109,12 @@ internal sealed class OutgoingInvoiceConfiguration : IEntityTypeConfiguration<Ou
         b.HasIndex(e => e.ShipmentId, "ux_outgoing_invoices_active_shipment").IsUnique()
             .HasFilter("shipment_id IS NOT NULL AND discarded_at IS NULL AND status NOT IN ('Cancelled', 'Rejected', 'Denied')")
             .HasDatabaseName("ux_outgoing_invoices_active_shipment");
+        // VND-02b-2: nota da venda (pedido de venda): uma nota ativa por venda; a lista do pedido pelo id do pedido.
+        b.Property(e => e.SalesOrderNumber).HasMaxLength(40);
+        b.HasIndex(e => e.SaleId, "ux_outgoing_invoices_active_sale").IsUnique()
+            .HasFilter("sale_id IS NOT NULL AND discarded_at IS NULL AND status NOT IN ('Cancelled', 'Rejected', 'Denied')")
+            .HasDatabaseName("ux_outgoing_invoices_active_sale");
+        b.HasIndex(e => e.SalesOrderId).HasFilter("sales_order_id IS NOT NULL").HasDatabaseName("ix_outgoing_invoices_sales_order_id");
 
         // FIS-06: NFS-e da instalação (serviço e cancelamento registrado em jsonb, origem, código de verificação, ISS digitado).
         b.Property(e => e.InstallationOrderNumber).HasMaxLength(20);

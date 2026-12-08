@@ -11,6 +11,7 @@
     <ProjectReference Include="..\..\Inventory\BemAqui.Inventory.Contracts\BemAqui.Inventory.Contracts.csproj" />
     <ProjectReference Include="..\..\Purchasing\BemAqui.Purchasing.Contracts\BemAqui.Purchasing.Contracts.csproj" />
     <ProjectReference Include="..\..\Finance\BemAqui.Finance.Contracts\BemAqui.Finance.Contracts.csproj" />
+    <ProjectReference Include="..\..\Sales\BemAqui.Sales.Contracts\BemAqui.Sales.Contracts.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="System.Security.Cryptography.Xml" />

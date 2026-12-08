@@ -28,7 +28,8 @@ public sealed partial class OutgoingInvoiceService(
     IFiscalDb db, IShipments shipments, IProjects projects, IParties parties, IItems catalog, IReceivables receivables, IFiscalSettings settings, ICompanyFiscalProfile company,
     OutgoingInvoiceCalculator calculator, OutgoingNfePayloads payloads, NfeSubmissionService submissions, FiscalEmitterAccess access, OutgoingInvoiceEffects effects,
     AttachmentService attachments, IFileStorage storage, IPdfRenderer renderer, IPermissionChecker permissions, ICurrentUser currentUser, IUserDirectory users,
-    IBusinessCalendar calendar, BemAqui.BuildingBlocks.Notifications.INotificationService notifications, TimeProvider clock)
+    IBusinessCalendar calendar, BemAqui.BuildingBlocks.Notifications.INotificationService notifications, TimeProvider clock,
+    BemAqui.Sales.Contracts.ISalesOrderLookup orders, BemAqui.Sales.Contracts.ISaleLookup sales)
 {
     public const string ShipmentLink = "/app/producao/expedicao/";
     public const string PartyLink = "/app/cadastros/terceiros/";
@@ -186,7 +187,7 @@ public sealed partial class OutgoingInvoiceService(
 
     public async Task<Result<OutgoingInvoiceView>> GetAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var invoice = await db.OutgoingInvoices.AsNoTracking().FirstOrDefaultAsync(i => i.Id == id && i.ShipmentId != null, cancellationToken);
+        var invoice = await db.OutgoingInvoices.AsNoTracking().FirstOrDefaultAsync(i => i.Id == id && (i.ShipmentId != null || i.SaleId != null), cancellationToken);
         return invoice is null ? NotFound() : await ViewAsync(invoice, cancellationToken);
     }
 
@@ -226,7 +227,8 @@ public sealed partial class OutgoingInvoiceService(
         var actions = new OutgoingInvoiceActions(
             canEdit && editable, canCreate && editable, canCreate && editable, canEdit && invoice.Status == OutgoingInvoiceStatus.Rejected, canEdit && editable && invoice.Number is null,
             canCreate && invoice.Status == OutgoingInvoiceStatus.Authorized && invoice.XmlAttachmentId is not null && invoice.DanfeAttachmentId is not null,
-            invoice.XmlAttachmentId is not null || invoice.DanfeAttachmentId is not null);
+            invoice.XmlAttachmentId is not null || invoice.DanfeAttachmentId is not null,
+            invoice.IssuedOutside && invoice.Status == OutgoingInvoiceStatus.Authorized && await permissions.HasPermissionAsync(FiscalModuleInfo.Code, "approve", ct));
         var createdBy = invoice.CreatedBy is { } u ? await users.DisplayNameAsync(u, ct) : null;
         var cancellation = await CancellationViewAsync(invoice, canEdit, ct);
         return new OutgoingInvoiceView(
@@ -239,7 +241,7 @@ public sealed partial class OutgoingInvoiceService(
             invoice.AdditionalInformation, itemViews, invoice.Totals, invoice.TotalAmount, invoice.CostTaxAmount, invoice.CalculationError, invoice.RejectionCode, invoice.RejectionReason,
             invoice.SuggestedAction, invoice.Status == OutgoingInvoiceStatus.Denied ? OutgoingInvoice.DeniedGuidance : null, invoice.ProcessingSince, invoice.ContingencySince,
             invoice.XmlAttachmentId, invoice.DanfeAttachmentId, invoice.SendToCustomer, invoice.EmailCc, invoice.EmailedAt, installments, actions, invoice.CreatedAt, createdBy,
-            invoice.DiscardedAt, invoice.Version, cancellation);
+            invoice.DiscardedAt, invoice.Version, cancellation, invoice.SalesOrderId, invoice.SalesOrderNumber, invoice.IssuedOutside);
     }
 
     private static bool NeedsIpiRate(OutgoingInvoiceItem item, TaxRuleCandidates? candidates, TaxRecipient recipient)
@@ -262,7 +264,7 @@ public sealed partial class OutgoingInvoiceService(
         var invoices = Filtered(query);
         var totals = await invoices.GroupBy(_ => 1).Select(g => new { Count = g.Count(), Amount = g.Sum(i => i.TotalAmount), Taxes = g.Sum(i => i.TaxAmount) }).FirstOrDefaultAsync(cancellationToken);
         var rows = await invoices.OrderByDescending(i => i.CreatedAt).ThenByDescending(i => i.Id).Skip(page.Skip).Take(page.PageSize)
-            .Select(i => new { i.Id, i.Series, i.Number, i.IssuedOn, i.CreatedAt, i.PartyId, i.ProjectId, i.ShipmentNumber, i.TotalAmount, i.TaxAmount, i.Environment, i.Status, i.Type, i.InstallationOrderNumber })
+            .Select(i => new { i.Id, i.Series, i.Number, i.IssuedOn, i.CreatedAt, i.PartyId, i.ProjectId, i.ShipmentNumber, i.TotalAmount, i.TaxAmount, i.Environment, i.Status, i.Type, i.InstallationOrderNumber, i.SalesOrderNumber })
             .ToListAsync(cancellationToken);
         var partyNames = (await parties.FindManyAsync(rows.Where(r => r.PartyId != null).Select(r => r.PartyId!.Value).Distinct().ToList(), cancellationToken))
             .ToDictionary(p => p.Id, p => p.TradeName ?? p.LegalName);
@@ -270,7 +272,7 @@ public sealed partial class OutgoingInvoiceService(
             .ToDictionary(p => p.Id, p => p.Number);
         var items = rows.Select(r => new OutgoingInvoiceRow(r.Id, r.Series, r.Number, r.IssuedOn, r.CreatedAt, r.PartyId, r.PartyId is { } pid ? partyNames.GetValueOrDefault(pid, string.Empty) : string.Empty,
             r.ProjectId, r.ProjectId is { } prid ? projectNumbers.GetValueOrDefault(prid) : null, r.ShipmentNumber, r.TotalAmount, r.TaxAmount, r.Environment, r.Status, r.Type,
-            r.InstallationOrderNumber)).ToList();
+            r.InstallationOrderNumber, r.SalesOrderNumber)).ToList();
         return new OutgoingInvoicePage(items, totals?.Count ?? 0, page.Page, page.PageSize, totals?.Amount ?? 0m, totals?.Taxes ?? 0m);
     }
 
@@ -278,7 +280,15 @@ public sealed partial class OutgoingInvoiceService(
     internal IQueryable<OutgoingInvoice> Filtered(OutgoingInvoiceQuery query)
     {
         // FIS-06: a NFS-e da instalação aparece junto, com o filtro "NFS-e".
-        var invoices = db.OutgoingInvoices.AsNoTracking().Where(i => (i.ShipmentId != null || i.InstallationOrderId != null) && i.DiscardedAt == null);
+        var invoices = db.OutgoingInvoices.AsNoTracking().Where(i => (i.ShipmentId != null || i.InstallationOrderId != null || i.SaleId != null) && i.DiscardedAt == null);
+        // VND-02b-2: filtro "Origem" (romaneio, pedido de venda ou instalação).
+        invoices = query.Source switch
+        {
+            OutgoingInvoiceSource.Shipment => invoices.Where(i => i.ShipmentId != null),
+            OutgoingInvoiceSource.SalesOrder => invoices.Where(i => i.SaleId != null),
+            OutgoingInvoiceSource.Installation => invoices.Where(i => i.InstallationOrderId != null),
+            _ => invoices,
+        };
         if (query.Type is { } type)
         {
             invoices = invoices.Where(i => i.Type == type);

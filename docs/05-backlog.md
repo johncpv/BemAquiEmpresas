@@ -781,7 +781,7 @@ Decisões do PO de 26/11/2026 ([ADR 0052](adr/0052-integracoes-conecta-e-marketp
 **F1 — Base no ERP**
 - **VND-02a [x] Pedido de venda (núcleo): rascunho, reserva, cobrança Pix/boleto do Inter, pagamento e conversão em venda (G−)** — ordem 1 ([story](stories/VND-02a-pedido-de-venda-nucleo.md))
 - **VND-02b-1 [x] Pedido de venda: separação, envio e entrega, sem fiscal (M)** — ordem 1b-1 ([story](stories/VND-02b-1-pedido-separacao-envio-entrega.md); pré-requisito do M2 de marketplaces)
-- **VND-02b-2 [ ] Pedido de venda: nota da venda (NF-e), "Emitir nota", nota informada por fora, "Enviar sem nota" e frete (M)** — ordem 1b-2, depois da VND-02b-1 ([story](stories/VND-02b-2-pedido-nota-fiscal.md); absorve a antiga VND-02b-3, frete; índice em [VND-02b](stories/VND-02b-pedido-separacao-nota-envio.md))
+- **VND-02b-2 [x] Pedido de venda: nota da venda (NF-e), "Emitir nota", nota informada por fora, "Enviar sem nota" e frete (M)** — ordem 1b-2, depois da VND-02b-1 ([story](stories/VND-02b-2-pedido-nota-fiscal.md); absorve a antiga VND-02b-3, frete; índice em [VND-02b](stories/VND-02b-pedido-separacao-nota-envio.md))
 - **INT-01 [x] Aplicativos conectados: OAuth 2.0 com PKCE, escopos `modulo.acao`, consentimento com 2FA, revogação e auditoria (M)** — ordem 2 ([story](stories/INT-01-aplicativos-conectados.md), [ADR 0053](adr/0053-aplicativos-conectados.md))
 - **INT-02 [x] Avisos de saída (webhooks): inscrição na conexão, assinatura HMAC, nova tentativa e registro de entregas (M)** — ordem 3
 - **INT-03 [x] API de integração v1: catálogo, estoque, clientes, pedidos, cobranças e notas (M)** — ordem 4 ([story](stories/INT-03-api-integracao-v1.md), contrato em [integracoes/openapi-integration-v1.json](integracoes/openapi-integration-v1.json))

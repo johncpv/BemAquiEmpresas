@@ -86,6 +86,18 @@ public sealed partial class OutgoingInvoiceService
             }
         }
 
+        if (request.FreightMode is { } mode)
+        {
+            if (SaleInvoiceRules.IsFreightMode(mode))
+            {
+                invoice.FreightMode = mode;
+            }
+            else
+            {
+                errors["freightMode"] = ["Escolha a modalidade do frete."];
+            }
+        }
+
         invoice.Freight = Math.Round(request.Freight, 2, MidpointRounding.AwayFromZero);
         invoice.OtherExpenses = Math.Round(request.OtherExpenses, 2, MidpointRounding.AwayFromZero);
         invoice.AdditionalInformation = NfeTextRules.Clean(request.AdditionalInformation);
@@ -100,6 +112,16 @@ public sealed partial class OutgoingInvoiceService
         foreach (var (field, messages) in OutgoingInvoiceRules.TextErrors(invoice, items, await ComplementaryAsync(invoice, items, cancellationToken)))
         {
             errors.TryAdd(field, messages);
+        }
+
+        if (invoice.IsSale && errors.Count == 0)
+        {
+            // M1: na nota da venda, quantidade, preço e desconto ficam os da venda e a soma fecha com o total dela (a tela aponta a linha).
+            var divergence = (await SalePreconditionsAsync(invoice, items, cancellationToken)).FirstOrDefault(p => p.Key == "sale" && !p.Ok);
+            if (divergence is not null)
+            {
+                errors["items"] = [divergence.Text];
+            }
         }
 
         if (errors.Count > 0)
@@ -139,7 +161,7 @@ public sealed partial class OutgoingInvoiceService
     public async Task<Result<OutgoingInvoiceView>> ReopenAsync(Guid id, OutgoingInvoiceVersionRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var invoice = await db.OutgoingInvoices.FirstOrDefaultAsync(i => i.Id == id && i.ShipmentId != null, cancellationToken);
+        var invoice = await db.OutgoingInvoices.FirstOrDefaultAsync(i => i.Id == id && (i.ShipmentId != null || i.SaleId != null), cancellationToken);
         if (invoice is null)
         {
             return NotFound();
@@ -155,6 +177,12 @@ public sealed partial class OutgoingInvoiceService
         {
             Clear();
             return Exists(other);
+        }
+
+        if (invoice.SaleId is { } sale && await ActiveForSaleAsync(sale, cancellationToken) is { } otherSale && otherSale.Id != invoice.Id)
+        {
+            Clear();
+            return Error.Conflict(FiscalErrorCodes.SaleInvoiceActive, SaleInvoiceExistsMessage);
         }
 
         if (invoice.Reopen(currentUser.UserId, clock.GetUtcNow()) is { } refused)
@@ -173,7 +201,7 @@ public sealed partial class OutgoingInvoiceService
 
     public async Task<Result<byte[]>> PreviewAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var invoice = await db.OutgoingInvoices.AsNoTracking().FirstOrDefaultAsync(i => i.Id == id && i.ShipmentId != null, cancellationToken);
+        var invoice = await db.OutgoingInvoices.AsNoTracking().FirstOrDefaultAsync(i => i.Id == id && (i.ShipmentId != null || i.SaleId != null), cancellationToken);
         if (invoice is null)
         {
             return NotFound();
@@ -213,7 +241,7 @@ public sealed partial class OutgoingInvoiceService
     /// <summary>O que o diálogo da emissão mostra (CA 6): cada pré-condição com o link e o impacto, com o cálculo de agora (nada é gravado).</summary>
     public async Task<Result<IssueCheckView>> IssueCheckAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var invoice = await db.OutgoingInvoices.AsNoTracking().FirstOrDefaultAsync(i => i.Id == id && i.ShipmentId != null, cancellationToken);
+        var invoice = await db.OutgoingInvoices.AsNoTracking().FirstOrDefaultAsync(i => i.Id == id && (i.ShipmentId != null || i.SaleId != null), cancellationToken);
         if (invoice is null)
         {
             return NotFound();
@@ -252,6 +280,8 @@ public sealed partial class OutgoingInvoiceService
         list.Add(new IssuePrecondition("certificate", certificateOk,
             certificateOk ? "Certificado digital válido." : "Envie o certificado digital A1 válido em Configurações → Fiscal → Certificado digital.", FiscalSettingsService.CertificateLink));
         list.AddRange(OutgoingInvoiceRules.InvoicePreconditions(invoice, items, invoice.PartyId is { } party ? PartyLink + party : PartyLink));
+        // VND-02b-2 M1 e M2: a nota da venda só sai com o pedido separado e os itens iguais aos da venda.
+        list.AddRange(await SalePreconditionsAsync(invoice, items, ct));
         return (list, warnings, current.Environment);
     }
 
@@ -270,6 +300,19 @@ public sealed partial class OutgoingInvoiceService
         }
 
         var (invoice, items) = loaded.Value;
+        if (await SaleOrderBlockAsync(invoice, cancellationToken) is { } blocked)
+        {
+            Clear();
+            return blocked;
+        }
+
+        if (invoice.IsSale && (await SalePreconditionsAsync(invoice, items, cancellationToken)).FirstOrDefault(p => p.Key is "sale" or SaleTotalKey && !p.Ok) is { } diverges)
+        {
+            // M1 (CA 5): divergência de centavo com a venda é 422, com a linha no texto; o total da NF-e (vNF) diferente do da venda também, com o tributo.
+            Clear();
+            return Error.Validation(FiscalErrorCodes.Validation, diverges.Text, new Dictionary<string, string[]> { ["items"] = [diverges.Text] });
+        }
+
         var confirmedTotal = invoice.TotalAmount;
         var payload = await payloads.BuildAsync(invoice, items, cancellationToken);
         if (OutgoingInvoiceRules.TextErrors(invoice, items, payload.AdditionalInformation) is { Count: > 0 } textErrors)
@@ -340,7 +383,7 @@ public sealed partial class OutgoingInvoiceService
 
     public async Task<Result<OutgoingInvoiceView>> ResendAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var invoice = await db.OutgoingInvoices.FirstOrDefaultAsync(i => i.Id == id && i.ShipmentId != null, cancellationToken);
+        var invoice = await db.OutgoingInvoices.FirstOrDefaultAsync(i => i.Id == id && (i.ShipmentId != null || i.SaleId != null), cancellationToken);
         if (invoice is null)
         {
             return NotFound();
@@ -368,7 +411,7 @@ public sealed partial class OutgoingInvoiceService
     {
         // FIS-06: a NFS-e usa as mesmas rotas (XML e o PDF da prefeitura no lugar do DANFE).
         var invoice = await db.OutgoingInvoices.AsNoTracking()
-            .FirstOrDefaultAsync(i => i.Id == id && (i.ShipmentId != null || i.Type == BemAqui.Fiscal.Contracts.InvoiceType.NFSe), cancellationToken);
+            .FirstOrDefaultAsync(i => i.Id == id && (i.ShipmentId != null || i.SaleId != null || i.Type == BemAqui.Fiscal.Contracts.InvoiceType.NFSe), cancellationToken);
         if (invoice is null)
         {
             return NotFound();
@@ -394,7 +437,7 @@ public sealed partial class OutgoingInvoiceService
 
     private async Task<Result<(OutgoingInvoice Invoice, List<OutgoingInvoiceItem> Items)>> LoadDraftAsync(Guid id, uint version, CancellationToken ct)
     {
-        var invoice = await db.OutgoingInvoices.FirstOrDefaultAsync(i => i.Id == id && i.ShipmentId != null, ct);
+        var invoice = await db.OutgoingInvoices.FirstOrDefaultAsync(i => i.Id == id && (i.ShipmentId != null || i.SaleId != null), ct);
         if (invoice is null)
         {
             return NotFound();

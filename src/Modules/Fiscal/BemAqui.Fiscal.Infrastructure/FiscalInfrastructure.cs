@@ -52,6 +52,8 @@ public static class FiscalInfrastructure
         services.TryAddScoped<OutgoingInvoiceCalculator>();
         services.TryAddScoped<OutgoingInvoiceService>();
         services.TryAddScoped<BemAqui.Fiscal.Contracts.IOutgoingInvoices, OutgoingInvoicesContract>();
+        // VND-02b-2: o rascunho da nota do pedido sai do caminho no cancelamento e no "Enviar sem nota".
+        services.TryAddScoped<BemAqui.Fiscal.Contracts.ISalesOrderInvoices, SalesOrderInvoices>();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<BemAqui.BuildingBlocks.Agenda.IAgendaSource, OutgoingInvoiceAgendaSource>());
         services.AddAuditableEntity<OutgoingInvoiceItem>("fiscal");
         services.AddAuditableEntity<NumberGap>("fiscal");

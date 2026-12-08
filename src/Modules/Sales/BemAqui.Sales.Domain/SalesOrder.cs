@@ -150,6 +150,9 @@ public sealed class SalesOrder : Entity, IAuditable, IConcurrencyVersioned, ITer
     /// <summary>VND-02b-1: quando o pedido foi separado (só registro; separar não mexe em estoque).</summary>
     public DateTimeOffset? PickedAt { get; private set; }
 
+    /// <summary>VND-02b-2: quando a NF-e da venda foi autorizada (ou informada por fora); a nota cancelada antes do envio limpa.</summary>
+    public DateTimeOffset? InvoicedAt { get; private set; }
+
     public DateTimeOffset? ShippedAt { get; private set; }
 
     public DateTimeOffset? DeliveredAt { get; private set; }
@@ -160,7 +163,7 @@ public sealed class SalesOrder : Entity, IAuditable, IConcurrencyVersioned, ITer
     /// <summary>Código de rastreio (opcional). Nunca vai no payload dos eventos (CA 9): lê-se pela API do pedido com <c>sales.view</c>.</summary>
     public string? TrackingCode { get; private set; }
 
-    /// <summary>Motivo opcional de enviar ou entregar sem nota fiscal (CA 8, P1: sem parâmetro nesta etapa).</summary>
+    /// <summary>Motivo de enviar ou entregar sem nota fiscal: obrigatório desde a VND-02b-2 (parâmetro "Enviar sem nota", CA 19); opcional na VND-02b-1.</summary>
     public string? ShippedWithoutInvoiceReason { get; private set; }
 
     /// <summary>Modelo de termos escolhido (COM-10b); nulo = texto sem modelo ou nenhum texto. O texto é a cópia do documento.</summary>
@@ -250,6 +253,20 @@ public sealed class SalesOrder : Entity, IAuditable, IConcurrencyVersioned, ITer
     {
         Move(SalesOrderStatus.Picked, now);
         PickedAt = now;
+    }
+
+    /// <summary>VND-02b-2 CA 6: NF-e autorizada (separado → faturado).</summary>
+    public void Invoice(DateTimeOffset now)
+    {
+        Move(SalesOrderStatus.Invoiced, now);
+        InvoicedAt = now;
+    }
+
+    /// <summary>VND-02b-2 CA 10: NF-e cancelada antes do envio (faturado → separado); "Nova nota" cria a tentativa seguinte.</summary>
+    public void Uninvoice(DateTimeOffset now)
+    {
+        Move(SalesOrderStatus.Picked, now);
+        InvoicedAt = null;
     }
 
     /// <summary>"Informar envio" (CA 6 e 8): a forma, o rastreio opcional e o motivo opcional de seguir sem nota.</summary>
@@ -412,6 +429,12 @@ public sealed class SalesOrderParameters : Entity, IAuditable
 
     /// <summary>Forma de pagamento do tipo <c>BankSlip</c> que a venda do pedido pago por boleto usa (CA 16).</summary>
     public Guid? BankSlipPaymentMethodId { get; set; }
+
+    /// <summary>
+    /// VND-02b-2 CA 18 (<c>sales.order_ship_without_invoice</c>, padrão desligado): "Enviar sem nota" e "Entregar sem nota" do pedido separado. Ligar ou desligar
+    /// exige <c>sales.approve</c>, fica na auditoria e avisa os Proprietários.
+    /// </summary>
+    public bool ShipWithoutInvoice { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; }
 }

@@ -70,7 +70,8 @@ public sealed class SalesOrderFulfillmentUnitTests
     public void Proximo_passo_e_parado_depois_do_pagamento()
     {
         SalesOrderService.NextStep(SalesOrderStatus.Paid).Should().Be(SalesOrderNextStep.Pick);
-        SalesOrderService.NextStep(SalesOrderStatus.Picked).Should().Be(SalesOrderNextStep.Ship);
+        SalesOrderService.NextStep(SalesOrderStatus.Picked).Should().Be(SalesOrderNextStep.IssueInvoice, "VND-02b-2: separado vai para Para emitir nota");
+        SalesOrderService.NextStep(SalesOrderStatus.Invoiced).Should().Be(SalesOrderNextStep.Ship);
         SalesOrderService.NextStep(SalesOrderStatus.Shipped).Should().Be(SalesOrderNextStep.ConfirmDelivery);
         SalesOrderService.NextStep(SalesOrderStatus.Delivered).Should().Be(SalesOrderNextStep.None);
 

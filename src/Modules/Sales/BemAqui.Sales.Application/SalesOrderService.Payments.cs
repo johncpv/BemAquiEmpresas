@@ -217,6 +217,11 @@ public sealed partial class SalesOrderService
             return Error.Conflict(TransitionCode, SalesOrderRules.AlreadyShippedMessage);
         }
 
+        if (order.Status == SalesOrderStatus.Invoiced)
+        {
+            return await InvoicedCancelRefusalAsync(order, cancellationToken);
+        }
+
         var paid = SalesOrderRules.CancelsWithRefund(order.Status);
         var action = paid ? SalesOrderAction.CancelPaid : SalesOrderAction.Cancel;
         if (!SalesOrderRules.Can(order.Status, action))
@@ -259,6 +264,11 @@ public sealed partial class SalesOrderService
                 return Error.Conflict(TransitionCode, SalesOrderRules.AlreadyShippedMessage);
             }
 
+            if (order.Status == SalesOrderStatus.Invoiced)
+            {
+                return await InvoicedCancelRefusalAsync(order, cancellationToken);
+            }
+
             var paid = SalesOrderRules.CancelsWithRefund(order.Status);
             if (!SalesOrderRules.Can(order.Status, paid ? SalesOrderAction.CancelPaid : SalesOrderAction.Cancel))
             {
@@ -269,6 +279,13 @@ public sealed partial class SalesOrderService
             var from = order.Status;
             if (paid)
             {
+                // VND-02b-2 CA 12 e 13 (A3): o rascunho da nota sai na mesma transação; nota em processamento ou autorizada recusa antes de estornar.
+                var released = await fiscalInvoices.ReleaseAsync(order.Id, BemAqui.Fiscal.Contracts.SalesOrderInvoiceRelease.OrderCancel, cancellationToken);
+                if (released.IsFailure)
+                {
+                    return Error.Conflict(InvoiceActiveCode, released.Error!.Message);
+                }
+
                 var cancelled = await sales.CancelFromOrderAsync(new SaleCancellationRequest(order.SaleId!.Value, reason, CapturedRefundedOutside: true), cancellationToken);
                 if (cancelled.IsFailure)
                 {

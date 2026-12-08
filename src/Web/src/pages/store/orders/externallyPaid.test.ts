@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { externalBadge, externalPriceNotes as notes, externalPrimary, timelineLabel } from './orders'
+import { externalBadge, externalPriceNotes as notes, externalPrimary, fulfillmentAction, timelineLabel } from './orders'
 
 // O Intl separa "R$" do valor com espaço não separável.
 const externalPriceNotes = (...args: Parameters<typeof notes>) => notes(...args).map((n) => n.replace(/\s/g, ' '))
@@ -18,11 +18,11 @@ describe('pedido pago fora (MKT-00i1)', () => {
     expect(externalBadge('canal-teste', null)).toBe('canal-teste')
   })
 
-  it('sem cobrança nem pagamento no ERP: aberto espera; pago, Separar', () => {
-    expect(externalPrimary('Open')).toBeNull()
-    expect(externalPrimary('AwaitingPayment')).toBeNull()
-    expect(externalPrimary('Paid')).toEqual({ verb: 'Separar', dialog: 'pick' })
-    expect(externalPrimary('Picked')?.verb).toBe('Informar envio')
+  it('sem cobrança nem pagamento no ERP: aberto espera; pago, segue a entrega', () => {
+    expect(externalPrimary('Open', fulfillmentAction('Open'))).toBeNull()
+    expect(externalPrimary('AwaitingPayment', fulfillmentAction('AwaitingPayment'))).toBeNull()
+    expect(externalPrimary('Paid', fulfillmentAction('Paid'))).toEqual({ verb: 'Separar', dialog: 'pick' })
+    expect(externalPrimary('Invoiced', fulfillmentAction('Invoiced'))?.verb).toBe('Informar envio')
     expect(timelineLabel('import')).toMatch(/^Pedido recebido de fora/)
   })
 })

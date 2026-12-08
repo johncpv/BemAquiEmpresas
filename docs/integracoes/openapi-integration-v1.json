@@ -2571,6 +2571,13 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "invoicedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -5184,7 +5191,8 @@
           "Cancelled",
           "Picked",
           "Shipped",
-          "Delivered"
+          "Delivered",
+          "Invoiced"
         ]
       },
       "SandboxEventRequest": {

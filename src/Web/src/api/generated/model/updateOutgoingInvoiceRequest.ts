@@ -16,4 +16,6 @@ export interface UpdateOutgoingInvoiceRequest {
   /** @nullable */
   emailCc: string | null;
   version: number;
+  /** @nullable */
+  freightMode?: number | null;
 }

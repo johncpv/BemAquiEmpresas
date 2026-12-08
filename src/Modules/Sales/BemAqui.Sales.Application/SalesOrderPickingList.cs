@@ -48,7 +48,7 @@ public sealed class SalesOrderPickingListService(ISalesDb db, ILocations locatio
             return SalesOrderService.NotFound();
         }
 
-        if (order.Status is not (SalesOrderStatus.Paid or SalesOrderStatus.Picked or SalesOrderStatus.Shipped or SalesOrderStatus.Delivered))
+        if (order.Status is not (SalesOrderStatus.Paid or SalesOrderStatus.Picked or SalesOrderStatus.Invoiced or SalesOrderStatus.Shipped or SalesOrderStatus.Delivered))
         {
             return Error.Conflict(UnavailableCode, "A lista de separação sai depois do pagamento do pedido.");
         }

@@ -1,4 +1,4 @@
-import { Link, useParams } from '@tanstack/react-router'
+import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import { ArrowLeft, Copy, Share2 } from 'lucide-react'
 import { useState } from 'react'
 import { approveSalesOrderPriceFloor, getGetSalesOrderQueryKey, requestSalesOrderPriceFloorApproval, useGetSalesOrder } from '@/api/generated/bemaqui'
@@ -18,14 +18,15 @@ import { useCan } from '@/pages/use-can'
 import { PageHeading } from '@/shell/PageHeading'
 import { CancelOrderDialog, ChargeDialog, ConfirmOrderDialog, DeliverDialog, PaymentDialog, PickDialog, PickingList, RefundDialog, ReopenDialog, SaleLink, ShipDialog } from './OrderDialogs'
 import { cancelsWithRefund, externalBadge, externalPriceNotes, externalPrimary, fulfillmentAction, ORDER_DICAS, ORIGIN_LABEL, PROBLEMS, SHIPPING_METHOD, statusChip, timelineLabel } from './orders'
+import { OrderInvoiceTab } from './OrderInvoiceTab'
 import { SalesOrderTermsTab } from '@/components/terms/DocumentTermsTabs'
 
-const STAGES = ['Rascunho', 'Aberto', 'Aguardando pagamento', 'Pago', 'Separado', 'Enviado', 'Entregue']
-const STAGE_INDEX: Record<string, number> = { Draft: 0, Open: 1, AwaitingPayment: 2, Paid: 3, Picked: 4, Shipped: 5, Delivered: 6, Cancelled: 0 }
+const STAGES = ['Rascunho', 'Aberto', 'Aguardando pagamento', 'Pago', 'Separado', 'Faturado', 'Enviado', 'Entregue']
+const STAGE_INDEX: Record<string, number> = { Draft: 0, Open: 1, AwaitingPayment: 2, Paid: 3, Picked: 4, Invoiced: 5, Shipped: 6, Delivered: 7, Cancelled: 0 }
 const qty = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 4 })
 const dateTime = (iso: string) => new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 
-type DialogName = 'confirm' | 'charge' | 'pay' | 'cancel' | 'reopen' | 'refund' | 'pick' | 'ship' | 'deliver' | 'counter' | null
+type DialogName = 'invoice' | 'confirm' | 'charge' | 'pay' | 'cancel' | 'reopen' | 'refund' | 'pick' | 'ship' | 'deliver' | 'counter' | null
 
 function Items({ order }: { order: SalesOrderDetail }) {
   return (
@@ -171,6 +172,7 @@ export function OrderPage() {
   const canEdit = useCan('sales.edit')
   const canApprove = useCan('sales.approve')
   const [dialog, setDialog] = useState<DialogName>(null)
+  const navigate = useNavigate()
   const back = <Link to={'/app/loja/pedidos' as never} className="inline-flex items-center gap-1 text-sm font-semibold text-primary"><ArrowLeft aria-hidden="true" className="size-4" />Pedidos</Link>
   if (query.isPending) return <><PageHeading title="Pedido" />{back}<Skeleton className="mt-4 h-64" /></>
   if (query.isError || !query.data) {
@@ -193,15 +195,19 @@ export function OrderPage() {
   }
 
   const chip = statusChip(o.status)
-  const fulfillment = canEdit ? fulfillmentAction(o.status) : null
-  // MKT-00i1: pago fora não tem cobrança nem "Registrar pagamento" (o pagamento foi lá); pago, o próximo passo é Separar.
+  // VND-02b-2: "Emitir nota" depende da permissão do Fiscal (vem em invoice.canIssue), não de sales.edit; "Enviar sem nota" exige sales.approve (canShipWithoutInvoice).
+  const action = fulfillmentAction(o.status, o.invoice)
+  const fulfillment = action && (action.dialog === 'invoice' || canEdit) ? action : null
+  // MKT-00i1: pago fora não tem cobrança nem "Registrar pagamento" (o pagamento foi lá); pago, segue a entrega e a nota como os outros.
   const external = o.external ?? null
-  const primary: { verb: string; dialog: Exclude<DialogName, null> } | null = external ? (canEdit ? externalPrimary(o.status) : null) : o.status === 'Draft' && canCreate ? { verb: 'Confirmar pedido', dialog: 'confirm' }
+  const primary: { verb: string; dialog: Exclude<DialogName, null> } | null = external ? externalPrimary(o.status, fulfillment) : o.status === 'Draft' && canCreate ? { verb: 'Confirmar pedido', dialog: 'confirm' }
     : o.status === 'Open' && canEdit ? { verb: 'Gerar cobrança', dialog: 'charge' }
       : (o.status === 'Open' || o.status === 'AwaitingPayment') && canApprove ? { verb: 'Registrar pagamento', dialog: 'pay' } : fulfillment
   const refund = cancelsWithRefund(o.status)
   // O pedido de canal é cancelado pelo canal (MKT-00k1); a API recusa com 409 external_order_cancel_in_channel.
-  const canCancel = !external && (refund ? canApprove : canEdit) && !['Cancelled', 'Shipped', 'Delivered'].includes(o.status)
+  const canCancel = !external && (refund ? canApprove : canEdit) && !['Cancelled', 'Shipped', 'Delivered', 'Invoiced'].includes(o.status)
+  const refresh = () => void client.invalidateQueries({ queryKey: getGetSalesOrderQueryKey(o.id) })
+  const openInvoice = () => { if (o.invoice?.invoiceId) void navigate({ to: '/app/fiscal/saida/$id', params: { id: o.invoice.invoiceId } } as never) }
   const props = { order: o, onDone: done, onOpenChange: (open: boolean) => { if (!open) setDialog(null) } }
 
   return (
@@ -245,16 +251,18 @@ export function OrderPage() {
       ) : null}
       <div className="mb-4 flex flex-wrap gap-2">
         {primary ? (
-          <button type="button" onClick={() => setDialog(primary.dialog)}
+          <button type="button" onClick={() => (primary.dialog === 'invoice' ? openInvoice() : setDialog(primary.dialog))}
             className="fixed inset-x-4 bottom-20 z-20 min-h-12 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground shadow sm:static sm:min-h-11">{primary.verb}</button>
         ) : null}
-        {o.status === 'Picked' && canEdit ? <button type="button" onClick={() => setDialog('counter')} className="min-h-11 rounded-md border border-border px-3 text-sm font-semibold">Entregar no balcão</button> : null}
+        {(o.status === 'Invoiced' && canEdit) || (o.status === 'Picked' && canEdit && o.invoice?.canShipWithoutInvoice) ? <button type="button" onClick={() => setDialog('counter')} className="min-h-11 rounded-md border border-border px-3 text-sm font-semibold">{o.status === 'Picked' ? 'Entregar sem nota' : 'Entregar no balcão'}</button> : null}
+        {o.status === 'Picked' && primary?.dialog === 'invoice' && canEdit && o.invoice?.canShipWithoutInvoice ? <button type="button" onClick={() => setDialog('ship')} className="min-h-11 rounded-md border border-border px-3 text-sm font-semibold">Enviar sem nota</button> : null}
         {o.status === 'Open' && canApprove && !external && primary?.dialog !== 'pay' ? <button type="button" onClick={() => setDialog('pay')} className="min-h-11 rounded-md border border-border px-3 text-sm font-semibold">Registrar pagamento</button> : null}
         {canCancel ? <button type="button" onClick={() => setDialog('cancel')} className="min-h-11 rounded-md border border-border px-3 text-sm font-semibold text-crit-ink">{refund ? 'Cancelar pedido e estornar venda' : 'Cancelar pedido'}</button> : null}
       </div>
       <UrlTabs label="Seções do pedido" fallback="itens" tabs={[
         { id: 'itens', label: 'Itens', content: <Items order={o} /> },
         { id: 'cobranca', label: 'Cobrança', content: <Charge order={o} /> },
+        { id: 'nota', label: 'Nota', content: <OrderInvoiceTab order={o} onChanged={refresh} /> },
         { id: 'entrega', label: 'Entrega', content: <Delivery order={o} canEdit={canEdit} onPick={() => setDialog('pick')} /> },
         // COM-10b: termos do pedido (editáveis no rascunho; congelados na confirmação).
         { id: 'termos', label: 'Termos', content: <SalesOrderTermsTab orderId={o.id} onSaved={() => client.invalidateQueries({ queryKey: getGetSalesOrderQueryKey(o.id) })} /> },
