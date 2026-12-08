@@ -128,8 +128,11 @@ public partial class PlatformAuthTests
         audit[0].Action.Should().Be("MarketplaceNoticeSourcesCreated");
         audit[0].Changes.Should().Contain("203.0.113.7").And.Contain("pasted");
         audit[1].Changes.Should().Contain("removed");
-        audit[2].Changes.Should().Contain("\"method\":\"pasted\"", "selo de outra lista não vale");
-        audit[3].Changes.Should().Contain("\"method\":\"synced\"");
+        // O catálogo grava em jsonb (que normaliza os espaços): confere o campo, não o texto.
+        using var editedAudit = System.Text.Json.JsonDocument.Parse(audit[2].Changes);
+        using var exactAudit = System.Text.Json.JsonDocument.Parse(audit[3].Changes);
+        editedAudit.RootElement.GetProperty("method").GetString().Should().Be("pasted", "selo de outra lista não vale");
+        exactAudit.RootElement.GetProperty("method").GetString().Should().Be("synced");
         audit.Should().OnlyContain(e => e.Origin == "Plataforma");
     }
 
