@@ -78,19 +78,21 @@ public sealed partial class SalesOrderTests
         var created = IntegrationEventRegistry.NameOf(typeof(OrderCreated));
 
         // MKT-00i2 (D-07): a falta de saldo não desfaz mais a importação; o pedido entra marcado, gravado uma vez só, e o contexto fica limpo.
+        Guid shortOrder;
         await using (var scope = await fixture.ScopeAsync())
         {
             var db = scope.ServiceProvider.GetRequiredService<TenantDbContext>();
             var shortage = await scope.ServiceProvider.GetRequiredService<IExternallyPaidOrders>()
                 .ImportAsync(External(s, account, "7001", [new ExternallyPaidOrderLine(product, 3m, 12345.67m)]));
             (shortage.Value.Outcome, shortage.Value.SoldWithoutStock).Should().Be((ExternallyPaidOrderOutcome.Imported, true));
+            shortOrder = shortage.Value.OrderId!.Value;
             db.ChangeTracker.HasChanges().Should().BeFalse();
             await db.SaveChangesAsync();
         }
 
         // Tipo filtrado no SQL; o conteúdo do jsonb, em memória.
         (await fixture.QueryAsync(db => db.OutboxMessages.AsNoTracking().Where(m => m.Type == created).Select(m => m.Payload).ToListAsync()))
-            .Count(p => p.Contains("12345.67", StringComparison.Ordinal)).Should().Be(1, "o OrderCreated do pedido com falta é gravado uma vez");
+            .Count(p => p.Contains(shortOrder.ToString(), StringComparison.OrdinalIgnoreCase)).Should().Be(1, "o OrderCreated do pedido com falta é gravado uma vez");
 
         // Contexto com alteração pendente: o contrato recusa (gravaria o que é de quem chama).
         await using (var scope = await fixture.ScopeAsync())
