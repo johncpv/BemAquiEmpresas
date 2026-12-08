@@ -5,7 +5,7 @@
 | ID | ATD-99 |
 | Título | Fechamento da feature "Conecta ↔ BemAqui Empresas": um E2E por fluxo principal (ERP + Conecta + ERP falso do Inter e canal falso), a rodada completa do CI (`workflow_dispatch`, E2E e carga) verde antes do deploy, e o roteiro do piloto do BemAqui usando o próprio Conecta com o próprio ERP |
 | Tamanho | P |
-| Status | Draft, não iniciada (verificada em 08/12/2026): nenhum E2E, teste de contrato ou roteiro do piloto existe |
+| Status | Parcial (08/12/2026): CA 2 (testes de contrato) feito, nos dois repositórios, em PR sem merge (ERP e Conecta #7); faltam os E2E (CA 1), a rodada completa, o roteiro e o relatório do piloto (CA 3 e 4) |
 | Requisitos | CLAUDE.md do ERP ("E2E é por feature, não por story") · [Plano](../integracoes/00-plano-integracoes.md) §8 (piloto 21/12 a 23/12) |
 | Dependências | INT-04, ATD-01, ATD-02, ATD-03a, ATD-03b, ATD-04, ATD-05a, ATD-05b, ATD-06a, ATD-06b, **ATD-07** |
 | Repositórios | **ERP** (E2E e roteiro) e **Conecta** (ambiente de teste e roteiro) |
@@ -18,7 +18,8 @@
 4. **Dado** o fim do piloto, **quando** o PO avalia, **então** o relatório tem os números (pedidos, avisos, aceites, SAIR, falhas por motivo, uso das cotas) e a lista do que liga para outras empresas (IA confirmando e cobrando, avisos por canal não oficial) fica para decisão.
 
 ## Tarefas
-- [ ] E2E dos fluxos (CA 1) e testes de contrato (CA 2).
+- [ ] E2E dos fluxos (CA 1).
+- [x] Testes de contrato (CA 2): `OutboundWebhookContractVectorsTests` no ERP; `ErpContractTests` e `ErpEventSignatureVectorsTests` no Conecta (#7).
 - [ ] Rodada completa verde antes do deploy de produção da F2.
 - [ ] Roteiro e relatório do piloto (CA 3 e 4); runbooks dos dois lados atualizados.
 
@@ -27,9 +28,12 @@
 Conferida no código dos dois repositórios (ERP f798ee20; Conecta 47d10ca2). O que falta:
 
 - **CA 1, ERP e Conecta:** nenhum E2E (a a h, d2). O ERP tem `src/Web/e2e` sem spec de Conecta, opt-out ou WhatsApp; o Conecta não tem Playwright.
-- **CA 2, Conecta e ERP:** o Conecta não tem a cópia versionada de `openapi-integration-v1.json` com conferência por hash nem vetores de assinatura compartilhados; o ERP só testa a assinatura do próprio lado.
+- **CA 2, feito em 08/12/2026 (ERP e Conecta #7, sem merge):**
+  - **Contrato (Conecta):** `bemaqui-atende-api/tests/BemAquiAtende.Tests/Contrato/openapi-integration-v1.json` é a cópia do contrato do ERP, com SHA-256 fixo `dc28aa838259ea26e72655ecc9868ebad5b4bb1e3637823b3b935703dfb8514d` no `ErpContractTests` (quebras de linha normalizadas para LF). Se o ERP mudar o contrato, o teste falha e manda copiar o arquivo novo. O mesmo teste confere as 29 chamadas do cliente do Conecta (rota, método, parâmetros de consulta, campos do corpo e itens de `lines`) contra o contrato e varre o código: rota `/api/v1/integration` nova fora da tabela falha. Nenhuma divergência achada entre o cliente e o contrato.
+  - **Assinatura (os dois lados):** `docs/integracoes/vetores-assinatura-avisos-v1.json` (ERP) e o mesmo arquivo em `Contrato/` (Conecta), com segredos de teste fictícios e 4 vetores (um segredo, ambiente de teste, rotação com dois `v1`, corpo com acentos). No ERP, `OutboundWebhookContractVectorsTests` confere que o `OutboundWebhookSigner` e o envio real (`PostAsync`, com os cabeçalhos) produzem exatamente os vetores. No Conecta, `ErpEventSignatureVectorsTests` confere que o recebedor (`ErpEventSignatureVerifier`) aceita os vetores e recusa corpo, hora, segredo e janela alterados. O SHA-256 do arquivo de vetores, fixo nos dois testes: `4450f561964bb24baa54c0c677a16c7eff9df2b94dbf988640830fc021b33408`.
+  - **Como atualizar:** mudou o contrato ou os vetores no ERP, copie o arquivo para `Contrato/` do Conecta e troque o hash fixo no teste dos dois lados.
 - **CA 3 e 4, ERP e Conecta:** sem roteiro nem relatório do piloto (21/12 a 23/12); existe só o plano geral e o runbook do Conecta.
-- **Dependências abertas:** ATD-06a CA 11, ATD-07 CA 17 (ERP para Conecta), ATD-04 CA 2 (documento).
+- **Dependências abertas:** ATD-06a CA 11 e ATD-07 CA 17 (sentido ERP para Conecta) em PR (ERP #424, Conecta #6); ATD-04 CA 2 (documento).
 
 ## Change Log
 | Data | Versão | Descrição | Autor |
@@ -38,3 +42,4 @@ Conferida no código dos dois repositórios (ERP f798ee20; Conecta 47d10ca2). O 
 | 28/11/2026 | 0.2 | Decisão do PO de 28/11/2026: SAIR por categoria; VOLTAR geral; unificar com o opt-out existente do Conecta. O mantenedor (Thiago) revisa. E2E (d) cobre as categorias e o VOLTAR. | Claude (planejamento) |
 | 28/11/2026 | 0.3 | Decisões do PO de 28/11/2026 (2ª rodada): janela configurável por tela; registro único de supressão com IsBlocked espelhado; telas de opt-out no Conecta; Conecta funciona sem o ERP. E2E (d) cobre telas, janela, contagem da campanha e o Conecta sem o ERP (d2). | Claude (planejamento) |
 | 08/12/2026 | — | Status conferido contra o código dos dois repositórios: Draft, não iniciada. | Claude (auditoria) |
+| 08/12/2026 | 0.4 | CA 2 feito: teste de contrato do Conecta (cópia do contrato por hash e chamadas do cliente) e vetores de assinatura compartilhados com teste nos dois lados. Só testes e documentação. | Claude (dev) |
