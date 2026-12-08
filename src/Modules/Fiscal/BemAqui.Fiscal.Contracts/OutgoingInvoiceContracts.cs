@@ -18,11 +18,12 @@ public sealed record InvoiceTaxAmount(string Tax, decimal Amount, bool IsCost);
 /// Nota de saída autorizada (FIS-03a CA 7): só ids, datas e valores, nunca o destinatário. O Commercial grava o imposto realizado na razão
 /// do projeto (fonte <c>InvoiceTax</c>, ADR 0025 adendo) quando <paramref name="ProjectTaxApplies"/> é verdadeiro: nota de produção com
 /// data a partir da data de corte <c>fiscal.project_tax_cutover_on</c>; nota de homologação nunca entra. Nenhum consumidor no Inventory: a
-/// nota só referencia o romaneio, que já baixou o estoque (D4).
+/// nota só referencia o romaneio, que já baixou o estoque (D4). VND-02b-2: a nota da venda leva o <paramref name="SaleId"/> (aditivo; consumidores antigos
+/// ignoram) e nunca entra no custo do projeto nem na receita por nota (a receita vem do <c>ISalesRevenue</c>).
 /// </summary>
 public sealed record InvoiceAuthorized(
     Guid InvoiceId, InvoiceType Type, Guid? ProjectId, Guid? ShipmentId, Guid? PartyId, DateOnly IssuedOn, decimal TotalAmount, IReadOnlyList<InvoiceTaxAmount> Taxes,
-    decimal CostTaxAmount, bool ProjectTaxApplies = false) : IIntegrationEvent;
+    decimal CostTaxAmount, bool ProjectTaxApplies = false, Guid? SaleId = null) : IIntegrationEvent;
 
 /// <summary>
 /// Nota de saída cancelada na SEFAZ (FIS-03b CA 1 e 5): só ids, datas e valores, nunca o destinatário nem o motivo. O Commercial grava o
@@ -31,19 +32,25 @@ public sealed record InvoiceAuthorized(
 /// consumidor no Inventory: cancelar não mexe no estoque (D12); o romaneio continua expedido.
 /// </summary>
 public sealed record InvoiceCancelled(
-    Guid InvoiceId, InvoiceType Type, Guid? ProjectId, Guid? ShipmentId, DateOnly CancelledOn, decimal CostTaxAmount, decimal TotalAmount, bool ProjectTaxApplies = false)
+    Guid InvoiceId, InvoiceType Type, Guid? ProjectId, Guid? ShipmentId, DateOnly CancelledOn, decimal CostTaxAmount, decimal TotalAmount, bool ProjectTaxApplies = false,
+    Guid? SaleId = null)
     : IIntegrationEvent;
 
-/// <summary>Nota rejeitada pela SEFAZ (FIS-03a CA 8): só o sino de quem emitiu; o motivo fica na nota.</summary>
-public sealed record InvoiceRejected(Guid InvoiceId, InvoiceType Type, Guid? ProjectId, int? Code) : IIntegrationEvent;
+/// <summary>Nota rejeitada pela SEFAZ (FIS-03a CA 8): só o sino de quem emitiu; o motivo fica na nota. VND-02b-2: <paramref name="SaleId"/> aditivo.</summary>
+public sealed record InvoiceRejected(Guid InvoiceId, InvoiceType Type, Guid? ProjectId, int? Code, Guid? SaleId = null) : IIntegrationEvent;
 
-/// <summary>Nota denegada pela SEFAZ (FIS-03a CA 9): irregularidade do destinatário; o número fica registrado como denegado.</summary>
-public sealed record InvoiceDenied(Guid InvoiceId, InvoiceType Type, Guid? ProjectId, Guid? PartyId) : IIntegrationEvent;
+/// <summary>Nota denegada pela SEFAZ (FIS-03a CA 9): irregularidade do destinatário; o número fica registrado como denegado. VND-02b-2: <paramref name="SaleId"/> aditivo.</summary>
+public sealed record InvoiceDenied(Guid InvoiceId, InvoiceType Type, Guid? ProjectId, Guid? PartyId, Guid? SaleId = null) : IIntegrationEvent;
 
-/// <summary>Situação da nota vista pelos outros módulos (nome de <c>OutgoingInvoiceStatus</c>).</summary>
+/// <summary>
+/// Situação da nota vista pelos outros módulos (nome de <c>OutgoingInvoiceStatus</c>). VND-02b-2 (aditivo): a venda, a tentativa sobre a venda (M4), o prazo
+/// de cancelamento (MKT-00k1), se foi informada por fora, o motivo da rejeição (sem dado pessoal), se o XML e o DANFE estão guardados, a versão (<c>xmin</c>)
+/// para "Emitir nota" e a pendência do cálculo.
+/// </summary>
 public sealed record OutgoingInvoiceSummary(
     Guid Id, InvoiceType Type, string Status, int? Series, long? Number, string? AccessKey, Guid? ProjectId, Guid? ShipmentId, Guid? PartyId, DateOnly? IssuedOn,
-    decimal TotalAmount, string Environment, string Link)
+    decimal TotalAmount, string Environment, string Link, Guid? SaleId = null, int SaleAttempt = 1, DateTimeOffset? CancellationDeadline = null, bool IssuedOutside = false,
+    string? RejectionReason = null, bool HasXml = false, bool HasDanfe = false, uint Version = 0, string? CalculationError = null)
 {
     /// <summary>"NF-e 2/42", "NFS-e 9001" ou "Rascunho" (sem número).</summary>
     public string Label => Number is { } n ? Type == InvoiceType.NFe ? $"NF-e {Series}/{n}" : $"NFS-e {n}" : "Rascunho de nota";
@@ -88,8 +95,33 @@ public interface IOutgoingInvoices
     Task<OutgoingInvoiceSummary?> FindProductionAsync(Guid invoiceId, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// A nota de produção (não descartada) do pedido de venda (INT-03 CA 18). A nota do pedido nasce com a VND-02b (separação, NF-e e envio): até lá
-    /// nenhum pedido tem nota e a resposta é null.
+    /// A nota de produção (não descartada) do pedido de venda (INT-03 CA 18): a mais recente, em qualquer situação (inclusive <c>Processing</c>); sem nota,
+    /// null. A nota de homologação fica de fora (sem valor fiscal).
     /// </summary>
     Task<OutgoingInvoiceSummary?> ForSalesOrderAsync(Guid orderId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// VND-02b-2 CA 22: a nota atual do pedido (a mais recente não descartada, em qualquer situação), com a tentativa e o prazo de cancelamento. Com
+    /// <paramref name="includeHomologation"/>, também a de homologação (a tela do pedido e os consumidores do Sales); sem nota, null.
+    /// </summary>
+    Task<OutgoingInvoiceSummary?> ForSalesOrderAsync(Guid orderId, bool includeHomologation, CancellationToken cancellationToken = default);
+}
+
+/// <summary>Por que o Sales pede para tirar o rascunho da nota do caminho (VND-02b-2 CA 12, 13, 19 e 20).</summary>
+public enum SalesOrderInvoiceRelease
+{
+    /// <summary>Cancelar o pedido: nota em processamento, contingência ou autorizada recusa ("Cancele a NF-e {número} antes.").</summary>
+    OrderCancel,
+
+    /// <summary>"Enviar sem nota": qualquer nota que não seja rascunho nem cancelada recusa.</summary>
+    ShipWithoutInvoice,
+}
+
+/// <summary>
+/// O Fiscal visto pelo pedido de venda (VND-02b-2): chamado pelo Sales <b>na mesma transação</b> do cancelamento ou do "Enviar sem nota" (o mesmo banco do
+/// tenant; quem chama grava). O rascunho é descartado (exclusão lógica, sem número); nota ativa recusa com 409 e a mensagem para a tela.
+/// </summary>
+public interface ISalesOrderInvoices
+{
+    Task<Result> ReleaseAsync(Guid orderId, SalesOrderInvoiceRelease reason, CancellationToken cancellationToken = default);
 }

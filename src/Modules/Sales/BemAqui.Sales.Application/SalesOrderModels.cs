@@ -79,6 +79,9 @@ public enum SalesOrderNextStep
     None,
     Ship,
     ConfirmDelivery,
+
+    /// <summary>VND-02b-2: separado, a nota da venda a emitir (grupo "Para emitir nota"); faturado segue para <see cref="Ship"/>.</summary>
+    IssueInvoice,
 }
 
 /// <summary>Faixa de problema do pedido (com a ação na tela).</summary>
@@ -151,7 +154,29 @@ public sealed record SalesOrderDetail(
     bool Replayed = false,
     SalesOrderPriceFloor? PriceFloor = null,
     SalesOrderFulfillment? Fulfillment = null,
-    [property: System.Text.Json.Serialization.JsonIgnore] Guid? SourceAppId = null); // INT-06a-2 CA 20: só para a leitura pela API de integração, fora da tela
+    [property: System.Text.Json.Serialization.JsonIgnore] Guid? SourceAppId = null, // INT-06a-2 CA 20: só para a leitura pela API de integração, fora da tela
+    SalesOrderInvoiceView? Invoice = null);
+
+/// <summary>Faixa da aba Nota (VND-02b-2): em processamento, rejeitada (M6), denegada, cancelada depois do envio (M5) ou autorizada de pedido cancelado (CA 14).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<SalesOrderInvoiceBand>))]
+public enum SalesOrderInvoiceBand
+{
+    Processing,
+    Rejected,
+    Denied,
+    CancelledAfterShipment,
+    AuthorizedAfterCancel,
+}
+
+/// <summary>
+/// Aba Nota do pedido (VND-02b-2 CA 6, 9 a 11, 16, 17 e 21): a nota atual (situação, tentativa, número, chave, data, valor, prazo de cancelamento), a faixa, se o
+/// Fiscal está liberado e o que a pessoa pode fazer. Sem dado do destinatário: o DANFE e o XML saem pela rota do Fiscal, com <c>fiscal.view</c>.
+/// </summary>
+public sealed record SalesOrderInvoiceView(
+    bool FiscalReleased, bool ShipWithoutInvoiceEnabled, Guid? InvoiceId, string? Status, string? Label, int? Series, long? Number, string? AccessKey, DateOnly? IssuedOn,
+    decimal? TotalAmount, string? Environment, int Attempt, DateTimeOffset? CancellationDeadline, bool IssuedOutside, string? RejectionReason, string? CalculationError,
+    bool HasXml, bool HasDanfe, SalesOrderInvoiceBand? Band, bool CanViewFiles, bool CanIssue, bool CanCorrect, bool CanNewInvoice, bool CanRegisterOutside,
+    bool CanShipWithoutInvoice, string? WithoutInvoiceRefusal, uint InvoiceVersion);
 
 public sealed record SalesOrderListItem(
     Guid Id, string Number, SalesOrderStatus Status, SalesOrderOrigin Origin, string? SourceAppName, Guid CustomerId, string CustomerName, decimal Total, DateTimeOffset CreatedAt,
@@ -177,14 +202,14 @@ public sealed record SalesOrderCustomerOption(Guid Id, string Name, string? Docu
 /// <summary>Parâmetros de Configurações → Parâmetros → Pedidos de venda (padrões em <c>SalesOrderRules</c>).</summary>
 public sealed record SalesOrderParametersView(
     decimal DiscountLimitPct, decimal AppDiscountLimitPct, int HoldHours, int AppHoldHours, int ChargeDays, int AppChargeDays, decimal AppMaxLineQty, decimal AppMaxOrderQty,
-    int AppUnpaidAlertCount, Guid? BankSlipPaymentMethodId, Guid? Id, IReadOnlyList<SalesOrderMethodOption> BankSlipMethods);
+    int AppUnpaidAlertCount, Guid? BankSlipPaymentMethodId, Guid? Id, IReadOnlyList<SalesOrderMethodOption> BankSlipMethods, bool ShipWithoutInvoice = false);
 
 public sealed record SalesOrderMethodOption(Guid Id, string Name);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SalesOrderParametersInput(
     decimal DiscountLimitPct, decimal AppDiscountLimitPct, int HoldHours, int AppHoldHours, int ChargeDays, int AppChargeDays, decimal AppMaxLineQty, decimal AppMaxOrderQty,
-    int AppUnpaidAlertCount, Guid? BankSlipPaymentMethodId);
+    int AppUnpaidAlertCount, Guid? BankSlipPaymentMethodId, bool? ShipWithoutInvoice = null);
 
 /// <summary>Contagem do card "Pedidos aguardando ação" do Início.</summary>
 public sealed record SalesOrderSummaryView(int ToConfirm, int ToCharge, int AwaitingPayment, int WithProblem);

@@ -21,7 +21,8 @@ public sealed record NonFiscalSalesFile(byte[] Content, string FileName);
 /// Vendas sem documento fiscal (IMP-01 CA 12, PP-05): vendas do balcão concluídas (não canceladas) sem NFC-e nem NF-e (o Fiscal ainda não reagiu
 /// nem há nota ligada), por período da data de negócio, loja e operador, com exportação em CSV. Pela regra, entram tanto as vendas das lojas no
 /// modo "só cupom não fiscal" quanto as vendidas com <c>pos.skip_fiscal</c> numa loja que emite NFC-e (Fase 13): o critério é a venda não ter
-/// documento, não o modo da loja. O operador é quem vendeu (o vendedor da venda; sem ele, quem a registrou).
+/// documento, não o modo da loja. O operador é quem vendeu (o vendedor da venda; sem ele, quem a registrou). VND-02b-2 CA 19: entram também as vendas dos
+/// pedidos enviados ou entregues sem nota ("Enviar sem nota", com o motivo), não cancelados.
 /// </summary>
 public sealed class NonFiscalSalesReportService(ISalesDb db, IPosRegisters registers, IUserDirectory users)
 {
@@ -43,8 +44,9 @@ public sealed class NonFiscalSalesReportService(ISalesDb db, IPosRegisters regis
         }
 
         var query = db.Sales.AsNoTracking().Where(s =>
-            s.Channel == SaleChannel.Pos && ReturnRules.Done.Contains(s.Status) && s.FiscalStatus == null && s.InvoiceId == null
-            && s.BusinessDate >= from && s.BusinessDate <= to);
+            ((s.Channel == SaleChannel.Pos && s.FiscalStatus == null && s.InvoiceId == null)
+                || db.SalesOrders.Any(o => o.SaleId == s.Id && o.ShippedWithoutInvoiceReason != null && o.InvoicedAt == null && o.Status != SalesOrderStatus.Cancelled))
+            && ReturnRules.Done.Contains(s.Status) && s.BusinessDate >= from && s.BusinessDate <= to);
         if (storeId is { } store)
         {
             query = query.Where(s => s.StoreId == store);

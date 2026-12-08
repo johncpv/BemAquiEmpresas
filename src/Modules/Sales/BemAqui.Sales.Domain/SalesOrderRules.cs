@@ -34,6 +34,12 @@ public enum SalesOrderAction
 
     /// <summary>VND-02b-1: "Entregar no balcão" (separado → entregue, P2).</summary>
     DeliverAtCounter,
+
+    /// <summary>VND-02b-2: NF-e autorizada (separado → faturado), pelo consumidor do Fiscal.</summary>
+    Invoice,
+
+    /// <summary>VND-02b-2: NF-e cancelada antes do envio (faturado → separado), pelo consumidor do Fiscal.</summary>
+    Uninvoice,
 }
 
 /// <summary>
@@ -71,9 +77,11 @@ public static class SalesOrderRules
         (SalesOrderStatus.Draft or SalesOrderStatus.Open or SalesOrderStatus.AwaitingPayment, SalesOrderAction.Cancel) => SalesOrderStatus.Cancelled,
         (SalesOrderStatus.Paid or SalesOrderStatus.Picked, SalesOrderAction.CancelPaid) => SalesOrderStatus.Cancelled,
         (SalesOrderStatus.Paid, SalesOrderAction.Pick) => SalesOrderStatus.Picked,
-        (SalesOrderStatus.Picked, SalesOrderAction.Ship) => SalesOrderStatus.Shipped,
+        (SalesOrderStatus.Picked or SalesOrderStatus.Invoiced, SalesOrderAction.Ship) => SalesOrderStatus.Shipped,
+        (SalesOrderStatus.Picked, SalesOrderAction.Invoice) => SalesOrderStatus.Invoiced,
+        (SalesOrderStatus.Invoiced, SalesOrderAction.Uninvoice) => SalesOrderStatus.Picked,
         (SalesOrderStatus.Shipped, SalesOrderAction.Deliver) => SalesOrderStatus.Delivered,
-        (SalesOrderStatus.Picked, SalesOrderAction.DeliverAtCounter) => SalesOrderStatus.Delivered,
+        (SalesOrderStatus.Picked or SalesOrderStatus.Invoiced, SalesOrderAction.DeliverAtCounter) => SalesOrderStatus.Delivered,
         (SalesOrderStatus.Cancelled, SalesOrderAction.Reopen) => SalesOrderStatus.Paid,
         (SalesOrderStatus.Cancelled, SalesOrderAction.Refund) => SalesOrderStatus.Cancelled,
         _ => null,
@@ -93,6 +101,19 @@ public static class SalesOrderRules
     public const string AlreadyShippedMessage = "Este pedido já foi enviado: faça a devolução.";
 
     /// <summary>
+    /// VND-02b-2 (CA 18 a 21): sair de <c>Picked</c> sem nota ("Enviar sem nota", "Entregar sem nota"). Só com o parâmetro ligado; nunca para pedido de
+    /// marketplace (o canal exige a nota). Devolve a mensagem da recusa, ou null quando vale.
+    /// </summary>
+    public static string? WithoutInvoiceRefusal(SalesOrderOrigin origin, bool parameterOn, bool fiscalReleased) =>
+        origin == SalesOrderOrigin.Marketplace ? ChannelNeedsInvoiceMessage
+        : parameterOn ? null
+        : fiscalReleased ? EmitInvoiceFirstMessage : ReleaseFiscalMessage;
+
+    public const string ChannelNeedsInvoiceMessage = "Pedido de canal não envia sem nota.";
+    public const string EmitInvoiceFirstMessage = "Emita a nota do pedido antes de enviar (ou registre a nota informada por fora).";
+    public const string ReleaseFiscalMessage = "Libere o Fiscal ou ative 'Enviar sem nota' em Configurações → Parâmetros.";
+
+    /// <summary>
     /// VND-02b-1 CA 5 (gancho): pedido entregue pelo centro do canal (venda sem baixa, MKT-00i2) não é separado aqui. Quem diz se o pedido é "entregue
     /// pelo canal" é a MKT-00i2; até lá, <paramref name="fulfilledByChannel"/> é sempre falso e todo pedido pago pode ser separado.
     /// </summary>
@@ -108,6 +129,7 @@ public static class SalesOrderRules
         SalesOrderStatus.Picked => "separado",
         SalesOrderStatus.Shipped => "enviado",
         SalesOrderStatus.Delivered => "entregue",
+        SalesOrderStatus.Invoiced => "faturado",
         _ => status.ToString(),
     };
 
@@ -126,6 +148,8 @@ public static class SalesOrderRules
         SalesOrderAction.Ship => "ter o envio informado",
         SalesOrderAction.Deliver => "ter a entrega confirmada",
         SalesOrderAction.DeliverAtCounter => "ser entregue no balcão",
+        SalesOrderAction.Invoice => "ser faturado",
+        SalesOrderAction.Uninvoice => "voltar a separado",
         _ => action.ToString(),
     };
 

@@ -17,7 +17,7 @@ public sealed class OutgoingNfePayloads(IFiscalDb db, IFiscalSettings settings, 
     public async Task<NfeIssueRequest?> BuildAsync(Guid invoiceId, CancellationToken cancellationToken = default)
     {
         var invoice = await db.OutgoingInvoices.AsNoTracking().FirstOrDefaultAsync(i => i.Id == invoiceId, cancellationToken);
-        if (invoice?.ShipmentId is null)
+        if (invoice is null || (invoice.ShipmentId is null && invoice.SaleId is null) || invoice.IssuedOutside)
         {
             return null; // nota da FIS-01 sem itens: a conferência só alerta
         }
@@ -47,8 +47,18 @@ public sealed class OutgoingNfePayloads(IFiscalDb db, IFiscalSettings settings, 
         var complementary = OutgoingInvoiceRules.ComplementaryForEmitter(invoice.AdditionalInformation, ordered.Select(i => (i.Sequence, i.AdditionalInfo)), invoice.Volumes,
             invoice.GrossWeight, invoice.VolumeSpecies, carrierName);
         return new NfeIssueRequest(issuerDocument, series, NfeTextRules.Clean((invoice.NatureOfOperation ?? "Venda de produção do estabelecimento").ToUpperInvariant()) ?? "VENDA", NfeOperationType.Outbound, NfePurpose.Normal,
-            invoice.FinalConsumer, NfePresence.InPersonOutside, Enum.IsDefined((NfeFreightMode)invoice.FreightMode) ? (NfeFreightMode)invoice.FreightMode : NfeFreightMode.Issuer, recipient, nfeItems,
+            invoice.FinalConsumer, Presence(invoice), Enum.IsDefined((NfeFreightMode)invoice.FreightMode) ? (NfeFreightMode)invoice.FreightMode : NfeFreightMode.Issuer, recipient, nfeItems,
             [new NfePayment(NfePaymentMethod.NoPayment, 0m)], complementary);
+    }
+
+    /// <summary>
+    /// Presença do comprador (<c>indPres</c>): a nota do romaneio é venda fora do estabelecimento (9); a nota da venda (VND-02b-2) é pela internet (2), ou
+    /// presencial (1) quando o pedido é retirado no balcão (sem frete).
+    /// </summary>
+    public static NfePresence Presence(OutgoingInvoice invoice)
+    {
+        ArgumentNullException.ThrowIfNull(invoice);
+        return !invoice.IsSale ? NfePresence.InPersonOutside : invoice.FreightMode == SaleInvoiceRules.FreightNoTransport ? NfePresence.InPerson : NfePresence.Internet;
     }
 
     /// <summary>O destinatário copiado na nota, no formato do pedido (o tomador da NFS-e usa o mesmo, FIS-06).</summary>

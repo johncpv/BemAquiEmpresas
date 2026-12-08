@@ -1,4 +1,6 @@
 using BemAqui.BuildingBlocks.Authorization;
+using BemAqui.BuildingBlocks.Identity;
+using BemAqui.BuildingBlocks.Notifications;
 using BemAqui.BuildingBlocks.Time;
 using BemAqui.Finance.Contracts;
 using BemAqui.Sales.Domain;
@@ -9,10 +11,15 @@ namespace BemAqui.Sales.Application;
 
 /// <summary>
 /// Parâmetros do pedido de venda (VND-02a, Configurações → Parâmetros → Pedidos de venda) em <c>sales.order_parameters</c> (uma linha, auditada). Sem a
-/// linha, valem os padrões; salvar exige <c>settings.edit</c>. A forma do boleto só aceita forma ativa do tipo <c>BankSlip</c> (CA 16).
+/// linha, valem os padrões; salvar exige <c>settings.edit</c>. A forma do boleto só aceita forma ativa do tipo <c>BankSlip</c> (CA 16). VND-02b-2 CA 18: "Enviar sem
+/// nota" (padrão desligado) muda só com <c>sales.approve</c> e avisa os Proprietários.
 /// </summary>
-public sealed class SalesOrderParametersService(ISalesDb db, IPaymentMethods methods, IPermissionChecker permissions, TimeProvider clock)
+public sealed class SalesOrderParametersService(
+    ISalesDb db, IPaymentMethods methods, IPermissionChecker permissions, TimeProvider clock, INotificationService notifications, IUserDirectory users)
 {
+    public const string ShipWithoutInvoiceNoticeType = "sales.ship_without_invoice";
+    public const string ParametersLink = "/app/configuracoes/parametros";
+
     /// <summary>Os parâmetros vigentes (os padrões quando ninguém salvou).</summary>
     public async Task<SalesOrderParameters> CurrentAsync(CancellationToken cancellationToken = default) =>
         await db.SalesOrderParameters.AsNoTracking().OrderBy(p => p.Id).FirstOrDefaultAsync(cancellationToken) ?? new SalesOrderParameters();
@@ -33,7 +40,7 @@ public sealed class SalesOrderParametersService(ISalesDb db, IPaymentMethods met
         var options = (await methods.ActiveAsync(BusinessTime.Today(clock), cancellationToken)).Where(m => m.Type == PaymentMethodType.BankSlip)
             .Select(m => new SalesOrderMethodOption(m.Id, m.Name)).OrderBy(m => m.Name, StringComparer.CurrentCulture).ToList();
         return new SalesOrderParametersView(p.DiscountLimitPct, p.AppDiscountLimitPct, p.HoldHours, p.AppHoldHours, p.ChargeDays, p.AppChargeDays, p.AppMaxLineQty, p.AppMaxOrderQty,
-            p.AppUnpaidAlertCount, p.BankSlipPaymentMethodId, stored?.Id, options);
+            p.AppUnpaidAlertCount, p.BankSlipPaymentMethodId, stored?.Id, options, p.ShipWithoutInvoice);
     }
 
     public async Task<Result<SalesOrderParametersView>> UpdateAsync(SalesOrderParametersInput input, CancellationToken cancellationToken = default)
@@ -56,10 +63,28 @@ public sealed class SalesOrderParametersService(ISalesDb db, IPaymentMethods met
         }
 
         var row = await db.SalesOrderParameters.OrderBy(p => p.Id).FirstOrDefaultAsync(cancellationToken);
+        var shipWithoutInvoice = input.ShipWithoutInvoice ?? row?.ShipWithoutInvoice ?? false;
+        var toggled = shipWithoutInvoice != (row?.ShipWithoutInvoice ?? false);
+        if (toggled && !await permissions.HasPermissionAsync("sales", "approve", cancellationToken))
+        {
+            return Error.Forbidden(Error.Codes.Forbidden, "Só quem aprova em Vendas liga ou desliga \"Enviar sem nota\".");
+        }
+
         if (row is null)
         {
             row = new SalesOrderParameters();
             db.SalesOrderParameters.Add(row);
+        }
+
+        row.ShipWithoutInvoice = shipWithoutInvoice;
+        if (toggled)
+        {
+            // CA 18: a mudança fica na auditoria (entidade IAuditable) e os Proprietários são avisados.
+            var title = shipWithoutInvoice ? "\"Enviar sem nota\" foi ligado nos pedidos de venda" : "\"Enviar sem nota\" foi desligado nos pedidos de venda";
+            foreach (var owner in await users.OwnerIdsAsync(cancellationToken))
+            {
+                notifications.Notify(owner, ShipWithoutInvoiceNoticeType, title, ParametersLink);
+            }
         }
 
         row.DiscountLimitPct = input.DiscountLimitPct;

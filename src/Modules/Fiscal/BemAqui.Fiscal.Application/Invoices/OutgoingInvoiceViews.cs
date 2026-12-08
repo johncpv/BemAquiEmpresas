@@ -11,7 +11,8 @@ public sealed record OutgoingInvoiceItemInput(Guid Id, decimal Quantity, decimal
 
 /// <summary>"Salvar rascunho" (CA 3): itens, frete e outras despesas da nota (rateados), informações complementares e o envio ao cliente.</summary>
 public sealed record UpdateOutgoingInvoiceRequest(
-    IReadOnlyList<OutgoingInvoiceItemInput> Items, decimal Freight, decimal OtherExpenses, string? AdditionalInformation, bool SendToCustomer, string? EmailCc, uint Version);
+    IReadOnlyList<OutgoingInvoiceItemInput> Items, decimal Freight, decimal OtherExpenses, string? AdditionalInformation, bool SendToCustomer, string? EmailCc, uint Version,
+    int? FreightMode = null);
 
 /// <summary>Comando sobre a versão aberta na tela (emitir, corrigir, descartar).</summary>
 public sealed record OutgoingInvoiceVersionRequest(uint Version);
@@ -44,18 +45,30 @@ public sealed record OutgoingInvoiceView(
     decimal TotalAmount, decimal CostTaxAmount, string? CalculationError, int? RejectionCode, string? RejectionReason, string? SuggestedAction, string? Guidance,
     DateTimeOffset? ProcessingSince, DateTimeOffset? ContingencySince, Guid? XmlAttachmentId, Guid? DanfeAttachmentId, bool SendToCustomer, string? EmailCc,
     DateTimeOffset? EmailedAt, IReadOnlyList<ContractInstallmentView> Installments, OutgoingInvoiceActions Actions, DateTimeOffset CreatedAt, string? CreatedByName,
-    DateTimeOffset? DiscardedAt, uint Version, InvoiceCancellationView Cancellation);
+    DateTimeOffset? DiscardedAt, uint Version, InvoiceCancellationView Cancellation, Guid? SalesOrderId = null, string? SalesOrderNumber = null, bool IssuedOutside = false);
 
 /// <summary>Nota na lista "Emitidas" (CA 17): número, série, data, cliente, projeto, valor, impostos, ambiente e situação (sem documento do cliente).</summary>
 public sealed record OutgoingInvoiceRow(
     Guid Id, int? Series, long? Number, DateOnly? IssuedOn, DateTimeOffset CreatedAt, Guid? PartyId, string PartyName, Guid? ProjectId, string? ProjectNumber, string? ShipmentNumber,
-    decimal TotalAmount, decimal TaxAmount, FiscalEnvironment Environment, OutgoingInvoiceStatus Status, InvoiceType Type = InvoiceType.NFe, string? InstallationOrderNumber = null);
+    decimal TotalAmount, decimal TaxAmount, FiscalEnvironment Environment, OutgoingInvoiceStatus Status, InvoiceType Type = InvoiceType.NFe, string? InstallationOrderNumber = null,
+    string? SalesOrderNumber = null);
 
 /// <summary>Página da lista com os totais do filtro (valor e impostos, CA 17).</summary>
 public sealed record OutgoingInvoicePage(IReadOnlyList<OutgoingInvoiceRow> Items, int Total, int Page, int PageSize, decimal TotalAmount, decimal TaxAmount);
 
 /// <summary>Filtros da lista na URL (CA 17).</summary>
-public sealed record OutgoingInvoiceQuery(DateOnly? From, DateOnly? To, OutgoingInvoiceStatus? Status, Guid? PartyId, Guid? ProjectId, InvoiceType? Type = null, bool? CancellationRequested = null);
+public sealed record OutgoingInvoiceQuery(
+    DateOnly? From, DateOnly? To, OutgoingInvoiceStatus? Status, Guid? PartyId, Guid? ProjectId, InvoiceType? Type = null, bool? CancellationRequested = null,
+    OutgoingInvoiceSource? Source = null);
+
+/// <summary>VND-02b-2: filtro "Origem" da lista: romaneio do projeto, pedido de venda ou instalação (NFS-e).</summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<OutgoingInvoiceSource>))]
+public enum OutgoingInvoiceSource
+{
+    Shipment,
+    SalesOrder,
+    Installation,
+}
 
 // ---------- FIS-03b: cancelamento, carta de correção e inutilização ----------
 

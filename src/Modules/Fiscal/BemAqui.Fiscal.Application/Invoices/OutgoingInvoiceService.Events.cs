@@ -60,7 +60,7 @@ public sealed partial class OutgoingInvoiceService
     public async Task<Result<FiscalEventResultView>> CancelAsync(Guid id, CancelInvoiceRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var invoice = await db.OutgoingInvoices.FirstOrDefaultAsync(i => i.Id == id && i.ShipmentId != null, cancellationToken);
+        var invoice = await db.OutgoingInvoices.FirstOrDefaultAsync(i => i.Id == id && (i.ShipmentId != null || i.SaleId != null), cancellationToken);
         if (invoice is null)
         {
             return NotFound();
@@ -155,7 +155,7 @@ public sealed partial class OutgoingInvoiceService
     public async Task<Result<CancellationRequestView>> RequestCancellationAsync(Guid id, CancellationRequestInput input, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
-        var invoice = await db.OutgoingInvoices.AsNoTracking().FirstOrDefaultAsync(i => i.Id == id && i.ShipmentId != null, cancellationToken);
+        var invoice = await db.OutgoingInvoices.AsNoTracking().FirstOrDefaultAsync(i => i.Id == id && (i.ShipmentId != null || i.SaleId != null), cancellationToken);
         if (invoice is null)
         {
             return NotFound();
@@ -211,7 +211,7 @@ public sealed partial class OutgoingInvoiceService
     {
         ArgumentNullException.ThrowIfNull(input);
         var request = await db.CancellationRequests.FirstOrDefaultAsync(r => r.Id == requestId && r.InvoiceId == id, cancellationToken);
-        var invoice = request is null ? null : await db.OutgoingInvoices.AsNoTracking().FirstOrDefaultAsync(i => i.Id == id && i.ShipmentId != null, cancellationToken);
+        var invoice = request is null ? null : await db.OutgoingInvoices.AsNoTracking().FirstOrDefaultAsync(i => i.Id == id && (i.ShipmentId != null || i.SaleId != null), cancellationToken);
         if (request is null || invoice is null)
         {
             return Error.NotFound(FiscalErrorCodes.NotFound, "Pedido de cancelamento não encontrado.");
@@ -252,7 +252,7 @@ public sealed partial class OutgoingInvoiceService
     public async Task<Result<FiscalEventResultView>> CorrectAsync(Guid id, CorrectInvoiceRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var invoice = await db.OutgoingInvoices.FirstOrDefaultAsync(i => i.Id == id && i.ShipmentId != null, cancellationToken);
+        var invoice = await db.OutgoingInvoices.FirstOrDefaultAsync(i => i.Id == id && (i.ShipmentId != null || i.SaleId != null), cancellationToken);
         if (invoice is null)
         {
             return NotFound();
@@ -336,7 +336,7 @@ public sealed partial class OutgoingInvoiceService
     /// <summary>Aba Eventos (CA 16), do mais novo ao mais antigo.</summary>
     public async Task<Result<IReadOnlyList<FiscalEventView>>> EventsAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        if (!await db.OutgoingInvoices.AnyAsync(i => i.Id == id && i.ShipmentId != null, cancellationToken))
+        if (!await db.OutgoingInvoices.AnyAsync(i => i.Id == id && (i.ShipmentId != null || i.SaleId != null), cancellationToken))
         {
             return NotFound();
         }
@@ -374,7 +374,7 @@ public sealed partial class OutgoingInvoiceService
     /// <summary>DANFE da nota cancelada, com a marca (CA 6).</summary>
     public async Task<Result<InvoiceFileContent>> CancelledDanfeAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var invoice = await db.OutgoingInvoices.AsNoTracking().FirstOrDefaultAsync(i => i.Id == id && i.ShipmentId != null, cancellationToken);
+        var invoice = await db.OutgoingInvoices.AsNoTracking().FirstOrDefaultAsync(i => i.Id == id && (i.ShipmentId != null || i.SaleId != null), cancellationToken);
         return invoice is null ? NotFound() : await AttachmentAsync(id, invoice.CancelledDanfeAttachmentId, "O DANFE da nota cancelada ainda não foi guardado.", cancellationToken);
     }
 

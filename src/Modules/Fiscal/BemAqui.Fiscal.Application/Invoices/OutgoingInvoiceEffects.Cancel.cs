@@ -62,14 +62,15 @@ public sealed partial class OutgoingInvoiceEffects
         if (invoice.MarkCancellationPublished(cancelledOn, now))
         {
             var applies = false;
-            if (invoice.Environment == FiscalEnvironment.Production && invoice.Type == InvoiceType.NFe && invoice.IssuedOn is { } issued)
+            if (invoice.Environment == FiscalEnvironment.Production && invoice.Type == InvoiceType.NFe && !invoice.IsSale && invoice.IssuedOn is { } issued)
             {
                 // A mesma regra da autorização (ADR 0025 adendo): só a nota que entrou no custo ganha o reverso.
                 var cutover = await db.FiscalSettings.AsNoTracking().Select(s => s.ProjectTaxCutoverOn).FirstOrDefaultAsync(ct);
                 applies = cutover is { } cut && issued >= cut;
             }
 
-            events.Publish(new InvoiceCancelled(invoice.Id, invoice.Type, invoice.ProjectId, invoice.ShipmentId, cancelledOn, invoice.CostTaxAmount, invoice.TotalAmount, applies));
+            events.Publish(new InvoiceCancelled(invoice.Id, invoice.Type, invoice.ProjectId, invoice.ShipmentId, cancelledOn, invoice.CostTaxAmount, invoice.TotalAmount, applies,
+                invoice.SaleId));
             await NotifyCancelledAsync(invoice, cancel, ct);
             await CloseRequestsAsync(invoice, now, ct);
         }

@@ -2,6 +2,7 @@ using BemAqui.BuildingBlocks.Jobs;
 using BemAqui.BuildingBlocks.Messaging;
 using BemAqui.BuildingBlocks.Tenancy;
 using BemAqui.Finance.Contracts;
+using BemAqui.Fiscal.Contracts;
 using BemAqui.Sales.Contracts;
 using BemAqui.Sales.Domain;
 using Hangfire;
@@ -30,6 +31,26 @@ public sealed class SalesOrderConsumers(SalesOrderService orders) : IIntegration
     }
 }
 
+/// <summary>
+/// VND-02b-2 CA 6, 10, 11 e 14: a nota da venda autorizada ou cancelada mexe no pedido. O consumidor <b>relê a situação atual</b> da nota
+/// (<see cref="IOutgoingInvoices.ForSalesOrderAsync(Guid, bool, CancellationToken)"/>) em vez de seguir só o evento (A4): a cancelada que chega antes da
+/// autorizada não fatura o pedido. Nota sem venda (romaneio, instalação) é ignorada.
+/// </summary>
+public sealed class SalesOrderInvoiceConsumers(SalesOrderService orders) : IIntegrationEventConsumer<InvoiceAuthorized>, IIntegrationEventConsumer<InvoiceCancelled>
+{
+    public Task HandleAsync(InvoiceAuthorized integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        return integrationEvent.SaleId is { } saleId ? orders.HandleInvoiceChangedAsync(saleId, integrationEvent.InvoiceId, cancelled: false, cancellationToken) : Task.CompletedTask;
+    }
+
+    public Task HandleAsync(InvoiceCancelled integrationEvent, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(integrationEvent);
+        return integrationEvent.SaleId is { } saleId ? orders.HandleInvoiceChangedAsync(saleId, integrationEvent.InvoiceId, cancelled: true, cancellationToken) : Task.CompletedTask;
+    }
+}
+
 /// <summary>Leitura do pedido pelos outros módulos (<see cref="ISalesOrderLookup"/>), sem dado pessoal.</summary>
 public sealed class SalesOrderLookup(ISalesDb db) : ISalesOrderLookup
 {
@@ -44,7 +65,7 @@ public sealed class SalesOrderLookup(ISalesDb db) : ISalesOrderLookup
             .Select(Summary).ToListAsync(cancellationToken);
 
     private static readonly System.Linq.Expressions.Expression<Func<SalesOrder, SalesOrderSummary>> Summary = o =>
-        new SalesOrderSummary(o.Id, o.Number, o.Status, o.Origin, o.SourceAppId, o.ExternalId, o.CustomerId, o.Total, o.SaleId, o.ReceivableId, o.CreatedAt, o.UpdatedAt);
+        new SalesOrderSummary(o.Id, o.Number, o.Status, o.Origin, o.SourceAppId, o.ExternalId, o.CustomerId, o.Total, o.SaleId, o.ReceivableId, o.CreatedAt, o.UpdatedAt, o.ShippingMethod);
 }
 
 public sealed record SalesOrderExpiryArgs;

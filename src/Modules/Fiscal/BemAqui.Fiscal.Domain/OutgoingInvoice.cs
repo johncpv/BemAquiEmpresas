@@ -77,6 +77,21 @@ public sealed partial class OutgoingInvoice : Entity, IAuditable, IConcurrencyVe
 
     public Guid? ProjectId { get; init; }
 
+    /// <summary>VND-02b-2: venda de onde a nota nasceu (pedido pago); a nota nunca baixa estoque (a baixa foi na venda) nem entra na receita por nota.</summary>
+    public Guid? SaleId { get; init; }
+
+    /// <summary>VND-02b-2: pedido de venda da nota (só o id, ADR 0006); a tela do pedido e os consumidores do Sales leem a nota por ele.</summary>
+    public Guid? SalesOrderId { get; init; }
+
+    /// <summary>Número do pedido copiado ("Pedido PV-…" na lista, sem ir ao Sales por linha).</summary>
+    public string? SalesOrderNumber { get; init; }
+
+    /// <summary>VND-02b-2 (M4): tentativa da nota sobre a venda (1 na primeira; "Nova nota" depois da cancelada soma 1).</summary>
+    public int SaleAttempt { get; init; } = 1;
+
+    /// <summary>VND-02b-2 CA 17: nota emitida fora do sistema e só registrada aqui (número, série, chave e data); nunca vai ao Emissor.</summary>
+    public bool IssuedOutside { get; private set; }
+
     public Guid? ContractId { get; init; }
 
     /// <summary>Cliente do projeto (o destinatário).</summary>
@@ -388,6 +403,34 @@ public sealed partial class OutgoingInvoice : Entity, IAuditable, IConcurrencyVe
         UpdatedBy = by,
     };
 
+    /// <summary>VND-02b-2 CA 1: rascunho a partir da venda do pedido pago (nunca emitido sozinho); itens e valores chegam pelo montador e pelo cálculo.</summary>
+    public static OutgoingInvoice NewSaleDraft(Guid saleId, Guid orderId, string orderNumber, Guid partyId, int saleAttempt, Guid? by, DateTimeOffset at) => new()
+    {
+        SaleId = saleId, SalesOrderId = orderId, SalesOrderNumber = orderNumber, PartyId = partyId, SaleAttempt = saleAttempt, CreatedBy = by, CreatedAt = at, UpdatedAt = at,
+        UpdatedBy = by,
+    };
+
+    /// <summary>
+    /// VND-02b-2 CA 17: "Nota informada por fora": a nota já autorizada em outro emissor (ou pelo marketplace), registrada com número, série, chave e data; a
+    /// situação nasce <c>Authorized</c> e a data da nota é a informada. Nunca vai ao Emissor, não entra na receita por nota e não baixa estoque.
+    /// </summary>
+    public static OutgoingInvoice RegisteredOutside(
+        Guid saleId, Guid orderId, string orderNumber, Guid partyId, int saleAttempt, int series, long number, string accessKey, DateOnly issuedOn, decimal total, Guid? by,
+        DateTimeOffset at)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(accessKey);
+        return new OutgoingInvoice
+        {
+            SaleId = saleId, SalesOrderId = orderId, SalesOrderNumber = orderNumber, PartyId = partyId, SaleAttempt = saleAttempt, CreatedBy = by, CreatedAt = at, UpdatedAt = at,
+            UpdatedBy = by, IssuedBy = by, IssuedOutside = true, Status = OutgoingInvoiceStatus.Authorized, Series = series, Number = number, AccessKey = accessKey,
+            AuthorizedAt = at, Environment = FiscalEnvironment.Production, TotalAmount = Math.Round(total, 2, MidpointRounding.AwayFromZero), SendToCustomer = false,
+            IssuedOn = issuedOn,
+        };
+    }
+
+    /// <summary>Nota da venda (pedido de venda), não do romaneio nem da instalação.</summary>
+    public bool IsSale => SaleId is not null;
+
     /// <summary>Totais do cálculo (CA 3): o total da nota e o custo do projeto vêm da soma dos itens, nunca digitados.</summary>
     public void ApplyTotals(InvoiceTotals totals, string? calculationError)
     {
@@ -643,4 +686,10 @@ public static class FiscalErrorCodes
     public const string TooManyCorrections = "fiscal_too_many_corrections";
     public const string NumberNotInvalidable = "fiscal_number_not_invalidable";
     public const string RequestClosed = "fiscal_cancellation_request_closed";
+
+    // VND-02b-2: nota da venda.
+    public const string SalesOrderNotPicked = "fiscal_sales_order_not_picked";
+    public const string SalesOrderCancelled = "fiscal_sales_order_cancelled";
+    public const string AccessKeyExists = "fiscal_access_key_exists";
+    public const string SaleInvoiceActive = "fiscal_sale_invoice_active";
 }

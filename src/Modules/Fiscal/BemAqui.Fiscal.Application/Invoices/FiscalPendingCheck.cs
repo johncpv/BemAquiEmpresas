@@ -47,12 +47,12 @@ public sealed partial class FiscalPendingChecker(
         var now = clock.GetUtcNow();
         var cutoff = now - options.Value.PendingAfter;
         var ids = await db.OutgoingInvoices.AsNoTracking()
-            .Where(i => (Pending.Contains(i.Status) && i.ProcessingSince <= cutoff) || (i.Status == OutgoingInvoiceStatus.Authorized && i.Origin == InvoiceOrigin.Emitter
-                && (i.XmlAttachmentId == null || (i.ShipmentId != null && (i.DanfeAttachmentId == null || i.AuthorizationPublishedAt == null))
+            .Where(i => (Pending.Contains(i.Status) && i.ProcessingSince <= cutoff) || (i.Status == OutgoingInvoiceStatus.Authorized && i.Origin == InvoiceOrigin.Emitter && !i.IssuedOutside
+                && (i.XmlAttachmentId == null || ((i.ShipmentId != null || i.SaleId != null) && (i.DanfeAttachmentId == null || i.AuthorizationPublishedAt == null))
                     || (i.Type == BemAqui.Fiscal.Contracts.InvoiceType.NFSe && i.AuthorizationPublishedAt == null)))
                 // FIS-03b: cancelamento enviado sem resposta (reconsulta) e cancelada pela metade (evento, DANFE com a marca).
                 || (i.Status == OutgoingInvoiceStatus.Authorized && i.CancellationSentAt != null && i.CancellationSentAt <= cutoff)
-                || (i.Status == OutgoingInvoiceStatus.Cancelled && i.ShipmentId != null && (i.CancellationPublishedAt == null || i.CancelledDanfeAttachmentId == null)))
+                || (i.Status == OutgoingInvoiceStatus.Cancelled && (i.ShipmentId != null || i.SaleId != null) && (i.CancellationPublishedAt == null || i.CancelledDanfeAttachmentId == null)))
             .OrderBy(i => i.ProcessingSince).Select(i => i.Id).Take(BatchSize).ToListAsync(cancellationToken);
         if (ids.Count == 0)
         {

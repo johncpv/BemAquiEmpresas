@@ -5,7 +5,7 @@ namespace BemAqui.Sales.Contracts;
 
 /// <summary>
 /// Situação do pedido de venda (VND-02a, 04-fluxos §1.12): rascunho, aberto (estoque reservado), aguardando pagamento (cobrança emitida), pago (virou
-/// venda) e cancelado. VND-02b-1: separado, enviado e entregue (sem nota fiscal; o faturado chega com a VND-02b-2). Valor novo só no fim.
+/// venda) e cancelado. VND-02b-1: separado, enviado e entregue. VND-02b-2: faturado (NF-e autorizada, entre separado e enviado). Valor novo só no fim.
 /// <b>Regra para integradores (API v1):</b> a lista de situações pode crescer; valor desconhecido depois de <c>Paid</c> = pedido em andamento (pago).
 /// </summary>
 [JsonConverter(typeof(JsonStringEnumConverter<SalesOrderStatus>))]
@@ -19,6 +19,9 @@ public enum SalesOrderStatus
     Picked,
     Shipped,
     Delivered,
+
+    /// <summary>VND-02b-2: NF-e autorizada (ou informada por fora); vem de <see cref="Picked"/> e segue para enviado ou entregue no balcão.</summary>
+    Invoiced,
 }
 
 /// <summary>Forma de entrega do pedido (VND-02b-1 CA 6 e 7): entrega própria, transportadora, correio ou retirada no balcão.</summary>
@@ -48,7 +51,7 @@ public enum SalesOrderOrigin
 /// <summary>Pedido para os outros módulos e para a tradução dos avisos (INT-02): só ids, número, origem, situação, total e datas. Sem dado pessoal.</summary>
 public sealed record SalesOrderSummary(
     Guid Id, string Number, SalesOrderStatus Status, SalesOrderOrigin Origin, Guid? SourceAppId, string? ExternalId, Guid CustomerId, decimal Total, Guid? SaleId, Guid? ReceivableId,
-    DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
+    DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, SalesOrderShippingMethod? ShippingMethod = null);
 
 /// <summary>Leitura do pedido pelos consumidores dos eventos (INT-02, VND-02b), sem tocar em <c>sales.orders</c>.</summary>
 public interface ISalesOrderLookup
@@ -87,6 +90,10 @@ public sealed record OrderPicked(Guid OrderId, string Number, SalesOrderOrigin O
 public sealed record OrderShipped(
     Guid OrderId, string Number, SalesOrderOrigin Origin, Guid? SourceAppId, string? ExternalId, SalesOrderStatus Status, decimal Total, DateTimeOffset At,
     SalesOrderShippingMethod ShippingMethod)
+    : IIntegrationEvent;
+
+/// <summary>VND-02b-2 CA 6 e 23: NF-e autorizada (ou informada por fora) da venda do pedido: separado → faturado. Sem dado pessoal (nem número da nota).</summary>
+public sealed record OrderInvoiced(Guid OrderId, string Number, SalesOrderOrigin Origin, Guid? SourceAppId, string? ExternalId, SalesOrderStatus Status, decimal Total, DateTimeOffset At)
     : IIntegrationEvent;
 
 /// <summary>Entrega confirmada ou entrega no balcão (VND-02b-1 CA 6 e 7). Sem dado pessoal e sem rastreio.</summary>

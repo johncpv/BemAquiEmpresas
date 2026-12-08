@@ -32,15 +32,15 @@ internal static class FiscalOutgoingInvoiceEndpoints
             });
 
         invoices.MapGet(string.Empty, async (DateOnly? from, DateOnly? to, OutgoingInvoiceStatus? status, Guid? partyId, Guid? projectId, bool? cancellationRequested, int? page, int? pageSize,
-                BemAqui.Fiscal.Contracts.InvoiceType? type, OutgoingInvoiceService service, CancellationToken ct) =>
-                Results.Ok(await service.ListAsync(new OutgoingInvoiceQuery(from, to, status, partyId, projectId, type, cancellationRequested),
+                BemAqui.Fiscal.Contracts.InvoiceType? type, OutgoingInvoiceSource? source, OutgoingInvoiceService service, CancellationToken ct) =>
+                Results.Ok(await service.ListAsync(new OutgoingInvoiceQuery(from, to, status, partyId, projectId, type, cancellationRequested, source),
                     new PageRequest(page ?? 1, pageSize ?? PageRequest.DefaultPageSize).Normalize(), ct)))
             .RequirePermission("fiscal.view").WithName("ListOutgoingInvoices").Produces<OutgoingInvoicePage>();
         // EXP-05 CA 16: o livro simples das Emitidas em Excel, com os filtros da tela e o total das autorizadas.
         invoices.MapGet("/export", (string? format, DateOnly? from, DateOnly? to, OutgoingInvoiceStatus? status, Guid? partyId, Guid? projectId, bool? cancellationRequested,
-                BemAqui.Fiscal.Contracts.InvoiceType? type, HttpContext http, OutgoingInvoiceService service, ListExportService export, CancellationToken ct) =>
+                BemAqui.Fiscal.Contracts.InvoiceType? type, OutgoingInvoiceSource? source, HttpContext http, OutgoingInvoiceService service, ListExportService export, CancellationToken ct) =>
                 export.ExportAsync(http, format, async (max, c) => Result<ExportData<OutgoingBookRow>>.Success(
-                    await service.BookAsync(new OutgoingInvoiceQuery(from, to, status, partyId, projectId, type, cancellationRequested), max, c)), ct))
+                    await service.BookAsync(new OutgoingInvoiceQuery(from, to, status, partyId, projectId, type, cancellationRequested, source), max, c)), ct))
             .RequirePermission("fiscal.view").WithName("ExportOutgoingInvoices");
         invoices.MapGet("/to-issue", async (OutgoingInvoiceService service, CancellationToken ct) => Results.Ok(await service.ToIssueAsync(ct)))
             .RequirePermission("fiscal.create").WithName("ListInvoicesToIssue").Produces<IReadOnlyList<InvoiceQueueRow>>();
@@ -49,6 +49,13 @@ internal static class FiscalOutgoingInvoiceEndpoints
         invoices.MapPost(string.Empty, async (CreateOutgoingInvoiceRequest request, OutgoingInvoiceService service, CancellationToken ct) =>
                 (await service.CreateAsync(request, ct)).ToHttpResult(view => Results.Created("/api/v1/fiscal/outgoing-invoices/" + view.Id, view)))
             .RequirePermission("fiscal.create").RequireIdempotencyKey().WithName("CreateOutgoingInvoice").Produces<OutgoingInvoiceView>(StatusCodes.Status201Created);
+        // VND-02b-2: a nota da venda pelo pedido: "Nova nota" depois da cancelada (M4) e "Nota informada por fora" (CA 17).
+        invoices.MapPost("/sales-orders/{orderId:guid}", async (Guid orderId, OutgoingInvoiceService service, CancellationToken ct) =>
+                (await service.NewForSaleAsync(orderId, ct)).ToHttpResult(view => Results.Created("/api/v1/fiscal/outgoing-invoices/" + view.Id, view)))
+            .RequirePermission("fiscal.create").WithName("CreateSalesOrderInvoice").Produces<OutgoingInvoiceView>(StatusCodes.Status201Created);
+        invoices.MapPost("/sales-orders/{orderId:guid}/outside", async (Guid orderId, RegisterOutsideInvoiceRequest request, OutgoingInvoiceService service, CancellationToken ct) =>
+                (await service.RegisterOutsideAsync(orderId, request, ct)).ToHttpResult(view => Results.Created("/api/v1/fiscal/outgoing-invoices/" + view.Id, view)))
+            .RequirePermission("fiscal.create").WithName("RegisterOutsideSalesOrderInvoice").Produces<OutgoingInvoiceView>(StatusCodes.Status201Created);
         invoices.MapGet("/{id:guid}", async (Guid id, OutgoingInvoiceService service, CancellationToken ct) => (await service.GetAsync(id, ct)).ToHttpResult())
             .RequirePermission("fiscal.view").WithName("GetOutgoingInvoice").Produces<OutgoingInvoiceView>();
         invoices.MapPut("/{id:guid}", async (Guid id, UpdateOutgoingInvoiceRequest request, OutgoingInvoiceService service, CancellationToken ct) =>

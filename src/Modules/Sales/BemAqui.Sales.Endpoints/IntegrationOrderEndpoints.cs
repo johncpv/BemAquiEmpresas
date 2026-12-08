@@ -45,9 +45,9 @@ public sealed record IntegrationOrderCharge(Guid Id, string Status, string? Slip
 public sealed record IntegrationOrderInvoice(
     Guid Id, InvoiceType Type, string Status, int? Series, long? Number, string? AccessKey, DateOnly? IssuedOn, string DanfeUrl, Guid? PartyId = null, Guid? SalesOrderId = null);
 
-/// <summary>Data de cada estado (a última passagem por ele); null se ainda não passou.</summary>
+/// <summary>Data de cada estado (a última passagem por ele); null se ainda não passou. VND-02b-2: <c>InvoicedAt</c> (aditivo).</summary>
 public sealed record IntegrationOrderDates(DateTimeOffset CreatedAt, DateTimeOffset? ConfirmedAt, DateTimeOffset? ChargedAt, DateTimeOffset? PaidAt, DateTimeOffset? CancelledAt,
-    DateTimeOffset? PickedAt, DateTimeOffset? ShippedAt, DateTimeOffset? DeliveredAt);
+    DateTimeOffset? PickedAt, DateTimeOffset? ShippedAt, DateTimeOffset? DeliveredAt, DateTimeOffset? InvoicedAt = null);
 
 /// <summary>
 /// Pedido visto pelo aplicativo (CA 15): número, estado, origem, linhas, total, cobrança (id e estado), nota (id e estado) e as datas de cada estado.
@@ -221,7 +221,7 @@ internal static class IntegrationOrderEndpoints
             d.Charge is { } c ? new IntegrationOrderCharge(c.ReceivableId, c.Status.ToString(), c.Slip?.Status.ToString()) : null,
             invoice is null ? null : Invoice(invoice, d.Id),
             new IntegrationOrderDates(d.CreatedAt, Last(SalesOrderStatus.Open), Last(SalesOrderStatus.AwaitingPayment), Last(SalesOrderStatus.Paid), Last(SalesOrderStatus.Cancelled),
-                Last(SalesOrderStatus.Picked), Last(SalesOrderStatus.Shipped), Last(SalesOrderStatus.Delivered)),
+                Last(SalesOrderStatus.Picked), Last(SalesOrderStatus.Shipped), Last(SalesOrderStatus.Delivered), Last(SalesOrderStatus.Invoiced)),
             d.Version, SalesOrderService.AppSeesPriceFloor(d.Problems));
     }
 
