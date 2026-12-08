@@ -1,7 +1,5 @@
-using System.Globalization;
 using System.Text.Json.Serialization;
 using BemAqui.BuildingBlocks.Integration;
-using BemAqui.BuildingBlocks.Paging;
 using BemAqui.BuildingBlocks.Persistence;
 using BemAqui.BuildingBlocks.Persistence.Auditing;
 using BemAqui.BuildingBlocks.Security;
@@ -12,14 +10,25 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BemAqui.BuildingBlocks.WhatsApp;
 
-/// <summary>"Pediu para sair" ou "Pediu para voltar" marcado no ERP (ATD-06a CA 11): o telefone em E.164 e <c>stop</c> ou <c>resume</c>.</summary>
-public sealed record WhatsAppOptOutInput(string? Phone, string? Action);
+/// <summary>
+/// "Pediu para sair" ou "Pediu para voltar" marcado no ERP (ATD-06a CA 11): o telefone em E.164, <c>stop</c> ou <c>resume</c> e, no <c>resume</c>, o motivo
+/// (obrigatório, revisão de segurança E2).
+/// </summary>
+public sealed record WhatsAppOptOutInput(string? Phone, string? Action, string? Reason = null);
 
 /// <summary>
-/// Resultado da marcação: telefone mascarado, se a marca de saída vale agora, quando mudou, se mudou de fato (repetido não muda) e se o Conecta foi
-/// avisado (só com a conexão ativa que assina o aviso).
+/// Resultado da marcação: telefone mascarado, se a marca de saída vale agora e a situação do Conecta (<see cref="WhatsAppOptOutConecta"/>). Não diz se o
+/// telefone já estava marcado nem desde quando (revisão de segurança E6): a resposta é a mesma para o número novo e para o repetido.
 /// </summary>
-public sealed record WhatsAppOptOutView(string Phone, bool OptedOut, DateTimeOffset At, bool Changed, bool ConectaNotified);
+public sealed record WhatsAppOptOutView(string Phone, bool OptedOut, string Conecta);
+
+/// <summary>Situação do Conecta para as marcas do ERP (E1): recebe o aviso, precisa autorizar de novo (a conexão não assina o tipo) ou não está conectado.</summary>
+public static class WhatsAppOptOutConecta
+{
+    public const string Linked = "linked";
+    public const string Reauthorize = "reauthorize";
+    public const string NotConnected = "not_connected";
+}
 
 /// <summary>A mudança lida pelo Conecta (CA 11): o telefone, <c>stop</c> ou <c>resume</c> e quando. Nada além disso.</summary>
 public sealed record IntegrationWhatsAppOptOutChange(
@@ -28,26 +37,45 @@ public sealed record IntegrationWhatsAppOptOutChange(
     [property: JsonPropertyName("action")] string Action,
     [property: JsonPropertyName("occurred_at")] DateTimeOffset OccurredAt);
 
-/// <summary>Linha da reconciliação (CA 11): só o id e quando; o telefone é lido um a um.</summary>
-public sealed record IntegrationWhatsAppOptOutRef([property: JsonPropertyName("id")] Guid Id, [property: JsonPropertyName("occurred_at")] DateTimeOffset OccurredAt);
+/// <summary>Opt-out vigente na reconciliação (CA 11, revisão C2/E3): o id, o telefone e desde quando. Só o Conecta lê, e a leitura é auditada (hash).</summary>
+public sealed record IntegrationWhatsAppOptOutItem(
+    [property: JsonPropertyName("id")] Guid Id,
+    [property: JsonPropertyName("to")] string To,
+    [property: JsonPropertyName("occurred_at")] DateTimeOffset OccurredAt);
+
+/// <summary>
+/// Página da reconciliação por cursor (E3): <paramref name="NextCursor"/> é o ponto depois do último item (ou o <c>after</c> pedido, se a página veio vazia);
+/// <paramref name="HasMore"/> diz se há mais itens depois dele. Sem salto nem repetição quando a lista muda no meio da leitura.
+/// </summary>
+public sealed record IntegrationWhatsAppOptOutPage(IReadOnlyList<IntegrationWhatsAppOptOutItem> Items, string? NextCursor, bool HasMore);
 
 /// <summary>
 /// Opt-out de WhatsApp que nasce no ERP (ATD-06a CA 11, ATD-07 CA 17 no sentido ERP → Conecta). Marcar "Pediu para sair" (ou, na WPP-01, tirar o opt-in no
-/// portal) grava a marca de saída do telefone, cancela o que ainda não saiu e, <b>só com a conexão ativa do Conecta que assina o aviso</b>, grava na mesma
-/// transação o aviso assinado <c>whatsapp_opt_out.changed</c> com <c>data = {id, action}</c>, sem telefone, só para o aplicativo do Conecta da própria
-/// empresa (<see cref="OutboundWebhookMessage.OwnerAppId"/>). Sem conexão, nada fica em fila: ao reconectar, o Conecta pede a reconciliação. A mudança que
-/// veio do Conecta (CA 9) nunca gera o aviso (sem laço). O telefone nunca vai para log, aviso nem auditoria (na auditoria, só o hash).
+/// portal) grava a marca de saída do telefone, cancela o que ainda não saiu e, <b>com a conexão do Conecta cuja inscrição assina o aviso</b> (ativa ou
+/// retida; a retida é solta pelo publicador quando a conexão volta), grava na mesma transação o aviso assinado <c>whatsapp_opt_out.changed</c> com
+/// <c>data = {id, action}</c>, sem telefone, só para o aplicativo do Conecta da própria empresa (<see cref="OutboundWebhookMessage.OwnerAppId"/>). Sem isso,
+/// nada fica em fila: o Conecta reconcilia ao conectar, ao reativar, ao mudar as assinaturas e uma vez por dia. A mudança que veio do Conecta (CA 9) nunca
+/// gera o aviso (sem laço). O telefone nunca vai para log nem aviso; na auditoria, só o HMAC (<see cref="PhoneAuditHash"/>).
 /// </summary>
 public sealed class WhatsAppOptOutService(
-    BemAquiDbContext db, ConnectedAppContext app, IConnectedAppAccess access, IOutboundWebhookPublisher publisher, IAuditWriter audit, ITenantContext tenant, TimeProvider clock)
+    BemAquiDbContext db, ConnectedAppContext app, IConnectedAppAccess access, IOutboundWebhookPublisher publisher, IAuditWriter audit, ITenantContext tenant,
+    PhoneAuditHash phoneHash, TimeProvider clock)
 {
     public const string Stop = "stop";
     public const string Resume = "resume";
     public const string MarkedOutText = "Pediu para sair pelo WhatsApp (marcado no ERP)";
     public const string MarkedBackText = "Pediu para voltar pelo WhatsApp (marcado no ERP)";
     public const string ReconcileRef = "erp-opt-outs";
+    public const int MaxLimit = 100;
+    public const int ReasonMinLength = 5;
+    public const string ByHolderCode = "opt_out_by_holder";
+    public const string ByHolderMessage = "Quem pediu para sair pelo WhatsApp volta mandando VOLTAR no WhatsApp.";
+    public const string ReasonMessage = "Informe o motivo da volta (ex.: pediu por e-mail em 08/12).";
+    public const string InvalidCursorMessage = "Cursor inválido. Use o nextCursor de uma resposta anterior ou leia sem after.";
 
-    /// <summary>Marcação feita por alguém no ERP (origem <c>erp</c>).</summary>
+    /// <summary>
+    /// Marcação feita por alguém no ERP (origem <c>erp</c>). O <c>resume</c> exige motivo; o 2FA recente do <c>resume</c> é conferido na rota.
+    /// </summary>
     public async Task<Result<WhatsAppOptOutView>> MarkAsync(WhatsAppOptOutInput input, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -57,21 +85,40 @@ public sealed class WhatsAppOptOutService(
             return Invalid("phone", "Informe o telefone com DDI e DDD, como +5511999998888.");
         }
 
-        var action = (input.Action ?? string.Empty).Trim().ToLowerInvariant();
-        if (action is not (Stop or Resume))
+        var action = NormalizedAction(input.Action);
+        if (action is null)
         {
             return Invalid("action", "Informe action: stop ou resume.");
         }
 
-        return await ChangeAsync(phone, action == Stop, WhatsAppOptOutSources.Erp, cancellationToken);
+        string? reason = null;
+        if (action == Resume)
+        {
+            if (string.IsNullOrWhiteSpace(input.Reason) || input.Reason.Trim().Length < ReasonMinLength)
+            {
+                return Invalid("reason", ReasonMessage);
+            }
+
+            reason = WhatsAppIntegrationService.Sanitize(input.Reason);
+        }
+
+        return await ChangeAsync(phone, action == Stop, WhatsAppOptOutSources.Erp, reason, cancellationToken);
     }
+
+    /// <summary><c>stop</c> ou <c>resume</c> (sem diferença de caixa e espaço), ou nulo.</summary>
+    public static string? NormalizedAction(string? action) => (action ?? string.Empty).Trim().ToLowerInvariant() switch
+    {
+        Stop => Stop,
+        Resume => Resume,
+        _ => null,
+    };
 
     /// <summary>
     /// Muda a marca de saída do telefone (E.164) com a origem do ERP (<c>erp</c> ou <c>portal</c>) e grava tudo. SAIR: marca (ou renova a origem) e
-    /// cancela as mensagens que não saíram; VOLTAR: limpa a marca, sem recriar o opt-in (WPP-01 CA 5). Repetido (já fora, ou já de volta) não muda nada
-    /// e não avisa.
+    /// cancela as mensagens que não saíram; VOLTAR: limpa a marca, sem recriar o opt-in (WPP-01 CA 5), e é recusado (422) quando a marca vigente veio do
+    /// próprio titular pelo WhatsApp (E2). Repetido (já fora, ou já de volta) não muda nada e não avisa, mas responde igual (E6).
     /// </summary>
-    public async Task<Result<WhatsAppOptOutView>> ChangeAsync(string phone, bool stop, string source, CancellationToken cancellationToken = default)
+    public async Task<Result<WhatsAppOptOutView>> ChangeAsync(string phone, bool stop, string source, string? reason = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(phone);
         if (!WhatsAppOptOutSources.FromErp(source))
@@ -81,6 +128,11 @@ public sealed class WhatsAppOptOutService(
 
         var now = clock.GetUtcNow();
         var row = await db.WhatsAppOptOuts.FirstOrDefaultAsync(o => o.Phone == phone, cancellationToken);
+        if (!stop && row is { Active: true } && !WhatsAppOptOutSources.FromErp(row.Source))
+        {
+            return Error.Validation(ByHolderCode, ByHolderMessage, new Dictionary<string, string[]> { ["action"] = [ByHolderMessage] });
+        }
+
         var changed = false;
         var cancelled = 0;
         if (stop)
@@ -109,20 +161,29 @@ public sealed class WhatsAppOptOutService(
             changed = true;
         }
 
+        var (conecta, connection) = await ConectaAsync(cancellationToken);
         var notified = false;
-        if (changed)
+        if (changed && conecta == WhatsAppOptOutConecta.Linked)
         {
-            notified = await NoticeAsync(row!, stop, now, cancellationToken);
+            var type = OutboundWebhookCatalog.WhatsAppOptOutChanged;
+            await publisher.PublishAsync(new OutboundWebhookMessage(type, row!.Id, now, NoticeData(row.Id, stop), connection!.AppId), cancellationToken);
+            notified = true;
         }
 
         var hash = PhoneHash(phone);
         try
         {
-            await audit.RecordEventAsync(AuditEntity, row?.Id.ToString() ?? hash, AuditActions.WhatsAppOptOut, new Dictionary<string, object?>
+            var details = new Dictionary<string, object?>
             {
                 ["action"] = stop ? Stop : Resume, ["category"] = "transactional", ["phone"] = hash, ["text"] = stop ? MarkedOutText : MarkedBackText,
                 ["source"] = source, ["applied"] = changed, ["cancelled"] = cancelled, ["conecta_notified"] = notified,
-            }, cancellationToken);
+            };
+            if (reason is not null)
+            {
+                details["reason"] = reason;
+            }
+
+            await audit.RecordEventAsync(AuditEntity, row?.Id.ToString() ?? hash, AuditActions.WhatsAppOptOut, details, cancellationToken);
         }
         catch (DbUpdateException) when (row is not null && db.Entry(row).State == EntityState.Added)
         {
@@ -134,31 +195,26 @@ public sealed class WhatsAppOptOutService(
             return Error.Conflict("concurrency_conflict", "O telefone mudou no meio. Tente de novo.");
         }
 
-        return new WhatsAppOptOutView(IntegrationData.MaskPhone(phone), row?.Active == true, row?.CurrentAt ?? now, changed, notified);
+        return new WhatsAppOptOutView(IntegrationData.MaskPhone(phone), stop, conecta);
     }
 
     /// <summary>
-    /// Grava o aviso <c>whatsapp_opt_out.changed</c> (CA 11) só se há conexão ativa do Conecta e a inscrição dela assina o tipo: sem isso, nada (não há
-    /// fila). <c>data</c> só com o id da marca e a ação; o dono é o aplicativo do Conecta, então nenhum outro aplicativo recebe.
+    /// Situação do Conecta (E1): sem conexão não revogada, <c>not_connected</c>; com conexão cuja inscrição (ativa ou retida) assina o aviso, <c>linked</c>;
+    /// senão (conexão antiga, de antes do aviso), <c>reauthorize</c>. Os tipos são conferidos em memória (poucas inscrições por conexão).
     /// </summary>
-    private async Task<bool> NoticeAsync(WhatsAppOptOut row, bool stop, DateTimeOffset now, CancellationToken cancellationToken)
+    private async Task<(string Status, ConectaConnectionInfo? Connection)> ConectaAsync(CancellationToken cancellationToken)
     {
         var connection = await access.ConectaConnectionAsync(cancellationToken);
-        if (connection is not { Active: true })
+        if (connection is null)
         {
-            return false;
+            return (WhatsAppOptOutConecta.NotConnected, null);
         }
 
-        var type = OutboundWebhookCatalog.WhatsAppOptOutChanged;
-        var subscribed = await db.OutboundSubscriptions.AsNoTracking()
-            .AnyAsync(s => s.ConnectionId == connection.ConnectionId && s.Status == OutboundSubscriptionStatus.Active && s.Events.Contains(type), cancellationToken);
-        if (!subscribed)
-        {
-            return false;
-        }
-
-        await publisher.PublishAsync(new OutboundWebhookMessage(type, row.Id, now, NoticeData(row.Id, stop), connection.AppId), cancellationToken);
-        return true;
+        var events = await db.OutboundSubscriptions.AsNoTracking()
+            .Where(s => s.ConnectionId == connection.ConnectionId && (s.Status == OutboundSubscriptionStatus.Active || s.Status == OutboundSubscriptionStatus.Held))
+            .Select(s => s.Events).ToListAsync(cancellationToken);
+        var subscribed = events.Any(e => e.Contains(OutboundWebhookCatalog.WhatsAppOptOutChanged, StringComparer.Ordinal));
+        return (subscribed ? WhatsAppOptOutConecta.Linked : WhatsAppOptOutConecta.Reauthorize, connection);
     }
 
     /// <summary>O <c>data</c> do aviso: nunca o telefone.</summary>
@@ -166,8 +222,8 @@ public sealed class WhatsAppOptOutService(
         new Dictionary<string, object?> { ["id"] = id, ["action"] = stop ? Stop : Resume };
 
     /// <summary>
-    /// Leitura pelo Conecta (CA 11): a mudança vigente do telefone, só se ela nasceu no ERP; a que veio do próprio Conecta, ou id que não existe nesta
-    /// empresa, é 404 (o Conecta já sabe do que ele mesmo mandou). Auditada com o telefone em hash.
+    /// Leitura pelo Conecta (CA 11): a mudança vigente do telefone, só se ela nasceu no ERP; a que veio do próprio Conecta, id que não existe nesta
+    /// empresa ou quem não é o Conecta recebe 404 (falha fechada). Auditada com o HMAC do telefone.
     /// </summary>
     public async Task<IntegrationWhatsAppOptOutChange?> ReadAsync(Guid id, CancellationToken cancellationToken = default)
     {
@@ -182,22 +238,53 @@ public sealed class WhatsAppOptOutService(
     }
 
     /// <summary>
-    /// Reconciliação ao reconectar (CA 11): os opt-outs vigentes que nasceram no ERP, só id e data, paginados (até 100), auditada. O VOLTAR não entra:
-    /// o Conecta encerra as linhas <c>erp</c> que não estão aqui.
+    /// Reconciliação (CA 11, revisão C2/E3/E5): os opt-outs vigentes que nasceram no ERP, já com o telefone (o Conecta não lê item por item), em ordem de
+    /// (desde quando, id), por cursor (<c>after</c>), até <see cref="MaxLimit"/> por página. Só o aplicativo do Conecta: quem não é recebe 404, nunca lista
+    /// vazia. Cada página é auditada com o HMAC dos telefones lidos. O VOLTAR não entra: o Conecta encerra as linhas <c>erp</c> que não estão aqui.
     /// </summary>
-    public async Task<PagedList<IntegrationWhatsAppOptOutRef>> ReconcileAsync(PageRequest page, CancellationToken cancellationToken = default)
+    public async Task<Result<IntegrationWhatsAppOptOutPage>> ReconcileAsync(string? after, int? limit, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(page);
-        var conecta = await CallerIsConectaAsync(cancellationToken);
-        var list = await db.WhatsAppOptOuts.AsNoTracking()
-            .Where(o => conecta && (o.ResumedAt == null || o.ResumedAt < o.OptedOutAt) && (o.Source == WhatsAppOptOutSources.Erp || o.Source == WhatsAppOptOutSources.Portal))
-            .OrderBy(o => o.OptedOutAt).ThenBy(o => o.Id)
-            .Select(o => new IntegrationWhatsAppOptOutRef(o.Id, o.OptedOutAt)).ToPagedListAsync(page, cancellationToken);
-        await audit.RecordReadAsync(AuditEntity, ReconcileRef, "page:" + list.Page.ToString(CultureInfo.InvariantCulture), cancellationToken);
-        return list;
+        if (!await CallerIsConectaAsync(cancellationToken))
+        {
+            return Error.NotFound(Error.Codes.NotFound, IntegrationApi.NotFoundMessage);
+        }
+
+        var take = limit ?? MaxLimit;
+        if (take is < 1 or > MaxLimit)
+        {
+            return Invalid("limit", $"Informe limit entre 1 e {MaxLimit}.");
+        }
+
+        OutboundEventFeed.EventCursor? cursor = null;
+        if (!string.IsNullOrEmpty(after))
+        {
+            if (!OutboundEventFeed.EventCursor.TryParse(after, out var parsed))
+            {
+                return Invalid("after", InvalidCursorMessage);
+            }
+
+            cursor = parsed;
+        }
+
+        var query = db.WhatsAppOptOuts.AsNoTracking()
+            .Where(o => (o.ResumedAt == null || o.ResumedAt < o.OptedOutAt) && (o.Source == WhatsAppOptOutSources.Erp || o.Source == WhatsAppOptOutSources.Portal));
+        if (cursor is { } c)
+        {
+            query = query.Where(o => EF.Functions.GreaterThan(ValueTuple.Create(o.OptedOutAt, o.Id), ValueTuple.Create(c.At, c.Id)));
+        }
+
+        var rows = await query.OrderBy(o => o.OptedOutAt).ThenBy(o => o.Id).Take(take + 1)
+            .Select(o => new IntegrationWhatsAppOptOutItem(o.Id, o.Phone, o.OptedOutAt)).ToListAsync(cancellationToken);
+        var items = rows.Take(take).ToList();
+        var next = items.Count == 0 ? (string.IsNullOrEmpty(after) ? null : after) : new OutboundEventFeed.EventCursor(items[^1].OccurredAt, items[^1].Id).Encode();
+        await audit.RecordEventAsync(AuditEntity, ReconcileRef, AuditActions.SensitiveRead, new Dictionary<string, object?>
+        {
+            ["count"] = items.Count, ["phones"] = items.Select(i => PhoneHash(i.To)).ToList(), ["after"] = string.IsNullOrEmpty(after) ? null : "cursor",
+        }, cancellationToken);
+        return new IntegrationWhatsAppOptOutPage(items, next, rows.Count > take);
     }
 
-    /// <summary>Só o aplicativo do Conecta desta empresa lê o registro de opt-out; outro aplicativo de primeira parte vê 404 e lista vazia (como nas mensagens).</summary>
+    /// <summary>Só o aplicativo do Conecta desta empresa lê o registro de opt-out (falha fechada para os outros: 404).</summary>
     private async Task<bool> CallerIsConectaAsync(CancellationToken cancellationToken) =>
         app.Current?.AppId is { } appId && (await access.ConectaConnectionAsync(cancellationToken))?.AppId == appId;
 
@@ -217,7 +304,7 @@ public sealed class WhatsAppOptOutService(
 
     private const string AuditEntity = WhatsAppIntegrationService.OptOutEntity;
 
-    private string PhoneHash(string phone) => IntegrationData.TermHash(tenant.Tenant?.Id ?? Guid.Empty, "phone", phone);
+    private string PhoneHash(string phone) => phoneHash.Of(tenant.Tenant?.Id ?? Guid.Empty, phone);
 
     private static Error Invalid(string field, string message) => Error.Validation(Error.Codes.Validation, message, new Dictionary<string, string[]> { [field] = [message] });
 }

@@ -153,6 +153,7 @@ export function WhatsAppPage() {
 function OptOutSection() {
   const client = useQueryClient()
   const [phone, setPhone] = useState('')
+  const [reason, setReason] = useState('')
   const [error, setError] = useState<string>()
   const [result, setResult] = useState<string>()
   const valid = /^\+\d{10,15}$/.test(phone.replace(/[\s()-]/g, ''))
@@ -161,8 +162,9 @@ function OptOutSection() {
     setError(undefined)
     setResult(undefined)
     try {
-      const view = await markWhatsAppOptOut({ phone: phone.replace(/[\s()-]/g, ''), action })
+      const view = await markWhatsAppOptOut({ phone: phone.replace(/[\s()-]/g, ''), action, reason: action === 'resume' ? reason.trim() : null })
       setResult(optOutResultText(view))
+      if (action === 'resume') setReason('')
       await client.invalidateQueries({ queryKey: getGetWhatsAppSettingsQueryKey() })
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Não foi possível marcar agora. Tente de novo.')
@@ -202,11 +204,25 @@ function OptOutSection() {
           verb="Marcar"
           done="Marcado"
           title="Marcar que pediu para voltar?"
-          description="A marca de saída é limpa, mas os avisos só voltam quando o cliente aceitar de novo no portal."
-          preconditions={[{ ok: valid, text: 'Informe o telefone com DDI e DDD, como +5511999998888.' }]}
+          description="A marca de saída é limpa, mas os avisos só voltam quando o cliente aceitar de novo no portal. Quem pediu para sair pelo WhatsApp volta mandando VOLTAR no WhatsApp. Pede o código da verificação em duas etapas."
+          preconditions={[
+            { ok: valid, text: 'Informe o telefone com DDI e DDD, como +5511999998888.' },
+            { ok: reason.trim().length >= 5, text: 'Informe o motivo da volta.' },
+          ]}
           onConfirm={() => mark('resume')}
           trigger={<button type="button" className={secondary}>Marcar que pediu para voltar</button>}
-        />
+        >
+          <label htmlFor="wa-voltar-motivo" className="block text-sm font-medium">Motivo da volta</label>
+          <textarea
+            id="wa-voltar-motivo"
+            rows={2}
+            maxLength={120}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="Ex.: pediu por e-mail em 08/12"
+            className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
+          />
+        </ConfirmDialog>
       </div>
       {result ? <p className="mt-2 text-sm" role="status">{result}</p> : null}
       <InlineError id="wa-sair-erro" message={error} />

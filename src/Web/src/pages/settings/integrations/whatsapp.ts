@@ -36,16 +36,21 @@ export function templateName(template: string): string {
 }
 
 /** Resultado da marcação "Pediu para sair" ou "Pediu para voltar" (ATD-06a CA 11). */
-export type OptOutResult = { optedOut: boolean; changed: boolean; conectaNotified: boolean }
+export type OptOutResult = { optedOut: boolean; conecta: string }
 
-/** Frase do resultado: o que mudou e se o Conecta ficou sabendo (sem o Conecta, a marca vale só no ERP). */
+/** O que dizer sobre o Conecta (revisão E1): conexão que não assina as marcas pede para autorizar de novo, sem dizer que não está conectado. */
+export function optOutConectaText(conecta: string): string {
+  if (conecta === 'linked') return ' O Conecta fica sabendo.'
+  if (conecta === 'reauthorize') return ' Autorize de novo o Conecta para ele receber estas marcas.'
+  return ' O Conecta não está conectado: a marca vale só no ERP.'
+}
+
+/**
+ * Frase do resultado (revisão E6): a mesma para o telefone novo e para o que já estava marcado, para a tela não revelar quem já tinha pedido para sair.
+ */
 export function optOutResultText(result: OptOutResult): string {
-  if (!result.changed) {
-    return result.optedOut ? 'Esse telefone já estava marcado como fora dos avisos.' : 'Esse telefone não estava marcado como fora dos avisos.'
-  }
-
-  const conecta = result.conectaNotified ? ' O Conecta foi avisado.' : ' O Conecta não está conectado: a marca vale só no ERP.'
+  const conecta = optOutConectaText(result.conecta)
   return result.optedOut
-    ? 'Marcado: pediu para sair. Os avisos que ainda não saíram foram cancelados.' + conecta
+    ? 'Marcado: esse telefone não recebe avisos pelo WhatsApp. Os que ainda não tinham saído foram cancelados.' + conecta
     : 'Marcado: pediu para voltar. Os avisos voltam quando ele aceitar de novo no portal.' + conecta
 }

@@ -63,7 +63,7 @@ public sealed record IntegrationWhatsAppOptOutResult([property: JsonPropertyName
 /// </summary>
 public sealed class WhatsAppIntegrationService(
     BemAquiDbContext db, ConnectedAppContext app, IAuditWriter audit, ITenantContext tenant, IAlertSink alerts, INotificationService notifications, IUserDirectory users,
-    TimeProvider clock)
+    PhoneAuditHash phoneHash, TimeProvider clock)
 {
     public const string AuditEntity = "WhatsAppMessage";
     public const string OptOutEntity = "WhatsAppOptOut";
@@ -321,7 +321,7 @@ public sealed class WhatsAppIntegrationService(
         return await query.FirstOrDefaultAsync(l => l.Id == id && l.AppId == appId, cancellationToken);
     }
 
-    private string PhoneHash(string phone) => IntegrationData.TermHash(tenant.Tenant?.Id ?? Guid.Empty, "phone", phone);
+    private string PhoneHash(string phone) => phoneHash.Of(tenant.Tenant?.Id ?? Guid.Empty, phone);
 
     /// <summary>Motivo do Conecta sem dígito em sequência (nunca um telefone no erro gravado), até 120 caracteres.</summary>
     public static string Sanitize(string? reason)
