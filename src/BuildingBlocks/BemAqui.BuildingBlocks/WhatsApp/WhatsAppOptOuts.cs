@@ -4,6 +4,7 @@ using BemAqui.BuildingBlocks.Integration;
 using BemAqui.BuildingBlocks.Paging;
 using BemAqui.BuildingBlocks.Persistence;
 using BemAqui.BuildingBlocks.Persistence.Auditing;
+using BemAqui.BuildingBlocks.Security;
 using BemAqui.BuildingBlocks.Tenancy;
 using BemAqui.BuildingBlocks.Webhooks;
 using BemAqui.SharedKernel;
@@ -38,7 +39,7 @@ public sealed record IntegrationWhatsAppOptOutRef([property: JsonPropertyName("i
 /// veio do Conecta (CA 9) nunca gera o aviso (sem laço). O telefone nunca vai para log, aviso nem auditoria (na auditoria, só o hash).
 /// </summary>
 public sealed class WhatsAppOptOutService(
-    BemAquiDbContext db, IConnectedAppAccess access, IOutboundWebhookPublisher publisher, IAuditWriter audit, ITenantContext tenant, TimeProvider clock)
+    BemAquiDbContext db, ConnectedAppContext app, IConnectedAppAccess access, IOutboundWebhookPublisher publisher, IAuditWriter audit, ITenantContext tenant, TimeProvider clock)
 {
     public const string Stop = "stop";
     public const string Resume = "resume";
@@ -170,7 +171,7 @@ public sealed class WhatsAppOptOutService(
     /// </summary>
     public async Task<IntegrationWhatsAppOptOutChange?> ReadAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var row = await db.WhatsAppOptOuts.AsNoTracking().FirstOrDefaultAsync(o => o.Id == id, cancellationToken);
+        var row = await CallerIsConectaAsync(cancellationToken) ? await db.WhatsAppOptOuts.AsNoTracking().FirstOrDefaultAsync(o => o.Id == id, cancellationToken) : null;
         if (row is null || !WhatsAppOptOutSources.FromErp(row.CurrentSource))
         {
             return null;
@@ -187,13 +188,18 @@ public sealed class WhatsAppOptOutService(
     public async Task<PagedList<IntegrationWhatsAppOptOutRef>> ReconcileAsync(PageRequest page, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(page);
+        var conecta = await CallerIsConectaAsync(cancellationToken);
         var list = await db.WhatsAppOptOuts.AsNoTracking()
-            .Where(o => (o.ResumedAt == null || o.ResumedAt < o.OptedOutAt) && (o.Source == WhatsAppOptOutSources.Erp || o.Source == WhatsAppOptOutSources.Portal))
+            .Where(o => conecta && (o.ResumedAt == null || o.ResumedAt < o.OptedOutAt) && (o.Source == WhatsAppOptOutSources.Erp || o.Source == WhatsAppOptOutSources.Portal))
             .OrderBy(o => o.OptedOutAt).ThenBy(o => o.Id)
             .Select(o => new IntegrationWhatsAppOptOutRef(o.Id, o.OptedOutAt)).ToPagedListAsync(page, cancellationToken);
         await audit.RecordReadAsync(AuditEntity, ReconcileRef, "page:" + list.Page.ToString(CultureInfo.InvariantCulture), cancellationToken);
         return list;
     }
+
+    /// <summary>Só o aplicativo do Conecta desta empresa lê o registro de opt-out; outro aplicativo de primeira parte vê 404 e lista vazia (como nas mensagens).</summary>
+    private async Task<bool> CallerIsConectaAsync(CancellationToken cancellationToken) =>
+        app.Current?.AppId is { } appId && (await access.ConectaConnectionAsync(cancellationToken))?.AppId == appId;
 
     /// <summary>Cancela as mensagens que ainda não saíram para o telefone, inclusive o código de verificação pedido antes. Só adiciona ao contexto.</summary>
     public static async Task<int> CancelPendingAsync(BemAquiDbContext db, string phone, CancellationToken cancellationToken = default)

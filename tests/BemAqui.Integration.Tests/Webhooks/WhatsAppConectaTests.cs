@@ -640,9 +640,9 @@ public class WhatsAppConectaTests(TenancyFixture tenancy) : IClassFixture<Tenanc
         var appB = await ConnectAsync(ownerB, [Scope], HostB);
         Code(await Json(await appB.GetAsync($"{Api}/whatsapp-opt-outs/{rowA.Id}"), HttpStatusCode.NotFound)).Should().Be("not_found");
 
-        // Aplicativo que não é o Conecta: as rotas são só da primeira parte.
+        // Outro aplicativo da mesma empresa que não é o Conecta: não lê a marca (404) e a reconciliação vem vazia, como nas mensagens.
         var other = await ConnectAsync(ownerA, [Scope], clientId: "outro-" + Guid.NewGuid().ToString("N")[..6]);
-        (await other.GetAsync($"{Api}/whatsapp-opt-outs/{rowA.Id}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        (await other.GetAsync($"{Api}/whatsapp-opt-outs")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        Code(await Json(await other.GetAsync($"{Api}/whatsapp-opt-outs/{rowA.Id}"), HttpStatusCode.NotFound)).Should().Be("not_found");
+        (await Json(await other.GetAsync($"{Api}/whatsapp-opt-outs"), HttpStatusCode.OK)).GetProperty("items").GetArrayLength().Should().Be(0);
     }
 }

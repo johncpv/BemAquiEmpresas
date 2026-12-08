@@ -4,7 +4,7 @@ namespace BemAqui.Architecture.Tests;
 
 /// <summary>
 /// INT-06a-1 (ADR 0058 §22): o Conecta deixou de ser fixo no código. O literal <c>"conecta"</c> só aparece na montagem da definição dele, no
-/// <c>ModuleCatalog</c> e em dois valores persistidos do WhatsApp; todo o resto lê <c>IAppDefinitions</c>.
+/// <c>ModuleCatalog</c> e no valor persistido da origem do opt-out do WhatsApp; todo o resto lê <c>IAppDefinitions</c>.
 /// </summary>
 public class AppDefinitionRulesTests
 {
@@ -16,8 +16,7 @@ public class AppDefinitionRulesTests
         ["src/BuildingBlocks/BemAqui.BuildingBlocks/Modules/ModuleCatalog.cs"] = (1, "código do módulo no catálogo (ModuleCatalog.ConectaCode)"),
         ["src/Modules/Identity/BemAqui.Identity.Application/ConnectedApps/ConnectedAppOptions.cs"] = (1, "client_id padrão do Conecta, na montagem da definição"),
         ["src/Modules/Identity/BemAqui.Identity.Application/ConnectedApps/ConfiguredAppDefinitions.cs"] = (1, "tipo da notificação do Conecta, na montagem da definição"),
-        ["src/BuildingBlocks/BemAqui.BuildingBlocks/WhatsApp/WhatsAppEntities.cs"] = (1, "valor padrão persistido da origem do opt-out (rota só da primeira parte)"),
-        ["src/BuildingBlocks/BemAqui.BuildingBlocks/WhatsApp/WhatsAppIntegration.cs"] = (1, "valor persistido da origem do opt-out (rota só da primeira parte)"),
+        ["src/BuildingBlocks/BemAqui.BuildingBlocks/WhatsApp/WhatsAppEntities.cs"] = (1, "valor persistido da origem do opt-out (WhatsAppOptOutSources.Conecta)"),
     };
 
     [Fact]
