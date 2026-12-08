@@ -82,7 +82,8 @@ public sealed class OutgoingInvoicesContract(IFiscalDb db) : IOutgoingInvoices
         var query = db.OutgoingInvoices.AsNoTracking().Where(i => i.SalesOrderId == orderId && i.DiscardedAt == null);
         if (!includeHomologation)
         {
-            query = query.Where(i => i.Environment == FiscalEnvironment.Production);
+            // A API de integração não vê o rascunho (sem valor fiscal, ainda não foi à SEFAZ): só a nota a partir do envio.
+            query = query.Where(i => i.Environment == FiscalEnvironment.Production && i.Status != OutgoingInvoiceStatus.Draft);
         }
 
         var invoice = await query.OrderByDescending(i => i.CreatedAt).ThenByDescending(i => i.Id).FirstOrDefaultAsync(cancellationToken);

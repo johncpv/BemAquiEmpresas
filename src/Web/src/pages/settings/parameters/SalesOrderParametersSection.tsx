@@ -8,6 +8,7 @@ import { inputClass } from '@/components/form/form-utils'
 import { RecordHistory } from '@/components/history/RecordHistory'
 import { notifySuccess } from '@/components/ui/messages'
 import { Skeleton } from '@/components/ui/states'
+import { Dica } from '@/help/Dica'
 import { QuickCreate } from '@/pages/quick-create/QuickCreate'
 import { useCan } from '@/pages/use-can'
 
@@ -42,12 +43,15 @@ function Form({ params, canEdit }: { params: SalesOrderParametersView; canEdit: 
   // Cadastro rápido (UX-02): a forma criada aqui entra na lista sem recarregar a seção (o resto do que foi digitado fica).
   const [extra, setExtra] = useState<{ id: string; name: string }[]>([])
   const bankSlipMethods = [...params.bankSlipMethods, ...extra.filter((e) => !params.bankSlipMethods.some((m) => m.id === e.id))]
+  // VND-02b-2: "Enviar sem nota" só muda com sales.approve (e avisa os Proprietários); quem não aprova salva o resto sem mexer nele.
+  const canApprove = useCan('sales.approve')
+  const [withoutInvoice, setWithoutInvoice] = useState(params.shipWithoutInvoice ?? false)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [error, setError] = useState<string>()
   const save = async () => {
     try {
       const body = Object.fromEntries(KEYS.map((k) => [k, Number(values[k].replace(',', '.'))])) as Record<Key, number>
-      const saved = await updateSalesOrderParameters({ ...body, bankSlipPaymentMethodId: method || null })
+      const saved = await updateSalesOrderParameters({ ...body, bankSlipPaymentMethodId: method || null, shipWithoutInvoice: withoutInvoice === (params.shipWithoutInvoice ?? false) ? null : withoutInvoice })
       client.setQueryData(getGetSalesOrderParametersQueryKey(), saved)
       notifySuccess('Parâmetros de pedidos de venda salvos')
       setErrors({})
@@ -84,6 +88,11 @@ function Form({ params, canEdit }: { params: SalesOrderParametersView; canEdit: 
             )}
           </Field>
         </FormGrid>
+        <label className="flex min-h-11 items-center gap-2 text-sm">
+          <input type="checkbox" checked={withoutInvoice} disabled={!canApprove} onChange={(e) => setWithoutInvoice(e.target.checked)} className="size-5" />
+          <span className="font-semibold">Enviar sem nota</span>
+          <Dica nome="Enviar sem nota" texto="Só para quem não emite NF-e. Cada envio sem nota pede o motivo e entra no relatório de vendas sem nota fiscal. Só quem aprova em Vendas liga ou desliga, e a mudança avisa os Proprietários." />
+        </label>
         {error && Object.keys(errors).length === 0 ? <p role="alert" className="text-sm text-crit-ink">{error}</p> : null}
         {canEdit ? <button type="button" onClick={() => void save()} className="rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground">Salvar pedidos de venda</button> : null}
       </fieldset>

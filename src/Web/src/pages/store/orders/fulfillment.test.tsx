@@ -30,7 +30,7 @@ function order(patch: Partial<SalesOrderDetail> = {}): SalesOrderDetail {
 describe('pedido: separação, envio e entrega (VND-02b-1)', () => {
   it('próximo passo, chips, linha do tempo e "pago em diante"', () => {
     expect(fulfillmentAction('Paid')).toEqual({ verb: 'Separar', dialog: 'pick' })
-    expect(fulfillmentAction('Picked')?.verb).toBe('Informar envio')
+    expect(fulfillmentAction('Invoiced')?.verb).toBe('Informar envio')
     expect(fulfillmentAction('Shipped')?.verb).toBe('Confirmar entrega')
     expect(fulfillmentAction('Delivered')).toBeNull()
     expect(nextStepLabel('Ship')).toBe('Informar envio')
@@ -74,16 +74,16 @@ describe('pedido: separação, envio e entrega (VND-02b-1)', () => {
     expect(onDone).toHaveBeenCalled()
   })
 
-  it('"Informar envio" manda a forma, o rastreio e o motivo opcional', async () => {
-    render(<ShipDialog order={order({ status: 'Picked' })} open onOpenChange={vi.fn()} onDone={vi.fn()} />)
+  it('"Informar envio" do faturado manda a forma e o rastreio, sem motivo', async () => {
+    render(<ShipDialog order={order({ status: 'Invoiced' })} open onOpenChange={vi.fn()} onDone={vi.fn()} />)
     fireEvent.change(screen.getByLabelText(/Forma de envio/), { target: { value: 'Mail' } })
     fireEvent.change(screen.getByLabelText('Código de rastreio'), { target: { value: ' TRK9 ' } })
     fireEvent.click(screen.getByRole('button', { name: 'Informar envio' }))
     await waitFor(() => expect(api.shipSalesOrder).toHaveBeenCalledWith('o1', { version: 7, shippingMethod: 'Mail', trackingCode: 'TRK9', withoutInvoiceReason: null }))
   })
 
-  it('"Entregar no balcão" vai com atCounter', async () => {
-    render(<DeliverDialog order={order({ status: 'Picked' })} open onOpenChange={vi.fn()} onDone={vi.fn()} atCounter />)
+  it('"Entregar no balcão" do faturado vai com atCounter', async () => {
+    render(<DeliverDialog order={order({ status: 'Invoiced' })} open onOpenChange={vi.fn()} onDone={vi.fn()} atCounter />)
     fireEvent.click(screen.getByRole('button', { name: 'Entregar no balcão' }))
     await waitFor(() => expect(api.deliverSalesOrder).toHaveBeenCalledWith('o1', { version: 7, atCounter: true, withoutInvoiceReason: null }))
   })

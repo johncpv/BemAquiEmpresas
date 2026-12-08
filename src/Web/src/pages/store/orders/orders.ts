@@ -10,18 +10,20 @@ export const ORDER_STATUS: Record<string, { label: string; tone: StatusTone }> =
   Picked: { label: 'Separado', tone: 'info' },
   Shipped: { label: 'Enviado', tone: 'info' },
   Delivered: { label: 'Entregue', tone: 'ok' },
+  Invoiced: { label: 'Faturado', tone: 'ok' },
 }
 
 export function statusChip(status: string): { label: string; tone: StatusTone } {
   return ORDER_STATUS[status] ?? { label: status, tone: 'neutral' }
 }
 
-/** Grupos da lista pelo próximo passo, na ordem da tela (VND-02b-1: separar, enviar e confirmar a entrega; "Para emitir nota" chega com a VND-02b-2). */
+/** Grupos da lista pelo próximo passo, na ordem da tela (VND-02b-1: separar, enviar e confirmar a entrega; VND-02b-2: "Para emitir nota"). */
 export const NEXT_STEPS = [
   { step: 'Confirm', label: 'Para confirmar', action: 'Confirmar pedido' },
   { step: 'Charge', label: 'Para cobrar', action: 'Gerar cobrança' },
   { step: 'AwaitPayment', label: 'Aguardando pagamento', action: 'Registrar pagamento' },
   { step: 'Pick', label: 'Para separar', action: 'Separar' },
+  { step: 'IssueInvoice', label: 'Para emitir nota', action: 'Emitir nota' },
   { step: 'Ship', label: 'Para enviar', action: 'Informar envio' },
   { step: 'ConfirmDelivery', label: 'Enviados', action: 'Confirmar entrega' },
 ] as const
@@ -71,12 +73,51 @@ export function stalledTone(days: number | null | undefined): 'warn' | 'crit' | 
   return days >= 4 ? 'crit' : 'warn'
 }
 
-/** Próximo passo da tela do pedido depois do pagamento (propositivo): pago → Separar; separado → Informar envio; enviado → Confirmar entrega. */
-export function fulfillmentAction(status: string): { verb: string; dialog: 'pick' | 'ship' | 'deliver' } | null {
+/**
+ * Próximo passo da tela do pedido depois do pagamento (propositivo): pago → Separar; separado → a nota (aba Nota; sem nota liberada, "Enviar sem nota");
+ * faturado → Informar envio; enviado → Confirmar entrega.
+ */
+export function fulfillmentAction(status: string, invoice?: InvoiceActions | null): { verb: string; dialog: 'pick' | 'ship' | 'deliver' | 'invoice' } | null {
   if (status === 'Paid') return { verb: 'Separar', dialog: 'pick' }
-  if (status === 'Picked') return { verb: 'Informar envio', dialog: 'ship' }
+  if (status === 'Picked') {
+    if (invoice?.canIssue) return { verb: 'Emitir nota', dialog: 'invoice' }
+    if (invoice?.canShipWithoutInvoice) return { verb: 'Enviar sem nota', dialog: 'ship' }
+    return null
+  }
+  if (status === 'Invoiced') return { verb: 'Informar envio', dialog: 'ship' }
   if (status === 'Shipped') return { verb: 'Confirmar entrega', dialog: 'deliver' }
   return null
+}
+
+/** O que a aba Nota libera (VND-02b-2), do `invoice` do pedido. */
+export interface InvoiceActions {
+  canIssue: boolean
+  canShipWithoutInvoice: boolean
+}
+
+/** Faixa da aba Nota: texto e tom (cor semântica, texto sempre junto). */
+export const INVOICE_BANDS: Record<string, { text: string; tone: StatusTone }> = {
+  Processing: { text: 'Nota em processamento. Avisaremos quando a SEFAZ responder.', tone: 'info' },
+  Rejected: { text: 'Nota rejeitada pela SEFAZ. Veja o motivo e corrija a nota.', tone: 'crit' },
+  Denied: { text: 'Nota denegada: a SEFAZ recusou o destinatário. O pedido pode ser cancelado com o estorno da venda.', tone: 'crit' },
+  CancelledAfterShipment: { text: 'Nota cancelada depois do envio. Quem cuida do Fiscal decide: nova nota ou devolução.', tone: 'warn' },
+  AuthorizedAfterCancel: { text: 'Nota autorizada de pedido cancelado. Cancele a NF-e no Fiscal.', tone: 'crit' },
+}
+
+/** Situação da NF-e da venda em linguagem simples. */
+export const INVOICE_STATUS: Record<string, string> = {
+  Draft: 'Rascunho',
+  Processing: 'Em processamento',
+  ContingencyPending: 'Em processamento (SEFAZ demorando)',
+  Authorized: 'Autorizada',
+  Rejected: 'Rejeitada',
+  Denied: 'Denegada',
+  Cancelled: 'Cancelada',
+}
+
+/** Chave de acesso da NF-e: 44 dígitos (espaços ignorados). */
+export function isAccessKey(value: string): boolean {
+  return /^\d{44}$/.test(value.replace(/\s/g, ''))
 }
 
 /** Pago em diante e ainda cancelável (pago ou separado): cancelar estorna a venda e exige quem aprova em Vendas. */
@@ -88,7 +129,9 @@ export const ORDER_DICAS = {
   reservado: 'Reservado é o estoque separado para este pedido: o balcão, a loja virtual e os outros canais já não contam com ele. A reserva sai se o pedido for cancelado ou o prazo de pagamento vencer.',
   separar: 'Separar só registra que os itens do pedido foram reunidos e imprime a lista. Não mexe no estoque: a baixa já aconteceu quando o pedido foi pago e virou venda.',
   rastreio: 'Código que a transportadora ou o correio dá para acompanhar a entrega. Fica só no pedido: não vai nos avisos aos aplicativos conectados.',
-  semNota: 'Nesta versão o pedido segue para envio e entrega sem nota fiscal. Se quiser, anote o motivo: ele fica na aba Entrega e na trilha.',
+  semNota: 'Só com "Enviar sem nota" ligado em Configurações → Parâmetros. O motivo é obrigatório: fica na aba Entrega, na trilha e no relatório de vendas sem nota fiscal. O rascunho da nota é descartado.',
+  notaPorFora: 'Use quando a NF-e já foi emitida em outro sistema ou pelo marketplace. O pedido fica faturado e a nota fica registrada, sem passar pelo Emissor.',
+  chave: 'Os 44 números da chave de acesso, impressos no DANFE abaixo do código de barras.',
   conecta: 'O pedido chegou por um aplicativo conectado. Ele não reserva estoque nem gera cobrança sozinho: confira os itens com o cliente e confirme aqui.',
   pagoDepois: 'O banco avisou o pagamento de um pedido que já estava cancelado. Nada é estornado sozinho: escolha reabrir o pedido (o estoque é reservado de novo) ou registrar que o valor foi devolvido.',
   prazo: 'Sem cobrança, a reserva vale pelo prazo de Configurações → Parâmetros → Pedidos de venda (48 h para pessoa, 2 h para aplicativo). Com boleto, até o dia útil seguinte ao vencimento.',
@@ -112,6 +155,8 @@ export const TIMELINE_ACTION: Record<string, string> = {
   ship: 'Envio informado',
   deliver: 'Entrega confirmada',
   deliver_counter: 'Entregue no balcão',
+  invoice: 'Nota autorizada: pedido faturado',
+  uninvoice: 'Nota cancelada: pedido voltou a separado',
   price_floor_below: 'Preço abaixo do mínimo gravado',
   price_floor_request: 'Aprovação do preço abaixo do mínimo pedida',
   price_floor_approve: 'Preço abaixo do mínimo aprovado',
