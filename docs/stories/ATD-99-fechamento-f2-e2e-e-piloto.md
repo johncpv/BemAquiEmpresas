@@ -5,7 +5,7 @@
 | ID | ATD-99 |
 | Título | Fechamento da feature "Conecta ↔ BemAqui Empresas": um E2E por fluxo principal (ERP + Conecta + ERP falso do Inter e canal falso), a rodada completa do CI (`workflow_dispatch`, E2E e carga) verde antes do deploy, e o roteiro do piloto do BemAqui usando o próprio Conecta com o próprio ERP |
 | Tamanho | P |
-| Status | Draft (27/11/2026) |
+| Status | Draft, não iniciada (verificada em 08/12/2026): nenhum E2E, teste de contrato ou roteiro do piloto existe |
 | Requisitos | CLAUDE.md do ERP ("E2E é por feature, não por story") · [Plano](../integracoes/00-plano-integracoes.md) §8 (piloto 21/12 a 23/12) |
 | Dependências | INT-04, ATD-01, ATD-02, ATD-03a, ATD-03b, ATD-04, ATD-05a, ATD-05b, ATD-06a, ATD-06b, **ATD-07** |
 | Repositórios | **ERP** (E2E e roteiro) e **Conecta** (ambiente de teste e roteiro) |
@@ -22,9 +22,19 @@
 - [ ] Rodada completa verde antes do deploy de produção da F2.
 - [ ] Roteiro e relatório do piloto (CA 3 e 4); runbooks dos dois lados atualizados.
 
+## Situação em 08/12/2026
+
+Conferida no código dos dois repositórios (ERP f798ee20; Conecta 47d10ca2). O que falta:
+
+- **CA 1, ERP e Conecta:** nenhum E2E (a a h, d2). O ERP tem `src/Web/e2e` sem spec de Conecta, opt-out ou WhatsApp; o Conecta não tem Playwright.
+- **CA 2, Conecta e ERP:** o Conecta não tem a cópia versionada de `openapi-integration-v1.json` com conferência por hash nem vetores de assinatura compartilhados; o ERP só testa a assinatura do próprio lado.
+- **CA 3 e 4, ERP e Conecta:** sem roteiro nem relatório do piloto (21/12 a 23/12); existe só o plano geral e o runbook do Conecta.
+- **Dependências abertas:** ATD-06a CA 11, ATD-07 CA 17 (ERP para Conecta), ATD-04 CA 2 (documento).
+
 ## Change Log
 | Data | Versão | Descrição | Autor |
 |---|---|---|---|
 | 27/11/2026 | 0.1 | Criada nas revisões de 27/11/2026 (arquitetura) para fechar a F2 com E2E e o roteiro do piloto. | Claude (planejamento) |
 | 28/11/2026 | 0.2 | Decisão do PO de 28/11/2026: SAIR por categoria; VOLTAR geral; unificar com o opt-out existente do Conecta. O mantenedor (Thiago) revisa. E2E (d) cobre as categorias e o VOLTAR. | Claude (planejamento) |
 | 28/11/2026 | 0.3 | Decisões do PO de 28/11/2026 (2ª rodada): janela configurável por tela; registro único de supressão com IsBlocked espelhado; telas de opt-out no Conecta; Conecta funciona sem o ERP. E2E (d) cobre telas, janela, contagem da campanha e o Conecta sem o ERP (d2). | Claude (planejamento) |
+| 08/12/2026 | — | Status conferido contra o código dos dois repositórios: Draft, não iniciada. | Claude (auditoria) |
